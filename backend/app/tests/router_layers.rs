@@ -24,6 +24,9 @@ use time::{Duration, OffsetDateTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower::ServiceExt;
 
+#[path = "support/body_budget.rs"]
+mod body_budget;
+
 const TEST_ISSUER: &str = "console-platform-auth";
 const TEST_AUDIENCE: &str = "console-api";
 #[cfg(feature = "registry")]
@@ -42,8 +45,8 @@ fn keys() -> (String, String) {
     (private_pem, public_pem)
 }
 
-fn app_state(pool: PgPool, public_key_pem: String) -> AppState {
-    let config = AppConfig::from_pairs([
+fn app_config(public_key_pem: String) -> AppConfig {
+    AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
         ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
         ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
@@ -53,8 +56,15 @@ fn app_state(pool: PgPool, public_key_pem: String) -> AppState {
         // regardless of the timeout (it is merged outside the timeout layer).
         ("CONSOLE_REQUEST_TIMEOUT_SECS", "1".to_owned()),
     ])
-    .unwrap();
-    AppState::new(config, DatabaseDependency::Postgres(pool)).unwrap()
+    .unwrap()
+}
+
+fn app_state(pool: PgPool, public_key_pem: String) -> AppState {
+    AppState::new(
+        app_config(public_key_pem),
+        DatabaseDependency::Postgres(pool),
+    )
+    .unwrap()
 }
 
 async fn issue_token(
@@ -155,6 +165,40 @@ async fn oversized_json_to_a_domain_route_is_rejected_413(pool: PgPool) {
     assert_eq!(malformed.status(), StatusCode::BAD_REQUEST);
     let error = json_body(malformed).await;
     assert_eq!(error["error"]["code"], "bad_request", "{error}");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn body_budget_refuses_before_command_admission_on_public_and_tenant_routes(pool: PgPool) {
+    let (private, public) = keys();
+    let token = issue_token(&pool, private.as_bytes(), public.as_bytes(), "ADMIN").await;
+    let mut config = app_config(public);
+    config.request_body_memory_bytes = 0;
+    let runtime = console_platform_test_support::runtime_role_pool(&pool).await;
+    let app = build_router(AppState::new(config, DatabaseDependency::Postgres(runtime)).unwrap());
+    let default_limit = console_platform_request_context::DEFAULT_REQUEST_BODY_BYTES;
+    for (path, limit) in [
+        ("/api/v1/org-changes", default_limit),
+        #[cfg(feature = "mail")]
+        (console_comms_rest::MAIL_MOX_WEBHOOK_PATH, default_limit),
+        ("/api/v1/client-errors", 2048),
+    ] {
+        body_budget::assert_refused(
+            &app,
+            limit,
+            || {
+                Request::post(path)
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+            },
+            "/error/code",
+        )
+        .await;
+    }
+    let outcomes: i64 = sqlx::query_scalar("SELECT count(*) FROM command_outcomes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(outcomes, 0);
 }
 
 async fn json_body(response: axum::response::Response) -> serde_json::Value {

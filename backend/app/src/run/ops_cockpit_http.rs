@@ -21,6 +21,7 @@ use time::OffsetDateTime;
 use crate::config::AppConfig;
 use crate::config::role::AppRole;
 use crate::error_i18n::buffer_small_body;
+use crate::http::body_budget::with_body_budget;
 use crate::http::cache_control::default_no_store;
 use crate::http::metrics::{
     StaticRoute, cardinality_safe_http_route, record_http_duration, render_metrics_body,
@@ -122,13 +123,10 @@ pub fn build_ops_router(
         None => base,
     };
 
-    let router = router
+    let router = with_body_budget(router, config.request_body_memory_bytes)
         .layer(axum::middleware::from_fn_with_state(
             guard_cfg,
             origin_guard,
-        ))
-        .layer(axum::extract::DefaultBodyLimit::max(
-            crate::http::MAX_REQUEST_BODY_BYTES,
         ))
         .layer(tower_http::catch_panic::CatchPanicLayer::new())
         .layer(axum::middleware::from_fn(ops_error_normalizer))
@@ -221,6 +219,7 @@ async fn ops_error_normalizer(request: Request, next: Next) -> Response {
     let (code, message) = match status {
         StatusCode::NOT_FOUND => ("not_found", "no such route"),
         StatusCode::METHOD_NOT_ALLOWED => ("method_not_allowed", "method not allowed"),
+        StatusCode::SERVICE_UNAVAILABLE => ("unavailable", "service temporarily unavailable"),
         s if s.is_server_error() => ("internal", "internal server error"),
         _ => ("bad_request", "invalid request"),
     };

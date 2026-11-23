@@ -4,7 +4,8 @@ import { expect, test } from "@playwright/test";
 // the user's back (no retry storm into an overloaded server); the user's own retry is the next request.
 const REDEEM = "**/api/v1/auth/otp/redeem";
 
-test("a sign-in refused with 429 + Retry-After says when to try again and is not retried on its own", { tag: "@negative" }, async ({ page }) => {
+test("sign-in shows the server’s retry interval and waits for the person to submit again", { tag: "@negative" }, async ({ page }) => {
+  await page.clock.install();
   let posts = 0;
   await page.route(REDEEM, (r) => {
     posts++;
@@ -15,14 +16,23 @@ test("a sign-in refused with 429 + Retry-After says when to try again and is not
   await page.getByLabel("일회용 코드").fill("ABCDEFGH");
   await page.getByRole("button", { name: "코드로 로그인" }).click();
   await expect(page.getByRole("alert")).toContainText("30초 뒤에 다시 시도하십시오");
-  await page.waitForTimeout(1_500);
+  await page.clock.fastForward(31_000);
   expect(posts).toBe(1);
 
-  // A 503 from a proxy with no envelope: the status text, then the wait.
-  await page.unrouteAll();
-  await page.route(REDEEM, (r) => (posts++, r.fulfill({ status: 503, headers: { "retry-after": "2" }, body: "" })));
-  await page.getByRole("button", { name: "코드로 로그인" }).click();
-  await expect(page.getByRole("alert")).toContainText("2초 뒤에 다시 시도하십시오");
-  await page.waitForTimeout(2_500); // past the Retry-After: still the one request
-  expect(posts).toBe(2);
+  // Both the API's overload envelope and a proxy's empty 503 carry the wait.
+  for (const { seconds, payload } of [
+    { seconds: 2, payload: { json: { error: { code: "unavailable", message: "service temporarily unavailable" } } } },
+    { seconds: 3, payload: { body: "" } },
+  ]) {
+    await page.unrouteAll();
+    await page.route(REDEEM, (route) => {
+      posts++;
+      return route.fulfill({ status: 503, headers: { "retry-after": String(seconds) }, ...payload });
+    });
+    const before = posts;
+    await page.getByRole("button", { name: "코드로 로그인" }).click();
+    await expect(page.getByRole("alert")).toContainText(`${seconds}초 뒤에 다시 시도하십시오`);
+    await page.clock.fastForward((seconds + 1) * 1_000);
+    expect(posts).toBe(before + 1);
+  }
 });

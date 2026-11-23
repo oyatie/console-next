@@ -77,7 +77,7 @@ use console_platform_realtime::PostgresNotificationNotifier;
 use sqlx::PgPool;
 
 use crate::error_i18n;
-use crate::http::MAX_REQUEST_BODY_BYTES;
+use crate::http::body_budget::with_body_budget;
 use crate::http::cache_control;
 use crate::http::metrics::with_metrics;
 use crate::http::redact;
@@ -297,16 +297,12 @@ pub fn build_router(state: AppState) -> Router {
     };
     // Cross-cutting layers on the FULLY-merged router (base + every domain +
     // platform + realtime + auth), so they actually cover the merged routes:
-    //   * DefaultBodyLimit (2 MiB) â bounds every request body. Applied here
-    //     (innermost of these), so a per-route `DefaultBodyLimit::max(N)` set
-    //     deeper in a domain router (e.g. the 16 MiB equipment import) still
-    //     wins. The realtime WS upgrade carries no body, so this is a no-op for
-    //     it. Overridable per-route, unlike an outermost RequestBodyLimitLayer.
+    //   * The request body budget is shared by every reader, including routes
+    //     with their own extraction limit (e.g. the 16 MiB equipment import).
     //   * TraceLayer â emits a request span for EVERY route, realtime included
     //     (tracing a long-lived WS only logs its start/end, so it is safe).
     let router = with_enrollment_gate(router, state.jwt_verifier.clone());
-    let router = router
-        .layer(axum::extract::DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
+    let router = with_body_budget(router, state.config.request_body_memory_bytes)
         // A panicking handler answers 500 (logged inside the trace span)
         // instead of dropping the connection.
         .layer(tower_http::catch_panic::CatchPanicLayer::new())

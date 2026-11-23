@@ -1,6 +1,7 @@
 //! One HTTP intent -> one durable outcome. Only its business transaction says APPLIED.
 use super::{DEFAULT_REQUEST_BODY_BYTES, RequestAuditContext, RequestBodyLimit, conflict};
 mod execute;
+mod fingerprint;
 mod response;
 use axum::{
     body::{Body, to_bytes},
@@ -17,7 +18,7 @@ use console_platform_db::{
 };
 use http::{Method, StatusCode};
 use response::{refusal, with_operation};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -151,7 +152,7 @@ pub(crate) async fn run(
             return refusal(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large", None);
         }
     };
-    let mut fingerprint = fingerprint(&bytes);
+    let mut fingerprint = fingerprint::for_body(&bytes);
     let query = query.unwrap_or_default();
     fingerprint.splice(
         ..0,
@@ -268,16 +269,6 @@ pub(crate) async fn run(
     .await
 }
 
-pub fn fingerprint(bytes: &[u8]) -> Vec<u8> {
-    let Ok(mut body) = serde_json::from_slice::<Value>(bytes) else {
-        return bytes.to_vec();
-    };
-    if let Some(object) = body.as_object_mut() {
-        object.remove("step_up");
-    }
-    body.sort_all_objects();
-    serde_json::to_vec(&body).unwrap_or_else(|_| bytes.to_vec())
-}
 fn target(path: &str) -> Option<(String, String, Option<Uuid>)> {
     let parts: Vec<_> = path.split('/').filter(|s| !s.is_empty()).collect();
     let (kind, id) = match parts.as_slice() {

@@ -1,5 +1,6 @@
 //! Cross-cutting HTTP concerns: request limits, errors, metrics, tracing, ops endpoints.
 
+pub(crate) mod body_budget;
 pub(crate) mod cache_control;
 pub(crate) mod client_errors;
 pub(crate) mod error;

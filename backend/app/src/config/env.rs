@@ -255,6 +255,8 @@ impl AppConfig {
             e2e_fixture_database_url,
             shutdown_timeout,
             request_timeout,
+            // Leave half the API container's 512 MiB for the rest of the process.
+            request_body_memory_bytes: 256 * 1024 * 1024,
             db_pool,
             coldstart_otp,
             coldstart_otp_ttl,

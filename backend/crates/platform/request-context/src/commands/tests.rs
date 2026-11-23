@@ -5,18 +5,6 @@ use serde_json::json;
 use sqlx::PgPool;
 use std::time::Duration;
 
-#[test]
-fn fingerprint_ignores_proof_but_binds_actual_inputs() {
-    assert_eq!(
-        super::fingerprint(br#"{"a":1,"step_up":{"ceremony_id":"old"}}"#),
-        super::fingerprint(br#"{"step_up":{"ceremony_id":"new"},"a":1}"#)
-    );
-    assert_ne!(
-        super::fingerprint(br#"{"a":1}"#),
-        super::fingerprint(br#"{"a":2}"#)
-    );
-}
-
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn invalid_request_key_is_422_and_audited_without_registering_or_writing(pool: PgPool) {
     let f = Fixture::new(pool).await;

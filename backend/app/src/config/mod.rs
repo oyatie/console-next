@@ -134,6 +134,8 @@ pub struct AppConfig {
     /// Configurable primarily so tests can prove the realtime route escapes the
     /// timeout without waiting the full production budget.
     pub request_timeout: Duration,
+    /// Memory available to concurrent request body readers and their handlers.
+    pub request_body_memory_bytes: usize,
     /// Each process's database pools: the `db.pool.*` registry keys, with any
     /// `CONSOLE_DB_POOL_*` override (decisions #28).
     pub db_pool: db_pool::DbPoolConfig,
