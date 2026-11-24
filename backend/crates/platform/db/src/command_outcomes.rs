@@ -4,6 +4,7 @@ use crate::{DbError, command_context, with_org_conn};
 use console_kernel_core::{AuditEvent, OrgId, UserId};
 use serde::Serialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -58,8 +59,9 @@ pub async fn reserve(
     fingerprint: Vec<u8>,
     masked: Value,
 ) -> Result<Reservation, DbError> {
+    let fingerprint = hex::encode(Sha256::digest(fingerprint));
     with_org_conn(pool, org, move |tx| Box::pin(async move {
-        let inserted: Option<Uuid> = sqlx::query_scalar("INSERT INTO command_outcomes (org_id,actor_id,idempotency_key,command,request_fingerprint,inputs_masked) VALUES ($1,$2,$3,$4,encode(sha256($5::bytea),'hex'),$6) ON CONFLICT (org_id,actor_id,command,idempotency_key) DO NOTHING RETURNING id")
+        let inserted: Option<Uuid> = sqlx::query_scalar("INSERT INTO command_outcomes (org_id,actor_id,idempotency_key,command,request_fingerprint,inputs_masked) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (org_id,actor_id,command,idempotency_key) DO NOTHING RETURNING id")
             .bind(org.as_uuid()).bind(actor.as_uuid()).bind(&key).bind(&command).bind(&fingerprint).bind(masked).fetch_optional(tx.as_mut()).await?;
         if let Some(id) = inserted {
             let mut context=command_context::current().unwrap_or_else(||console_kernel_core::AuditCommandContext::for_actor(Some(actor)));
@@ -68,7 +70,7 @@ pub async fn reserve(
             crate::insert_audit_event(tx,&event).await?;
             return Ok(Reservation::Fresh(id));
         }
-        let row = sqlx::query("SELECT id, request_fingerprint = encode(sha256($4::bytea),'hex') AND command = $5 AS same FROM command_outcomes WHERE org_id=$1 AND actor_id=$2 AND idempotency_key=$3 AND command=$5")
+        let row = sqlx::query("SELECT id, request_fingerprint = $4 AND command = $5 AS same FROM command_outcomes WHERE org_id=$1 AND actor_id=$2 AND idempotency_key=$3 AND command=$5")
             .bind(org.as_uuid()).bind(actor.as_uuid()).bind(&key).bind(&fingerprint).bind(&command).fetch_one(tx.as_mut()).await?;
         let id: Uuid = row.try_get("id")?;
         if !row.try_get::<bool,_>("same")? { return Ok(Reservation::Mismatch(id)); }

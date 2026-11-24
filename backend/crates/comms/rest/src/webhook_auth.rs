@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
+use super::RestError;
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use aws_lc_rs::digest::{Context as DigestContext, SHA256};
+use axum::extract::{Request, State};
+use axum::http::header::AUTHORIZATION;
+use axum::middleware::Next;
+use axum::response::Response;
 use secrecy::{ExposeSecret, SecretString};
 
 const MOX_WEBHOOK_AUTH_DOMAIN: &[u8] = b"console.comms.mox_webhook.bearer.v1\0";
@@ -10,6 +15,30 @@ const MOX_WEBHOOK_AUTH_DOMAIN: &[u8] = b"console.comms.mox_webhook.bearer.v1\0";
 pub(crate) enum MoxWebhookAuthError {
     Unconfigured,
     InvalidCredential,
+}
+
+pub(super) async fn authenticate_delivery(
+    State(secret): State<Option<SecretString>>,
+    request: Request,
+    next: Next,
+) -> Result<Response, RestError> {
+    verify_mox_bearer_secret(
+        secret.as_ref(),
+        request
+            .headers()
+            .get(AUTHORIZATION)
+            .and_then(|v| v.to_str().ok()),
+    )
+    .map_err(|err| match err {
+        MoxWebhookAuthError::Unconfigured => {
+            RestError::unavailable("mox delivery webhook is not configured")
+        }
+        MoxWebhookAuthError::InvalidCredential => {
+            RestError::unauthorized("invalid mox webhook credential")
+        }
+    })?;
+
+    Ok(next.run(request).await)
 }
 
 /// Authenticate the incoming `Authorization: Bearer <secret>` header against

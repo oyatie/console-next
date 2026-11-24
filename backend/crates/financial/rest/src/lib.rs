@@ -6,7 +6,6 @@ mod purchase_preferences;
 pub use openapi::OPENAPI_FRAGMENT;
 use purchase_preferences::save_purchase_preferences;
 
-use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -33,6 +32,7 @@ use console_platform_auth::{
 };
 use console_platform_authz::{Action, Feature, Principal, authorize};
 use console_platform_db::{DbError, with_audit};
+use console_platform_request_context::body_media::JsonBytes;
 use console_platform_storage::{
     PresignGetRequest, PresignPutRequest, PresignedUpload, S3ObjectStore, SeaweedS3Storage,
 };
@@ -869,9 +869,9 @@ async fn approve_purchase_admin(
     State(state): State<FinancialRestState>,
     headers: HeaderMap,
     Path(purchase_request_id): Path<uuid::Uuid>,
-    body: Bytes,
+    JsonBytes(body): JsonBytes,
 ) -> Result<impl IntoResponse, RestError> {
-    let body: FinancialStepUpRequest = decode_financial_request(body)?;
+    let body: FinancialStepUpRequest = decode_financial_request(&body)?;
     let purchase_request_id = PurchaseRequestId::from_uuid(purchase_request_id);
     let (purchase, principal) = authorize_for_purchase(
         &state,
@@ -906,9 +906,9 @@ async fn prepare_expenditure(
     State(state): State<FinancialRestState>,
     headers: HeaderMap,
     Path(purchase_request_id): Path<uuid::Uuid>,
-    body: Bytes,
+    JsonBytes(body): JsonBytes,
 ) -> Result<impl IntoResponse, RestError> {
-    let body: PrepareExpenditureRequest = decode_financial_request(body)?;
+    let body: PrepareExpenditureRequest = decode_financial_request(&body)?;
     let purchase_request_id = PurchaseRequestId::from_uuid(purchase_request_id);
     let (purchase, principal) = authorize_for_purchase(
         &state,
@@ -947,9 +947,9 @@ async fn approve_purchase_executive(
     State(state): State<FinancialRestState>,
     headers: HeaderMap,
     Path(purchase_request_id): Path<uuid::Uuid>,
-    body: Bytes,
+    JsonBytes(body): JsonBytes,
 ) -> Result<impl IntoResponse, RestError> {
-    let body: FinancialStepUpRequest = decode_financial_request(body)?;
+    let body: FinancialStepUpRequest = decode_financial_request(&body)?;
     let purchase_request_id = PurchaseRequestId::from_uuid(purchase_request_id);
     let (purchase, principal) = authorize_for_purchase(
         &state,
@@ -984,9 +984,9 @@ async fn reject_purchase_request(
     State(state): State<FinancialRestState>,
     headers: HeaderMap,
     Path(purchase_request_id): Path<uuid::Uuid>,
-    body: Bytes,
+    JsonBytes(body): JsonBytes,
 ) -> Result<impl IntoResponse, RestError> {
-    let body: RejectPurchaseRequest = decode_financial_request(body)?;
+    let body: RejectPurchaseRequest = decode_financial_request(&body)?;
     let purchase_request_id = PurchaseRequestId::from_uuid(purchase_request_id);
     let (purchase, principal) =
         authorize_for_purchase_read(&state, &headers, purchase_request_id).await?;
@@ -1060,9 +1060,9 @@ async fn execute_purchase(
     State(state): State<FinancialRestState>,
     headers: HeaderMap,
     Path(purchase_request_id): Path<uuid::Uuid>,
-    body: Bytes,
+    JsonBytes(body): JsonBytes,
 ) -> Result<impl IntoResponse, RestError> {
-    let body: FinancialStepUpRequest = decode_financial_request(body)?;
+    let body: FinancialStepUpRequest = decode_financial_request(&body)?;
     let purchase_request_id = PurchaseRequestId::from_uuid(purchase_request_id);
     let (purchase, principal) = authorize_for_purchase(
         &state,
@@ -1141,14 +1141,14 @@ fn validate_purchase_attachment_content_type(content_type: &str) -> Result<(), K
     }
 }
 
-fn decode_financial_request<T>(body: Bytes) -> Result<T, RestError>
+fn decode_financial_request<T>(body: &[u8]) -> Result<T, RestError>
 where
     T: DeserializeOwned + Default,
 {
     if body.is_empty() || body.iter().all(u8::is_ascii_whitespace) {
         return Ok(T::default());
     }
-    serde_json::from_slice(&body)
+    serde_json::from_slice(body)
         .map_err(|_| RestError::validation("request body must be valid JSON"))
 }
 
@@ -1620,7 +1620,7 @@ mod tests {
 
     #[test]
     fn empty_sensitive_financial_body_is_decoded_as_missing_step_up() {
-        let body: FinancialStepUpRequest = decode_financial_request(Bytes::new()).unwrap();
+        let body: FinancialStepUpRequest = decode_financial_request(&[]).unwrap();
         assert!(body.step_up.is_none());
     }
 

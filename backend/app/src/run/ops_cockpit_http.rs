@@ -105,10 +105,13 @@ pub fn build_ops_router(
         .route("/healthz", get(ops_healthz))
         .route("/readyz", get(ops_readyz))
         .with_state(probe)
-        .merge(console_ops_rest::router(
-            ops_state,
-            Some(config.request_timeout),
-        ));
+        .merge(
+            console_ops_rest::router(ops_state, Some(config.request_timeout)).layer(
+                axum::middleware::from_fn(
+                    console_platform_request_context::body_media::require_json_body,
+                ),
+            ),
+        );
 
     let router = match config.web_dist.clone() {
         Some(dist) => {

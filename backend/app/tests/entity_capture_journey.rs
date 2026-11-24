@@ -7,10 +7,11 @@
 #[path = "support/terms.rs"]
 mod terms;
 
-use axum::body::{Body, to_bytes};
+use axum::body::{Body, Bytes, to_bytes};
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
+use futures::{StreamExt, stream};
 use http::{HeaderMap, Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
@@ -38,7 +39,7 @@ impl Ctx {
         method: &str,
         uri: &str,
         content_type: &str,
-        body: Vec<u8>,
+        body: impl Into<Body>,
         keyed: bool,
     ) -> (StatusCode, HeaderMap, Vec<u8>) {
         let mut builder = Request::builder()
@@ -52,7 +53,7 @@ impl Ctx {
         let response = self
             .service
             .clone()
-            .oneshot(builder.body(Body::from(body)).unwrap())
+            .oneshot(builder.body(body.into()).unwrap())
             .await
             .unwrap();
         let (status, headers) = (response.status(), response.headers().clone());
@@ -75,13 +76,18 @@ impl Ctx {
         )
     }
 
-    async fn upload(&self, kind: &str, file_name: &str, bytes: &[u8]) -> (StatusCode, Value) {
+    fn multipart(kind: &str, file_name: &str, bytes: &[u8]) -> Vec<u8> {
         let mut body = format!(
             "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\nContent-Type: application/pdf\r\n\r\n"
         )
         .into_bytes();
         body.extend_from_slice(bytes);
         body.extend_from_slice(format!("\r\n--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\n{kind}\r\n--{BOUNDARY}--\r\n").as_bytes());
+        body
+    }
+
+    async fn upload(&self, kind: &str, file_name: &str, bytes: &[u8]) -> (StatusCode, Value) {
+        let body = Self::multipart(kind, file_name, bytes);
         let ct = format!("multipart/form-data; boundary={BOUNDARY}");
         let (status, _, out) = self
             .raw("POST", "/api/v1/entity-documents", &ct, body, false)
@@ -259,9 +265,57 @@ async fn a_certificate_is_typed_kept_and_read_back_with_reference_data(pool: PgP
     // (retention.entity_registration_document, 5 years by default). A body over
     // the global 2 MiB JSON limit is still accepted on the upload route.
     let mut reissued = b"%PDF-1.7 reissued ".to_vec();
-    reissued.resize(3 * 1024 * 1024, b' ');
-    let (status, second) = ctx.upload("BIZ_REG_CERT", "재발급.pdf", &reissued).await;
-    assert_eq!(status, StatusCode::CREATED, "{second}");
+    reissued.resize(console_entity_domain::document::MAX_BYTES, b' ');
+    let form = Bytes::from(Ctx::multipart("BIZ_REG_CERT", "재발급.pdf", &reissued));
+    let multipart = format!("multipart/form-data; boundary={BOUNDARY}");
+    let upload = (
+        "/api/v1/entity-documents",
+        multipart.as_str(),
+        form,
+        StatusCode::CREATED,
+    );
+    let command = (
+        "/api/v1/org-changes",
+        "application/json",
+        Bytes::from_static(b"{}"),
+        StatusCode::UNPROCESSABLE_ENTITY,
+    );
+    let mut document_ids = Vec::new();
+    for (first, second) in [(&upload, &command), (&command, &upload)] {
+        let (read, first_read) = tokio::sync::oneshot::channel();
+        let (release, finished) = tokio::sync::oneshot::channel();
+        let frames = stream::iter([Ok::<_, std::convert::Infallible>(first.2.clone())]).chain(
+            stream::once(async move {
+                read.send(()).unwrap();
+                finished.await.unwrap();
+                Ok(Bytes::new())
+            }),
+        );
+        let held = ctx.raw("POST", first.0, first.1, Body::from_stream(frames), false);
+        let other = async {
+            first_read.await.unwrap();
+            let result = ctx
+                .raw("POST", second.0, second.1, second.2.clone(), false)
+                .await;
+            release.send(()).unwrap();
+            result
+        };
+        let (one, two) = tokio::join!(held, other);
+        for (response, expected) in [(one, first.3), (two, second.3)] {
+            assert_eq!(
+                response.0,
+                expected,
+                "{}",
+                String::from_utf8_lossy(&response.2)
+            );
+            if expected == StatusCode::CREATED {
+                let doc: Value = serde_json::from_slice(&response.2).unwrap();
+                document_ids.push(doc["id"].as_str().unwrap().to_owned());
+            }
+        }
+    }
+    assert_eq!(document_ids[0], document_ids[1]);
+    let second_id = &document_ids[0];
     let version = reg["record"]["current"]["version"].as_i64().unwrap();
     let (status, revised) = ctx
         .call("PUT", &format!("/api/v1/business-registrations/{}", reg["record"]["id"].as_str().unwrap()), Some(json!({
@@ -270,7 +324,7 @@ async fn a_certificate_is_typed_kept_and_read_back_with_reference_data(pool: PgP
             "cert_issued_on": "2026-10-01", "business_address": address(), "unit_taxation": false,
             "tax_office_label": "삼성세무서", "tax_type": "01",
             "business_types": [{ "is_main": true, "sector": "정보통신업", "item": "응용 소프트웨어 개발" }],
-            "document_id": second["id"],
+            "document_id": second_id,
         })))
         .await;
     assert_eq!(status, StatusCode::OK, "{revised}");
@@ -283,7 +337,10 @@ async fn a_certificate_is_typed_kept_and_read_back_with_reference_data(pool: PgP
         .await;
     let items = docs["items"].as_array().unwrap();
     let first = items.iter().find(|d| d["id"] == doc["id"]).unwrap();
-    let newer = items.iter().find(|d| d["id"] == second["id"]).unwrap();
+    let newer = items
+        .iter()
+        .find(|d| d["id"].as_str() == Some(second_id.as_str()))
+        .unwrap();
     let superseded = first["superseded_at"].as_str().unwrap();
     let kst = OffsetDateTime::parse(superseded, &time::format_description::well_known::Rfc3339)
         .unwrap()

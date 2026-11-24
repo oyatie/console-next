@@ -27,9 +27,7 @@ pub use openapi::OPENAPI_FRAGMENT;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::header::AUTHORIZATION;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
@@ -50,6 +48,7 @@ use console_comms_domain::{FolderRole, MailSecurity, MessageAddress, normalize_s
 use console_kernel_core::{ErrorKind, KernelError, OrgId, TraceContext};
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::{Action, Feature, Principal, authorize_capability};
+use console_platform_request_context::body_media::JsonBytes;
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -83,6 +82,9 @@ pub const COMMS_ROUTE_PATHS: &[&str] = &[
 /// mail server) POSTs incoming-delivery events here, authenticated by a shared
 /// secret, so it is deliberately absent from the customer OpenAPI + SDK clients.
 pub const MAIL_MOX_WEBHOOK_PATH: &str = "/api/v1/mail/mox/webhook";
+
+// A text and HTML delivery with 200,000 ASCII bytes each occupies just over 400 kB.
+const MOX_DELIVERY_BODY_BYTES: usize = 512 * 1024;
 
 /// The outbound transport behind the [`SmtpSender`] port. `Smtp` is the original
 /// lettre client to an external account; `Mox` rides our own mox server's webapi.
@@ -229,6 +231,13 @@ pub fn router(state: CommsRestState) -> Router {
     // request-context layer so the layer's mandatory-bearer check never rejects it.
     let webhook = Router::new()
         .route(MAIL_MOX_WEBHOOK_PATH, post(mox_webhook))
+        .route_layer(axum::extract::DefaultBodyLimit::max(
+            MOX_DELIVERY_BODY_BYTES,
+        ))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.mox_webhook_secret.clone(),
+            webhook_auth::authenticate_delivery,
+        ))
         .with_state(state);
     authed.merge(webhook)
 }
@@ -725,25 +734,8 @@ struct WebhookAck {
 
 async fn mox_webhook(
     State(state): State<CommsRestState>,
-    headers: HeaderMap,
-    body: Bytes,
+    JsonBytes(body): JsonBytes,
 ) -> Result<Response, RestError> {
-    // 1. Authenticate BEFORE touching the (untrusted) body. The secret must be
-    //    configured; mox presents it verbatim as `Authorization: Bearer <secret>`.
-    webhook_auth::verify_mox_bearer_secret(
-        state.mox_webhook_secret.as_ref(),
-        headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()),
-    )
-    .map_err(|err| match err {
-        webhook_auth::MoxWebhookAuthError::Unconfigured => {
-            RestError::unavailable("mox delivery webhook is not configured")
-        }
-        webhook_auth::MoxWebhookAuthError::InvalidCredential => {
-            RestError::unauthorized("invalid mox webhook credential")
-        }
-    })?;
-
-    // 2. Parse the mox Incoming payload.
     let incoming: Incoming = serde_json::from_slice(&body)
         .map_err(|_| RestError::bad_request("malformed mox webhook payload"))?;
     let Some(recipient) = incoming.recipient_address() else {

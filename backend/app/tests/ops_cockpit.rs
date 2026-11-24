@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -28,8 +27,8 @@ use time::OffsetDateTime;
 use tokio::sync::watch;
 use tower::ServiceExt;
 
-#[path = "support/body_budget.rs"]
-mod body_budget;
+#[path = "ops_cockpit/body_admission.rs"]
+mod body_admission;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -205,23 +204,7 @@ fn ops_role_refuses_database_url_and_validates_bundle_with_exit_78() -> TestResu
     Ok(())
 }
 
-#[tokio::test]
-async fn cross_realm_routes_stay_404_and_metrics_start_at_zero() -> TestResult {
-    let dir = temp_bundle()?;
-    let dist = std::env::temp_dir().join(format!("ops-dist-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dist)?;
-    std::fs::write(dist.join("index.html"), "<!doctype html><title>ops</title>")?;
-
-    let handle = install_metrics_recorder()?;
-    init_ops_metrics();
-
-    let mut cfg = AppConfig::from_pairs([
-        ("CONSOLE_APP_ROLE", "ops".to_owned()),
-        ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
-        ("CONSOLE_OPS_CONFIG_DIR", dir.display().to_string()),
-        ("CONSOLE_WEB_DIST", dist.display().to_string()),
-    ])?;
-    cfg.request_body_memory_bytes = 0;
+async fn ops_router(cfg: &AppConfig) -> Result<axum::Router, Box<dyn std::error::Error>> {
     let ops_cfg = cfg.ops_cockpit.clone().ok_or("ops_cockpit")?;
     let now = OffsetDateTime::now_utc();
     let jwt = Arc::new(AccessJwtVerifier::new(&ops_cfg.settings.access)?);
@@ -246,25 +229,31 @@ async fn cross_realm_routes_stay_404_and_metrics_start_at_zero() -> TestResult {
         ops_cfg.settings.origin.clone(),
         rx,
     );
-    let ops_app = build_ops_router(
-        &cfg,
+    Ok(build_ops_router(
+        cfg,
         ops_state,
         Arc::new(AtomicBool::new(true)),
         Arc::new(AtomicBool::new(false)),
-    );
+    ))
+}
 
-    body_budget::assert_refused(
-        &ops_app,
-        console_platform_request_context::DEFAULT_REQUEST_BODY_BYTES,
-        || {
-            Request::post("/api/ops/v1/incidents")
-                .header("origin", ops_cfg.settings.origin.as_str())
-                .header("sec-fetch-site", "same-origin")
-                .header("content-type", "application/json")
-        },
-        "/code",
-    )
-    .await;
+#[tokio::test]
+async fn cross_realm_routes_stay_404_and_metrics_start_at_zero() -> TestResult {
+    let dir = temp_bundle()?;
+    let dist = std::env::temp_dir().join(format!("ops-dist-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dist)?;
+    std::fs::write(dist.join("index.html"), "<!doctype html><title>ops</title>")?;
+
+    let handle = install_metrics_recorder()?;
+    init_ops_metrics();
+
+    let cfg = AppConfig::from_pairs([
+        ("CONSOLE_APP_ROLE", "ops".to_owned()),
+        ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
+        ("CONSOLE_OPS_CONFIG_DIR", dir.display().to_string()),
+        ("CONSOLE_WEB_DIST", dist.display().to_string()),
+    ])?;
+    let ops_app = ops_router(&cfg).await?;
 
     // Ops router refuses all tenant/platform routes with JSON 404 (never index.html).
     for foreign in ["/api/v1/employees", "/api/platform/orgs", "/api/audit"] {
@@ -321,9 +310,7 @@ async fn cross_realm_routes_stay_404_and_metrics_start_at_zero() -> TestResult {
         assert!(metrics_text.contains(series), "missing metric {series}");
     }
 
-    let _ = Path::new(&dir);
     let _ = std::fs::remove_dir_all(dir);
     let _ = std::fs::remove_dir_all(dist);
-    let _ = BTreeMap::<String, String>::new();
     Ok(())
 }

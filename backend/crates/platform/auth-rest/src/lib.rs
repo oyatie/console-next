@@ -132,12 +132,18 @@ pub const ENROLLMENT_ROUTE_PATHS: &[&str] = &[
 
 pub fn router(state: AuthRestState) -> Router {
     let router = Router::new()
-        .route(PASSKEY_REGISTER_START_PATH, post(start_registration))
         .route(PASSKEY_REGISTER_FINISH_PATH, post(finish_registration))
-        .route(PASSKEY_LOGIN_START_PATH, post(start_login))
         .route(PASSKEY_LOGIN_FINISH_PATH, post(finish_login))
-        .route(PASSKEY_STEP_UP_START_PATH, post(start_mobile_step_up))
         .route(OTP_REDEEM_PATH, post(redeem_otp))
+        .route(TOKEN_REFRESH_PATH, post(refresh_token))
+        .route(DEVICE_LOGIN_POLL_PATH, post(poll_device_login))
+        .route(PASSKEY_LOGIN_START_PATH, post(start_login))
+        .layer(axum::extract::DefaultBodyLimit::max(
+            limits::SIGN_IN_BODY_BYTES,
+        ))
+        .route(DEVICE_LOGIN_START_PATH, post(start_device_login))
+        .route(PASSKEY_REGISTER_START_PATH, post(start_registration))
+        .route(PASSKEY_STEP_UP_START_PATH, post(start_mobile_step_up))
         .route(ADMIN_OTP_ISSUE_PATH, post(issue_admin_otp))
         .route(ADMIN_CREDENTIAL_RESET_PATH, post(admin_credential_reset))
         .route(AUTH_PASSKEYS_PATH, get(list_self_passkeys))
@@ -150,8 +156,6 @@ pub fn router(state: AuthRestState) -> Router {
             delete(delete_self_passkey).patch(rename_self_passkey),
         )
         .route(PASSKEY_ENROLL_HANDOFF_PATH, post(enroll_handoff))
-        .route(DEVICE_LOGIN_START_PATH, post(start_device_login))
-        .route(DEVICE_LOGIN_POLL_PATH, post(poll_device_login))
         .route(DEVICE_LOGIN_APPROVE_PATH, post(approve_device_login))
         .route(
             DEVICE_LOGIN_APPROVE_SESSION_PATH,
@@ -159,7 +163,6 @@ pub fn router(state: AuthRestState) -> Router {
         )
         .route(PRIVACY_CONSENT_STATUS_PATH, post(privacy_consent_status))
         .route(PRIVACY_CONSENT_ACCEPT_PATH, post(accept_privacy_consent))
-        .route(TOKEN_REFRESH_PATH, post(refresh_token))
         .route(LOGOUT_PATH, post(logout))
         .route(GROUP_ADMIN_GROUPS_PATH, get(list_group_admin_groups))
         .route(

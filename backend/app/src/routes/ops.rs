@@ -39,7 +39,23 @@ pub(super) fn base_router(state: &AppState) -> Router {
         .route(WELL_KNOWN_AASA_PATH, get(apple_app_site_association))
         .route(WELL_KNOWN_ASSETLINKS_PATH, get(android_assetlinks))
         // B-01: unauthenticated and DB-free, so it answers while the API sheds.
-        .route("/api/v1/client-errors", client_errors::post(state))
+        .route(
+            "/api/v1/client-errors",
+            client_errors::post(state).layer(axum::middleware::from_fn(
+                |request: axum::extract::Request, next: axum::middleware::Next| async move {
+                    use axum::response::IntoResponse;
+                    use console_platform_request_context::body_media::BodyMedia;
+                    // sendBeacon sends string payloads as text/plain.
+                    match BodyMedia::from_headers(request.headers()) {
+                        BodyMedia::Json | BodyMedia::Text | BodyMedia::Unspecified => {
+                            next.run(request).await
+                        }
+                        _ => axum::extract::rejection::MissingJsonContentType::default()
+                            .into_response(),
+                    }
+                },
+            )),
+        )
         // B-15: deployment config, read by the SPA at boot.
         .route("/api/v1/release-toggles", get(release_toggles))
         .with_state(state.clone())

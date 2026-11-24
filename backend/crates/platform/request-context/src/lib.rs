@@ -28,6 +28,7 @@ pub use authorization::Authorization;
 mod current_claims;
 pub use current_claims::{validate_current_claims, validate_current_claims_in_tx};
 pub mod audit_context;
+pub mod body_media;
 mod commands;
 pub use commands::SupportsDryRun;
 pub mod conflict;

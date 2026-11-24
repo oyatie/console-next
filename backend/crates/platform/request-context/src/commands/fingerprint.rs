@@ -1,41 +1,58 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::DEFAULT_REQUEST_BODY_BYTES;
+use crate::body_media::BodyMedia;
 use serde_json::Value;
+use std::borrow::Cow;
 
-pub(super) fn for_body(bytes: &[u8]) -> Vec<u8> {
-    // Only multipart routes accept more than the JSON allowance. Their
-    // idempotency key binds the wire bytes, including the multipart boundary.
-    if bytes.len() > DEFAULT_REQUEST_BODY_BYTES {
-        return bytes.to_vec();
+pub(super) fn for_body(bytes: &[u8], media: BodyMedia) -> Cow<'_, [u8]> {
+    // Uploads bind the exact wire representation, even when the bytes are valid JSON.
+    if media != BodyMedia::Json {
+        return Cow::Borrowed(bytes);
     }
     let Ok(mut body) = serde_json::from_slice::<Value>(bytes) else {
-        return bytes.to_vec();
+        return Cow::Borrowed(bytes);
     };
     if let Some(object) = body.as_object_mut() {
         object.remove("step_up");
     }
     body.sort_all_objects();
-    serde_json::to_vec(&body).unwrap_or_else(|_| bytes.to_vec())
+    Cow::Owned(body.to_string().into_bytes())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::BodyMedia;
     #[test]
     fn fingerprint_ignores_proof_but_binds_actual_inputs() {
         assert_eq!(
-            super::for_body(br#"{"a":1,"step_up":{"ceremony_id":"old"}}"#),
-            super::for_body(br#"{"step_up":{"ceremony_id":"new"},"a":1}"#)
+            super::for_body(
+                br#"{"a":1,"step_up":{"ceremony_id":"old"}}"#,
+                BodyMedia::Json
+            ),
+            super::for_body(
+                br#"{"step_up":{"ceremony_id":"new"},"a":1}"#,
+                BodyMedia::Json
+            )
         );
         assert_ne!(
-            super::for_body(br#"{"a":1}"#),
-            super::for_body(br#"{"a":2}"#)
+            super::for_body(br#"{"a":1}"#, BodyMedia::Json),
+            super::for_body(br#"{"a":2}"#, BodyMedia::Json)
         );
     }
 
     #[test]
-    fn upload_sized_command_bodies_keep_their_wire_fingerprint() {
-        let mut bytes = br#"{ "x": 1 }"#.to_vec();
-        bytes.resize(super::DEFAULT_REQUEST_BODY_BYTES + 1, b' ');
-        assert!(super::for_body(&bytes) == bytes);
+    fn non_json_commands_bind_the_wire_representation_at_any_size() {
+        let bytes = br#"{ "x": 1 }"#;
+        for media in [
+            BodyMedia::Text,
+            BodyMedia::Other,
+            BodyMedia::Unspecified,
+            BodyMedia::JsonBaseSubtype,
+        ] {
+            assert_eq!(super::for_body(bytes, media).as_ref(), bytes);
+        }
+        assert_eq!(
+            super::for_body(bytes, BodyMedia::Json).as_ref(),
+            br#"{"x":1}"#
+        );
     }
 }

@@ -1,40 +1,44 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+//! Both listeners reserve memory as body chunks arrive and retain it until the
+//! handler returns. Exhaustion wakes the middleware to send 503 with Retry-After
+//! before a downstream extractor can turn an admission refusal into a parse error.
 use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::Router;
 use axum::body::{Body, HttpBody};
 use axum::extract::{Request, State};
+use axum::http::StatusCode;
 use axum::middleware::{Next, from_fn_with_state};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
+use console_platform_request_context::body_media::BodyMedia;
 use futures::StreamExt;
 use futures::future::{Either, ready};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
 use super::{MAX_REQUEST_BODY_BYTES, overload::unavailable};
 
+/// Half the shipped API container's 512 MiB remains available to other work.
+pub(crate) const DEFAULT_BODY_MEMORY_BYTES: usize = 256 * 1024 * 1024;
+
 // A 2 MiB array of one-key objects retains 107 MiB with the application's JSON
 // features. Reserve for both the decoded value and a command's canonical copy.
 const JSON_MEMORY_PER_BYTE: usize = 128;
-// Only multipart uploads can exceed the JSON cap. Account for capture, fingerprint
-// and multipart buffers while the command is in flight.
-const UPLOAD_MEMORY_PER_BYTE: usize = 4;
-
-fn memory_charge(bytes: usize) -> usize {
-    let json = bytes.min(MAX_REQUEST_BODY_BYTES) * JSON_MEMORY_PER_BYTE;
-    json.max(bytes.saturating_mul(UPLOAD_MEMORY_PER_BYTE))
-}
+// Captured wire bytes plus up to two wire lengths for a growing upload buffer.
+// Command reservation hashes the fingerprint before binding it to a query.
+const UPLOAD_MEMORY_PER_BYTE: usize = 3;
 
 /// Apply the individual extraction limit and one admission pool shared by all routes.
 pub(crate) fn with_body_budget(router: Router, budget: usize) -> Router {
+    // A route-owned extractor limit runs inside this default and takes precedence.
     router
         .layer(axum::extract::DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
         .layer(from_fn_with_state(
             Arc::new(Semaphore::new(budget)),
-            admit_body,
+            charge_body_memory,
         ))
 }
 
-async fn admit_body(
+async fn charge_body_memory(
     State(budget): State<Arc<Semaphore>>,
     request: Request,
     next: Next,
@@ -42,41 +46,64 @@ async fn admit_body(
     if request.body().is_end_stream() {
         return next.run(request).await;
     }
+    let (rate, max_charge) = match BodyMedia::from_headers(request.headers()) {
+        BodyMedia::Other => (UPLOAD_MEMORY_PER_BYTE, DEFAULT_BODY_MEMORY_BYTES / 4),
+        _ => (
+            JSON_MEMORY_PER_BYTE,
+            MAX_REQUEST_BODY_BYTES * JSON_MEMORY_PER_BYTE,
+        ),
+    };
     let (parts, body) = request.into_parts();
-    let mut bytes_read = 0usize;
-    let (exhausted, mut refusal) = watch::channel(());
-    let reservation = Arc::new(Mutex::new(None::<OwnedSemaphorePermit>));
-    let streaming = Arc::clone(&reservation);
+    let mut charged_bytes = 0usize;
+    let (refuse_tx, mut refuse_rx) = watch::channel(StatusCode::SERVICE_UNAVAILABLE);
+    let handler_charge = Arc::new(Mutex::new(None::<OwnedSemaphorePermit>));
+    let body_charge = Arc::clone(&handler_charge);
     let stream = body.into_data_stream().then(move |chunk| {
         if let Ok(data) = &chunk {
-            let total = bytes_read.saturating_add(data.len());
-            let additional = memory_charge(total) - memory_charge(bytes_read);
-            let charge = u32::try_from(additional).unwrap_or(u32::MAX);
-            let Ok(permit) = Arc::clone(&budget).try_acquire_many_owned(charge) else {
-                let exhausted = exhausted.clone();
-                return Either::Left(async move {
-                    // Cancel the handler before an extractor can persist a body error.
-                    // A body consumed after the response has started gets a stream error.
-                    exhausted.send_replace(());
-                    exhausted.closed().await;
-                    Err(axum::Error::new("request body memory budget exhausted"))
-                });
+            let chunk_charge = data.len().saturating_mul(rate);
+            let total = charged_bytes.saturating_add(chunk_charge);
+            let result = if total > max_charge {
+                Err(StatusCode::PAYLOAD_TOO_LARGE)
+            } else {
+                Arc::clone(&budget)
+                    .try_acquire_many_owned(chunk_charge as u32)
+                    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
             };
-            let mut held = streaming.lock().unwrap_or_else(PoisonError::into_inner);
+            let permit = match result {
+                Ok(permit) => permit,
+                Err(status) => {
+                    let refuse_tx = refuse_tx.clone();
+                    return Either::Left(async move {
+                        refuse_tx.send_replace(status);
+                        refuse_tx.closed().await;
+                        Err(axum::Error::new("request body admission refused"))
+                    });
+                }
+            };
+            let mut held = body_charge.lock().unwrap_or_else(PoisonError::into_inner);
             match held.as_mut() {
                 Some(held) => held.merge(permit),
                 None => *held = Some(permit),
             }
-            bytes_read = total;
+            charged_bytes = total;
         }
         Either::Right(ready(chunk))
     });
     let request = Request::from_parts(parts, Body::from_stream(stream));
     // The handler can retain its parsed value after it has dropped the body.
-    tokio::select! {
-        Ok(()) = refusal.changed() => unavailable(),
+    let response = tokio::select! {
+        Ok(()) = refuse_rx.changed() => match *refuse_rx.borrow() {
+            StatusCode::SERVICE_UNAVAILABLE => {
+                metrics::counter!("request_body_budget_refusals_total").increment(1);
+                tracing::debug!("request body memory budget exhausted");
+                unavailable()
+            }
+            status => (status, "request body too large").into_response(),
+        },
         response = next.run(request) => response,
-    }
+    };
+    drop(handler_charge);
+    response
 }
 
 #[cfg(test)]

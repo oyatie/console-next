@@ -9,7 +9,6 @@
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
-use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -24,6 +23,7 @@ use console_platform_authz::{
     Action, Feature, Principal, ServicePrincipal, authorize, authorize_service,
 };
 use console_platform_db::{DbError, insert_audit_event, with_audits, with_org_conn};
+use console_platform_request_context::body_media::JsonBytes;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
@@ -525,7 +525,7 @@ async fn disable_source_system_credential(
 async fn ingest_source(
     State(state): State<ProductionRestState>,
     headers: HeaderMap,
-    body: Bytes,
+    JsonBytes(body): JsonBytes,
 ) -> Result<Json<SourceIngressReceipt>, RestError> {
     let hmac_key = state
         .service_principal_hmac_key
