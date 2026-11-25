@@ -299,3 +299,27 @@ test("PageDown and PageUp follow the measured viewport when it resizes", async (
     await expect(page.locator("#grid-1-0 input")).toBeFocused();
   }
 });
+
+test("the selection preview shows one proposed value and each employee's previous value", async ({ page }) => {
+  await page.route("**/api/v1/employees/corrections/bulk/preview", (route) => route.fulfill({ json: {
+    preview_id: "preview-test", preview_digest: "digest-test", step_up_required: false,
+    counts: { selected: 2, change: 2, pending: 0, unchanged: 0, refused: 0 },
+    shared_fields: { job: { after: "Line lead", count: 2 } },
+    rows: ["Assembler", "Technician"].map((before, i) => ({
+      employee_id: `emp-${i + 1}`, outcome: "CHANGE", fields: [{ field: "job", before, path: "NOW" }],
+    })),
+  } }));
+  await mount(page, true, "page");
+  await page.locator("#grid-0-2").press("F2");
+  await page.keyboard.insertText("Line lead");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  const columns = page.getByRole("table", { name: "By column" });
+  await expect(columns.getByText("Line lead", { exact: true })).toBeVisible();
+  await expect(page.getByText("Line lead", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "By row" }).getByRole("row")).toContainText(["Assembler", "Technician"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("html").evaluate((element) => { element.dataset.theme = "dark"; });
+  await expect(columns.getByText("Line lead", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

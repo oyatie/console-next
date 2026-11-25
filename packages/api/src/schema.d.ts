@@ -17952,6 +17952,13 @@ export interface components {
             counts: components["schemas"]["BulkEmployeeCorrectionCounts"];
             /** @description A sole holder writes a high-risk field; the commit needs step_up (EXCEPTION_DECIDE bound to preview_id). */
             step_up_required: boolean;
+            /** @description Selection only. Each requested field has one normalized value and the number of employees who will write it. */
+            shared_fields?: {
+                [key: string]: {
+                    after: string | null;
+                    count: number;
+                };
+            };
             rows: {
                 employee_id: components["schemas"]["Uuid"];
                 name?: string | null;
@@ -17965,6 +17972,7 @@ export interface components {
                     field: string;
                     /** @description The recorded value. A birth date, address, phone or personal email is its mask; only the governed reveal returns those. */
                     before?: string | null;
+                    /** @description Grid rows only. For a selection the proposed value is in shared_fields. */
                     after?: string | null;
                     /** @enum {string} */
                     path: "NOW" | "SECOND_PERSON" | "SOLE_HOLDER_REVIEW";

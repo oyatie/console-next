@@ -132,9 +132,10 @@ async fn a_selection_previews_exact_counts_and_commits_one_job(pool: PgPool) {
     assert!(!p.step_up_required);
     let a = row(&p, w.in_a);
     assert_eq!(a.outcome, "CHANGE");
+    assert_eq!(a.fields[0].before.as_deref(), Some("현장"));
     assert_eq!(
-        (a.fields[0].before.as_deref(), a.fields[0].after.as_deref()),
-        (Some("현장"), Some("설비"))
+        serde_json::to_value(&p).unwrap()["shared_fields"]["job"]["count"],
+        1
     );
     assert_eq!(row(&p, w.in_b).outcome, "UNCHANGED");
     // The preview wrote nothing.

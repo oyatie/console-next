@@ -5,7 +5,8 @@ use console_hr_domain::lifecycle::event::NormalizedEmployeeLifecycleTransition;
 use console_hr_domain::lifecycle::leave_facts::{LEAVE_TYPES, check_leave_facts};
 use console_hr_domain::lifecycle::transition::default_lifecycle_status;
 use console_hr_domain::text::{
-    normalize_enum_text, normalize_limited_text, normalize_optional_text, parse_yyyy_mm_dd,
+    normalize_enum_text, normalize_limited_text, normalize_optional_limited_text,
+    normalize_optional_text, parse_yyyy_mm_dd,
 };
 
 use super::requests::CreateEmployeeLifecycleEventRequest;
@@ -90,7 +91,7 @@ pub fn normalize_lifecycle_transition(
     }
     let to_position = match to_job_title_id {
         Some(_) => None,
-        None => normalize_optional_text(body.to_position),
+        None => normalize_optional_limited_text(body.to_position, 200, "to_position")?,
     };
     if event_type == "PROMOTE"
         && to_position.is_none()
@@ -171,8 +172,8 @@ pub fn normalize_lifecycle_transition(
     Ok(NormalizedEmployeeLifecycleTransition {
         event_type,
         to_status,
-        to_company: normalize_optional_text(body.to_company),
-        to_org_unit: normalize_optional_text(body.to_org_unit),
+        to_company: normalize_optional_limited_text(body.to_company, 200, "to_company")?,
+        to_org_unit: normalize_optional_limited_text(body.to_org_unit, 200, "to_org_unit")?,
         to_org_unit_id: body.to_org_unit_id,
         to_position,
         expected_return_date,
@@ -217,6 +218,35 @@ mod tests {
         .unwrap();
         set(&mut body);
         normalize_lifecycle_transition(body).unwrap_err().message
+    }
+
+    #[test]
+    fn destination_labels_are_bounded_after_trimming() {
+        let limit = "é".repeat(200);
+        for field in ["to_company", "to_org_unit", "to_position"] {
+            let normalize = |value: String| {
+                let mut body = serde_json::json!({
+                    "event_type": "PROMOTE", "effective_date": "2026-10-19",
+                    "comment": "promotion", "to_position": "lead",
+                });
+                body[field] = value.into();
+                normalize_lifecycle_transition(serde_json::from_value(body).unwrap())
+            };
+            let transition = normalize(format!(" {limit} ")).unwrap();
+            let stored = match field {
+                "to_company" => transition.to_company,
+                "to_org_unit" => transition.to_org_unit,
+                _ => transition.to_position,
+            };
+            assert_eq!(stored.as_ref(), Some(&limit));
+            let error = normalize(format!("{limit}é")).unwrap_err();
+            assert_eq!(error.status, http::StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(error.code, "validation");
+            assert_eq!(
+                error.message,
+                format!("{field} must be 200 characters or fewer")
+            );
+        }
     }
 
     #[test]

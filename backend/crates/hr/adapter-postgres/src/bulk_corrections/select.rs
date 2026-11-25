@@ -146,23 +146,31 @@ fn grid_row(row: BulkCorrectionRow) -> Result<GridRow, HrError> {
     })
 }
 
+pub(super) struct ResolvedRows<'a> {
+    pub rows: Vec<RowInput<'a>>,
+    pub shared_changes: &'a [CheckedChange],
+}
+
 /// Every employee the request names, in id order, with its values.
 pub(super) async fn resolve<'a>(
     tx: &mut Transaction<'_, Postgres>,
     targets: &'a mut Targets,
-) -> Result<Vec<RowInput<'a>>, HrError> {
+) -> Result<ResolvedRows<'a>, HrError> {
     let (selection, changes) = match targets {
         Targets::Selection { selection, changes } => (selection, changes),
         Targets::Grid(grid) => {
-            return Ok(grid
-                .iter_mut()
-                .map(|row| RowInput {
-                    employee_id: row.employee_id,
-                    changes: &row.changes,
-                    refusals: std::mem::take(&mut row.refusals),
-                    expected_updated_at: row.expected_updated_at,
-                })
-                .collect());
+            return Ok(ResolvedRows {
+                shared_changes: &[],
+                rows: grid
+                    .iter_mut()
+                    .map(|row| RowInput {
+                        employee_id: row.employee_id,
+                        changes: &row.changes,
+                        refusals: std::mem::take(&mut row.refusals),
+                        expected_updated_at: row.expected_updated_at,
+                    })
+                    .collect(),
+            });
         }
     };
     let filters = filters(selection)?;
@@ -171,7 +179,10 @@ pub(super) async fn resolve<'a>(
     query.push_bind(selection.exclude_ids.clone());
     query.push(")) ORDER BY e.id");
     let ids: Vec<Uuid> = query.build_query_scalar().fetch_all(tx.as_mut()).await?;
-    selected_rows(ids, changes)
+    Ok(ResolvedRows {
+        rows: selected_rows(ids, changes)?,
+        shared_changes: changes,
+    })
 }
 
 fn selected_rows(ids: Vec<Uuid>, changes: &[CheckedChange]) -> Result<Vec<RowInput<'_>>, HrError> {
@@ -207,6 +218,33 @@ mod tests {
                 .all(|row| std::ptr::eq(row.changes, &changes[..]))
         );
         assert_eq!(changes[0].value.1.as_deref(), Some("engineer"));
+    }
+
+    #[test]
+    fn separated_rows_must_not_repeat_an_employee() {
+        let row = |id| BulkCorrectionRow {
+            employee_id: Uuid::from_u128(id),
+            changes: Map::from_iter([("job".into(), json!("engineer"))]),
+            expected_updated_at: None,
+        };
+        let error = check_targets(None, None, vec![row(1), row(2), row(1)])
+            .err()
+            .unwrap();
+        assert_eq!(error.status, http::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(error.message, "rows must not repeat an employee");
+    }
+
+    #[test]
+    fn only_client_errors_belong_to_a_row() {
+        let error = row_refusal(None, HrError::internal("record read failed")).unwrap_err();
+        assert_eq!(error.status, http::StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.message, "record read failed");
+        let refusal = row_refusal(Some("job"), HrError::validation("invalid job")).unwrap();
+        assert_eq!(refusal.field.as_deref(), Some("job"));
+        assert_eq!(
+            (refusal.code, refusal.message.as_str()),
+            ("validation", "invalid job")
+        );
     }
 
     #[test]

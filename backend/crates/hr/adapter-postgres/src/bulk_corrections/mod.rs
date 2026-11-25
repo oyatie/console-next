@@ -24,6 +24,8 @@ mod plan;
 mod read;
 mod select;
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
@@ -141,7 +143,9 @@ pub struct BulkCorrectionField {
     pub field: String,
     /// The recorded value; a field the reveal governs as its mask.
     pub before: Option<String>,
-    pub after: Option<String>,
+    /// Grid rows carry their own value, including an explicit null to clear it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<Option<String>>,
     /// NOW, SECOND_PERSON or SOLE_HOLDER_REVIEW.
     pub path: &'static str,
 }
@@ -178,6 +182,13 @@ pub struct BulkCorrectionRefusal {
 }
 
 #[derive(Debug, Serialize)]
+pub struct SharedCorrectionField {
+    pub after: Option<String>,
+    /// Employees whose plan writes this field, including writes awaiting approval.
+    pub count: usize,
+}
+
+#[derive(Debug, Serialize)]
 pub struct BulkCorrectionPreview {
     /// The job id the commit records; the sole holder's step-up binds it.
     pub preview_id: Uuid,
@@ -186,6 +197,8 @@ pub struct BulkCorrectionPreview {
     pub counts: BulkCorrectionCounts,
     /// A sole holder commits a high-risk field: the commit needs `step_up`.
     pub step_up_required: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shared_fields: BTreeMap<String, SharedCorrectionField>,
     /// Every selected employee, in id order.
     pub rows: Vec<BulkCorrectionPreviewRow>,
 }

@@ -3,7 +3,7 @@
 //! digest. The preview reads without locks; the commit plans again over
 //! the rows it has locked and must arrive at the same digest.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use console_hr_domain::corrections::bulk::{FieldPath, RowOutcome, field_path};
 use console_hr_domain::corrections::route_for_current;
@@ -13,10 +13,10 @@ use serde::Serialize;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::select::RowInput;
+use super::select::{ResolvedRows, RowInput};
 use super::{
     BulkCorrectionCounts, BulkCorrectionField, BulkCorrectionPreview, BulkCorrectionPreviewRow,
-    BulkCorrectionRefusal, row_refusal,
+    BulkCorrectionRefusal, SharedCorrectionField, row_refusal,
 };
 use crate::HrError;
 use crate::corrections::{
@@ -26,8 +26,8 @@ use crate::digest::json_sha256_hex;
 
 /// One employee's plan: the preview row, and for CHANGE / PENDING the record
 /// read and the differing values with their path.
-pub(super) struct PlannedRow<'a> {
-    pub row: BulkCorrectionPreviewRow,
+struct PlannedRow<'a> {
+    row: BulkCorrectionPreviewRow,
     record: PlannedWrites<'a>,
 }
 
@@ -177,12 +177,28 @@ async fn plan_row<'a>(
 pub(super) async fn plan<'a>(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
-    inputs: Vec<RowInput<'a>>,
+    inputs: ResolvedRows<'a>,
     holders: SecondPersonContext,
-) -> Result<Vec<PlannedRow<'a>>, HrError> {
+    reason: &str,
+    note: Option<&str>,
+) -> Result<CorrectionPlan<'a>, HrError> {
+    let mut shared_fields: BTreeMap<_, _> = inputs
+        .shared_changes
+        .iter()
+        .map(|change| {
+            let (field, after) = &change.value;
+            (
+                field.clone(),
+                SharedCorrectionField {
+                    after: after.clone(),
+                    count: 0,
+                },
+            )
+        })
+        .collect();
     let mut numbers = BTreeSet::new();
-    let mut planned = Vec::with_capacity(inputs.len());
-    for input in inputs {
+    let mut planned = Vec::with_capacity(inputs.rows.len());
+    for input in inputs.rows {
         let mut row = BulkCorrectionPreviewRow {
             employee_id: input.employee_id,
             name: None,
@@ -203,11 +219,20 @@ pub(super) async fn plan<'a>(
                 row.outcome = RowOutcome::of(&paths).as_str();
                 row.fields = writes
                     .iter()
-                    .map(|((field, after), path)| BulkCorrectionField {
-                        field: field.clone(),
-                        before: shown(&head, field),
-                        after: after.clone(),
-                        path: path.as_str(),
+                    .map(|((field, after), path)| {
+                        let after = match shared_fields.get_mut(field) {
+                            Some(shared) => {
+                                shared.count += 1;
+                                None
+                            }
+                            None => Some(after.clone()),
+                        };
+                        BulkCorrectionField {
+                            field: field.clone(),
+                            before: shown(&head, field),
+                            after,
+                            path: path.as_str(),
+                        }
                     })
                     .collect();
                 planned.push(PlannedRow {
@@ -234,7 +259,7 @@ pub(super) async fn plan<'a>(
             }
         }
     }
-    Ok(planned)
+    preview(planned, shared_fields, reason, note)
 }
 
 pub(super) struct CorrectionPlan<'a> {
@@ -243,8 +268,9 @@ pub(super) struct CorrectionPlan<'a> {
 }
 
 /// Move the planned rows into the preview and retain the writes for commit.
-pub(super) fn preview<'a>(
+fn preview<'a>(
     planned: Vec<PlannedRow<'a>>,
+    shared_fields: BTreeMap<String, SharedCorrectionField>,
     reason_code: &str,
     note: Option<&str>,
 ) -> Result<CorrectionPlan<'a>, HrError> {
@@ -261,16 +287,19 @@ pub(super) fn preview<'a>(
             _ => counts.refused += 1,
         }
     }
-    // Field order preserves the digest of previews already issued.
+    // Grid previews keep their existing digest when there are no shared fields.
     #[derive(Serialize)]
     struct CanonicalPreview<'a> {
         reason_code: &'a str,
         note: Option<&'a str>,
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        shared_fields: &'a BTreeMap<String, SharedCorrectionField>,
         rows: &'a [BulkCorrectionPreviewRow],
     }
     let digest = json_sha256_hex(&CanonicalPreview {
         reason_code,
         note,
+        shared_fields: &shared_fields,
         rows: &rows,
     })
     .map_err(|error| HrError::internal(format!("cannot serialize correction preview: {error}")))?;
@@ -287,6 +316,7 @@ pub(super) fn preview<'a>(
             preview_digest: digest,
             counts,
             step_up_required,
+            shared_fields,
             rows,
         },
         records,
@@ -307,7 +337,7 @@ mod tests {
             fields: vec![BulkCorrectionField {
                 field: "careers".into(),
                 before: None,
-                after: Some(after),
+                after: Some(Some(after)),
                 path: "NOW",
             }],
             code: None,
@@ -318,8 +348,9 @@ mod tests {
 
     #[test]
     fn preview_moves_the_planned_value_and_preserves_its_digest() {
-        let row = changed_row("employment history".into());
-        let after = row.fields[0].after.as_ref().unwrap().as_ptr();
+        let value = String::from("employment history");
+        let after = value.as_ptr();
+        let row = changed_row(value);
         let reason = "DATA_ENTRY_ERROR";
         let note = Some("correction");
         let canonical = serde_json::json!({ "reason_code": reason, "note": note, "rows": [&row] });
@@ -331,10 +362,17 @@ mod tests {
                 writes: vec![],
             },
         }];
-        let result = preview(planned, reason, note).unwrap().preview;
+        let result = preview(planned, BTreeMap::new(), reason, note)
+            .unwrap()
+            .preview;
         assert_eq!(result.preview_digest, expected);
         assert_eq!(
-            result.rows[0].fields[0].after.as_ref().unwrap().as_ptr(),
+            result.rows[0].fields[0]
+                .after
+                .as_ref()
+                .and_then(Option::as_deref)
+                .unwrap()
+                .as_ptr(),
             after
         );
     }

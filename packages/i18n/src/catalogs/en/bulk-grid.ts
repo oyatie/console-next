@@ -72,6 +72,7 @@ export const enBulkGrid = {
   "bulkGrid.preview.rowsFilter.change": "Applies {n, number}",
   "bulkGrid.preview.rowsFilter.refused": "Errors {n, number}",
   "bulkGrid.preview.col.cells": "Cells",
+  "bulkGrid.preview.col.before": "Before",
   "bulkGrid.preview.col.diff": "Before → after",
   "bulkGrid.preview.col.record": "Record",
   "bulkGrid.path.NOW": "Correct",

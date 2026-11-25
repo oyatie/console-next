@@ -74,6 +74,7 @@ export const koBulkGrid: Record<keyof typeof enBulkGrid, string> = {
   "bulkGrid.preview.rowsFilter.change": "반영 {n, number}",
   "bulkGrid.preview.rowsFilter.refused": "오류 {n, number}",
   "bulkGrid.preview.col.cells": "칸",
+  "bulkGrid.preview.col.before": "변경 전",
   "bulkGrid.preview.col.diff": "전 → 후",
   "bulkGrid.preview.col.record": "기록",
   "bulkGrid.path.NOW": "정정",

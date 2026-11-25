@@ -11,6 +11,18 @@ properties:
   step_up_required:
     type: boolean
     description: A sole holder writes a high-risk field; the commit needs step_up (EXCEPTION_DECIDE bound to preview_id).
+  shared_fields:
+    type: object
+    description: Selection only. Each requested field has one normalized value and the number of employees who will write it.
+    additionalProperties:
+      type: object
+      required: [after, count]
+      properties:
+        after:
+          type: [string, 'null']
+        count:
+          type: integer
+          minimum: 0
   rows:
     type: array
     items:
@@ -44,6 +56,7 @@ properties:
                 description: The recorded value. A birth date, address, phone or personal email is its mask; only the
                   governed reveal returns those.
               after:
+                description: Grid rows only. For a selection the proposed value is in shared_fields.
                 type: [string, 'null']
               path:
                 type: string
