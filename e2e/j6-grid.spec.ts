@@ -4,9 +4,10 @@ import { clickCounter } from "./clicks";
 import { go, registerEmployee } from "./flows";
 import { staffedTenant } from "./setup-flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
+import { clearShifts } from "./stability";
 
-// Longer than the server takes for 직무 (200 bytes): the grid lets it through, the server's check refuses that cell.
-const LONG_JOB = "직".repeat(70);
+// The grid accepts the paste so the server can report the 200-character job limit on that cell.
+const LONG_JOB = "직".repeat(201);
 
 // J6 일괄 수정 (spec E6-grid → preview → done, MR-27): pick people, paste a spreadsheet block, fix the cell in error,
 // check what the server will write, apply it once, and see it on the card.
@@ -17,6 +18,8 @@ test("J6 bulk edit: a pasted block shows old → new, an error blocks only itsel
   const names = ["강정정", "남정정", "도정정"];
   for (const [i, name] of names.entries()) await registerEmployee(admin, { name, number: `G-000${i + 1}`, unit: "인사부" });
 
+  // Measure roster and grid arrival from here, after the company and employee setup screens.
+  await admin.evaluate(clearShifts);
   await go(admin, "/people");
   const find = admin.getByRole("searchbox", { name: "이름 또는 사번" });
   await find.fill("정정");
@@ -63,7 +66,7 @@ test("J6 bulk edit: a pasted block shows old → new, an error blocks only itsel
   await expect(rows.getByRole("row", { name: /강정정/ })).toContainText("경기 평택시 고덕동 31");
   await expect(rows).not.toContainText("MANUAL_UNVERIFIED");
   // The server's check refused one cell (BE-EMP-UI §6): the row names the field it refused.
-  await expect(rows.getByRole("row", { name: /남정정/ })).toContainText("직무 · ");
+  await expect(rows.getByRole("row", { name: /남정정/ }).getByRole("cell", { name: "직무 · 입력 내용을 확인한 뒤 다시 시도하십시오.", exact: true })).toBeVisible();
   await c.click(admin.getByRole("button", { name: /칸 반영/ }));
   await expect(admin.getByText("사유 분류를 선택하십시오").first()).toBeVisible();
   await c.click(admin.getByRole("radiogroup", { name: /정정 사유/ }).getByText("입력 실수", { exact: true }));
@@ -90,12 +93,13 @@ test("J6 bulk edit: a pasted block shows old → new, an error blocks only itsel
     }
     await r.fulfill({ response });
   });
+  const navigating = go(admin, "/people");
   try {
-    await go(admin, "/people");
     await expect.poll(() => requested).toBe(true);
     await find.fill("G-0001");
   } finally {
     release();
+    await navigating;
   }
   // A delayed Back read must not restore row focus over someone already typing a new search.
   await expect(admin.getByRole("row", { name: /G-0001/ })).toBeVisible();
