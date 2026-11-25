@@ -27,19 +27,42 @@ const JSON_MEMORY_PER_BYTE: usize = 128;
 // Command reservation hashes the fingerprint before binding it to a query.
 const UPLOAD_MEMORY_PER_BYTE: usize = 3;
 
+#[derive(Clone)]
+struct BodyBudget {
+    pool: Arc<Semaphore>,
+    max_request_charge: usize,
+}
+
+impl BodyBudget {
+    fn new(bytes: usize) -> Self {
+        Self {
+            pool: Arc::new(Semaphore::new(bytes)),
+            // Leave capacity for three other equally sized requests on this listener.
+            max_request_charge: bytes / 4,
+        }
+    }
+
+    fn reserve(&self, charge: usize) -> Result<OwnedSemaphorePermit, StatusCode> {
+        let permits = u32::try_from(charge).map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+        Arc::clone(&self.pool)
+            .try_acquire_many_owned(permits)
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+    }
+}
+
 /// Apply the individual extraction limit and one admission pool shared by all routes.
 pub(crate) fn with_body_budget(router: Router, budget: usize) -> Router {
     // A route-owned extractor limit runs inside this default and takes precedence.
     router
         .layer(axum::extract::DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
         .layer(from_fn_with_state(
-            Arc::new(Semaphore::new(budget)),
+            BodyBudget::new(budget),
             charge_body_memory,
         ))
 }
 
 async fn charge_body_memory(
-    State(budget): State<Arc<Semaphore>>,
+    State(budget): State<BodyBudget>,
     request: Request,
     next: Next,
 ) -> Response {
@@ -47,10 +70,12 @@ async fn charge_body_memory(
         return next.run(request).await;
     }
     let (rate, max_charge) = match BodyMedia::from_headers(request.headers()) {
-        BodyMedia::Other => (UPLOAD_MEMORY_PER_BYTE, DEFAULT_BODY_MEMORY_BYTES / 4),
+        BodyMedia::Other => (UPLOAD_MEMORY_PER_BYTE, budget.max_request_charge),
         _ => (
             JSON_MEMORY_PER_BYTE,
-            MAX_REQUEST_BODY_BYTES * JSON_MEMORY_PER_BYTE,
+            budget
+                .max_request_charge
+                .min(MAX_REQUEST_BODY_BYTES * JSON_MEMORY_PER_BYTE),
         ),
     };
     let (parts, body) = request.into_parts();
@@ -65,9 +90,7 @@ async fn charge_body_memory(
             let result = if total > max_charge {
                 Err(StatusCode::PAYLOAD_TOO_LARGE)
             } else {
-                Arc::clone(&budget)
-                    .try_acquire_many_owned(chunk_charge as u32)
-                    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+                budget.reserve(chunk_charge)
             };
             let permit = match result {
                 Ok(permit) => permit,

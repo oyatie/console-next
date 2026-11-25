@@ -138,9 +138,6 @@ pub fn router(state: AuthRestState) -> Router {
         .route(TOKEN_REFRESH_PATH, post(refresh_token))
         .route(DEVICE_LOGIN_POLL_PATH, post(poll_device_login))
         .route(PASSKEY_LOGIN_START_PATH, post(start_login))
-        .layer(axum::extract::DefaultBodyLimit::max(
-            limits::SIGN_IN_BODY_BYTES,
-        ))
         .route(DEVICE_LOGIN_START_PATH, post(start_device_login))
         .route(PASSKEY_REGISTER_START_PATH, post(start_registration))
         .route(PASSKEY_STEP_UP_START_PATH, post(start_mobile_step_up))
@@ -176,6 +173,9 @@ pub fn router(state: AuthRestState) -> Router {
     #[cfg(feature = "dev-auth")]
     let router = router.route(DEV_AUTH_SESSION_PATH, post(dev_auth_session));
     router
+        .layer(axum::extract::DefaultBodyLimit::max(
+            limits::AUTH_BODY_BYTES,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             consent::require_app_write_consent,

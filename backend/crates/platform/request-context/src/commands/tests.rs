@@ -246,3 +246,28 @@ async fn last_change_409_names_newest_mutation_excludes_reads_and_masks_nonreade
     assert_eq!(refused["error"]["last_change"], crate::conflict::redacted());
     assert!(!refused.to_string().contains("Newest editor"));
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn upload_allowance_does_not_enlarge_json_command_capture(pool: PgPool) {
+    use axum::{Extension, body::Body, http::Request};
+    use tower::ServiceExt;
+
+    let fixture = Fixture::new(pool).await;
+    let upload_limit = crate::DEFAULT_REQUEST_BODY_BYTES + 1;
+    let request = Request::post("/probe")
+        .header("content-type", "application/json")
+        .body(Body::from(" ".repeat(upload_limit)))
+        .unwrap();
+    let response = fixture
+        .router()
+        .layer(Extension(crate::RequestBodyLimit(upload_limit)))
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let outcomes: i64 = sqlx::query_scalar("SELECT count(*) FROM command_outcomes")
+        .fetch_one(&fixture.owner)
+        .await
+        .unwrap();
+    assert_eq!(outcomes, 0, "oversized JSON must not reserve a command");
+}

@@ -2,82 +2,102 @@
 use super::*;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn sign_in_routes_have_a_separate_body_allowance(pool: PgPool) {
-    use console_platform_auth_rest::{
-        DEVICE_LOGIN_POLL_PATH, OTP_REDEEM_PATH, PASSKEY_LOGIN_FINISH_PATH,
-        PASSKEY_LOGIN_START_PATH, PASSKEY_REGISTER_FINISH_PATH, TOKEN_REFRESH_PATH,
-    };
+async fn auth_json_readers_enforce_the_wire_limit(pool: PgPool) {
+    use console_platform_auth_rest as auth;
+    use http::Method;
 
     let (_, public) = keys();
     let app = build_router(app_state(pool, public));
-    for path in [
-        OTP_REDEEM_PATH,
-        PASSKEY_LOGIN_START_PATH,
-        TOKEN_REFRESH_PATH,
-        DEVICE_LOGIN_POLL_PATH,
-        PASSKEY_LOGIN_FINISH_PATH,
-        PASSKEY_REGISTER_FINISH_PATH,
-    ] {
-        let mut json = "{".to_owned();
-        json.extend(std::iter::repeat_n(' ', 16 * 1024 - json.len()));
-        for (extra, expected) in [
-            ("", StatusCode::BAD_REQUEST),
-            (" ", StatusCode::PAYLOAD_TOO_LARGE),
+    let credential =
+        auth::AUTH_PASSKEY_PATH_TEMPLATE.replace("{id}", &uuid::Uuid::nil().to_string());
+    let readers = auth::AUTH_ROUTE_PATHS
+        .iter()
+        .copied()
+        .filter(|path| {
+            !matches!(
+                *path,
+                auth::AUTH_PASSKEYS_PATH
+                    | auth::AUTH_PASSKEY_LABEL_POLICY_PATH
+                    | auth::AUTH_PASSKEY_PATH_TEMPLATE
+                    | auth::GROUP_ADMIN_GROUPS_PATH
+                    | auth::DEVICE_LOGIN_START_PATH
+                    | auth::PRIVACY_CONSENT_STATUS_PATH
+            )
+        })
+        .map(|path| (Method::POST, path))
+        .chain([
+            (Method::PATCH, credential.as_str()),
+            (Method::DELETE, credential.as_str()),
+        ]);
+    #[cfg(feature = "dev-auth")]
+    let readers = readers.chain([(Method::POST, auth::DEV_AUTH_SESSION_PATH)]);
+    let limit = 16 * 1024;
+    for (method, path) in readers {
+        for (len, expected) in [
+            (limit, StatusCode::BAD_REQUEST),
+            (limit + 1, StatusCode::PAYLOAD_TOO_LARGE),
         ] {
-            let response = app
-                .clone()
-                .oneshot(
-                    Request::post(path)
-                        .header(header::CONTENT_TYPE, "application/json")
-                        .body(Body::from(format!("{json}{extra}")))
-                        .unwrap(),
-                )
-                .await
+            let request = Request::builder()
+                .method(method.clone())
+                .uri(path)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(" ".repeat(len)))
                 .unwrap();
-            assert_eq!(response.status(), expected, "{path}");
+            assert_eq!(
+                app.clone().oneshot(request).await.unwrap().status(),
+                expected,
+                "{method} {path} ({len} bytes)"
+            );
         }
     }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_fragmented_sign_in_leaves_a_tenant_command_admitted(pool: PgPool) {
-    use futures::{StreamExt, stream};
+async fn ordinary_json_refuses_excess_bytes_before_reading_the_next_frame(pool: PgPool) {
+    use axum::body::Bytes;
     use std::convert::Infallible;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     let (private, public) = keys();
     let token = issue_token(&pool, private.as_bytes(), public.as_bytes(), "ADMIN").await;
     let runtime = console_platform_test_support::runtime_role_pool(&pool).await;
     let app = build_router(app_state(runtime, public));
-    let (waiting, read) = tokio::sync::oneshot::channel();
-    let (finish, tail) = tokio::sync::oneshot::channel();
-    let first = format!("{{{}", " ".repeat(16 * 1024 - 2));
-    let frames = stream::iter([Ok::<_, Infallible>(first)]).chain(stream::once(async move {
-        waiting.send(()).unwrap();
-        tail.await.unwrap();
-        Ok("}".to_owned())
-    }));
-    let sign_in = tokio::spawn(
-        app.clone().oneshot(
-            Request::post(console_platform_auth_rest::OTP_REDEEM_PATH)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from_stream(frames))
-                .unwrap(),
+    let limit = 512 * 1024;
+    for (len, expected) in [
+        (limit, StatusCode::UNPROCESSABLE_ENTITY),
+        (limit + 1, StatusCode::PAYLOAD_TOO_LARGE),
+        (
+            console_platform_request_context::DEFAULT_REQUEST_BODY_BYTES - 1,
+            StatusCode::PAYLOAD_TOO_LARGE,
         ),
-    );
-    read.await.unwrap();
-    let command = Request::post("/api/v1/org-changes")
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from("{}"))
-        .unwrap();
-    assert_eq!(
-        app.oneshot(command).await.unwrap().status(),
-        StatusCode::UNPROCESSABLE_ENTITY
-    );
-    finish.send(()).unwrap();
-    assert_eq!(
-        sign_in.await.unwrap().unwrap().status(),
-        StatusCode::UNPROCESSABLE_ENTITY
-    );
+        (2, StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let first = Bytes::from(format!("{{}}{}", " ".repeat(len - 2)));
+        let read_tail = Arc::new(AtomicBool::new(false));
+        let tail = read_tail.clone();
+        let frames = futures::StreamExt::chain(
+            futures::stream::iter([Ok::<_, Infallible>(first)]),
+            futures::stream::once(async move {
+                tail.store(true, Ordering::Relaxed);
+                Ok(Bytes::new())
+            }),
+        );
+        let request = Request::post("/api/v1/org-changes")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from_stream(frames))
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(request).await.unwrap().status(),
+            expected,
+            "{len} bytes"
+        );
+        assert_eq!(
+            read_tail.load(Ordering::Relaxed),
+            len <= limit,
+            "{len} bytes"
+        );
+    }
 }
 
 #[cfg(feature = "mail")]
@@ -133,27 +153,14 @@ async fn route_readers_share_the_json_admission_boundary(pool: PgPool) {
     let (private, public) = keys();
     let token = issue_token(&pool, private.as_bytes(), public.as_bytes(), "ADMIN").await;
     let runtime = console_platform_test_support::runtime_role_pool(&pool).await;
-    let metrics = console_app::install_metrics_recorder().unwrap();
-    let refusals = || {
-        metrics
-            .render()
-            .lines()
-            .find_map(|line| line.strip_prefix("request_body_budget_refusals_total "))
-            .map(|count| count.parse::<u64>().unwrap())
-            .unwrap_or(0)
-    };
-
     for (path, limit) in [
-        (
-            "/api/v1/org-changes",
-            console_platform_request_context::DEFAULT_REQUEST_BODY_BYTES,
-        ),
+        ("/api/v1/org-changes", 512 * 1024),
         #[cfg(feature = "mail")]
         (console_comms_rest::MAIL_MOX_WEBHOOK_PATH, 512 * 1024),
         ("/api/v1/client-errors", 2048),
     ] {
-        let charge = limit * 128;
-        for (budget, admitted) in [(charge - 1, false), (charge, true)] {
+        let budget_for_four = limit * 128 * 4;
+        for (budget, admitted) in [(budget_for_four - 1, false), (budget_for_four, true)] {
             let mut config = app_config(public.clone());
             config.request_body_memory_bytes = budget;
             #[cfg(feature = "mail")]
@@ -164,7 +171,6 @@ async fn route_readers_share_the_json_admission_boundary(pool: PgPool) {
                 AppState::new(config, DatabaseDependency::Postgres(runtime.clone())).unwrap(),
             );
             for element in ["0", "{}"] {
-                let before = refusals();
                 let body = json_fixture::array_at_limit(element, limit);
                 let response = app
                     .clone()
@@ -185,11 +191,12 @@ async fn route_readers_share_the_json_admission_boundary(pool: PgPool) {
                     );
                     assert_ne!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
                 } else {
-                    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{path}");
-                    assert!(response.headers().contains_key(header::RETRY_AFTER));
-                    assert_eq!(json_body(response).await["error"]["code"], "unavailable");
+                    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE, "{path}");
+                    assert_eq!(
+                        json_body(response).await["error"]["code"],
+                        "payload_too_large"
+                    );
                 }
-                assert_eq!(refusals() - before, u64::from(!admitted), "{path}");
             }
         }
     }

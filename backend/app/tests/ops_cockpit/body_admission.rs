@@ -22,8 +22,12 @@ async fn ops_commands_require_json_and_reserve_its_bytes_before_decoding() -> Te
             "application/octet-stream",
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
         ),
-        (127, "application/json", StatusCode::SERVICE_UNAVAILABLE),
-        (128, "application/json", StatusCode::UNAUTHORIZED),
+        (
+            4 * 128 - 1,
+            "application/json",
+            StatusCode::PAYLOAD_TOO_LARGE,
+        ),
+        (4 * 128, "application/json", StatusCode::UNAUTHORIZED),
     ] {
         cfg.request_body_memory_bytes = budget;
         let response = ops_router(&cfg)
@@ -37,14 +41,6 @@ async fn ops_commands_require_json_and_reserve_its_bytes_before_decoding() -> Te
             )
             .await?;
         assert_eq!(response.status(), expected, "{media} at {budget} bytes");
-        if expected == StatusCode::SERVICE_UNAVAILABLE {
-            assert!(response.headers().contains_key("retry-after"));
-            let body = to_bytes(response.into_body(), 2048).await?;
-            assert_eq!(
-                serde_json::from_slice::<serde_json::Value>(&body)?["code"],
-                "unavailable"
-            );
-        }
     }
     std::fs::remove_dir_all(dir)?;
     Ok(())

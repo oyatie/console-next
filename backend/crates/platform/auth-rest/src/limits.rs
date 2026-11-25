@@ -1,7 +1,7 @@
 use time::Duration;
 
-/// Token exchanges and WebAuthn credential envelopes share a 2 MiB decoded-memory allowance.
-pub(crate) const SIGN_IN_BODY_BYTES: usize = 16 * 1024;
+/// Auth requests carry small credential envelopes. Bound their wire size before decoding.
+pub(crate) const AUTH_BODY_BYTES: usize = 16 * 1024;
 
 pub(crate) const GROUP_ADMIN_TENANT_CONTEXT_TTL: Duration = Duration::minutes(15);
 
