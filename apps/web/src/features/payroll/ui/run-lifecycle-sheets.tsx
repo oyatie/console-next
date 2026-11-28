@@ -26,9 +26,9 @@ import {
   submitPayrollRun,
   withdrawPayrollRun,
 } from "../api";
-import { payrollLifecycleError, type RunLifecycleSheetKind } from "../domain/run-lifecycle";
+import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { runStatus } from "../present";
+import { payrollLifecycleError, runStatus } from "../present";
 
 type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
 

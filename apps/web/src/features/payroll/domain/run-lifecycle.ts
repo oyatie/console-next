@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { isMessageId, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 
 type PayrollRun = components["schemas"]["PayrollRunSummary"];
@@ -57,9 +56,4 @@ export function payrollErrorMessageKey(code: string): string | null {
     default:
       return null;
   }
-}
-
-export function payrollLifecycleError(code: string) {
-  const key = payrollErrorMessageKey(code);
-  return key && isMessageId(key) ? t(key) : undefined;
 }

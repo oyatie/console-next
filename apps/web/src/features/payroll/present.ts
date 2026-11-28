@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
+import { payrollErrorMessageKey } from "./domain/run-lifecycle";
 import { fmtNumber } from "@console/i18n/format";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
 import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
@@ -143,4 +144,9 @@ export function buildRunStatusSegments({
         ]
       : []),
   ];
+}
+
+export function payrollLifecycleError(code: string) {
+  const key = payrollErrorMessageKey(code);
+  return key && isMessageId(key) ? t(key) : undefined;
 }

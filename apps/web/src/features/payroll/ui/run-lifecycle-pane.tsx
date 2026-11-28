@@ -25,7 +25,7 @@ import {
   resolvePayrollException,
   type PayrollException,
 } from "../api";
-import { payrollLifecycleError } from "../domain/run-lifecycle";
+import { payrollLifecycleError } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
 import s from "./payroll-console.module.css";
 
