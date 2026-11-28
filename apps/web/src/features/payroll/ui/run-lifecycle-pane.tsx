@@ -36,11 +36,9 @@ const PAGE_SIZE = 50;
 export function RunLifecyclePane({
   tab,
   detail,
-  onSelectLine,
 }: {
   tab: RunSideTab;
   detail: PayrollRunDetail;
-  onSelectLine: (lineId: string) => void;
 }) {
   const [offset, setOffset] = useState(0);
   const preflight = useQuery({
@@ -181,10 +179,11 @@ export function RunLifecyclePane({
                     <div className={s.headActions}>
                       {exc.status === "HELD" && <Chip tone="info">{t("payroll.run.heldPaid")}</Chip>}
                       {exc.carried_from_run_id && <Chip tone="info">{t("payrollRun.exceptions.carried")}</Chip>}
-                      {exc.line_id && (
-                        <Button size="sm" variant="ghost" className={s.nowrap} onClick={() => onSelectLine(exc.line_id!)}>
+                      {exc.employee_id && (
+                        <Link to="/people/$id" params={{ id: exc.employee_id }} preload={false}
+                          className={buttonClass("ghost", { size: "sm", className: s.nowrap })}>
                           {t("payroll.run.openCard")}
-                        </Button>
+                        </Link>
                       )}
                       {exc.status === "OPEN" && (
                         <>

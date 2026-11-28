@@ -690,7 +690,7 @@ test("schedule an afternoon transfer on the company's pay date", async ({ page }
 test("review payroll exceptions beyond the first fifty employees", async ({ page }) => {
   const { fixture, runId } = await setupSaeonPayrollRun(page);
   const items = Array.from({ length: 51 }, (_, index) => ({
-    id: id(index + 1), run_id: runId, line_id: null, employee_id: null,
+    id: id(index + 1), run_id: runId, line_id: id(index + 201), employee_id: index === 50 ? id(151) : null,
     employee_display_name: `Employee ${index + 1}`, kind: "OVERTIME_ALLOWANCE" as const,
     severity: "warn" as const, status: "OPEN" as const, summary_ko: "Review overtime allowance",
     resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null,
@@ -707,7 +707,11 @@ test("review payroll exceptions beyond the first fifty employees", async ({ page
     const pager = page.getByRole("navigation", { name: t("common.page.label") });
     await pager.filter({ hasText: t("common.page.range", { from: 1, to: 50, total: 51 }) })
       .getByRole("button", { name: t("common.page.next") }).click();
-    await expect(page.getByText("Employee 51", { exact: true })).toBeVisible();
+    const employee = page.getByText("Employee 51", { exact: true });
+    await expect(employee).toBeVisible();
+    const cardLink = page.getByRole("link", { name: t("payroll.run.openCard"), exact: true })
+      .and(page.locator(`a[href="/people/${id(151)}"]`));
+    await expect(cardLink).toBeVisible();
     await pager.filter({ hasText: t("common.page.range", { from: 51, to: 51, total: 51 }) })
       .getByRole("button", { name: t("common.page.prev") }).click();
     await expect(page.getByText("Employee 1", { exact: true })).toBeVisible();

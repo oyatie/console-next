@@ -249,7 +249,7 @@ function RunConsoleContent({ id, baseline }: { id: string; baseline: () => React
               onClose: () => setSideTab(null),
               children: (
                 <Suspense fallback={null}>
-                  <RunLifecyclePane key={detailData.run.id + sideTab} tab={sideTab} detail={detailData} onSelectLine={setSelectedId} />
+                  <RunLifecyclePane key={detailData.run.id + sideTab} tab={sideTab} detail={detailData} />
                 </Suspense>
               ),
             }
