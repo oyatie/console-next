@@ -66,7 +66,7 @@
 
 /* A working tab changes routes in place. Keep its close button under the pointer when its title changes. */
 .cell[data-closable] {
-  inline-size: calc(var(--space-6) * 5);
+  inline-size: calc(var(--space-6) * 6.5);
 }
 
 .cell[data-closable] .tabLink {
