@@ -93,3 +93,52 @@ async fn held_exceptions_follow_the_group_series_once_on_recalculation(pool: PgP
     assert!(carried.iter().all(|(parent, _)| Some(*parent) == origin));
     assert_ne!(carried[0].1, carried[1].1);
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn deductions_follow_the_company_pay_date_across_a_rate_boundary(pool: PgPool) {
+    use super::seed::{attendance_row, materialise, seed_import};
+    let (f, le, site) = single_group_run(&pool, "REGULAR").await;
+    member(&pool, &f, "member", (le, site)).await;
+    seed_import(
+        &pool,
+        f.org,
+        "APPLIED",
+        "CANDIDATE",
+        JUNE,
+        "member",
+        attendance_row(),
+    )
+    .await;
+    let payroll = serde_json::json!({
+        "source_key": "member",
+        "payroll": {
+            "monthly_gross_pay_won": 10_000_000,
+            "nts_tax_row": {"table_version":"fixture","monthly_income_tax_won":100_000,"local_income_tax_won":10_000}
+        }
+    });
+    sqlx::query("INSERT INTO data_import_rows(org_id,run_id,source_sheet,source_row,source_key,row_status,raw_row,canonical_row)
+                 SELECT org_id,run_id,'payroll',2,'payroll-member','CANDIDATE',raw_row,$2 FROM data_import_rows WHERE org_id=$1")
+        .bind(f.org).bind(payroll).execute(&pool).await.unwrap();
+    materialise(&pool, &f).await;
+    sqlx::query("UPDATE payroll_draft_lines SET gross_pay_source_present=true, nts_tax_row_status='VERIFIED_SOURCE_ROW' WHERE run_id=$1")
+        .bind(f.run).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE payroll_draft_runs SET status='ATTENDANCE_CLOSED', pay_date='2026-07-01' WHERE id=$1")
+        .bind(f.run).execute(&pool).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(
+        calculate_run_in_tx(&mut tx, f.run)
+            .await
+            .unwrap()
+            .calculated_lines,
+        1
+    );
+    let pension: i64 = sqlx::query_scalar(
+        "SELECT (d->>'amount_won')::bigint FROM payroll_line_calculations,
+        jsonb_array_elements(deductions) d WHERE run_id=$1 AND d->>'code'='NATIONAL_PENSION'",
+    )
+    .bind(f.run)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(pension, 313_020);
+}

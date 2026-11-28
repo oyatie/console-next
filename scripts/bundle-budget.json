@@ -84,7 +84,7 @@
       "src/features/consulting/ui/register.tsx",
       "src/features/consulting/ui/engagement.tsx",
       "src/features/evaluation/ui/cycles.tsx",
-      "src/features/me/ui/evaluation-tasks.tsx",
+      "src/features/evaluation/ui/tasks.tsx",
       "src/features/audit/ui/restricted-stream.tsx",
       "src/features/company-domain/ui/domain-page.tsx",
       "src/features/entity/ui/entity-routes.tsx",

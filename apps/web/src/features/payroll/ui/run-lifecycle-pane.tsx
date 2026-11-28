@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { isMessageId, t } from "@console/i18n";
+import { t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -16,6 +16,7 @@ import { Composer } from "../../../ui/composer/composer";
 import { Field } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { TextArea } from "../../../ui/field/text-area";
+import { Pager } from "../../../ui/pager";
 import { Table } from "../../../ui/table";
 import {
   payrollClosePreflightQuery,
@@ -24,18 +25,13 @@ import {
   resolvePayrollException,
   type PayrollException,
 } from "../api";
-import { payrollErrorMessageKey } from "../domain/run-lifecycle";
+import { payrollLifecycleError } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
 import s from "./payroll-console.module.css";
 
 export type RunSideTab = "preflight" | "exceptions" | "delivery";
 
-const ownError = (code: string) => {
-  const key = payrollErrorMessageKey(code);
-  return key && isMessageId(key) ? t(key) : undefined;
-};
-
-const SEVERITY_ORDER = { danger: 0, warn: 1, info: 2 } as const;
+const PAGE_SIZE = 50;
 
 export function RunLifecyclePane({
   tab,
@@ -46,16 +42,17 @@ export function RunLifecyclePane({
   detail: PayrollRunDetail;
   onSelectLine: (lineId: string) => void;
 }) {
+  const [offset, setOffset] = useState(0);
   const preflight = useQuery({
     ...payrollClosePreflightQuery(detail.run.id),
     enabled: tab === "preflight",
   });
   const exceptions = useQuery({
-    ...payrollExceptionsQuery(detail.run.id, { limit: 50 }),
+    ...payrollExceptionsQuery(detail.run.id, { offset, limit: PAGE_SIZE }),
     enabled: tab === "exceptions",
   });
   const delivery = useQuery({
-    ...payrollPayslipDeliveryQuery(detail.run.id, { limit: 50 }),
+    ...payrollPayslipDeliveryQuery(detail.run.id, { offset, limit: PAGE_SIZE }),
     enabled: tab === "delivery",
   });
   const [holdTarget, setHoldTarget] = useState<PayrollException | null>(null);
@@ -127,10 +124,8 @@ export function RunLifecyclePane({
         )}
         <QueryState q={delivery} compact>
           {(summary) => (
-            <Card title={t("payrollRun.delivery.issuedCount", { issued: summary.issued, acknowledged: summary.acknowledged })}>
-              {summary.items.length === 0 ? (
-                <Banner tone="info">{t("payrollRun.delivery.empty")}</Banner>
-              ) : (
+            <Card title={summary.total ? t("payrollRun.delivery.issuedCount", { issued: summary.issued, acknowledged: summary.acknowledged }) : t("payrollRun.delivery.empty")}>
+              {summary.items.length > 0 && (
                 <Table
                   label={t("payrollRun.delivery.title")}
                   rows={summary.items}
@@ -143,6 +138,7 @@ export function RunLifecyclePane({
                   ]}
                 />
               )}
+              <Pager offset={offset} limit={PAGE_SIZE} total={summary.total} onPage={setOffset} />
               <div className={s.headActions}>
                 <Link to="/statutory" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                   {t("payrollRun.tool.statutory")}
@@ -161,19 +157,13 @@ export function RunLifecyclePane({
 
   return (
     <div className={s.paneDetail}>
-      <CommandError error={resolveCmd.error} own={ownError} />
+      <CommandError error={resolveCmd.error} own={payrollLifecycleError} />
       <QueryState q={exceptions} compact>
         {(page) => {
-          const sorted = [...page.items].sort((a, b) => {
-            if (a.status !== b.status) return a.status === "OPEN" ? -1 : b.status === "OPEN" ? 1 : 0;
-            return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
-          });
-          if (sorted.length === 0) {
-            return <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>;
-          }
           return (
             <div className={s.sectionStack}>
-              {sorted.map((exc) => (
+              {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
+              {page.items.map((exc) => (
                 <Card
                   key={exc.id}
                   title={exc.employee_display_name}
@@ -225,6 +215,7 @@ export function RunLifecyclePane({
                   </div>
                 </Card>
               ))}
+              <Pager offset={offset} limit={PAGE_SIZE} total={page.total} onPage={setOffset} />
             </div>
           );
         }}
@@ -238,7 +229,7 @@ export function RunLifecyclePane({
           onClose={() => setHoldTarget(null)}
           pending={resolveCmd.isPending}
           error={resolveCmd.error}
-          notice={<CommandError error={resolveCmd.error} own={ownError} />}
+          notice={<CommandError error={resolveCmd.error} own={payrollLifecycleError} />}
           dirty={Boolean(holdReason)}
           blocked={!holdReason.trim() ? { reason: t("payrollRun.exceptions.holdReason") } : undefined}
           onSubmit={() => {

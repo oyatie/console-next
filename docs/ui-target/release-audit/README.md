@@ -109,3 +109,24 @@ The register and engagement record require the consulting build and active tenan
 PostgreSQL verification covered both build profiles, cross-tenant isolation, evidence kinds and option pagination, independent read and manage grants, approval consumption, terminal-state concurrency and replay. The previous terminal trigger allowed a parent to close with a child transaction still open. A shared parent lock now protects that check through commit. A measured engagement can record its first observation and close after evidence arrives. A transition can attach an approval only while consuming the corresponding four-eyes decision.
 
 Entry 66 adds the compliance evidence worklist. Tenant-wide reviewers can inspect binding provenance. Proposers can link evidence to a control, and authorized managers can accept a proposed binding. The service records one audited transition on acceptance and preserves its original reference and digest.
+
+### Korean product decisions approved November 29, 2026
+
+| Area | Accepted product behavior | Qualification |
+|---|---|---|
+| Recorded work after rejected overtime | Preserve the request and time record, resolve the disputed amount per employee, and pay undisputed amounts on schedule. | Exercise payroll cutoff, correction and replay against actual pay inputs. [Overtime work rule](../../product/overtime-work-rule.md) |
+| Exit settlement | Use the company’s applicable settlement or payroll schedule for each payable amount. A regular pay date inside the legal window stands. When that payment would arrive too late, require an earlier off-cycle payment that clears within the legal limit. Keep the statutory outer deadline separate from the scheduled payment date. An unresolved item must leave undisputed amounts on schedule. | Verify the effective legal rule, including the midnight exception and end-of-period holidays, before labeling a date legally due. [Labor Standards Act Article 36](https://elaw.klri.re.kr/eng_mobile/viewer.do?hseq=75092&key=&type=new) · [Civil Act Article 157](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1019421805) |
+| Workplace closure | An internal team closure creates zero filings. Closing a registered establishment creates a checklist against its actual tax and insurance registrations. Each applicable filing has an owner, a deadline source and a receipt. | Verify each registration’s filing rule, including the tax authority’s “without delay” rule for an actual business closure. [National Tax Service](https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7780&mi=2371) |
+
+Imported overtime and approved attendance for the same employee, interval and pay component must settle once. A verified difference posts as a linked adjustment. A monthly total alone requires reconciliation. [Overtime settlement decision](../../product/overtime-work-rule.md)
+
+These decisions establish product intent. Legal verification and end-to-end implementation evidence are separate release records.
+
+
+### November 29 candidate verification
+
+Entry 95 now opens the assigned employee or manager review from My evaluations. The workflow covers manager goals, draft grades, supporting evidence, submission and a receipt. A reload rereads the task list. Chromium and Firefox exercised both assignments against a mocked service. The evaluation-enabled server passed its cycle, task-access and navigation suites against PostgreSQL.
+
+Payroll transfer scheduling starts with the company run’s pay date and accepts a future transfer time that day. The payroll calculation uses the group run’s pay date for effective-dated deductions. A June period paid July 1 exercised the change in the pension calculation in PostgreSQL. Legacy runs with no pay date retain their existing calculation basis. The run console also pages through exceptions and payslip deliveries. Its browser regression opens the 51st employee’s overtime exception and returns to the first page.
+
+The native run-creation service currently admits regular runs only. The production import lacks an interval-level overtime payment reference, and payroll generates a confirmation exception from total overtime hours. These paths still need implementation before automatic exit or overtime settlement can be released. [Run creation](../../../backend/crates/payroll/adapter-postgres/src/pay_groups/run_preview.rs) · [Run calculation](../../../backend/crates/payroll/adapter-postgres/src/lifecycle.rs)

@@ -1,9 +1,9 @@
 {
   "baseline": {
-    "apps/web/src/features/me/ui/evaluation-tasks.tsx#EvaluationTasks": 9
+    "apps/web/src/features/evaluation/ui/tasks.tsx#EvaluationTasks": 9
   },
   "newScreens": {
-    "apps/web/src/features/me/ui/evaluation-tasks.tsx#EvaluationTasks": {
+    "apps/web/src/features/evaluation/ui/tasks.tsx#EvaluationTasks": {
       "FACT": 5,
       "REFUSAL": 3,
       "EMPTY": 1,

@@ -72,3 +72,70 @@ test("an unavailable task list retries and recovers to an empty register", async
     expect(screen.unexpected).toEqual([]);
   } finally { screen.release(); }
 });
+
+for (const kind of ["SELF", "MANAGER"] as const) test(`complete the assigned ${kind} review from My evaluations`, async ({ page }) => {
+  type S = components["schemas"];
+  const screen = await mount(page, true);
+  const assigned = { ...subject, kind };
+  const at = "2026-11-01T00:00:00Z";
+  const row: S["EvaluationSubjectDetail"] = {
+    id: subject.subject_id, cycle_id: subject.cycle_id, employee_id: subject.employee_id,
+    employee_name: subject.employee_name, org_unit: null, manager_user_id: id(74), state: "IN_REVIEW",
+    final_grade: null, rv_code: null, goals: [], reviews: [], calibrated_grade: null,
+    calibration_reason: null, calibrated_by: null, calibrated_at: null, finalized_at: null,
+  };
+  const path = "/api/v1/evaluation/subjects/{subject_id}";
+  await mockRoute(page, "get", endpoint, () => ({ status: 200, json: {
+    items: row.reviews[0]?.status === "SUBMITTED" ? [] : [assigned],
+  } }));
+  await mockRoute(page, "get", path, () => ({ status: 200, json: row }));
+  await mockRoute(page, "put", "/api/v1/evaluation/subjects/{subject_id}/goals", req => {
+    row.goals = req.postDataJSON().goals.map((g: S["EvaluationGoalInput"], i: number) => ({ ...g, id: id(80 + i), sort_order: i }));
+    return { status: 200, json: row };
+  });
+  await mockRoute(page, "put", "/api/v1/evaluation/subjects/{subject_id}/reviews/{kind}", req => {
+    expect(req.url()).toContain(`/${row.id}/reviews/${kind.toLowerCase()}`);
+    const body = req.postDataJSON() as S["SaveEvaluationReviewRequest"];
+    const saved: S["EvaluationReview"] = {
+      id: id(75), subject_id: row.id, kind, status: "DRAFT", evaluator_user_id: id(76),
+      grade: body.grade ?? null, note: body.note ?? null, submitted_at: null, updated_at: at,
+      evidence_links: (body.evidence_links ?? []).map((v, i) => ({ ...v, id: id(77 + i), sort_order: i })),
+    };
+    row.reviews = [saved];
+    return { status: 200, json: saved };
+  });
+  await mockRoute(page, "post", "/api/v1/evaluation/subjects/{subject_id}/reviews/{kind}/submit", req => {
+    expect(req.url()).toContain(`/${row.id}/reviews/${kind.toLowerCase()}/submit`);
+    row.reviews[0]!.status = "SUBMITTED";
+    return { status: 200, json: row.reviews[0]! };
+  });
+  try {
+    await page.goto(url);
+    await page.getByRole("row").filter({ hasText: subject.employee_name }).click();
+    await page.getByRole("link", { name: t("evaluation.openReview") }).click();
+    if (kind === "MANAGER") {
+      await page.getByRole("button", { name: t("evaluation.editGoals") }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("button", { name: t("evaluation.addGoal") }).click();
+      await sheet.getByLabel(t("evaluation.goalName")).fill("Retention");
+      await sheet.getByLabel(t("evaluation.target"), { exact: false }).filter({ visible: true }).last().fill("95%");
+      await sheet.locator('button[type="submit"]').click();
+      await expect(page.getByText("Retention", { exact: false }).first()).toBeVisible();
+      await page.getByRole("button", { name: t("evaluation.addEvidence") }).click();
+      await page.getByLabel(t("evaluation.reference")).fill("Q4-01");
+      await page.getByLabel(t("evaluation.description")).fill("Quarterly results");
+    } else {
+      await expect(page.getByRole("button", { name: t("evaluation.editGoals") })).toHaveCount(0);
+    }
+    await page.getByLabel(t("evaluation.grade")).selectOption("A");
+    await page.getByRole("button", { name: t("evaluation.saveDraft"), exact: true }).click();
+    await expect(page.getByText(t("evaluation.saved"))).toBeVisible();
+    await page.getByRole("button", { name: t("evaluation.submit"), exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: t("evaluation.submit") }).click();
+    await expect(page.getByText(t("evaluation.sent"))).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(t("evaluation.noAssignment"))).toBeVisible();
+    expect(row.reviews[0]?.grade).toBe("A");
+    expect(screen.unexpected).toEqual([]);
+  } finally { screen.release(); }
+});

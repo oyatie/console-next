@@ -56,6 +56,7 @@ const paths = [
   "/compliance/evidence/new",
   "/evaluation",
   "/evaluation/new",
+  "/evaluation/subjects/$subjectId",
   "/me/desk",
   "/me/dispatch-offers",
   "/org",

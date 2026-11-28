@@ -42,7 +42,7 @@ const meEvaluations = createRoute({
   getParentRoute: () => app,
   path: "/me/evaluations",
   staticData: { access: evaluationTasksAccess, floorplan: "P-01", pattern: "list-record" },
-  component: lazyRouteComponent(screen(() => import("../features/me/ui/evaluation-tasks")), "EvaluationTasks"),
+  component: lazyRouteComponent(screen(() => import("../features/evaluation/ui/tasks")), "EvaluationTasks"),
 });
 
 const calendar = createRoute({

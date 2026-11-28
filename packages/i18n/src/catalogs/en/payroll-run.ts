@@ -24,6 +24,8 @@ export const enPayrollRun = {
   "payrollRun.decision.rejectRequiresReason": "Enter a rejection reason.",
   "payrollRun.decision.done": "Recorded payroll approval decision",
   "payrollRun.withdraw.done": "Returned payroll run to calculation review",
+  "payrollRun.disbursement.time": "Scheduled transfer time (KST)",
+  "payrollRun.disbursement.futureTime": "Choose a future transfer time.",
   "payrollRun.disbursement.scheduledAt": "Scheduled transfer date",
   "payrollRun.disbursement.scheduleDone": "Scheduled payroll disbursement",
   "payrollRun.disbursement.statusLabel": "Transfer status",

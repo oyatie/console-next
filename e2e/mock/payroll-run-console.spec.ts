@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtMonth, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtMonth, fmtNumber } from "@console/i18n/format";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
 import { shot, withFullPage } from "../shots";
 import { payrollScreens } from "../states/payroll";
-import { failure, modules, screenAccess } from "./fixtures";
+import { failure, id, modules, screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
 import {
   saeonAdminToken,
@@ -649,4 +649,67 @@ test("Console /payroll/runs/$id keeps close-blocking attendance warning and pinn
     await page.close();
     fixture.release();
   }
+});
+
+test("schedule an afternoon transfer on the company's pay date", async ({ page }) => {
+  const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
+  const payDate = "2026-11-10";
+  await page.clock.setFixedTime(new Date(payDate + "T10:30:00+09:00"));
+  const detail = { ...initialDetail, run: { ...initialDetail.run, status: "APPROVED" as const, pay_date: payDate } };
+  const requests: string[] = [];
+  const disbursement = (scheduled_at: string) => ({
+    run_id: runId, id: id(88), status: "SCHEDULED" as const, scheduled_at, attested_by: null,
+    attested_at: null, reason: null, created_at: payDate + "T10:30:00+09:00", updated_at: payDate + "T10:30:00+09:00",
+  });
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", () => ({
+    status: 200, json: requests.length ? { ...detail, run: { ...detail.run, status: "DISBURSEMENT_SCHEDULED" as const },
+      disbursement: disbursement(requests[0]!) } : detail,
+  }));
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/schedule-disbursement", req => {
+    const scheduledAt: string = req.postDataJSON().scheduled_at;
+    requests.push(scheduledAt);
+    return { status: 201, json: disbursement(scheduledAt) };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    await page.getByRole("button", { name: t("payrollRun.cta.scheduleDisbursement"), exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel(t("payrollRun.disbursement.scheduledAt")).first()).toHaveValue(fmtDate(payDate));
+    const time = dialog.getByLabel(t("payrollRun.disbursement.time"));
+    await time.fill("09:00");
+    await expect(dialog.locator('button[type="submit"]')).toHaveCount(0);
+    await time.fill("15:45");
+    await dialog.locator('button[type="submit"]').click();
+    await expect.poll(() => requests).toEqual([payDate + "T15:45:00+09:00"]);
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole("button", { name: t("payrollRun.cta.attestDisbursement"), exact: true })).toBeVisible();
+  } finally { fixture.release(); }
+});
+
+test("review payroll exceptions beyond the first fifty employees", async ({ page }) => {
+  const { fixture, runId } = await setupSaeonPayrollRun(page);
+  const items = Array.from({ length: 51 }, (_, index) => ({
+    id: id(index + 1), run_id: runId, line_id: null, employee_id: null,
+    employee_display_name: `Employee ${index + 1}`, kind: "OVERTIME_ALLOWANCE" as const,
+    severity: "warn" as const, status: "OPEN" as const, summary_ko: "Review overtime allowance",
+    resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null,
+    created_at: "2026-11-01T00:00:00Z", amount_delta_won: null, detail: {}, linked_refs: [],
+  }));
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/exceptions", request => {
+    const offset = Number(new URL(request.url()).searchParams.get("offset"));
+    return { status: 200, json: { items: items.slice(offset, offset + 50), offset, limit: 50, total: 51, open: 51 } };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    await page.getByRole("button", { name: t("payrollRun.tool.exceptions"), exact: true }).first().click();
+    await expect(page.getByText("Employee 50", { exact: true })).toBeVisible();
+    const pager = page.getByRole("navigation", { name: t("common.page.label") });
+    await pager.filter({ hasText: t("common.page.range", { from: 1, to: 50, total: 51 }) })
+      .getByRole("button", { name: t("common.page.next") }).click();
+    await expect(page.getByText("Employee 51", { exact: true })).toBeVisible();
+    await pager.filter({ hasText: t("common.page.range", { from: 51, to: 51, total: 51 }) })
+      .getByRole("button", { name: t("common.page.prev") }).click();
+    await expect(page.getByText("Employee 1", { exact: true })).toBeVisible();
+  } finally { fixture.release(); }
 });

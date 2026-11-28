@@ -35,6 +35,7 @@ export const servedRouteReads = {
   "/consulting/engagements/$engagementId": { access: consultingEngagementAccess, reads: ["/api/v1/consulting/engagements/{engagement_id}", "/api/v1/consulting/engagements/{engagement_id}/history"] },
   "/evaluation": { access: evaluationCyclesAccess, reads: ["/api/v1/evaluation/cycles"] },
   "/evaluation/new": { access: createEvaluationAccess, reads: ["/api/v1/me/authz"] },
+  "/evaluation/subjects/$subjectId": { access: evaluationTasksAccess, reads: ["/api/v1/evaluation/my-tasks", "/api/v1/evaluation/subjects/{subject_id}"] },
   "/me/evaluations": { access: evaluationTasksAccess, reads: ["/api/v1/evaluation/my-tasks"] },
   "/audit/restricted": { access: restrictedAuditAccess, reads: ["/api/v1/audit-streams/ceo-covert/events", "/api/v1/audit-streams/ceo-covert/access-events"] },
   "/calendar": { access: calendarAccess, reads: ["/api/v1/collaboration/calendar/events"] },

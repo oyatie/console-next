@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { isMessageId, t } from "@console/i18n";
+import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
@@ -12,7 +12,7 @@ import { Checks } from "../../../ui/choice/checks";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Composer } from "../../../ui/composer/composer";
 import { DateField } from "../../../ui/date/date-field";
-import { Field } from "../../../ui/field/field";
+import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { TextArea } from "../../../ui/field/text-area";
 import {
@@ -26,14 +26,9 @@ import {
   submitPayrollRun,
   withdrawPayrollRun,
 } from "../api";
-import { payrollErrorMessageKey, type RunLifecycleSheetKind } from "../domain/run-lifecycle";
+import { payrollLifecycleError, type RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { runStatus } from "../present";
-
-const ownError = (code: string) => {
-  const key = payrollErrorMessageKey(code);
-  return key && isMessageId(key) ? t(key) : undefined;
-};
 
 type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
 
@@ -54,7 +49,11 @@ export function RunLifecycleSheet({
   const [attest, setAttest] = useState<string[]>([]);
   const [decision, setDecision] = useState<"APPROVE" | "REJECT">("APPROVE");
   const [decisionReason, setDecisionReason] = useState("");
-  const [scheduledDate, setScheduledDate] = useState(detail.run.pay_date ?? today);
+  const [scheduledDate, setScheduledDate] = useState(detail.run.pay_date ?? "");
+  const [scheduledTime, setScheduledTime] = useState("");
+  const [invalidDate, setInvalidDate] = useState(false);
+  const [checkedAt, setCheckedAt] = useState(Date.now);
+  const scheduledAt = `${scheduledDate}T${scheduledTime}:00+09:00`;
   const [disbursementStatus, setDisbursementStatus] = useState<DisbursementStatus>("PAID");
   const [disbursementReason, setDisbursementReason] = useState("");
 
@@ -80,7 +79,7 @@ export function RunLifecycleSheet({
         case "withdraw":
           return withdrawPayrollRun(detail.run.id);
         case "scheduleDisbursement":
-          return schedulePayrollDisbursement(detail.run.id, `${scheduledDate}T09:00:00+09:00`);
+          return schedulePayrollDisbursement(detail.run.id, scheduledAt);
         case "attestDisbursement":
           return attestPayrollDisbursement(detail.run.id, {
             status: disbursementStatus,
@@ -166,8 +165,11 @@ export function RunLifecycleSheet({
     if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) {
       return t("payrollRun.decision.rejectRequiresReason");
     }
-    if (kind === "scheduleDisbursement" && !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) {
+    if (kind === "scheduleDisbursement" && (invalidDate || !scheduledDate)) {
       return t("payrollRun.disbursement.scheduledAt");
+    }
+    if (kind === "scheduleDisbursement" && !(Date.parse(scheduledAt) > checkedAt)) {
+      return t("payrollRun.disbursement.futureTime");
     }
     if (kind === "attestDisbursement" && disbursementStatus === "FAILED" && !disbursementReason.trim()) {
       return t("payrollRun.disbursement.failedRequiresReason");
@@ -186,11 +188,16 @@ export function RunLifecycleSheet({
       pending={cmd.isPending}
       loading={kind === "closeAttendance" && preflight.isPending}
       error={cmd.error}
-      notice={<CommandError error={cmd.error} own={ownError} />}
+      notice={<CommandError error={cmd.error} own={payrollLifecycleError} />}
       consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence") : undefined}
-      dirty={attest.length > 0 || Boolean(decisionReason || disbursementReason)}
+      dirty={attest.length > 0 || Boolean(decisionReason || disbursementReason || scheduledTime) || scheduledDate !== (detail.run.pay_date ?? "")}
       blocked={blockedReason ? { reason: blockedReason } : undefined}
       onSubmit={() => {
+        const now = Date.now();
+        if (kind === "scheduleDisbursement" && !(Date.parse(scheduledAt) > now)) {
+          setCheckedAt(now);
+          return false;
+        }
         cmd.mutate(undefined);
       }}
     >
@@ -264,15 +271,18 @@ export function RunLifecycleSheet({
         </>
       )}
 
-      {kind === "scheduleDisbursement" && (
+      {kind === "scheduleDisbursement" && (<>
         <DateField
           label={t("payrollRun.disbursement.scheduledAt")}
           required
           today={today}
           value={scheduledDate}
           onChange={setScheduledDate}
+          onInvalid={setInvalidDate}
         />
-      )}
+        <Field label={t("payrollRun.disbursement.time")} required>{props => <TextInput {...props} type="time"
+          value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} />}</Field>
+      </>)}
 
       {kind === "attestDisbursement" && (
         <>

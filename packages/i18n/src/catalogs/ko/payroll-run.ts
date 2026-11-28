@@ -25,6 +25,8 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.decision.rejectRequiresReason": "반려 사유를 입력하십시오.",
   "payrollRun.decision.done": "급여 결재 결정을 기록했습니다",
   "payrollRun.withdraw.done": "급여 정산을 재검토 상태로 회수했습니다",
+  "payrollRun.disbursement.time": "이체 예정 시각 (한국 시간)",
+  "payrollRun.disbursement.futureTime": "현재 시각 이후의 이체 시각을 선택하십시오.",
   "payrollRun.disbursement.scheduledAt": "이체 예정일",
   "payrollRun.disbursement.scheduleDone": "급여 지급 일정을 등록했습니다",
   "payrollRun.disbursement.statusLabel": "지급 진행 상태",

@@ -152,6 +152,7 @@ export function resolveRouteTabMeta({
   }
   const viewTitle = resolveQueryViewTitle(path, searchStr);
   if (viewTitle) return typeof viewTitle === "string" ? { title: viewTitle, isFallback: false, recordSpec: null } : viewTitle;
+  if (/^\/evaluation\/subjects\/[^/]+$/.test(path)) return { title: t("me.evaluation.title"), isFallback: false, recordSpec: null };
   const exact = STATIC_ROUTES[path];
   if (exact) return { title: t(exact), isFallback: false, recordSpec: null };
   const dynamic = resolveDynamicRouteMeta(path);

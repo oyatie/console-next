@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { PAGE_SIZE, stages, type CycleStage } from "../features/evaluation/domain/cycles";
-import { app, screen } from "./app";
-import { createEvaluationAccess, evaluationCyclesAccess } from "./route-reads";
+import { app, screen, str } from "./app";
+import { createEvaluationAccess, evaluationCyclesAccess, evaluationTasksAccess } from "./route-reads";
 
 const register = createRoute({
   getParentRoute: () => app,
@@ -23,4 +23,12 @@ const create = createRoute({
   component: lazyRouteComponent(screen(() => import("../features/evaluation/ui/create-cycle")), "CreateEvaluationCycle"),
 });
 
-export const evaluationRoutes = [register, create] as const;
+const subject = createRoute({
+  getParentRoute: () => app,
+  path: "/evaluation/subjects/$subjectId",
+  staticData: { access: evaluationTasksAccess, floorplan: "P-04", pattern: "form" },
+  validateSearch: (s: Record<string, unknown>): { kind?: string } => ({ kind: str(s.kind) }),
+  component: lazyRouteComponent(screen(() => import("../features/evaluation/ui/tasks")), "EvaluationSubject"),
+});
+
+export const evaluationRoutes = [register, create, subject] as const;

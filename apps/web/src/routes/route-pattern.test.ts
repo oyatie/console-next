@@ -98,6 +98,7 @@ test("the screens drawn through built patterns declare them, and no other route 
     "/compliance/evidence/new": "form",
     "/evaluation": "list-record",
     "/evaluation/new": "form",
+    "/evaluation/subjects/$subjectId": "form",
     "/me/evaluations": "list-record",
     "/audit/restricted": "list-record",
     "/audit/location-consents": "list-record",
