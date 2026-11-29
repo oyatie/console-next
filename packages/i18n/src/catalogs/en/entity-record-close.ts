@@ -60,7 +60,7 @@ export const enEntityRecordClose = {
   "entityRecordClose.filing.rule.NTS_AMEND": "VAT Enforcement Decree, Article 14 · Amend without delay upon subsidiary closure",
   "entityRecordClose.filing.rule.NTS_REVIEW": "National Tax Service · Verify the certificate and applicable filing",
   "entityRecordClose.filing.rule.NPS": "National Pension Service · By the 15th of the month after the closure event",
-  "entityRecordClose.filing.rule.NHIS": "Government24 · Within 14 days of the withdrawal event",
+  "entityRecordClose.filing.rule.NHIS": "National Health Insurance Act, Article 7 · Within 14 days of the withdrawal event",
   "entityRecordClose.filing.rule.EI": "Insurance Premium Collection Act, Article 11 · Within 14 days of termination of compulsory coverage",
   "entityRecordClose.filing.rule.IACI": "Insurance Premium Collection Act, Article 11 · Within 14 days of termination of compulsory coverage",
   "entityRecordClose.filing.archived": "Closure withdrawn or corrected",

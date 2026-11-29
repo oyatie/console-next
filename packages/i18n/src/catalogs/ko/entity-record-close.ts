@@ -61,7 +61,7 @@ export const koEntityRecordClose: Record<keyof typeof enEntityRecordClose, strin
   "entityRecordClose.filing.rule.NTS_AMEND": "부가가치세법 시행령 제14조 · 종된 사업장 폐업 시 지체 없이 정정신고",
   "entityRecordClose.filing.rule.NTS_REVIEW": "국세청 · 등록증과 신고 대상 확인",
   "entityRecordClose.filing.rule.NPS": "국민연금공단 · 폐업 사유 발생일이 속한 달의 다음 달 15일까지",
-  "entityRecordClose.filing.rule.NHIS": "정부24 · 사업장 탈퇴 사유 발생 시 14일 이내",
+  "entityRecordClose.filing.rule.NHIS": "국민건강보험법 제7조 · 사업장 탈퇴 사유 발생 시 14일 이내",
   "entityRecordClose.filing.rule.EI": "보험료징수법 제11조 · 당연가입 보험관계 소멸일부터 14일 이내",
   "entityRecordClose.filing.rule.IACI": "보험료징수법 제11조 · 당연가입 보험관계 소멸일부터 14일 이내",
   "entityRecordClose.filing.archived": "폐쇄 철회 또는 정정",

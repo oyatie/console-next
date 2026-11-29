@@ -79,9 +79,9 @@ async fn list(tx: &mut Tx<'_>, workplace: Uuid) -> Result<Value, PgEntityError> 
             CASE f.kind
              WHEN 'NTS_AMEND' THEN 'https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1032488521'
              WHEN 'NPS' THEN 'https://www.nps.or.kr/pnsinfo/ntpsklg/getOHAF0006M0.do?menuId=MN24001107'
-             WHEN 'NHIS' THEN 'https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=14600000324&HighCtgCD=A05007'
-             WHEN 'EI' THEN 'https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1017485335'
-             WHEN 'IACI' THEN 'https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1017485335'
+             WHEN 'NHIS' THEN 'https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1031508015'
+             WHEN 'EI' THEN 'https://www.law.go.kr/LSW/lsLawLinkInfo.do?chrClsCd=010202&lsJoLnkSeq=900109411'
+             WHEN 'IACI' THEN 'https://www.law.go.kr/LSW/lsLawLinkInfo.do?chrClsCd=010202&lsJoLnkSeq=900109411'
              ELSE 'https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7780&mi=2371' END AS source_url,
             f.owner_user_id,a.display_name AS owner_name,f.confirmed_due_on,f.resolution,
             f.evidence_reference,f.resolved_at,f.resolved_by,f.withdrawn_at,f.version
