@@ -42,7 +42,12 @@ properties:
     type: string
   status:
     type: string
+    enum: [draft, published]
+    description: Original publication state.
+  lifecycle_status:
+    type: string
     enum: [draft, published, superseded, withdrawn, discarded]
+    description: Current revision state, including historical records.
   published_at:
     type:
     - string

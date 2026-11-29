@@ -170,7 +170,8 @@ async fn revisions_preserve_original_content_receipts_and_membership(pool: PgPoo
     )
     .await;
     let old = call(member, "GET", &uri, None, ok).await;
-    assert_eq!(old["status"], "superseded");
+    assert_eq!(old["status"], "published");
+    assert_eq!(old["lifecycle_status"], "superseded");
     assert_eq!(old["body"], "Leaves at nine.");
     assert_eq!(old["successor_id"], next["id"]);
     assert!(old["my_receipt"]["acknowledged_at"].is_string());
@@ -201,7 +202,8 @@ async fn revisions_preserve_original_content_receipts_and_membership(pool: PgPoo
         ok,
     )
     .await;
-    assert_eq!(terminal["status"], "withdrawn");
+    assert_eq!(terminal["status"], "published");
+    assert_eq!(terminal["lifecycle_status"], "withdrawn");
     assert_eq!(terminal["correction_reason"], "Corrected departure");
     assert_eq!(terminal["change_reason"], "Service ended");
     assert!(
@@ -240,7 +242,7 @@ async fn revisions_preserve_original_content_receipts_and_membership(pool: PgPoo
             Some(discard),
             ok
         )
-        .await["status"],
+        .await["lifecycle_status"],
         "discarded"
     );
     call(member, "GET", &private, None, StatusCode::NOT_FOUND).await;

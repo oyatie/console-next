@@ -26789,8 +26789,16 @@ export interface components {
             author_user_id: components["schemas"]["Uuid"];
             title: string;
             body: string;
-            /** @enum {string} */
-            status: "draft" | "published" | "superseded" | "withdrawn" | "discarded";
+            /**
+             * @description Original publication state.
+             * @enum {string}
+             */
+            status: "draft" | "published";
+            /**
+             * @description Current revision state, including historical records.
+             * @enum {string}
+             */
+            lifecycle_status?: "draft" | "published" | "superseded" | "withdrawn" | "discarded";
             /** Format: date-time */
             published_at: string | null;
             created_at: components["schemas"]["Timestamp"];

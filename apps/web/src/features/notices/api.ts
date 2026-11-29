@@ -5,6 +5,7 @@ import { get } from "../../lib/query";
 
 type S = components["schemas"];
 export type Notice = S["NoticeSummary"];
+export const noticeStatus = (row: Notice) => row.lifecycle_status ?? row.status;
 export type Draft = S["CreateNoticeDraftRequest"];
 export type Command =
   | { kind: "create"; draft: Draft }

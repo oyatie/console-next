@@ -65,8 +65,7 @@ async fn notice_board_rest_is_publish_tier_gated_and_recipient_scoped(pool: PgPo
         .await;
         let rt_pool = runtime_role_pool(&pool).await;
         let notifications = PgNotificationStore::new(rt_pool.clone());
-        let store =
-            PgNoticeStore::new(rt_pool.clone()).with_notification_sink(Arc::new(notifications));
+        let store = PgNoticeStore::new(rt_pool.clone(), Arc::new(notifications));
         let service = router(NoticeRestState::new(store, Some(verifier)));
 
         let manager_token = issue_token(
@@ -241,8 +240,7 @@ async fn notice_board_rest_scoped_audience_draft_edit_and_receipts(pool: PgPool)
         .await;
         let rt_pool = runtime_role_pool(&pool).await;
         let notifications = PgNotificationStore::new(rt_pool.clone());
-        let store =
-            PgNoticeStore::new(rt_pool.clone()).with_notification_sink(Arc::new(notifications));
+        let store = PgNoticeStore::new(rt_pool.clone(), Arc::new(notifications));
         let service = router(NoticeRestState::new(store, Some(verifier)));
 
         let manager_token = issue_token(

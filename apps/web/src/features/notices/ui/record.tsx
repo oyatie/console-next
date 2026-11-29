@@ -14,15 +14,15 @@ import { Pager } from "../../../ui/pager";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { RecordPattern } from "../../../ui/patterns/record";
 import { Receipt } from "../../../ui/receipt/receipt";
-import { detail, pageSize, progress, receipts, type Notice } from "../api";
+import { detail, noticeStatus, pageSize, progress, receipts, type Notice } from "../api";
 import { NoticeComposer, type Action } from "./composer";
 
 import styles from "./record.module.css";
 
 const route = getRouteApi("/app/notices/$id");
 function actions(row: Notice, manage: boolean): Action[] {
-  if (row.status === "draft") return manage ? ["edit","publish","discard"] : [];
-  if (row.status !== "published") return [];
+  if (noticeStatus(row) === "draft") return manage ? ["edit","publish","discard"] : [];
+  if (noticeStatus(row) !== "published") return [];
   const choices: Action[] = manage ? ["correct","withdraw"] : [];
   if (row.my_receipt && !row.my_receipt.acknowledged_at) choices.push("ack");
   return choices;
@@ -58,7 +58,7 @@ function Publication({ id }: { id: string }) {
     sections={row && <>
       <RecordPaneSection title={t("bulletin.body")}><p className={styles.body}>{row.body}</p></RecordPaneSection>
       <RecordPaneSection title={t("bulletin.details")}><KeyValue items={[
-        { key: "state", label: t("bulletin.status"), value: t(`bulletin.status.${row.status}`) },
+        { key: "state", label: t("bulletin.status"), value: t(`bulletin.status.${noticeStatus(row)}`) },
         { key: "category", label: t("bulletin.category"), value: t(`bulletin.category.${row.category}`) },
         { key: "audience", label: t("bulletin.audience"), value: row.audience_scope === "org" ? t("bulletin.org") : row.audience_branches.map(b => b.name).join(", ") },
         { key: "updated", label: t("bulletin.updated"), value: fmtDateTime(row.updated_at) },
@@ -66,7 +66,7 @@ function Publication({ id }: { id: string }) {
         ...(row.published_at ? [{ key: "published", label: t("bulletin.publishedAt"), value: fmtDateTime(row.published_at) }] : []),
         ...(row.my_receipt ? [{ key: "ack", label: t("bulletin.myReceipt"), value: row.my_receipt.acknowledged_at ? fmtDateTime(row.my_receipt.acknowledged_at) : t("bulletin.waiting") }] : []),
         ...(row.correction_reason ? [{ key: "corrected", label: t("bulletin.correctionReason"), value: row.correction_reason }] : []),
-        ...(row.change_reason && (!row.correction_reason || row.status !== "published") ? [{ key: "reason", label: t("bulletin.reason"), value: row.change_reason }] : []),
+        ...(row.change_reason && (!row.correction_reason || noticeStatus(row) !== "published") ? [{ key: "reason", label: t("bulletin.reason"), value: row.change_reason }] : []),
       ]} />{choices.map(kind => <Button key={kind} onClick={() => setIntent({ kind, row, generation: 0 })}>{t(`bulletin.action.${kind}`)}</Button>)}</RecordPaneSection>
       {(row.predecessor_id || row.successor_id) && <RecordPaneSection title={t("bulletin.versions")}>
         {row.predecessor_id && <Link to="/notices/$id" params={{ id: row.predecessor_id }}>{t("bulletin.previous")}</Link>}

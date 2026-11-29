@@ -20,12 +20,10 @@ use console_notices_application::{
     UpdateDraftNoticeCommand, notice_audit_event,
 };
 use console_notices_domain::{NewNotice, NoticeAudience, NoticeBody, NoticeCategory, NoticeTitle};
-use console_notifications_adapter_postgres::publication::{
-    NOTICE_CATEGORY, PublicationAlerts, insert_publication_alerts,
+use console_notifications_application::publication::{
+    NOTICE_CATEGORY, PublicationAlerts, PublicationSink,
 };
-use console_notifications_application::{
-    EmitNotificationCommand, NotificationCreatedNotification, NotificationSink,
-};
+use console_notifications_application::{EmitNotificationCommand, NotificationCreatedNotification};
 use console_notifications_domain::NotificationLink;
 use console_platform_db::{DbError, issue_code, with_audit, with_audits, with_org_conn};
 use console_platform_request_context::current_org;
@@ -73,7 +71,7 @@ impl From<PgNoticeError> for KernelError {
 // progress is an indexed per-row aggregate at LIMIT<=200; split the
 // SQL per caller tier only if list latency ever measurably says so.
 const SUMMARY_SELECT: &str = r"
-    SELECT n.id, n.code, n.author_user_id, n.title, n.body, COALESCE(n.terminal_status,n.status) AS status,
+    SELECT n.id, n.code, n.author_user_id, n.title, n.body, n.status, COALESCE(n.terminal_status,n.status) AS lifecycle_status,
            n.updated_at, n.predecessor_id, successor.id AS successor_id,
            COALESCE(n.terminal_reason,n.correction_reason) AS change_reason, n.correction_reason,
            n.published_at, n.created_at, n.category, n.audience_scope,
@@ -105,31 +103,27 @@ const SUMMARY_SELECT: &str = r"
 #[derive(Clone)]
 pub struct PgNoticeStore {
     pool: PgPool,
-    notification_sink: Option<Arc<dyn NotificationSink>>,
+    notification_sink: Arc<dyn PublicationSink<sqlx::PgConnection>>,
 }
 
 impl std::fmt::Debug for PgNoticeStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PgNoticeStore")
             .field("pool", &self.pool)
-            .field("has_notification_sink", &self.notification_sink.is_some())
             .finish()
     }
 }
 
 impl PgNoticeStore {
     #[must_use]
-    pub fn new(pool: PgPool) -> Self {
+    pub fn new(
+        pool: PgPool,
+        notification_sink: Arc<dyn PublicationSink<sqlx::PgConnection>>,
+    ) -> Self {
         Self {
             pool,
-            notification_sink: None,
+            notification_sink,
         }
-    }
-
-    #[must_use]
-    pub fn with_notification_sink(mut self, sink: Arc<dyn NotificationSink>) -> Self {
-        self.notification_sink = Some(sink);
-        self
     }
 
     #[must_use]
@@ -426,6 +420,7 @@ impl PgNoticeStore {
         )?
         .with_org(org);
 
+        let sink = self.notification_sink.clone();
         let (title, recipient_ids) =
             with_audits::<_, (String, Vec<NotificationCreatedNotification>), PgNoticeError>(&self.pool, org, move |tx| {
                 Box::pin(async move {
@@ -495,10 +490,10 @@ impl PgNoticeStore {
                     .bind(occurred_at)
                     .fetch_one(tx.as_mut())
                     .await?;
-                    let (alerts, mut events) = insert_publication_alerts(tx.as_mut(), PublicationAlerts {
+                    let (alerts, mut events) = sink.insert_publication_alerts(tx.as_mut(), PublicationAlerts {
                         org, notice: command.notice_id, publisher: command.publisher, title: &title,
                         recipients: &recipient_ids, trace: alerts_trace, occurred_at,
-                    }).await.map_err(KernelError::from)?;
+                    }).await?;
                     events.extend([publish_event,recipients_event]);
                     Ok(((title, alerts), events))
                 })

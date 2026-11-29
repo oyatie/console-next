@@ -79,6 +79,7 @@ pub(super) fn summary_from_row(
         title: row.try_get("title")?,
         body: row.try_get("body")?,
         status: row.try_get("status")?,
+        lifecycle_status: row.try_get("lifecycle_status")?,
         published_at: row.try_get("published_at")?,
         created_at: row.try_get("created_at")?,
         category: row.try_get("category")?,

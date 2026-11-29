@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Notice publication and its in-app alerts share a PostgreSQL transaction.
 use super::*;
-use console_kernel_core::{NoticeId, OrgId, TraceContext};
-use console_notifications_application::NotificationCreatedNotification;
+use console_notifications_application::publication::{
+    NOTICE_CATEGORY, PublicationAlerts, PublicationFuture, PublicationSink,
+};
 
-pub const NOTICE_CATEGORY: &str = "공지";
-
-pub struct PublicationAlerts<'a> {
-    pub org: OrgId,
-    pub notice: NoticeId,
-    pub publisher: UserId,
-    pub title: &'a str,
-    pub recipients: &'a [sqlx::types::Uuid],
-    pub trace: TraceContext,
-    pub occurred_at: Timestamp,
+impl PublicationSink<sqlx::PgConnection> for PgNotificationStore {
+    fn insert_publication_alerts<'a>(
+        &self,
+        db: &'a mut sqlx::PgConnection,
+        publication: PublicationAlerts<'a>,
+    ) -> PublicationFuture<'a> {
+        Box::pin(async move {
+            insert_publication_alerts(db, publication)
+                .await
+                .map_err(KernelError::from)
+        })
+    }
 }
+
 /// The owner transaction commits the returned audit events together with the inserted alerts.
 /// Only unmuted alerts are returned for the optional realtime signal after commit.
-pub async fn insert_publication_alerts(
+async fn insert_publication_alerts(
     db: &mut sqlx::PgConnection,
     publication: PublicationAlerts<'_>,
 ) -> Result<(Vec<NotificationCreatedNotification>, Vec<AuditEvent>), PgNotificationError> {

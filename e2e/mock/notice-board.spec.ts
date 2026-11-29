@@ -32,7 +32,7 @@ test("a manager drafts for a named branch, edits the draft, publishes, follows t
   const next = () => "2026-11-29T06:" + String(++seq).padStart(2,"0") + ":00Z";
   const find = (url: string) => rows.find(r => r.id === new URL(url).pathname.split("/")[4])!;
   const keys: string[] = [];
-  await mockRoute(page,"get",list, req => ({ status:200, json:rows.filter(r => new URL(req.url()).searchParams.get("include_history") === "true" || r.status === "draft" || r.status === "published") }));
+  await mockRoute(page,"get",list, req => ({ status:200, json:rows.filter(r => new URL(req.url()).searchParams.get("include_history") === "true" || ["draft","published"].includes(r.lifecycle_status ?? r.status)) }));
   await mockRoute(page,"get",item,req => ({status:200,json:find(req.url())}));
   await mockRoute(page,"get","/api/v1/branches",{status:200,json:[{...branch,region_id:id(904),deactivated_at:null,created_at:AT}]});
   await mockRoute(page,"get","/api/v1/notices/{id}/progress",{status:200,json:{total:2,acknowledged:1}});
@@ -58,13 +58,13 @@ test("a manager drafts for a named branch, edits the draft, publishes, follows t
     const row=find(req.url()),d=req.postDataJSON();keys.push(req.headers()["idempotency-key"] ?? "");
     expect(d.expected_updated_at).toBe(row.updated_at);
     if (keys.length === 4) { row.updated_at=next();return {status:409,json:failure("conflict")}; }
-    row.status="superseded";row.successor_id=id(906);row.change_reason=d.reason;
-    const successor:Notice={...row,id:id(906),predecessor_id:row.id,successor_id:null,status:"published",code:"NT-2",body:d.body,
+    row.lifecycle_status="superseded";row.successor_id=id(906);row.change_reason=d.reason;
+    const successor:Notice={...row,id:id(906),predecessor_id:row.id,successor_id:null,lifecycle_status:"published",status:"published",code:"NT-2",body:d.body,
       correction_reason:d.reason,updated_at:next()};rows.push(successor);return {status:200,json:successor};
   });
   await mockRoute(page,"post","/api/v1/notices/{id}/withdraw",req=>{
     const row=find(req.url()),d=req.postDataJSON();keys.push(req.headers()["idempotency-key"] ?? "");
-    expect(d.expected_updated_at).toBe(row.updated_at);row.status="withdrawn";row.change_reason=d.reason;row.updated_at=next();return {status:200,json:row};
+    expect(d.expected_updated_at).toBe(row.updated_at);row.lifecycle_status="withdrawn";row.change_reason=d.reason;row.updated_at=next();return {status:200,json:row};
   });
   try {
     await page.goto("/");await page.getByRole("link",{name:t("bulletin.title"),exact:true}).first().click();
@@ -92,7 +92,7 @@ test("a manager discards a draft with a reason, and history remains read-only af
   const screen=await mount(page,true);const row:Notice={...original,status:"draft",code:null,published_at:null,my_receipt:null};
   await mockRoute(page,"get",item,()=>({status:200,json:row}));
   await mockRoute(page,"post","/api/v1/notices/{id}/discard",req=>{
-    expect(req.postDataJSON()).toEqual({expected_updated_at:AT,reason:"Draft duplicated"});row.status="discarded";row.change_reason="Draft duplicated";return {status:200,json:row};
+    expect(req.postDataJSON()).toEqual({expected_updated_at:AT,reason:"Draft duplicated"});row.lifecycle_status="discarded";row.change_reason="Draft duplicated";return {status:200,json:row};
   });
   try {
     await page.goto("/notices/"+row.id);await open(page,"discard");const form=page.getByRole("dialog"),submit=form.locator("button[type=submit]");

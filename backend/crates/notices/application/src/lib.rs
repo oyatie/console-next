@@ -129,6 +129,7 @@ pub struct NoticeSummary {
     pub title: String,
     pub body: String,
     pub status: String,
+    pub lifecycle_status: String,
     #[serde(with = "time::serde::rfc3339::option")]
     pub published_at: Option<Timestamp>,
     #[serde(with = "time::serde::rfc3339")]

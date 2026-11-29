@@ -93,8 +93,10 @@ pub(super) fn mount_notices(router: Router, deps: &TenantDeps<'_>) -> Router {
     let pool = deps.pool;
     router.merge(console_notices_rest::router(
         console_notices_rest::NoticeRestState::new(
-            console_notices_adapter_postgres::PgNoticeStore::new(pool.clone())
-                .with_notification_sink(std::sync::Arc::new(super::notification_store(pool))),
+            console_notices_adapter_postgres::PgNoticeStore::new(
+                pool.clone(),
+                std::sync::Arc::new(super::notification_store(pool)),
+            ),
             deps.state.jwt_verifier.clone(),
         ),
     ))

@@ -2750,6 +2750,7 @@ dependencies = [
  "console-notifications-domain",
  "serde",
  "time",
+ "uuid",
 ]
 
 [[package]]

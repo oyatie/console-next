@@ -13,34 +13,34 @@ impl PgNoticeStore {
         notify_trace: TraceContext,
         occurred_at: Timestamp,
     ) {
-        if let Some(sink) = &self.notification_sink {
-            let link = NotificationLink::Object {
-                kind: "notice".to_owned(),
-                id: notice_uuid.to_string(),
-            };
-            for alert in alerts {
-                let recipient = alert.recipient_user_id;
-                sink.after_commit(
-                    alert,
-                    EmitNotificationCommand {
-                        actor: Some(actor),
-                        recipient,
-                        category: NOTICE_CATEGORY.to_owned(),
-                        kind: "info".to_owned(),
-                        text: title.clone(),
-                        link: link.clone(),
-                        dedup_key: Some(format!("notice-publish-{notice_uuid}-{recipient}")),
-                        trace: notify_trace.clone(),
-                        occurred_at,
-                    },
-                )
-                .await;
-            }
+        let sink = &self.notification_sink;
+        let link = NotificationLink::Object {
+            kind: "notice".to_owned(),
+            id: notice_uuid.to_string(),
+        };
+        for alert in alerts {
+            let recipient = alert.recipient_user_id;
+            sink.after_commit(
+                alert,
+                EmitNotificationCommand {
+                    actor: Some(actor),
+                    recipient,
+                    category: NOTICE_CATEGORY.to_owned(),
+                    kind: "info".to_owned(),
+                    text: title.clone(),
+                    link: link.clone(),
+                    dedup_key: Some(format!("notice-publish-{notice_uuid}-{recipient}")),
+                    trace: notify_trace.clone(),
+                    occurred_at,
+                },
+            )
+            .await;
         }
     }
 }
 
 impl PgNoticeStore {
+    // console-gate: state-changing-handler
     pub async fn change(&self, command: ChangeNotice) -> Result<NoticeSummary, PgNoticeError> {
         let reason = command.reason.trim();
         if reason.is_empty() || reason.chars().count() > 1000 {
@@ -77,6 +77,7 @@ impl PgNoticeStore {
             occurred_at,
         )?
         .with_org(org);
+        let sink = self.notification_sink.clone();
         let (summary, recipients) = with_audits::<_, _, PgNoticeError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let current: (String, Timestamp, String, String) = sqlx::query_as(
@@ -139,7 +140,7 @@ impl PgNoticeStore {
                 )?
                 .with_org(org);
                 let summary = require_summary(tx.as_mut(), actor, new_id, true).await?;
-                let (alerts, mut events) = insert_publication_alerts(
+                let (alerts, mut events) = sink.insert_publication_alerts(
                     tx.as_mut(),
                     PublicationAlerts {
                         org,
@@ -151,8 +152,7 @@ impl PgNoticeStore {
                         occurred_at,
                     },
                 )
-                .await
-                .map_err(KernelError::from)?;
+                .await?;
                 events.extend([event, published, delivered]);
                 Ok(((summary, alerts), events))
             })
