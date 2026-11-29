@@ -6067,7 +6067,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List rental cases, newest first (org-wide observe) */
+        /**
+         * List rental cases, newest first
+         * @description The default register requires organization-wide observation. Set visible_only to list records within the caller’s authorized observation branches.
+         */
         get: operations["listEquipment3rRentalCases"];
         put?: never;
         /** Idempotently open a rental-case quote against an unsold unit */
@@ -6204,7 +6207,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List 3R units, newest first (org-wide observe) */
+        /**
+         * List 3R units, newest first
+         * @description The default register requires organization-wide observation. Set visible_only to list records within the caller’s authorized observation branches.
+         */
         get: operations["listEquipment3rUnits"];
         put?: never;
         /** Register a serialized rental unit (org-unique serial) */
@@ -46706,6 +46712,7 @@ export interface operations {
     listEquipment3rRentalCases: {
         parameters: {
             query?: {
+                visible_only?: boolean;
                 q?: string;
                 offset?: number;
                 limit?: number;
@@ -47115,6 +47122,7 @@ export interface operations {
     listEquipment3rUnits: {
         parameters: {
             query?: {
+                visible_only?: boolean;
                 q?: string;
                 offset?: number;
                 limit?: number;

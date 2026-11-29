@@ -23,3 +23,57 @@ pub(super) async fn seed_branch(pool: &PgPool, org: OrgId, name: &str) -> Branch
         .unwrap(),
     )
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn scoped_registers_filter_before_search_and_pagination(pool: PgPool) {
+    let org = OrgId::one();
+    let keys = Keys::generate();
+    let runtime = runtime_role_pool(&pool).await;
+    let visible = seed_branch(&pool, org, "visible-rental").await;
+    let hidden = seed_branch(&pool, org, "hidden-rental").await;
+    let user = seed_actor_with_grants(&pool, org, visible, &["equipment_3r_observe"]).await;
+    let allowed = seed_dispatched_case(&pool, org, visible, user, "Visible").await;
+    seed_dispatched_case(&pool, org, hidden, user, "Hidden").await;
+    let token = keys
+        .token(&pool, user, org, vec!["MEMBER".into()], vec![visible])
+        .await;
+    for path in [CASES, UNITS] {
+        let (status, result) = send(
+            &runtime,
+            &keys,
+            "GET",
+            &format!("{path}?visible_only=true&limit=1"),
+            &token,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{result}");
+        let rows = result.as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["branchId"], json!(visible.as_uuid()));
+        if path == CASES {
+            assert_eq!(rows[0]["id"], json!(allowed));
+        }
+        for filter in ["offset=1", "q=Hidden"] {
+            let (status, page) = send(
+                &runtime,
+                &keys,
+                "GET",
+                &format!("{path}?visible_only=true&{filter}"),
+                &token,
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            assert_eq!(page, json!([]));
+        }
+        assert_eq!(
+            send(&runtime, &keys, "GET", path, &token, None, None)
+                .await
+                .0,
+            StatusCode::FORBIDDEN
+        );
+    }
+}

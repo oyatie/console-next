@@ -28,8 +28,7 @@ pub(super) fn served(
         (
             Feature::Equipment3rObserve,
             "served_rentals",
-            rentals
-                && authorize_org_wide(principal, Action::new(Feature::Equipment3rObserve)).is_ok(),
+            rentals && console_platform_authz::rental_observation_scope(principal).is_ok(),
         ),
         (Feature::Equipment3rObserve, "served_rental_record", rentals),
     ]

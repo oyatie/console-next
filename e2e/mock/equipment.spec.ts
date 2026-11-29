@@ -107,9 +107,10 @@ test("rental approver follows a case from the register and cannot dispatch with 
   }
 });
 test("rental unit register opens history and bounds the list to a server page", async ({ page }) => {
-  const screen = await setup(page, ["served_rentals"]);
+  const screen = await setup(page, ["served_rentals"], branch);
   await mockRoute(page, "get", "/api/v1/equipment-3r/units", (req) => {
     expect(new URL(req.url()).searchParams.get("limit")).toBe("26");
+    expect(new URL(req.url()).searchParams.get("visible_only")).toBe("true");
     return { status: 200, json: [unit] };
   });
   await mockRoute(page, "get", "/api/v1/equipment-3r/units/{unit_id}", {

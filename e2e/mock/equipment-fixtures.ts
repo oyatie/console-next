@@ -47,7 +47,7 @@ export const unit: S["Equipment3rUnitView"] = {
   availability: "AVAILABLE",
   acquisitionCostMinor: 23000000,
 };
-export async function setup(page: Page, features: string[]) {
+export async function setup(page: Page, features: string[], visibleBranch?: string) {
   const screen = await mockScreen(page, screens[0], "empty");
   await mockRoute(page, "get", "/api/v1/me/authz", {
     status: 200,
@@ -57,8 +57,8 @@ export async function setup(page: Page, features: string[]) {
         feature,
         permission: "allow" as const,
         scoped: false,
-        org_wide: true,
-        branch_scope: { kind: "all" as const },
+        org_wide: !visibleBranch,
+        branch_scope: visibleBranch ? { kind: "branches" as const, branches: [visibleBranch] } : { kind: "all" as const },
       })),
     },
   });

@@ -6,8 +6,19 @@ pub(super) struct RegisterPage {
     offset: Option<u32>,
     limit: Option<u16>,
     q: Option<String>,
+    #[serde(default)]
+    visible_only: bool,
 }
 impl RegisterPage {
+    fn observation_scope(&self, p: &Principal) -> Result<BranchScope, RestError> {
+        if self.visible_only {
+            return console_platform_authz::rental_observation_scope(p).map_err(RestError::kernel);
+        }
+        authorize_org_wide(p, Action::new(Feature::Equipment3rObserve))
+            .map_err(RestError::kernel)?;
+        Ok(BranchScope::All)
+    }
+
     fn bounds(&self) -> Result<(i64, i64), RestError> {
         if self.q.as_ref().is_some_and(|q| q.chars().count() > 160) {
             return Err(RestError::kernel(KernelError::validation(
@@ -31,10 +42,10 @@ pub(super) async fn list_units(
 ) -> Result<Json<Value>, RestError> {
     let (offset, limit) = page.bounds()?;
     let p = principal(&s, &h).await?;
-    authorize_org_wide(&p, Action::new(Feature::Equipment3rObserve)).map_err(RestError::kernel)?;
+    let scope = page.observation_scope(&p)?;
     Ok(Json(
         s.store
-            .list_units(offset, limit, page.q.unwrap_or_default())
+            .list_units(offset, limit, page.q.unwrap_or_default(), scope)
             .await
             .map_err(RestError::store)?,
     ))
@@ -64,10 +75,10 @@ pub(super) async fn list_cases(
 ) -> Result<Json<Value>, RestError> {
     let (offset, limit) = page.bounds()?;
     let p = principal(&s, &h).await?;
-    authorize_org_wide(&p, Action::new(Feature::Equipment3rObserve)).map_err(RestError::kernel)?;
+    let scope = page.observation_scope(&p)?;
     Ok(Json(
         s.store
-            .list_cases(offset, limit, page.q.unwrap_or_default())
+            .list_cases(offset, limit, page.q.unwrap_or_default(), scope)
             .await
             .map_err(RestError::store)?,
     ))

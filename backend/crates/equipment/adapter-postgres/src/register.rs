@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+use console_kernel_core::BranchScope;
+fn branch_ids(scope: BranchScope) -> Option<Vec<Uuid>> {
+    match scope {
+        BranchScope::All => None,
+        BranchScope::Branches(ids) => Some(ids.into_iter().map(|b| *b.as_uuid()).collect()),
+    }
+}
 
 impl PgEquipment3rStore {
     pub async fn list_units(
@@ -7,16 +14,18 @@ impl PgEquipment3rStore {
         offset: i64,
         limit: i64,
         search: String,
+        scope: BranchScope,
     ) -> Result<Value, PgEquipment3rError> {
         let org = current_org().map_err(KernelError::from)?;
         let rows = with_org_conn::<_, _, PgEquipment3rError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 sqlx::query(
-                    "SELECT id,serial_no,model_name,capacity_class,availability,acquisition_cost_minor,branch_id FROM equipment_3r_units WHERE strpos(lower(serial_no || ' ' || model_name), lower($3)) > 0 ORDER BY created_at DESC, id LIMIT $1 OFFSET $2",
+                    "SELECT id,serial_no,model_name,capacity_class,availability,acquisition_cost_minor,branch_id FROM equipment_3r_units WHERE ($4::uuid[] IS NULL OR branch_id = ANY($4)) AND strpos(lower(serial_no || ' ' || model_name), lower($3)) > 0 ORDER BY created_at DESC, id LIMIT $1 OFFSET $2",
                 )
                 .bind(limit)
                 .bind(offset)
                 .bind(search)
+                .bind(branch_ids(scope))
                 .fetch_all(tx.as_mut())
                 .await
                 .map_err(Into::into)
@@ -35,16 +44,18 @@ impl PgEquipment3rStore {
         offset: i64,
         limit: i64,
         search: String,
+        scope: BranchScope,
     ) -> Result<Value, PgEquipment3rError> {
         let org = current_org().map_err(KernelError::from)?;
         let rows = with_org_conn::<_, _, PgEquipment3rError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 sqlx::query(
-                    "SELECT id,unit_id,status,customer_name,site_reference,monthly_rate_minor,duration_months,currency_code,branch_id FROM equipment_3r_rental_cases WHERE strpos(lower(customer_name || ' ' || site_reference), lower($3)) > 0 ORDER BY created_at DESC, id LIMIT $1 OFFSET $2",
+                    "SELECT id,unit_id,status,customer_name,site_reference,monthly_rate_minor,duration_months,currency_code,branch_id FROM equipment_3r_rental_cases WHERE ($4::uuid[] IS NULL OR branch_id = ANY($4)) AND strpos(lower(customer_name || ' ' || site_reference), lower($3)) > 0 ORDER BY created_at DESC, id LIMIT $1 OFFSET $2",
                 )
                 .bind(limit)
                 .bind(offset)
                 .bind(search)
+                .bind(branch_ids(scope))
                 .fetch_all(tx.as_mut())
                 .await
                 .map_err(Into::into)

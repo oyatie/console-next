@@ -10,9 +10,9 @@ export const unitPath = "/api/v1/equipment-3r/units";
 export const casesPath = "/api/v1/equipment-3r/rental-cases";
 export const pageSize = 25;
 export const unitsQuery = (offset: number, q = "") =>
-  get(unitPath, { params: { query: { offset, limit: pageSize + 1, q: q || undefined } } });
+  get(unitPath, { params: { query: { offset, limit: pageSize + 1, visible_only: true, q: q || undefined } } });
 export const casesQuery = (offset: number, q = "") =>
-  get(casesPath, { params: { query: { offset, limit: pageSize + 1, q: q || undefined } } });
+  get(casesPath, { params: { query: { offset, limit: pageSize + 1, visible_only: true, q: q || undefined } } });
 export const unitQuery = (unit_id: string) =>
   get("/api/v1/equipment-3r/units/{unit_id}", { params: { path: { unit_id } } });
 export const historyQuery = (unit_id: string, offset: number) =>

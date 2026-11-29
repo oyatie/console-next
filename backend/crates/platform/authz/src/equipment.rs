@@ -7,17 +7,19 @@ use std::collections::BTreeSet;
 pub fn equipment_read_scope(principal: &Principal) -> Result<BranchScope, KernelError> {
     equipment_scope(
         principal,
-        Feature::EquipmentRegisterRead,
-        Feature::WorkOrderReadAll,
+        &[Feature::EquipmentRegisterRead, Feature::WorkOrderReadAll],
     )
 }
 pub fn equipment_edit_scope(principal: &Principal) -> Result<BranchScope, KernelError> {
     equipment_scope(
         principal,
-        Feature::EquipmentRegisterEdit,
-        Feature::EquipmentManage,
+        &[Feature::EquipmentRegisterEdit, Feature::EquipmentManage],
     )
 }
+pub fn rental_observation_scope(principal: &Principal) -> Result<BranchScope, KernelError> {
+    equipment_scope(principal, &[Feature::Equipment3rObserve])
+}
+
 pub fn equipment_import_feature(principal: &Principal) -> Result<Feature, KernelError> {
     for feature in [Feature::EquipmentRegisterImport, Feature::MasterListImport] {
         if crate::authorize_org_wide(principal, Action::new(feature)).is_ok() {
@@ -29,12 +31,7 @@ pub fn equipment_import_feature(principal: &Principal) -> Result<Feature, Kernel
     ))
 }
 
-fn equipment_scope(
-    p: &Principal,
-    register: Feature,
-    legacy: Feature,
-) -> Result<BranchScope, KernelError> {
-    let features = [register, legacy];
+fn equipment_scope(p: &Principal, features: &[Feature]) -> Result<BranchScope, KernelError> {
     if features
         .iter()
         .any(|f| authorize_capability(p, Action::new(*f)).is_ok())

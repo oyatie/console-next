@@ -9,7 +9,7 @@ export const enDenied = {
   "denied.capability.served_support_comment": "Adding comments requires support write access.",
   "denied.capability.served_equipment": "Requires equipment register access in an enrolled organization.",
   "denied.capability.served_equipment_import": "Requires organization-wide equipment import access.",
-  "denied.capability.served_rentals": "Requires organization-wide rental observation access.",
+  "denied.capability.served_rentals": "Requires rental observation access for this organization or an assigned branch.",
   "denied.capability.served_rental_record": "Requires rental observation access for this branch.",
   "denied.capability.served_inspection_schedules": "Requires inspection scheduling access.",
   "denied.capability.served_inspection_rounds": "Requires an enrolled mechanic account with inspection access.",
