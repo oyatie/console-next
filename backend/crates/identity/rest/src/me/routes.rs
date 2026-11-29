@@ -1,6 +1,7 @@
 use crate::context::principal_from_headers;
 use crate::error::RestError;
-use crate::me::authz::{ServedModules, served_authz_projection};
+use crate::me::authz::served_authz_projection;
+use crate::me::served_modules::ServedModules;
 use crate::state::IdentityRestState;
 use crate::users::dto::UpdateSelfRequest;
 use axum::Json;
@@ -125,6 +126,7 @@ pub(crate) async fn get_me_authz(
                 enabled.contains(&TenantModule::Equipment) && registry,
                 enabled.contains(&TenantModule::Equipment) && rentals,
             ),
+            mail: state.mail_served,
             notification_center: state.notification_center_served,
             documents: state.documents_served,
             sales: enabled.contains(&TenantModule::Sales),

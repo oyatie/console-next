@@ -29,6 +29,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
     .with_notices_served(cfg!(feature = "notices"))
     .with_reporting_served(cfg!(feature = "reporting-boards"))
     .with_inspections_served(cfg!(feature = "inspection"))
+    .with_mail_served(cfg!(feature = "mail"))
     .with_notification_center_served(cfg!(feature = "notifications"))
     .with_documents_served(cfg!(feature = "docs"));
     #[cfg(feature = "support-desk")]

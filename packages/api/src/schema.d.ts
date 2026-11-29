@@ -9641,7 +9641,7 @@ export interface paths {
         get: operations["getMailAccount"];
         /**
          * Configure (create or replace) the tenant's webmail account
-         * @description Upserts the mailbox config. Passwords are write-only: a present password is sealed (envelope AEAD) and only the ciphertext is stored; an absent/null password leaves the stored secret unchanged. A first-time configure requires both the SMTP and IMAP password. Audited. Requires the MailAccountManage feature.
+         * @description Upserts the mailbox config. Passwords are write-only: a present password is sealed (envelope AEAD) and only the ciphertext is stored; an absent/null password preserves a stored secret for the same connection. Changed host, port, security mode or username requires a new password for that connection. A first-time configure requires both the SMTP and IMAP password. Audited. Requires the MailAccountManage feature.
          */
         put: operations["configureMailAccount"];
         post?: never;
@@ -9662,7 +9662,7 @@ export interface paths {
         put?: never;
         /**
          * Test the SMTP connection with the stored credentials
-         * @description Authenticates to the tenant's configured SMTP server using the stored credentials and reports a structured result. Never leaks the secret; the error_code is a stable, non-secret token. Requires the MailAccountManage feature.
+         * @description Tests the saved outgoing and incoming connections and returns a structured result. Never leaks the secret; the error_code is a stable, non-secret token. Requires the MailAccountManage feature.
          */
         post: operations["testMailAccountConnection"];
         delete?: never;
@@ -19812,7 +19812,7 @@ export interface components {
             /** Format: int64 */
             monthly_total: number;
         };
-        /** @description Configure (create or replace) the mailbox. A password field that is absent or null leaves the stored secret unchanged; a present value is re-sealed. A first-time configure requires both passwords. */
+        /** @description Configure (create or replace) the mailbox. A password field that is absent or null leaves the stored secret unchanged for the same host, port, security mode and username. A changed connection requires its password. A first-time configure requires both passwords. */
         ConfigureMailAccountRequest: {
             display_name: string;
             email_address: string;

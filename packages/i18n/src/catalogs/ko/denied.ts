@@ -2,6 +2,7 @@
 // worst-case-44). Rules: the header of ../ko.ts and GUIDE.md.
 import type { enDenied } from "../en/denied";
 export const koDenied: Record<keyof typeof enDenied, string> = {
+  "denied.capability.served_mail_settings": "조직 메일 계정 관리",
   "denied.capability.served_notification_center": "알림 센터",
   "denied.capability.served_polls": "투표",
   "denied.capability.served_notices": "공지 게시판",

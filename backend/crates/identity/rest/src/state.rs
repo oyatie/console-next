@@ -19,6 +19,7 @@ pub struct IdentityRestState {
     pub(crate) consulting_access: fn(&console_platform_authz::Principal) -> (bool, bool),
     pub(crate) benefit_access: fn(&console_platform_authz::Principal) -> (bool, bool),
     pub(crate) ledger_access: fn(&console_platform_authz::Principal) -> bool,
+    pub(crate) mail_served: bool,
     pub(crate) notification_center_served: bool,
     pub(crate) documents_served: bool,
     pub(crate) reporting_served: bool,
@@ -56,6 +57,7 @@ impl IdentityRestState {
             consulting_access: |_| (false, false),
             benefit_access: |_| (false, false),
             ledger_access: |_| false,
+            mail_served: false,
             notification_center_served: false,
             documents_served: false,
             reporting_served: false,
@@ -120,6 +122,12 @@ impl IdentityRestState {
     #[must_use]
     pub fn with_sales_served(mut self, served: bool) -> Self {
         self.sales_served = served;
+        self
+    }
+
+    #[must_use]
+    pub fn with_mail_served(mut self, served: bool) -> Self {
+        self.mail_served = served;
         self
     }
 

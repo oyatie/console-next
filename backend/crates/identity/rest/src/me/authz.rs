@@ -1,3 +1,4 @@
+use super::served_modules::ServedModules;
 #[path = "equipment_authz.rs"]
 mod equipment;
 use console_kernel_core::BranchScope;
@@ -152,29 +153,6 @@ pub(crate) fn me_authz_projection(principal: &Principal) -> MeAuthzResponse {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct ServedModules {
-    pub(crate) equipment: (bool, bool),
-    pub(crate) notification_center: bool,
-    pub(crate) documents: bool,
-    pub(crate) analytics_projection: bool,
-    pub(crate) integrity: (bool, bool),
-    pub(crate) ledger: bool,
-    pub(crate) evidence: (bool, bool, bool),
-    pub(crate) compliance: (bool, bool),
-    pub(crate) consulting: (bool, bool),
-    pub(crate) benefits: (bool, bool),
-    pub(crate) support: (bool, bool, bool),
-    pub(crate) notices: (bool, bool),
-    pub(crate) reporting: (bool, bool),
-    pub(crate) inspections: (bool, bool),
-    pub(crate) calendar: bool,
-    pub(crate) polls: bool,
-    pub(crate) sales: bool,
-    pub(crate) evaluation_tasks: bool,
-    pub(crate) evaluation_cycles: (bool, bool),
-}
-
 /// Project the enrollment and permission decisions supplied by each owning module.
 pub(crate) fn served_authz_projection(
     principal: &Principal,
@@ -182,6 +160,7 @@ pub(crate) fn served_authz_projection(
 ) -> MeAuthzResponse {
     let ServedModules {
         equipment: (registry, rentals),
+        mail,
         notification_center,
         documents,
         sales,
@@ -241,6 +220,7 @@ pub(crate) fn served_authz_projection(
             "analytics_projection",
             analytics_projection,
         ),
+        (Feature::MailAccountManage, "served_mail_settings", mail),
         (Feature::Login, "served_calendar", calendar),
         (
             Feature::Login,
@@ -368,34 +348,37 @@ mod me_authz_org_wide_tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn documents_require_both_a_served_binary_and_the_owning_permission() {
+    fn documents_and_mail_settings_require_the_served_binary_and_owning_permission() {
         let admin = Principal::new(
             UserId::new(),
             OrgId::one(),
             BTreeSet::from([Role::SuperAdmin]),
             BranchScope::All,
         );
-        let contains = |p: &Principal, served| {
+        let contains = |p: &Principal, served, feature| {
             served_authz_projection(
                 p,
                 ServedModules {
                     documents: served,
+                    mail: served,
                     ..Default::default()
                 },
             )
             .capabilities
             .iter()
-            .any(|cap| cap.feature == "documents")
+            .any(|cap| cap.feature == feature)
         };
-        assert!(!contains(&admin, false));
-        assert!(contains(&admin, true));
         let no_roles = Principal::new(
             UserId::new(),
             OrgId::one(),
             BTreeSet::new(),
             BranchScope::All,
         );
-        assert!(!contains(&no_roles, true));
+        for feature in ["documents", "served_mail_settings"] {
+            assert!(!contains(&admin, false, feature));
+            assert!(contains(&admin, true, feature));
+            assert!(!contains(&no_roles, true, feature));
+        }
     }
 
     fn period_lock(principal: &Principal) -> Option<bool> {

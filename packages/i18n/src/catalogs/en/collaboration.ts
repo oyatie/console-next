@@ -2,4 +2,5 @@
 import { enPolls } from "./polls";
 import { enNotificationCenter } from "./notification-center";
 
-export const enCollaboration = { ...enPolls, ...enNotificationCenter } as const;
+import { enMailSettings } from "./mail-settings";
+export const enCollaboration = { ...enMailSettings, ...enPolls, ...enNotificationCenter } as const;

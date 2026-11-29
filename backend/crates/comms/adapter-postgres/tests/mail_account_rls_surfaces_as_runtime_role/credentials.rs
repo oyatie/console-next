@@ -93,6 +93,48 @@ async fn password_versions_survive_independent_replacements(owner_pool: PgPool) 
             );
         }
     }
+    let original = CURRENT_ORG
+        .scope(org, store.get_account())
+        .await
+        .unwrap()
+        .unwrap();
+    for smtp in [false, true] {
+        let mut edit = upsert_for(org, account_id, actor, &cipher);
+        edit.imap_password = None;
+        edit.smtp_password = None;
+        if smtp {
+            edit.smtp_username.push_str("-changed");
+        } else {
+            edit.imap_username.push_str("-changed");
+        }
+        let result = CURRENT_ORG
+            .scope(
+                org,
+                store.upsert_account(
+                    edit,
+                    account_config_audit_event(
+                        actor,
+                        account_id,
+                        TraceContext::generate(),
+                        OffsetDateTime::now_utc(),
+                    )
+                    .unwrap()
+                    .with_org(org),
+                ),
+            )
+            .await;
+        assert_eq!(
+            result.err().expect("refused connection change").kind(),
+            console_kernel_core::ErrorKind::Validation
+        );
+    }
+    let current = CURRENT_ORG
+        .scope(org, store.get_account())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(current.imap_username, original.imap_username);
+    assert_eq!(current.smtp_username, original.smtp_username);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

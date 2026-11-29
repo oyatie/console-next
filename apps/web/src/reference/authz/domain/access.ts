@@ -9,6 +9,7 @@ export const SERVED_CAPABILITIES = [
   "served_rental_record",
   "served_reporting_kpi",
   "served_work_diary",
+  "served_mail_settings",
   "served_notification_center",
   "served_polls",
   "served_notices",

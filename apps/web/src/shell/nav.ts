@@ -57,6 +57,7 @@ export const TENANT_NAV: readonly NavHub[] = [
     { to: "/compliance", label: "compliance.title", icon: ClipboardCheck },
     { to: "/access", label: "shell.link.access", icon: KeyRound, module: "access" },
     { to: "/audit", label: "shell.link.audit", icon: FileText, supportApproval: true },
+    { to: "/settings/mail", label: "mailSettings.title", icon: Settings },
     { to: "/settings", label: "shell.link.settings", icon: Settings, views: SETTINGS_VIEWS },
   ] },
 ];

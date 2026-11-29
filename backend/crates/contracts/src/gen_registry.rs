@@ -15541,33 +15541,6 @@ const SUPPORT_FRAGMENT_EXTERNAL: &[&str] = &[
 
 const SUPPORT_FRAGMENT_PATHS: &[PathItem] = &[
     PathItem {
-        path: "/api/v1/support/tickets/{id}/classification",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../../support/rest/openapi/paths/api__v1__support__tickets__id__classification.post.yaml"
-            ),
-        }],
-    },
-    PathItem {
-        path: "/api/v1/support/tickets/{id}/comments/{comment_id}/corrections",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../../support/rest/openapi/paths/api__v1__support__tickets__id__comments__comment_id__corrections.post.yaml"
-            ),
-        }],
-    },
-    PathItem {
-        path: "/api/v1/support/tickets/{id}/revision-history",
-        operations: &[Operation {
-            method: "get",
-            body: include_str!(
-                "../../support/rest/openapi/paths/api__v1__support__tickets__id__revision-history.get.yaml"
-            ),
-        }],
-    },
-    PathItem {
         path: "/api/v1/field/sites",
         operations: &[Operation {
             method: "get",
@@ -15655,6 +15628,15 @@ const SUPPORT_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/support/tickets/{id}/classification",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../support/rest/openapi/paths/api__v1__support__tickets__id__classification.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/support/tickets/{id}/comments",
         operations: &[Operation {
             method: "post",
@@ -15664,11 +15646,29 @@ const SUPPORT_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/support/tickets/{id}/comments/{comment_id}/corrections",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../support/rest/openapi/paths/api__v1__support__tickets__id__comments__comment_id__corrections.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/support/tickets/{id}/link",
         operations: &[Operation {
             method: "post",
             body: include_str!(
                 "../../support/rest/openapi/paths/api__v1__support__tickets__id__link.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/support/tickets/{id}/revision-history",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../support/rest/openapi/paths/api__v1__support__tickets__id__revision-history.get.yaml"
             ),
         }],
     },
@@ -15684,22 +15684,6 @@ const SUPPORT_FRAGMENT_PATHS: &[PathItem] = &[
 ];
 
 const SUPPORT_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
-    NamedYaml {
-        name: "SupportCommentCorrectionRequest",
-        body: include_str!(
-            "../../support/rest/openapi/schemas/SupportCommentCorrectionRequest.yaml"
-        ),
-    },
-    NamedYaml {
-        name: "SupportTicketClassificationRequest",
-        body: include_str!(
-            "../../support/rest/openapi/schemas/SupportTicketClassificationRequest.yaml"
-        ),
-    },
-    NamedYaml {
-        name: "SupportTicketRevisionPage",
-        body: include_str!("../../support/rest/openapi/schemas/SupportTicketRevisionPage.yaml"),
-    },
     NamedYaml {
         name: "AddCommentRequest",
         body: include_str!("../../support/rest/openapi/schemas/AddCommentRequest.yaml"),
@@ -15759,6 +15743,12 @@ const SUPPORT_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         ),
     },
     NamedYaml {
+        name: "SupportCommentCorrectionRequest",
+        body: include_str!(
+            "../../support/rest/openapi/schemas/SupportCommentCorrectionRequest.yaml"
+        ),
+    },
+    NamedYaml {
         name: "SupportDeskOptions",
         body: include_str!("../../support/rest/openapi/schemas/SupportDeskOptions.yaml"),
     },
@@ -15785,6 +15775,12 @@ const SUPPORT_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../support/rest/openapi/schemas/SupportTicketCategory.yaml"),
     },
     NamedYaml {
+        name: "SupportTicketClassificationRequest",
+        body: include_str!(
+            "../../support/rest/openapi/schemas/SupportTicketClassificationRequest.yaml"
+        ),
+    },
+    NamedYaml {
         name: "SupportTicketComment",
         body: include_str!("../../support/rest/openapi/schemas/SupportTicketComment.yaml"),
     },
@@ -15803,6 +15799,10 @@ const SUPPORT_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "SupportTicketPriority",
         body: include_str!("../../support/rest/openapi/schemas/SupportTicketPriority.yaml"),
+    },
+    NamedYaml {
+        name: "SupportTicketRevisionPage",
+        body: include_str!("../../support/rest/openapi/schemas/SupportTicketRevisionPage.yaml"),
     },
     NamedYaml {
         name: "SupportTicketStatus",

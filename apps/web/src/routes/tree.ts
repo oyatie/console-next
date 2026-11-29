@@ -24,6 +24,7 @@ import { salesRoutes } from "./sales";
 import { consultingRoutes } from "./consulting";
 import { complianceRoutes } from "./compliance";
 import { noticeRoutes } from "./notices";
+import { mailSettingsRoute } from "./mail-settings";
 import { notificationsRoute } from "./notifications";
 import { pollsRoute } from "./polls";
 import { supportDeskRoutes } from "./support-desk";
@@ -32,4 +33,4 @@ import { evaluationRoutes } from "./evaluation";
 import { meRoutes } from "./me";
 import { teamRoutes } from "./team";
 
-export const routeTree = root.addChildren([...frame.signIn, app.addChildren([...frame.screens, ...payrollRoutes, ...orgRoutes, ...entityRoutes, ...onboardingRoutes, companyDomainRoute, ...peopleRoutes, ...identifierRoutes, ...accessRoutes, ...auditRoutes, ...orgBulkRoutes, ...requestRoutes, ...attendanceRoutes, statutoryRoute, settingsRoute, benefitsRoute, overtimeSettingsRoute, inboxRoute, approvalsRoute, approvalNewRoute, approvalViewerRoute, leaveRoute, payslipsRoute, ...meRoutes, ...teamRoutes, ...salesRoutes, ...equipmentRoutes, ...consultingRoutes, ...reportRoutes, ...evaluationRoutes, ...noticeRoutes, pollsRoute, notificationsRoute, ...supportDeskRoutes, ...inspectionRoutes, ...complianceRoutes])]);
+export const routeTree = root.addChildren([...frame.signIn, app.addChildren([...frame.screens, ...payrollRoutes, ...orgRoutes, ...entityRoutes, ...onboardingRoutes, companyDomainRoute, ...peopleRoutes, ...identifierRoutes, ...accessRoutes, ...auditRoutes, ...orgBulkRoutes, ...requestRoutes, ...attendanceRoutes, statutoryRoute, settingsRoute, benefitsRoute, overtimeSettingsRoute, inboxRoute, approvalsRoute, approvalNewRoute, approvalViewerRoute, leaveRoute, payslipsRoute, ...meRoutes, ...teamRoutes, ...salesRoutes, ...equipmentRoutes, ...consultingRoutes, ...reportRoutes, ...evaluationRoutes, ...noticeRoutes, pollsRoute, notificationsRoute, mailSettingsRoute, ...supportDeskRoutes, ...inspectionRoutes, ...complianceRoutes])]);

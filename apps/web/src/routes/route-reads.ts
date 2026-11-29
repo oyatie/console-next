@@ -21,6 +21,7 @@ export const diaryAccess = { servedCapability: "served_work_diary" } as const;
 export const consultingEntryAccess = { servedCapability: "served_consulting_entry" } as const;
 export const consultingEngagementAccess = { servedCapability: "served_consulting" } as const;
 export const noticeAccess = { servedCapability: "served_notices" } as const;
+export const mailSettingsAccess = { servedCapability: "served_mail_settings" } as const;
 export const notificationsAccess = { servedCapability: "served_notification_center" } as const;
 export const pollsAccess = { servedCapability: "served_polls" } as const;
 export const supportDeskAccess = { servedCapability: "served_support_desk" } as const;
@@ -59,6 +60,7 @@ export const servedRouteReads = {
   "/consulting/engagements/$engagementId": { access: consultingEngagementAccess, reads: ["/api/v1/consulting/engagements/{engagement_id}", "/api/v1/consulting/engagements/{engagement_id}/history"] },
   "/notices": { access: noticeAccess, reads: ["/api/v1/notices"] },
   "/notices/$id": { access: noticeAccess, reads: ["/api/v1/notices/{id}"] },
+  "/settings/mail": { access: mailSettingsAccess, reads: ["/api/v1/mail/account"] },
   "/notifications": { access: notificationsAccess, reads: ["/api/v1/me/notifications"] },
   "/polls": { access: pollsAccess, reads: ["/api/v1/collaboration/polls"] },
   "/support": { access: supportDeskAccess, reads: ["/api/v1/support/tickets"] },

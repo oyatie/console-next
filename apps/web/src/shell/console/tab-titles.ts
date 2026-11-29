@@ -23,6 +23,7 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/payslips": "shell.title.payslip",
   "/me/attendance": "shell.link.meAttendance",
   "/notices": "bulletin.title",
+  "/settings/mail": "mailSettings.title",
   "/notifications": "notificationCenter.title",
   "/polls": "polls.title",
   "/support": "desk.title",

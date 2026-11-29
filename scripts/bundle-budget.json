@@ -5,7 +5,8 @@
     "deferred": [
       "src/auth/LoginRecovery.tsx",
       "src/auth/SetupPasskeyRecovery.tsx",
-      "src/lib/react/crash-console-extras.tsx"
+      "src/lib/react/crash-console-extras.tsx",
+      "src/lib/react/crash-details.tsx"
     ],
     "routes": [
       "src/auth/IdleGuard.tsx",
@@ -70,6 +71,9 @@
       "src/ui/qr-code/qr-code.tsx"
     ],
     "routes": [
+      "src/features/equipment/ui/cases.tsx",
+      "src/features/equipment/ui/units.tsx",
+      "src/features/equipment/ui/register.tsx",
       "src/features/reporting/ui/kpi.tsx",
       "src/features/support-desk/ui/board.tsx",
       "src/features/support-desk/ui/intake.tsx",
@@ -130,6 +134,9 @@
       "src/features/settings/ui/overtime-work-rule.tsx",
       "src/features/settings/ui/screen-style-sheet.tsx",
       "src/features/calendar/ui/calendar-page.tsx",
+      "src/features/equipment/ui/record.tsx",
+      "src/features/equipment/ui/rental.tsx",
+      "src/features/mail/ui/settings.tsx",
       "src/features/benefits/ui/benefits-page.tsx",
       "src/features/settings/ui/settings-hub.tsx",
       "src/features/statutory/ui/statutory-page.tsx",
@@ -182,6 +189,7 @@
     "css_budget_kb": 16,
     "deferred": ["src/ui/date/date-calendar.tsx", "src/features/import/ui/resolve-controls.tsx", "src/features/people/ui/register-classic-footer.tsx", "src/features/people/ui/register-console-footer.tsx"],
     "routes": [
+      "src/features/equipment/ui/import.tsx",
       "src/features/compliance/ui/evidence-proposal.tsx",
       "src/features/compliance/ui/catalog-form.tsx",
       "src/features/evaluation/ui/create-cycle.tsx",
