@@ -1352,13 +1352,6 @@ pub fn build_statutory_insurance_draft_for_assessment(
     })
 }
 
-fn rounding_unit_label(rounding: Rounding) -> &'static str {
-    match rounding {
-        Rounding::Resolved { unit, .. } | Rounding::Assumed { unit, .. } => unit.as_str(),
-        Rounding::Unresolved { question_id, .. } => question_id,
-    }
-}
-
 /// Minimum Wage Act Article 10 — the comparator `minimum_wage_on` never had.
 pub fn check_minimum_wage(
     monthly_remuneration_won: i64,

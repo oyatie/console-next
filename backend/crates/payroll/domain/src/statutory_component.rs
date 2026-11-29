@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::{
-    ContributionBasis, ShareRule, StatutoryComponent, StatutoryRate, checked_i128_to_i64,
-    checked_mul_i128, health_premium_band_on, rounding_unit_label,
+    ContributionBasis, Rounding, ShareRule, StatutoryComponent, StatutoryRate, checked_i128_to_i64,
+    checked_mul_i128, health_premium_band_on,
 };
 use console_kernel_core::KernelError;
 use time::Date;
@@ -127,5 +127,12 @@ mod tests {
             statutory_component(date!(2026 - 12 - 31), health, "건강보험", Some(200_000)).unwrap();
         assert_eq!(line.total_won, Some(20_160));
         assert_eq!(line.blocked_by, None);
+    }
+}
+
+fn rounding_unit_label(rounding: Rounding) -> &'static str {
+    match rounding {
+        Rounding::Resolved { unit, .. } | Rounding::Assumed { unit, .. } => unit.as_str(),
+        Rounding::Unresolved { question_id, .. } => question_id,
     }
 }

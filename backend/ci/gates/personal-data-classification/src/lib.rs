@@ -674,7 +674,7 @@ fn apply_statement(statement: &[Tok], file: &Path, schema: &mut Schema) {
         | ["create", "policy", ..]
         | ["create", "extension", ..]
         | ["create", "function", ..]
-        | ["create", "or", "replace", "function"]
+        | ["create", "or", "replace", "function" | "view"]
         | ["create", "view", ..]
         | ["alter", "function", ..]
         | ["alter", "default", "privileges", ..]

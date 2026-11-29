@@ -7,10 +7,13 @@ use time::format_description::well_known::Iso8601;
 use uuid::Uuid;
 
 use super::{
-    ClosePreflight, LifecycleError, PREFLIGHT_REF_CAP, PreflightCheck, RunHead, invalid_state,
-    json_internal, run_head,
+    ClosePreflight, LifecycleError, PreflightCheck, RunHead, invalid_state, json_internal, run_head,
 };
 use crate::roster::{CLOSEABLE, refresh_in_tx};
+
+/// Cap on per-check blocking refs returned by the preflight (the note carries
+/// the full count).
+const PREFLIGHT_REF_CAP: i64 = 50;
 
 /// The three preflight checks derivable from real tables today:
 /// attendance-material coverage per line of a defined roster, an active payroll

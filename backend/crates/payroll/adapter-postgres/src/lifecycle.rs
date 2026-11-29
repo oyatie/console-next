@@ -39,9 +39,6 @@ use uuid::Uuid;
 
 const DEFAULT_LIMIT: i64 = 100;
 const MAX_LIMIT: i64 = 500;
-/// Cap on per-check blocking refs returned by the preflight (the note carries
-/// the full count).
-const PREFLIGHT_REF_CAP: i64 = 50;
 
 // ---------------------------------------------------------------------------
 // DTOs

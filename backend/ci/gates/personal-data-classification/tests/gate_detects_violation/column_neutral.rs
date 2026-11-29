@@ -19,6 +19,7 @@ fn gate_accepts_the_column_neutral_statements_the_repo_writes()
          CREATE TRIGGER staff_touch BEFORE UPDATE ON staff
              FOR EACH ROW EXECUTE FUNCTION hr.touch();
          CREATE VIEW staff_public AS SELECT id FROM staff;
+         CREATE OR REPLACE VIEW staff_public WITH (security_invoker=true) AS SELECT id, org_id FROM staff;
          ALTER TABLE staff ENABLE ROW LEVEL SECURITY;
          ALTER TABLE staff FORCE ROW LEVEL SECURITY;
          ALTER TABLE staff ADD CONSTRAINT staff_org_check CHECK (org_id IS NOT NULL);
@@ -71,6 +72,10 @@ fn gate_rejects_other_lock_and_setting_heads() -> Result<(), Box<dyn std::error:
             "SET CONSTRAINTS staff_check IMMEDIATE extra;",
         ),
         ("unlisted-lock", "LOCK VIEW staff;"),
+        (
+            "materialized-view",
+            "CREATE MATERIALIZED VIEW cached AS SELECT 1 AS value;",
+        ),
         ("unlisted-setting", "SET LOCAL search_path = public;"),
     ] {
         let dir = tree(name, sql)?;
