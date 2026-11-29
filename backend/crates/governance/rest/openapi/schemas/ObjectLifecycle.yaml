@@ -35,3 +35,14 @@ properties:
     description: Present on a read. Rule-defined next states currently available to the caller after maker/checker, hold and retention checks.
     items:
       type: string
+  supportRetention:
+    type: object
+    required: [status, disposition, triggerEvent, days, dueAt, appliedAt, appliedDisposition]
+    properties:
+      status: {type: string}
+      disposition: {type: [string, 'null']}
+      triggerEvent: {type: [string, 'null']}
+      days: {type: [integer, 'null'], format: int64}
+      dueAt: {type: [string, 'null'], format: date-time}
+      appliedAt: {type: [string, 'null'], format: date-time}
+      appliedDisposition: {type: [string, 'null']}

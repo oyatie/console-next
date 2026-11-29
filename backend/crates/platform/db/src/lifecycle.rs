@@ -19,7 +19,9 @@
 //! transaction.
 
 mod review;
+mod support_retention;
 pub use review::{available_transitions, require_current_revision};
+pub use support_retention::{SupportRetentionReview, support_retention_review};
 
 use console_kernel_core::KernelError;
 use sqlx::{Postgres, Row, Transaction};
@@ -341,7 +343,17 @@ pub async fn transition_lifecycle(
     .bind(reason.trim())
     .execute(tx.as_mut())
     .await
-    .map_err(|e| internal(DbError::Sqlx(e)))?;
+    .map_err(|error| {
+        if object_type == "support_ticket"
+            && error
+                .as_database_error()
+                .is_some_and(|error| error.code().as_deref() == Some("40001"))
+        {
+            KernelError::conflict("support retention changed during the review")
+        } else {
+            internal(DbError::Sqlx(error))
+        }
+    })?;
 
     Ok(updated)
 }

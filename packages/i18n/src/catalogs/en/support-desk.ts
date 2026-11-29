@@ -84,6 +84,7 @@ export const enSupportDesk = {
   "desk.revise.comment": "Correct comment",
   "desk.revise.text": "Corrected comment",
   "desk.revise.reason": "Reason for change",
+  "desk.retention": "Review retention and holds",
   "desk.revise.history": "Revision history",
   "desk.revise.empty": "No revisions",
   "desk.revise.previous": "Previous comment",

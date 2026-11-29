@@ -57,6 +57,9 @@ pub(super) async fn check_restrictions(
         enforce_maker_checker(tx, current, actor).await?;
     }
 
+    if current.object_type == "support_ticket" {
+        super::support_retention::require_disposition(tx, current.object_id, to_state).await?;
+    }
     // Dispose gate: legal hold and retention fail closed.
     if to_state == DISPOSED_STATE {
         if current.legal_hold {

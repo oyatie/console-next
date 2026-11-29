@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
@@ -21,6 +22,7 @@ import { DeskAction, type Action } from "./action";
 export function SupportDesk() {
   const auth = useQuery(authzQuery);
   const manage = auth.data?.capabilities.find((c) => c.feature === "served_support_desk");
+  const canReviewRetention = useServedCapability("lifecycle_manage");
   const comment = useServedCapability("served_support_comment");
   const [untriaged, include] = useState(false),
     [status, filter] = useState<Ticket["status"]>();
@@ -49,7 +51,7 @@ export function SupportDesk() {
         (c.org_wide ||
           (branch != null && (c.branch_scope.kind === "all" || c.branch_scope.branches?.includes(branch)))),
     );
-  const actions: Action[] = ticket
+  const actions: Action[] = ticket && !row?.content_disposed
     ? [
         "assign",
         ...(ticket.status !== "CLOSED" ? ["link" as const, "transition" as const] : []),
@@ -180,6 +182,7 @@ export function SupportDesk() {
                       {t(`desk.action.${kind}`)}
                     </Button>
                   ))}
+                  {canReviewRetention && <Link to="/audit/lifecycles/$objectType/$objectId" params={{objectType:"support_ticket",objectId:row.ticket.id}}>{t("desk.retention")}</Link>}
                   <TicketRevisions
                     key={ticket.id}
                     detail={row}

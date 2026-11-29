@@ -141,6 +141,20 @@ impl SettingDef {
         )
     }
 
+    /// An owner-declared period, including immediate disposition when the specified purpose ends.
+    #[must_use]
+    pub const fn nonnegative_days_fact(looser_when: LooserWhen) -> Self {
+        Self::new(
+            SettingKind::Int {
+                unit: Unit::Days,
+                min: Some(0),
+                max: None,
+            },
+            None,
+            looser_when,
+        )
+    }
+
     #[must_use]
     pub const fn bool(default: bool, looser_when: LooserWhen) -> Self {
         Self::new(

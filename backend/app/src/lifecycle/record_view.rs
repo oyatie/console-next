@@ -31,6 +31,8 @@ pub(super) struct LifecycleResponse {
     updated_at: OffsetDateTime,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) available_transitions: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) support_retention: Option<lifecycle_db::SupportRetentionReview>,
     transitions: Vec<LifecycleTransitionResponse>,
 }
 
@@ -47,6 +49,7 @@ pub(super) fn lifecycle_response(
         created_at: record.created_at,
         updated_at: record.updated_at,
         available_transitions: None,
+        support_retention: None,
         transitions: transitions
             .into_iter()
             .map(|t| LifecycleTransitionResponse {

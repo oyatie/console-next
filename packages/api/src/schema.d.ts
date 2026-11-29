@@ -27100,6 +27100,18 @@ export interface components {
             transitions: components["schemas"]["ObjectLifecycleTransition"][];
             /** @description Present on a read. Rule-defined next states currently available to the caller after maker/checker, hold and retention checks. */
             availableTransitions?: string[];
+            supportRetention?: {
+                status: string;
+                disposition: string | null;
+                triggerEvent: string | null;
+                /** Format: int64 */
+                days: number | null;
+                /** Format: date-time */
+                dueAt: string | null;
+                /** Format: date-time */
+                appliedAt: string | null;
+                appliedDisposition: string | null;
+            };
         };
         ObjectLifecycleTransition: {
             fromState: string;
@@ -32379,6 +32391,8 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
         };
         SupportTicketDetail: {
+            /** @description A terminal content disposition makes this ticket read-only. */
+            content_disposed?: boolean;
             body?: string;
             /** @description Available only on the authorized staff ticket read. */
             requester_contact?: string | null;

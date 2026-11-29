@@ -84,6 +84,7 @@ export const koSupportDesk = {
   "desk.revise.comment": "댓글 정정",
   "desk.revise.text": "정정한 댓글",
   "desk.revise.reason": "정정 사유",
+  "desk.retention": "보존 기간 및 보류 검토",
   "desk.revise.history": "변경 이력",
   "desk.revise.empty": "변경 이력이 없습니다",
   "desk.revise.previous": "이전 댓글",

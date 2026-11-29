@@ -71,6 +71,8 @@ pub struct CommentView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TicketDetail {
+    #[serde(default)]
+    pub content_disposed: bool,
     pub body: String,
     pub requester_contact: Option<String>,
     pub branch_name: Option<String>,

@@ -683,7 +683,8 @@ impl PgSupportStore {
         audience: CommentAudience,
     ) -> Result<TicketDetail, PgSupportError> {
         let mut builder =
-            QueryBuilder::<Postgres>::new(format!("SELECT * FROM (SELECT t.*,s.body,s.requester_contact,b.name AS branch_name,w.request_no AS work_order_no
+            QueryBuilder::<Postgres>::new(format!("SELECT * FROM (SELECT t.*,s.body,s.requester_contact,b.name AS branch_name,w.request_no AS work_order_no,
+                EXISTS(SELECT 1 FROM support_disposition_receipts r WHERE r.org_id=s.org_id AND r.ticket_id=s.id AND r.disposition='SUPPORT_REDACT_CONTENT') AS content_disposed
                 FROM ({TICKET_SUMMARY_SELECT}) t JOIN support_tickets s ON s.id=t.id LEFT JOIN branches b ON b.id=t.branch_id
                 LEFT JOIN work_orders w ON w.id=t.work_order_id) detail WHERE id = "));
         builder.push_bind(*ticket_id.as_uuid());
@@ -706,6 +707,7 @@ impl PgSupportStore {
             Vec::new()
         };
         Ok(TicketDetail {
+            content_disposed: row.try_get("content_disposed")?,
             body: row.try_get("body")?,
             branch_name: row.try_get("branch_name")?,
             work_order_no: row.try_get("work_order_no")?,
@@ -1493,50 +1495,8 @@ struct LockedTicket {
     work_order_id: Option<WorkOrderId>,
 }
 
-async fn lock_ticket_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    ticket_id: SupportTicketId,
-) -> Result<LockedTicket, PgSupportError> {
-    let row = sqlx::query(
-        r#"
-        SELECT branch_id, origin, status, requester_user_id, assignee_user_id,
-               resolved_at, closed_at, site_id, customer_id, work_order_id
-        FROM support_tickets
-        WHERE id = $1
-        FOR UPDATE
-        "#,
-    )
-    .bind(*ticket_id.as_uuid())
-    .fetch_one(tx.as_mut())
-    .await?;
-
-    let origin_raw: String = row.try_get("origin")?;
-    let status_raw: String = row.try_get("status")?;
-    Ok(LockedTicket {
-        branch_id: row
-            .try_get::<Option<uuid::Uuid>, _>("branch_id")?
-            .map(BranchId::from_uuid),
-        origin: TicketOrigin::from_db_str(&origin_raw)?,
-        status: TicketStatus::from_db_str(&status_raw)?,
-        requester_user_id: row
-            .try_get::<Option<uuid::Uuid>, _>("requester_user_id")?
-            .map(UserId::from_uuid),
-        assignee_user_id: row
-            .try_get::<Option<uuid::Uuid>, _>("assignee_user_id")?
-            .map(UserId::from_uuid),
-        resolved_at: row.try_get("resolved_at")?,
-        closed_at: row.try_get("closed_at")?,
-        site_id: row
-            .try_get::<Option<uuid::Uuid>, _>("site_id")?
-            .map(SiteId::from_uuid),
-        customer_id: row
-            .try_get::<Option<uuid::Uuid>, _>("customer_id")?
-            .map(CustomerId::from_uuid),
-        work_order_id: row
-            .try_get::<Option<uuid::Uuid>, _>("work_order_id")?
-            .map(WorkOrderId::from_uuid),
-    })
-}
+mod locked_ticket;
+use locked_ticket::lock_ticket_tx;
 
 async fn ensure_active_user_in_branch(
     tx: &mut Transaction<'_, Postgres>,

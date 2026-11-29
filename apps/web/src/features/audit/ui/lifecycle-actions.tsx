@@ -14,6 +14,12 @@ import { lifecycleCode } from "../present";
 type Edit = { mode: "transition"; next: string; reason: string } |
   { mode: "hold"; hold: boolean; until: string; revision: string };
 
+const supportReads = [
+  "/api/v1/support/tickets",
+  "/api/v1/support/tickets/{id}",
+  "/api/v1/support/tickets/{id}/revision-history",
+] as const;
+
 export function LifecycleActions({ record }: { record: Lifecycle }) {
   const [edit, setEdit] = useState<Edit>();
   const [tried, setTried] = useState(false);
@@ -24,7 +30,7 @@ export function LifecycleActions({ record }: { record: Lifecycle }) {
     run: (draft: Edit, key) => draft.mode === "transition"
       ? transitionLifecycle(target, { toState: draft.next, reason: draft.reason.trim() }, key)
       : changeLifecycleHold(target, { legalHold: draft.hold, retentionUntil: draft.until || undefined, expectedUpdatedAt: draft.revision }, key),
-    invalidates: [lifecyclePath, "/api/audit"], settle: true,
+    invalidates: [lifecyclePath, "/api/audit", ...(record.objectType === "support_ticket" ? supportReads : [])], settle: true,
     announce: () => t("audit.lifecycle.saved"), onSuccess: () => setEdit(undefined),
   });
   function open(draft: Edit) {

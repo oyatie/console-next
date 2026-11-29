@@ -168,6 +168,10 @@ async fn get_lifecycle(
             .map_err(LifecycleError::from_kernel)?;
             let mut response = lifecycle_response(record, transitions);
             response.available_transitions = Some(available);
+            if object_type == "support_ticket" {
+                response.support_retention =
+                    Some(lifecycle_db::support_retention_review(tx, object_id).await?);
+            }
             Ok(response)
         })
     })
@@ -189,6 +193,12 @@ async fn transition_lifecycle(
     let actor = principal.user_id;
     let now = OffsetDateTime::now_utc();
 
+    let mut transition_snapshot = json!({
+        "object_type": object_type, "object_id": object_id, "to_state": to_state
+    });
+    if object_type != "support_ticket" {
+        transition_snapshot["reason"] = json!(reason);
+    }
     let audit_event = AuditEvent::new(
         Some(actor),
         AuditAction::new("lifecycle.transition")?,
@@ -198,15 +208,7 @@ async fn transition_lifecycle(
         now,
     )
     .with_org(org)
-    .with_snapshots(
-        None,
-        Some(json!({
-            "object_type": object_type,
-            "object_id": object_id,
-            "to_state": to_state,
-            "reason": reason,
-        })),
-    );
+    .with_snapshots(None, Some(transition_snapshot));
 
     let response = with_audit::<_, _, LifecycleError>(&state.pool, audit_event, move |tx| {
         Box::pin(async move {

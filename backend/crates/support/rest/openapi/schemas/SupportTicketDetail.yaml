@@ -3,6 +3,9 @@ required:
 - ticket
 - comments
 properties:
+  content_disposed:
+    type: boolean
+    description: A terminal content disposition makes this ticket read-only.
   body:
     type: string
   requester_contact:

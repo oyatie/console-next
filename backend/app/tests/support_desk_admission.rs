@@ -10,6 +10,8 @@ use uuid::Uuid;
 mod go_live;
 #[path = "emp_ui_routes/harness.rs"]
 mod harness;
+#[path = "support_desk_admission/retention.rs"]
+mod retention;
 #[path = "support_desk_admission/revisions.rs"]
 mod revisions;
 
@@ -245,6 +247,7 @@ async fn intake_stays_in_the_authenticated_tenant_and_staff_control_the_record(p
         token: Some(token(&pool, &key, org, colleague, "SUPER_ADMIN").await),
     };
     revisions::verify(&pool, manager, member, outsider, &coworker, &path).await;
+    retention::verify(&pool, org, users[0], manager, member, outsider, &path).await;
     enroll(&pool, org, false).await;
     call(manager, "GET", &path, None, denied).await;
     call(member, "POST", intake, Some(body), denied).await;

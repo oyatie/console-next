@@ -9,7 +9,8 @@ use console_support_application::revision::{
 pub(super) const COMMENT_SELECT: &str = "
 SELECT c.id,c.ticket_id,c.author_user_id,COALESCE(r.body,c.body) AS body,c.is_internal_note,c.created_at,
        u.display_name AS author_name,COALESCE(r.revision,0) AS revision,
-       (c.author_user_id IS NOT NULL AND NOT EXISTS (
+       (c.author_user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM support_disposition_receipts d
+            WHERE d.org_id=c.org_id AND d.ticket_id=c.ticket_id AND d.disposition='SUPPORT_REDACT_CONTENT') AND NOT EXISTS (
          SELECT 1 FROM support_ticket_acceptances a WHERE a.org_id=c.org_id AND a.ticket_id=c.ticket_id
            AND a.recorded_by_user_id=c.author_user_id AND a.occurred_at=c.created_at
            AND a.kind='CUSTOMER_DECLINED')) AS staff_authored

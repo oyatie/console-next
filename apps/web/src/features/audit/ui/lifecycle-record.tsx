@@ -10,6 +10,7 @@ import { RecordPattern } from "../../../ui/patterns/record";
 import { RecordSection } from "../../../ui/record/record-section";
 import { lifecycleQuery } from "../api";
 import { lifecycleCode } from "../present";
+import { SupportRetentionSection } from "./support-retention";
 import { LifecycleActions } from "./lifecycle-actions";
 
 const route = getRouteApi("/app/audit/lifecycles/$objectType/$objectId");
@@ -28,6 +29,7 @@ export function LifecycleRecord() {
         ]} />
         <LifecycleActions key={record.objectType + record.objectId} record={record} />
       </RecordSection>
+      {record.supportRetention && <SupportRetentionSection policy={record.supportRetention}/>}
       <RecordSection id="lifecycle-history" title={t("audit.lifecycle.history")}>
         {record.transitions.length ? <ol>{record.transitions.map((change, index) => <li key={change.occurredAt + index}>
           <strong>{t("audit.lifecycle.transition", { from: lifecycleCode(change.fromState), to: lifecycleCode(change.toState) })}</strong>

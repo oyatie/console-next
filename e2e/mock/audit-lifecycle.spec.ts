@@ -130,3 +130,53 @@ test("a concurrent hold edit requires the reviewer to inspect the newer retentio
   expect(writes).toBe(2);
   expect(model.unexpected).toEqual([]);
 });
+
+test("review a tenant support retention policy, release its hold and verify the disposal receipt after reload", async ({ page }) => {
+  const model = await setup(page);
+  const policy = {
+    status: "ON_HOLD",
+    triggerEvent: "SUPPORT_CLOSED",
+    days: 45,
+    disposition: "SUPPORT_REDACT_CONTENT",
+    dueAt: AT,
+    appliedAt: null,
+    appliedDisposition: null,
+  };
+  let record: S["ObjectLifecycle"] = {
+    ...baseline, objectType: "support_ticket", availableTransitions: [], retentionUntil: undefined, supportRetention: policy,
+  };
+  await mockRoute(page, "get", path, () => ({ status: 200, json: record }));
+  await mockRoute(page, "post", "/api/v1/lifecycles/{objectType}/{objectId}/hold", req => {
+    expect(req.postDataJSON().legalHold).toBe(false);
+    record = { ...record, legalHold: false, availableTransitions: ["content_redacted"], supportRetention: { ...policy, status: "ELIGIBLE" } };
+    return { status: 200, json: record };
+  });
+  await mockRoute(page, "post", "/api/v1/lifecycles/{objectType}/{objectId}/transition", req => {
+    expect(req.postDataJSON()).toEqual({ toState: "content_redacted", reason: "Review complete" });
+    record = {
+      ...record,
+      currentState: "content_redacted",
+      availableTransitions: [],
+      supportRetention: { ...policy, status: "APPLIED", appliedAt: AT, appliedDisposition: policy.disposition },
+      transitions: [{ fromState: "draft", toState: "content_redacted", reason: "Review complete", occurredAt: AT }],
+    };
+    return { status: 200, json: record };
+  });
+  await page.goto("/audit/lifecycles/support_ticket/" + objectId);
+  await expect(page.getByText("Legal hold in effect")).toBeVisible();
+  await expect(page.getByText("45 days")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change state" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit hold and retention" }).click();
+  await page.getByRole("combobox", { name: "Legal hold" }).selectOption("clear");
+  await page.locator("[data-composer-root]").getByRole("button", { name: /change/i }).click();
+  await expect(page.getByText("Eligible for disposition")).toBeVisible();
+  await page.getByRole("button", { name: "Change state" }).click();
+  await page.getByRole("combobox", { name: "Next state" }).selectOption("content_redacted");
+  await page.getByLabel("Reason for transition").fill("Review complete");
+  await page.locator("[data-composer-root]").getByRole("button", { name: /change/i }).click();
+  await expect(page.getByText("Last disposition")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Disposition complete")).toBeVisible();
+  await expect(page.getByText("Review complete")).toBeVisible();
+  expect(model.unexpected).toEqual([]);
+});
