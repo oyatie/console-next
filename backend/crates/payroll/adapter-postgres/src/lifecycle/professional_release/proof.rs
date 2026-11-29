@@ -23,7 +23,7 @@ pub(super) async fn applicable(
         .as_ref()
         .ok_or_else(|| refuse("professional record missing"))?;
     if reviewed.reviewed_on > (time::OffsetDateTime::now_utc() + time::Duration::hours(9)).date()
-        || input.rate_table_version != format!("statutory-rates-{}", payroll_sources_verified_on())
+        || input.rate_table_version != KR_RATE_TABLE_VERSION
         || input.golden_cases.len() > 150
         || input.official_source_urls.len() > 50
         || input.official_source_urls.iter().any(|s| {

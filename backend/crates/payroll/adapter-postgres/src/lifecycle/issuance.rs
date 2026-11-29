@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use console_payroll_domain::payroll_sources_verified_on;
+use console_payroll_domain::KR_RATE_TABLE_VERSION;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
@@ -128,7 +128,7 @@ pub async fn latest_calc_summary_in_tx(
             calculated_lines,
             blocked_lines: (lines_total - calculated_lines).max(0),
             payable: all_calculated && (payable || row.try_get::<bool, _>("payable")?),
-            kernel_rate_table: format!("statutory-rates-{}", payroll_sources_verified_on()),
+            kernel_rate_table: KR_RATE_TABLE_VERSION.to_owned(),
             total_gross_won: if all_calculated { gross_sum } else { None },
             total_deductions_won: if all_calculated { deductions_sum } else { None },
             total_net_won: if all_calculated { net_sum } else { None },

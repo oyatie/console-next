@@ -2,7 +2,7 @@
 mod proof;
 pub(crate) mod status;
 use super::{LifecycleError as Error, RunHead, parse_release_gate, run_head};
-use console_payroll_domain::{payroll_sources_verified_on, validate_release_gate};
+use console_payroll_domain::{KR_RATE_TABLE_VERSION, validate_release_gate};
 pub use proof::verify_release;
 use proof::{applicable, original};
 use serde::{Deserialize, Serialize};
@@ -104,7 +104,7 @@ pub async fn read(
     }));
     Ok(
         json!({"latest":latest,"pay_date":date.to_string(),"calculation_version":calc,"legacy_record":legacy,
-        "rate_table_version":format!("statutory-rates-{}",payroll_sources_verified_on())}),
+        "rate_table_version":KR_RATE_TABLE_VERSION}),
     )
 }
 

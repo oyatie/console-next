@@ -5,7 +5,7 @@ use super::*;
 pub(crate) fn test_professional_record() -> Value {
     json!({
         "release_gate": {
-            "rate_table_version": "statutory-rates-2026-06-27",
+            "rate_table_version": console_payroll_domain::KR_RATE_TABLE_VERSION,
             "official_source_urls": [
                 "https://www.nps.or.kr/pnsinfo/ntpsklg/getOHAF0038M0.do",
             ],
@@ -17,7 +17,7 @@ pub(crate) fn test_professional_record() -> Value {
             // The tax row matches seed_verified_import_row below.
             "golden_cases": [{
                 "case_id": "GC-2026-06-A",
-                "rate_table_version": "statutory-rates-2026-06-27",
+                "rate_table_version": console_payroll_domain::KR_RATE_TABLE_VERSION,
                 "professionally_validated": true,
                 "pay_date": "2026-06-30",
                 "monthly_gross_pay_won": 3_000_000,

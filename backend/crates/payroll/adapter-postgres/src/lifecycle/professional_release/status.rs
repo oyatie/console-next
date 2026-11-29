@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::{Error, Postgres, Transaction, Uuid, payroll_sources_verified_on};
+use super::{Error, KR_RATE_TABLE_VERSION, Postgres, Transaction, Uuid};
 
 /// Read eligibility in the register's snapshot. Bank submission rechecks the
 /// kernel and orders the original's admissibility against concurrent withdrawal.
@@ -20,5 +20,5 @@ pub(crate) async fn qualified(
           AND (c.source_evidence_media_id IS NOT NULL OR c.storage_provider<>'worm-s3' OR EXISTS
             (SELECT 1 FROM docs_retained_originals r WHERE (r.org_id,r.object_id)=(e.org_id,e.id)
                 AND r.retain_until > clock_timestamp())) AND e.disposed_at IS NULL AND e.admissibility_status='ADMISSIBLE')")
-        .bind(run).bind(version).bind(format!("statutory-rates-{}",payroll_sources_verified_on())).fetch_one(tx.as_mut()).await?)
+        .bind(run).bind(version).bind(KR_RATE_TABLE_VERSION).fetch_one(tx.as_mut()).await?)
 }

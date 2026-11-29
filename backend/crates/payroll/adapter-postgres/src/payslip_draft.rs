@@ -237,26 +237,26 @@ pub async fn statutory_citations_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     pay_date: Date,
 ) -> Result<Vec<StatutoryCitation>, PgPayrollError> {
-    statutory_citations_for_country_in_tx(tx, pay_date, None).await
+    statutory_citations_for_assessment_in_tx(tx, pay_date, pay_date).await
 }
 
-pub(crate) async fn statutory_citations_for_country_in_tx(
+pub async fn statutory_citations_for_assessment_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     pay_date: Date,
-    country: Option<&str>,
+    assessment_date: Date,
 ) -> Result<Vec<StatutoryCitation>, PgPayrollError> {
     let rows = sqlx::query(
         "SELECT code, effective_from, effective_to_exclusive, rate_num, rate_den, floor_won, \
                 cap_won, basis, bearer, instrument_ko, article_ko, promulgation_ko, enforced_on, \
                 source_url, retrieved_on, provenance_ko \
          FROM payroll_statutory_rates \
-         WHERE effective_from <= $1 \
-           AND (effective_to_exclusive IS NULL OR effective_to_exclusive > $1) \
-           AND ($2::text IS NULL OR country_code = $2) \
+         CROSS JOIN LATERAL (SELECT CASE WHEN code = 'LONG_TERM_CARE_TOTAL' THEN $2::date ELSE $1::date END AS applicable_on) dates \
+         WHERE effective_from <= dates.applicable_on \
+           AND (effective_to_exclusive IS NULL OR effective_to_exclusive > dates.applicable_on) \
          ORDER BY code, effective_from",
     )
     .bind(pay_date)
-    .bind(country)
+    .bind(assessment_date)
     .fetch_all(tx.as_mut())
     .await
     .map_err(|err| PgPayrollError::Db(DbError::Sqlx(err)))?;

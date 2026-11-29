@@ -26,8 +26,7 @@
 
 use console_payroll_domain::{
     DeductionCode, GoldenPayrollCase, LineCalculationInput, PayrollReleaseGateInput,
-    ProfessionalReviewerKind, ProfessionalValidation, VerifiedNtsTaxRow, build_line_calculation,
-    validate_release_gate,
+    ProfessionalReviewerKind, ProfessionalValidation, VerifiedNtsTaxRow, validate_release_gate,
 };
 #[path = "lifecycle_amounts.rs"]
 mod amounts;
@@ -724,13 +723,13 @@ mod tests {
     fn release_gate_record() -> Value {
         json!({
             "release_gate": {
-                "rate_table_version": "statutory-rates-2026-06-27",
+                "rate_table_version": console_payroll_domain::KR_RATE_TABLE_VERSION,
                 "official_source_urls": [
                     "https://www.nps.or.kr/pnsinfo/ntpsklg/getOHAF0038M0.do",
                 ],
                 "golden_cases": [{
                     "case_id": "GC-2026-06-A",
-                    "rate_table_version": "statutory-rates-2026-06-27",
+                    "rate_table_version": console_payroll_domain::KR_RATE_TABLE_VERSION,
                     "professionally_validated": true,
                     "pay_date": "2026-06-30",
                     "monthly_gross_pay_won": 3_000_000,
