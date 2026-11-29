@@ -255,7 +255,7 @@ else {
     assert.deepEqual(defaultArgs.slice(2, 5), ["--workspace", "--test", "mixed"]);
     assert.ok(!defaultArgs.includes("--features"));
     assert.match(defaultArgs.at(-1), /test\(=default_database\)/);
-    assert.equal(dbArgs[dbArgs.indexOf("--features") + 1], "test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth");
+    assert.equal(dbArgs[dbArgs.indexOf("--features") + 1], "test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth,console-docs-rest/test-seaweedfs");
     assert.equal(dbArgs[dbArgs.indexOf("--run-ignored") + 1], "default");
     for (const name of ["database", "feature_database", "feature_ordinary"]) assert.ok(dbArgs.at(-1).includes(name));
     for (const name of ["ordinary", "tooling", "ignored_database"]) assert.ok(!dbArgs.at(-1).includes(`test(=${name})`));
@@ -359,6 +359,7 @@ test("the database workflow is tiered, pinned and limited to four duration shard
   assert.deepEqual(dbWorkflow.on.pull_request.paths, [
     ".github/workflows/db-tests.yml",
     "scripts/backend-tests.mjs",
+    "scripts/with-test-seaweedfs.sh",
     "deploy/dev/postgres-init.sh",
     ".config/nextest.toml",
   ]);

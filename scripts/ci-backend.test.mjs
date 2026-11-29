@@ -66,6 +66,10 @@ test("the live retention proof runs even when its database shard is red", () => 
   const steps = Object.values(db.jobs).flatMap(job => job.steps ?? []).filter(s => s.name === "Verify SeaweedFS compliance retention");
   assert.equal(steps.length, 1);
   assert.equal(steps[0].if, "${{ !cancelled() && matrix.shard == 1 }}");
+  assert.match(steps[0].run, /with-test-seaweedfs\.sh cargo nextest run.*--test seaweedfs_worm --no-tests fail/);
+  const shards = db.jobs["db-tests"].steps.find(step => step.name === "Run duration shard");
+  assert.ok(!shards.if && !shards["continue-on-error"]);
+  assert.match(shards.run, /with-test-seaweedfs\.sh node scripts\/backend-tests\.mjs --db/);
 });
 
 test("Home uses a release artifact on every candidate; every Rust check stays required", () => {
