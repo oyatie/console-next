@@ -1,4 +1,4 @@
-import { koReports } from "./ko/reports";
+import { koOperations } from "./ko/operations";
 import { koShellRoutes } from "./ko/shell-routes";
 import { koAccessCheck } from "./ko/access-check";
 import { koAuth } from "./ko/auth";
@@ -55,12 +55,7 @@ import { koAttendanceHolidays } from "./ko/attendance-holidays";
 import { koAttendanceCrews } from "./ko/attendance-crews";
 import { koAttendanceOverview } from "./ko/attendance-overview";
 import { koAttendanceRecords } from "./ko/attendance-records";
-import { koCompliance } from "./ko/compliance";
-import { koSales } from "./ko/sales";
 import { koCollaboration } from "./ko/collaboration";
-import { koConsulting } from "./ko/consulting";
-import { koSupportDesk } from "./ko/support-desk";
-import { koInspections } from "./ko/inspections";
 import { koEvaluation } from "./ko/evaluation";
 import { koMe } from "./ko/me";
 import { koTeam } from "./ko/team";
@@ -300,5 +295,5 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koDirectoryViews,
   ...koUiWorklist,
   ...koUiLedger,
-  ...koCompliance, ...koSales, ...koConsulting, ...koReports, ...koSupportDesk, ...koInspections, ...koCollaboration, ...koEvaluation, ...koMe, ...koTeam, ...koShellRoutes, ...koAccessPolicies, ...koAccessCheck, ...koAuth,
+  ...koOperations, ...koCollaboration, ...koEvaluation, ...koMe, ...koTeam, ...koShellRoutes, ...koAccessPolicies, ...koAccessCheck, ...koAuth,
 };
