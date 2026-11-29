@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { Listing } from "../api";
+import type { Listing } from "./listing-input";
 
 export const kinds = ["ELECTRIC", "DIESEL", "LPG", "REACH"] as const;
 export const conditions = ["USED", "NEW"] as const;

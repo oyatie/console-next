@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { enOvertimeDecisions } from "../en/attendance-overtime-decisions";
+import type { enOvertimeDecisions } from "./en";
 export const koOvertimeDecisions: Record<keyof typeof enOvertimeDecisions, string> = {
   "attendance.refusal.overtime_approver_employee_required": "결정을 기록하려면 로그인 계정에 구성원 기록을 연결해야 합니다.",
   "attendance.refusal.overtime_prior_window_started": "이미 시작된 근무 구간입니다. 종료 후 기록된 근로를 확인하십시오.",

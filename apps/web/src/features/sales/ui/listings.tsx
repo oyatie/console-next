@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
@@ -55,7 +56,7 @@ export function SalesListings() {
         ),
       }}
       filters={
-        <div className="toolbar">
+        <Toolbar>
           <Choice
             all
             label="sales.field.kind"
@@ -86,7 +87,7 @@ export function SalesListings() {
               changePage(0);
             }}
           />
-        </div>
+        </Toolbar>
       }
       list={
         <LongTable

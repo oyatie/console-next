@@ -1,4 +1,4 @@
-import { koOperations } from "./ko/operations";
+import { koOperations } from "./operations/ko";
 import { koShellRoutes } from "./ko/shell-routes";
 import { koAccessCheck } from "./ko/access-check";
 import { koAuth } from "./ko/auth";
@@ -13,6 +13,7 @@ import { koLeave } from "./ko/leave";
 import { koOrgChangeRefusals } from "./ko/org_change";
 import { koPayroll } from "./ko/payroll";
 import { koPayrollOutlook } from "./ko/payroll-outlook";
+import { koPayrollReview } from "./ko/payroll-review";
 import { koPayrollRun } from "./ko/payroll-run";
 import { koPayslip } from "./ko/payslip";
 import { koUiShiftBar } from "./ko/ui-shift-bar";
@@ -48,14 +49,13 @@ import { koAccessGrants } from "./ko/access-grants";
 import { koAccount } from "./ko/account";
 import { koPeriodLocks } from "./ko/period-locks";
 import { koAttendance } from "./ko/attendance";
-import { koAttendanceRefusals } from "./ko/attendance.refuse";
 import { koAttendanceSchedule } from "./ko/attendance-schedule";
 import { koAttendancePatterns } from "./ko/attendance-patterns";
 import { koAttendanceHolidays } from "./ko/attendance-holidays";
 import { koAttendanceCrews } from "./ko/attendance-crews";
 import { koAttendanceOverview } from "./ko/attendance-overview";
 import { koAttendanceRecords } from "./ko/attendance-records";
-import { koCollaboration } from "./ko/collaboration";
+import { koCollaboration } from "./collaboration/ko";
 import { koEvaluation } from "./ko/evaluation";
 import { koMe } from "./ko/me";
 import { koTeam } from "./ko/team";
@@ -149,7 +149,6 @@ import { koEmpFix } from "./ko/emp-fix";
 import { koEmpRec } from "./ko/emp-rec";
 import { koEmpDoc } from "./ko/emp-doc";
 import { koPeopleJump } from "./ko/people-jump";
-import { koOvertimeAttestation } from "./ko/settings-hub.attestation";
 import { koSettingsHub } from "./ko/settings-hub";
 import { koUiWorklist } from "./ko/ui-worklist";
 import { koUiLedger } from "./ko/ui-ledger";
@@ -157,7 +156,6 @@ import { koUiLedger } from "./ko/ui-ledger";
 export const ko: Record<ScreenMessageId, string> = {
   ...koUiFlexibleColumns,
   ...koSettingsHub,
-  ...koOvertimeAttestation,
   ...koGovernanceRefusals,
   ...koAccountLinkRefusals,
   ...koPeriodUnlockRefusals,
@@ -185,7 +183,6 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koAccount,
   ...koPeriodLocks,
   ...koAttendance,
-  ...koAttendanceRefusals,
   ...koAttendanceSchedule,
   ...koAttendancePatterns,
   ...koAttendanceHolidays,
@@ -287,7 +284,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koEmpDoc,
   ...koPeopleJump,
   ...koOpsRecovery,
-  ...koNts, ...koPayroll, ...koPayrollOutlook, ...koPayrollRun, ...koPayslip,
+  ...koNts, ...koPayroll, ...koPayrollOutlook, ...koPayrollRun, ...koPayrollReview, ...koPayslip,
   ...koCommon,
   ...koSupport,
   ...koSupportAccess,

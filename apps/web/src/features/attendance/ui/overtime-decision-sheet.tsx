@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
+import { DateInput } from "../../../ui/date/date-input";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
@@ -7,7 +8,8 @@ import { refusalText } from "../present";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
-import { downloadOvertimeSources } from "../domain/overtime-sources";
+import { overtimeCsv } from "../domain/overtime-sources";
+import { downloadCsv } from "../../../lib/csv-download";
 import { Button } from "../../../ui/button/button-base";
 import { Composer } from "../../../ui/composer/composer";
 import { Field, TextInput } from "../../../ui/field/field";
@@ -27,6 +29,8 @@ const minute = (value: string) => {
 
 export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { employee: string; initialDate: string; onClose: () => void }) {
   const [date, setDate] = useState(initialDate);
+  const [invalidDate, setInvalidDate] = useState(false);
+  const [invalidNotice, setInvalidNotice] = useState(false);
   const [action, setAction] = useState<OvertimeDecisionInput["action"]>("POST_APPROVED");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -35,6 +39,7 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
   const [evidence, setEvidence] = useState("");
   const [notice, setNotice] = useState("");
   const [target, setTarget] = useState("");
+  const changeDate = (value: string) => { setDate(value); setTarget(""); };
   const decisions = useQuery({ ...overtimeDecisionsQuery(employee, date), enabled: isDate(date) });
   const active = (decisions.data?.decisions ?? []).filter(row => !row.cancelled && !row.cancels_id);
   const reversal = action === "CANCEL";
@@ -53,17 +58,21 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
   });
   return <Composer open title={t("attendance.overtime.decision.title")}
     secondary={<Button type="button" variant="secondary" size="sm" disabled={!decisions.data?.sources.length}
-      onClick={() => decisions.data && downloadOvertimeSources(date, employee, decisions.data.sources)}>{t("attendance.overtime.decision.export")}</Button>}
+      onClick={() => {
+        if (!decisions.data) return;
+        const { headers, rows } = overtimeCsv(decisions.data.sources);
+        downloadCsv(`overtime-${employee}-${date}.csv`, headers, rows);
+      }}>{t("attendance.overtime.decision.export")}</Button>}
     action={{ kind: "attendanceOvertimeDecision", mode: "record" }} onClose={onClose}
     error={command.error} notice={<CommandError error={command.error} own={refusalText} />} pending={command.isPending}
     dirty={Boolean(reason || from || to || target || evidence || notice)}
-    blocked={!isDate(date) || !decisions.isSuccess || !valid || !reason.trim() || (nonWork && (!entryId || !evidence.trim() || !isDate(notice) || notice < date)) ? { reason: t("attendance.overtime.decision.required") } : undefined}
+    blocked={invalidDate || !isDate(date) || !decisions.isSuccess || !valid || !reason.trim() || (nonWork && (invalidNotice || !entryId || !evidence.trim() || !isDate(notice) || notice < date)) ? { reason: t("attendance.overtime.decision.required") } : undefined}
     onSubmit={() => command.mutate({
       ...(nonWork && entryId ? { non_work: { entry_id: entryId, reason_code: grounds, evidence_ref: evidence.trim(), written_notice_on: notice } } : {}),
       action, work_date: date, from_minutes: start, to_minutes: end, reason: reason.trim(), cancels_id: reversal ? target : null,
     })}>
     <Field label={t("attendance.overtime.decision.date")} required>{props =>
-      <TextInput {...props} type="date" value={date} onChange={e => { setDate(e.target.value); setTarget(""); }} />}</Field>
+      <DateInput {...props} label={t("attendance.overtime.decision.date")} value={date} onChange={changeDate} onDraftChange={changeDate} onInvalid={setInvalidDate} />}</Field>
     {isDate(date) && <QueryState q={decisions} layout="list">{({decisions: rows, sources}) => <>
       {sources.length > 0 && <ul aria-label={t("attendance.overtime.decision.sources")}>{sources.map(row => <li key={row.from_minutes}>
         {clock(row.from_minutes)}–{clock(row.to_minutes)} · {t(`attendance.overtime.decision.state.${row.settlement_state}`)}
@@ -95,7 +104,8 @@ export function OvertimeDecisionSheet({ employee, initialDate, onClose }: { empl
             {(["PERSONAL_PRESENCE", "SHIFT_WAIT_NO_WORK", "OTHER"] as const).map(code => <option key={code} value={code}>{t(`reason.excess_not_work.${code}`)}</option>)}
           </SelectInput>}</Field>
           <Field label={t("attendance.overtime.decision.evidenceRef")} required>{props => <TextInput {...props} value={evidence} maxLength={500} onChange={e => setEvidence(e.target.value)} />}</Field>
-          <Field label={t("attendance.overtime.decision.writtenNotice")} required>{props => <TextInput {...props} type="date" min={date} value={notice} onChange={e => setNotice(e.target.value)} />}</Field>
+          <Field label={t("attendance.overtime.decision.writtenNotice")} required>{props =>
+            <DateInput {...props} label={t("attendance.overtime.decision.writtenNotice")} min={date} value={notice} onChange={setNotice} onDraftChange={setNotice} onInvalid={setInvalidNotice} />}</Field>
         </>}
         <Field label={t("attendance.overtime.decision.reason")} required>{props => <TextInput {...props} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} />}</Field>
     </>}</QueryState>}

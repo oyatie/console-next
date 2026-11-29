@@ -64,7 +64,7 @@ test.each([
   ["leave v2 leave_type", schemas.LeaveRequestV2View!.properties!.leave_type!, 2],
   ["change request kind", schemas.ChangeRequest!.properties!.kind!, 9],
   ["change request subject_type", schemas.ChangeRequest!.properties!.subject_type!, 5],
-  ["access domain", schemas.AccessDomain!, 20],
+  ["access domain", schemas.AccessDomain!, 36],
   ["action inbox source", schemas.ActionInboxItem!.properties!.kind!, 50],
   ["payroll preflight check key", schemas.PayrollPreflightCheck!.properties!.key!, 4],
   ["setting entry source layer", schemas.SettingEntry!.properties!.source!.properties!.layer!, 7],

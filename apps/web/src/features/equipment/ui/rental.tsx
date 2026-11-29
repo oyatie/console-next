@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { codeLabel } from "../present";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -117,13 +118,13 @@ function Case({ id }: { id: string }) {
       }
       decision={
         available.length > 0 && (
-          <div className="toolbar">
+          <Toolbar>
             {available.map((c) => (
               <Button key={c} onClick={() => edit(c)}>
                 {t(`equipment.command.${c}`)}
               </Button>
             ))}
-          </div>
+          </Toolbar>
         )
       }
       overlays={

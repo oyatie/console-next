@@ -2,10 +2,11 @@
 import { api, unwrap, type components } from "@console/api";
 import { get } from "../../lib/query";
 
+import type { Listing, ListingInput, ListingPatch } from "./domain/listing-input";
+export type { Listing, ListingInput, ListingPatch } from "./domain/listing-input";
+
 type Schema = components["schemas"];
-export type Listing = Schema["SalesListingView"];
-export type ListingInput = Schema["CreateListingRequest"];
-export type ListingPatch = Schema["UpdateListingRequest"];
+
 export type Inquiry = Schema["CustomerInquiryView"];
 export const listingPath = "/api/v1/sales/listings";
 export const inquiryPath = "/api/v1/sales/inquiries";

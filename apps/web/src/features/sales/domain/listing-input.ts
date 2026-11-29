@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { Listing, ListingInput, ListingPatch } from "../api";
+import type { components } from "@console/api/schema";
+
+type Schema = components["schemas"];
+export type Listing = Schema["SalesListingView"];
+export type ListingInput = Schema["CreateListingRequest"];
+export type ListingPatch = Schema["UpdateListingRequest"];
 
 export const optionalText = [
   "badge",

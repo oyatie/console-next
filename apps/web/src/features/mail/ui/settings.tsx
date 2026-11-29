@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
@@ -62,10 +63,10 @@ function MailForm({ account }: { account: Account | null }) {
     <CommandError error={save.error ?? check.error} />
     {saved && <p role="status">{t("mailSettings.saved")}</p>}
     {check.data && <p role="status">{t(check.data.ok ? "mailSettings.connected" : "mailSettings.failed")}{!check.data.ok && check.data.error_code && ` (${check.data.error_code})`}</p>}
-    <div className="toolbar">
+    <Toolbar>
       <Button type="submit" variant="primary" disabled={busy}>{t("mailSettings.save")}</Button>
       <Button disabled={!account || changed || busy} onClick={() => check.mutate(undefined)}>{t("mailSettings.test")}</Button>
-    </div>
+    </Toolbar>
   </Form>;
 }
 export function MailSettings() {

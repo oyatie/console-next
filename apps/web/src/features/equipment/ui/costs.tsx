@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { valueOf } from "../domain/fields";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -59,7 +60,7 @@ export function Costs({ row }: { row: Asset }) {
   const quote = useQuery({ ...quoteQuery(quoteId), enabled: quotes && !!quoteId });
   return (
     <>
-      <div className="toolbar">
+      <Toolbar>
         {write && <Button onClick={() => edit("cost")}>{t("equipment.command.cost")}</Button>}
         {quotes && (
           <>
@@ -67,7 +68,7 @@ export function Costs({ row }: { row: Asset }) {
             <Button onClick={() => edit("quote")}>{t("equipment.command.quote")}</Button>
           </>
         )}
-      </div>
+      </Toolbar>
       {read && (
         <>
           <QueryState q={costs}>

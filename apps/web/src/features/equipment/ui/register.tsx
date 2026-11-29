@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -32,14 +33,14 @@ export function EquipmentRegister() {
       head={{
         title: t("equipment.register"),
         actions: (
-          <div className="toolbar">
+          <Toolbar>
             <Button onClick={() => lookup(!showLookup)} aria-expanded={showLookup}>
               {t("equipment.lookup")}
             </Button>
             {(can("equipment_register_edit") || can("equipment_manage")) && (
               <Button onClick={() => create(true)}>{t("equipment.new")}</Button>
             )}
-          </div>
+          </Toolbar>
         ),
       }}
       filters={

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { useState } from "react";
+import { DateInput } from "../../../ui/date/date-input";
+import { isDate } from "../../../ui/date/days";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { QueryState } from "../../../lib/react/query-state";
 import { ExternalLink } from "../../../ui/external-link";
-import { TextInput } from "../../../ui/field/text-input";
+import { Field, TextInput } from "../../../ui/field/field";
 import { Button } from "../../../ui/button/button";
 import { closureFilingsQuery, updateClosureFiling, type ClosureFiling, type ClosureFilingUpdate } from "../api";
 import { EntityError } from "./entity-error";
@@ -27,6 +30,7 @@ export function WorkplaceClosureFilings({ workplaceId, closed }: { workplaceId: 
 
 function Filing({ workplaceId, row }: { workplaceId: string; row: ClosureFiling }) {
   const [reference, setReference] = useState("");
+  const [invalidDue, setInvalidDue] = useState(false);
   const [due, setDue] = useState(row.confirmed_due_on ?? "");
   const command = useCommand({
     run: (input: ClosureFilingUpdate, key: string) => updateClosureFiling(key, workplaceId, input),
@@ -55,14 +59,15 @@ function Filing({ workplaceId, row }: { workplaceId: string; row: ClosureFiling 
       <legend>{t("entityRecordClose.filing.actions")}</legend>
       <Button variant="ghost" onClick={() => submit("CLAIM")}>{t("entityRecordClose.filing.claim")}</Button>
       {!row.kind.startsWith("NTS_") && <div>
-        <label>{t("entityRecordClose.filing.date")} <TextInput type="date" min={row.closed_on} value={due} onChange={e => setDue(e.target.value)} /></label>
-        <Button variant="ghost" disabled={!due || due < row.closed_on || due === row.confirmed_due_on} onClick={() => submit("CONFIRM_DEADLINE")}>{t("entityRecordClose.filing.confirm")}</Button>
+        <Field label={t("entityRecordClose.filing.date")} required>{props =>
+          <DateInput {...props} label={t("entityRecordClose.filing.date")} min={row.closed_on} value={due} onDraftChange={setDue} onChange={setDue} onInvalid={setInvalidDue} />}</Field>
+        <Button variant="ghost" disabled={invalidDue || !isDate(due) || due < row.closed_on || due === row.confirmed_due_on} onClick={() => submit("CONFIRM_DEADLINE")}>{t("entityRecordClose.filing.confirm")}</Button>
       </div>}
       <label>{t("entityRecordClose.filing.reference")} <TextInput maxLength={200} value={reference} onChange={e => setReference(e.target.value)} /></label>
-      <div className="toolbar">
+      <Toolbar>
         <Button disabled={!reference.trim()} onClick={() => submit("FILED")}>{t("entityRecordClose.filing.record")}</Button>
         <Button variant="ghost" disabled={!reference.trim()} onClick={() => submit("NOT_REQUIRED")}>{t("entityRecordClose.filing.exempt")}</Button>
-      </div>
+      </Toolbar>
       <EntityError error={command.error} />
     </fieldset>}
   </article>;

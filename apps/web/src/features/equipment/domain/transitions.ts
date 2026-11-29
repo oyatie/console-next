@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { RentalDetail } from "../api/rentals";
+import type { components } from "@console/api/schema";
+type RentalDetail = components["schemas"]["Equipment3rCaseDetailView"];
 export type Transition = "approval" | "dispatch" | "handover" | "inspections" | "return" | "assessment" | "completion";
 const permissions = {
   approval: "equipment_3r_approve",

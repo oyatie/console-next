@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
@@ -103,7 +104,7 @@ export function SalesInquiries() {
                   { key: "updated", label: t("sales.updated"), value: fmtDateTime(row.updated_at) },
                 ]}
               />
-              <div className="toolbar">
+              <Toolbar>
                 {states
                   .filter((v) => v !== row.status)
                   .map((v) => (
@@ -115,7 +116,7 @@ export function SalesInquiries() {
                       {t(`sales.triage.${v}`)}
                     </Button>
                   ))}
-              </div>
+              </Toolbar>
               <CommandError error={command.error} />
             </>
           ),

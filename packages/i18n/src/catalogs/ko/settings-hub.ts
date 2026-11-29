@@ -1,9 +1,11 @@
+import { koOvertimeAttestation } from "../settings-attestation/ko";
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { koSettingLabels } from "../settings-key-labels/ko";
 import type { enSettingsHub } from "../en/settings-hub";
 
 export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   ...koSettingLabels,
+  ...koOvertimeAttestation,
   "settingsHub.unknown": "확인 불가",
   "settingsHub.approval": "결재",
   "settingsHub.approval.direct": "모두 바로 적용",

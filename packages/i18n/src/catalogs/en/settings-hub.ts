@@ -1,7 +1,9 @@
+import { enOvertimeAttestation } from "../settings-attestation/en";
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { enSettingLabels } from "../settings-key-labels/en";
 export const enSettingsHub = {
   ...enSettingLabels,
+  ...enOvertimeAttestation,
   "settingsHub.unknown": "Unavailable",
   "settingsHub.approval": "Approvals",
   "settingsHub.approval.direct": "All changes apply directly",

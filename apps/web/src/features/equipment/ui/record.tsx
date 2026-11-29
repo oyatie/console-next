@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import { codeLabel } from "../present";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -49,7 +50,7 @@ function RecordView({ id }: { id: string }) {
       sections={
         row && (
           <>
-            <div className="toolbar">
+            <Toolbar>
               {(
                 [
                   "profile",
@@ -62,7 +63,7 @@ function RecordView({ id }: { id: string }) {
                   {t(`equipment.tab.${v}`)}
                 </Button>
               ))}
-            </div>
+            </Toolbar>
             {tab === "profile" && (
               <>
                 <KeyValue
@@ -89,9 +90,9 @@ function RecordView({ id }: { id: string }) {
                   ]}
                 />
                 {manage && (
-                  <div className="toolbar">
+                  <Toolbar>
                     {(["edit", "action", "assign", "release", "delete"] as const).map(button)}
-                  </div>
+                  </Toolbar>
                 )}
               </>
             )}

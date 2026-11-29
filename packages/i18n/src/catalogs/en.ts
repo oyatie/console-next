@@ -1,4 +1,4 @@
-import { enOperations } from "./en/operations";
+import { enOperations } from "./operations/en";
 import { enUiFlexibleColumns } from "./en/ui-flexible-columns";
 import { enUiLedger } from "./en/ui-ledger";
 import { enGovernanceRefusals } from "./en/governance";
@@ -9,6 +9,7 @@ import { enLeave } from "./en/leave";
 import { enOrgChangeRefusals } from "./en/org_change";
 import { enPayroll } from "./en/payroll";
 import { enPayrollOutlook } from "./en/payroll-outlook";
+import { enPayrollReview } from "./en/payroll-review";
 import { enPayrollRun } from "./en/payroll-run";
 import { enPayslip } from "./en/payslip";
 import { enUiShiftBar } from "./en/ui-shift-bar";
@@ -42,14 +43,13 @@ import { enAccessGrants } from "./en/access-grants";
 import { enAccount } from "./en/account";
 import { enPeriodLocks } from "./en/period-locks";
 import { enAttendance } from "./en/attendance";
-import { enAttendanceRefusals } from "./en/attendance.refuse";
 import { enAttendanceSchedule } from "./en/attendance-schedule";
 import { enAttendancePatterns } from "./en/attendance-patterns";
 import { enAttendanceHolidays } from "./en/attendance-holidays";
 import { enAttendanceCrews } from "./en/attendance-crews";
 import { enAttendanceOverview } from "./en/attendance-overview";
 import { enAttendanceRecords } from "./en/attendance-records";
-import { enCollaboration } from "./en/collaboration";
+import { enCollaboration } from "./collaboration/en";
 import { enEvaluation } from "./en/evaluation";
 import { enMe } from "./en/me";
 import { enTeam } from "./en/team";
@@ -153,7 +153,6 @@ import { enPeopleJump } from "./en/people-jump";
 export const en = {
   ...enUiFlexibleColumns,
   ...enSettingsHub,
-  ...enOvertimeAttestation,
   ...enGovernanceRefusals,
   ...enAccountLinkRefusals,
   ...enPeriodUnlockRefusals,
@@ -181,7 +180,6 @@ export const en = {
   ...enAccount,
   ...enPeriodLocks,
   ...enAttendance,
-  ...enAttendanceRefusals,
   ...enAttendanceSchedule,
   ...enAttendancePatterns,
   ...enAttendanceHolidays,
@@ -283,7 +281,7 @@ export const en = {
   ...enEmpDoc,
   ...enPeopleJump,
   ...enOpsRecovery,
-  ...enNts, ...enPayroll, ...enPayrollOutlook, ...enPayrollRun, ...enPayslip,
+  ...enNts, ...enPayroll, ...enPayrollOutlook, ...enPayrollRun, ...enPayrollReview, ...enPayslip,
   ...enCommon,
   ...enSupport,
   ...enSupportAccess,
@@ -299,7 +297,6 @@ import { enAccessCheck } from "./en/access-check";
 import { enAccessPolicies } from "./en/access-policies";
 import { enAuth } from "./en/auth";
 import { enDirectoryViews } from "./en/directory-views";
-import { enOvertimeAttestation } from "./en/settings-hub.attestation";
 import { enSettingsHub } from "./en/settings-hub";
 import { enShellRoutes } from "./en/shell-routes";
 import { enUiWorklist } from "./en/ui-worklist";

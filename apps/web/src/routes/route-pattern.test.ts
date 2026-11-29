@@ -54,6 +54,13 @@ test("the screens drawn through built patterns declare them, and no other route 
   expect(declared).toEqual({
     "/login": "sign-in",
     "/setup-passkey": "sign-in",
+    "/evaluation/cycles/$cycleId": "record",
+    "/inspections": "list-record",
+    "/me/inspections": "worklist",
+    "/notices": "list-record",
+    "/notices/$id": "record",
+    "/support": "worklist",
+    "/support/request": "form",
     "/": "worklist",
     "/access/check": "form",
     "/access/policies": "list-record",

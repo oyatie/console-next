@@ -124,7 +124,7 @@ async fn password_versions_survive_independent_replacements(owner_pool: PgPool) 
             )
             .await;
         assert_eq!(
-            result.err().expect("refused connection change").kind(),
+            result.expect_err("refused connection change").kind(),
             console_kernel_core::ErrorKind::Validation
         );
     }

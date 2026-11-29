@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { enAttendanceRefusals } from "../en/attendance.refuse";
+import type { enAttendanceRefusals } from "./en";
 
 export const koAttendanceRefusals: Record<keyof typeof enAttendanceRefusals, string> = {
   "attendance.refuse.missing_grant": "근태를 기록할 권한이 없어 처리하지 않았습니다. 권한 관리 담당자에게 해당 직원의 근태 기록 권한을 요청하십시오.",

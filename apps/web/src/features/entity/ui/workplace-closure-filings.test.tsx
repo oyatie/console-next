@@ -29,7 +29,7 @@ test("the subsidiary filing exposes its owner and authority without inventing a 
   expect(html.replace(/<[^>]*>/g, "")).toContain(filing.source_url);
   expect(html).toContain("Kim");
   expect(html).toContain(t("entityRecordClose.filing.record"));
-  expect(html).not.toContain('type="date"');
+  expect(html).not.toContain(t("entityRecordClose.filing.date"));
   expect(html).not.toContain(t("entityRecordClose.filing.NTS_CLOSE"));
 });
 
@@ -45,6 +45,6 @@ test("a withdrawal retains the receipt and removes the action controls", async (
 
 test("insurance shows the authority rule and the date-confirmation control", async () => {
   const html = await render([{ ...filing, kind: "EI" }]);
-  expect(html).toContain('type="date"');
+  expect(html).toContain(t("entityRecordClose.filing.date"));
   expect(html).toContain(t("entityRecordClose.filing.rule.EI"));
 });

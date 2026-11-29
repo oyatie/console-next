@@ -1,6 +1,8 @@
-import { enOvertimeDecisions } from "./attendance-overtime-decisions";
+import { enAttendanceRefusals } from "../attendance-refusals/en";
+import { enOvertimeDecisions } from "../attendance-decisions/en";
 export const enAttendance = {
   ...enOvertimeDecisions,
+  ...enAttendanceRefusals,
   "attendance.period.label": "Period navigation",
   "attendance.period.thisMonth": "This month",
   "attendance.period.thisWeek": "This week",
