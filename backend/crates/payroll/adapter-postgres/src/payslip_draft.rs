@@ -250,7 +250,7 @@ pub async fn statutory_citations_for_assessment_in_tx(
                 cap_won, basis, bearer, instrument_ko, article_ko, promulgation_ko, enforced_on, \
                 source_url, retrieved_on, provenance_ko \
          FROM payroll_statutory_rates \
-         CROSS JOIN LATERAL (SELECT CASE WHEN code = 'LONG_TERM_CARE_TOTAL' THEN $2::date ELSE $1::date END AS applicable_on) dates \
+         CROSS JOIN LATERAL (SELECT CASE WHEN code IN ('LONG_TERM_CARE_TOTAL','NATIONAL_PENSION_EMPLOYEE','PENSION_STANDARD_INCOME_BAND','HEALTH_INSURANCE_TOTAL','HEALTH_PREMIUM_BAND') THEN $2::date ELSE $1::date END AS applicable_on) dates \
          WHERE effective_from <= dates.applicable_on \
            AND (effective_to_exclusive IS NULL OR effective_to_exclusive > dates.applicable_on) \
          ORDER BY code, effective_from",

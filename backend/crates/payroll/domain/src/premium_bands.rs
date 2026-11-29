@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use crate::{EffectivePeriod, Instrument, MonthlyPremiumClamp, statutory_instruments_retrieved_on};
+use crate::{
+    EffectivePeriod, Instrument, MonthlyBaseLimit, MonthlyPremiumClamp,
+    national_pension_base_limits, statutory_instruments_retrieved_on,
+};
 use console_kernel_core::KernelError;
 use time::{Date, macros::date};
 
@@ -28,4 +31,11 @@ pub fn health_premium_band_on(day: Date) -> Result<MonthlyPremiumClamp, KernelEr
         .find(|(period, _)| period.contains(day))
         .map(|(_, band)| band)
         .ok_or_else(|| KernelError::validation(format!("HEALTH_PREMIUM_BAND_MISSING: {day}")))
+}
+
+pub fn national_pension_limit_on(day: Date) -> Result<MonthlyBaseLimit, KernelError> {
+    national_pension_base_limits()
+        .into_iter()
+        .find(|limit| limit.period.contains(day))
+        .ok_or_else(|| KernelError::validation(format!("missing pension base limit for {day}")))
 }

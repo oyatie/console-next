@@ -95,7 +95,7 @@ async fn held_exceptions_follow_the_group_series_once_on_recalculation(pool: PgP
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn deductions_follow_the_company_pay_date_across_a_rate_boundary(pool: PgPool) {
+async fn june_pension_uses_the_june_cap_when_the_company_pays_in_july(pool: PgPool) {
     use super::seed::{attendance_row, materialise, seed_import};
     let (f, le, site) = single_group_run(&pool, "REGULAR").await;
     member(&pool, &f, "member", (le, site)).await;
@@ -140,5 +140,18 @@ async fn deductions_follow_the_company_pay_date_across_a_rate_boundary(pool: PgP
     .fetch_one(&mut *tx)
     .await
     .unwrap();
-    assert_eq!(pension, 313_020);
+    assert_eq!(pension, 302_570);
+    let citations =
+        console_payroll_adapter_postgres::payslip_draft::statutory_citations_for_assessment_in_tx(
+            &mut tx,
+            time::macros::date!(2026 - 07 - 01),
+            time::macros::date!(2026 - 06 - 30),
+        )
+        .await
+        .unwrap();
+    let band = citations
+        .iter()
+        .find(|row| row.code == "PENSION_STANDARD_INCOME_BAND")
+        .unwrap();
+    assert_eq!(band.cap_won, Some(6_370_000));
 }

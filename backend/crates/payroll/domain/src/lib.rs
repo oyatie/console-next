@@ -10,11 +10,11 @@ pub mod minimum_wage;
 pub mod pay_groups;
 mod premium_bands;
 mod statutory_component;
-pub const KR_RATE_TABLE_VERSION: &str = "statutory-rates-2026-11-29";
+pub const KR_RATE_TABLE_VERSION: &str = "statutory-rates-2026-11-30";
 
 mod statutory_rates;
 mod withholding_annex;
-pub use premium_bands::{health_premium_band_on, health_premium_bands};
+pub use premium_bands::{health_premium_band_on, health_premium_bands, national_pension_limit_on};
 pub use statutory_rates::{reference_value, statutory_contribution_rates};
 pub use withholding_annex::{
     simplified_withholding_table_instruments, withholding_table_instrument_on,
@@ -994,13 +994,6 @@ fn national_pension_standard_income(declared_won: i64, limit: MonthlyBaseLimit) 
     }
 }
 
-pub fn national_pension_limit_on(day: Date) -> Result<MonthlyBaseLimit, KernelError> {
-    national_pension_base_limits()
-        .into_iter()
-        .find(|limit| limit.period.contains(day))
-        .ok_or_else(|| KernelError::validation(format!("missing pension base limit for {day}")))
-}
-
 pub fn build_employee_payroll_draft(input: PayrollDraftInput) -> Result<PayrollDraft, KernelError> {
     if input.monthly_remuneration_won < 0 {
         return Err(KernelError::validation(
@@ -1256,10 +1249,13 @@ pub fn build_statutory_insurance_draft_for_assessment(
     let mut health_total_won: Option<i64> = None;
 
     for (code, label_ko) in PIPELINE_ORDER {
-        let rate_date = if code == ContributionCode::LongTermCare {
-            assessment_date
-        } else {
-            input.pay_date
+        let rate_date = match code {
+            ContributionCode::EmploymentUnemployment | ContributionCode::IndustrialAccident => {
+                input.pay_date
+            }
+            ContributionCode::NationalPension
+            | ContributionCode::HealthInsurance
+            | ContributionCode::LongTermCare => assessment_date,
         };
         let rate = contribution_rate_on(code, rate_date)?;
         // Industrial accident insurance's per-industry rate lives in the
@@ -1277,7 +1273,7 @@ pub fn build_statutory_insurance_draft_for_assessment(
                 input
                     .pension_standard_monthly_income_won
                     .unwrap_or(input.monthly_remuneration_won),
-                national_pension_limit_on(input.pay_date)?,
+                national_pension_limit_on(assessment_date)?,
             )),
             ContributionBasis::MonthlyRemuneration => Some(input.monthly_remuneration_won),
             // FAIL LOUD. If National Health Insurance has not been resolved by
@@ -1293,7 +1289,7 @@ pub fn build_statutory_insurance_draft_for_assessment(
         };
 
         let component =
-            statutory_component::statutory_component(input.pay_date, rate, label_ko, basis_won)?;
+            statutory_component::statutory_component(rate_date, rate, label_ko, basis_won)?;
         if code == ContributionCode::HealthInsurance {
             health_total_won = component.total_won;
         }
