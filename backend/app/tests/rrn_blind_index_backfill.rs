@@ -61,7 +61,7 @@ async fn t3_pre_backfill_dual_read_matches_and_catches_v1_v2_conflicts(pool: PgP
         ..ImportRow::default()
     };
     let people = with_org_conn(&t.rt, t.org, move |tx| {
-        Box::pin(async move { plan_facts::people_for_rows(tx, t.org_uuid, &[row]).await })
+        Box::pin(async move { plan_facts::people_for_rows(tx, t.org_uuid, &mut [row]).await })
     })
     .await
     .unwrap();

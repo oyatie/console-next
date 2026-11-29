@@ -28,7 +28,6 @@
 
 use std::collections::BTreeMap;
 
-use super::cells::name_key;
 use super::numbering::Numbering;
 use super::plan::{Decisions, ImportRow, NewPerson, PlanFacts, PlannedRow};
 use super::plan_cells_id::{
@@ -84,7 +83,7 @@ pub fn plan_rows(
                     .and_then(|raw| parse_plan_date(raw, "birth_date").ok())
                     .is_some_and(|b| {
                         not_issued_keys
-                            .get(&(name_key(&row.name), b))
+                            .get(&(row.name_key.clone(), b))
                             .copied()
                             .unwrap_or(0)
                             > 1

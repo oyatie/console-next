@@ -21,6 +21,7 @@ fn empty_row(key: &str) -> ImportRow {
         sheet: "Sheet1".into(),
         row: 2,
         name: "Alex Kim".into(),
+        name_key: "alexkim".into(),
         company: "Acme".into(),
         hire_date: Some("2026-12-01".into()),
         ..ImportRow::default()
@@ -61,6 +62,7 @@ fn pre_hire_not_issued_enforces_status_secondary_key_and_uniqueness() {
     let existing = [OnFile {
         id: uuid::Uuid::new_v4(),
         name: "Sam Park".into(),
+        name_key: "sampark".into(),
         status: "PRE_HIRE".into(),
         birth_date: Some(day(1995, 5, 5)),
         id_type: Some("NOT_ISSUED".into()),
@@ -114,9 +116,10 @@ fn pre_hire_not_issued_enforces_status_secondary_key_and_uniqueness() {
     );
 
     // Duplicate in file for (name_key, birth_date) under NOT_ISSUED
-    let mut dup_a = prehire.clone();
+    let mut dup_a = prehire;
     dup_a.name = "Kim Prehire".into();
-    let mut dup_b = prehire;
+    dup_a.name_key = "kimprehire".into();
+    let mut dup_b = dup_a.clone();
     dup_b.source_key = "r3".into();
     dup_b.name = "KimPrehire".into();
     let plan = plan_rows(&[dup_a, dup_b], &facts, &Decisions::default());
@@ -271,6 +274,7 @@ fn regression_case_insensitive_not_issued_uniqueness_and_no_active_poisoning() {
     let existing = [OnFile {
         id: uuid::Uuid::new_v4(),
         name: "Alex Kim".into(),
+        name_key: "alexkim".into(),
         status: "PRE_HIRE".into(),
         birth_date: Some(day(1995, 5, 5)),
         id_type: Some("NOT_ISSUED".into()),
@@ -300,6 +304,7 @@ fn regression_case_insensitive_not_issued_uniqueness_and_no_active_poisoning() {
     // Case-insensitive conflict within the same file
     let mut a = empty_row("r_a");
     a.name = "John Doe".into();
+    a.name_key = "johndoe".into();
     a.birth_date = Some("1996-06-06".into());
     a.id_type = Some("NOT_ISSUED".into());
     let mut b = a.clone();
@@ -312,6 +317,7 @@ fn regression_case_insensitive_not_issued_uniqueness_and_no_active_poisoning() {
     // Invalid ACTIVE + NOT_ISSUED must NOT poison a valid PRE_HIRE + NOT_ISSUED row
     let mut valid_prehire = empty_row("r_valid_prehire");
     valid_prehire.name = "Jane Roe".into();
+    valid_prehire.name_key = "janeroe".into();
     valid_prehire.hire_date = Some("2029-01-01".into());
     valid_prehire.birth_date = Some("1997-07-07".into());
     valid_prehire.id_type = Some("NOT_ISSUED".into());

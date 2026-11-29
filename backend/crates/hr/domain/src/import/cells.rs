@@ -143,18 +143,14 @@ fn excel_serial(text: &str) -> Option<Date> {
     epoch.checked_add(Duration::days(days as i64))
 }
 
-/// Matches PostgreSQL `\s` regex whitespace so Rust `name_key` produces the exact same
-/// normalized key as `lower(regexp_replace(name, '\s', '', 'g'))` in SQL queries and indexes.
-/// PostgreSQL `\s` excludes `\u{0085}`, `\u{00A0}`, `\u{2007}`, and `\u{202F}`.
-const fn is_pg_regex_whitespace(c: char) -> bool {
-    c.is_whitespace() && !matches!(c, '\u{0085}' | '\u{00A0}' | '\u{2007}' | '\u{202F}')
-}
-
-/// A name as identity compares it: PostgreSQL `\s` whitespace removed and lowercased.
+/// Stable key for workbook labels and company mappings. Employee identity keys
+/// come from the roster database, whose collation controls whitespace and case.
 #[must_use]
 pub fn name_key(name: &str) -> String {
     name.chars()
-        .filter(|c| !is_pg_regex_whitespace(*c))
+        .filter(|c| {
+            !c.is_whitespace() || matches!(c, '\u{0085}' | '\u{00A0}' | '\u{2007}' | '\u{202F}')
+        })
         .collect::<String>()
         .to_lowercase()
 }
@@ -248,7 +244,7 @@ mod tests {
     }
 
     #[test]
-    fn name_key_matches_postgres_regex_whitespace_including_nbsp() {
+    fn workbook_label_key_preserves_nonbreaking_spaces() {
         assert_eq!(name_key("Kim\u{00A0}Nbsp"), "kim\u{00a0}nbsp");
         assert_eq!(name_key("KIM\u{00A0}NBSP"), "kim\u{00a0}nbsp");
         assert_ne!(name_key("Kim\u{00A0}Nbsp"), name_key("Kim Nbsp"));
