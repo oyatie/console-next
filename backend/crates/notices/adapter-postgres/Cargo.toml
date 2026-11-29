@@ -11,6 +11,7 @@ publish.workspace = true
 console-kernel-core = { workspace = true }
 console-notices-application = { workspace = true }
 console-notices-domain = { workspace = true }
+console-notifications-adapter-postgres = { workspace = true }
 console-notifications-application = { workspace = true }
 console-notifications-domain = { workspace = true }
 console-platform-db = { workspace = true }
@@ -22,7 +23,6 @@ uuid = { workspace = true }
 [dev-dependencies]
 time = { workspace = true }
 console-platform-test-support = { workspace = true }
-console-notifications-adapter-postgres = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]

@@ -6,6 +6,7 @@ macro_rules! modules { ([$($acc:tt)*] $($rest:tt)*) => { roster! { [$($acc)*
     ModuleConsultingEnabled => "module.consulting.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModuleCalendarEnabled => "module.calendar.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModuleInspectionsEnabled => "module.inspections.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
+    ModuleNoticesEnabled => "module.notices.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModuleComplianceEnabled => "module.compliance.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModuleEvaluationEnabled => "module.evaluation.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModulePayrollEnabled => "module.payroll.enabled" = D::bool(true, Neutral);

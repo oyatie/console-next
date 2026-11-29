@@ -24,6 +24,7 @@ const DONE_KIND: Record<string, MessageId> = { hr_request: "home.part.requests",
 function NoticeTarget({ link, children }: { link: Notice["link"]; children: string }) {
   const target = link as { kind?: string; id?: string; screen?: string };
   if (target.kind === "org_change" && target.id) return <Link to="/org/changes/$id" params={{ id: target.id }}>{children}</Link>;
+  if (target.kind === "notice" && target.id) return <Link to="/notices/$id" params={{ id: target.id }}>{children}</Link>;
   if (target.kind === "employee" && target.id) return <Link to="/people/$id" params={{ id: target.id }}>{children}</Link>;
   if (target.screen === "account") return <Link to="/account">{children}</Link>;
   if (target.screen === "settings/company-domain") return <Link to="/settings/company-domain">{children}</Link>;

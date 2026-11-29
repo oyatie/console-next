@@ -117,6 +117,12 @@ pub struct NoticeReceiptState {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NoticeSummary {
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: Timestamp,
+    pub predecessor_id: Option<NoticeId>,
+    pub successor_id: Option<NoticeId>,
+    pub change_reason: Option<String>,
+    pub correction_reason: Option<String>,
     pub id: NoticeId,
     pub code: Option<String>,
     pub author_user_id: UserId,
@@ -176,4 +182,23 @@ pub fn notice_audit_event(
         trace,
         occurred_at,
     ))
+}
+
+/// A manager's audited lifecycle decision against the version they reviewed.
+#[derive(Debug)]
+pub struct ChangeNotice {
+    pub id: NoticeId,
+    pub actor: UserId,
+    pub expected_updated_at: Timestamp,
+    pub occurred_at: Timestamp,
+    pub trace: TraceContext,
+    pub reason: String,
+    pub action: NoticeChange,
+}
+
+#[derive(Debug)]
+pub enum NoticeChange {
+    Discard,
+    Withdraw,
+    Correct { title: String, body: String },
 }

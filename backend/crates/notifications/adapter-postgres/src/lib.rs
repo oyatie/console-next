@@ -7,6 +7,7 @@
 //! never another user's row.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod publication;
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -910,16 +911,6 @@ impl GroupCursor {
     fn decode(value: &str) -> Result<Self, ()> {
         let bytes = URL_SAFE_NO_PAD.decode(value).map_err(|_| ())?;
         serde_json::from_slice(&bytes).map_err(|_| ())
-    }
-}
-
-impl NotificationSink for PgNotificationStore {
-    fn emit(&self, command: EmitNotificationCommand) -> EmitNotificationFuture<'_> {
-        Box::pin(async move {
-            self.emit_notification(command)
-                .await
-                .map_err(KernelError::from)
-        })
     }
 }
 

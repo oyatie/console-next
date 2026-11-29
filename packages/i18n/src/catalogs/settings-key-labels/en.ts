@@ -27,6 +27,7 @@ export const enSettingLabels = {
   "settingsHub.key.module.sales.enabled": "Sales listing and inquiry boards",
   "settingsHub.key.module.consulting.enabled": "Consulting engagements",
   "settingsHub.key.module.inspections.enabled": "Inspections",
+  "settingsHub.key.module.notices.enabled": "Notice board",
   "settingsHub.key.module.calendar.enabled": "Internal calendar",
   "settingsHub.key.module.compliance.enabled": "Compliance catalog and evidence",
   "settingsHub.key.module.evaluation.enabled": "Evaluations module",

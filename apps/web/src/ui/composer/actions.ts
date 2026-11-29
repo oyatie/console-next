@@ -6,6 +6,7 @@ const ACTION_KINDS = {
   objectTransition: ["audit.lifecycle.state", "units"],
   evaluationEnrollment: ["evaluation.subjects", "people"],
   evaluationGrade: ["evaluation.grade", "units"],
+  bulletin: ["bulletin.noun", "units"],
   inspectionSchedule: ["inspection.scheduleNoun", "units"],
   inspectionRound: ["inspection.roundNoun", "units"],
   evaluationGoals: ["evaluation.goals", "units"],

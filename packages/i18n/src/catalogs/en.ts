@@ -58,6 +58,7 @@ import { enTeam } from "./en/team";
 import { enImport } from "./en/import";
 import { enImportSheet } from "./en/import-sheet";
 import { enImportReview } from "./en/import-review";
+import { enBulletin } from "./en/bulletin";
 import { enNotice } from "./en/notice";
 import { enRenew } from "./en/renew";
 import { enImportChanges } from "./en/import-changes";
@@ -194,6 +195,7 @@ export const en = {
   ...enImportSheet,
   ...enImportReview,
   ...enNotice,
+  ...enBulletin,
   ...enRenew,
   ...enImportChanges,
   ...enImportValues,

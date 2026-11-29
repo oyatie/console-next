@@ -1,0 +1,10 @@
+{
+  "baseline": {
+    "apps/web/src/features/notices/ui/board.tsx#NoticeBoard": 31,
+    "apps/web/src/features/notices/ui/record.tsx#NoticeRecord": 37
+  },
+  "newScreens": {
+    "apps/web/src/features/notices/ui/board.tsx#NoticeBoard": { "FACT": 16, "REFUSAL": 11, "EMPTY": 2, "LEGAL": 0, "RECEIPT": 2, "EXPLANATION": 0 },
+    "apps/web/src/features/notices/ui/record.tsx#NoticeRecord": { "FACT": 20, "REFUSAL": 12, "EMPTY": 2, "LEGAL": 0, "RECEIPT": 3, "EXPLANATION": 0 }
+  }
+}

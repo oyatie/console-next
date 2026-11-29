@@ -133,6 +133,7 @@ fn only_neutral_keys_skip_a_risk_direction() {
                     || *key == SettingKey::ModuleConsultingEnabled
                     || *key == SettingKey::ModuleCalendarEnabled
                     || *key == SettingKey::ModuleInspectionsEnabled
+                    || *key == SettingKey::ModuleNoticesEnabled
                     || *key == SettingKey::ModuleComplianceEnabled
                     || *key == SettingKey::ModuleEvaluationEnabled
                     || *key == SettingKey::ModulePayrollEnabled

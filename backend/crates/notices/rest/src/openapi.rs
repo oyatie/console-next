@@ -20,6 +20,27 @@ const EXTERNAL_SCHEMAS: &[&str] = &["NamedEntity", "Timestamp", "Uuid"];
 
 const PATHS: &[PathItem] = &[
     PathItem {
+        path: "/api/v1/notices/{id}/discard",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__notices__id__discard.post.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/notices/{id}/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__notices__id__withdraw.post.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/notices/{id}/correct",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__notices__id__correct.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/notices",
         operations: &[
             Operation {
@@ -76,6 +97,14 @@ const PATHS: &[PathItem] = &[
 ];
 
 const SCHEMAS: &[NamedYaml] = &[
+    NamedYaml {
+        name: "CorrectNoticeRequest",
+        body: include_str!("../openapi/schemas/CorrectNoticeRequest.yaml"),
+    },
+    NamedYaml {
+        name: "ChangeNoticeRequest",
+        body: include_str!("../openapi/schemas/ChangeNoticeRequest.yaml"),
+    },
     NamedYaml {
         name: "CreateNoticeDraftRequest",
         body: include_str!("../openapi/schemas/CreateNoticeDraftRequest.yaml"),

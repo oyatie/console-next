@@ -21,6 +21,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
     )
     .with_passkey_step_up(state.policy_step_up.clone())
     .with_sales_served(cfg!(feature = "sales-internal"))
+    .with_notices_served(cfg!(feature = "notices"))
     .with_inspections_served(cfg!(feature = "inspection"))
     .with_documents_served(cfg!(feature = "docs"));
     #[cfg(feature = "analytics-quant")]

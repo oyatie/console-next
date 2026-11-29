@@ -51,6 +51,18 @@ pub type EmitNotificationFuture<'a> =
 /// recipient-scoped notification row. `emit` is idempotent-friendly: producers
 /// that need at-most-once delivery pass a stable `dedup_key`.
 pub trait NotificationSink: Send + Sync {
+    /// Relay a notification already committed to the center by a shared transaction.
+    /// Custom sinks retain their existing delivery behavior; the PostgreSQL sink signals realtime.
+    fn after_commit(
+        &self,
+        _notification: NotificationCreatedNotification,
+        command: EmitNotificationCommand,
+    ) -> NotificationNotifyFuture<'_> {
+        Box::pin(async move {
+            let _ = self.emit(command).await;
+        })
+    }
+
     fn emit(&self, command: EmitNotificationCommand) -> EmitNotificationFuture<'_>;
 }
 

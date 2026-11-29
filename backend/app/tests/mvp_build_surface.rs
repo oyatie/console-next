@@ -36,6 +36,7 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "compliance-catalog",
         "sales-internal",
         "inspection",
+        "notices",
         "evaluation",
         "calendar",
         "consulting",

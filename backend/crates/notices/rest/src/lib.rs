@@ -11,6 +11,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod error;
+mod lifecycle;
 use error::RestError;
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
@@ -40,6 +41,9 @@ pub const NOTICE_PROGRESS_PATH_TEMPLATE: &str = "/api/v1/notices/{id}/progress";
 pub const NOTICE_RECEIPTS_PATH_TEMPLATE: &str = "/api/v1/notices/{id}/receipts";
 
 pub const NOTICES_ROUTE_PATHS: &[&str] = &[
+    lifecycle::CORRECT,
+    lifecycle::WITHDRAW,
+    lifecycle::DISCARD,
     NOTICES_PATH,
     NOTICE_PATH_TEMPLATE,
     NOTICE_PUBLISH_PATH_TEMPLATE,
@@ -71,6 +75,7 @@ pub fn router(state: NoticeRestState) -> Router {
     let verifier = state.jwt_verifier.clone();
     let pool = state.store.pool().clone();
     let router = Router::new()
+        .merge(lifecycle::router())
         .route(NOTICES_PATH, get(list_notices).post(create_draft))
         .route(NOTICE_PATH_TEMPLATE, get(get_notice).patch(update_draft))
         .route(NOTICE_PUBLISH_PATH_TEMPLATE, post(publish_notice))
@@ -78,11 +83,15 @@ pub fn router(state: NoticeRestState) -> Router {
         .route(NOTICE_PROGRESS_PATH_TEMPLATE, get(notice_progress))
         .route(NOTICE_RECEIPTS_PATH_TEMPLATE, get(notice_receipts))
         .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool)
+    console_platform_request_context::with_request_context(router, verifier, pool).layer(
+        axum::Extension(console_platform_request_context::tenant_module::TenantModule::Notices),
+    )
 }
 
 #[derive(Debug, Deserialize)]
 struct ListParams {
+    offset: Option<i64>,
+    include_history: Option<bool>,
     limit: Option<i64>,
 }
 
@@ -142,16 +151,19 @@ async fn update_draft(
     require_notice_manager(&principal)?;
     let summary = state
         .store
-        .update_draft(UpdateDraftNoticeCommand {
-            notice_id,
-            editor: principal.user_id,
-            title: body.title,
-            body: body.body,
-            category: body.category,
-            audience: body.audience,
-            trace: TraceContext::generate(),
-            occurred_at: time::OffsetDateTime::now_utc(),
-        })
+        .update_checked(
+            UpdateDraftNoticeCommand {
+                notice_id,
+                editor: principal.user_id,
+                title: body.title,
+                body: body.body,
+                category: body.category,
+                audience: body.audience,
+                trace: TraceContext::generate(),
+                occurred_at: time::OffsetDateTime::now_utc(),
+            },
+            body.expected_updated_at,
+        )
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(summary).into_response())
@@ -165,11 +177,15 @@ async fn list_notices(
     let principal = principal_from_headers(&state, &headers).await?;
     let items = state
         .store
-        .list(ListNoticesQuery {
-            include_drafts: is_notice_manager(&principal),
-            limit: params.limit.unwrap_or(50),
-            viewer: principal.user_id,
-        })
+        .list_page(
+            ListNoticesQuery {
+                include_drafts: is_notice_manager(&principal),
+                limit: params.limit.unwrap_or(50),
+                viewer: principal.user_id,
+            },
+            params.offset.unwrap_or(0),
+            params.include_history.unwrap_or(false),
+        )
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(items).into_response())
@@ -195,21 +211,31 @@ async fn get_notice(
     Ok(Json(summary).into_response())
 }
 
+#[derive(Deserialize)]
+struct ReviewedPublication {
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    expected_updated_at: Option<time::OffsetDateTime>,
+}
+
 async fn publish_notice(
     State(state): State<NoticeRestState>,
     headers: HeaderMap,
     Path(notice_id): Path<NoticeId>,
+    Query(reviewed): Query<ReviewedPublication>,
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     require_notice_manager(&principal)?;
     let summary = state
         .store
-        .publish(PublishNoticeCommand {
-            notice_id,
-            publisher: principal.user_id,
-            trace: TraceContext::generate(),
-            occurred_at: time::OffsetDateTime::now_utc(),
-        })
+        .publish_checked(
+            PublishNoticeCommand {
+                notice_id,
+                publisher: principal.user_id,
+                trace: TraceContext::generate(),
+                occurred_at: time::OffsetDateTime::now_utc(),
+            },
+            reviewed.expected_updated_at,
+        )
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(summary).into_response())

@@ -23103,6 +23103,15 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+      - name: include_history
+        in: query
+        schema:
+          type: boolean
       - name: limit
         in: query
         required: false
@@ -23228,6 +23237,84 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/notices/{id}/correct:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - notices
+      operationId: correctNotice
+      summary: Publish a linked correction for the original receipt audience
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectNoticeRequest'
+      responses:
+        '200':
+          description: The corrected publication.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/notices/{id}/discard:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - notices
+      operationId: discardNotice
+      summary: Discard an unpublished draft
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeNoticeRequest'
+      responses:
+        '200':
+          description: The terminal notice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/notices/{id}/progress:
     get:
       tags:
@@ -23264,6 +23351,10 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: expected_updated_at
+        in: query
+        schema:
+          $ref: '#/components/schemas/Timestamp'
       - name: id
         in: path
         required: true
@@ -23335,6 +23426,44 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/notices/{id}/withdraw:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - notices
+      operationId: withdrawNotice
+      summary: Withdraw a current publication while retaining its receipt evidence
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeNoticeRequest'
+      responses:
+        '200':
+          description: The terminal notice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/object-actions/catalog:
     get:
       tags:
@@ -42066,6 +42195,18 @@ components:
           description: >-
             Optional PNG data URL; validated bytes, size and dimensions. Clearing settings does not change
             previously issued snapshots.
+    ChangeNoticeRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [expected_updated_at, reason]
+      properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
     ChangeRequest:
       type: object
       description: BW-17 change request to HR. The requester never decides.
@@ -43213,6 +43354,26 @@ components:
           maxLength: 1000
         step_up:
           $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+    CorrectNoticeRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [expected_updated_at, reason, title, body]
+      properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
     CostLedgerEntrySummary:
       type: object
       required:
@@ -56680,6 +56841,7 @@ components:
     NoticeSummary:
       type: object
       required:
+      - updated_at
       - id
       - code
       - author_user_id
@@ -56694,6 +56856,18 @@ components:
       - my_receipt
       - progress
       properties:
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        predecessor_id:
+          type: [string, 'null']
+          format: uuid
+        successor_id:
+          type: [string, 'null']
+          format: uuid
+        change_reason:
+          type: [string, 'null']
+        correction_reason:
+          type: [string, 'null']
         id:
           $ref: '#/components/schemas/Uuid'
         code:
@@ -56709,7 +56883,7 @@ components:
           type: string
         status:
           type: string
-          enum: [draft, published]
+          enum: [draft, published, superseded, withdrawn, discarded]
         published_at:
           type:
           - string
@@ -69739,6 +69913,8 @@ components:
     UpdateNoticeDraftRequest:
       type: object
       properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
         title:
           type: string
           maxLength: 300

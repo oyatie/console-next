@@ -145,10 +145,10 @@ crates/messenger/adapter-postgres/src/lib.rs	1703
 crates/messenger/adapter-postgres/tests/use_cases.rs	1313
 crates/messenger/rest/src/lib.rs	493
 crates/messenger/rest/tests/api.rs	505
-crates/notices/adapter-postgres/src/lib.rs	681
+crates/notices/adapter-postgres/src/lib.rs	602
 crates/notices/adapter-postgres/tests/notices_rls_surfaces_as_runtime_role.rs	540
-crates/notices/rest/tests/api.rs	558
-crates/notifications/adapter-postgres/src/lib.rs	834
+crates/notices/rest/tests/api.rs	502
+crates/notifications/adapter-postgres/src/lib.rs	826
 crates/notifications/adapter-postgres/tests/notifications_rls_surfaces_as_runtime_role.rs	1005
 crates/notifications/rest/src/lib.rs	370
 crates/notifications/rest/tests/api.rs	545

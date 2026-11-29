@@ -75,6 +75,7 @@ pub(crate) async fn get_me_authz(
     let rounds = state.inspections_served && may(Feature::InspectionRoundComplete);
     let requested = [
         (TenantModule::Sales, sales),
+        (TenantModule::Notices, state.notices_served),
         (TenantModule::Inspections, schedules || rounds),
         (
             TenantModule::Consulting,
@@ -98,6 +99,7 @@ pub(crate) async fn get_me_authz(
         .await
         .map_err(RestError::from_kernel)?;
     let evaluation = enabled.contains(&TenantModule::Evaluation);
+    let notices = enabled.contains(&TenantModule::Notices);
     let inspections = enabled.contains(&TenantModule::Inspections);
     let benefits = enabled.contains(&TenantModule::Benefits);
     let compliance = enabled.contains(&TenantModule::Compliance);
@@ -119,6 +121,10 @@ pub(crate) async fn get_me_authz(
             compliance: (
                 compliance && read_compliance,
                 compliance && manage_compliance,
+            ),
+            notices: (
+                notices,
+                notices && console_platform_authz::authorize_publication(&principal, None).is_ok(),
             ),
             inspections: (inspections && schedules, inspections && rounds),
             benefits: (benefits && read_benefits, benefits && manage_benefits),

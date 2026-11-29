@@ -64,6 +64,7 @@ import { koTeam } from "./ko/team";
 import { koImport } from "./ko/import";
 import { koImportSheet } from "./ko/import-sheet";
 import { koImportReview } from "./ko/import-review";
+import { koBulletin } from "./ko/bulletin";
 import { koNotice } from "./ko/notice";
 import { koRenew } from "./ko/renew";
 import { koImportChanges } from "./ko/import-changes";
@@ -198,6 +199,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koImportSheet,
   ...koImportReview,
   ...koNotice,
+  ...koBulletin,
   ...koRenew,
   ...koImportChanges,
   ...koImportValues,

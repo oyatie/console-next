@@ -10599,6 +10599,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notices/{id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish a linked correction for the original receipt audience */
+        post: operations["correctNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notices/{id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard an unpublished draft */
+        post: operations["discardNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notices/{id}/progress": {
         parameters: {
             query?: never;
@@ -10644,6 +10678,23 @@ export interface paths {
         get: operations["listNoticeReceipts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notices/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a current publication while retaining its receipt evidence */
+        post: operations["withdrawNotice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19206,6 +19257,10 @@ export interface components {
             /** @description Optional PNG data URL; validated bytes, size and dimensions. Clearing settings does not change previously issued snapshots. */
             seal_png?: string | null;
         };
+        ChangeNoticeRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            reason: string;
+        };
         /** @description BW-17 change request to HR. The requester never decides. */
         ChangeRequest: {
             id: components["schemas"]["Uuid"];
@@ -19963,6 +20018,12 @@ export interface components {
             reason_code: string;
             note?: string;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+        };
+        CorrectNoticeRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            reason: string;
+            title: string;
+            body: string;
         };
         CostLedgerEntrySummary: {
             id: components["schemas"]["Uuid"];
@@ -26646,6 +26707,13 @@ export interface components {
             total: number;
         };
         NoticeSummary: {
+            updated_at: components["schemas"]["Timestamp"];
+            /** Format: uuid */
+            predecessor_id?: string | null;
+            /** Format: uuid */
+            successor_id?: string | null;
+            change_reason?: string | null;
+            correction_reason?: string | null;
             id: components["schemas"]["Uuid"];
             /** @description NT- code, set only once published. */
             code: string | null;
@@ -26653,7 +26721,7 @@ export interface components {
             title: string;
             body: string;
             /** @enum {string} */
-            status: "draft" | "published";
+            status: "draft" | "published" | "superseded" | "withdrawn" | "discarded";
             /** Format: date-time */
             published_at: string | null;
             created_at: components["schemas"]["Timestamp"];
@@ -32615,6 +32683,7 @@ export interface components {
             emergency_contacts?: components["schemas"]["SelfEmergencyContactInput"][];
         };
         UpdateNoticeDraftRequest: {
+            expected_updated_at?: components["schemas"]["Timestamp"];
             title?: string;
             body?: string;
             category?: components["schemas"]["NoticeCategory"];
@@ -56101,6 +56170,8 @@ export interface operations {
     listNotices: {
         parameters: {
             query?: {
+                offset?: number;
+                include_history?: boolean;
                 limit?: number;
             };
             header?: never;
@@ -56223,6 +56294,69 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    correctNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description The corrected publication. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    discardNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description The terminal notice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     getNoticeProgress: {
@@ -56252,7 +56386,9 @@ export interface operations {
     };
     publishNotice: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_updated_at?: components["schemas"]["Timestamp"];
+            };
             header?: never;
             path: {
                 id: components["schemas"]["Uuid"];
@@ -56304,6 +56440,37 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    withdrawNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description The terminal notice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     getObjectActionCatalog: {
