@@ -138,24 +138,11 @@ export function RunLifecycleSheet({
     }
   })();
 
-  const actionMode = (() => {
-    switch (kind) {
-      case "calculate":
-        return "calculate" as const;
-      case "submit":
-        return "request" as const;
-      case "decide":
-        return decision === "APPROVE" ? ("approve" as const) : ("reject" as const);
-      case "withdraw":
-        return "withdraw" as const;
-      case "scheduleDisbursement":
-        return "schedule" as const;
-      case "issuePayslips":
-        return "issue" as const;
-      default:
-        return "complete" as const;
-    }
-  })();
+  const actionMode = {
+    calculate: "calculate", submit: "request", withdraw: "withdraw", scheduleDisbursement: "schedule",
+    issuePayslips: "issue", closeAttendance: "complete", attestDisbursement: "complete",
+    decide: decision === "APPROVE" ? "approve" : "reject",
+  } as const;
 
   const blockedReason = (() => {
     if (kind === "calculate" && (source.error || source.message)) return source.error ?? source.message;
@@ -185,7 +172,7 @@ export function RunLifecycleSheet({
     <Composer
       open
       title={title}
-      action={{ kind: "payrollRun", mode: actionMode }}
+      action={{ kind: "payrollRun", mode: actionMode[kind] }}
       tone={kind === "decide" && decision === "REJECT" ? "danger" : "primary"}
       onClose={onClose}
       pending={cmd.isPending}
