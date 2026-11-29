@@ -58,6 +58,10 @@
     "/api/v1/payroll/runs/{id}/payslip-delivery": [
       "get"
     ],
+    "/api/v1/payroll/runs/{id}/professional-validation": [
+      "get",
+      "post"
+    ],
     "/api/v1/payroll/runs/{id}/schedule-disbursement": [
       "post"
     ],
@@ -98,6 +102,9 @@
     "PayrollPayslipDraft",
     "PayrollPayslipDraftDeduction",
     "PayrollPreflightCheck",
+    "PayrollProfessionalGate",
+    "PayrollProfessionalReview",
+    "PayrollProfessionalReviewCommand",
     "PayrollRate",
     "PayrollRates",
     "PayrollRunCalcSummary",

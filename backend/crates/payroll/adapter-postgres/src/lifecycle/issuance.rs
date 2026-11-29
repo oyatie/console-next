@@ -5,7 +5,7 @@ use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::{LifecycleError, RunCalcSummary, validate_run_release_gate};
+use super::{LifecycleError, RunCalcSummary};
 
 /// One deliverable line for payslip issuance: the latest stored calculation
 /// joined to the employee's linked user account and draft-line attendance.
@@ -111,25 +111,29 @@ pub async fn latest_calc_summary_in_tx(
     .bind(run_id)
     .fetch_optional(tx.as_mut())
     .await?;
-    row.map(|row| {
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let payable =
+        super::professional_release::status::qualified(tx, run_id, row.try_get("version")?).await?;
+    {
         let calculated_lines: i64 = row.try_get("calculated_lines")?;
         let all_calculated = calculated_lines == lines_total;
         let gross_sum: Option<i64> = row.try_get("gross_sum")?;
         let deductions_sum: Option<i64> = row.try_get("deductions_sum")?;
         let net_sum: Option<i64> = row.try_get("net_sum")?;
-        Ok(RunCalcSummary {
+        Ok(Some(RunCalcSummary {
             version: row.try_get("version")?,
             calculated_at: row.try_get("calculated_at")?,
             calculated_lines,
             blocked_lines: (lines_total - calculated_lines).max(0),
-            payable: row.try_get("payable")?,
+            payable: all_calculated && (payable || row.try_get::<bool, _>("payable")?),
             kernel_rate_table: format!("statutory-rates-{}", payroll_sources_verified_on()),
             total_gross_won: if all_calculated { gross_sum } else { None },
             total_deductions_won: if all_calculated { deductions_sum } else { None },
             total_net_won: if all_calculated { net_sum } else { None },
-        })
-    })
-    .transpose()
+        }))
+    }
 }
 
 /// Collect the latest calculation per line alongside the linked user account
@@ -139,13 +143,13 @@ pub async fn load_payslip_issuance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<(RunHead, Vec<IssuanceLine>), LifecycleError> {
-    let Some(run) = run_head(tx, run_id, false).await? else {
+    let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
     if run.status != "PAID" {
         return Err(invalid_state("issue payslips for", &run.status));
     }
-    validate_run_release_gate(&run.legal_basis)?;
+    super::professional_release::verify_release(tx, &run, true).await?;
     let rows = sqlx::query(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \

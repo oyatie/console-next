@@ -27055,6 +27055,62 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/payroll/runs/{id}/professional-validation:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission":"pay:edit","scope":"tenant"}
+      tags: [payroll]
+      operationId: readProfessionalPayrollValidation
+      summary: Read professional payroll review and the current calculation revision.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Latest professional review and run applicability.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PayrollProfessionalReview'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission":"pay:edit","scope":"tenant"}
+      tags: [payroll]
+      operationId: recordProfessionalPayrollValidation
+      summary: Record a run-bound proposal or its independent professional evidence check.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PayrollProfessionalReviewCommand'}
+      responses:
+        '200':
+          description: Immutable review receipt identifier.
+          content:
+            application/json:
+              schema: {type: string, format: uuid}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: The proposal or payroll calculation changed.}
+        '422': {description: The submitted professional validation is incomplete or does not apply.}
   /api/v1/payroll/runs/{id}/schedule-disbursement:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -59779,6 +59835,100 @@ components:
           description: Up to 50 fix-link ids (draft lines missing attendance material, or pending leave requests); the note carries the full count.
           items:
             $ref: '#/components/schemas/Uuid'
+    PayrollProfessionalGate:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [rate_table_version, official_source_urls, golden_cases, professional_validation]
+      properties:
+        rate_table_version: {type: string}
+        official_source_urls: {type: array, minItems: 1, maxItems: 50, items: {type: string, format: uri}}
+        golden_cases:
+          type: array
+          minItems: 1
+          maxItems: 150
+          items:
+            type: object
+            additionalProperties: false
+            required: [case_id, rate_table_version, professionally_validated, pay_date, monthly_gross_pay_won, nts_tax_row, expected_total_employee_deductions_won]
+            properties:
+              case_id: {type: string}
+              rate_table_version: {type: string}
+              professionally_validated: {type: boolean}
+              pay_date: {type: string, format: date}
+              monthly_gross_pay_won: {type: integer}
+              pension_standard_monthly_income_won: {type: [integer, "null"]}
+              expected_total_employee_deductions_won: {type: integer}
+              nts_tax_row:
+                type: object
+                additionalProperties: false
+                required: [table_version, monthly_income_tax_won, local_income_tax_won]
+                properties:
+                  table_version: {type: string}
+                  monthly_income_tax_won: {type: integer}
+                  local_income_tax_won: {type: integer}
+        professional_validation:
+          type: object
+          additionalProperties: false
+          required: [reviewer_kind, reviewed_on, reviewer_reference, artifact_sha256]
+          properties:
+            reviewer_kind: {type: string, enum: [labor_attorney, tax_accountant]}
+            reviewed_on: {type: string, format: date}
+            reviewer_reference: {type: string}
+            artifact_sha256: {type: string, pattern: '^[a-fA-F0-9]{64}$'}
+    PayrollProfessionalReview:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [latest, calculation_version, pay_date, rate_table_version, legacy_record]
+      properties:
+        pay_date: {type: string, format: date}
+        calculation_version: {type: [integer, "null"]}
+        rate_table_version: {type: string}
+        legacy_record: {type: boolean}
+        latest:
+          type: [object, "null"]
+          required: [id, revision, action, evidence_code, evidence_copy_id, proposal_id, pay_date, calculation_version, gate, recorded_at, reason, can_review]
+          properties:
+            id: {type: string, format: uuid}
+            revision: {type: integer}
+            action: {type: string, enum: [PROPOSE, APPROVE, REJECT]}
+            evidence_code: {type: string}
+            evidence_copy_id: {type: string, format: uuid}
+            proposal_id: {type: [string, "null"], format: uuid}
+            pay_date: {type: string, format: date}
+            calculation_version: {type: integer}
+            gate: {$ref: '#/components/schemas/PayrollProfessionalGate'}
+            recorded_at: {type: string, format: date-time}
+            reason: {type: [string, "null"]}
+            can_review: {type: boolean}
+    PayrollProfessionalReviewCommand:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required: [action, expected_revision, calculation_version, pay_date, evidence_code, gate]
+        properties:
+          action: {type: string, enum: [PROPOSE]}
+          expected_revision: {type: integer, minimum: 0}
+          calculation_version: {type: integer, minimum: 1}
+          pay_date: {type: string, format: date}
+          evidence_code: {type: string}
+          gate: {$ref: '#/components/schemas/PayrollProfessionalGate'}
+      - type: object
+        additionalProperties: false
+        required: [action, proposal_id, matches_professional_record, observed_sha256]
+        properties:
+          action: {type: string, enum: [APPROVE]}
+          proposal_id: {type: string, format: uuid}
+          matches_professional_record: {type: boolean}
+          observed_sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+      - type: object
+        additionalProperties: false
+        required: [action, proposal_id, reason]
+        properties:
+          action: {type: string, enum: [REJECT]}
+          proposal_id: {type: string, format: uuid}
+          reason: {type: string, minLength: 1, maxLength: 2000}
     PayrollRate:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       allOf:

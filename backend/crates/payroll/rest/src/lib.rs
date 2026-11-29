@@ -37,6 +37,7 @@ mod access;
 mod lifecycle;
 mod pay_groups;
 mod payslip_draft;
+mod professional_release;
 mod reference;
 mod run_calculation;
 pub use run_calculation::OVERTIME_CHECKS;
@@ -101,6 +102,7 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_CLOSE_ATTENDANCE_PATH_TEMPLATE,
     PAYROLL_RUN_CALCULATE_PATH_TEMPLATE,
     PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE,
+    professional_release::PATH,
     PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE,
     PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE,
     PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,
@@ -133,6 +135,7 @@ pub fn router(state: PayrollRestState) -> Router {
     let pool = state.store.pool().clone();
     let router = Router::new()
         .merge(pay_groups::router())
+        .merge(professional_release::router())
         .route(PAYROLL_REFERENCE_RATES_PATH, get(reference::list))
         .route(PAYROLL_RUNS_PATH, get(runs_query::list_runs))
         .route(PAYROLL_RUN_PATH_TEMPLATE, get(run_detail::get_run))

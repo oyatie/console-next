@@ -95,7 +95,7 @@ pub(super) async fn assert_missing_recipient(pool: &PgPool, org: OrgId, run: Uui
          VALUES ($1,$2,'unlinked','Unlinked','Company') RETURNING id"
     ).bind(org.as_uuid()).bind(run).fetch_one(tx.as_mut()).await.unwrap();
     sqlx::query("INSERT INTO payroll_line_calculations(org_id,run_id,line_id,version,gross_won,deductions,total_deductions_won,net_won,tax_table_version)
-                 SELECT $1,$2,$3,max(version),100,'[]',0,100,'fixture' FROM payroll_line_calculations WHERE run_id=$2")
+                 SELECT $1,$2,$3,version,100,'[]',0,100,tax_table_version FROM payroll_current_line_calculations WHERE run_id=$2 ORDER BY version DESC,line_id LIMIT 1")
         .bind(org.as_uuid()).bind(run).bind(line).execute(tx.as_mut()).await.unwrap();
     sqlx::query("SET LOCAL ROLE console_rt")
         .execute(tx.as_mut())

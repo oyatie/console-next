@@ -1,0 +1,15 @@
+{
+  "baseline": {
+    "apps/web/src/features/payroll/ui/professional-validation-sheet.tsx#ProfessionalValidationSheet": 23
+  },
+  "newScreens": {
+    "apps/web/src/features/payroll/ui/professional-validation-sheet.tsx#ProfessionalValidationSheet": {
+      "FACT": 10,
+      "REFUSAL": 10,
+      "EMPTY": 1,
+      "LEGAL": 1,
+      "RECEIPT": 1,
+      "EXPLANATION": 0
+    }
+  }
+}

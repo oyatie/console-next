@@ -13017,6 +13017,23 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/professional-validation",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__professional-validation.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__professional-validation.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/schedule-disbursement",
         operations: &[Operation {
             method: "post",
@@ -13164,6 +13181,20 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollPreflightCheck",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollPreflightCheck.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollProfessionalGate",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollProfessionalGate.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollProfessionalReview",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollProfessionalReview.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollProfessionalReviewCommand",
+        body: include_str!(
+            "../../payroll/rest/openapi/schemas/PayrollProfessionalReviewCommand.yaml"
+        ),
     },
     NamedYaml {
         name: "PayrollRate",

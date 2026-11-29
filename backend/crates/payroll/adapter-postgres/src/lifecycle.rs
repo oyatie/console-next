@@ -35,8 +35,7 @@ use amounts::{SourceAmounts, insert_line_calculation_in_tx, select_source_amount
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Row, Transaction};
-use time::format_description::well_known::Iso8601;
-use time::{Date, OffsetDateTime};
+use time::{Date, OffsetDateTime, format_description::well_known::Iso8601};
 use uuid::Uuid;
 
 const DEFAULT_LIMIT: i64 = 100;
@@ -70,6 +69,7 @@ pub use dto::RunCalcSummary;
 mod issuance;
 pub mod overtime;
 pub mod overtime_holds;
+pub mod professional_release;
 pub mod wage_sources;
 pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_payslip_issuance_in_tx};
 use issuance::{invalid_state, run_head};

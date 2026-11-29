@@ -211,6 +211,7 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
         .0,
         StatusCode::CREATED
     );
+    professional_validation::qualify(&pool, org, first, actor, reviewer).await;
     for state in ["SUBMITTED_TO_BANK", "PAID"] {
         let (status, detail) = post(
             first,

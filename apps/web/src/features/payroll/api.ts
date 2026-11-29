@@ -112,3 +112,10 @@ export const payrollProjectionQuery = (submitted: { key: string; request: Payrol
   }, submitted?.key),
   enabled: submitted !== null, retry: false, gcTime: 0, staleTime: Infinity,
 });
+
+export type ProfessionalGate = components["schemas"]["PayrollProfessionalGate"];
+export type ProfessionalCommand = components["schemas"]["PayrollProfessionalReviewCommand"];
+export const professionalReview = (id: string) =>
+  get("/api/v1/payroll/runs/{id}/professional-validation", {params:{path:{id}}});
+export const recordProfessionalReview = (id: string, body: ProfessionalCommand, key: string) =>
+  unwrap(api.POST("/api/v1/payroll/runs/{id}/professional-validation", {params:{path:{id},header:{"Idempotency-Key":key}},body}));

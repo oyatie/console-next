@@ -27,6 +27,7 @@ import {
 } from "../api";
 import { payrollLifecycleError } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
+import { ProfessionalValidation } from "./professional-validation";
 import s from "./payroll-console.module.css";
 
 export type RunSideTab = "preflight" | "exceptions" | "delivery";
@@ -97,6 +98,7 @@ export function RunLifecyclePane({
   if (tab === "delivery") {
     return (
       <div className={s.paneDetail}>
+        <ProfessionalValidation run={detail.run.id} />
         {detail.disbursement && (
           <Card title={t("payrollRun.delivery.title")}>
             <KeyValue

@@ -12122,6 +12122,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/professional-validation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read professional payroll review and the current calculation revision. */
+        get: operations["readProfessionalPayrollValidation"];
+        put?: never;
+        /** Record a run-bound proposal or its independent professional evidence check. */
+        post: operations["recordProfessionalPayrollValidation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/schedule-disbursement": {
         parameters: {
             query?: never;
@@ -28107,6 +28125,83 @@ export interface components {
             note: string | null;
             /** @description Up to 50 fix-link ids (draft lines missing attendance material, or pending leave requests); the note carries the full count. */
             blocking_refs: components["schemas"]["Uuid"][];
+        };
+        PayrollProfessionalGate: {
+            rate_table_version: string;
+            official_source_urls: string[];
+            golden_cases: {
+                case_id: string;
+                rate_table_version: string;
+                professionally_validated: boolean;
+                /** Format: date */
+                pay_date: string;
+                monthly_gross_pay_won: number;
+                pension_standard_monthly_income_won?: number | null;
+                expected_total_employee_deductions_won: number;
+                nts_tax_row: {
+                    table_version: string;
+                    monthly_income_tax_won: number;
+                    local_income_tax_won: number;
+                };
+            }[];
+            professional_validation: {
+                /** @enum {string} */
+                reviewer_kind: "labor_attorney" | "tax_accountant";
+                /** Format: date */
+                reviewed_on: string;
+                reviewer_reference: string;
+                artifact_sha256: string;
+            };
+        };
+        PayrollProfessionalReview: {
+            /** Format: date */
+            pay_date: string;
+            calculation_version: number | null;
+            rate_table_version: string;
+            legacy_record: boolean;
+            latest: {
+                /** Format: uuid */
+                id: string;
+                revision: number;
+                /** @enum {string} */
+                action: "PROPOSE" | "APPROVE" | "REJECT";
+                evidence_code: string;
+                /** Format: uuid */
+                evidence_copy_id: string;
+                /** Format: uuid */
+                proposal_id: string | null;
+                /** Format: date */
+                pay_date: string;
+                calculation_version: number;
+                gate: components["schemas"]["PayrollProfessionalGate"];
+                /** Format: date-time */
+                recorded_at: string;
+                reason: string | null;
+                can_review: boolean;
+            } | null;
+        };
+        PayrollProfessionalReviewCommand: {
+            /** @enum {string} */
+            action: "PROPOSE";
+            expected_revision: number;
+            calculation_version: number;
+            /** Format: date */
+            pay_date: string;
+            evidence_code: string;
+            gate: components["schemas"]["PayrollProfessionalGate"];
+        } | {
+            /** @enum {string} */
+            action: "APPROVE";
+            /** Format: uuid */
+            proposal_id: string;
+            matches_professional_record: boolean;
+            observed_sha256: string;
+        } | {
+            /** @enum {string} */
+            action: "REJECT";
+            /** Format: uuid */
+            proposal_id: string;
+            reason: string;
         };
         PayrollRate: components["schemas"]["PayrollStatutoryCitation"] & {
             /** @description Per-code Korean item label from the copy catalog; the literal 미분류 (unclassified) for codes without declared display meaning. */
@@ -59455,6 +59550,76 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    readProfessionalPayrollValidation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest professional review and run applicability. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfessionalReview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    recordProfessionalPayrollValidation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollProfessionalReviewCommand"];
+            };
+        };
+        responses: {
+            /** @description Immutable review receipt identifier. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The proposal or payroll calculation changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The submitted professional validation is incomplete or does not apply. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     schedulePayrollDisbursement: {

@@ -49,7 +49,7 @@ pub async fn validate_release(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
     scheduled: Option<OffsetDateTime>,
-) -> Result<(), LifecycleError> {
+) -> Result<bool, LifecycleError> {
     let release:Option<(bool,bool)> = sqlx::query_as(
         "SELECT c.status IN ('HQ_CONFIRMED','SETTLEMENT_READY','APPROVAL_DRAFTED','SUBMITTED') AND s.superseded_at IS NULL
             AND (s.component='FINAL_PAY' OR EXISTS (SELECT 1 FROM employee_exit_settlement_packages p
@@ -73,7 +73,8 @@ pub async fn validate_release(
         Some((_, false)) => Err(LifecycleError::Validation(
             "use the approved settlement payment date".into(),
         )),
-        _ => Ok(()),
+        Some((true, true)) => Ok(true),
+        None => Ok(false),
     }
 }
 
