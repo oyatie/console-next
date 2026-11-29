@@ -1,0 +1,8 @@
+type: object
+additionalProperties: false
+required: [expected_updated_at, status]
+properties:
+  expected_updated_at:
+    $ref: '#/components/schemas/Timestamp'
+  status:
+    $ref: '#/components/schemas/PollStatus'

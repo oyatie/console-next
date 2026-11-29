@@ -3878,6 +3878,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collaboration/polls/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Revise a draft ballot */
+        put: operations["reviseCollaborationPoll"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/polls/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read poll lifecycle history */
+        get: operations["readHistoryOfCollaborationPoll"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/polls/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open, close or archive a poll */
+        post: operations["transitionCollaborationPoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collaboration/polls/{id}/vote": {
         parameters: {
             query?: never;
@@ -29512,7 +29563,29 @@ export interface components {
         };
         /** @enum {string} */
         PollAnonymity: "NAMED" | "ANONYMOUS";
+        PollDraftEdit: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            title: string;
+            question: string;
+            options: string[];
+            anonymity: components["schemas"]["PollAnonymity"];
+            allow_multiple: boolean;
+            /** Format: date-time */
+            closes_at?: string | null;
+        };
+        PollHistoryPage: {
+            /** Format: int64 */
+            next_offset: number | null;
+            items: {
+                action: string;
+                created_at: components["schemas"]["Timestamp"];
+                status: string | null;
+                title: string | null;
+            }[];
+        };
         PollListResponse: {
+            /** Format: int64 */
+            next_offset?: number | null;
             items: components["schemas"]["PollResponse"][];
         };
         PollMyVote: {
@@ -29550,6 +29623,10 @@ export interface components {
         };
         /** @enum {string} */
         PollStatus: "DRAFT" | "OPEN" | "CLOSED" | "ARCHIVED";
+        PollTransition: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            status: components["schemas"]["PollStatus"];
+        };
         PostFinalizationRejectionDocument: {
             id: components["schemas"]["Uuid"];
             original_run_id: components["schemas"]["Uuid"];
@@ -41034,6 +41111,7 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["PollStatus"];
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -41079,6 +41157,96 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    reviseCollaborationPoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollDraftEdit"];
+            };
+        };
+        responses: {
+            /** @description Updated poll with aggregate counts and caller vote state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    readHistoryOfCollaborationPoll: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lifecycle changes, in reverse chronological order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollHistoryPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    transitionCollaborationPoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollTransition"];
+            };
+        };
+        responses: {
+            /** @description Updated poll with aggregate counts and caller vote state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
         };
     };

@@ -57,6 +57,7 @@ import { koAttendanceRecords } from "./ko/attendance-records";
 import { koCompliance } from "./ko/compliance";
 import { koSales } from "./ko/sales";
 import { koConsulting } from "./ko/consulting";
+import { koPolls } from "./ko/polls";
 import { koInspections } from "./ko/inspections";
 import { koEvaluation } from "./ko/evaluation";
 import { koMe } from "./ko/me";
@@ -297,5 +298,5 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koDirectoryViews,
   ...koUiWorklist,
   ...koUiLedger,
-  ...koCompliance, ...koSales, ...koConsulting, ...koInspections, ...koEvaluation, ...koMe, ...koTeam, ...koShellRoutes, ...koAccessPolicies, ...koAccessCheck, ...koAuth,
+  ...koCompliance, ...koSales, ...koConsulting, ...koInspections, ...koPolls, ...koEvaluation, ...koMe, ...koTeam, ...koShellRoutes, ...koAccessPolicies, ...koAccessCheck, ...koAuth,
 };

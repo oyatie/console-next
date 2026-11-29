@@ -202,7 +202,7 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     ),
     #[cfg(feature = "calendar")]
     surface("calendar", crate::collaboration::CALENDAR_ROUTE_PATHS),
-    #[cfg(feature = "workspace")]
+    #[cfg(feature = "polls")]
     surface(
         "collaboration",
         crate::collaboration::COLLABORATION_ROUTE_PATHS,

@@ -75,6 +75,10 @@ pub(crate) async fn get_me_authz(
     let rounds = state.inspections_served && may(Feature::InspectionRoundComplete);
     let requested = [
         (TenantModule::Sales, sales),
+        (
+            TenantModule::Polls,
+            state.polls_served && (state.calendar_access)(&principal),
+        ),
         (TenantModule::Notices, state.notices_served),
         (TenantModule::Inspections, schedules || rounds),
         (
@@ -122,6 +126,7 @@ pub(crate) async fn get_me_authz(
                 compliance && read_compliance,
                 compliance && manage_compliance,
             ),
+            polls: enabled.contains(&TenantModule::Polls),
             notices: (
                 notices,
                 notices && console_platform_authz::authorize_publication(&principal, None).is_ok(),

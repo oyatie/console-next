@@ -61,7 +61,7 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 default = ["mvp"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
 # payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
-mvp = ["attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices"]
+mvp = ["polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",
@@ -112,7 +112,8 @@ todos = ["dep:console-todos-adapter-postgres", "dep:console-todos-rest"]
 mail = ["dep:console-comms-adapter-imap", "dep:console-comms-adapter-postgres", "dep:console-comms-application", "dep:console-comms-rest"]
 notices = ["dep:console-notices-adapter-postgres", "dep:console-notices-rest"]
 calendar = []
-workspace = ["calendar", "dep:console-workflow-domain", "dep:console-workflow-runtime", "dep:console-workflow-runtime-adapter-postgres", "dep:console-dispatch-adapter-postgres", "dep:console-support-adapter-postgres", "dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-payroll-adapter-postgres", "dep:console-todos-adapter-postgres", "dep:croner", "dep:chrono-tz"]
+polls = ["calendar"]
+workspace = ["polls", "dep:console-workflow-domain", "dep:console-workflow-runtime", "dep:console-workflow-runtime-adapter-postgres", "dep:console-dispatch-adapter-postgres", "dep:console-support-adapter-postgres", "dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-payroll-adapter-postgres", "dep:console-todos-adapter-postgres", "dep:croner", "dep:chrono-tz"]
 office = []
 
 [dependencies]

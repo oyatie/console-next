@@ -27,6 +27,7 @@ export const koSettingLabels: Record<keyof typeof enSettingLabels, string> = {
   "settingsHub.key.module.benefits.enabled": "복리후생 카탈로그",
   "settingsHub.key.module.sales.enabled": "매물 및 고객 문의",
   "settingsHub.key.module.consulting.enabled": "컨설팅 프로젝트",
+  "settingsHub.key.module.polls.enabled": "투표",
   "settingsHub.key.module.inspections.enabled": "정기 점검",
   "settingsHub.key.module.notices.enabled": "공지 게시판",
   "settingsHub.key.module.calendar.enabled": "내부 일정",

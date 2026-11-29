@@ -1,0 +1,15 @@
+type: object
+required: [items, next_offset]
+properties:
+  next_offset: {type: [integer, 'null'], format: int64}
+  items:
+    type: array
+    items:
+      type: object
+      required: [action, created_at, status, title]
+      properties:
+        action: {type: string}
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        status: {type: [string, 'null']}
+        title: {type: [string, 'null']}

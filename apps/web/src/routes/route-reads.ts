@@ -15,6 +15,7 @@ export const salesAccess = { servedCapability: "served_sales_manage" } as const;
 export const consultingEntryAccess = { servedCapability: "served_consulting_entry" } as const;
 export const consultingEngagementAccess = { servedCapability: "served_consulting" } as const;
 export const noticeAccess = { servedCapability: "served_notices" } as const;
+export const pollsAccess = { servedCapability: "served_polls" } as const;
 export const inspectionSchedulesAccess = { servedCapability: "served_inspection_schedules" } as const;
 export const inspectionRoundsAccess = { servedCapability: "served_inspection_rounds" } as const;
 export const evaluationCyclesAccess = { servedCapability: "served_evaluation_cycles" } as const;
@@ -41,6 +42,7 @@ export const servedRouteReads = {
   "/consulting/engagements/$engagementId": { access: consultingEngagementAccess, reads: ["/api/v1/consulting/engagements/{engagement_id}", "/api/v1/consulting/engagements/{engagement_id}/history"] },
   "/notices": { access: noticeAccess, reads: ["/api/v1/notices"] },
   "/notices/$id": { access: noticeAccess, reads: ["/api/v1/notices/{id}"] },
+  "/polls": { access: pollsAccess, reads: ["/api/v1/collaboration/polls"] },
   "/inspections": { access: inspectionSchedulesAccess, reads: ["/api/v1/inspections/schedules"] },
   "/me/inspections": { access: inspectionRoundsAccess, reads: ["/api/v1/inspections/my-schedules"] },
   "/evaluation": { access: evaluationCyclesAccess, reads: ["/api/v1/evaluation/cycles"] },

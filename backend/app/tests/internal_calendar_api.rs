@@ -19,7 +19,7 @@ async fn members_see_only_mounted_calendar_and_their_own_personal_events(pool: P
     let colleague = http::add_user(&pool, org, &["MEMBER"]).await;
     let caller = http::ctx(&pool, org, member, &["MEMBER"], None).await;
     let other = http::ctx(&pool, org, colleague, &["MEMBER"], None).await;
-    #[cfg(all(feature = "calendar", not(feature = "workspace")))]
+    #[cfg(all(feature = "calendar", not(feature = "polls")))]
     for path in [
         "/api/v1/collaboration/polls",
         "/api/v1/collaboration/polls/00000000-0000-4000-8000-000000000001/vote",

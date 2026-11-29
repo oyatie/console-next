@@ -7616,6 +7616,9 @@ paths:
           minimum: 1
           maximum: 100
           default: 30
+      - name: offset
+        in: query
+        schema: {type: integer, format: int64, minimum: 0, default: 0}
       responses:
         '200':
           description: Polls visible to the caller.
@@ -7655,6 +7658,112 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/collaboration/polls/{id}/draft:
+    put:
+      tags:
+        - collaboration
+      operationId: reviseCollaborationPoll
+      summary: Revise a draft ballot
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PollDraftEdit'
+      responses:
+        '200':
+          description: Updated poll with aggregate counts and caller vote state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PollResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/collaboration/polls/{id}/history:
+    get:
+      tags:
+        - collaboration
+      operationId: readHistoryOfCollaborationPoll
+      summary: Read poll lifecycle history
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: offset
+        in: query
+        schema: {type: integer, format: int64, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: A page of lifecycle changes, in reverse chronological order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PollHistoryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/collaboration/polls/{id}/status:
+    post:
+      tags:
+        - collaboration
+      operationId: transitionCollaborationPoll
+      summary: Open, close or archive a poll
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PollTransition'
+      responses:
+        '200':
+          description: Updated poll with aggregate counts and caller vote state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PollResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
   /api/v1/collaboration/polls/{id}/vote:
@@ -62765,11 +62874,44 @@ components:
       enum:
       - NAMED
       - ANONYMOUS
+    PollDraftEdit:
+      type: object
+      additionalProperties: false
+      required: [expected_updated_at, title, question, options, anonymity, allow_multiple]
+      properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        title: {type: string, minLength: 1, maxLength: 160}
+        question: {type: string, minLength: 1, maxLength: 1000}
+        options: {type: array, minItems: 2, maxItems: 20, items: {type: string, minLength: 1, maxLength: 240}}
+        anonymity:
+          $ref: '#/components/schemas/PollAnonymity'
+        allow_multiple: {type: boolean}
+        closes_at: {type: [string, 'null'], format: date-time}
+    PollHistoryPage:
+      type: object
+      required: [items, next_offset]
+      properties:
+        next_offset: {type: [integer, 'null'], format: int64}
+        items:
+          type: array
+          items:
+            type: object
+            required: [action, created_at, status, title]
+            properties:
+              action: {type: string}
+              created_at:
+                $ref: '#/components/schemas/Timestamp'
+              status: {type: [string, 'null']}
+              title: {type: [string, 'null']}
     PollListResponse:
       type: object
       required:
       - items
       properties:
+        next_offset:
+          type: [integer, 'null']
+          format: int64
         items:
           type: array
           items:
@@ -62878,6 +63020,15 @@ components:
       - OPEN
       - CLOSED
       - ARCHIVED
+    PollTransition:
+      type: object
+      additionalProperties: false
+      required: [expected_updated_at, status]
+      properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        status:
+          $ref: '#/components/schemas/PollStatus'
     PostFinalizationRejectionDocument:
       type: object
       required:

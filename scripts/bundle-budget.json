@@ -88,6 +88,7 @@
       "src/features/evaluation/ui/cycles.tsx",
       "src/features/notices/ui/board.tsx",
       "src/features/inspections/ui/schedules.tsx",
+      "src/features/polls/ui/polls.tsx",
       "src/features/evaluation/ui/tasks.tsx",
       "src/features/audit/ui/restricted-stream.tsx",
       "src/features/company-domain/ui/domain-page.tsx",

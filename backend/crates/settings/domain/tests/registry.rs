@@ -16,7 +16,7 @@ use std::collections::HashSet;
 /// the saved-view ceiling, the privacy filing detail limit, three excess-disposition settings,
 /// the two inbox snooze preset day counts, the tenant default screen style, and three
 /// attendance/HR policy keys (overtime recognition, console clock-out, fixed-term limit),
-/// plus seven optional module preferences (evaluation, benefits, calendar, compliance, sales, consulting and inspections).
+/// plus nine optional module preferences including notices and polls.
 const EXPECTED_KEYS: usize = 34
     + 17
     + 1
@@ -47,7 +47,7 @@ const EXPECTED_KEYS: usize = 34
     + 2
     + 1
     + 3
-    + 7;
+    + 9;
 
 #[test]
 fn roster_has_every_key_once_and_round_trips() {
@@ -132,6 +132,7 @@ fn only_neutral_keys_skip_a_risk_direction() {
                     || *key == SettingKey::ModuleSalesEnabled
                     || *key == SettingKey::ModuleConsultingEnabled
                     || *key == SettingKey::ModuleCalendarEnabled
+                    || *key == SettingKey::ModulePollsEnabled
                     || *key == SettingKey::ModuleInspectionsEnabled
                     || *key == SettingKey::ModuleNoticesEnabled
                     || *key == SettingKey::ModuleComplianceEnabled

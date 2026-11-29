@@ -473,6 +473,13 @@
       "reason": "rust_struct_not_strict"
     },
     {
+      "operation": "POST /api/v1/collaboration/polls/{id}/status",
+      "rust_file": "backend/app/src/collaboration.rs",
+      "handler": "poll_manage::transition",
+      "body_type": "Transition",
+      "reason": "rust_struct_not_strict"
+    },
+    {
       "operation": "POST /api/v1/collaboration/polls/{id}/vote",
       "rust_file": "backend/app/src/collaboration.rs",
       "handler": "vote_poll",
@@ -2153,6 +2160,13 @@
       "handler": "docs::revise_registration",
       "body_type": null,
       "reason": "no_direct_json_binding"
+    },
+    {
+      "operation": "PUT /api/v1/collaboration/polls/{id}/draft",
+      "rust_file": "backend/app/src/collaboration.rs",
+      "handler": "poll_manage::edit",
+      "body_type": "DraftEdit",
+      "reason": "rust_struct_not_strict"
     },
     {
       "operation": "PUT /api/v1/console/rollout/opt-in",

@@ -1,5 +1,6 @@
 // English for `denied.` ids (source: ../ko/denied.ts).
 export const enDenied = {
+  "denied.capability.served_polls": "Polls",
   "denied.capability.served_notices": "Notice board",
   "denied.capability.served_notice_manage": "Notice board",
   "denied.capability.served_inspection_schedules": "Requires inspection scheduling access.",

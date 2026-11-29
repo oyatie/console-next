@@ -51,6 +51,7 @@ import { enAttendanceRecords } from "./en/attendance-records";
 import { enCompliance } from "./en/compliance";
 import { enSales } from "./en/sales";
 import { enConsulting } from "./en/consulting";
+import { enPolls } from "./en/polls";
 import { enInspections } from "./en/inspections";
 import { enEvaluation } from "./en/evaluation";
 import { enMe } from "./en/me";
@@ -293,7 +294,7 @@ export const en = {
   ...enDirectoryViews,
   ...enUiWorklist,
   ...enUiLedger,
-  ...enCompliance, ...enSales, ...enConsulting, ...enInspections, ...enEvaluation, ...enMe, ...enTeam, ...enShellRoutes, ...enAccessPolicies, ...enAccessCheck, ...enAuth,
+  ...enCompliance, ...enSales, ...enConsulting, ...enInspections, ...enPolls, ...enEvaluation, ...enMe, ...enTeam, ...enShellRoutes, ...enAccessPolicies, ...enAccessCheck, ...enAuth,
 } as const;
 
 export type ScreenMessageId = keyof typeof en;

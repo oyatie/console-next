@@ -1543,6 +1543,33 @@ const COMMS_FRAGMENT_PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/collaboration/polls/{id}/draft",
+        operations: &[Operation {
+            method: "put",
+            body: include_str!(
+                "../../comms/rest/openapi/paths/api__v1__collaboration__polls__id__draft.put.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/collaboration/polls/{id}/history",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../comms/rest/openapi/paths/api__v1__collaboration__polls__id__history.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/collaboration/polls/{id}/status",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../comms/rest/openapi/paths/api__v1__collaboration__polls__id__status.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/collaboration/polls/{id}/vote",
         operations: &[Operation {
             method: "post",
@@ -1749,6 +1776,14 @@ const COMMS_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../comms/rest/openapi/schemas/PollAnonymity.yaml"),
     },
     NamedYaml {
+        name: "PollDraftEdit",
+        body: include_str!("../../comms/rest/openapi/schemas/PollDraftEdit.yaml"),
+    },
+    NamedYaml {
+        name: "PollHistoryPage",
+        body: include_str!("../../comms/rest/openapi/schemas/PollHistoryPage.yaml"),
+    },
+    NamedYaml {
         name: "PollListResponse",
         body: include_str!("../../comms/rest/openapi/schemas/PollListResponse.yaml"),
     },
@@ -1767,6 +1802,10 @@ const COMMS_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PollStatus",
         body: include_str!("../../comms/rest/openapi/schemas/PollStatus.yaml"),
+    },
+    NamedYaml {
+        name: "PollTransition",
+        body: include_str!("../../comms/rest/openapi/schemas/PollTransition.yaml"),
     },
     NamedYaml {
         name: "SendMailRequest",

@@ -16,7 +16,7 @@ pub(super) fn authorize_audience(
             let branch = target
                 .and_then(|s| Uuid::parse_str(s).ok())
                 .ok_or_else(|| {
-                    CollaborationError::validation("department calendar events require a branch")
+                    CollaborationError::validation("department publications require a branch")
                 })?;
             authorize_publication(principal, Some(BranchId::from_uuid(branch)))
                 .map(|()| Some(branch))
@@ -51,7 +51,7 @@ pub(super) async fn require_active_branch(
     .await?;
     if available.is_none() {
         return Err(CollaborationError::validation(
-            "department calendar events require an active branch",
+            "department publications require an active branch",
         ));
     }
     Ok(())

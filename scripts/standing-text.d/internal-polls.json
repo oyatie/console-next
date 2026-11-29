@@ -1,0 +1,8 @@
+{
+  "baseline": {
+    "apps/web/src/features/polls/ui/polls.tsx#PollsPage": 42
+  },
+  "newScreens": {
+    "apps/web/src/features/polls/ui/polls.tsx#PollsPage": { "FACT": 22, "REFUSAL": 15, "EMPTY": 2, "LEGAL": 0, "RECEIPT": 3, "EXPLANATION": 0 }
+  }
+}

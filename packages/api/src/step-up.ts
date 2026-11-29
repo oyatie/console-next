@@ -27,6 +27,14 @@ export async function assertBoundPasskey(kind: StepUpKind, objectId: string, pay
 export async function assertBoundPasskeyHash(kind: StepUpKind, objectId: string, payloadHash: string): Promise<Envelope> {
   if (!/^[0-9a-f]{64}$/.test(payloadHash)) throw new Error("passkey_payload_hash_invalid");
   const binding: Envelope["binding"] = { action_kind: kind, object_id: objectId, reason_key: reasonKey(kind), replay_attempt: null, payload_hash: payloadHash };
+  return assertBinding(binding);
+}
+
+export function assertPollPasskey(objectId: string): Promise<Envelope> {
+  return assertBinding({ action_kind: "POLL_VOTE", object_id: objectId, reason_key: "operations_passkey_poll_vote", replay_attempt: null });
+}
+
+async function assertBinding(binding: Envelope["binding"]): Promise<Envelope> {
   const start = await unwrap(api.POST("/api/v1/auth/passkey/step-up/start", { body: { binding: binding } }));
   const { publicKey } = start.challenge as { publicKey: PublicKeyCredentialRequestOptionsJSON };
   const credential = await platform().passkeys.get(publicKey);

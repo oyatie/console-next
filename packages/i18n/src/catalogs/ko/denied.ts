@@ -2,6 +2,7 @@
 // worst-case-44). Rules: the header of ../ko.ts and GUIDE.md.
 import type { enDenied } from "../en/denied";
 export const koDenied: Record<keyof typeof enDenied, string> = {
+  "denied.capability.served_polls": "투표",
   "denied.capability.served_notices": "공지 게시판",
   "denied.capability.served_notice_manage": "공지 게시판",
   "denied.capability.served_inspection_schedules": "정기 점검 일정 관리 권한이 필요합니다.",

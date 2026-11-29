@@ -9,6 +9,15 @@
       "get",
       "post"
     ],
+    "/api/v1/collaboration/polls/{id}/draft": [
+      "put"
+    ],
+    "/api/v1/collaboration/polls/{id}/history": [
+      "get"
+    ],
+    "/api/v1/collaboration/polls/{id}/status": [
+      "post"
+    ],
     "/api/v1/collaboration/polls/{id}/vote": [
       "post"
     ],
@@ -73,11 +82,14 @@
     "MailThreadView",
     "MobileVotePollRequest",
     "PollAnonymity",
+    "PollDraftEdit",
+    "PollHistoryPage",
     "PollListResponse",
     "PollMyVote",
     "PollOptionResponse",
     "PollResponse",
     "PollStatus",
+    "PollTransition",
     "SendMailRequest",
     "VotePollRequest"
   ],

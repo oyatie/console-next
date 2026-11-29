@@ -1,7 +1,7 @@
 # Oversize Rust files, pinned at their code-line count (see ci/gates/file-size).
 # Shrink-only: regenerate with `cargo run -p console-gate-file-size -- --write-baseline`.
 app/src/cedar_parity.rs	313
-app/src/collaboration.rs	1364
+app/src/collaboration.rs	1269
 app/src/hr.rs	2891
 app/src/hr/attendance_import_resolve.rs	328
 app/src/objects.rs	2007
