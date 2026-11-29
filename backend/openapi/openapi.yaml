@@ -7759,7 +7759,8 @@ paths:
       summary: Accept a proposed compliance evidence binding
       description: >-
         Applies the immutable PROPOSED-to-ACCEPTED lifecycle action. The server
-        preserves evidence identity and provenance and records an audit snapshot.
+        requires a reviewer distinct from the proposer, preserves evidence identity
+        and provenance, and records an audit snapshot.
       security: [{ bearerAuth: [] }]
       parameters:
       - { name: Idempotency-Key, in: header, required: false, schema: { type: string }, description: Reuse this key for a retry of the same evidence command. }

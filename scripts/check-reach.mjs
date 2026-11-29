@@ -114,7 +114,7 @@ export function releasePathFilter(app) {
       throw new Error(`reach: invalid route feature ${prefix} -> ${feature}`);
   }
   return (pathname, packageShipped = true) => {
-    const matches = entries.filter(([prefix]) => pathname.startsWith(prefix));
+    const matches = entries.filter(([prefix]) => pathname === prefix.slice(0, -1) || pathname.startsWith(prefix));
     return matches.length ? matches.every(([, feature]) => enabled.has(feature)) : packageShipped;
   };
 }

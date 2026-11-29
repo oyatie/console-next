@@ -4,7 +4,7 @@
 mod audit_stream;
 mod catalog;
 mod control_wire;
-pub use catalog::{catalog_access, evidence_access};
+pub use catalog::{CATALOG_ROUTE_PATHS, catalog_access, catalog_router, evidence_access};
 use catalog::{require_evidence_accept_with_read, require_evidence_link_with_read};
 mod ledger_export;
 mod ledger_query;
@@ -53,14 +53,6 @@ use console_platform_authz::{
 use serde::{Deserialize, Serialize};
 
 pub const COMPLIANCE_ROUTE_PATHS: &[&str] = &[
-    "/api/v1/compliance/regulations",
-    "/api/v1/compliance/obligations",
-    "/api/v1/compliance/obligation-regulation-links",
-    "/api/v1/compliance/frameworks",
-    "/api/v1/compliance/framework-controls",
-    "/api/v1/compliance/control-obligation-coverage",
-    "/api/v1/compliance/evidence-bindings",
-    "/api/v1/compliance/evidence-bindings/{id}/accept",
     "/api/v1/location-consent/status",
     "/api/v1/location-consent/grant",
     "/api/v1/location-consent/suspend",
@@ -77,15 +69,7 @@ pub const COMPLIANCE_ROUTE_PATHS: &[&str] = &[
 
 pub fn router(state: ComplianceRestState) -> Router {
     let (verifier, pool) = (state.jwt_verifier.clone(), state.store.pool().clone());
-    let catalog = catalog::routes().with_state(state.clone());
-    let catalog = console_platform_request_context::with_request_context(
-        catalog,
-        verifier.clone(),
-        pool.clone(),
-    )
-    .layer(axum::Extension(
-        console_platform_request_context::tenant_module::TenantModule::Compliance,
-    ));
+    let catalog = catalog_router(state.clone());
     let router = statutory::routes()
         .route("/api/v1/location-consent/status", get(get_status))
         .route("/api/v1/location-consent/grant", post(grant_consent))

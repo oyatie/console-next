@@ -87,6 +87,10 @@ The benefit catalog enforces resource scope for branch items and organization-wi
 
 The combined #930 repair and #931 rehearsal passed 7,819 frontend assertions in 886 files and 216 downstream checks. Two frontend assertions and one downstream check were skipped. At 09:33 UTC, #930 still had six hosted failures at its published head, the current #931 candidate and database workflows were unfinished, and the original dev database run still had three failed shards. The required request-contract gate proposed for dev passed all 118 local checks on the original dev inventory. [Cutover](https://github.com/oyatie/console-next/pull/930) · [Dev repair](https://github.com/oyatie/console-next/pull/931) · [Request contract gate](https://github.com/oyatie/console-next/pull/951)
 
+### Compliance catalog and evidence qualification, November 29
+
+Entries 65 and 66 run in the default `compliance-catalog` profile for enrolled tenants. The catalog covers the four registers and six catalog commands, including regulation links and control coverage. Authorization follows the tenant or branch of the requested obligation. A supplied source audit event must belong to the tenant. Evidence reviewers must be different people from the proposer. Concurrent acceptances produce one decision and one audit record. The full `compliance` profile retains personal location collection, consent exports, the insurance loss-code list and covert audit streams. [Catalog tests](../../../backend/app/tests/compliance_catalog_api.rs) · [Evidence and enrollment checks](../../../backend/app/tests/compliance_evidence_admission.rs) · [Catalog browser tests](../../../e2e/mock/compliance-catalog.spec.ts) · [Evidence browser tests](../../../e2e/mock/compliance-evidence.spec.ts)
+
 ### PostgreSQL regressions found during cutover
 
 The four-shard run on `20560f367a` exposed failures that the web and backend unit suites had passed. [Database run](https://github.com/oyatie/console-next/actions/runs/46143142057)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-#![cfg(feature = "compliance")]
+#![cfg(feature = "compliance-catalog")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "support/http.rs"]
 mod http;
@@ -56,7 +56,32 @@ async fn evidence_commands_keep_provenance_and_authorize_the_effective_tenant(po
         control["evidence_requirements"],
         json!([{"kind":"training_register"}])
     );
-    let body = json!({"control_id":control["id"],"evidence_target_type":"external_document","evidence_target_id":"Synthetic attendance sheet","confidence":"HIGH","valid_from":"2026-01-01","hash_sha256":"ab".repeat(32)});
+    let mut body = json!({"control_id":control["id"],"evidence_target_type":"external_document","evidence_target_id":"Synthetic attendance sheet","confidence":"HIGH","valid_from":"2026-01-01","hash_sha256":"ab".repeat(32)});
+    let (_, foreign_framework) = other.call("POST", "/api/v1/compliance/frameworks", Some(json!({"name":"Foreign framework","version_label":"1","framework_kind":"INTERNAL_CONTROL"}))).await;
+    let query = "SELECT id FROM audit_events WHERE org_id = $1 AND target_id = $2 AND action = 'compliance.framework.create'";
+    let foreign_event: uuid::Uuid = sqlx::query_scalar(query)
+        .bind(other_org)
+        .bind(foreign_framework["id"].as_str().unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    body["source_audit_event_id"] = json!(foreign_event);
+    assert_eq!(
+        admin.call("POST", path, Some(body.clone())).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    body["source_audit_event_id"] = json!(uuid::Uuid::new_v4());
+    assert_eq!(
+        admin.call("POST", path, Some(body.clone())).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let source: uuid::Uuid = sqlx::query_scalar(query)
+        .bind(org)
+        .bind(fw["id"].as_str().unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    body["source_audit_event_id"] = json!(source);
     let (status, proposed) = admin.call("POST", path, Some(body.clone())).await;
     assert_eq!(status, StatusCode::OK, "{proposed}");
     assert_eq!(proposed["valid_from"], "2026-01-01");
@@ -91,25 +116,33 @@ async fn evidence_commands_keep_provenance_and_authorize_the_effective_tenant(po
         other.call("POST", &accept, None).await.0,
         StatusCode::NOT_FOUND
     );
-    let (status, accepted) = admin.call("POST", &accept, None).await;
+    assert_eq!(
+        admin.call("POST", &accept, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let reviewer_id = http::add_user(&pool, org, &["SUPER_ADMIN"]).await;
+    let reviewer = http::ctx(&pool, org, reviewer_id, &["SUPER_ADMIN"], None).await;
+    let (status, accepted) = reviewer.call("POST", &accept, None).await;
     assert_eq!(status, StatusCode::OK, "{accepted}");
     assert_eq!(accepted["status"], "ACCEPTED");
+    assert_eq!(accepted["updated_by"], reviewer_id.to_string());
     for key in [
         "control_id",
         "evidence_target_type",
         "evidence_target_id",
         "valid_from",
         "hash_sha256",
+        "source_audit_event_id",
         "created_at",
         "created_by",
     ] {
         assert_eq!(accepted[key], proposed[key], "{key}");
     }
-    let (status, replay) = admin.retry("POST", &accept, None).await;
+    let (status, replay) = reviewer.retry("POST", &accept, None).await;
     assert_eq!(status, StatusCode::CONFLICT, "{replay}");
     assert_eq!(replay["error"]["code"], "command_applied");
     assert_eq!(
-        admin.call("POST", &accept, None).await.0,
+        reviewer.call("POST", &accept, None).await.0,
         StatusCode::CONFLICT
     );
     assert_eq!(

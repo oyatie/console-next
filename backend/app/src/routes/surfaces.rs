@@ -1,15 +1,9 @@
 //! The configured route surfaces: every mounted API path, grouped by the surface that owns it.
 //! A module compiled out of this build (docs/ops/mvp-build.md) lists no surface.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ConfiguredRouteSurface {
-    pub name: &'static str,
-    pub paths: &'static [&'static str],
-}
-
-const fn surface(name: &'static str, paths: &'static [&'static str]) -> ConfiguredRouteSurface {
-    ConfiguredRouteSurface { name, paths }
-}
+mod contract;
+pub use contract::ConfiguredRouteSurface;
+use contract::surface;
 
 pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     surface("support-reference", crate::http::support_reference::PATHS),
@@ -61,6 +55,11 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         ],
     ),
     surface("identity", console_identity_rest::IDENTITY_ROUTE_PATHS),
+    #[cfg(feature = "compliance-catalog")]
+    surface(
+        "compliance-catalog",
+        console_compliance_rest::CATALOG_ROUTE_PATHS,
+    ),
     #[cfg(feature = "compliance")]
     surface(
         "compliance",

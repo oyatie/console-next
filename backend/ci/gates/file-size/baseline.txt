@@ -82,11 +82,11 @@ crates/comms/application/src/lib.rs	1359
 crates/comms/mailbox/src/lib.rs	493
 crates/comms/rest/src/lib.rs	873
 crates/comms/rest/tests/mox_webhook.rs	331
-crates/compliance/adapter-postgres/src/lib.rs	2047
-crates/compliance/adapter-postgres/tests/location_store.rs	883
+crates/compliance/adapter-postgres/src/lib.rs	1911
+crates/compliance/adapter-postgres/tests/location_store.rs	746
 crates/compliance/application/src/lib.rs	463
 crates/compliance/domain/src/lib.rs	810
-crates/compliance/rest/src/lib.rs	1180
+crates/compliance/rest/src/lib.rs	1164
 crates/consulting/rest/src/lib.rs	946
 crates/consulting/rest/tests/audit_atomicity.rs	414
 crates/contracts/src/lib.rs	651

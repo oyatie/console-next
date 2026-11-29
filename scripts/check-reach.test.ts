@@ -16,6 +16,8 @@ test("a separately mounted router follows its Cargo feature even when it shares 
   expect(releasePathFilter(mountedByApp)("/api/v1/collaboration/calendar/events", false)).toBe(true);
   expect(releasePathFilter(mountedByApp)("/api/v1/collaboration/polls", false)).toBe(false);
   expect(releasePathFilter(app)("/api/v1/storefront/listings")).toBe(false);
+  expect(releasePathFilter(app)("/api/v1/storefront")).toBe(false);
+  expect(releasePathFilter(app)("/api/v1/storefront-settings")).toBe(true);
   expect(releasePathFilter({ ...app, features: { ...app.features, default: ["sales"] } })("/api/v1/storefront/listings")).toBe(true);
 });
 
@@ -209,12 +211,15 @@ test("operations: release packages follow default features and optional dependen
   expect([...releasePackages(app)]).toEqual(["console-hr-rest", "console-attendance-rest"]);
 });
 
-test("privacy self-service does not promote dormant compliance operations into the release", () => {
+test("the default catalog leaves personal location, covert access and statutory routes in the full build", () => {
   const result = spawnSync("cargo", ["metadata", "--offline", "--no-deps", "--format-version", "1", "--manifest-path", "backend/Cargo.toml"], { encoding: "utf8", maxBuffer: 1 << 26 });
   expect(result.status, result.stderr).toBe(0);
   const app = JSON.parse(result.stdout).packages.find((p: { name: string }) => p.name === "console-app");
-  expect(releasePackages(app).has("console-compliance-rest")).toBe(false);
-  expect(app.features.compliance).toContain("dep:console-compliance-rest");
+  expect(releasePackages(app).has("console-compliance-rest")).toBe(true);
+  const mounted = releasePathFilter(app);
+  for (const path of ["/api/v1/privacy/rights-requests/mine", "/api/v1/compliance/frameworks", "/api/v1/compliance/evidence-bindings"]) expect(mounted(path)).toBe(true);
+  for (const path of ["/api/v1/location-pings", "/api/v1/location-consent/status", "/api/v1/location/arrival-events", "/api/v1/audit-streams/ceo-covert/events", "/api/v1/statutory/insurance-loss-codes"]) expect(mounted(path)).toBe(false);
+  expect(app.features.compliance).toContain("compliance-catalog");
 });
 
 

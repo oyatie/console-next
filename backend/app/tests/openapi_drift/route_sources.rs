@@ -97,7 +97,7 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
     },
     RouteSource {
         name: "compliance catalog REST router",
-        surface: "compliance",
+        surface: "compliance-catalog",
         source: include_str!("../../../crates/compliance/rest/src/catalog.rs"),
         ignored_route_refs: &[],
     },

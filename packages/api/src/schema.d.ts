@@ -3947,7 +3947,7 @@ export interface paths {
         put?: never;
         /**
          * Accept a proposed compliance evidence binding
-         * @description Applies the immutable PROPOSED-to-ACCEPTED lifecycle action. The server preserves evidence identity and provenance and records an audit snapshot.
+         * @description Applies the immutable PROPOSED-to-ACCEPTED lifecycle action. The server requires a reviewer distinct from the proposer, preserves evidence identity and provenance, and records an audit snapshot.
          */
         post: operations["acceptComplianceEvidenceBinding"];
         delete?: never;

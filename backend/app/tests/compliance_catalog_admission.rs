@@ -35,7 +35,7 @@ async fn recorded_catalog_follows_scope_and_effective_enrollment(pool: PgPool) {
         .call("GET", "/api/v1/privacy/rights-requests/mine", None)
         .await;
     assert_eq!(privacy_status, StatusCode::OK, "{privacy}");
-    if !cfg!(feature = "compliance") {
+    if !cfg!(feature = "compliance-catalog") {
         assert_eq!(
             caller.call("GET", frameworks, None).await.0,
             StatusCode::NOT_FOUND
@@ -48,7 +48,12 @@ async fn recorded_catalog_follows_scope_and_effective_enrollment(pool: PgPool) {
         assert_eq!(denied["error"]["code"], "module_disabled");
     }
     let (own_status, own) = caller.call("GET", &own_path, None).await;
-    assert_eq!(own_status, StatusCode::OK, "{own}");
+    let full_only_status = if cfg!(feature = "compliance") {
+        StatusCode::OK
+    } else {
+        StatusCode::NOT_FOUND
+    };
+    assert_eq!(own_status, full_only_status, "{own}");
     assert_eq!(
         caller
             .call(
@@ -58,7 +63,7 @@ async fn recorded_catalog_follows_scope_and_effective_enrollment(pool: PgPool) {
             )
             .await
             .0,
-        StatusCode::OK
+        full_only_status
     );
     sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) VALUES ($1,'compliance',true,'catalog launch')")
         .bind(org).execute(&pool).await.unwrap();
@@ -100,10 +105,13 @@ async fn recorded_catalog_follows_scope_and_effective_enrollment(pool: PgPool) {
         &caller.call("GET", authz, None).await.1,
         "served_compliance_catalog"
     ));
-    assert_eq!(caller.call("GET", &own_path, None).await.0, StatusCode::OK);
+    assert_eq!(
+        caller.call("GET", &own_path, None).await.0,
+        full_only_status
+    );
 }
 
-#[cfg(feature = "compliance")]
+#[cfg(feature = "compliance-catalog")]
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn operator_can_create_and_join_catalog_records_through_the_declared_commands(pool: PgPool) {
     let (org, user) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
@@ -134,6 +142,31 @@ async fn operator_can_create_and_join_catalog_records_through_the_declared_comma
     )
     .await;
     assert_eq!(coverage["control_id"], ctrl["id"]);
+    let saved: (String, String) = sqlx::query_as(
+        "SELECT r.relationship, c.coverage_level FROM compliance_obligation_regulations r
+         JOIN compliance_control_obligations c USING (org_id, obligation_id)
+         WHERE r.org_id=$1 AND r.id=$2 AND c.id=$3",
+    )
+    .bind(org)
+    .bind(link["id"].as_str().unwrap().parse::<uuid::Uuid>().unwrap())
+    .bind(
+        coverage["id"]
+            .as_str()
+            .unwrap()
+            .parse::<uuid::Uuid>()
+            .unwrap(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(saved, ("DERIVED_FROM".to_owned(), "PRIMARY".to_owned()));
+    for action in [
+        "compliance.obligation_regulation.link",
+        "compliance.control_obligation.link",
+    ] {
+        assert_eq!(http::audits(&pool, org, action).await, 1);
+    }
+
     for kind in [
         "obligations".to_owned(),
         "regulations".to_owned(),
@@ -150,7 +183,7 @@ async fn operator_can_create_and_join_catalog_records_through_the_declared_comma
     }
 }
 
-#[cfg(feature = "compliance")]
+#[cfg(feature = "compliance-catalog")]
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn control_requirement_spellings_round_trip_one_ordered_array(pool: PgPool) {
     let (org, user) = http::tenant(&pool, &["SUPER_ADMIN"]).await;

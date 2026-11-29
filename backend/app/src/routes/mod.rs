@@ -195,7 +195,7 @@ pub fn build_router(state: AppState) -> Router {
             #[cfg(feature = "payroll")]
             let r = people::mount_payroll(r, &deps);
             // Governance and the ontology engine.
-            #[cfg(feature = "compliance")]
+            #[cfg(feature = "compliance-catalog")]
             let r = org::mount_compliance(r, &deps);
             #[cfg(feature = "integrity")]
             let r = org::mount_integrity(r, &deps);

@@ -1,7 +1,8 @@
 # Backend build profiles
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
-the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales and evaluation.
+the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog.
+
 The dedicated `calendar` feature mounts the internal calendar events route for enrolled tenants. Polls, workflow studio and workspace workers require the separate `workspace` feature.
 The benefit catalog requires an active benefits enrollment and an enabled
 tenant setting. Catalog viewing and management retain separate permissions.
@@ -12,8 +13,9 @@ the existing public storefront routes in deployments that select it.
 `full` enables the other modules. A module compiled out of a profile exposes no
 routes or periodic loops.
 Migrations always apply to the shared schema, regardless of enabled features.
-Privacy rights filing and own-history APIs are always-on self-service capabilities;
-other compliance routes remain gated by the `compliance` feature.
+Privacy rights filing and own-history APIs are always-on self-service capabilities.
+The default `compliance-catalog` profile includes catalog and evidence operations.
+Location, compliance oversight streams and statutory loss codes require `compliance`.
 Console route telemetry ingestion is available only in `full`; the default
 release build exposes no telemetry ingestion route.
 
@@ -87,4 +89,4 @@ COMMIT;
 
 Withdrawal appends a disabled decision using a new reference. Requests admitted after that commit, including retries carrying an earlier command key, are refused. In-flight requests can finish. Historical evaluation, benefit and calendar records are preserved. No tenant is enrolled by the migration.
 
-The compliance feature serves the catalog and evidence-binding API to organizations enrolled in `compliance`. The tenant-wide preference `module.compliance.enabled` defaults to true after enrollment. Catalog enrollment creates no obligation, control, evidence record or notification. Privacy-rights intake, personal location consent, oversight, and the statutory register keep their existing permission and build requirements.
+The default `compliance-catalog` feature serves the catalog and evidence-binding API to organizations enrolled in `compliance`. The tenant-wide preference `module.compliance.enabled` defaults to true after enrollment. Catalog enrollment creates no obligation, control, evidence record or notification. Privacy-rights intake, personal location consent, oversight, and the statutory register keep their existing permission and build requirements.

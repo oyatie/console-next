@@ -6,7 +6,8 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { useServedCapability } from "../../../reference/authz/ui/use-documents-served";
+import { authzQuery } from "../../../reference/authz/api";
+import { canUseServed, useServedCapability } from "../../../reference/authz/ui/use-documents-served";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
@@ -32,7 +33,8 @@ export function EvidenceWorklist() {
   const rows = q.data?.items ?? [];
   const row = rows.find(item => item.id === selected);
   const propose = useServedCapability("served_compliance_evidence_link");
-  const accept = useServedCapability("served_compliance_evidence_accept");
+  const auth = useQuery(authzQuery);
+  const accept = !auth.error && canUseServed("served_compliance_evidence_accept", auth.data?.capabilities);
   const command = useCommand({ run: applyEvidence, invalidates: [evidencePath], settle: true,
     onSuccess: () => { setConfirm(false); setReceipt(true); } });
   const inspect = (id: string) => { select(id); setConfirm(false); setReceipt(false); command.reset(); };
@@ -67,7 +69,7 @@ export function EvidenceWorklist() {
         { key: "from", label: t("compliance.validFrom"), value: row.valid_from && fmtDate(row.valid_from) },
         { key: "to", label: t("compliance.validTo"), value: row.valid_to && fmtDate(row.valid_to) },
       ]} />
-      {row.status === "PROPOSED" && accept && (confirm ? <>
+      {row.status === "PROPOSED" && accept && auth.data?.user_id !== row.created_by && (confirm ? <>
         <Button variant="primary" disabled={command.isPending} onClick={() => command.mutate({ accept: row.id })}>{t("compliance.confirmAccept")}</Button>
         <Button disabled={command.isPending} onClick={() => setConfirm(false)}>{t("common.cancel")}</Button>
       </> : <Button onClick={() => setConfirm(true)}>{t("compliance.accept")}</Button>)}

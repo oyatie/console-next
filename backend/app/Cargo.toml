@@ -30,6 +30,13 @@ path = "src/lib.rs"
 # The authenticated and public routers share a crate but ship independently.
 [package.metadata.console.route-features]
 "/api/v1/storefront/" = "sales"
+"/api/v1/compliance/" = "compliance-catalog"
+"/api/v1/location-consent/" = "compliance"
+"/api/v1/location-consents/" = "compliance"
+"/api/v1/location-pings/" = "compliance"
+"/api/v1/location/" = "compliance"
+"/api/v1/audit-streams/" = "compliance"
+"/api/v1/statutory/insurance-loss-codes/" = "compliance"
 "/api/v1/collaboration/calendar/" = "calendar"
 
 [features]
@@ -53,8 +60,8 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 # docs/ops/mvp-build.md. Migrations are never gated: one schema for every build.
 default = ["mvp"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
-# payroll, inbox, benefits, internal sales, evaluation and calendar are compiled by default.
-mvp = ["attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar"]
+# payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
+mvp = ["attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",
@@ -75,7 +82,8 @@ recruiting = ["dep:console-recruiting-adapter-postgres", "dep:console-recruiting
 evaluation = ["dep:console-evaluation-adapter-postgres", "dep:console-evaluation-rest"]
 benefit = ["dep:console-benefit-adapter-postgres", "dep:console-benefit-rest"]
 payroll = ["dep:console-payroll-adapter-postgres", "dep:console-payroll-rest"]
-compliance = ["dep:console-compliance-rest"]
+compliance-catalog = ["dep:console-compliance-rest"]
+compliance = ["compliance-catalog"]
 integrity = ["dep:console-integrity"]
 docs = ["dep:console-docs-adapter-postgres", "dep:console-docs-rest"]
 ontology = ["dep:console-ontology-rest", "dep:console-registry-adapter-postgres", "dep:console-registry-application", "dep:console-registry-domain", "dep:console-payroll-adapter-postgres"]
@@ -331,7 +339,7 @@ required-features = ["compliance"]
 
 [[test]]
 name = "compliance_catalog_api"
-required-features = ["compliance"]
+required-features = ["compliance-catalog"]
 
 [[test]]
 name = "consulting_engagement_api"

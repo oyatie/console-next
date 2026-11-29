@@ -46,6 +46,16 @@ for (const style of ["baseline", "console"] as const) for (const locale of ["ko"
     await expect(page.getByRole("button", { name: t("compliance.accept"), exact: true })).toHaveCount(0);
     expect(decisions).toBe(1); expect(screen.unexpected).toEqual([]);
   });
+  test("a proposer with review authority cannot accept their own evidence", async ({ page }) => {
+    const screen = await mount(page, locale, [read, link, accept]);
+    const own = { ...binding, created_by: authz.user_id };
+    await mockRoute(page, "get", path, { status: 200, json: { items: [own], offset: 0, limit: 25, total: 1 } });
+    await page.goto("/compliance/evidence");
+    await page.getByText(own.evidence_target_id, { exact: true }).first().click();
+    await expect(page.getByText(own.hash_sha256!, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: t("compliance.accept"), exact: true })).toHaveCount(0);
+    expect(screen.unexpected).toEqual([]);
+  });
   test("a proposer selects a real control and sends its immutable evidence reference", async ({ page }) => {
     const screen = await mount(page, locale, [read, link]);
     await mockRoute(page, "get", "/api/v1/compliance/frameworks", { status: 200, json: { items: [

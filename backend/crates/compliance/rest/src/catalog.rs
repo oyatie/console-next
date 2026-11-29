@@ -62,6 +62,25 @@ pub fn evidence_access(principal: &Principal) -> (bool, bool, bool) {
     )
 }
 
+pub const CATALOG_ROUTE_PATHS: &[&str] = &[
+    "/api/v1/compliance/regulations",
+    "/api/v1/compliance/obligations",
+    "/api/v1/compliance/obligation-regulation-links",
+    "/api/v1/compliance/frameworks",
+    "/api/v1/compliance/framework-controls",
+    "/api/v1/compliance/control-obligation-coverage",
+    "/api/v1/compliance/evidence-bindings",
+    "/api/v1/compliance/evidence-bindings/{id}/accept",
+];
+
+pub fn catalog_router(state: ComplianceRestState) -> Router {
+    let (verifier, pool) = (state.jwt_verifier.clone(), state.store.pool().clone());
+    let catalog = routes().with_state(state);
+    console_platform_request_context::with_request_context(catalog, verifier, pool).layer(
+        axum::Extension(console_platform_request_context::tenant_module::TenantModule::Compliance),
+    )
+}
+
 pub(super) fn routes() -> Router<ComplianceRestState> {
     Router::new()
         .route(

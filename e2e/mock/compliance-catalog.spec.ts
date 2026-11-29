@@ -155,3 +155,39 @@ test("a manager can link a known obligation and regulation independently of list
   await expect(page.getByText(t("compliance.saved", { action: t("compliance.action.regulationLink") }), { exact: true })).toBeVisible();
   expect(screen.unexpected).toEqual([]);
 });
+
+test("an authorized operator records a regulation, a framework control and its obligation coverage", async ({ page }) => {
+  const screen = await mount(page, "ko", [manage]);
+  const created = { created_by: id(1), updated_by: id(1), created_at: AT, updated_at: AT };
+  const framework = id(805), control = id(806), obligation = id(807);
+  const keys: string[] = [];
+  await mockRoute(page, "post", "/api/v1/compliance/regulations", req => {
+    const fields = { title: "Equipment checks", jurisdiction: "KR", citation: "Policy 4", impact_area: "Quality", impact_summary: "Document inspection" };
+    expect(req.postDataJSON()).toMatchObject(fields); keys.push(req.headers()["idempotency-key"]!);
+    return { status: 200, json: { ...fields, ...created, id: id(808), code: "RG-801", risk_level: "MEDIUM", status: "DRAFT", metadata: {} } satisfies S["RegulationImpact"] };
+  });
+  await mockRoute(page, "post", controlPath, req => {
+    const fields = { framework_id: framework, title: "Inspection log", control_key: "INSP-1", objective: "Review logs" };
+    expect(req.postDataJSON()).toMatchObject(fields); keys.push(req.headers()["idempotency-key"]!);
+    return { status: 200, json: { ...fields, ...created, id: control, status: "DRAFT", control_type: "DETECTIVE", evidence_requirements: {}, evidence_requirement_items: [] } satisfies S["ComplianceControl"] };
+  });
+  await mockRoute(page, "post", "/api/v1/compliance/control-obligation-coverage", req => {
+    const fields = { control_id: control, obligation_id: obligation, coverage_level: "PRIMARY" as const };
+    expect(req.postDataJSON()).toMatchObject(fields); keys.push(req.headers()["idempotency-key"]!);
+    return { status: 200, json: { ...fields, ...created, id: id(809), status: "ACTIVE" } satisfies S["ControlObligationCoverage"] };
+  });
+  await page.goto("/compliance/new");
+  const input = async (label: string, value: string) => page.getByRole("textbox", { name: label }).fill(value);
+  for (const [action, fields] of [
+    ["regulation", [[t("compliance.name"), "Equipment checks"], [t("compliance.jurisdiction"), "KR"], [t("compliance.citation"), "Policy 4"], [t("compliance.area"), "Quality"], [t("compliance.impact"), "Document inspection"]]],
+    ["control", [[t("compliance.ref.framework"), framework], [t("compliance.name"), "Inspection log"], [t("compliance.controlKey"), "INSP-1"], [t("compliance.objective"), "Review logs"]]],
+    ["coverage", [[t("compliance.ref.control"), control], [t("compliance.ref.obligation"), obligation]]],
+  ] as const) {
+    await page.getByRole("combobox", { name: t("compliance.action") }).selectOption(action);
+    for (const [label, value] of fields) await input(label, value);
+    await page.getByRole("button", { name: t("compliance.save"), exact: true }).click();
+    await expect(page.getByText(t("compliance.saved", { action: t(`compliance.action.${action}`) }), { exact: true })).toBeVisible();
+    if (action !== "coverage") await page.getByRole("button", { name: t("compliance.another") }).click();
+  }
+  expect(new Set(keys).size).toBe(3); expect(screen.unexpected).toEqual([]);
+});

@@ -33,6 +33,7 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "leave",
         "inbox",
         "benefit",
+        "compliance-catalog",
         "sales-internal",
         "evaluation",
         "calendar",
@@ -48,6 +49,18 @@ fn mvp_includes_the_promoted_route_surfaces() {
 
 /// (module feature, its route surface name, a GET path it serves when compiled in).
 const COMPILED_OUT: &[(&str, &str, &str)] = &[
+    #[cfg(not(feature = "compliance"))]
+    (
+        "compliance",
+        "compliance",
+        "/api/v1/audit-streams/ceo-covert/events",
+    ),
+    #[cfg(not(feature = "compliance"))]
+    (
+        "compliance",
+        "compliance",
+        "/api/v1/location-consents/ledger.csv",
+    ),
     #[cfg(not(feature = "workspace"))]
     (
         "workspace-polls",
