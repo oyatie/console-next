@@ -4,7 +4,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
-use console_payroll_adapter_postgres::{PayrollRunDetail, get_run_filtered_in_tx};
+use console_payroll_adapter_postgres::{PayrollRunDetail, get_run_filtered_in_tx, get_run_in_tx};
 use console_platform_authz::Feature;
 use console_platform_db::with_audits;
 use uuid::Uuid;
@@ -67,4 +67,14 @@ pub(crate) async fn get_run(
     let detail = detail
         .ok_or_else(|| RestError::new(StatusCode::NOT_FOUND, "not_found", "run not found"))?;
     Ok(Json(detail).into_response())
+}
+
+pub(super) async fn run_detail_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    run_id: Uuid,
+) -> Result<PayrollRunDetail, RestError> {
+    get_run_in_tx(tx, run_id, None, None)
+        .await
+        .map_err(RestError::from_store)?
+        .ok_or_else(|| RestError::new(StatusCode::NOT_FOUND, "not_found", "run not found"))
 }

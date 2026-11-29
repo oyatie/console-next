@@ -15,6 +15,7 @@ import { acknowledgeWeek52, week52Query, type Week52Row } from "../api";
 import { dateText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
+import { OvertimeDecisions } from "./overtime-decisions";
 import { OvertimeAckBar } from "./overtime-ack-bar";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker } from "./scope-picker";
@@ -164,6 +165,7 @@ export function OvertimeConsoleView({ baseline }: { baseline: () => React.ReactN
                       ]}
                     />
                   </RecordPaneSection>
+                  <OvertimeDecisions key={selectedRow.employee_id + date} employee={selectedRow.employee_id} initialDate={date} />
                   <OvertimeAckBar
                     row={selectedRow}
                     date={date}

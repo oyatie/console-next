@@ -528,6 +528,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/groups/{id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a 7-day group join invitation to a tenant organization
+         * @description Creates a pending 7-day group join invitation audited to the target organization. Requires GroupManage authority and a fresh passkey step-up assertion.
+         */
+        post: operations["createPlatformGroupInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/groups/{id}/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a pending group join invitation
+         * @description Cancels a pending group join invitation and records an audit event on the target organization.
+         */
+        delete: operations["cancelPlatformGroupInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/groups/{id}/organizations/{org_id}": {
         parameters: {
             query?: never;
@@ -1238,6 +1278,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Atomically invite an account, apply initial role grants, and mint a first sign-in code
+         * @description Creates the account, applies all initial role/scope grants, and issues the first sign-in one-time code in one atomic database transaction under a single passkey step-up assertion. Any refusal rolls back every write.
+         */
+        post: operations["createAccessInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/invites/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an account invite together with optional initial role and scope grants
+         * @description Validates account invite fields and dry-runs each initial role/scope grant against the caller's authority and grantor ceiling without writing any row.
+         */
+        post: operations["previewAccessInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/me": {
         parameters: {
             query?: never;
@@ -1292,6 +1372,46 @@ export interface paths {
         get: operations["listOpsUsage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/ops/holders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Designate a second ops account holder (at most 2 per tenant)
+         * @description Only an active ops account holder may designate another active account (with an enrolled passkey and zero active role grants) as a second ops account holder. Requires a fresh passkey step-up assertion.
+         */
+        post: operations["designateOpsAccountHolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/ops/holders/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release the caller's own ops account holder status
+         * @description Self-only release of ops account holder status when a second active ops account holder remains. Revokes any unconsumed recovery codes of the releasing holder. Requires a fresh passkey step-up assertion.
+         */
+        post: operations["releaseSelfOpsAccountHolder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1356,6 +1476,111 @@ export interface paths {
          * @description DONE or DECLINED by a holder of access management edit (or ops); WITHDRAWN by the requester. 403 `access_denied` otherwise, 404 `access_request_not_found`, 409 `access_request_closed` once closed. Writes an `access.request.close` audit row.
          */
         post: operations["closeAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List quarterly periodic access review cycles
+         * @description Lists active, completed, and upcoming quarterly access review cycles for the tenant.
+         */
+        get: operations["listAccessReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/reviews/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one quarterly periodic access review cycle and its frozen items */
+        get: operations["getAccessReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/reviews/{period}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign off a quarterly access review and apply revocations with passkey step-up */
+        post: operations["completeAccessReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/reviews/{period}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a KEEP or REVOKE decision for one frozen grant in an access review */
+        post: operations["recordAccessReviewDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/reviews/{period}/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export frozen grants and review decisions for a quarterly cycle as CSV */
+        get: operations["exportAccessReviewCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/reviews/{period}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start and freeze a quarterly periodic access review cycle */
+        post: operations["startAccessReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2040,6 +2265,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/people/{employee_id}/overtime-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the signed overtime decisions and reversals for one employee and work date */
+        get: operations["listAttendanceOvertimeDecisions"];
+        put?: never;
+        /** Record a signed decision on an overtime interval or reverse a specific decision */
+        post: operations["decideAttendanceOvertime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/schedule/calendar": {
         parameters: {
             query?: never;
@@ -2206,6 +2449,26 @@ export interface paths {
         put?: never;
         /** Idempotently acknowledge a week-52 adjustment */
         post: operations["acknowledgeAttendanceWeek52"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-streams/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check which restricted audit reads the current session may perform
+         * @description Applies the existing read decisions without reading events or recording a stream access.
+         */
+        get: operations["getAuditStreamAvailability"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2945,6 +3208,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/recovery/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a verification code to an ops holder recovery contact
+         * @description Pre-authentication anti-enumeration endpoint that dispatches a short-lived verification code when the identifier resolves to an active ops holder with a registered recovery contact and remaining recovery codes.
+         */
+        post: operations["startRecoveryChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/recovery/codes/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate 10 single-use recovery codes for an ops account holder
+         * @description Revokes any previous unconsumed batch and returns 10 fresh single-use recovery codes once; only keyed HMAC-SHA256 digests are stored. Requires a passkey step-up assertion once a passkey is enrolled.
+         */
+        post: operations["generateRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/recovery/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Register or update the ops holder recovery contact
+         * @description Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled.
+         */
+        put: operations["upsertRecoveryContact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/recovery/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem one saved recovery code and recovery-contact verification code
+         * @description Atomically consumes one saved recovery code and one out-of-band contact verification code, revokes lost passkeys and sessions, cancels any open ops recovery request on an active tenant, and mints a passkey-enrollment session.
+         */
+        post: operations["redeemRecoveryCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/recovery/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read ops holder recovery contact and recovery code status
+         * @description Available to both full sessions and initial passkey-enrollment sessions. Non-ops accounts receive eligible=false.
+         */
+        get: operations["getRecoveryStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/token/refresh": {
         parameters: {
             query?: never;
@@ -3281,7 +3644,7 @@ export interface paths {
         };
         /**
          * List change requests
-         * @description BW-17. HR (org-wide employee_directory_manage) sees the organization's requests; any other caller sees only the requests it filed ("waiting") or is named on. `assignee=me` lists the requests named to the caller (an explanation request to answer); `assignee=role` is HR-only. A correction carries the values it asks for, so an HR page with PROFILE_CORRECTION rows leaves one employee.list_read access log row naming the employees they are about, never the values.
+         * @description BW-17. HR sees requests about subjects in its directory management scope. A caller also sees requests it filed or is named on. `assignee=me` lists the requests named to the caller (an explanation request to answer); `assignee=role` is HR-only. A correction carries the values it asks for, so an HR page with PROFILE_CORRECTION rows leaves one employee.list_read access log row naming the employees they are about, never the values.
          */
         get: operations["listChangeRequests"];
         put?: never;
@@ -3470,13 +3833,19 @@ export interface paths {
         };
         /**
          * List tenant-scoped collaboration calendar events
-         * @description Returns server-filtered collaboration calendar events for the caller's tenant. Personal events are visible only to the creator, while org/team/department scopes carry explicit server policy metadata for future PBAC/ABAC expansion.
+         * @description Lists active internal events visible to this tenant member over the given range. Personal events belong to the creator,
+         *     department events to authorized branches and team events to team members. Creators can inspect their own events.
+         *     Follow next_cursor with the original range to read subsequent pages in stable order at the first page's snapshot time.
          */
         get: operations["listCollaborationCalendarEvents"];
         put?: never;
         /**
          * Create an audited collaboration calendar event
-         * @description Creates a tenant-scoped calendar event with explicit audience scope and optional source object link. The server records an audit event and an append-only lifecycle event under forced RLS.
+         * @description Creates an internal event, an append-only lifecycle record and a platform audit record in one tenant transaction.
+         *     Members create PERSONAL events for themselves. DEPARTMENT publication requires NoticeManage for the referenced
+         *     active branch. TENANT, ORG and TEAM publication require organization-wide NoticeManage. A branch-scoped administrator
+         *     previously allowed to publish a tenant event now receives 403. Personal events and authorized branch publishing remain available.
+         *     This operation sends no invitations or email and does not start a delivery worker.
          */
         post: operations["createCollaborationCalendarEvent"];
         delete?: never;
@@ -3503,6 +3872,57 @@ export interface paths {
          * @description Creates a poll with explicit target scope, anonymous/named vote mode, source-object link, option validation, audit event, and append-only lifecycle event. The UI no longer depends on placeholder/static poll text.
          */
         post: operations["createCollaborationPoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/polls/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Revise a draft ballot */
+        put: operations["reviseCollaborationPoll"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/polls/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read poll lifecycle history */
+        get: operations["readHistoryOfCollaborationPoll"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collaboration/polls/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open, close or archive a poll */
+        post: operations["transitionCollaborationPoll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3578,7 +3998,7 @@ export interface paths {
         put?: never;
         /**
          * Accept a proposed compliance evidence binding
-         * @description Applies the immutable PROPOSED-to-ACCEPTED lifecycle action. The server preserves evidence identity and provenance and records an audit snapshot.
+         * @description Applies the immutable PROPOSED-to-ACCEPTED lifecycle action. The server requires a reviewer distinct from the proposer, preserves evidence identity and provenance, and records an audit snapshot.
          */
         post: operations["acceptComplianceEvidenceBinding"];
         delete?: never;
@@ -3909,6 +4329,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["transitionConsultingEngagement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/consulting/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConsultingOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/consulting/reference-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConsultingReviewedReference"];
+        put?: never;
+        post: operations["bindConsultingReference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/consulting/reference-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConsultingReferenceSources"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5599,7 +6067,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List rental cases, newest first (org-wide observe) */
+        /**
+         * List rental cases, newest first
+         * @description The default register requires organization-wide observation. Set visible_only to list records within the caller’s authorized observation branches.
+         */
         get: operations["listEquipment3rRentalCases"];
         put?: never;
         /** Idempotently open a rental-case quote against an unsold unit */
@@ -5736,7 +6207,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List 3R units, newest first (org-wide observe) */
+        /**
+         * List 3R units, newest first
+         * @description The default register requires organization-wide observation. Set visible_only to list records within the caller’s authorized observation branches.
+         */
         get: operations["listEquipment3rUnits"];
         put?: never;
         /** Register a serialized rental unit (org-unique serial) */
@@ -6187,6 +6661,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evaluation/enrollment-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search tenant employees or linked active manager accounts by name or employee number */
+        get: operations["listEvaluationEnrollmentCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evaluation/my-tasks": {
         parameters: {
             query?: never;
@@ -6346,6 +6837,24 @@ export interface paths {
         get: operations["listEvidenceObjects"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evidence/objects/timestamped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Identify the current operator's available evidence intake action. */
+        get: operations["readTimestampedEvidenceCapability"];
+        put?: never;
+        /** Register supplied original bytes under verified timestamp and immutable storage. */
+        post: operations["registerTimestampedEvidence"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7759,6 +8268,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hr/exit-cases/{id}/payment-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record the company payment date for one exit settlement component
+         * @description Records a payment plan after HQ confirmation. Requires settlement management over this employee. Refuses dates before the payment window and dates after a released statutory deadline. No disbursement is made.
+         */
+        put: operations["planExitPaymentDate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/exit-cases/{id}/payment-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a single employee settlement component for independent payroll approval
+         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, verifies severance against the certified revision and uses the saved payment date.
+         */
+        post: operations["submitExitSettlementRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/exit-cases/{id}/reject": {
         parameters: {
             query?: never;
@@ -7896,6 +8445,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspections/schedule-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find equipment or eligible mechanics for an inspection schedule */
+        get: operations["listInspectionScheduleOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspections/schedules": {
         parameters: {
             query?: never;
@@ -7908,6 +8474,40 @@ export interface paths {
         put?: never;
         /** Create a regular inspection schedule */
         post: operations["createInspectionSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/schedules/{schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Revise a scheduled inspection */
+        patch: operations["reviseInspectionSchedule"];
+        trace?: never;
+    };
+    "/api/v1/inspections/schedules/{schedule_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a scheduled inspection */
+        post: operations["cancelInspectionSchedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9041,7 +9641,7 @@ export interface paths {
         get: operations["getMailAccount"];
         /**
          * Configure (create or replace) the tenant's webmail account
-         * @description Upserts the mailbox config. Passwords are write-only: a present password is sealed (envelope AEAD) and only the ciphertext is stored; an absent/null password leaves the stored secret unchanged. A first-time configure requires both the SMTP and IMAP password. Audited. Requires the MailAccountManage feature.
+         * @description Upserts the mailbox config. Passwords are write-only: a present password is sealed (envelope AEAD) and only the ciphertext is stored; an absent/null password preserves a stored secret for the same connection. Changed host, port, security mode or username requires a new password for that connection. A first-time configure requires both the SMTP and IMAP password. Audited. Requires the MailAccountManage feature.
          */
         put: operations["configureMailAccount"];
         post?: never;
@@ -9062,7 +9662,7 @@ export interface paths {
         put?: never;
         /**
          * Test the SMTP connection with the stored credentials
-         * @description Authenticates to the tenant's configured SMTP server using the stored credentials and reports a structured result. Never leaks the secret; the error_code is a stable, non-secret token. Requires the MailAccountManage feature.
+         * @description Tests the saved outgoing and incoming connections and returns a structured result. Never leaks the secret; the error_code is a stable, non-secret token. Requires the MailAccountManage feature.
          */
         post: operations["testMailAccountConnection"];
         delete?: never;
@@ -9772,6 +10372,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the caller's own command outcomes in reverse chronological order */
+        get: operations["listMyCommandOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/todos": {
         parameters: {
             query?: never;
@@ -10057,6 +10674,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notices/{id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish a linked correction for the original receipt audience */
+        post: operations["correctNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notices/{id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard an unpublished draft */
+        post: operations["discardNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notices/{id}/progress": {
         parameters: {
             query?: never;
@@ -10102,6 +10753,23 @@ export interface paths {
         get: operations["listNoticeReceipts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notices/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a current publication while retaining its receipt evidence */
+        post: operations["withdrawNotice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10409,7 +11077,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Skip a setup step ("proceed without departments" / "add employees later") */
+        /** Skip an optional setup step with tenant-wide authority for that step */
         post: operations["skipSetupStep"];
         delete?: never;
         options?: never;
@@ -11385,6 +12053,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/pay-group-memberships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find employees eligible for a pay group on the selected date */
+        get: operations["searchPayGroupMembers"];
+        put?: never;
+        /** Add or move an employee from the effective date until the next scheduled membership boundary */
+        post: operations["assignPayGroupMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/pay-groups": {
         parameters: {
             query?: never;
@@ -11645,6 +12331,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/professional-validation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read professional payroll review and the current calculation revision. */
+        get: operations["readProfessionalPayrollValidation"];
+        put?: never;
+        /** Record a run-bound proposal or its independent professional evidence check. */
+        post: operations["recordProfessionalPayrollValidation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/schedule-disbursement": {
         parameters: {
             query?: never;
@@ -11676,6 +12380,24 @@ export interface paths {
          * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve.
          */
         post: operations["submitPayrollRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/wage-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an employee’s current itemized overtime settlement for this run. */
+        get: operations["listPayrollOvertimeReceipts"];
+        put?: never;
+        /** Verify run members’ wage sources and calculate draft payroll in one transaction. */
+        post: operations["verifyPayrollWageSources"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13390,6 +14112,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/overtime-attestations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List overtime recognition work-rule confirmations
+         * @description Requires settings view or attendance view at the requested scope.
+         */
+        get: operations["listOvertimeRuleAttestations"];
+        put?: never;
+        /**
+         * Record an overtime recognition work-rule confirmation
+         * @description Requires settings edit or attendance approve at the requested scope.
+         */
+        post: operations["recordOvertimeRuleAttestation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/{key}": {
         parameters: {
             query?: never;
@@ -13833,6 +14579,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support/customer-intake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a customer request to the signed-in organization's support desk */
+        post: operations["submitTenantSupportIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/support/intake": {
         parameters: {
             query?: never;
@@ -13847,6 +14610,23 @@ export interface paths {
          * @description Unauthenticated, rate-limited customer intake. Generic validation errors are returned; the customer contact is treated as PII and never echoed or logged.
          */
         post: operations["submitSupportIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find branch, assignee, site or work order choices inside the operator's delegated branches */
+        get: operations["listSupportDeskOptions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13925,6 +14705,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support/tickets/{id}/classification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reclassify an open ticket and record the original and revised service deadline */
+        post: operations["reclassifySupportTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/support/tickets/{id}/comments": {
         parameters: {
             query?: never;
@@ -13936,6 +14733,23 @@ export interface paths {
         put?: never;
         /** Append a comment or internal note to a support ticket */
         post: operations["addSupportTicketComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support/tickets/{id}/comments/{comment_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append an audited correction to the caller’s own staff comment */
+        post: operations["correctSupportTicketComment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13956,6 +14770,23 @@ export interface paths {
          * @description Requires assignee_manage on the ticket branch (untriaged tickets require cross-branch authority). Linking a site to an untriaged CUSTOMER ticket also sets its branch, and customer_id is denormalized from the site. A linked work order must be dispatched to the ticket's linked site. Each body field distinguishes an absent field (leave the link untouched) from an explicit null (clear the link).
          */
         post: operations["linkSupportTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support/tickets/{id}/revision-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the authorized staff history of ticket and comment corrections */
+        get: operations["getSupportTicketRevisions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -14008,6 +14839,61 @@ export interface paths {
         put?: never;
         /** Tenant ops asks the platform operator to change their own company domain */
         post: operations["requestCompanyDomainChange"];
+        /** Withdraw the tenant ops account's pending company-domain request */
+        delete: operations["cancelCompanyDomainRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/group-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List pending group join invitations for the caller's tenant organization */
+        get: operations["listTenantGroupInvitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/group-invitations/{invitation_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a pending group join invitation for the caller's tenant organization
+         * @description Assigns the caller's organization to the inviting platform group after verifying a fresh passkey assertion from an active tenant ops holder.
+         */
+        post: operations["acceptTenantGroupInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenant/group-invitations/{invitation_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a pending group join invitation for the caller's tenant organization */
+        post: operations["declineTenantGroupInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14272,6 +15158,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-order-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search permitted branches, assets, people or work orders for a field command */
+        get: operations["listWorkOrderOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-orders": {
         parameters: {
             query?: never;
@@ -14337,6 +15240,23 @@ export interface paths {
         put?: never;
         /** Reject a submitted work order with an audit memo */
         post: operations["rejectWorkOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{workOrderId}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read target-date requests and outsourcing records for a visible work order */
+        get: operations["listWorkOrderRelatedActions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15101,6 +16021,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workplaces/{workplaceId}/closure-filings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read workplace closure filings and their history */
+        get: operations["workplaceClosureFilings"];
+        put?: never;
+        /** Claim a filing, confirm its due date, or record its disposition */
+        post: operations["updateWorkplaceClosureFiling"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workplaces/{workplaceId}/code": {
         parameters: {
             query?: never;
@@ -15134,6 +16072,26 @@ export interface paths {
          */
         get: operations["workplaceEndOptions"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workplaces/{workplaceId}/head": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Appoint or clear the head of a workplace
+         * @description Appoints any non-exited employee in the tenant as workplace head, or clears the appointment when null.
+         */
+        put: operations["setWorkplaceHead"];
         post?: never;
         delete?: never;
         options?: never;
@@ -15582,6 +16540,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptTenantGroupInvitationRequest: {
+            /** @description Fresh passkey step-up assertion from the accepting tenant ops holder. */
+            step_up: components["schemas"]["PasskeyStepUpAssertion"];
+        };
         AccessCatalog: {
             domains: components["schemas"]["AccessCatalogDomain"][];
             levels: components["schemas"]["AccessLevel"][];
@@ -15770,6 +16732,14 @@ export interface components {
             count: number;
             names: string[];
         };
+        AccessInviteGrantLineInput: {
+            role_id: components["schemas"]["Uuid"];
+            scope: components["schemas"]["AccessScope"];
+            valid_from?: components["schemas"]["Timestamp"] | null;
+            valid_to?: components["schemas"]["Timestamp"] | null;
+            /** @default false */
+            effective_in_setup: boolean;
+        };
         /**
          * @description View `view` · create/edit `edit` · approve `approve` · export `export`. edit/approve/export imply view.
          * @enum {string}
@@ -15904,6 +16874,57 @@ export interface components {
          * @enum {string}
          */
         AccessRequestReason: "NEW_DUTY" | "COVER" | "NEEDED_NOW" | "OTHER";
+        AccessReviewDecisionInput: {
+            item_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            decision: "KEEP" | "REVOKE";
+            reason_code?: string | null;
+            reason_note?: string | null;
+        };
+        AccessReviewDetail: {
+            summary: components["schemas"]["AccessReviewSummary"];
+            items: components["schemas"]["AccessReviewItem"][];
+        };
+        AccessReviewItem: {
+            id: components["schemas"]["Uuid"];
+            grant_id: components["schemas"]["Uuid"];
+            account_id: components["schemas"]["Uuid"];
+            account_name: string;
+            employee_number?: string | null;
+            unit_name?: string | null;
+            role_id: components["schemas"]["Uuid"];
+            role_name_ko: string;
+            scope_kind: string;
+            scope_label: string;
+            scope_node_id?: components["schemas"]["Uuid"];
+            scope_include_descendants?: boolean;
+            valid_from: components["schemas"]["Timestamp"];
+            valid_to?: components["schemas"]["Timestamp"];
+            last_used_at?: components["schemas"]["Timestamp"];
+            signals: string[];
+            /** @enum {string|null} */
+            decision?: "KEEP" | "REVOKE" | null;
+            reason_code?: string | null;
+            reason_note?: string | null;
+            decided_by?: components["schemas"]["Uuid"];
+            decided_by_name?: string | null;
+            decided_at?: components["schemas"]["Timestamp"];
+            applied_at?: components["schemas"]["Timestamp"];
+        };
+        AccessReviewSummary: {
+            id?: components["schemas"]["Uuid"];
+            period: string;
+            /** @enum {string} */
+            state: "UNSTARTED" | "UPCOMING" | "OPEN" | "COMPLETE";
+            due_at: components["schemas"]["Timestamp"];
+            frozen_count: number;
+            decided_count: number;
+            keep_count: number;
+            revoke_count: number;
+            reviewer_count: number;
+            started_at?: components["schemas"]["Timestamp"];
+            completed_at?: components["schemas"]["Timestamp"];
+        };
         AccessRole: {
             id: components["schemas"]["Uuid"];
             name_ko: string;
@@ -15926,7 +16947,7 @@ export interface components {
         };
         AccessRoleLineInput: {
             /** @enum {string} */
-            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request";
+            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request" | "consulting" | "consulting_actions" | "inspection_scheduling" | "inspection_rounds" | "order_read" | "order_intake" | "order_assignment" | "order_work" | "order_target" | "order_review" | "plan_request" | "plan_review" | "equipment_register" | "equipment_import" | "equipment_ledger" | "equipment_quotes" | "rental_observation" | "rental_registration" | "rental_quoting" | "rental_approval" | "rental_delivery" | "rental_inspection" | "rental_assessment" | "rental_disposition";
             levels: components["schemas"]["AccessLevel"][];
         };
         /** @enum {string} */
@@ -16133,9 +17154,9 @@ export interface components {
             /** @description Command refusal code when can_decide is false; absent when allowed. */
             cannot_reason?: string;
         };
-        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current browser-linkable kinds are approval_run, work_order, and support_ticket. Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
+        /** @description One server-ordered canonical source-object reference for an action-inbox item. Clients resolve only explicitly registered kind/id pairs; current registered kinds include approval_run, work_order, support_ticket, and dispatch_offer. Unknown kinds remain valid for forward compatibility and MUST stay inert until a client registry adds support. Clients MUST NOT accept a server URL or infer a destination from the enclosing item kind, item id, label, or a code prefix. */
         ActionInboxLink: {
-            /** @description Canonical source-object kind. Current browser-linkable values are approval_run, work_order, and support_ticket; other strings are forward-compatible but inert. */
+            /** @description Canonical source-object kind. Registered values include approval_run, work_order, support_ticket, and dispatch_offer; other strings are forward-compatible but inert. */
             kind: string;
             /** @description Canonical source-object identifier. Clients trim surrounding whitespace and reject a blank result before route construction. */
             id: string;
@@ -16257,6 +17278,8 @@ export interface components {
             user_id: components["schemas"]["Uuid"];
             otp: string;
             expires_at: components["schemas"]["Timestamp"];
+            delivered_to_recovery_contact?: boolean;
+            masked_contact?: string | null;
         };
         AdminIssueOtpRequest: {
             user_id: components["schemas"]["Uuid"];
@@ -16516,6 +17539,12 @@ export interface components {
             offset: number;
             /** Format: int64 */
             total: number;
+        };
+        ApprovalLineOverrideStep: {
+            /** @description Existing approval node key to swap; omit when appending an optional approval step. */
+            node_key?: string;
+            assignee_role_key: string;
+            title?: string;
         };
         /** @description Tenant/org/branch/object identity for ontology-aware workflow, analytics, audit, and future group/organization hierarchy views. */
         ApprovalOntologyContext: {
@@ -17054,6 +18083,8 @@ export interface components {
             inserted: number;
             skipped: number;
             error_rows: number;
+            /** @description Rows left out during partial apply because of unresolved or invalid values. */
+            skipped_rows?: components["schemas"]["AttendanceImportRowError"][];
         };
         AttendanceImportColumn: {
             source_header: string;
@@ -17266,6 +18297,77 @@ export interface components {
             lock_id?: string | null;
             /** Format: date-time */
             relock_at?: string | null;
+        };
+        AttendanceOvertimeDecision: {
+            id: components["schemas"]["Uuid"];
+            employee_id: components["schemas"]["Uuid"];
+            recorded_by: components["schemas"]["Uuid"];
+            recorded_by_name: string;
+            /** Format: date-time */
+            recorded_at: string;
+            cancelled: boolean;
+            reason: string | null;
+            /** Format: date */
+            work_date: string;
+            from_minutes: number;
+            to_minutes: number;
+            /** @enum {string} */
+            action: "PRIOR_APPROVED" | "PRIOR_REJECTED" | "POST_APPROVED" | "NOT_WORK" | "CANCEL";
+            /** Format: uuid */
+            cancels_id: string | null;
+            non_work?: {
+                /** Format: uuid */
+                entry_id: string;
+                /** @enum {string} */
+                reason_code: "PERSONAL_PRESENCE" | "SHIFT_WAIT_NO_WORK" | "OTHER";
+                evidence_ref: string;
+                /** Format: date */
+                written_notice_on: string;
+            };
+        };
+        AttendanceOvertimeDecisionInput: {
+            reason: string;
+            /** Format: date */
+            work_date: string;
+            from_minutes: number;
+            to_minutes: number;
+            /** @enum {string} */
+            action: "PRIOR_APPROVED" | "PRIOR_REJECTED" | "POST_APPROVED" | "NOT_WORK" | "CANCEL";
+            /** Format: uuid */
+            cancels_id?: string | null;
+            non_work?: {
+                /** Format: uuid */
+                entry_id: string;
+                /** @enum {string} */
+                reason_code: "PERSONAL_PRESENCE" | "SHIFT_WAIT_NO_WORK" | "OTHER";
+                evidence_ref: string;
+                /** Format: date */
+                written_notice_on: string;
+            };
+        };
+        AttendanceOvertimeRegister: {
+            decisions: components["schemas"]["AttendanceOvertimeDecision"][];
+            sources: {
+                employee_id: components["schemas"]["Uuid"];
+                /** Format: date */
+                work_date: string;
+                entry_id: components["schemas"]["Uuid"];
+                from_minutes: number;
+                to_minutes: number;
+                attendance_category: string;
+                reason_code: string;
+                recognised: boolean;
+                /** @enum {string} */
+                settlement_state: "APPROVED" | "DISPUTED" | "EXCLUDED" | "OPEN" | "SCHEDULE_REQUIRED";
+                pay_components: ("OVERTIME" | "HOLIDAY" | "NIGHT")[];
+                /** @enum {string|null} */
+                evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION" | null;
+                /** Format: uuid */
+                evidence_id: string | null;
+                /** Format: uuid */
+                prior_rejection_id: string | null;
+                prior_rejection_reason: string | null;
+            }[];
         };
         AttendancePattern: {
             id: components["schemas"]["Uuid"];
@@ -17768,6 +18870,8 @@ export interface components {
             conditions?: components["schemas"]["BenefitCatalogCondition"][];
         };
         BenefitCatalogItem: {
+            /** Format: date-time */
+            updated_at: string;
             id: components["schemas"]["Uuid"];
             benefit_code: string;
             /** @enum {string} */
@@ -17808,9 +18912,19 @@ export interface components {
             retention_until?: string | null;
         };
         BenefitCatalogReplaceConditionsRequest: {
+            /**
+             * Format: date-time
+             * @description Current item revision returned by the last catalog read.
+             */
+            expectedUpdatedAt?: string;
             conditions: components["schemas"]["BenefitCatalogCondition"][];
         };
         BenefitCatalogReplaceTiersRequest: {
+            /**
+             * Format: date-time
+             * @description Current item revision returned by the last catalog read.
+             */
+            expectedUpdatedAt?: string;
             tiers: components["schemas"]["BenefitCatalogTier"][];
         };
         BenefitCatalogScope: {
@@ -17836,6 +18950,11 @@ export interface components {
         };
         /** @description Mutable catalog fields only; tenant, actor, identifiers, and lifecycle state are server-owned. */
         BenefitCatalogUpdateRequest: {
+            /**
+             * Format: date-time
+             * @description Current item revision returned by the last catalog read.
+             */
+            expectedUpdatedAt?: string;
             /** @enum {string} */
             category?: "legal" | "extra";
             name?: string;
@@ -18197,6 +19316,7 @@ export interface components {
             voided?: boolean;
         };
         CalendarEventListResponse: {
+            next_cursor: string | null;
             items: components["schemas"]["CalendarEventResponse"][];
         };
         CalendarEventResponse: {
@@ -18227,6 +19347,10 @@ export interface components {
         };
         CancelEmployeeLifecycleEventRequest: {
             /** @description Why the scheduled event is withdrawn (required, trimmed, non-empty). Returned as cancel_reason. */
+            reason: string;
+        };
+        CancelInspectionScheduleRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
             reason: string;
         };
         CancelOrgChangeRequest: {
@@ -18327,6 +19451,10 @@ export interface components {
             /** @description Optional PNG data URL; validated bytes, size and dimensions. Clearing settings does not change previously issued snapshots. */
             seal_png?: string | null;
         };
+        ChangeNoticeRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            reason: string;
+        };
         /** @description BW-17 change request to HR. The requester never decides. */
         ChangeRequest: {
             id: components["schemas"]["Uuid"];
@@ -18347,6 +19475,8 @@ export interface components {
             assignee_user_id?: components["schemas"]["Uuid"] | null;
             /** @enum {string} */
             status: "OPEN" | "APPLIED" | "DECLINED" | "WITHDRAWN";
+            /** @description The viewer meets this open request's assignee and subject-scope rules for apply or decline. The decision command rechecks the current row and policy. */
+            can_review?: boolean;
             /** @description OTHER requests are reviewed after the fact. */
             review_required: boolean;
             decided_by?: components["schemas"]["Uuid"] | null;
@@ -18535,6 +19665,21 @@ export interface components {
         };
         CompanyDomainRequestState: {
             pending_domain: string | null;
+            /** Format: uuid */
+            requested_by?: string | null;
+            requested_by_name?: string | null;
+            /** Format: date-time */
+            requested_at?: string | null;
+            current_domain?: string | null;
+            /** Format: int64 */
+            account_count?: number;
+            domain_aliases?: {
+                slug: string;
+                /** Format: date-time */
+                retired_at: string | null;
+                /** Format: date-time */
+                alias_until: string | null;
+            }[];
         };
         CompleteInspectionRoundRequest: {
             outcome: components["schemas"]["InspectionRoundOutcome"];
@@ -18581,9 +19726,12 @@ export interface components {
             /** @enum {string|null} */
             cadence?: "CONTINUOUS" | "DAILY" | "WEEKLY" | "MONTHLY" | "QUARTERLY" | "ANNUAL" | "EVENT_DRIVEN" | null;
             status: components["schemas"]["ControlStatus"];
+            /** @description Released SDKs declare this legacy property as an object. Historically the server returns the stored JSON array here. Use evidence_requirement_items for the typed array. */
             evidence_requirements: {
                 [key: string]: unknown;
             };
+            /** @description Ordered evidence requirements, including any stored JSON values. */
+            evidence_requirement_items?: unknown[];
             /** Format: uuid */
             owner_user_id?: string | null;
             created_by: components["schemas"]["Uuid"];
@@ -18698,7 +19846,7 @@ export interface components {
             /** Format: int64 */
             monthly_total: number;
         };
-        /** @description Configure (create or replace) the mailbox. A password field that is absent or null leaves the stored secret unchanged; a present value is re-sealed. A first-time configure requires both passwords. */
+        /** @description Configure (create or replace) the mailbox. A password field that is absent or null leaves the stored secret unchanged for the same host, port, security mode and username. A changed connection requires its password. A first-time configure requires both passwords. */
         ConfigureMailAccountRequest: {
             display_name: string;
             email_address: string;
@@ -18777,7 +19925,12 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        ConsultingBoundReference: {
+            id: components["schemas"]["Uuid"];
+        };
         ConsultingDiagnostic: {
+            supersedes_id?: components["schemas"]["Uuid"];
+            correction_reason?: string | null;
             id: components["schemas"]["Uuid"];
             summary: string;
             document_id?: components["schemas"]["Uuid"];
@@ -18785,6 +19938,8 @@ export interface components {
             created_at: string;
         };
         ConsultingDiagnosticCreateRequest: {
+            supersedesId?: components["schemas"]["Uuid"];
+            correctionReason?: string | null;
             summary: string;
             documentId?: components["schemas"]["Uuid"];
         };
@@ -18825,6 +19980,8 @@ export interface components {
             total: number;
         };
         ConsultingFinding: {
+            supersedes_id?: components["schemas"]["Uuid"];
+            correction_reason?: string | null;
             id: components["schemas"]["Uuid"];
             diagnostic_id: components["schemas"]["Uuid"];
             statement: string;
@@ -18834,6 +19991,8 @@ export interface components {
             created_at: string;
         };
         ConsultingFindingCreateRequest: {
+            supersedesId?: components["schemas"]["Uuid"];
+            correctionReason?: string | null;
             diagnosticId: components["schemas"]["Uuid"];
             statement: string;
             evidenceId: components["schemas"]["Uuid"];
@@ -18878,6 +20037,31 @@ export interface components {
             /** Format: date-time */
             observedAt: string;
             note: string;
+        };
+        ConsultingOptionPage: {
+            items: {
+                id: components["schemas"]["Uuid"];
+                label: string;
+                /** Format: date-time */
+                recorded_at: string | null;
+            }[];
+            /** Format: int64 */
+            next_offset: number | null;
+        };
+        ConsultingReferenceBindRequest: {
+            /** @enum {string} */
+            kind: "DOCUMENT" | "EVIDENCE" | "KPI_DEFINITION" | "ONTOLOGY_INSTANCE";
+            sourceId: components["schemas"]["Uuid"];
+            sourceVersion: string;
+        };
+        ConsultingReferenceSourcePage: {
+            items: {
+                id: components["schemas"]["Uuid"];
+                label: string;
+                version: string;
+            }[];
+            /** Format: int64 */
+            next_offset: number | null;
         };
         ConsultingTransitionRequest: {
             /** @enum {string} */
@@ -19029,6 +20213,12 @@ export interface components {
             note?: string;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
+        CorrectNoticeRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            reason: string;
+            title: string;
+            body: string;
+        };
         CostLedgerEntrySummary: {
             id: components["schemas"]["Uuid"];
             branch_id: components["schemas"]["Uuid"];
@@ -19053,6 +20243,23 @@ export interface components {
         CoverageLevel: "PRIMARY" | "PARTIAL" | "SUPPORTING" | "COMPENSATING";
         /** @enum {string} */
         CoverageStatus: "ACTIVE" | "RETIRED";
+        CreateAccessInviteRequest: {
+            display_name: string;
+            employee_id?: components["schemas"]["Uuid"] | null;
+            phone?: string | null;
+            sign_in_id?: string | null;
+            grants?: components["schemas"]["AccessInviteGrantLineInput"][];
+            reason_code?: string | null;
+            reason_note?: string | null;
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+        };
+        CreateAccessInviteResponse: {
+            user: components["schemas"]["UserSummary"];
+            grants: components["schemas"]["AccessGrant"][];
+            otp: string | null;
+            otp_expires_at: components["schemas"]["Timestamp"];
+            operation_id: components["schemas"]["Uuid"];
+        };
         CreateAccessRequest: {
             screen: string;
             reason_code: components["schemas"]["AccessRequestReason"];
@@ -19111,9 +20318,12 @@ export interface components {
             control_type: components["schemas"]["ControlType"];
             /** @enum {string|null} */
             cadence?: "CONTINUOUS" | "DAILY" | "WEEKLY" | "MONTHLY" | "QUARTERLY" | "ANNUAL" | "EVENT_DRIVEN" | null;
+            /** @description Released SDKs declare this legacy property as an object. Historically the server accepts JSON arrays here and rejects objects. Use evidence_requirement_items for new writes. */
             evidence_requirements?: {
                 [key: string]: unknown;
             };
+            /** @description Ordered evidence requirements. Omit both fields for an empty array. When both fields are sent their arrays must match. */
+            evidence_requirement_items?: unknown[];
             /** Format: uuid */
             owner_user_id?: string | null;
         };
@@ -19561,6 +20771,14 @@ export interface components {
             vendor_contact?: string;
             reason: string;
         };
+        CreateOvertimeAttestationRequest: {
+            scope_entity_id?: components["schemas"]["Uuid"] | null;
+            /** Format: date */
+            confirmed_on: string;
+            rule_reference: string;
+            worker_notice_method: string;
+            statutory_basis?: string | null;
+        };
         CreateOwnershipTransferRequest: {
             /** @description New legal-owner label after all signoffs approve. */
             to_owner: string;
@@ -19576,6 +20794,11 @@ export interface components {
         CreatePeriodLockRequest: {
             /** @enum {string} */
             domain: "payroll" | "accounting";
+            /**
+             * Format: uuid
+             * @description Optional pay-group scope for payroll freeze windows; omit to freeze the whole tenant domain.
+             */
+            payGroupId?: string;
             /** Format: date */
             periodStart: string;
             /** Format: date */
@@ -19605,6 +20828,11 @@ export interface components {
             /** @description One-time setup OTP returned exactly once; deliver out-of-band and never log it. */
             otp: string;
             otp_expires_at: components["schemas"]["Timestamp"];
+        };
+        CreatePlatformGroupInvitationRequest: {
+            org_id: components["schemas"]["Uuid"];
+            /** @description Fresh passkey step-up assertion from the inviting platform operator. */
+            step_up: components["schemas"]["PasskeyStepUpAssertion"];
         };
         CreatePlatformGroupRequest: {
             slug: string;
@@ -19909,6 +21137,11 @@ export interface components {
             contact_email: string | null;
         };
         CurrentUser: components["schemas"]["UserSummary"] & {
+            /**
+             * Format: uuid
+             * @description Direct org unit of the linked employee when available.
+             */
+            employee_org_unit_id?: string | null;
             tenant?: components["schemas"]["UserTenant"];
         };
         CustodyEventView: {
@@ -20047,12 +21280,13 @@ export interface components {
         /** @enum {string} */
         DailyPlanStatus: "DRAFT" | "REQUESTED" | "APPROVED" | "REJECTED" | "FINAL_CONFIRMED";
         DailyPlanSummary: {
-            id?: components["schemas"]["Uuid"];
-            branch_id?: components["schemas"]["Uuid"];
-            mechanic_id?: components["schemas"]["Uuid"];
-            plan_date?: components["schemas"]["Date"];
-            status?: components["schemas"]["DailyPlanStatus"];
-            items?: components["schemas"]["DailyPlanItemSummary"][];
+            mechanic_name: string | null;
+            id: components["schemas"]["Uuid"];
+            branch_id: components["schemas"]["Uuid"];
+            mechanic_id: components["schemas"]["Uuid"];
+            plan_date: components["schemas"]["Date"];
+            status: components["schemas"]["DailyPlanStatus"];
+            items: components["schemas"]["DailyPlanItemSummary"][];
         };
         /** Format: date */
         Date: string;
@@ -20125,6 +21359,10 @@ export interface components {
         };
         /** @enum {string} */
         DepreciationMethod: "STRAIGHT_LINE" | "DECLINING_BALANCE";
+        DesignateOpsHolderRequest: {
+            account_id: components["schemas"]["Uuid"];
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+        };
         DeviceLoginApproveRequest: {
             approve_token: string;
             ceremony_id: components["schemas"]["Uuid"];
@@ -20441,6 +21679,8 @@ export interface components {
             duplicate: boolean;
         };
         EmployeeAttendanceRecordPage: {
+            /** @description Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint. */
+            console_clock_out?: boolean;
             items: components["schemas"]["EmployeeAttendanceRecord"][];
             /** Format: int64 */
             total: number;
@@ -20813,6 +22053,11 @@ export interface components {
         };
         EmployeeImportApplyRequest: {
             dry_run_digest: string;
+            /**
+             * @description When true, applies valid insert and update rows while leaving out unresolved row-level items.
+             * @default false
+             */
+            skip_unresolved: boolean;
         };
         EmployeeImportColumn: {
             source_header: string;
@@ -21161,6 +22406,14 @@ export interface components {
                 careers: number;
                 exit_reason: number;
             };
+            skipped_rows?: {
+                sheet: string;
+                row: number;
+                source_key: string;
+                employee_number?: string | null;
+                outcome: string;
+                reason_code?: string | null;
+            }[];
         };
         EmployeeImportReviewItem: {
             /** @description Original header of the imported company cell. */
@@ -22223,6 +23476,11 @@ export interface components {
             asset_owner?: string | null;
             vin?: string | null;
             updated_at: components["schemas"]["Timestamp"];
+            /**
+             * Format: date-time
+             * @description Exact RFC 3339 modification timestamp used in If-Match. Older responses can omit this field.
+             */
+            revision?: string;
         };
         EquipmentListPage: {
             items: components["schemas"]["EquipmentListItem"][];
@@ -22284,6 +23542,15 @@ export interface components {
         };
         EquipmentTimelineGraph: {
             equipment: components["schemas"]["EquipmentTimelineEquipment"];
+            active_substitutions?: {
+                id: components["schemas"]["Uuid"];
+                source_equipment_id: components["schemas"]["Uuid"];
+                substitute_equipment_id: components["schemas"]["Uuid"];
+                assignment_location: string;
+                assigned_at: components["schemas"]["Timestamp"];
+                /** Format: date-time */
+                returned_at?: string | null;
+            }[];
             lifecycle_events: components["schemas"]["EquipmentLifecycleEvent"][];
             graph: components["schemas"]["EquipmentRelationshipGraph"];
             /** Format: int64 */
@@ -22410,6 +23677,12 @@ export interface components {
         };
         /** @enum {string} */
         EvaluationCycleTransition: "open" | "start_calibration" | "finalize" | "archive";
+        EvaluationEnrollmentCandidate: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            employee_number: string | null;
+            org_unit: string | null;
+        };
         /** @enum {string} */
         EvaluationEvidenceKind: "ATTENDANCE" | "WORK_ORDER" | "APPROVAL" | "KPI" | "OTHER";
         EvaluationEvidenceLink: {
@@ -22856,6 +24129,31 @@ export interface components {
             instrument: string | null;
             /** @description The article the deadline rests on. */
             article: string | null;
+            /**
+             * Format: date
+             * @description Company payday for the employee's final pay period, including the pay group's business-day adjustment.
+             */
+            regular_pay_date?: string;
+            /**
+             * @description Timing for this component. An earlier off-cycle date must be chosen when the regular payday exceeds the released deadline.
+             * @enum {string}
+             */
+            payment_timing?: "REGULAR" | "OFF_CYCLE_REQUIRED" | "VERIFY_DEADLINE" | "SCHEDULE_UNAVAILABLE";
+            /**
+             * Format: date
+             * @description Date explicitly recorded by the employer for this component.
+             */
+            planned_pay_date?: string;
+            /** @description Case and component are open for payment planning and the reader can manage settlement. */
+            can_plan?: boolean;
+            payment_run_id?: components["schemas"]["Uuid"];
+            payment_run_status?: string;
+            /** @enum {string} */
+            disbursement_status?: "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
+            /** Format: date-time */
+            paid_attested_at?: string;
+            /** @description Reader can submit the planned active component to its payroll group for independent approval. */
+            can_submit_run?: boolean;
         };
         /** @description Average-wage and ordinary-wage source fields for the statutory severance calculation. */
         ExitSettlementInput: {
@@ -23127,6 +24425,14 @@ export interface components {
             gates: {
                 [key: string]: unknown;
             }[];
+        };
+        GenerateRecoveryCodesRequest: {
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+        };
+        GenerateRecoveryCodesResponse: {
+            batch_id: components["schemas"]["Uuid"];
+            codes: string[];
+            generated_at: components["schemas"]["Timestamp"];
         };
         GoLiveFactsSnapshotV1: {
             phase_is_setup: boolean;
@@ -23698,6 +25004,15 @@ export interface components {
             note: string | null;
             completed_at: components["schemas"]["Timestamp"];
         };
+        InspectionScheduleOptions: {
+            items: {
+                id: components["schemas"]["Uuid"];
+                branch_id: components["schemas"]["Uuid"];
+                label: string;
+            }[];
+            /** Format: int64 */
+            next_offset: number | null;
+        };
         InspectionSchedulePage: {
             items: components["schemas"]["InspectionScheduleSummary"][];
             /** Format: int64 */
@@ -23710,6 +25025,10 @@ export interface components {
         /** @enum {string} */
         InspectionScheduleStatus: "SCHEDULED" | "COMPLETED" | "CANCELLED";
         InspectionScheduleSummary: {
+            /** @description Reason supplied for the latest schedule revision or cancellation. */
+            last_change_reason?: string | null;
+            /** @description Recorded completion and findings for this schedule, when present. */
+            latest_round?: components["schemas"]["InspectionRoundSummary"] | null;
             id: components["schemas"]["Uuid"];
             branch_id: components["schemas"]["Uuid"];
             equipment_id: components["schemas"]["Uuid"];
@@ -23725,6 +25044,8 @@ export interface components {
             completed_at: string | null;
             note: string | null;
             site_name: string;
+            /** @description Registry equipment number, usable when no management number has been assigned. */
+            equipment_no?: string | null;
             management_no: string | null;
             model: string | null;
             created_at: components["schemas"]["Timestamp"];
@@ -25457,12 +26778,23 @@ export interface components {
             items: components["schemas"]["MyAccessLogEvent"][];
             next_cursor: string | null;
         };
+        MyCommandOutcomePage: {
+            items: components["schemas"]["CommandOutcome"][];
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            limit: number;
+            /** Format: int64 */
+            offset: number;
+        };
         /** @description One pending P1 offer for the signed-in mechanic: a BROADCASTING dispatch that fanned out to the caller, still inside its accept window, with no response from the caller yet. */
         MyDispatchOffer: {
             dispatch_id: components["schemas"]["Uuid"];
             work_order_id: components["schemas"]["Uuid"];
             branch_id: components["schemas"]["Uuid"];
             request_no: string;
+            site_name: string;
+            symptom: string;
             accept_window_started_at: components["schemas"]["Timestamp"];
             accept_window_ends_at: components["schemas"]["Timestamp"];
         };
@@ -25584,14 +26916,29 @@ export interface components {
             total: number;
         };
         NoticeSummary: {
+            updated_at: components["schemas"]["Timestamp"];
+            /** Format: uuid */
+            predecessor_id?: string | null;
+            /** Format: uuid */
+            successor_id?: string | null;
+            change_reason?: string | null;
+            correction_reason?: string | null;
             id: components["schemas"]["Uuid"];
             /** @description NT- code, set only once published. */
             code: string | null;
             author_user_id: components["schemas"]["Uuid"];
             title: string;
             body: string;
-            /** @enum {string} */
+            /**
+             * @description Original publication state.
+             * @enum {string}
+             */
             status: "draft" | "published";
+            /**
+             * @description Current revision state, including historical records.
+             * @enum {string}
+             */
+            lifecycle_status?: "draft" | "published" | "superseded" | "withdrawn" | "discarded";
             /** Format: date-time */
             published_at: string | null;
             created_at: components["schemas"]["Timestamp"];
@@ -25786,6 +27133,20 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             transitions: components["schemas"]["ObjectLifecycleTransition"][];
+            /** @description Present on a read. Rule-defined next states currently available to the caller after maker/checker, hold and retention checks. */
+            availableTransitions?: string[];
+            supportRetention?: {
+                status: string;
+                disposition: string | null;
+                triggerEvent: string | null;
+                /** Format: int64 */
+                days: number | null;
+                /** Format: date-time */
+                dueAt: string | null;
+                /** Format: date-time */
+                appliedAt: string | null;
+                appliedDisposition: string | null;
+            };
         };
         ObjectLifecycleTransition: {
             fromState: string;
@@ -25922,6 +27283,8 @@ export interface components {
         OpsAccount: {
             account_id: components["schemas"]["Uuid"];
             display_name: string;
+            max_holders: number;
+            holders: components["schemas"]["OpsHolderSummary"][];
         };
         OpsEquipmentStatus: {
             /** Format: int32 */
@@ -25944,6 +27307,15 @@ export interface components {
             in_progress: number;
             /** Format: int32 */
             completed: number;
+        };
+        OpsHolderSummary: {
+            account_id: components["schemas"]["Uuid"];
+            display_name: string;
+            sign_in_id?: string | null;
+            has_passkey: boolean;
+            has_recovery_contact: boolean;
+            recovery_codes_remaining: number;
+            designated_at: components["schemas"]["Timestamp"];
         };
         OpsMechanicLoad: {
             /** Format: uuid */
@@ -26605,6 +27977,18 @@ export interface components {
             /** @enum {string} */
             status?: "REQUESTED" | "ASSIGNED" | "IN_PROGRESS" | "RESULT_SUBMITTED" | "COMPLETED" | "CANCELLED";
         };
+        OvertimeRuleAttestation: {
+            id: components["schemas"]["Uuid"];
+            scope_entity_id: components["schemas"]["Uuid"] | null;
+            /** Format: date */
+            confirmed_on: string;
+            rule_reference: string;
+            worker_notice_method: string;
+            statutory_basis: string;
+            recorded_by: components["schemas"]["Uuid"];
+            recorded_by_name: string | null;
+            created_at: components["schemas"]["Timestamp"];
+        };
         OwnAttendanceException: {
             id: components["schemas"]["Uuid"];
             code: string;
@@ -26810,8 +28194,11 @@ export interface components {
         PayGroupDefinition: components["schemas"]["PayGroupRules"] & {
             sensitive: boolean;
             pay_basis_allowed: components["schemas"]["PayGroupPayBases"];
+            member_employee_ids?: string[];
         };
         PayGroupPage: {
+            /** @description Listed groups whose membership the current caller may manage. */
+            manageable_group_ids?: string[];
             items: components["schemas"]["PayGroup"][];
             legal_entities: {
                 /** Format: uuid */
@@ -26838,6 +28225,11 @@ export interface components {
             };
             base_period: components["schemas"]["PayGroupPeriodRule"];
             variable_period: components["schemas"]["PayGroupPeriodRule"];
+            attendance_cutoff_rule?: {
+                day: number | "LAST_DAY";
+                /** @enum {integer} */
+                month_offset: 0 | 1;
+            };
             /** @enum {string} */
             proration: "CALENDAR_DAYS" | "SCHEDULED_WORKDAYS";
             /** @enum {string} */
@@ -26872,6 +28264,81 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
         };
+        PayrollEmployerContributions: {
+            requires_placement_review?: boolean;
+            /** Format: uuid */
+            legal_entity_id: string;
+            /** Format: uuid */
+            workplace_id: string;
+            assessment_month: string;
+            evidence_ref: string;
+            employment_stabilization: components["schemas"]["PayrollEmployerPremium"] | null;
+            workers_compensation: components["schemas"]["PayrollEmployerPremium"] | null;
+        };
+        /** @description Include one or both of the verified employment stabilization and workers compensation assessments. */
+        PayrollEmployerInsuranceInput: {
+            /** Format: uuid */
+            legal_entity_id: string;
+            /** Format: uuid */
+            workplace_id: string;
+            assessment_month: string;
+            evidence_ref: string;
+            employment_stabilization?: {
+                /** @enum {string} */
+                method: "PUBLISHED";
+                /** Format: int64 */
+                assessment_base_won: number;
+                /** @enum {string} */
+                employer_class: "BELOW150" | "PRIORITY_SUPPORT150_PLUS" | "NON_PRIORITY150_TO999" | "NON_PRIORITY1000_PLUS_OR_PUBLIC";
+            } | {
+                /** @enum {string} */
+                method: "AGENCY_AMOUNT";
+                /** Format: int64 */
+                assessed_amount_won: number;
+            } | {
+                /** @enum {string} */
+                method: "EXEMPT";
+            };
+            workers_compensation?: {
+                /** @enum {string} */
+                method: "PUBLISHED";
+                /** Format: int64 */
+                assessment_base_won: number;
+                industry_code: string;
+                commuting_covered: boolean;
+            } | {
+                /** @enum {string} */
+                method: "INDIVIDUAL";
+                /** Format: int64 */
+                assessment_base_won: number;
+                industry_code: string;
+                commuting_covered: boolean;
+                assigned_industry_rate_ppm: number;
+            } | {
+                /** @enum {string} */
+                method: "AGENCY_AMOUNT";
+                /** Format: int64 */
+                assessed_amount_won: number;
+            } | {
+                /** @enum {string} */
+                method: "EXEMPT";
+            };
+        };
+        PayrollEmployerPremium: {
+            /** @enum {string} */
+            method: "PUBLISHED" | "INDIVIDUAL" | "EXEMPT" | "AGENCY_AMOUNT";
+            /** Format: int64 */
+            assessment_base_won: number | null;
+            rate_ppm: number | null;
+            commuting_rate_ppm: number | null;
+            /** Format: int64 */
+            amount_won: number | null;
+            industry_code: string | null;
+            employer_class: string | null;
+            requires_agency_amount: boolean;
+            /** Format: uri */
+            statutory_source: string;
+        };
         PayrollException: {
             id: components["schemas"]["Uuid"];
             run_id: components["schemas"]["Uuid"];
@@ -26890,7 +28357,24 @@ export interface components {
              */
             amount_delta_won: number | null;
             summary_ko: string;
-            detail: Record<string, never>;
+            detail: {
+                attendance_holds?: ({
+                    /** Format: date */
+                    work_date: string;
+                    from_minutes: number;
+                    to_minutes: number;
+                    /** Format: uuid */
+                    entry_id: string;
+                    /** Format: uuid */
+                    prior_rejection_id?: string | null;
+                    prior_rejection_reason?: string | null;
+                    settlement_state: string;
+                } & {
+                    [key: string]: unknown;
+                })[];
+            } & {
+                [key: string]: unknown;
+            };
             /** @description Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the only writer emits payroll_line and employee refs in this shape. */
             linked_refs: components["schemas"]["PayrollLinkedRef"][];
             /** @enum {string} */
@@ -26919,6 +28403,11 @@ export interface components {
             offset: number;
         };
         PayrollLineSummary: {
+            /** Format: uuid */
+            legal_entity_id?: string | null;
+            /** Format: uuid */
+            workplace_id?: string | null;
+            employer_contributions?: components["schemas"]["PayrollEmployerContributions"] | null;
             id: components["schemas"]["Uuid"];
             /** Format: uuid */
             employee_id?: string | null;
@@ -26943,6 +28432,11 @@ export interface components {
             /** @enum {string} */
             calculation_status: "BLOCKED_LEGAL_GATE" | "READY_FOR_REVIEW" | "APPROVED" | "ISSUED" | "VOID";
             blockers: unknown[];
+            /** @description Current verified payroll input revision. Use zero for the first input. */
+            wage_source_revision?: number | null;
+            overtime_reconciled?: boolean;
+            /** @description Reference to the payroll source verified for this employee and run. */
+            wage_source_ref?: string | null;
             /** Format: int32 */
             calculation_version?: number | null;
             /** Format: int64 */
@@ -27127,8 +28621,7 @@ export interface components {
             provenance_ko: string;
         };
         PayrollPreflightCheck: {
-            /** @enum {string} */
-            key: "attendance_material" | "period_lock" | "pending_leave";
+            key: string;
             label_ko: string;
             ok: boolean;
             /** @description Soft signal only; can_close is the AND of the hard checks (attendance_material, period_lock). */
@@ -27137,6 +28630,83 @@ export interface components {
             note: string | null;
             /** @description Up to 50 fix-link ids (draft lines missing attendance material, or pending leave requests); the note carries the full count. */
             blocking_refs: components["schemas"]["Uuid"][];
+        };
+        PayrollProfessionalGate: {
+            rate_table_version: string;
+            official_source_urls: string[];
+            golden_cases: {
+                case_id: string;
+                rate_table_version: string;
+                professionally_validated: boolean;
+                /** Format: date */
+                pay_date: string;
+                monthly_gross_pay_won: number;
+                pension_standard_monthly_income_won?: number | null;
+                expected_total_employee_deductions_won: number;
+                nts_tax_row: {
+                    table_version: string;
+                    monthly_income_tax_won: number;
+                    local_income_tax_won: number;
+                };
+            }[];
+            professional_validation: {
+                /** @enum {string} */
+                reviewer_kind: "labor_attorney" | "tax_accountant";
+                /** Format: date */
+                reviewed_on: string;
+                reviewer_reference: string;
+                artifact_sha256: string;
+            };
+        };
+        PayrollProfessionalReview: {
+            /** Format: date */
+            pay_date: string;
+            calculation_version: number | null;
+            rate_table_version: string;
+            legacy_record: boolean;
+            latest: {
+                /** Format: uuid */
+                id: string;
+                revision: number;
+                /** @enum {string} */
+                action: "PROPOSE" | "APPROVE" | "REJECT";
+                evidence_code: string;
+                /** Format: uuid */
+                evidence_copy_id: string;
+                /** Format: uuid */
+                proposal_id: string | null;
+                /** Format: date */
+                pay_date: string;
+                calculation_version: number;
+                gate: components["schemas"]["PayrollProfessionalGate"];
+                /** Format: date-time */
+                recorded_at: string;
+                reason: string | null;
+                can_review: boolean;
+            } | null;
+        };
+        PayrollProfessionalReviewCommand: {
+            /** @enum {string} */
+            action: "PROPOSE";
+            expected_revision: number;
+            calculation_version: number;
+            /** Format: date */
+            pay_date: string;
+            evidence_code: string;
+            gate: components["schemas"]["PayrollProfessionalGate"];
+        } | {
+            /** @enum {string} */
+            action: "APPROVE";
+            /** Format: uuid */
+            proposal_id: string;
+            matches_professional_record: boolean;
+            observed_sha256: string;
+        } | {
+            /** @enum {string} */
+            action: "REJECT";
+            /** Format: uuid */
+            proposal_id: string;
+            reason: string;
         };
         PayrollRate: components["schemas"]["PayrollStatutoryCitation"] & {
             /** @description Per-code Korean item label from the copy catalog; the literal 미분류 (unclassified) for codes without declared display meaning. */
@@ -27233,6 +28803,8 @@ export interface components {
             variable_period_start: string;
             /** Format: date */
             variable_period_end: string;
+            /** Format: date */
+            attendance_cutoff_date?: string | null;
         };
         PayrollRunSummary: {
             id: components["schemas"]["Uuid"];
@@ -27250,6 +28822,8 @@ export interface components {
             variable_period_start: string | null;
             /** Format: date */
             variable_period_end: string | null;
+            /** Format: date */
+            attendance_cutoff_date?: string | null;
             source_label: string;
             /** @enum {string} */
             status: "STAGED" | "BLOCKED_LEGAL_GATE" | "READY_FOR_REVIEW" | "ATTENDANCE_CLOSED" | "CALCULATING" | "CALCULATED" | "SUBMITTED" | "REJECTED" | "APPROVED" | "DISBURSEMENT_SCHEDULED" | "PAID" | "ISSUED" | "VOID";
@@ -27328,6 +28902,72 @@ export interface components {
             url: string;
             /** Format: date */
             retrieved_on: string;
+        };
+        PayrollWageSourceInput: {
+            /** Format: uuid */
+            employee_id: string;
+            employee_number?: string | null;
+            expected_revision: number;
+            source_ref: string;
+            payroll: {
+                /** Format: int64 */
+                monthly_gross_pay_won: number;
+                /** Format: int64 */
+                base_pay_won?: number | null;
+                /** Format: int64 */
+                overtime_pay_won?: number | null;
+                /** Format: int64 */
+                meal_allowance_won?: number | null;
+                /** Format: int64 */
+                taxable_won?: number | null;
+                /** Format: int64 */
+                pension_standard_monthly_income_won?: number | null;
+                employer_insurance?: components["schemas"]["PayrollEmployerInsuranceInput"];
+                /** @description Verified declarations for resident regular monthly wages subject to Annex 2, with applicable exclusions reflected in withholding_wage_won. Use verified tax amounts for other income, special tax treatment or bonus periods. */
+                resident_monthly_annex?: {
+                    /** Format: int64 */
+                    withholding_wage_won: number;
+                    family_count: number;
+                    children_8_to_20: number;
+                    /** @enum {integer} */
+                    election_percent: 80 | 100 | 120;
+                    secondary_workplace: boolean;
+                    local_discard_sub_ten_won: boolean;
+                };
+                nts_tax_row?: {
+                    table_version: string;
+                    /** Format: int64 */
+                    monthly_income_tax_won: number;
+                    /** Format: int64 */
+                    local_income_tax_won: number;
+                };
+            } & (unknown | unknown);
+            reconciliation?: {
+                /** Format: int64 */
+                imported_gross_won: number;
+                items: {
+                    /** @enum {string} */
+                    pay_component: "OVERTIME" | "NIGHT" | "HOLIDAY";
+                    /** Format: int64 */
+                    imported_won: number;
+                    /** Format: int64 */
+                    entitlement_won: number;
+                    work: {
+                        /** Format: uuid */
+                        employee_id: string;
+                        /** Format: date */
+                        work_date: string;
+                        from_minutes: number;
+                        to_minutes: number;
+                        /** Format: uuid */
+                        entry_id: string;
+                        /** @enum {string} */
+                        evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION";
+                        /** Format: uuid */
+                        evidence_id: string;
+                    };
+                }[];
+            };
         };
         PeopleDataHealthResponse: {
             cohort: {
@@ -27429,6 +29069,13 @@ export interface components {
             id: string;
             /** @enum {string} */
             domain: "payroll" | "accounting";
+            /**
+             * Format: uuid
+             * @description Optional pay-group scope for payroll freeze windows; absent for tenant-wide locks.
+             */
+            payGroupId?: string;
+            /** @description Display name of the scoped pay group when payGroupId is set. */
+            payGroupName?: string;
             /** Format: date */
             periodStart: string;
             /** Format: date */
@@ -27666,6 +29313,8 @@ export interface components {
                 entry_id: string | null;
                 code: string | null;
                 message: string | null;
+                name_mismatch?: boolean;
+                stored_name?: string | null;
             }[];
         };
         PersonRecordImportRequest: {
@@ -27673,6 +29322,8 @@ export interface components {
                 /** @description The sheet row number, echoed in the report. */
                 row: number;
                 employee_number: string;
+                /** @description Optional name column from the sheet, checked against the employee's stored name. */
+                employee_name?: string | null;
                 /** Format: uuid */
                 entry_id?: string | null;
                 /** Format: int64 */
@@ -27683,6 +29334,11 @@ export interface components {
             }[];
             /** @description Apply only; the preview's plan_digest. */
             plan_digest?: string | null;
+            /**
+             * @description Apply only; confirms applying rows whose sheet name differed from the stored employee name.
+             * @default false
+             */
+            acknowledge_name_mismatch: boolean;
         };
         /** @description Language skills. language is an ISO 639 code (stored lower case). */
         PersonRecordLanguage: {
@@ -27777,6 +29433,7 @@ export interface components {
             /** Format: int64 */
             member_count: number;
             members: components["schemas"]["PlatformGroupMember"][];
+            pending_invitations?: components["schemas"]["PlatformGroupJoinInvitation"][];
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
         };
@@ -27797,6 +29454,19 @@ export interface components {
             org_name: string;
             group_roles: components["schemas"]["PlatformGroupRole"][];
             created_at: components["schemas"]["Timestamp"];
+        };
+        PlatformGroupJoinInvitation: {
+            id: components["schemas"]["Uuid"];
+            group_id: components["schemas"]["Uuid"];
+            group_slug: string;
+            group_name: string;
+            org_id: components["schemas"]["Uuid"];
+            org_slug: string;
+            org_name: string;
+            /** @enum {string} */
+            status: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED";
+            requested_at: components["schemas"]["Timestamp"];
+            expires_at: components["schemas"]["Timestamp"];
         };
         PlatformGroupMember: {
             id: components["schemas"]["Uuid"];
@@ -28163,7 +29833,29 @@ export interface components {
         };
         /** @enum {string} */
         PollAnonymity: "NAMED" | "ANONYMOUS";
+        PollDraftEdit: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            title: string;
+            question: string;
+            options: string[];
+            anonymity: components["schemas"]["PollAnonymity"];
+            allow_multiple: boolean;
+            /** Format: date-time */
+            closes_at?: string | null;
+        };
+        PollHistoryPage: {
+            /** Format: int64 */
+            next_offset: number | null;
+            items: {
+                action: string;
+                created_at: components["schemas"]["Timestamp"];
+                status: string | null;
+                title: string | null;
+            }[];
+        };
         PollListResponse: {
+            /** Format: int64 */
+            next_offset?: number | null;
             items: components["schemas"]["PollResponse"][];
         };
         PollMyVote: {
@@ -28201,6 +29893,10 @@ export interface components {
         };
         /** @enum {string} */
         PollStatus: "DRAFT" | "OPEN" | "CLOSED" | "ARCHIVED";
+        PollTransition: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            status: components["schemas"]["PollStatus"];
+        };
         PostFinalizationRejectionDocument: {
             id: components["schemas"]["Uuid"];
             original_run_id: components["schemas"]["Uuid"];
@@ -28230,6 +29926,35 @@ export interface components {
             ][];
             /** Format: int64 */
             expires_in_secs: number;
+        };
+        PreviewAccessInviteItem: {
+            index: number;
+            /** @enum {string} */
+            op: "grant";
+            /** @enum {string} */
+            outcome: "OK" | "REFUSED";
+            refusal?: {
+                code: string;
+                message: string;
+            } | null;
+            enforcement_after: components["schemas"]["AccessEnforcement"] | null;
+            activates_at?: components["schemas"]["Timestamp"];
+        };
+        PreviewAccessInviteRequest: {
+            display_name: string;
+            employee_id?: components["schemas"]["Uuid"] | null;
+            phone?: string | null;
+            sign_in_id?: string | null;
+            grants?: components["schemas"]["AccessInviteGrantLineInput"][];
+            reason_code?: string | null;
+            reason_note?: string | null;
+        };
+        PreviewAccessInviteResponse: {
+            /** @enum {string} */
+            phase: "SETUP" | "OPERATING";
+            step_up_required: boolean;
+            refused: number;
+            items: components["schemas"]["PreviewAccessInviteItem"][];
         };
         PreviewScheduleRequest: {
             cron_expr: string;
@@ -28807,6 +30532,49 @@ export interface components {
             accepted_by: string;
             /** @description Required when kind is CUSTOMER_DECLINED; it becomes the customer-visible comment on the reopen. */
             note?: string | null;
+        };
+        RecoveryChallengeRequest: {
+            identifier: string;
+        };
+        RecoveryChallengeResponse: {
+            sent: boolean;
+            expires_at: components["schemas"]["Timestamp"];
+        };
+        /** @enum {string} */
+        RecoveryChannel: "EMAIL" | "PHONE";
+        RecoveryCodesSummary: {
+            total: number;
+            remaining: number;
+            generated_at: components["schemas"]["Timestamp"] | null;
+        };
+        RecoveryContactStatus: {
+            channel: components["schemas"]["RecoveryChannel"];
+            masked_value: string;
+            confirmed_at: components["schemas"]["Timestamp"];
+            notice_version: string;
+            review_pending: boolean;
+        };
+        RecoveryRedeemRequest: {
+            recovery_code: string;
+            contact_code: string;
+        };
+        RecoveryRedeemResponse: {
+            access_token: string;
+            refresh_token?: string | null;
+            /** @enum {string} */
+            token_type: "Bearer";
+            refresh_expires_at: components["schemas"]["Timestamp"];
+            requires_passkey_setup: boolean;
+            privacy_consent_accepted: boolean;
+            cancelled_recovery_request: boolean;
+        };
+        RecoveryStatusResponse: {
+            eligible: boolean;
+            is_tenant_ops: boolean;
+            holder_count: number;
+            max_holders: number;
+            contact: components["schemas"]["RecoveryContactStatus"] | null;
+            codes: components["schemas"]["RecoveryCodesSummary"];
         };
         /** @enum {string} */
         RecruitAmountPeriod: "MONTHLY" | "DAILY";
@@ -29401,6 +31169,11 @@ export interface components {
         RejectWorkOrderRequest: {
             memo: string;
         };
+        ReleaseOpsHolderRequest: {
+            target_account_id?: components["schemas"]["Uuid"] | null;
+            reason?: string | null;
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+        };
         ReleaseProductionPlan: {
             expected_version: number;
             /** @description Approved production_plan_release:v{expected_version} decision bound to this persisted plan. It is consumed exactly once by the current approver. */
@@ -29548,6 +31321,16 @@ export interface components {
         ReviewTargetChangeRequest: {
             decision: components["schemas"]["TargetChangeDecision"];
             memo?: string;
+        };
+        ReviseInspectionScheduleRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            reason: string;
+            mechanic_id: components["schemas"]["Uuid"];
+            cycle: components["schemas"]["InspectionCycle"];
+            /** Format: int32 */
+            interval_days: number;
+            due_date: components["schemas"]["Date"];
+            note?: string | null;
         };
         RevisionSummary: {
             /** Format: uuid */
@@ -29887,6 +31670,11 @@ export interface components {
              * @description ISO date; omit or null to clear the retention deadline.
              */
             retentionUntil?: string;
+            /**
+             * Format: date-time
+             * @description Optional revision from the lifecycle read. A changed or absent record returns 409 without changing the hold or retention.
+             */
+            expectedUpdatedAt?: string;
         };
         SetMessengerThreadMuteRequest: {
             muted: boolean;
@@ -29898,6 +31686,13 @@ export interface components {
         SetWorkplaceCodeRequest: {
             /** @description The code; null (or blank) clears it. */
             code: string | null;
+        };
+        SetWorkplaceHeadRequest: {
+            /**
+             * Format: uuid
+             * @description Employee appointed as workplace head; null clears the appointment.
+             */
+            head_employee_id: string | null;
         };
         SetWorkplaceKindRequest: {
             /** @description The kind code; null clears it. */
@@ -29927,6 +31722,7 @@ export interface components {
                 step_up: boolean;
                 /** @enum {boolean} */
                 second_person: false;
+                worker_consent?: boolean;
             };
             earliest_effective_from: components["schemas"]["Timestamp"];
             /** @description Value and deciding scope at the request's current time, independent of scheduled changes. */
@@ -29939,6 +31735,12 @@ export interface components {
                 scope_entity_id: components["schemas"]["Uuid"] | null;
                 /** @description Descendant scopes with their own override in force at effective_from. */
                 keeps_own_value: components["schemas"]["Uuid"][];
+                /** Format: int64 */
+                affected_people_count?: number;
+                /** Format: int64 */
+                out_of_scope_people_count?: number;
+                /** Format: int64 */
+                disfavored_people_count?: number;
             };
         };
         SettingChangeRequest: {
@@ -29991,8 +31793,7 @@ export interface components {
                 effective_from: components["schemas"]["Timestamp"];
             }[];
             source: {
-                /** @enum {string} */
-                layer: "code_default" | "platform" | "tenant" | "legal_entity" | "workplace";
+                layer: string;
                 scope_entity_id: components["schemas"]["Uuid"] | null;
             };
             /** @description Most specific scope first, followed by tenant and code default; only in-force values. */
@@ -30387,6 +32188,7 @@ export interface components {
             context_payload?: {
                 [key: string]: unknown;
             };
+            approval_line_overrides?: components["schemas"]["ApprovalLineOverrideStep"][];
         };
         StartWorkflowRunResponse: {
             run: components["schemas"]["WorkflowRunSummary"];
@@ -30480,6 +32282,8 @@ export interface components {
         };
         SubmittableDefinitionListResponse: {
             items: components["schemas"]["SubmittableDefinitionResponse"][];
+            /** @description Assignable group-inbox roles for optional approval decisions. */
+            reviewer_role_keys?: string[];
         };
         /** @description An ACTIVE workflow definition the caller may start from the draft template gallery. Carries only the metadata definitions actually hold; active_version is the version a start binds to. */
         SubmittableDefinitionResponse: {
@@ -30491,6 +32295,7 @@ export interface components {
             active_version: number;
             required_approval_line: boolean;
             required_payment_line: boolean;
+            allow_approval_line_override?: boolean;
         };
         SubstituteAssignment: {
             /** Format: uuid */
@@ -30547,6 +32352,21 @@ export interface components {
             path: string;
             /** Format: date-time */
             at: string;
+        };
+        SupportCommentCorrectionRequest: {
+            /** Format: int64 */
+            expected_revision: number;
+            body: string;
+            reason: string;
+        };
+        SupportDeskOptions: {
+            items: {
+                id: components["schemas"]["Uuid"];
+                branch_id: components["schemas"]["Uuid"];
+                label: string;
+            }[];
+            /** Format: int64 */
+            next_offset: number | null;
         };
         SupportIntakeAck: {
             status: string;
@@ -30666,7 +32486,17 @@ export interface components {
         SupportTicketAcceptanceKind: "CUSTOMER_ACCEPTED" | "CUSTOMER_DECLINED";
         /** @enum {string} */
         SupportTicketCategory: "SYSTEM_BUG" | "ACCESS_REQUEST" | "OPERATIONAL" | "EQUIPMENT_INQUIRY" | "COMPLAINT" | "OTHER";
+        SupportTicketClassificationRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            category: components["schemas"]["SupportTicketCategory"];
+            priority: components["schemas"]["SupportTicketPriority"];
+            reason: string;
+        };
         SupportTicketComment: {
+            /** @description True for the authorized original staff author. */
+            can_correct?: boolean;
+            /** Format: int64 */
+            revision?: number;
             id: components["schemas"]["Uuid"];
             ticket_id: components["schemas"]["Uuid"];
             author_user_id: components["schemas"]["Uuid"];
@@ -30677,6 +32507,14 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
         };
         SupportTicketDetail: {
+            /** @description A terminal content disposition makes this ticket read-only. */
+            content_disposed?: boolean;
+            body?: string;
+            /** @description Available only on the authorized staff ticket read. */
+            requester_contact?: string | null;
+            branch_name?: string | null;
+            work_order_no?: string | null;
+            acceptances?: components["schemas"]["SupportTicketAcceptance"][];
             ticket: components["schemas"]["SupportTicketSummary"];
             comments: components["schemas"]["SupportTicketComment"][];
         };
@@ -30694,9 +32532,40 @@ export interface components {
         };
         /** @enum {string} */
         SupportTicketPriority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+        SupportTicketRevisionPage: {
+            /** Format: int64 */
+            next_offset: number | null;
+            items: {
+                /** @enum {string} */
+                kind: "classification" | "comment";
+                /** Format: int64 */
+                revision: number;
+                actor_name: string | null;
+                reason: string;
+                occurred_at: components["schemas"]["Timestamp"];
+                old_category?: components["schemas"]["SupportTicketCategory"];
+                new_category?: components["schemas"]["SupportTicketCategory"];
+                old_priority?: components["schemas"]["SupportTicketPriority"];
+                new_priority?: components["schemas"]["SupportTicketPriority"];
+                old_due_at?: components["schemas"]["Timestamp"];
+                new_due_at?: components["schemas"]["Timestamp"];
+                /** @description Prior staff comment text, visible only to authorized staff. */
+                original_body?: string;
+                corrected_body?: string;
+            }[];
+        };
         /** @enum {string} */
         SupportTicketStatus: "OPEN" | "IN_PROGRESS" | "ON_HOLD" | "RESOLVED" | "CLOSED";
         SupportTicketSummary: {
+            /** @description Current branch, requester account and assignee; an unassigned relationship has no ID. */
+            routing?: {
+                /** Format: uuid */
+                branch_id: string | null;
+                /** Format: uuid */
+                requester_user_id: string | null;
+                /** Format: uuid */
+                assignee_user_id: string | null;
+            };
             id: components["schemas"]["Uuid"];
             branch_id: components["schemas"]["Uuid"];
             origin: components["schemas"]["SupportTicketOrigin"];
@@ -30829,6 +32698,9 @@ export interface components {
             /** Format: date-time */
             erased_at: string | null;
         };
+        TenantGroupInvitationListResponse: {
+            items: components["schemas"]["PlatformGroupJoinInvitation"][];
+        };
         TenantReasonCode: {
             domain: string;
             code: string;
@@ -30842,6 +32714,14 @@ export interface components {
             active: boolean;
             /** Format: int32 */
             sort: number;
+        };
+        TenantSupportIntakeRequest: {
+            category: components["schemas"]["SupportTicketCategory"];
+            priority: components["schemas"]["SupportTicketPriority"];
+            title: string;
+            body: string;
+            requester_name: string;
+            requester_contact: string;
         };
         /** @description Send version and sha256 together. For N-1 compatibility, terms_version alone accepts the current published version. */
         TermsAcceptanceRequest: {
@@ -30935,6 +32815,17 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        TimestampedEvidenceCapability: {
+            can_upload: boolean;
+        };
+        TimestampedEvidenceUpload: {
+            title: string;
+            source_reference: string;
+            /** Format: byte */
+            original_base64: string;
+            /** Format: byte */
+            timestamp_token_base64: string;
+        };
         TodoAskRequest: {
             assignee_account_id: components["schemas"]["Uuid"];
             /** @description 1..=500 characters after trimming. */
@@ -31013,6 +32904,8 @@ export interface components {
             refresh_expires_at: components["schemas"]["Timestamp"];
             /** @description True when the refreshed session belongs to an OTP-signed-in user who still has no passkey. Web clients must keep routing this session to initial passkey enrollment after a reload; passkey-authenticated sessions return false. */
             requires_passkey_setup: boolean;
+            /** @description True when signing in as an active ops account holder automatically cancelled an open ops recovery request on an active tenant. */
+            cancelled_recovery_request?: boolean;
         };
         TransitionLifecycleRequest: {
             toState: string;
@@ -31220,6 +33113,7 @@ export interface components {
             emergency_contacts?: components["schemas"]["SelfEmergencyContactInput"][];
         };
         UpdateNoticeDraftRequest: {
+            expected_updated_at?: components["schemas"]["Timestamp"];
             title?: string;
             body?: string;
             category?: components["schemas"]["NoticeCategory"];
@@ -31374,6 +33268,13 @@ export interface components {
             /** @description Required when scope is category; must be absent otherwise. */
             category?: string;
             link?: components["schemas"]["NotificationLink"];
+        };
+        UpsertRecoveryContactRequest: {
+            /** @enum {string} */
+            channel: "EMAIL";
+            value: string;
+            consent_accepted: boolean;
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         UserPage: {
             items: components["schemas"]["UserSummary"][];
@@ -31564,6 +33465,8 @@ export interface components {
             body: components["schemas"]["WorkDiaryBody"];
             /** Format: uuid */
             confirmed_by: string | null;
+            /** Format: date-time */
+            updated_at: string;
             /** Format: date-time */
             confirmed_at: string | null;
         };
@@ -32129,6 +34032,8 @@ export interface components {
             kind_code?: string | null;
             /** @description The workplace code (unique among open workplaces), when set. */
             code?: string | null;
+            /** @description Appointed workplace head when set. */
+            head?: components["schemas"]["OrgUnitHeadRef"] | null;
             is_primary: boolean;
             is_head_office: boolean;
             needs_confirmation: boolean;
@@ -32260,6 +34165,49 @@ export interface components {
             }[];
             job: components["schemas"]["WorkplaceCloseJob"] | null;
         };
+        WorkplaceClosureFilingUpdate: {
+            /** Format: uuid */
+            filing_id: string;
+            expected_version: number;
+            /** @enum {string} */
+            action: "CLAIM" | "CONFIRM_DEADLINE" | "FILED" | "NOT_REQUIRED";
+            /**
+             * Format: date
+             * @description Required only for CONFIRM_DEADLINE.
+             */
+            due_on?: string;
+            /** @description An agency receipt for FILED or a documented applicability decision for NOT_REQUIRED. */
+            evidence_reference?: string;
+        };
+        WorkplaceClosureFilings: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date */
+                closed_on: string;
+                /** @enum {string} */
+                kind: "NTS_CLOSE" | "NTS_AMEND" | "NTS_REVIEW" | "NPS" | "NHIS" | "EI" | "IACI";
+                /** Format: uuid */
+                source_record_id: string;
+                /** Format: uri */
+                source_url: string;
+                /** Format: uuid */
+                owner_user_id: string | null;
+                owner_name: string | null;
+                /** Format: date */
+                confirmed_due_on: string | null;
+                /** @enum {string|null} */
+                resolution: "FILED" | "NOT_REQUIRED" | null;
+                evidence_reference: string | null;
+                /** Format: uuid */
+                resolved_by: string | null;
+                /** Format: date-time */
+                resolved_at: string | null;
+                /** Format: date-time */
+                withdrawn_at: string | null;
+                version: number;
+            }[];
+        };
         WorkplaceInput: {
             name: string;
             /** Format: uuid */
@@ -32380,6 +34328,8 @@ export interface components {
             change_mode: components["schemas"]["EntityChangeMode"];
         };
         WorkspaceResponse: {
+            /** @description On reads, whether the tenant currently requires Classic regardless of personal preferences. */
+            legacy_kill_switch_enabled?: boolean;
             /** @description Opaque, frontend-owned console layout object. Stored and returned verbatim; empty default is `{}`. */
             layout: {
                 [key: string]: unknown;
@@ -32695,6 +34645,8 @@ export interface operations {
     listDailyWorkPlans: {
         parameters: {
             query?: {
+                limit?: number;
+                offset?: number;
                 /** @description Optional single-day filter (YYYY-MM-DD). Absent returns every day. */
                 plan_date?: components["schemas"]["Date"];
             };
@@ -33438,6 +35390,62 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createPlatformGroupInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlatformGroupInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Pending 7-day group join invitation created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformGroupJoinInvitation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    cancelPlatformGroupInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+                invitation_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending group join invitation cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     assignPlatformOrgToGroup: {
@@ -35209,6 +37217,76 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    createAccessInvite: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAccessInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of a previously committed invite (otp is null on replay). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateAccessInviteResponse"];
+                };
+            };
+            /** @description Newly created account, applied grants, and one-time sign-in code. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateAccessInviteResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    previewAccessInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewAccessInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Dry-run preview outcome. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewAccessInviteResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     getMyEffectiveAccess: {
         parameters: {
             query?: never;
@@ -35276,6 +37354,64 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    designateOpsAccountHolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignateOpsHolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated ops account holders summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsAccount"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    releaseSelfOpsAccountHolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseOpsHolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated ops account holders summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpsAccount"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     getAccessPerson: {
@@ -35412,6 +37548,191 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+        };
+    };
+    listAccessReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Periodic access review cycles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewSummary"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Periodic access review detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    completeAccessReview: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    step_up?: components["schemas"]["PasskeyLoginFinishRequest"];
+                };
+            };
+        };
+        responses: {
+            /** @description Completed quarterly access review detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            /** @description passkey_step_up_required — passkey step-up assertion required to sign off. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    recordAccessReviewDecision: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessReviewDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Updated quarterly access review detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    exportAccessReviewCsv: {
+        parameters: {
+            query?: {
+                export_purpose?: string;
+            };
+            header?: never;
+            path: {
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV export of the quarterly access review cycle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    startAccessReview: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Started or existing quarterly access review detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     listAccessRoles: {
@@ -36801,6 +39122,84 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listAttendanceOvertimeDecisions: {
+        parameters: {
+            query: {
+                work_date: string;
+            };
+            header?: never;
+            path: {
+                employee_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Most recent decision first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceOvertimeRegister"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    decideAttendanceOvertime: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                employee_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceOvertimeDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of the same intent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uuid"];
+                };
+            };
+            /** @description Permanent decision identifier */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uuid"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Decision has changed or the interval is already covered or lacks recorded excess work */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+        };
+    };
     readAttendanceScheduleCalendar: {
         parameters: {
             query: {
@@ -37155,6 +39554,30 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationError"];
+        };
+    };
+    getAuditStreamAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current read permissions for this principal and tenant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: boolean;
+                        access_events: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     listCeoCovertAuditAccessEvents: {
@@ -37524,6 +39947,134 @@ export interface operations {
             };
         };
     };
+    startRecoveryChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryChallengeRequest"];
+            };
+        };
+        responses: {
+            /** @description Uniform dispatch acknowledgement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryChallengeResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    generateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateRecoveryCodesRequest"];
+            };
+        };
+        responses: {
+            /** @description Newly issued 10 single-use recovery codes (shown once). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateRecoveryCodesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    upsertRecoveryContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertRecoveryContactRequest"];
+            };
+        };
+        responses: {
+            /** @description Masked recovery contact status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryContactStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    redeemRecoveryCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryRedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description Enrollment session token pair. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryRedeemResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getRecoveryStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recovery contact and single-use recovery code status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryStatusResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     listBenefitCatalogItems: {
         parameters: {
             query?: {
@@ -37632,6 +40183,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
         };
     };
@@ -37662,6 +40214,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
         };
     };
@@ -37692,6 +40245,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
         };
     };
@@ -38398,6 +40952,8 @@ export interface operations {
     listChangeRequests: {
         parameters: {
             query?: {
+                /** @description Select one visible request by ID. A missing or inaccessible request returns an empty page. */
+                id?: string;
                 /** @description me = named to the caller; role = open to any HR person. */
                 assignee?: "me" | "role";
                 /** @description me = only the requests the caller filed ("waiting"). */
@@ -38856,6 +41412,8 @@ export interface operations {
             query?: {
                 from?: components["schemas"]["Timestamp"];
                 to?: components["schemas"]["Timestamp"];
+                /** @description Opaque continuation returned by the preceding page for this range. */
+                cursor?: string;
                 limit?: number;
             };
             header?: never;
@@ -38910,6 +41468,7 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["PollStatus"];
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -38958,6 +41517,96 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    reviseCollaborationPoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollDraftEdit"];
+            };
+        };
+        responses: {
+            /** @description Updated poll with aggregate counts and caller vote state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    readHistoryOfCollaborationPoll: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lifecycle changes, in reverse chronological order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollHistoryPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    transitionCollaborationPoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollTransition"];
+            };
+        };
+        responses: {
+            /** @description Updated poll with aggregate counts and caller vote state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     voteCollaborationPoll: {
         parameters: {
             query?: never;
@@ -38991,7 +41640,10 @@ export interface operations {
     linkComplianceControlObligation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key for a retry of the same catalog command. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -39012,6 +41664,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description A previous command with this key was already applied or is processing. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
@@ -39052,7 +41713,10 @@ export interface operations {
     createComplianceEvidenceBinding: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key for a retry of the same evidence command. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -39073,6 +41737,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
@@ -39081,7 +41746,10 @@ export interface operations {
     acceptComplianceEvidenceBinding: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key for a retry of the same evidence command. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: components["schemas"]["Uuid"];
             };
@@ -39141,7 +41809,10 @@ export interface operations {
     createComplianceFrameworkControl: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key for a retry of the same catalog command. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -39162,6 +41833,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description A previous command with this key was already applied or is processing. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
@@ -39201,7 +41881,10 @@ export interface operations {
     createComplianceFramework: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key for a retry of the same catalog command. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -39222,6 +41905,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description A previous command with this key was already applied or is processing. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
@@ -39230,7 +41922,10 @@ export interface operations {
     linkComplianceObligationRegulation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key for a retry of the same catalog command. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -39251,6 +41946,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description A previous command with this key was already applied or is processing. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
@@ -39293,7 +41997,10 @@ export interface operations {
     createComplianceObligation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key for a retry of the same catalog command. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -39314,6 +42021,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description A previous command with this key was already applied or is processing. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
@@ -39353,7 +42069,10 @@ export interface operations {
     createComplianceRegulation: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key for a retry of the same catalog command. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -39374,6 +42093,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description A previous command with this key was already applied or is processing. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
@@ -39846,6 +42574,176 @@ export interface operations {
                 };
             };
             409: components["responses"]["Conflict"];
+        };
+    };
+    listConsultingOptions: {
+        parameters: {
+            query: {
+                kind: "CUSTOMER" | "DOCUMENT" | "ONTOLOGY_INSTANCE" | "KPI_DEFINITION" | "EVIDENCE" | "APPROVAL";
+                q?: string;
+                /** @description Required for approval choices. */
+                engagementId?: components["schemas"]["Uuid"];
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eligible tenant-scoped choices in stable order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultingOptionPage"];
+                };
+            };
+            /** @description Consulting or registry access refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid offset or missing engagement */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getConsultingReviewedReference: {
+        parameters: {
+            query: {
+                kind: "DOCUMENT" | "EVIDENCE" | "KPI_DEFINITION" | "ONTOLOGY_INSTANCE";
+                sourceId: components["schemas"]["Uuid"];
+                sourceVersion: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Previously reviewed revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultingBoundReference"];
+                };
+            };
+            /** @description Missing enrollment or source review permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No binding for this revision in the tenant */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bindConsultingReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsultingReferenceBindRequest"];
+            };
+        };
+        responses: {
+            /** @description Revision was already reviewed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultingBoundReference"];
+                };
+            };
+            /** @description Reviewed revision bound to the tenant */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultingBoundReference"];
+                };
+            };
+            /** @description Missing enrollment or source review permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Source changed or is unavailable */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid source revision */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listConsultingReferenceSources: {
+        parameters: {
+            query: {
+                kind: "DOCUMENT" | "EVIDENCE" | "KPI_DEFINITION" | "ONTOLOGY_INSTANCE";
+                q?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Source revisions eligible for review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultingReferenceSourcePage"];
+                };
+            };
+            /** @description Missing enrollment or source review permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid search or offset */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     createCustomer: {
@@ -40351,6 +43249,10 @@ export interface operations {
                 company?: string;
                 /** @description Case-insensitive name or employee-number typeahead query. */
                 search?: string;
+                /** @description Select employees with a register gap, an identity review, or a missing employment type. */
+                team_review_required?: boolean;
+                /** @description Inclusive lower bound for the current contract end date. */
+                contract_ending_on_or_after?: string;
                 /** @description Only records with missing statutory register facts. */
                 register_review_required?: boolean;
                 /** @description Filter to employees whose active authoritative home branch is missing/inactive (true) or usable (false). */
@@ -40606,6 +43508,10 @@ export interface operations {
                 company?: string;
                 /** @description Case-insensitive name or employee-number typeahead query. */
                 search?: string;
+                /** @description Select employees with a register gap, an identity review, or a missing employment type. */
+                team_review_required?: boolean;
+                /** @description Inclusive lower bound for the current contract end date. */
+                contract_ending_on_or_after?: string;
                 /** @description Only records with missing statutory register facts. */
                 register_review_required?: boolean;
                 /** @description Filter to employees whose active authoritative home branch is missing/inactive (true) or usable (false). */
@@ -40659,6 +43565,10 @@ export interface operations {
                 company?: string;
                 /** @description Case-insensitive name or employee-number typeahead query. */
                 search?: string;
+                /** @description Select employees with a register gap, an identity review, or a missing employment type. */
+                team_review_required?: boolean;
+                /** @description Inclusive lower bound for the current contract end date. */
+                contract_ending_on_or_after?: string;
                 /** @description Only records with missing statutory register facts. */
                 register_review_required?: boolean;
                 /** @description Filter to employees whose active authoritative home branch is missing/inactive (true) or usable (false). */
@@ -43933,7 +46843,12 @@ export interface operations {
     };
     listEquipment3rRentalCases: {
         parameters: {
-            query?: never;
+            query?: {
+                visible_only?: boolean;
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -44338,7 +47253,12 @@ export interface operations {
     };
     listEquipment3rUnits: {
         parameters: {
-            query?: never;
+            query?: {
+                visible_only?: boolean;
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -44432,7 +47352,10 @@ export interface operations {
     };
     getEquipment3rUnitHistory: {
         parameters: {
-            query?: never;
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
             header?: never;
             path: {
                 unit_id: components["schemas"]["Uuid"];
@@ -44737,7 +47660,10 @@ export interface operations {
     deleteEquipment: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Strong validator containing the quoted revision field from the equipment detail. */
+                "If-Match"?: string;
+            };
             path: {
                 id: components["parameters"]["EquipmentId"];
             };
@@ -44768,7 +47694,10 @@ export interface operations {
     updateEquipment: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Strong validator containing the quoted revision field from the equipment detail. */
+                "If-Match"?: string;
+            };
             path: {
                 id: components["parameters"]["EquipmentId"];
             };
@@ -44790,6 +47719,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Equipment changed since the supplied revision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: components["responses"]["ValidationError"];
             /** @description JWT verification is not configured. */
             503: {
@@ -44959,7 +47895,10 @@ export interface operations {
     rollbackEquipmentVersion: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Strong validator containing the quoted revision field from the equipment detail. */
+                "If-Match"?: string;
+            };
             path: {
                 id: components["parameters"]["EquipmentId"];
                 version: number;
@@ -44980,6 +47919,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Equipment changed since the supplied revision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: components["responses"]["ValidationError"];
             /** @description JWT verification is not configured. */
             503: {
@@ -44993,6 +47939,7 @@ export interface operations {
     listEvaluationCycles: {
         parameters: {
             query?: {
+                /** @description Omit to list active cycles. Select ARCHIVED for archived cycles. Rows are ordered by creation time and then cycle ID, newest first. */
                 stage?: components["schemas"]["EvaluationCycleStage"];
                 /** @description Normalized to the inclusive range 1 through 100; defaults to 50. */
                 limit?: number;
@@ -45023,7 +47970,10 @@ export interface operations {
     createEvaluationCycle: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse this key for the same create intent. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -45044,6 +47994,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description A previous command with this key was already applied or is processing. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
@@ -45238,6 +48197,36 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listEvaluationEnrollmentCandidates: {
+        parameters: {
+            query: {
+                search: string;
+                managers?: boolean;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thirty matching candidates and one lookahead for pagination. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationEnrollmentCandidate"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -45544,6 +48533,70 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+        };
+    };
+    readTimestampedEvidenceCapability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operator availability */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimestampedEvidenceCapability"];
+                };
+            };
+        };
+    };
+    registerTimestampedEvidence: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimestampedEvidenceUpload"];
+            };
+        };
+        responses: {
+            /** @description Registered evidence and custody history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceObjectDetail"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            /** @description Invalid cryptographic evidence or source record */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Evidence intake */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getEvidenceObject: {
@@ -48354,6 +51407,96 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    planExitPaymentDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "FINAL_PAY" | "SEVERANCE_PAY";
+                    /** Format: date */
+                    planned_pay_date: string;
+                    /**
+                     * Format: date
+                     * @description Previously observed plan. Omitted or null means no existing plan.
+                     */
+                    expected_pay_date?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Date saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    submitExitSettlementRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "FINAL_PAY" | "SEVERANCE_PAY";
+                    /** Format: date */
+                    planned_pay_date: string;
+                    /** Format: int64 */
+                    gross_entitlement_won: number;
+                    /** Format: int64 */
+                    prior_gross_won: number;
+                    /** Format: int64 */
+                    prior_net_won: number;
+                    /** Format: int64 */
+                    deductions_won: number;
+                    /** Format: int64 */
+                    net_won: number;
+                    statutory_ref: string;
+                    statement_evidence_id: components["schemas"]["Uuid"];
+                    destination_evidence_id: components["schemas"]["Uuid"];
+                };
+            };
+        };
+        responses: {
+            /** @description Linked payroll run. An identical retry returns the original run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run_id: components["schemas"]["Uuid"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     rejectEmployeeExitCase: {
         parameters: {
             query?: never;
@@ -48551,6 +51694,7 @@ export interface operations {
                 due_end: components["schemas"]["Date"];
                 limit?: number;
                 offset?: number;
+                include_cancelled?: boolean;
             };
             header?: never;
             path?: never;
@@ -48582,6 +51726,45 @@ export interface operations {
             };
         };
     };
+    listInspectionScheduleOptions: {
+        parameters: {
+            query: {
+                kind: "equipment" | "mechanic";
+                /** @description Required for mechanics, selected from the equipment. */
+                branch_id?: components["schemas"]["Uuid"];
+                q?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 25 matching selections from the caller’s scope. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionScheduleOptions"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            /** @description JWT verification is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listInspectionSchedules: {
         parameters: {
             query: {
@@ -48589,6 +51772,7 @@ export interface operations {
                 due_end: components["schemas"]["Date"];
                 limit?: number;
                 offset?: number;
+                include_cancelled?: boolean;
             };
             header?: never;
             path?: never;
@@ -48635,6 +51819,88 @@ export interface operations {
         responses: {
             /** @description Inspection schedule created. */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionScheduleSummary"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            /** @description JWT verification is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reviseInspectionSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseInspectionScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated inspection schedule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionScheduleSummary"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            /** @description JWT verification is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancelInspectionSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelInspectionScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated inspection schedule. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -50803,6 +54069,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             /** @description JWT verification is not configured. */
             503: {
@@ -53025,6 +56292,30 @@ export interface operations {
             };
         };
     };
+    listMyCommandOutcomes: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated personal command outcomes for the authenticated caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyCommandOutcomePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     listMyTodos: {
         parameters: {
             query?: {
@@ -53504,6 +56795,8 @@ export interface operations {
     listNotices: {
         parameters: {
             query?: {
+                offset?: number;
+                include_history?: boolean;
                 limit?: number;
             };
             header?: never;
@@ -53626,6 +56919,69 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    correctNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description The corrected publication. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    discardNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description The terminal notice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     getNoticeProgress: {
@@ -53655,7 +57011,9 @@ export interface operations {
     };
     publishNotice: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_updated_at?: components["schemas"]["Timestamp"];
+            };
             header?: never;
             path: {
                 id: components["schemas"]["Uuid"];
@@ -53709,6 +57067,37 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    withdrawNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description The terminal notice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     getObjectActionCatalog: {
         parameters: {
             query: {
@@ -53746,7 +57135,10 @@ export interface operations {
     executeObjectAction: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Strong validator containing the quoted revision field from the equipment detail. */
+                "If-Match"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -53768,6 +57160,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Equipment changed since the supplied revision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: components["responses"]["ValidationError"];
             /** @description Fresh passkey step-up is required. */
             428: {
@@ -54319,7 +57718,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                step: "org" | "employees" | "roles";
+                step: "org" | "employees" | "roles" | "overtime";
             };
             cookie?: never;
         };
@@ -56658,6 +60057,112 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    searchPayGroupMembers: {
+        parameters: {
+            query: {
+                pay_group_id: string;
+                effective_from: string;
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 matching employees in the group’s legal entity on that date. Both their source group and destination must be manageable. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        employee_id: string;
+                        name: string;
+                        employee_number: string | null;
+                        /** Format: uuid */
+                        current_pay_group_id: string | null;
+                    }[];
+                };
+            };
+            /** @description Invalid query fields. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Empty or overlong search. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assignPayGroupMember: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    pay_group_id: string;
+                    /** Format: uuid */
+                    employee_id: string;
+                    /** Format: date */
+                    effective_from: string;
+                    /** Format: uuid */
+                    expected_pay_group_id: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Membership committed or already in this group on that date. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description Destination pay group.
+                         */
+                        id: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Membership changed since selection or the change overlaps a closed run or active payroll freeze. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid employee or date for this group. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listPayGroups: {
         parameters: {
             query?: never;
@@ -56926,12 +60431,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known. */
+            /** @description pay_group_roster_ambiguous when the group's legal entity has more than one pay group, and its members are not known. Assign outstanding employees from pay group setup, then retry. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description run_kind_unsupported for non-REGULAR kinds; validation for missing group or invalid kind. */
             422: {
@@ -57238,6 +60745,76 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    readProfessionalPayrollValidation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest professional review and run applicability. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollProfessionalReview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    recordProfessionalPayrollValidation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollProfessionalReviewCommand"];
+            };
+        };
+        responses: {
+            /** @description Immutable review receipt identifier. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The proposal or payroll calculation changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The submitted professional validation is incomplete or does not apply. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     schedulePayrollDisbursement: {
         parameters: {
             query?: never;
@@ -57295,6 +60872,93 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    listPayrollOvertimeReceipts: {
+        parameters: {
+            query: {
+                employee_id: components["schemas"]["Uuid"];
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settlement receipts for the current wage source revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: date */
+                        work_date: string;
+                        from_minutes: number;
+                        to_minutes: number;
+                        pay_component: string;
+                        /** Format: uuid */
+                        entry_id: string;
+                        evidence_kind: string;
+                        /** Format: uuid */
+                        evidence_id: string;
+                        /** Format: int64 */
+                        imported_won: number;
+                        /** Format: int64 */
+                        entitlement_won: number;
+                        /** Format: int64 */
+                        prior_won: number;
+                        /** Format: int64 */
+                        due_won: number;
+                        /** Format: int64 */
+                        adjustment_won: number;
+                        /** Format: uuid */
+                        prior_id: string | null;
+                        source_ref: string;
+                        source_revision: number;
+                    }[];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    verifyPayrollWageSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    wage_sources: components["schemas"]["PayrollWageSourceInput"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The run detail after the calculation, including the latest calculation summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     withdrawPayrollRun: {
         parameters: {
             query?: never;
@@ -57326,6 +60990,7 @@ export interface operations {
             query?: {
                 active?: boolean;
                 domain?: "payroll" | "accounting";
+                payGroupId?: string;
                 limit?: number;
             };
             header?: never;
@@ -60212,6 +63877,8 @@ export interface operations {
             query: {
                 /** @description Report date in YYYY-MM-DD format. */
                 date: components["parameters"]["ReportDate"];
+                /** @description Revision opened by the reviewer. A newer revision returns conflict. */
+                expected_updated_at?: string;
             };
             header?: never;
             path?: never;
@@ -60244,6 +63911,8 @@ export interface operations {
             query: {
                 /** @description Report date in YYYY-MM-DD format. */
                 date: components["parameters"]["ReportDate"];
+                /** @description Revision opened by the reviewer. A newer revision returns conflict. */
+                expected_updated_at?: string;
             };
             header?: never;
             path?: never;
@@ -60743,6 +64412,67 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listOvertimeRuleAttestations: {
+        parameters: {
+            query?: {
+                scope_entity_id?: components["schemas"]["Uuid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded overtime rule confirmations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Whether the caller may record a work-rule confirmation for the requested scope. */
+                        can_record: boolean;
+                        items: components["schemas"]["OvertimeRuleAttestation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    recordOvertimeRuleAttestation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOvertimeAttestationRequest"];
+            };
+        };
+        responses: {
+            /** @description Overtime rule confirmation recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OvertimeRuleAttestation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Validation refusal */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     changeSetting: {
@@ -61813,6 +65543,34 @@ export interface operations {
             };
         };
     };
+    submitTenantSupportIntake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantSupportIntakeRequest"];
+            };
+        };
+        responses: {
+            /** @description Support request received. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportIntakeAck"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     submitSupportIntake: {
         parameters: {
             query?: never;
@@ -61838,6 +65596,36 @@ export interface operations {
             400: components["responses"]["ValidationError"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listSupportDeskOptions: {
+        parameters: {
+            query: {
+                kind: "branch" | "assignee" | "site" | "work_order";
+                branch_id?: string;
+                site_id?: string;
+                q?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of named choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportDeskOptions"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
         };
     };
     listSupportTickets: {
@@ -62033,6 +65821,37 @@ export interface operations {
             };
         };
     };
+    reclassifySupportTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportTicketClassificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Current authorized record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     addSupportTicketComment: {
         parameters: {
             query?: never;
@@ -62070,6 +65889,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    correctSupportTicketComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+                comment_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportCommentCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Current authorized record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     linkSupportTicket: {
@@ -62110,6 +65961,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    getSupportTicketRevisions: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current authorized record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketRevisionPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     transitionSupportTicket: {
@@ -62226,6 +66106,7 @@ export interface operations {
             content: {
                 "application/json": {
                     slug: string;
+                    expected_pending_domain?: string | null;
                 };
             };
         };
@@ -62241,6 +66122,13 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description Pending request changed concurrently or slug already taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Invalid requested company domain */
             422: {
                 headers: {
@@ -62248,6 +66136,104 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    cancelCompanyDomainRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending request cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDomainRequestState"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listTenantGroupInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending non-expired group join invitations for the caller's organization. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantGroupInvitationListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    acceptTenantGroupInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptTenantGroupInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated tenant organization summary after joining the group. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformOrg"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    declineTenantGroupInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending group join invitation declined. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     readTenantOpsRecovery: {
@@ -62996,6 +66982,39 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listWorkOrderOptions: {
+        parameters: {
+            query: {
+                kind: "branch" | "asset" | "mechanic" | "approver" | "plan_order";
+                branch_id?: string;
+                q?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 26 options ordered by label and identifier. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        branch_id: string;
+                        label: string;
+                        management_no: string | null;
+                    }[];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
     listWorkOrders: {
         parameters: {
             query?: {
@@ -63122,6 +67141,48 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listWorkOrderRelatedActions: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workOrderId: components["parameters"]["WorkOrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 26 target requests and outsourcing records per collection for 25-row paging. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        targets: {
+                            /** Format: uuid */
+                            id: string;
+                            reason: string;
+                            status: string;
+                            /** Format: date-time */
+                            due_at: string;
+                            review_memo: string | null;
+                        }[];
+                        outsourcing: {
+                            /** Format: uuid */
+                            id: string;
+                            vendor: string;
+                            reason: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getWorkOrderSettlement: {
@@ -64721,6 +68782,100 @@ export interface operations {
             };
         };
     };
+    workplaceClosureFilings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Registration-specific entries including superseded closures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkplaceClosureFilings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Requires legal entity management for this workplace. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Workplace or checklist entry unavailable within scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateWorkplaceClosureFiling: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkplaceClosureFilingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Registration-specific entries including superseded closures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkplaceClosureFilings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Requires legal entity management for this workplace. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Workplace or checklist entry unavailable within scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The entry changed, was resolved, or belongs to a withdrawn closure. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid action parameters or missing idempotency key. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     setWorkplaceCode: {
         parameters: {
             query?: never;
@@ -64819,6 +68974,72 @@ export interface operations {
             };
             /** @description Not found in this tenant. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setWorkplaceHead: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetWorkplaceHeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Workplace head updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedWorkplace"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Refused with a stable code (workplace_voided). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field issues: errors[{field, code}] (head_employee_id: head_unavailable). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -65540,7 +69761,10 @@ export interface operations {
     updateWorkOrderIntake: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Quoted updated_at from the work-order detail. A stale observation returns conflict. */
+                "If-Match"?: string;
+            };
             path: {
                 workOrderId: components["parameters"]["WorkOrderId"];
             };
@@ -65597,7 +69821,10 @@ export interface operations {
     assignWorkOrder: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Quoted updated_at from the work-order detail. A stale observation returns conflict. */
+                "If-Match"?: string;
+            };
             path: {
                 workOrderId: components["parameters"]["WorkOrderId"];
             };
@@ -65649,7 +69876,10 @@ export interface operations {
     updateWorkOrderPriority: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Quoted updated_at from the work-order detail. A stale observation returns conflict. */
+                "If-Match"?: string;
+            };
             path: {
                 workOrderId: components["parameters"]["WorkOrderId"];
             };

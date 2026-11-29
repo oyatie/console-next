@@ -33,6 +33,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/evidence/objects/timestamped",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__evidence__objects__timestamped.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__evidence__objects__timestamped.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/evidence/objects/{id}",
         operations: &[Operation {
             method: "get",
@@ -175,6 +192,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "LegalHoldStatus",
         body: include_str!("../openapi/schemas/LegalHoldStatus.yaml"),
+    },
+    NamedYaml {
+        name: "TimestampedEvidenceCapability",
+        body: include_str!("../openapi/schemas/TimestampedEvidenceCapability.yaml"),
+    },
+    NamedYaml {
+        name: "TimestampedEvidenceUpload",
+        body: include_str!("../openapi/schemas/TimestampedEvidenceUpload.yaml"),
     },
     NamedYaml {
         name: "TimestampAuthorityProofView",

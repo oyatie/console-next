@@ -7,7 +7,7 @@ use console_attendance_application::records::{
 };
 use console_attendance_application::records_read::{SavePreview, SaveReceipt};
 use console_kernel_core::{AuditEvent, OrgId};
-use console_platform_db::{with_audits, with_org_conn};
+use console_platform_db::{with_audits, with_org_snapshot};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
@@ -133,7 +133,7 @@ impl PgAttendanceStore {
     ) -> Result<SavePreview, ScheduleStoreError> {
         sized(&input.cells)?;
         let caller = caller.clone();
-        with_org_conn::<_, _, ScheduleStoreError>(
+        with_org_snapshot::<_, _, ScheduleStoreError>(
             &self.pool,
             OrgId::from_uuid(caller.org_id),
             move |tx| {

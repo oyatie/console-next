@@ -1370,6 +1370,7 @@ dependencies = [
  "console-platform-db",
  "console-platform-request-context",
  "console-platform-test-support",
+ "console-reporting-domain",
  "p256",
  "serde",
  "serde_json",
@@ -1529,6 +1530,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sqlx 0.9.0",
  "time",
  "tokio",
@@ -2302,6 +2304,7 @@ dependencies = [
 name = "console-inspection-adapter-postgres"
 version = "0.1.0"
 dependencies = [
+ "console-identity-domain",
  "console-inspection-application",
  "console-inspection-domain",
  "console-kernel-core",
@@ -2324,6 +2327,7 @@ dependencies = [
  "console-kernel-core",
  "serde",
  "time",
+ "uuid",
 ]
 
 [[package]]
@@ -2349,6 +2353,7 @@ dependencies = [
  "console-platform-db",
  "console-platform-request-context",
  "serde",
+ "serde_json",
  "sqlx 0.9.0",
  "time",
  "tracing",
@@ -2745,6 +2750,7 @@ dependencies = [
  "console-notifications-domain",
  "serde",
  "time",
+ "uuid",
 ]
 
 [[package]]
@@ -2994,6 +3000,8 @@ dependencies = [
 name = "console-ops-domain"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
  "proptest",
  "serde",
  "serde_json",
@@ -3088,6 +3096,7 @@ dependencies = [
 name = "console-payroll-adapter-postgres"
 version = "0.1.0"
 dependencies = [
+ "console-attendance-application",
  "console-kernel-core",
  "console-ontology-canonical-adapter-postgres",
  "console-ontology-canonical-domain",
@@ -3112,6 +3121,7 @@ name = "console-payroll-domain"
 version = "0.1.0"
 dependencies = [
  "console-kernel-core",
+ "serde",
  "time",
 ]
 
@@ -3120,6 +3130,9 @@ name = "console-payroll-rest"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "console-attendance-adapter-postgres",
+ "console-attendance-application",
+ "console-attendance-domain",
  "console-contracts",
  "console-inbox-adapter-postgres",
  "console-inbox-application",
@@ -3152,10 +3165,12 @@ version = "0.1.0"
 dependencies = [
  "console-identity-adapter-postgres",
  "console-identity-application",
+ "console-identity-domain",
  "console-kernel-core",
  "console-platform-auth",
  "console-platform-authz",
  "console-platform-db",
+ "console-platform-provisioning",
  "console-platform-request-context",
  "console-settings-adapter-postgres",
  "console-settings-domain",
@@ -3253,6 +3268,7 @@ dependencies = [
  "console-platform-auth",
  "console-platform-authz",
  "console-platform-db",
+ "console-platform-email",
  "console-platform-group",
  "console-platform-provisioning",
  "console-platform-request-context",
@@ -3462,7 +3478,9 @@ dependencies = [
  "console-kernel-core",
  "console-platform-auth",
  "console-platform-authz",
+ "console-platform-crypto",
  "console-platform-db",
+ "console-platform-email",
  "console-platform-storage",
  "console-platform-test-support",
  "console-settings-domain",
@@ -3831,6 +3849,7 @@ dependencies = [
  "console-reporting-application",
  "console-reporting-domain",
  "console-workorder-domain",
+ "futures",
  "serde_json",
  "sqlx 0.9.0",
  "thiserror 2.0.21",

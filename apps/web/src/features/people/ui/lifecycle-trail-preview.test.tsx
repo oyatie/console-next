@@ -48,7 +48,7 @@ test("a preview from the previous server shows an unknown rule without internal 
   const html = renderToStaticMarkup(sections.documents);
   expect(html).toContain(t("statutory.unknown"));
   expect(html).not.toContain("lifecycle.trail.rule.");
-  expect(html).toContain("시작 미확인");
+  expect(html).toContain("<dt>시작</dt><dd>미확인</dd>");
   expect(html).not.toContain("시작 시작");
 });
 

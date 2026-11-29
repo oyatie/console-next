@@ -69,4 +69,5 @@ export function resolveStatusOrigin(raw?: string | null): string {
   }
 }
 
-export const STATUS_PAGE_URL = resolveStatusOrigin(import.meta.env?.VITE_STATUS_ORIGIN);
+const configured = import.meta.env?.VITE_STATUS_ORIGIN;
+export const STATUS_PAGE_URL = configured ? resolveStatusOrigin(configured) : DEFAULT_STATUS_ORIGIN;

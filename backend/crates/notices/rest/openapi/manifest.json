@@ -12,6 +12,12 @@
     "/api/v1/notices/{id}/ack": [
       "post"
     ],
+    "/api/v1/notices/{id}/correct": [
+      "post"
+    ],
+    "/api/v1/notices/{id}/discard": [
+      "post"
+    ],
     "/api/v1/notices/{id}/progress": [
       "get"
     ],
@@ -20,9 +26,14 @@
     ],
     "/api/v1/notices/{id}/receipts": [
       "get"
+    ],
+    "/api/v1/notices/{id}/withdraw": [
+      "post"
     ]
   },
   "schemas": [
+    "ChangeNoticeRequest",
+    "CorrectNoticeRequest",
     "CreateNoticeDraftRequest",
     "NoticeAudienceInput",
     "NoticeCategory",

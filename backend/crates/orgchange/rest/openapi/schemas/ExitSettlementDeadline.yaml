@@ -27,3 +27,31 @@ properties:
   article:
     type: [string, 'null']
     description: The article the deadline rests on.
+  regular_pay_date:
+    type: string
+    format: date
+    description: Company payday for the employee's final pay period, including the pay group's business-day adjustment.
+  payment_timing:
+    type: string
+    enum: [REGULAR, OFF_CYCLE_REQUIRED, VERIFY_DEADLINE, SCHEDULE_UNAVAILABLE]
+    description: Timing for this component. An earlier off-cycle date must be chosen when the regular payday exceeds the released deadline.
+  planned_pay_date:
+    type: string
+    format: date
+    description: Date explicitly recorded by the employer for this component.
+  can_plan:
+    type: boolean
+    description: Case and component are open for payment planning and the reader can manage settlement.
+  payment_run_id:
+    $ref: '#/components/schemas/Uuid'
+  payment_run_status:
+    type: string
+  disbursement_status:
+    type: string
+    enum: [SCHEDULED, SUBMITTED_TO_BANK, PAID, FAILED]
+  paid_attested_at:
+    type: string
+    format: date-time
+  can_submit_run:
+    type: boolean
+    description: Reader can submit the planned active component to its payroll group for independent approval.

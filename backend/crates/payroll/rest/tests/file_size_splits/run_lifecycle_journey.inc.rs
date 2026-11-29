@@ -2,6 +2,10 @@
 mod pay_view;
 #[path = "../support/run_detail_assertions.rs"]
 mod run_detail_assertions;
+#[path = "../support/run_overtime_settlement.rs"]
+mod run_overtime_settlement;
+#[path = "../support/run_wage_sources.rs"]
+mod run_wage_sources;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
@@ -390,6 +394,7 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{skipped}");
     assert_eq!(skipped["error"]["code"], "invalid_transition");
+    professional_validation::qualify(&pool, org, run, submitter, decider).await;
     let (status, _) = send(
         &rt,
         &keys,
@@ -412,6 +417,11 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{paid}");
     assert_eq!(paid["status"], "PAID");
 
+    sqlx::query("UPDATE payroll_draft_runs SET legal_basis=legal_basis-'release_gate' WHERE id=$1")
+        .bind(run)
+        .execute(&pool)
+        .await
+        .unwrap();
     // ---- Payslip issuance is hard-gated by the registered release gate.
     let (status, gate) = send(
         &rt,

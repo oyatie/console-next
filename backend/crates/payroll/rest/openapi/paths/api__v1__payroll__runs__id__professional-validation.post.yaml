@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission":"pay:edit","scope":"tenant"}
+tags: [payroll]
+operationId: recordProfessionalPayrollValidation
+summary: Record a run-bound proposal or its independent professional evidence check.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema: {type: string, format: uuid}
+- name: Idempotency-Key
+  in: header
+  required: true
+  schema: {type: string, format: uuid}
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/PayrollProfessionalReviewCommand'}
+responses:
+  '200':
+    description: Immutable review receipt identifier.
+    content:
+      application/json:
+        schema: {type: string, format: uuid}
+  '401': {$ref: '#/components/responses/Unauthorized'}
+  '403': {$ref: '#/components/responses/Forbidden'}
+  '404': {$ref: '#/components/responses/NotFound'}
+  '409': {description: The proposal or payroll calculation changed.}
+  '422': {description: The submitted professional validation is incomplete or does not apply.}

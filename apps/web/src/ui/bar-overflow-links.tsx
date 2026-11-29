@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { fmtNumber } from "@console/i18n/format";
 import { isImeKey } from "../lib/pure/ime";
 import s from "./bar-overflow-links.module.css";
@@ -33,6 +33,7 @@ export function BarOverflowLinks({
   entries: readonly OverflowLinkEntry[];
   onSelect?: (entry: OverflowLinkEntry) => void;
 }) {
+  const panelId = useId();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -86,6 +87,7 @@ export function BarOverflowLinks({
         type="button"
         className={triggerClassName}
         aria-label={label}
+        aria-controls={panelId}
         aria-expanded={open}
         data-active={triggerActive || undefined}
         onKeyDown={closeFromEscape}
@@ -93,31 +95,29 @@ export function BarOverflowLinks({
       >
         {trigger}
       </button>
-      {open ? (
-        <ul ref={panelRef} className={s.panel} data-placement={placement}>
-          {entries.map(entry => (
-            <li key={entry.id} className={s.item}>
-              <a
-                href={entry.href}
-                className={s.link}
-                aria-current={entry.current ? "page" : undefined}
-                onKeyDown={onLinkKeyDown}
-                onClick={event => {
-                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  if (onSelect) {
-                    event.preventDefault();
-                    onSelect(entry);
-                  }
-                  setOpen(false);
-                }}
-              >
-                <bdi>{entry.label}</bdi>
-                {entry.count !== undefined && entry.count > 0 ? <data value={String(entry.count)}>{fmtNumber(entry.count)}</data> : null}
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <ul id={panelId} hidden={!open} ref={panelRef} className={s.panel} data-placement={placement}>
+        {entries.map(entry => (
+          <li key={entry.id}>
+            <a
+              href={entry.href}
+              className="btn btn--ghost"
+              aria-current={entry.current ? "page" : undefined}
+              onKeyDown={onLinkKeyDown}
+              onClick={event => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (onSelect) {
+                  event.preventDefault();
+                  onSelect(entry);
+                }
+                setOpen(false);
+              }}
+            >
+              <bdi>{entry.label}</bdi>
+              {entry.count !== undefined && entry.count > 0 ? <data value={String(entry.count)}>{fmtNumber(entry.count)}</data> : null}
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

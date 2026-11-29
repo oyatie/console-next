@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::{
-    ContributionBasis, ShareRule, StatutoryComponent, StatutoryRate, checked_i128_to_i64,
-    checked_mul_i128, health_premium_band_on, rounding_unit_label,
+    ContributionBasis, Rounding, ShareRule, StatutoryComponent, StatutoryRate, checked_i128_to_i64,
+    checked_mul_i128, health_premium_band_on,
 };
 use console_kernel_core::KernelError;
 use time::Date;
@@ -75,6 +75,13 @@ pub(crate) fn statutory_component(
         share_instrument: rate.share_instrument,
         provenance: rate.provenance,
     })
+}
+
+fn rounding_unit_label(rounding: Rounding) -> &'static str {
+    match rounding {
+        Rounding::Resolved { unit, .. } | Rounding::Assumed { unit, .. } => unit.as_str(),
+        Rounding::Unresolved { question_id, .. } => question_id,
+    }
 }
 
 #[cfg(test)]

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtMonth, fmtNumber } from "@console/i18n/format";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
 import { shot, withFullPage } from "../shots";
 import { payrollScreens } from "../states/payroll";
-import { failure, modules, screenAccess } from "./fixtures";
+import { failure, id, modules, screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
 import {
   saeonAdminToken,
@@ -83,12 +83,12 @@ async function setupSaeonPayrollRun(page: Page, theme: "light" | "dark" = "light
   return { fixture, runId, initialDetail, groups };
 }
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 1280, 390]) {
   for (const theme of ["light", "dark"] as const) {
     test(`Console /payroll/runs/$id renders P6 RegisterTotals with 18-col register, totals, blockers, preview, and status bar at ${width}px ${theme}`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       const { fixture, runId } = await setupSaeonPayrollRun(page, theme);
       const writes: string[] = [];
       page.on("request", request => {
@@ -98,7 +98,9 @@ for (const width of [1440, 390]) {
         await page.goto(`/payroll/runs/${runId}`);
         const root = page.locator('[data-pattern="register-totals"]');
         await expect(root).toBeVisible();
+        const expectedGroupLabel = `${saeonUniverse.entities[0]!.name.replace(/^\([^)]+\)|\([^)]+\)$/g, "").trim()} ${t("payroll.group")}`;
         await expect(root.getByRole("heading", { level: 1 })).toHaveText(t("payroll.title"));
+        await expect(root).toContainText(`${expectedGroupLabel} · ${fmtMonth("2026-10")}`);
         await expect(root).toContainText("2,514,380,000");
         await expect(root).toContainText("412,906,300");
         await expect(root).toContainText("2,101,473,700");
@@ -133,14 +135,48 @@ for (const width of [1440, 390]) {
         await expect(missingBankRow).not.toHaveAttribute("data-tone", /.+/);
         await expect(missingBankRow.locator('td[data-cell-tone="danger"]')).toHaveCount(1);
 
-        if (width === 1440) {
+        if (width >= 1280) {
           await table.locator("tbody tr[data-id]").first().locator("label.check").click();
+          const visibilityAtWidth = await page.evaluate(
+            ({ vw, netHeaderLabel, precheckTitle }) => {
+              const ths = [...document.querySelectorAll<HTMLElement>('table[role="grid"] thead tr:last-child th')];
+              const netTh = ths.find(th => th.textContent?.trim() === netHeaderLabel);
+              const firstNetTd = document.querySelector<HTMLElement>('table[role="grid"] tbody tr:first-child td[data-pin="end"]');
+              const footNetTd = document.querySelector<HTMLElement>('table[role="grid"] tfoot [data-pin="end"]');
+              const blocker = [...document.querySelectorAll<HTMLElement>("[data-pattern='register-totals'] bdi")].find(
+                el => el.textContent?.trim() === precheckTitle,
+              );
+              const inView = (el: HTMLElement | null | undefined) => {
+                if (!el) return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.left >= 0 && r.right <= vw + 1;
+              };
+              return {
+                netHeaderInView: inView(netTh),
+                firstNetCellInView: inView(firstNetTd),
+                footSubtotalNetInView: inView(footNetTd),
+                blockerInView: inView(blocker),
+              };
+            },
+            {
+              vw: width,
+              netHeaderLabel: t("payroll.run.col.netPay"),
+              precheckTitle: t("payroll.run.precheckTitle"),
+            },
+          );
+          expect(visibilityAtWidth).toEqual({
+            netHeaderInView: true,
+            firstNetCellInView: true,
+            footSubtotalNetInView: true,
+            blockerInView: true,
+          });
         }
 
-        const entitySelectButton = root.getByRole("button", { name: new RegExp(t("payroll.entity")) });
-        await expect(entitySelectButton).toBeVisible();
-        await expect(entitySelectButton).toHaveAttribute("aria-haspopup", "listbox");
-        await expect(entitySelectButton).toContainText(saeonUniverse.entities[0]!.name);
+        const groupSelectLabel = expectedGroupLabel;
+        const groupSelectButton = root.getByRole("button", { name: new RegExp(t("payroll.group")) });
+        await expect(groupSelectButton).toBeVisible();
+        await expect(groupSelectButton).toHaveAttribute("aria-haspopup", "listbox");
+        await expect(groupSelectButton).toContainText(groupSelectLabel);
         const selectBoxes = await root.locator("select").evaluateAll(els =>
           els.map(el => {
             const hiddenParent = el.closest('[aria-hidden="true"]');
@@ -154,10 +190,10 @@ for (const width of [1440, 390]) {
           expect(box.hidden && box.wrapperWidth <= 2).toBe(true);
         }
         if (width === 1440) {
-          await entitySelectButton.click();
-          const listbox = page.getByRole("listbox", { name: t("payroll.entity") });
+          await groupSelectButton.click();
+          const listbox = page.getByRole("listbox", { name: t("payroll.group") });
           await expect(listbox).toBeVisible();
-          await expect(listbox.getByRole("option", { name: saeonUniverse.entities[0]!.name })).toBeVisible();
+          await expect(listbox.getByRole("option", { name: groupSelectLabel })).toBeVisible();
           await page.keyboard.press("Escape");
           await expect(listbox).toHaveCount(0);
         }
@@ -555,4 +591,227 @@ test("Console /payroll/runs/$id avoids noMatch flicker and keeps preview visible
     await page.close();
     fixture.release();
   }
+});
+
+test("Console /payroll/runs/$id keeps close-blocking attendance warning and pinned net pay visible at 1280px when run is STAGED", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page, "light");
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", {
+    status: 200,
+    json: {
+      ...initialDetail,
+      run: { ...initialDetail.run, status: "STAGED" },
+      missing_bank_account_count: 0,
+      exceptions_open: 0,
+      exceptions_total: 0,
+      calculation: initialDetail.calculation ? { ...initialDetail.calculation, payable: true, blocked_lines: 0 } : null,
+      lines: initialDetail.lines.map(line => ({
+        ...line,
+        bank_account_registered: true,
+        calculation_status: "READY_FOR_REVIEW" as const,
+        blockers: [],
+      })),
+    },
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    const root = page.locator('[data-pattern="register-totals"]');
+    await expect(root).toBeVisible();
+    await expect(root).toContainText(t("payroll.run.attendanceNotClosedChip"));
+    await expect(root).toContainText(t("payroll.run.attendanceNotClosedNote"));
+    const check = await page.evaluate(
+      ({ chipLabel, netLabel }) => {
+        const chip = [...document.querySelectorAll<HTMLElement>("[data-pattern='register-totals'] .chip")].find(
+          el => el.textContent?.trim() === chipLabel,
+        );
+        const netTh = [...document.querySelectorAll<HTMLElement>('table[role="grid"] thead tr:last-child th')].find(
+          th => th.textContent?.trim() === netLabel,
+        );
+        const chipRect = chip?.getBoundingClientRect();
+        const netRect = netTh?.getBoundingClientRect();
+        return {
+          chipVisible: Boolean(chipRect && chipRect.width > 0 && chipRect.right <= 1280 && chipRect.bottom <= 800),
+          netVisible: Boolean(netRect && netRect.width > 0 && netRect.right <= 1280),
+        };
+      },
+      {
+        chipLabel: t("payroll.run.attendanceNotClosedChip"),
+        netLabel: t("payroll.run.col.netPay"),
+      },
+    );
+    expect(check).toEqual({ chipVisible: true, netVisible: true });
+    await fits(page, "payroll-run-console/1280-staged");
+    await expectAxe(page, "payroll-run-console/1280-staged");
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
+test("schedule an afternoon transfer on the company's pay date", async ({ page }) => {
+  const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
+  const payDate = "2026-11-10";
+  await page.clock.install({ time: new Date(payDate + "T10:30:00+09:00") });
+  const detail = { ...initialDetail, run: { ...initialDetail.run, status: "APPROVED" as const, pay_date: payDate } };
+  const requests: string[] = [];
+  const disbursement = (scheduled_at: string) => ({
+    run_id: runId, id: id(88), status: "SCHEDULED" as const, scheduled_at, attested_by: null,
+    attested_at: null, reason: null, created_at: payDate + "T10:30:00+09:00", updated_at: payDate + "T10:30:00+09:00",
+  });
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", () => ({
+    status: 200, json: requests.length ? { ...detail, run: { ...detail.run, status: "DISBURSEMENT_SCHEDULED" as const },
+      disbursement: disbursement(requests[0]!) } : detail,
+  }));
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/schedule-disbursement", req => {
+    const scheduledAt: string = req.postDataJSON().scheduled_at;
+    requests.push(scheduledAt);
+    return { status: 201, json: disbursement(scheduledAt) };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    await page.getByRole("button", { name: t("payrollRun.cta.scheduleDisbursement"), exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel(t("payrollRun.disbursement.scheduledAt")).first()).toHaveValue(fmtDate(payDate));
+    const time = dialog.getByLabel(t("payrollRun.disbursement.time"));
+    await time.fill("09:00");
+    await expect(dialog.locator('button[type="submit"]')).toHaveCount(0);
+    await time.fill("15:45");
+    await dialog.locator('button[type="submit"]').click();
+    await expect.poll(() => requests).toEqual([payDate + "T15:45:00+09:00"]);
+    await expect(dialog).toBeHidden();
+    const reloadDetail = page.waitForResponse(response => new URL(response.url()).pathname === `/api/v1/payroll/runs/${runId}`
+      && response.request().method() === "GET" && response.ok());
+    await page.reload();
+    expect((await (await reloadDetail).json()).run.status).toBe("DISBURSEMENT_SCHEDULED");
+    // Advance the installed browser clock through the setup-status hold after a full navigation.
+    await page.clock.runFor(2_000);
+    await expect(page.getByRole("button", { name: t("payrollRun.cta.attestDisbursement"), exact: true })).toBeVisible();
+  } finally { fixture.release(); }
+});
+
+test("review payroll exceptions beyond the first fifty employees", async ({ page }) => {
+  const { fixture, runId } = await setupSaeonPayrollRun(page);
+  const items = Array.from({ length: 51 }, (_, index) => ({
+    id: id(index + 1), run_id: runId, line_id: id(index + 201), employee_id: index === 50 ? id(151) : null,
+    employee_display_name: `Employee ${index + 1}`, kind: "OVERTIME_ALLOWANCE" as const,
+    severity: "warn" as const, status: "OPEN" as const, summary_ko: "Review overtime allowance",
+    resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null,
+    created_at: "2026-11-01T00:00:00Z", amount_delta_won: null, detail: {}, linked_refs: [],
+  }));
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/exceptions", request => {
+    const offset = Number(new URL(request.url()).searchParams.get("offset"));
+    return { status: 200, json: { items: items.slice(offset, offset + 50), offset, limit: 50, total: 51, open: 51 } };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    await page.getByRole("button", { name: t("payrollRun.tool.exceptions"), exact: true }).first().click();
+    await expect(page.getByText("Employee 50", { exact: true })).toBeVisible();
+    const pager = page.getByRole("navigation", { name: t("common.page.label") });
+    await pager.filter({ hasText: t("common.page.range", { from: 1, to: 50, total: 51 }) })
+      .getByRole("button", { name: t("common.page.next") }).click();
+    const employee = page.getByText("Employee 51", { exact: true });
+    await expect(employee).toBeVisible();
+    const cardLink = page.getByRole("link", { name: t("payroll.run.openCard"), exact: true })
+      .and(page.locator(`a[href="/people/${id(151)}"]`));
+    await expect(cardLink).toBeVisible();
+    await pager.filter({ hasText: t("common.page.range", { from: 51, to: 51, total: 51 }) })
+      .getByRole("button", { name: t("common.page.prev") }).click();
+    await expect(page.getByText("Employee 1", { exact: true })).toBeVisible();
+  } finally { fixture.release(); }
+});
+
+for (const method of ["verified amounts", "monthly declarations", "employer assessment"] as const) {
+  test(`verify wage sources from the payroll run using ${method}`, async ({ page }) => {
+  const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
+  const line = initialDetail.lines[0]!;
+  const initial = { ...initialDetail, run: { ...initialDetail.run, status: "ATTENDANCE_CLOSED" as const } };
+  const receipt = method === "employer assessment" ? { assessment_month: "2026-06", legal_entity_id: id(200), workplace_id: id(201), evidence_ref: "AGENCY-JUNE",
+    employment_stabilization: null, workers_compensation: { method: "INDIVIDUAL" as const, assessment_base_won: 3000000, rate_ppm: 5400,
+      commuting_rate_ppm: 600, amount_won: 16200, industry_code: "907", employer_class: null, requires_agency_amount: false,
+      statutory_source: "https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20251201757" } } : null;
+  const revised = { ...initialDetail, lines: [{ ...line, wage_source_ref: "PAY-JUNE-A", wage_source_revision: 1, employer_contributions: receipt }, ...initialDetail.lines.slice(1)] };
+  const receipts: unknown[] = [];
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", () => ({ status: 200, json: receipts.length ? revised : initial }));
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/wage-sources", request => {
+    receipts.push(request.postDataJSON());
+    return { status: 200, json: revised };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    await page.getByRole("button", { name: t("payrollRun.cta.calculate"), exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const input = dialog.getByLabel(t("payrollRun.source.label"));
+    await input.setInputFiles({ name: "wages.csv", mimeType: "text/csv", buffer: Buffer.from("bad header") });
+    await expect(dialog.getByText(t("payrollRun.source.rowError", { row: 1 })).first()).toBeVisible();
+    await expect(dialog.locator('button[type="submit"]')).toHaveCount(0);
+    const download = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: t("payrollRun.source.template") }).click();
+    const template = await (await download).createReadStream();
+    const parts = [];
+    for await (const part of template!) parts.push(part);
+    const [header] = Buffer.concat(parts).toString("utf8").split("\r\n");
+    const tax = method !== "monthly declarations"
+      ? { table_version: "NTS-V1", monthly_income_tax_won: "74350", local_income_tax_won: "7430" }
+      : { withholding_wage_won: "3000000", family_count: "3", children_8_to_20: "1",
+          election_percent: "100", secondary_workplace: "false", local_discard_sub_ten_won: "true" };
+    const fields: Record<string, string | undefined | null> = { employee_id: line.employee_id, employee_number: line.employee_number,
+      source_ref: "PAY-JUNE-A", expected_revision: "0", monthly_gross_pay_won: "3000000", base_pay_won: "3000000", ...tax };
+    if (method === "employer assessment") Object.assign(fields, {
+      legal_entity_id: id(200), workplace_id: id(201), insurance_assessment_month: "2026-06",
+      insurance_evidence_ref: "AGENCY-JUNE", stabilization_method: "PUBLISHED", stabilization_base_won: "3000000",
+      stabilization_class: "BELOW150", accident_method: "INDIVIDUAL", accident_base_won: "3000000",
+      accident_industry_code: "907", accident_commuting_covered: "true", accident_assigned_industry_ppm: "4800",
+    });
+    const row = header!.replace(/^\uFEFF/, "").split(",").map(key => fields[key] ?? "");
+    await input.setInputFiles({ name: "wages.csv", mimeType: "text/csv", buffer: Buffer.from(header + "\r\n" + row.join(",")) });
+    await expect(dialog.getByText(t("payrollRun.source.ready", { count: 1 }))).toBeVisible();
+    await dialog.locator('button[type="submit"]').click();
+    await expect(dialog).toBeHidden();
+    expect(receipts).toMatchObject([{ wage_sources: [{ employee_id: line.employee_id, expected_revision: 0, source_ref: "PAY-JUNE-A",
+      payroll: method === "employer assessment" ? { employer_insurance: { workers_compensation: {
+        method: "INDIVIDUAL", assigned_industry_rate_ppm: 4800 }, employment_stabilization: { employer_class: "BELOW150" } } }
+      : method === "verified amounts" ? { nts_tax_row: { monthly_income_tax_won: 74350 } } :
+        { resident_monthly_annex: { withholding_wage_won: 3000000, family_count: 3, children_8_to_20: 1, secondary_workplace: false } } }] }]);
+    await page.reload();
+    await expect(page.getByText("PAY-JUNE-A", { exact: true })).toBeVisible();
+    if (method === "employer assessment") {
+      await expect(page.getByText(t("payrollRun.employer.reference", { month: "2026-06", reference: "AGENCY-JUNE" }))).toBeVisible();
+      const premium = page.getByText(/16,200.*907.*600/);
+      await expect(premium).toContainText("5,400");
+      await expect(premium).toContainText("3,000,000");
+    }
+  } finally { fixture.release(); }
+});
+}
+
+test("download the selected employee's overtime settlement receipts", async ({ page }) => {
+  const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", { status: 200, json: { ...initialDetail, lines: [
+    { ...initialDetail.lines[0]!, wage_source_ref: "PAY-JUNE-A", wage_source_revision: 2, overtime_reconciled: true }, ...initialDetail.lines.slice(1),
+  ] } });
+  const queries: (string | null)[] = [];
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/wage-sources", request => {
+    queries.push(new URL(request.url()).searchParams.get("employee_id"));
+    return { status: 200, json: [{ id: id(99), source_ref: "PAY-JUNE-A", source_revision: 2, due_won: 5000, prior_won: 50000,
+      work_date: "2026-06-02", from_minutes: 1080, to_minutes: 1140, pay_component: "OVERTIME",
+      entry_id: id(3), evidence_kind: "DECISION", evidence_id: id(4), imported_won: 50000,
+      entitlement_won: 55000, adjustment_won: 5000, prior_id: id(98) }] };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    const result = page.waitForEvent("download");
+    await page.getByRole("button", { name: t("payrollRun.source.receipts") }).click();
+    const download = await result;
+    expect(download.suggestedFilename()).toBe("overtime-settlements.csv");
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream!) chunks.push(chunk);
+    const csv = Buffer.concat(chunks).toString("utf8");
+    expect(csv).toContain("prior_won,adjustment_won,due_won");
+    expect(csv).toContain("PAY-JUNE-A,2");
+    expect(queries).toEqual([initialDetail.lines[0]!.employee_id]);
+  } finally { fixture.release(); }
 });

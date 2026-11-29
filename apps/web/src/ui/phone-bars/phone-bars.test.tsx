@@ -34,12 +34,12 @@ test("PhoneTopBar renders chrome header, optional h1 or div title, back control,
   expect(withH1AndBack).toContain('aria-label="Go back"');
 });
 
-test("PhoneBottomNav renders five direct slots when <= 5 and folds excess into slot 5 when > 5", () => {
+test("PhoneBottomNav renders five direct links or a collapsed disclosure for the active overflow destination", () => {
   const five = html(<PhoneBottomNav label="Bottom menu" items={SIX_ITEMS.slice(0, 5)} activeId="account" />);
   expect(five).toContain('aria-current="page"');
   expect(five.match(/<li\b/g)).toHaveLength(5);
 
-  const six = html(
+  const overflow = html(
     <PhoneBottomNav
       label="Bottom menu"
       moreLabel="More modules"
@@ -47,9 +47,10 @@ test("PhoneBottomNav renders five direct slots when <= 5 and folds excess into s
       activeId="settings"
     />,
   );
-  expect(six.match(/<li\b/g)).toHaveLength(5);
-  expect(six).toContain('aria-label="More modules"');
-  expect(six).toContain('data-active="true"');
+  expect(overflow).toContain('aria-label="More modules"');
+  expect(overflow).toContain('aria-expanded="false"');
+  expect(overflow).toContain('data-active="true"');
+  expect(overflow).toContain('href="/settings"');
 });
 
 test("a slot names its label before its count, as the desk bar does, and carries a count's name and description", () => {

@@ -1,18 +1,16 @@
 //! Postgres notice-board adapter.
 //!
-//! Publishing is the pivot: it issues the canonical NT- code (shared
-//! object-code counter, kind = `notification`), snapshots the notice's
-//! effective audience (org-wide, or the members of its audience branches via
-//! `user_branches`) into `notice_receipts` (one audited bulk insert), and —
-//! best-effort, post-commit like the notifications realtime notifier — fans
-//! out one `notifications`-table pointer per recipient via the
-//! [`NotificationSink`] write port, so a published notice shows up on the
-//! comms rail exactly like any other notification. The audience is frozen at
-//! publish: drafts are editable ([`PgNoticeStore::update_draft`]), published
-//! notices are not (their receipts are the record).
+//! Publication issues an NT- code, snapshots the recipients, and writes their in-app
+//! notifications in one audited transaction. The notification sink relays unmuted
+//! alerts after commit. Corrections retain each publication and its own receipts.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod lifecycle;
+mod summary;
 use std::sync::Arc;
+use summary::{
+    branch_uuids, fetch_summary, insert_audience_rows, require_summary, summary_from_row,
+};
 
 use console_kernel_core::{BranchId, ErrorKind, KernelError, NoticeId, UserId};
 use console_notices_application::{
@@ -22,7 +20,10 @@ use console_notices_application::{
     UpdateDraftNoticeCommand, notice_audit_event,
 };
 use console_notices_domain::{NewNotice, NoticeAudience, NoticeBody, NoticeCategory, NoticeTitle};
-use console_notifications_application::{EmitNotificationCommand, NotificationSink};
+use console_notifications_application::publication::{
+    NOTICE_CATEGORY, PublicationAlerts, PublicationSink,
+};
+use console_notifications_application::{EmitNotificationCommand, NotificationCreatedNotification};
 use console_notifications_domain::NotificationLink;
 use console_platform_db::{DbError, issue_code, with_audit, with_audits, with_org_conn};
 use console_platform_request_context::current_org;
@@ -70,7 +71,9 @@ impl From<PgNoticeError> for KernelError {
 // progress is an indexed per-row aggregate at LIMIT<=200; split the
 // SQL per caller tier only if list latency ever measurably says so.
 const SUMMARY_SELECT: &str = r"
-    SELECT n.id, n.code, n.author_user_id, n.title, n.body, n.status,
+    SELECT n.id, n.code, n.author_user_id, n.title, n.body, n.status, COALESCE(n.terminal_status,n.status) AS lifecycle_status,
+           n.updated_at, n.predecessor_id, successor.id AS successor_id,
+           COALESCE(n.terminal_reason,n.correction_reason) AS change_reason, n.correction_reason,
            n.published_at, n.created_at, n.category, n.audience_scope,
            ab.branch_ids AS audience_branch_ids,
            ab.branch_names AS audience_branch_names,
@@ -79,6 +82,7 @@ const SUMMARY_SELECT: &str = r"
            prog.total AS progress_total,
            prog.acknowledged AS progress_acknowledged
     FROM notices n
+    LEFT JOIN notices successor ON successor.predecessor_id = n.id AND successor.org_id = n.org_id
     LEFT JOIN notice_receipts my
            ON my.notice_id = n.id AND my.recipient_user_id = $1
     LEFT JOIN LATERAL (
@@ -99,31 +103,27 @@ const SUMMARY_SELECT: &str = r"
 #[derive(Clone)]
 pub struct PgNoticeStore {
     pool: PgPool,
-    notification_sink: Option<Arc<dyn NotificationSink>>,
+    notification_sink: Arc<dyn PublicationSink<sqlx::PgConnection>>,
 }
 
 impl std::fmt::Debug for PgNoticeStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PgNoticeStore")
             .field("pool", &self.pool)
-            .field("has_notification_sink", &self.notification_sink.is_some())
             .finish()
     }
 }
 
 impl PgNoticeStore {
     #[must_use]
-    pub fn new(pool: PgPool) -> Self {
+    pub fn new(
+        pool: PgPool,
+        notification_sink: Arc<dyn PublicationSink<sqlx::PgConnection>>,
+    ) -> Self {
         Self {
             pool,
-            notification_sink: None,
+            notification_sink,
         }
-    }
-
-    #[must_use]
-    pub fn with_notification_sink(mut self, sink: Arc<dyn NotificationSink>) -> Self {
-        self.notification_sink = Some(sink);
-        self
     }
 
     #[must_use]
@@ -203,6 +203,14 @@ impl PgNoticeStore {
         &self,
         command: UpdateDraftNoticeCommand,
     ) -> Result<NoticeSummary, PgNoticeError> {
+        self.update_checked(command, None).await
+    }
+
+    pub async fn update_checked(
+        &self,
+        command: UpdateDraftNoticeCommand,
+        expected: Option<console_kernel_core::Timestamp>,
+    ) -> Result<NoticeSummary, PgNoticeError> {
         let title = command
             .title
             .as_deref()
@@ -247,14 +255,15 @@ impl PgNoticeStore {
 
         with_audit::<_, NoticeSummary, PgNoticeError>(&self.pool, event, move |tx| {
             Box::pin(async move {
-                let current_status: Option<String> =
-                    sqlx::query_scalar("SELECT status FROM notices WHERE id = $1 FOR UPDATE")
-                        .bind(notice_uuid)
-                        .fetch_optional(tx.as_mut())
-                        .await?;
-                match current_status.as_deref() {
+                let current_status: Option<(String,console_kernel_core::Timestamp)> = sqlx::query_as(
+                    "SELECT COALESCE(terminal_status,status),updated_at FROM notices WHERE id = $1 FOR UPDATE",
+                )
+                .bind(notice_uuid)
+                .fetch_optional(tx.as_mut())
+                .await?;
+                match current_status {
                     None => return Err(KernelError::not_found("notice not found").into()),
-                    Some("draft") => {}
+                    Some((ref status,revision)) if status == "draft" && expected.is_none_or(|e|e == revision) => {}
                     Some(_) => {
                         return Err(KernelError::conflict(
                             "a published notice is frozen and cannot be edited",
@@ -274,7 +283,7 @@ impl PgNoticeStore {
                         body = COALESCE($3, body),
                         category = COALESCE($4, category),
                         audience_scope = COALESCE($5, audience_scope),
-                        updated_at = $6
+                        updated_at = GREATEST($6,updated_at + interval '1 microsecond')
                     WHERE id = $1
                     ",
                 )
@@ -321,13 +330,22 @@ impl PgNoticeStore {
         .await?;
 
         let summary = summary.ok_or_else(|| KernelError::not_found("notice not found"))?;
-        if summary.status == "draft" && !manager {
+        if matches!(summary.status.as_str(), "draft" | "discarded") && !manager {
             return Err(KernelError::not_found("notice not found").into());
         }
         Ok(summary)
     }
 
     pub async fn list(&self, query: ListNoticesQuery) -> Result<Vec<NoticeSummary>, PgNoticeError> {
+        self.list_page(query, 0, false).await
+    }
+
+    pub async fn list_page(
+        &self,
+        query: ListNoticesQuery,
+        offset: i64,
+        history: bool,
+    ) -> Result<Vec<NoticeSummary>, PgNoticeError> {
         let org = current_org().map_err(KernelError::from)?;
         let limit = query.limit.clamp(1, 200);
         let include_drafts = query.include_drafts;
@@ -339,12 +357,14 @@ impl PgNoticeStore {
                 // request-derived text — so AssertSqlSafe is sound.
                 let sql = sqlx::AssertSqlSafe(format!(
                     "{SUMMARY_SELECT} WHERE ($2 OR n.status = 'published') \
-                     ORDER BY n.created_at DESC LIMIT $3"
+                     AND ($4 OR n.terminal_status IS NULL) ORDER BY n.created_at DESC, n.id DESC LIMIT $3 OFFSET $5"
                 ));
                 let rows = sqlx::query(sql)
                     .bind(viewer_uuid)
                     .bind(include_drafts)
                     .bind(limit)
+                    .bind(history)
+                    .bind(offset.max(0))
                     .fetch_all(tx.as_mut())
                     .await?;
                 rows.iter()
@@ -362,11 +382,18 @@ impl PgNoticeStore {
     /// snapshot came out empty, issue the canonical NT- code, and flip the
     /// status. A failure at ANY step rolls the whole publish back — there is
     /// no window where a notice is published with zero receipts and its
-    /// republish path dead on the 409 guard. Then — best-effort, post-commit —
-    /// fan out a notification to each snapshotted recipient.
+    /// republish path dead on the 409 guard. In-app notifications commit in the same transaction.
     pub async fn publish(
         &self,
         command: PublishNoticeCommand,
+    ) -> Result<NoticeSummary, PgNoticeError> {
+        self.publish_checked(command, None).await
+    }
+
+    pub async fn publish_checked(
+        &self,
+        command: PublishNoticeCommand,
+        expected: Option<console_kernel_core::Timestamp>,
     ) -> Result<NoticeSummary, PgNoticeError> {
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
@@ -374,6 +401,7 @@ impl PgNoticeStore {
         let publisher_uuid = *command.publisher.as_uuid();
         let occurred_at = command.occurred_at;
         let notify_trace = command.trace.clone();
+        let alerts_trace = command.trace.clone();
 
         let publish_event = notice_audit_event(
             "notice.publish",
@@ -392,18 +420,19 @@ impl PgNoticeStore {
         )?
         .with_org(org);
 
+        let sink = self.notification_sink.clone();
         let (title, recipient_ids) =
-            with_audits::<_, (String, Vec<UserId>), PgNoticeError>(&self.pool, org, move |tx| {
+            with_audits::<_, (String, Vec<NotificationCreatedNotification>), PgNoticeError>(&self.pool, org, move |tx| {
                 Box::pin(async move {
-                    let current: Option<(String, String)> = sqlx::query_as(
-                        "SELECT status, audience_scope FROM notices WHERE id = $1 FOR UPDATE",
+                    let current: Option<(String, String,console_kernel_core::Timestamp)> = sqlx::query_as(
+                        "SELECT COALESCE(terminal_status,status), audience_scope,updated_at FROM notices WHERE id = $1 FOR UPDATE",
                     )
                     .bind(notice_uuid)
                     .fetch_optional(tx.as_mut())
                     .await?;
                     let audience_scope = match current {
                         None => return Err(KernelError::not_found("notice not found").into()),
-                        Some((status, scope)) if status == "draft" => scope,
+                        Some((status, scope,revision)) if status == "draft" && expected.is_none_or(|e|e==revision) => scope,
                         Some(_) => {
                             return Err(KernelError::conflict("notice is already published").into());
                         }
@@ -436,11 +465,7 @@ impl PgNoticeStore {
                         .bind(notice_uuid)
                         .fetch_all(tx.as_mut())
                         .await?;
-                    let recipient_ids = rows
-                        .iter()
-                        .map(|row| Ok(UserId::from_uuid(row.try_get("recipient_user_id")?)))
-                        .collect::<Result<Vec<_>, PgNoticeError>>()?;
-
+                    let recipient_ids = rows.iter().map(|row| row.try_get::<Uuid,_>("recipient_user_id")).collect::<Result<Vec<_>, _>>()?;
                     // Fail closed: publishing to nobody is a validation error,
                     // never a silent empty snapshot. The rollback un-publishes
                     // the notice AND discards the receipt rows atomically.
@@ -465,35 +490,25 @@ impl PgNoticeStore {
                     .bind(occurred_at)
                     .fetch_one(tx.as_mut())
                     .await?;
-                    Ok((
-                        (title, recipient_ids),
-                        Vec::from([publish_event, recipients_event]),
-                    ))
+                    let (alerts, mut events) = sink.insert_publication_alerts(tx.as_mut(), PublicationAlerts {
+                        org, notice: command.notice_id, publisher: command.publisher, title: &title,
+                        recipients: &recipient_ids, trace: alerts_trace, occurred_at,
+                    }).await?;
+                    events.extend([publish_event,recipients_event]);
+                    Ok(((title, alerts), events))
                 })
             })
             .await?;
 
-        if let Some(sink) = &self.notification_sink {
-            let link = NotificationLink::Object {
-                kind: "notice".to_owned(),
-                id: notice_uuid.to_string(),
-            };
-            for recipient in recipient_ids {
-                let _ = sink
-                    .emit(EmitNotificationCommand {
-                        actor: Some(command.publisher),
-                        recipient,
-                        category: "공지".to_owned(),
-                        kind: "info".to_owned(),
-                        text: title.clone(),
-                        link: link.clone(),
-                        dedup_key: Some(format!("notice-publish-{notice_uuid}-{recipient}")),
-                        trace: notify_trace.clone(),
-                        occurred_at,
-                    })
-                    .await;
-            }
-        }
+        self.notify_publication(
+            notice_uuid,
+            command.publisher,
+            title,
+            recipient_ids,
+            notify_trace,
+            occurred_at,
+        )
+        .await;
 
         let summary = with_org_conn::<_, _, PgNoticeError>(&self.pool, org, move |tx| {
             Box::pin(
@@ -529,6 +544,15 @@ impl PgNoticeStore {
 
         with_audit::<_, (), PgNoticeError>(&self.pool, event, move |tx| {
             Box::pin(async move {
+                // Serialize acknowledgement with correction and withdrawal of the same publication.
+                let current: Option<String> = sqlx::query_scalar(
+                    "SELECT COALESCE(n.terminal_status,n.status) FROM notices n JOIN notice_receipts r ON r.notice_id=n.id AND r.recipient_user_id=$2 WHERE n.id=$1 FOR SHARE OF n"
+                ).bind(notice_uuid).bind(recipient_uuid).fetch_optional(tx.as_mut()).await?;
+                match current.as_deref() {
+                    None => return Err(KernelError::not_found("notice receipt not found").into()),
+                    Some("published") => {},
+                    Some(_) => return Err(KernelError::conflict("publication is no longer current").into()),
+                }
                 let result = sqlx::query(
                     r"
                     UPDATE notice_receipts
@@ -661,127 +685,4 @@ impl PgNoticeStore {
         })
         .await
     }
-}
-
-fn branch_uuids(audience: &NoticeAudience) -> Vec<Uuid> {
-    audience
-        .branch_ids()
-        .iter()
-        .map(|branch| *branch.as_uuid())
-        .collect()
-}
-
-/// Insert the audience rows for a draft. A branch id outside the caller's org
-/// trips the composite `(branch_id, org_id)` FK (RLS keeps foreign rows
-/// invisible anyway) and surfaces as fail-closed validation, not a 500.
-async fn insert_audience_rows(
-    conn: &mut sqlx::PgConnection,
-    org_uuid: Uuid,
-    notice_uuid: Uuid,
-    branch_uuids: &[Uuid],
-) -> Result<(), PgNoticeError> {
-    if branch_uuids.is_empty() {
-        return Ok(());
-    }
-    sqlx::query(
-        r"
-        INSERT INTO notice_audience_branches (org_id, notice_id, branch_id)
-        SELECT $1, $2, unnest($3::uuid[])
-        ",
-    )
-    .bind(org_uuid)
-    .bind(notice_uuid)
-    .bind(branch_uuids)
-    .execute(conn)
-    .await
-    .map_err(|err| -> PgNoticeError {
-        match &err {
-            sqlx::Error::Database(db) if db.code().as_deref() == Some("23503") => {
-                PgNoticeError::Domain(KernelError::validation(
-                    "audience branch does not belong to this organization",
-                ))
-            }
-            _ => err.into(),
-        }
-    })?;
-    Ok(())
-}
-
-async fn fetch_summary(
-    conn: &mut sqlx::PgConnection,
-    viewer_uuid: Uuid,
-    notice_uuid: Uuid,
-    include_progress: bool,
-) -> Result<Option<NoticeSummary>, PgNoticeError> {
-    // Composed purely from the SUMMARY_SELECT const — no request-derived
-    // text — so AssertSqlSafe is sound.
-    let sql = sqlx::AssertSqlSafe(format!("{SUMMARY_SELECT} WHERE n.id = $2"));
-    let row = sqlx::query(sql)
-        .bind(viewer_uuid)
-        .bind(notice_uuid)
-        .fetch_optional(conn)
-        .await?;
-    row.as_ref()
-        .map(|row| summary_from_row(row, include_progress))
-        .transpose()
-}
-
-async fn require_summary(
-    conn: &mut sqlx::PgConnection,
-    viewer_uuid: Uuid,
-    notice_uuid: Uuid,
-    include_progress: bool,
-) -> Result<NoticeSummary, PgNoticeError> {
-    fetch_summary(conn, viewer_uuid, notice_uuid, include_progress)
-        .await?
-        .ok_or_else(|| KernelError::internal("notice vanished inside its own transaction").into())
-}
-
-fn summary_from_row(
-    row: &sqlx::postgres::PgRow,
-    include_progress: bool,
-) -> Result<NoticeSummary, PgNoticeError> {
-    let branch_ids: Option<Vec<Uuid>> = row.try_get("audience_branch_ids")?;
-    let branch_names: Option<Vec<String>> = row.try_get("audience_branch_names")?;
-    let audience_branches = match (branch_ids, branch_names) {
-        (Some(ids), Some(names)) => ids
-            .into_iter()
-            .zip(names)
-            .map(|(id, name)| NoticeAudienceBranch {
-                id: BranchId::from_uuid(id),
-                name,
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    let my_receipt = if row.try_get::<bool, _>("my_is_recipient")? {
-        Some(NoticeReceiptState {
-            acknowledged_at: row.try_get("my_acknowledged_at")?,
-        })
-    } else {
-        None
-    };
-    let progress = if include_progress {
-        Some(NoticeProgress {
-            total: row.try_get("progress_total")?,
-            acknowledged: row.try_get("progress_acknowledged")?,
-        })
-    } else {
-        None
-    };
-    Ok(NoticeSummary {
-        id: NoticeId::from_uuid(row.try_get("id")?),
-        code: row.try_get("code")?,
-        author_user_id: UserId::from_uuid(row.try_get("author_user_id")?),
-        title: row.try_get("title")?,
-        body: row.try_get("body")?,
-        status: row.try_get("status")?,
-        published_at: row.try_get("published_at")?,
-        created_at: row.try_get("created_at")?,
-        category: row.try_get("category")?,
-        audience_scope: row.try_get("audience_scope")?,
-        audience_branches,
-        my_receipt,
-        progress,
-    })
 }

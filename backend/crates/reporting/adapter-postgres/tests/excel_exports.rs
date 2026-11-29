@@ -1,6 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "support/workbook.rs"]
+mod workbook;
 use std::io::Cursor;
+use workbook::{cell_value, load_workbook, sheet};
 
 use console_kernel_core::{BranchId, BranchScope, OrgId, TraceContext, UserId};
 use console_platform_excel::umya_spreadsheet::{self, Workbook, Worksheet};
@@ -123,9 +126,10 @@ async fn work_diary_draft_can_be_generated_edited_confirmed_and_exported(pool: P
 
         let edited = repo
             .update_work_diary(WorkDiaryUpdateCommand {
+                expected_updated_at: None,
                 actor: seeded.actor,
                 date: EXPORT_DATE,
-                branch_scope: BranchScope::single(seeded.branch),
+                audience: BranchScope::single(seeded.branch).into(),
                 body: edited_body,
                 trace: TraceContext::generate(),
                 occurred_at: EXPORT_START + Duration::hours(18),
@@ -136,9 +140,10 @@ async fn work_diary_draft_can_be_generated_edited_confirmed_and_exported(pool: P
 
         let confirmed = repo
             .confirm_work_diary(WorkDiaryConfirmCommand {
+                expected_updated_at: None,
                 actor: seeded.actor,
                 date: EXPORT_DATE,
-                branch_scope: BranchScope::single(seeded.branch),
+                audience: BranchScope::single(seeded.branch).into(),
                 trace: TraceContext::generate(),
                 occurred_at: EXPORT_START + Duration::hours(19),
             })
@@ -290,26 +295,10 @@ fn work_diary_query(actor: UserId, branch: BranchId) -> WorkDiaryQuery {
     WorkDiaryQuery {
         actor,
         date: EXPORT_DATE,
-        branch_scope: BranchScope::single(branch),
+        audience: BranchScope::single(branch).into(),
         trace: TraceContext::generate(),
         occurred_at: EXPORT_START + Duration::hours(16),
     }
-}
-
-fn load_workbook(bytes: &[u8]) -> Workbook {
-    umya_spreadsheet::reader::xlsx::read_reader(Cursor::new(bytes), true)
-        .expect("exported workbook should be readable")
-}
-
-fn sheet<'a>(book: &'a Workbook, name: &str) -> &'a Worksheet {
-    book.sheet_by_name(name)
-        .unwrap_or_else(|err| panic!("sheet {name} should exist: {err}"))
-}
-
-fn cell_value(ws: &Worksheet, col: u32, row: u32) -> String {
-    ws.cell((col, row))
-        .map(|cell| cell.value().to_string())
-        .unwrap_or_default()
 }
 
 struct SeededExportDataset {

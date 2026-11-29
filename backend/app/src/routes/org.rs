@@ -98,9 +98,13 @@ async fn settings_plan_metrics(
     response
 }
 
-#[cfg(feature = "compliance")]
+#[cfg(feature = "compliance-catalog")]
 pub(super) fn mount_compliance(router: Router, deps: &TenantDeps<'_>) -> Router {
-    router.merge(console_compliance_rest::router(
+    #[cfg(not(feature = "compliance"))]
+    use console_compliance_rest::catalog_router as compliance_routes;
+    #[cfg(feature = "compliance")]
+    use console_compliance_rest::router as compliance_routes;
+    router.merge(compliance_routes(
         console_compliance_rest::ComplianceRestState::new(
             console_compliance_adapter_postgres::PgComplianceStore::new(deps.pool.clone()),
             deps.state.jwt_verifier.clone(),
@@ -140,6 +144,12 @@ pub(super) fn mount_docs(router: Router, deps: &TenantDeps<'_>) -> Router {
                 .map(|(_, bucket)| bucket.clone())
                 .unwrap_or_default(),
             state.jwt_verifier.clone(),
+        )
+        .with_timestamped_intake(
+            state
+                .worm_evidence_storage
+                .as_ref()
+                .map(|(storage, _)| storage.clone()),
         ),
     ))
 }

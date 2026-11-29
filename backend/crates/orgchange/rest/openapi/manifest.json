@@ -328,6 +328,12 @@
     "/api/v1/hr/exit-cases/{id}/confirm": [
       "post"
     ],
+    "/api/v1/hr/exit-cases/{id}/payment-date": [
+      "put"
+    ],
+    "/api/v1/hr/exit-cases/{id}/payment-runs": [
+      "post"
+    ],
     "/api/v1/hr/exit-cases/{id}/reject": [
       "post"
     ],

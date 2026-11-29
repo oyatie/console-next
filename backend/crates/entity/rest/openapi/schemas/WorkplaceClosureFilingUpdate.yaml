@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [filing_id, expected_version, action]
+properties:
+  filing_id: { type: string, format: uuid }
+  expected_version: { type: integer, minimum: 1 }
+  action: { type: string, enum: [CLAIM, CONFIRM_DEADLINE, FILED, NOT_REQUIRED] }
+  due_on: { type: string, format: date, description: Required only for CONFIRM_DEADLINE. }
+  evidence_reference: { type: string, minLength: 1, maxLength: 200, description: An agency receipt for FILED or a documented applicability decision for NOT_REQUIRED. }

@@ -193,7 +193,7 @@ impl Ctx {
         let mut body = json!({
             "employee_number": number,
             "name": format!("직원 {number}"),
-            "company": "조직 테스트 법인",
+            "company": EMPLOYEE_COMPANY,
             "employment_type": "REGULAR",
             "phone": "010-1234-5678",
             "position": "사원",
@@ -443,7 +443,7 @@ async fn org_units_are_governed_bound_and_counted(pool: PgPool) {
         .call("GET", "/api/v1/hr/org-chart", &ctx.drafter, None)
         .await;
     assert_eq!(status, StatusCode::OK, "{chart}");
-    let units = chart["companies"][0]["units"].as_array().unwrap();
+    let units = employee_company_units(&chart);
     assert!(
         units
             .iter()

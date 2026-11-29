@@ -118,7 +118,7 @@ test("on a phone the bars draw over the page's own raised layers, the skip link 
 
   // At the top of the page the account menu opens over the strip.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.locator("#console-phone-account").click();
+  await page.locator("button#console-phone-account").click();
   const menu = page.getByRole("group", { name: t("shell.account"), exact: true });
   const menuBox = (await menu.boundingBox())!;
   expect(await hitIn(menuBox.x + menuBox.width / 2, menuBox.y + menuBox.height / 2, '[role="group"]')).toBe(true);

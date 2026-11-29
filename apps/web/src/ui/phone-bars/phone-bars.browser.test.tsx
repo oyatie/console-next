@@ -28,6 +28,8 @@ test("PhoneTopBar and PhoneBottomNav pass WCAG 2.2 AA axe checks, meet 52px/56px
   });
 
   const overflowDemo = page.locator("[data-phone-bars-demo='overflow']");
+  expect(await overflowDemo.locator("nav > ul > li").count()).toBe(5);
+  expect(await overflowDemo.locator("nav ul[hidden] > li").count()).toBe(3);
   const geometry = await overflowDemo.evaluate(root => {
     const header = root.querySelector("header")!;
     const back = header.querySelector("a")!;

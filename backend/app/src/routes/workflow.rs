@@ -6,16 +6,24 @@ use axum::Router;
 
 use super::TenantDeps;
 
+#[cfg(feature = "calendar")]
+pub(super) fn mount_collaboration(router: Router, deps: &TenantDeps<'_>) -> Router {
+    let state = crate::collaboration::CollaborationState::new(
+        deps.pool.clone(),
+        deps.state.jwt_verifier.clone(),
+    );
+    router.merge(crate::collaboration::router(
+        state.with_passkey_step_up(deps.state.policy_step_up.clone()),
+    ))
+}
+
 #[cfg(feature = "workspace")]
 pub(super) fn mount_workspace(
     router: Router,
     deps: &TenantDeps<'_>,
     read_permits: std::sync::Arc<tokio::sync::Semaphore>,
 ) -> Router {
-    use crate::{
-        collaboration, objects, workbench, workbench_native, workflow_object_context,
-        workflow_studio,
-    };
+    use crate::{objects, workbench, workbench_native, workflow_object_context, workflow_studio};
     let (state, pool) = (deps.state, deps.pool);
     router
         .merge(workflow_studio::router(
@@ -27,10 +35,6 @@ pub(super) fn mount_workspace(
                 pool.clone(),
                 state.jwt_verifier.clone(),
             ),
-        ))
-        .merge(collaboration::router(
-            collaboration::CollaborationState::new(pool.clone(), state.jwt_verifier.clone())
-                .with_passkey_step_up(state.policy_step_up.clone()),
         ))
         .merge(workbench::router(workbench::WorkbenchState::new(
             std::sync::Arc::new(workbench_native::NativeWorkbenchReaders::new(

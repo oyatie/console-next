@@ -1,6 +1,13 @@
+#[path = "equipment_sources.rs"]
+mod equipment_sources;
 #[path = "platform_ops.rs"]
 mod platform_ops;
 pub(super) use platform_ops::platform_route_operations;
+
+#[path = "reporting_sources.rs"]
+mod reporting;
+#[path = "support_router_source.rs"]
+mod support_router_source;
 
 use super::RouteSource;
 
@@ -56,7 +63,7 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
     RouteSource {
         name: "financial REST router",
         surface: "financial",
-        source: include_str!("../../../crates/financial/rest/src/lib.rs"),
+        source: equipment_sources::FINANCIAL,
         ignored_route_refs: &[],
     },
     RouteSource {
@@ -71,12 +78,7 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
         source: include_str!("../../../crates/inspection/rest/src/lib.rs"),
         ignored_route_refs: &[],
     },
-    RouteSource {
-        name: "support REST router",
-        surface: "support",
-        source: include_str!("../../../crates/support/rest/src/lib.rs"),
-        ignored_route_refs: &[],
-    },
+    support_router_source::SUPPORT_ROUTER,
     RouteSource {
         name: "identity REST router",
         surface: "identity",
@@ -96,6 +98,12 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
         ignored_route_refs: &[],
     },
     RouteSource {
+        name: "compliance catalog REST router",
+        surface: "compliance-catalog",
+        source: include_str!("../../../crates/compliance/rest/src/catalog.rs"),
+        ignored_route_refs: &[],
+    },
+    RouteSource {
         name: "integrity REST router",
         surface: "integrity",
         source: include_str!("../../../crates/compliance/integrity/src/rest.rs"),
@@ -106,6 +114,8 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
         surface: "registry",
         source: concat!(
             include_str!("../../../crates/registry/rest/src/lib.rs"),
+            "\n",
+            include_str!("../../../crates/registry/rest/src/equipment_console.rs"),
             include_str!("../../../crates/registry/rest/src/routes.rs"),
         ),
         ignored_route_refs: &[],
@@ -137,16 +147,12 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
         source: include_str!("../../../crates/sales/rest/src/lib.rs"),
         ignored_route_refs: &[],
     },
-    RouteSource {
-        name: "reporting REST router",
-        surface: "reporting",
-        source: include_str!("../../../crates/reporting/rest/src/lib.rs"),
-        ignored_route_refs: &[],
-    },
+    reporting::EXTENDED,
+    reporting::BOARDS,
     RouteSource {
         name: "workorder REST routers",
         surface: "workorder",
-        source: include_str!("../../../crates/workorder/rest/src/lib.rs"),
+        source: equipment_sources::WORKORDER,
         ignored_route_refs: &[],
     },
     RouteSource {

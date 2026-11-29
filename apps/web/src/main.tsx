@@ -1,19 +1,18 @@
 import { lazy, StrictMode, Suspense, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRouter, Link, RouterProvider, useRouterState } from "@tanstack/react-router";
+import { createRouter, lazyRouteComponent, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { I18nProvider } from "react-aria-components";
 import { ApiError, configure, session } from "@console/api";
 import { webPlatform } from "@console/api/web";
-import { i18n, loadCatalog, t } from "@console/i18n";
+import { i18n, loadCatalog } from "@console/i18n";
 import { crashed, loaded, started } from "./lib/chunk-guard";
 import { STATUS_PAGE_URL } from "./lib/live/status-origin";
 import { CrashScreen } from "./lib/react/crash-screen";
 import { STALE_TIME_MS } from "./lib/freshness";
 import { queryDefaults } from "./lib/react/query-defaults";
 import { sessionStream } from "./lib/live/session-stream";
-import { EmptyState } from "./ui/empty-state";
 import { ReadSkeleton } from "./ui/skeleton/skeleton";
 import { initLocale } from "./shell/locale";
 import { IDLE_EXPIRED, watchSession } from "./auth/idle";
@@ -57,15 +56,7 @@ const router = createRouter({
   },
   defaultPendingMs: 0,
   defaultPendingMinMs: 0,
-  defaultNotFoundComponent: () => (
-    <main className="page">
-      <EmptyState
-        title={t("common.notFound.title")}
-        reason={t("common.notFound.reason")}
-        actions={<Link to="/" className="btn btn--primary">{t("common.notFound.action")}</Link>}
-      />
-    </main>
-  ),
+  defaultNotFoundComponent: lazyRouteComponent(bootScreen(() => import("./routes/not-found")), "NotFound"),
   // A render error, or a lazy chunk still missing after the one reload (lib/chunk-guard). The button fetches
   // index.html afresh: a plain reload may revalidate a stale cached one that names the same missing chunks.
   defaultErrorComponent: ({ error }) => <CrashScreen error={error} />,

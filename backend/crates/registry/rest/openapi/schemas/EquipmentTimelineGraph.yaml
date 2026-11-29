@@ -8,6 +8,18 @@ required:
 properties:
   equipment:
     $ref: '#/components/schemas/EquipmentTimelineEquipment'
+  active_substitutions:
+    type: array
+    items:
+      type: object
+      required: [id, source_equipment_id, substitute_equipment_id, assignment_location, assigned_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        source_equipment_id: { $ref: '#/components/schemas/Uuid' }
+        substitute_equipment_id: { $ref: '#/components/schemas/Uuid' }
+        assignment_location: { type: string }
+        assigned_at: { $ref: '#/components/schemas/Timestamp' }
+        returned_at: { type: [string, 'null'], format: date-time }
   lifecycle_events:
     type: array
     items:

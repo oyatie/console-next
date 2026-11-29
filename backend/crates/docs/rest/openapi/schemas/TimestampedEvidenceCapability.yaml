@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [can_upload]
+properties:
+  can_upload: {type: boolean}

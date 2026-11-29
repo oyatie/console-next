@@ -1,13 +1,15 @@
 //! One person-day evaluated: plan from the work schedule, the current entry, the
 //! recognition and the marks. Every read and the save preview share it.
 
+use super::decisions::DayRecords;
 use console_attendance_application::records_read::{
     DayRead, EntryRead, GridCell, GridTotals, MarkCounts, PlanRead, RecognitionRead,
 };
 use console_attendance_domain::records::{
-    EntryKind, Mark, RecognitionInterval, Thresholds, Tone, evaluate, marks,
+    EntryKind, IntervalCategory, Mark, RecognitionInterval, Thresholds, Tone,
+    evaluate_with_decisions, marks,
 };
-use console_attendance_domain::schedule::{DayPlan, Window};
+use console_attendance_domain::schedule::DayPlan;
 use time::Date;
 
 use crate::schedule::org::Person;
@@ -21,13 +23,12 @@ pub(crate) struct Evaluated {
     pub marks: Vec<Mark>,
 }
 
-/// Approval storage and disposition loading arrive in ATT-APPROVALS slices 2–3.
 pub(crate) fn evaluate_day(
     u: &Universe,
     p: &Person,
     date: Date,
     entry: Option<&EntryRead>,
-    approved: &[Window],
+    records: &DayRecords,
     today: Date,
     thresholds: Thresholds,
 ) -> Evaluated {
@@ -37,7 +38,25 @@ pub(crate) fn evaluate_day(
         Some(e) if e.kind != EntryKind::Void => (Some(e.kind), e.segments.as_slice()),
         _ => (None, &[][..]),
     };
-    let (recorded, mut rec) = evaluate(&plan, kind, segments, approved);
+    let empty = Default::default();
+    let decisions = records.decisions.get(&(p.id, date)).unwrap_or(&empty);
+    let (recorded, mut rec) = evaluate_with_decisions(
+        &plan,
+        kind,
+        segments,
+        &decisions.prior,
+        &decisions.post,
+        &decisions.not_work,
+    );
+    rec.over_cap = decisions.over_cap.iter().any(|w| {
+        rec.intervals.iter().any(|i| {
+            matches!(
+                i.category,
+                IntervalCategory::Overtime | IntervalCategory::Holiday
+            ) && i.start < w.end
+                && w.start < i.end
+        })
+    });
     // A shortfall is judged only after the KST work date has ended.
     if date >= today {
         rec.late_in = 0;

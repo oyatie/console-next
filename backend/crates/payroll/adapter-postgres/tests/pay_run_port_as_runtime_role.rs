@@ -157,7 +157,7 @@ const COUNT_RUNS: &str = "SELECT count(*)::bigint FROM payroll_draft_runs WHERE 
 /// "calculate" target — `calculate_run_in_tx` already exists in this crate and is
 /// not one of the contract's three PayRun dispatch targets.
 async fn mark_calculated(owner_pool: &PgPool, id: Uuid) {
-    sqlx::query("WITH run AS (UPDATE payroll_draft_runs SET status = 'CALCULATED' WHERE id = $1 RETURNING org_id, id), line AS (INSERT INTO payroll_draft_lines (org_id, run_id, employee_source_key, employee_display_name, employee_company) SELECT org_id, id, 'calculated', 'Calculated', 'SAE' FROM run RETURNING org_id, run_id, id) INSERT INTO payroll_line_calculations (org_id, run_id, line_id, version, gross_won, deductions, total_deductions_won, net_won, tax_table_version) SELECT org_id, run_id, id, 1, 0, '[]', 0, 0, 'fixture' FROM line")
+    sqlx::query("WITH run AS (UPDATE payroll_draft_runs SET status = 'CALCULATED' WHERE id = $1 RETURNING org_id, id), line AS (INSERT INTO payroll_draft_lines (org_id, run_id, employee_source_key, employee_display_name, employee_company, calculation_status) SELECT org_id, id, 'calculated', 'Calculated', 'SAE', 'READY_FOR_REVIEW' FROM run RETURNING org_id, run_id, id) INSERT INTO payroll_line_calculations (org_id, run_id, line_id, version, gross_won, deductions, total_deductions_won, net_won, tax_table_version) SELECT org_id, run_id, id, 1, 0, '[]', 0, 0, 'fixture' FROM line")
         .bind(id)
         .execute(owner_pool)
         .await

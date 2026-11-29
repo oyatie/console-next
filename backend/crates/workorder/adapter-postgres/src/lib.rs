@@ -1,6 +1,7 @@
 //! Postgres work-order adapter.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod daily_plans;
 use std::sync::Arc;
 
 use console_kernel_core::{
@@ -224,6 +225,13 @@ impl PgWorkOrderStore {
         &self,
         command: UpdatePriorityCommand,
     ) -> Result<WorkOrderSummary, PgWorkOrderError> {
+        self.update_priority_observed(command, None).await
+    }
+    pub async fn update_priority_observed(
+        &self,
+        command: UpdatePriorityCommand,
+        expected: Option<time::OffsetDateTime>,
+    ) -> Result<WorkOrderSummary, PgWorkOrderError> {
         let org = current_org().map_err(KernelError::from)?;
         let branch_id = self.branch_for_work_order(command.work_order_id).await?;
         let work_order_id = command.work_order_id;
@@ -242,7 +250,7 @@ impl PgWorkOrderStore {
 
         with_audit::<_, WorkOrderSummary, PgWorkOrderError>(&self.pool, event, |tx| {
             Box::pin(async move {
-                let row = lock_work_order(tx, work_order_id).await?;
+                let row = lock_observed_work_order(tx, work_order_id, expected).await?;
                 sqlx::query(
                     r#"
                     UPDATE work_orders
@@ -265,6 +273,13 @@ impl PgWorkOrderStore {
     pub async fn update_work_order_intake(
         &self,
         command: UpdateWorkOrderIntakeCommand,
+    ) -> Result<WorkOrderSummary, PgWorkOrderError> {
+        self.update_work_order_intake_observed(command, None).await
+    }
+    pub async fn update_work_order_intake_observed(
+        &self,
+        command: UpdateWorkOrderIntakeCommand,
+        expected: Option<time::OffsetDateTime>,
     ) -> Result<WorkOrderSummary, PgWorkOrderError> {
         let org = current_org().map_err(KernelError::from)?;
         let branch_id = self.branch_for_work_order(command.work_order_id).await?;
@@ -303,7 +318,7 @@ impl PgWorkOrderStore {
 
         with_audit::<_, WorkOrderSummary, PgWorkOrderError>(&self.pool, event, |tx| {
             Box::pin(async move {
-                let row = lock_work_order(tx, work_order_id).await?;
+                let row = lock_observed_work_order(tx, work_order_id, expected).await?;
                 sqlx::query(
                     r#"
                     UPDATE work_orders
@@ -335,6 +350,13 @@ impl PgWorkOrderStore {
         &self,
         command: WorkOrderAssignmentCommand,
     ) -> Result<WorkOrderSummary, PgWorkOrderError> {
+        self.assign_work_order_observed(command, None).await
+    }
+    pub async fn assign_work_order_observed(
+        &self,
+        command: WorkOrderAssignmentCommand,
+        expected: Option<time::OffsetDateTime>,
+    ) -> Result<WorkOrderSummary, PgWorkOrderError> {
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
         let branch_id = self.branch_for_work_order(command.work_order_id).await?;
@@ -364,7 +386,18 @@ impl PgWorkOrderStore {
                     .collect();
                 let domain_assignments = WorkOrderAssignments::new(domain_assignments)?;
                 let primary_mechanic = domain_assignments.primary().mechanic_id();
-                let row = lock_work_order(tx, work_order_id).await?;
+                let row = lock_observed_work_order(tx,work_order_id,expected).await?;
+                let people = assignments.iter().map(|a| *a.mechanic_id.as_uuid())
+                    .chain([admin_approver_id,executive_approver_id].into_iter().flatten().map(|id|*id.as_uuid()))
+                    .collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+                let eligible:i64=sqlx::query_scalar("SELECT count(*) FROM person_accounts_current u
+                    WHERE u.id=ANY($1) AND u.org_id=$2 AND u.is_active AND
+                    (u.roles && ARRAY['EXECUTIVE','SUPER_ADMIN']::text[] OR EXISTS
+                    (SELECT 1 FROM user_branches b WHERE b.org_id=u.org_id AND b.user_id=u.id AND b.branch_id=$3))")
+                    .bind(&people).bind(org_uuid).bind(*branch_id.as_uuid()).fetch_one(tx.as_mut()).await?;
+                if usize::try_from(eligible).ok()!=Some(people.len()) {
+                    return Err(KernelError::not_found("active branch assignment member was not found").into());
+                }
                 validate_status_transition(
                     row.status,
                     WorkOrderStatus::Assigned,
@@ -1020,181 +1053,6 @@ impl PgWorkOrderStore {
             })
         })
         .await
-    }
-
-    pub async fn create_daily_plan(
-        &self,
-        command: CreateDailyPlanCommand,
-    ) -> Result<DailyPlanSummary, PgWorkOrderError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let org_uuid = *org.as_uuid();
-        let plan_id = DailyPlanId::new();
-        let branch_id = command.branch_id;
-        let actor = command.actor;
-        let mechanic_id = command.mechanic_id;
-        let plan_date = command.plan_date;
-        let items = command.items;
-        let occurred_at = command.occurred_at;
-        let event = daily_plan_audit_event(
-            "daily_plan.create",
-            actor,
-            org,
-            branch_id,
-            plan_id,
-            command.trace,
-            occurred_at,
-        )?;
-
-        with_audit::<_, DailyPlanSummary, PgWorkOrderError>(&self.pool, event, |tx| {
-            Box::pin(async move {
-                if items.is_empty() {
-                    return Err(KernelError::validation(
-                        "daily plan must include at least one item",
-                    )
-                    .into());
-                }
-                sqlx::query(
-                    r#"
-                    INSERT INTO daily_work_plans (
-                        id, branch_id, mechanic_id, plan_date, status, created_at, updated_at, org_id
-                    )
-                    VALUES ($1, $2, $3, $4, 'DRAFT', $5, $5, $6)
-                    "#,
-                )
-                .bind(*plan_id.as_uuid())
-                .bind(*branch_id.as_uuid())
-                .bind(*mechanic_id.as_uuid())
-                .bind(plan_date)
-                .bind(occurred_at)
-                .bind(org_uuid)
-                .execute(tx.as_mut())
-                .await?;
-
-                for (index, item) in items.into_iter().enumerate() {
-                    let sort_order = i32::try_from(index + 1)
-                        .map_err(|_| KernelError::validation("daily plan item index overflow"))?;
-                    if item.description.trim().is_empty() {
-                        return Err(KernelError::validation(
-                            "daily plan item description is required",
-                        )
-                        .into());
-                    }
-                    let work_order_branch: Option<uuid::Uuid> = sqlx::query_scalar(
-                        r#"
-                        SELECT branch_id
-                        FROM work_orders
-                        WHERE id = $1 AND org_id = $2
-                        "#,
-                    )
-                    .bind(*item.work_order_id.as_uuid())
-                    .bind(org_uuid)
-                    .fetch_optional(tx.as_mut())
-                    .await?;
-                    match work_order_branch {
-                        Some(found_branch) if found_branch == *branch_id.as_uuid() => {}
-                        Some(_) => {
-                            return Err(KernelError::validation(
-                                "daily plan work order must belong to the selected branch",
-                            )
-                            .into());
-                        }
-                        None => {
-                            return Err(KernelError::not_found(
-                                "daily plan source work order was not found",
-                            )
-                            .into());
-                        }
-                    }
-                    let description = item.description.trim().to_owned();
-                    sqlx::query(
-                        r#"
-                        INSERT INTO daily_work_plan_items (
-                            plan_id, work_order_id, description, sort_order, org_id
-                        )
-                        VALUES ($1, $2, $3, $4, $5)
-                        "#,
-                    )
-                    .bind(*plan_id.as_uuid())
-                    .bind(*item.work_order_id.as_uuid())
-                    .bind(&description)
-                    .bind(sort_order)
-                    .bind(org_uuid)
-                    .execute(tx.as_mut())
-                    .await?;
-                }
-                let stored_items = daily_plan_items(tx, plan_id).await?;
-
-                Ok(DailyPlanSummary {
-                    id: plan_id,
-                    branch_id,
-                    mechanic_id,
-                    plan_date,
-                    status: DailyPlanStatus::Draft,
-                    items: stored_items,
-                })
-            })
-        })
-        .await
-    }
-
-    /// The approval-queue list of daily work plans (#19.17). Branch-scoped to the
-    /// caller and armed via `with_org_conn(current_org())`, so it surfaces only
-    /// the tenant's plans as `console_rt`. Carries NO status filter — DRAFT/REQUESTED
-    /// plans MUST appear to the approver — and is ordered newest-plan-first.
-    pub async fn list_daily_plans(
-        &self,
-        query: DailyPlanListQuery,
-    ) -> Result<DailyPlanListPage, PgWorkOrderError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let items = with_org_conn::<_, _, PgWorkOrderError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let mut builder = QueryBuilder::<Postgres>::new(
-                    r#"
-                    SELECT id, branch_id, mechanic_id, plan_date, status
-                    FROM daily_work_plans
-                    WHERE
-                    "#,
-                );
-                match &query.branch_scope {
-                    BranchScope::All => {
-                        builder.push("TRUE");
-                    }
-                    BranchScope::Branches(branches) if branches.is_empty() => {
-                        builder.push("FALSE");
-                    }
-                    BranchScope::Branches(branches) => {
-                        let ids = branches.iter().map(|b| *b.as_uuid()).collect::<Vec<_>>();
-                        builder.push("branch_id = ANY(");
-                        builder.push_bind(ids);
-                        builder.push(")");
-                    }
-                }
-                if let Some(plan_date) = query.plan_date {
-                    builder.push(" AND plan_date = ");
-                    builder.push_bind(plan_date);
-                }
-                builder.push(" ORDER BY plan_date DESC, created_at DESC, id DESC");
-                // Bound the unfiltered queue. The ORDER BY puts the newest
-                // plan_date first, so a just-created today plan (#19.17) always
-                // sorts to the top and stays within the cap — the bound trims
-                // only the long tail of old plans, never today's DRAFT/REQUESTED.
-                // fixed cap; add keyset pagination if a tenant's recent
-                // queue ever exceeds 200 same-day plans.
-                if query.plan_date.is_none() {
-                    builder.push(" LIMIT 200");
-                }
-                let rows = builder.build().fetch_all(tx.as_mut()).await?;
-                let mut plans = Vec::with_capacity(rows.len());
-                for row in rows {
-                    let mut plan = daily_plan_summary_from_row(&row)?;
-                    plan.items = daily_plan_items(tx, plan.id).await?;
-                    plans.push(plan);
-                }
-                Ok(plans)
-            })
-        })
-        .await?;
-        Ok(DailyPlanListPage { items })
     }
 
     pub async fn request_daily_plan_review(
@@ -1894,7 +1752,7 @@ impl PgWorkOrderStore {
             Box::pin(async move {
                 let row = sqlx::query(
                     r#"
-            SELECT id, branch_id, mechanic_id, plan_date, status
+            SELECT id, branch_id, mechanic_id, plan_date, status, (SELECT u.display_name FROM person_accounts_current u WHERE u.id=daily_work_plans.mechanic_id AND u.org_id=daily_work_plans.org_id) AS mechanic_name
             FROM daily_work_plans
             WHERE id = $1
             "#,
@@ -2214,9 +2072,16 @@ async fn lock_work_order(
     tx: &mut Transaction<'_, Postgres>,
     work_order_id: WorkOrderId,
 ) -> Result<WorkOrderRow, PgWorkOrderError> {
+    lock_observed_work_order(tx, work_order_id, None).await
+}
+async fn lock_observed_work_order(
+    tx: &mut Transaction<'_, Postgres>,
+    work_order_id: WorkOrderId,
+    expected: Option<time::OffsetDateTime>,
+) -> Result<WorkOrderRow, PgWorkOrderError> {
     let row = sqlx::query(
         r#"
-        SELECT id, request_no, branch_id, equipment_id, customer_id, site_id,
+        SELECT id, request_no, branch_id, equipment_id, customer_id, site_id, updated_at,
                status, priority, result_type, maintenance_type, maintenance_cause,
                EXISTS (
                    SELECT 1
@@ -2241,6 +2106,10 @@ async fn lock_work_order(
     .await?
     .ok_or_else(|| KernelError::not_found("work order was not found"))?;
 
+    let actual: time::OffsetDateTime = row.try_get("updated_at")?;
+    if expected.is_some_and(|version| version != actual) {
+        return Err(KernelError::conflict("work order changed since it was displayed").into());
+    }
     work_order_row_from_row(&row)
 }
 
@@ -2689,7 +2558,7 @@ async fn lock_daily_plan(
 ) -> Result<DailyPlanSummary, PgWorkOrderError> {
     let row = sqlx::query(
         r#"
-        SELECT id, branch_id, mechanic_id, plan_date, status
+        SELECT id, branch_id, mechanic_id, plan_date, status, (SELECT u.display_name FROM person_accounts_current u WHERE u.id=daily_work_plans.mechanic_id AND u.org_id=daily_work_plans.org_id) AS mechanic_name
         FROM daily_work_plans
         WHERE id = $1
         FOR UPDATE
@@ -2712,6 +2581,7 @@ fn daily_plan_summary_from_row(
         id: DailyPlanId::from_uuid(row.try_get("id")?),
         branch_id: BranchId::from_uuid(row.try_get("branch_id")?),
         mechanic_id: UserId::from_uuid(row.try_get("mechanic_id")?),
+        mechanic_name: row.try_get("mechanic_name")?,
         plan_date: row.try_get("plan_date")?,
         status: DailyPlanStatus::from_db_str(&status)?,
         items: Vec::new(),

@@ -179,6 +179,24 @@ pub struct ExitSettlementDeadline {
     pub deadline_status: &'static str,
     pub instrument: Option<String>,
     pub article: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub regular_pay_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planned_pay_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_plan: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment_timing: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment_run_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_submit_run: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment_run_status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disbursement_status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paid_attested_at: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [expected_updated_at, title, question, options, anonymity, allow_multiple]
+properties:
+  expected_updated_at:
+    $ref: '#/components/schemas/Timestamp'
+  title: {type: string, minLength: 1, maxLength: 160}
+  question: {type: string, minLength: 1, maxLength: 1000}
+  options: {type: array, minItems: 2, maxItems: 20, items: {type: string, minLength: 1, maxLength: 240}}
+  anonymity:
+    $ref: '#/components/schemas/PollAnonymity'
+  allow_multiple: {type: boolean}
+  closes_at: {type: [string, 'null'], format: date-time}

@@ -5,18 +5,27 @@ use axum::Router;
 
 use super::TenantDeps;
 
-#[cfg(feature = "support")]
+#[cfg(feature = "support-desk")]
 pub(super) fn mount_support(router: Router, deps: &TenantDeps<'_>) -> Router {
     let state = deps.state;
-    let mut support_state = console_support_rest::SupportRestState::new(
+    let support_state = console_support_rest::SupportRestState::new(
         console_support_adapter_postgres::PgSupportStore::new(deps.pool.clone()),
         state.jwt_verifier.clone(),
         state.push_notifier.clone(),
     );
-    if let Some(storefront_org) = state.config.storefront_org {
-        support_state = support_state.with_storefront_org(storefront_org);
+    #[cfg(feature = "support")]
+    {
+        let support_state = if let Some(org) = state.config.storefront_org {
+            support_state.with_storefront_org(org)
+        } else {
+            support_state
+        };
+        router.merge(console_support_rest::router(support_state))
     }
-    router.merge(console_support_rest::router(support_state))
+    #[cfg(not(feature = "support"))]
+    {
+        router.merge(console_support_rest::desk_router(support_state))
+    }
 }
 
 #[cfg(feature = "messenger")]
@@ -93,8 +102,10 @@ pub(super) fn mount_notices(router: Router, deps: &TenantDeps<'_>) -> Router {
     let pool = deps.pool;
     router.merge(console_notices_rest::router(
         console_notices_rest::NoticeRestState::new(
-            console_notices_adapter_postgres::PgNoticeStore::new(pool.clone())
-                .with_notification_sink(std::sync::Arc::new(super::notification_store(pool))),
+            console_notices_adapter_postgres::PgNoticeStore::new(
+                pool.clone(),
+                std::sync::Arc::new(super::notification_store(pool)),
+            ),
             deps.state.jwt_verifier.clone(),
         ),
     ))

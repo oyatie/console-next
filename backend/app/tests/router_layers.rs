@@ -13,7 +13,7 @@
 
 use axum::body::{Body, to_bytes};
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
-use console_kernel_core::OrgId;
+use console_kernel_core::{BranchId, OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
 use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
@@ -26,7 +26,7 @@ use tower::ServiceExt;
 
 const TEST_ISSUER: &str = "console-platform-auth";
 const TEST_AUDIENCE: &str = "console-api";
-#[cfg(feature = "registry")]
+#[cfg(any(feature = "equipment-console", feature = "registry"))]
 const TWO_MIB: usize = 2 * 1024 * 1024;
 
 fn keys() -> (String, String) {
@@ -61,11 +61,10 @@ async fn issue_token(
     pool: &PgPool,
     private_key_pem: &[u8],
     public_key_pem: &[u8],
+    user: UserId,
     role: &str,
+    branches: Vec<BranchId>,
 ) -> String {
-    let branch =
-        console_platform_test_support::seed_branch(pool, "Layer region", "Layer branch").await;
-    let user = console_platform_test_support::seed_user(pool, "Layer actor", role, branch).await;
     let issuer = JwtIssuer::from_es256_pem(
         JwtSettings {
             issuer: TEST_ISSUER.to_owned(),
@@ -83,7 +82,7 @@ async fn issue_token(
             subject: user,
             org_id: OrgId::one(),
             roles: vec![role.to_owned()],
-            branches: vec![branch],
+            branches,
             platform: false,
             support: None,
             read_only: false,
@@ -106,11 +105,17 @@ async fn issue_token(
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn oversized_json_to_a_domain_route_is_rejected_413(pool: PgPool) {
     let (private_pem, public_pem) = keys();
+    let branch =
+        console_platform_test_support::seed_branch(&pool, "Layer region", "Layer branch").await;
+    let admin =
+        console_platform_test_support::seed_user(&pool, "Layer actor", "ADMIN", branch).await;
     let token = issue_token(
         &pool,
         private_pem.as_bytes(),
         public_pem.as_bytes(),
+        admin,
         "ADMIN",
+        vec![branch],
     )
     .await;
     let service = build_router(app_state(
@@ -166,16 +171,22 @@ async fn json_body(response: axum::response::Response) -> serde_json::Value {
 /// NOT rejected by the body limit on the import route: its per-route allowance
 /// wins over the 2 MiB global default. The request is allowed past the limit
 /// layer and fails later for a content reason (not 413).
-// The equipment master-list import is the registry module (docs/ops/mvp-build.md).
-#[cfg(feature = "registry")]
+#[cfg(any(feature = "equipment-console", feature = "registry"))]
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn import_route_keeps_16_mib_allowance_over_global_2_mib(pool: PgPool) {
     let (private_pem, public_pem) = keys();
+    let org = *OrgId::one().as_uuid();
+    let admin =
+        console_platform_test_support::seed_org_and_super_admin(&pool, org, "Layer import").await;
+    sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) VALUES($1,'equipment',true,'router-limit-test')")
+        .bind(org).execute(&pool).await.unwrap();
     let token = issue_token(
         &pool,
         private_pem.as_bytes(),
         public_pem.as_bytes(),
+        admin,
         "SUPER_ADMIN",
+        vec![],
     )
     .await;
     let service = build_router(app_state(

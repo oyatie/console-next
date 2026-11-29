@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [work-orders]
+operationId: listWorkOrderOptions
+summary: Search permitted branches, assets, people or work orders for a field command
+security: [{bearerAuth: []}]
+parameters:
+- {in: query, name: kind, required: true, schema: {type: string, enum: [branch, asset, mechanic, approver, plan_order]}}
+- {in: query, name: branch_id, schema: {type: string, format: uuid}}
+- {in: query, name: q, schema: {type: string, maxLength: 160}}
+- {in: query, name: offset, schema: {type: integer, minimum: 0}}
+responses:
+  '200':
+    description: Up to 26 options ordered by label and identifier.
+    content:
+      application/json:
+        schema:
+          type: array
+          items:
+            type: object
+            required: [id, branch_id, label, management_no]
+            properties:
+              id: {type: string, format: uuid}
+              branch_id: {type: string, format: uuid}
+              label: {type: string}
+              management_no: {type: [string, 'null']}
+  '403': {$ref: '#/components/responses/Forbidden'}

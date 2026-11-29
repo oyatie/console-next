@@ -1,3 +1,4 @@
+import { enOperations } from "./operations/en";
 import { enUiFlexibleColumns } from "./en/ui-flexible-columns";
 import { enUiLedger } from "./en/ui-ledger";
 import { enGovernanceRefusals } from "./en/governance";
@@ -7,6 +8,8 @@ import { enPrivacyRefusals } from "./en/privacy";
 import { enLeave } from "./en/leave";
 import { enOrgChangeRefusals } from "./en/org_change";
 import { enPayroll } from "./en/payroll";
+import { enPayrollOutlook } from "./en/payroll-outlook";
+import { enPayrollReview } from "./en/payroll-review";
 import { enPayrollRun } from "./en/payroll-run";
 import { enPayslip } from "./en/payslip";
 import { enUiShiftBar } from "./en/ui-shift-bar";
@@ -31,6 +34,8 @@ import { enAccounts } from "./en/accounts";
 import { enAccess } from "./en/access";
 import { enAccessReview } from "./en/access-review";
 import { enAccessLog } from "./en/access-log";
+import { enInternalCalendar } from "./en/internal-calendar";
+import { enBenefits } from "./en/benefits";
 import { enAudit } from "./en/audit";
 import { enAccessCodes } from "./en/access-codes";
 import { enDenied } from "./en/denied";
@@ -44,11 +49,14 @@ import { enAttendanceHolidays } from "./en/attendance-holidays";
 import { enAttendanceCrews } from "./en/attendance-crews";
 import { enAttendanceOverview } from "./en/attendance-overview";
 import { enAttendanceRecords } from "./en/attendance-records";
+import { enCollaboration } from "./collaboration/en";
+import { enEvaluation } from "./en/evaluation";
 import { enMe } from "./en/me";
 import { enTeam } from "./en/team";
 import { enImport } from "./en/import";
 import { enImportSheet } from "./en/import-sheet";
 import { enImportReview } from "./en/import-review";
+import { enBulletin } from "./en/bulletin";
 import { enNotice } from "./en/notice";
 import { enRenew } from "./en/renew";
 import { enImportChanges } from "./en/import-changes";
@@ -163,6 +171,8 @@ export const en = {
   ...enAccess,
   ...enAccessReview,
   ...enAccessLog,
+  ...enInternalCalendar,
+  ...enBenefits,
   ...enAudit,
   ...enAccessCodes,
   ...enDenied,
@@ -181,6 +191,7 @@ export const en = {
   ...enImportSheet,
   ...enImportReview,
   ...enNotice,
+  ...enBulletin,
   ...enRenew,
   ...enImportChanges,
   ...enImportValues,
@@ -270,7 +281,7 @@ export const en = {
   ...enEmpDoc,
   ...enPeopleJump,
   ...enOpsRecovery,
-  ...enNts, ...enPayroll, ...enPayrollRun, ...enPayslip,
+  ...enNts, ...enPayroll, ...enPayrollOutlook, ...enPayrollRun, ...enPayrollReview, ...enPayslip,
   ...enCommon,
   ...enSupport,
   ...enSupportAccess,
@@ -278,12 +289,13 @@ export const en = {
   ...enDirectoryViews,
   ...enUiWorklist,
   ...enUiLedger,
-  ...enMe,
-  ...enTeam,
-  ...enShellRoutes,
+  ...enOperations, ...enCollaboration, ...enEvaluation, ...enMe, ...enTeam, ...enShellRoutes, ...enAccessPolicies, ...enAccessCheck, ...enAuth,
 } as const;
 
 export type ScreenMessageId = keyof typeof en;
+import { enAccessCheck } from "./en/access-check";
+import { enAccessPolicies } from "./en/access-policies";
+import { enAuth } from "./en/auth";
 import { enDirectoryViews } from "./en/directory-views";
 import { enSettingsHub } from "./en/settings-hub";
 import { enShellRoutes } from "./en/shell-routes";

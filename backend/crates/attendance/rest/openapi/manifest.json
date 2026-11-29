@@ -78,6 +78,10 @@
     "/api/v1/attendance/people/{employee_id}/month": [
       "get"
     ],
+    "/api/v1/attendance/people/{employee_id}/overtime-decisions": [
+      "get",
+      "post"
+    ],
     "/api/v1/attendance/schedule/calendar": [
       "get"
     ],
@@ -163,6 +167,9 @@
     "AttendanceMonthGrid",
     "AttendanceMonthGridSummary",
     "AttendanceMonthState",
+    "AttendanceOvertimeDecision",
+    "AttendanceOvertimeDecisionInput",
+    "AttendanceOvertimeRegister",
     "AttendancePattern",
     "AttendancePatternInput",
     "AttendancePatternKind",

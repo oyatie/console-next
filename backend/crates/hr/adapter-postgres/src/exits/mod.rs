@@ -14,6 +14,8 @@ mod deadlines;
 pub use deadlines::settlement_deadlines;
 pub mod group_transfer_case;
 pub mod payloads;
+pub mod payment_plan;
+pub mod payment_run;
 pub mod queries;
 mod queries_service;
 mod reason;

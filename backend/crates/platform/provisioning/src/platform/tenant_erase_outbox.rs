@@ -156,7 +156,10 @@ impl PlatformProvisioner {
                     delete_outbox_row(pool, row.id).await?;
                     stats.deleted += 1;
                 }
-                Err(ref err) if row.bucket_kind == "REPLICA" && is_worm_retention_error(err) => {
+                Err(ref err)
+                    if matches!(row.bucket_kind.as_str(), "REPLICA" | "EXPLICIT")
+                        && is_worm_retention_error(err) =>
+                {
                     mark_worm_deferred(pool, row.id).await?;
                     stats.deferred_worm += 1;
                 }

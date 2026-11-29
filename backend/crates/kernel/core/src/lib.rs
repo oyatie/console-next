@@ -22,7 +22,9 @@ pub mod trace;
 pub mod transition;
 pub mod validation;
 
-pub use access_scope::{AccessScope, AccessScopeLevel, BranchProjection, ScopeNodeId};
+pub use access_scope::{
+    AccessScope, AccessScopeLevel, BranchAudience, BranchProjection, ScopeNodeId,
+};
 pub use audit::{
     ActorKind, AuditAction, AuditClassification, AuditCommandContext, AuditEvent, AuditOutcome,
     AuditRequestContext, AuditSource,

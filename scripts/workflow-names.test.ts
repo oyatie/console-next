@@ -21,7 +21,8 @@ function checkName(name: unknown, id: string, matrix = false) {
 }
 
 test.each(Object.entries(workflows))("%s gives every workflow and job a descriptive name", (file, workflow) => {
-  checkName(workflow.name, file.replace(/\.ya?ml$/, ""));
+  if (file === "ci.yml") expect(workflow.name).toBe("ci"); // Bound by the production signer.
+  else checkName(workflow.name, file.replace(/\.ya?ml$/, ""));
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === "ci-ok") expect(job.name).toBe("ci-ok");
     else checkName(job.name, id, !!job.strategy?.matrix);

@@ -228,13 +228,38 @@ async fn rates_every_stored_code_has_a_declared_label(pool: PgPool) {
     for row in response.json["items"].as_array().unwrap() {
         assert_eq!(row["name"], labels[row["code"].as_str().unwrap()]);
     }
-    let table = response.json["items"]
+    // rls-arming: ok owner reads every Korean withholding citation, including expired versions.
+    let annex: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT effective_from::text, effective_to_exclusive IS NULL OR effective_to_exclusive > entity_today()
+         FROM payroll_statutory_rates WHERE country_code='KR' AND code='SIMPLIFIED_WITHHOLDING_TABLE'
+         ORDER BY effective_from",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for date in ["2026-01-01", "2026-10-01"] {
+        assert!(
+            annex.iter().any(|(start, _)| start == date),
+            "missing Korean annex for {date}"
+        );
+    }
+    let returned: Vec<_> = response.json["items"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|row| row["code"] == "SIMPLIFIED_WITHHOLDING_TABLE")
-        .unwrap();
-    assert_eq!(table["name"], "근로소득 간이세액표");
-    assert_eq!(table["value"], Value::Null);
-    assert_eq!(table["status"], "HELD");
+        .filter(|row| row["code"] == "SIMPLIFIED_WITHHOLDING_TABLE")
+        .map(|table| {
+            assert_eq!(table["name"], "근로소득 간이세액표");
+            assert_eq!(table["value"], Value::Null);
+            assert_eq!(table["status"], "HELD");
+            table["effective_from"].as_str().unwrap()
+        })
+        .collect();
+    assert_eq!(
+        returned,
+        annex
+            .into_iter()
+            .filter_map(|(start, visible)| visible.then_some(start))
+            .collect::<Vec<_>>()
+    );
 }

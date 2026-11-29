@@ -130,7 +130,16 @@ async fn prehire_nbsp_name_uniqueness_caught_in_dry_run_and_never_500_on_apply(p
     assert_eq!(on_file_plan.rows[1].outcome, "refused");
     assert_eq!(on_file_plan.rows[1].refusal_code, Some("duplicate_in_file"));
 
-    // 3. In-file NBSP duplicate: dry_run catches two NBSP rows in the same file.
+    let nbsp_matches_space: bool = sqlx::query_scalar(
+        r"SELECT lower(regexp_replace($1::text, '\s', '', 'g')) = lower(regexp_replace($2::text, '\s', '', 'g'))",
+    )
+    .bind("Kim\u{00A0}Nbsp")
+    .bind("Kim Nbsp")
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // 3. The duplicate grouping follows the index for both NBSP and ASCII space.
     let in_file_run = i
         .preview(
             "nbsp-in-file.xlsx",
@@ -159,6 +168,13 @@ async fn prehire_nbsp_name_uniqueness_caught_in_dry_run_and_never_500_on_apply(p
                         "1994-04-04",
                         "NOT_ISSUED",
                     ],
+                    &[
+                        "NBSP-SPACE",
+                        "Park Nbsp",
+                        "2029-06-01",
+                        "1994-04-04",
+                        "NOT_ISSUED",
+                    ],
                 ],
             )],
             &WorkbookMappingRequest::default(),
@@ -167,11 +183,18 @@ async fn prehire_nbsp_name_uniqueness_caught_in_dry_run_and_never_500_on_apply(p
         .unwrap()
         .run_id;
     let in_file_plan = i.dry_run(in_file_run, decisions()).await;
-    assert_eq!(in_file_plan.review.blocking, 2, "{:?}", in_file_plan.rows);
+    assert_eq!(
+        in_file_plan.review.blocking,
+        if nbsp_matches_space { 3 } else { 2 }
+    );
+    assert_eq!(
+        in_file_plan.rows[2].refusal_code,
+        nbsp_matches_space.then_some("duplicate_in_file")
+    );
     assert_eq!(in_file_plan.rows[0].refusal_code, Some("duplicate_in_file"));
     assert_eq!(in_file_plan.rows[1].refusal_code, Some("duplicate_in_file"));
 
-    // 4. ASCII space vs NBSP matches Postgres index semantics cleanly without collision.
+    // 4. An existing NBSP name and an incoming ASCII-space name agree with the database index.
     let ascii_run = i
         .preview(
             "nbsp-ascii.xlsx",
@@ -201,12 +224,16 @@ async fn prehire_nbsp_name_uniqueness_caught_in_dry_run_and_never_500_on_apply(p
         .unwrap()
         .run_id;
     let ascii_plan = i.dry_run(ascii_run, decisions()).await;
-    assert_eq!(ascii_plan.review.blocking, 0, "{:?}", ascii_plan.review);
-    let ascii_report = i
-        .apply(ascii_run, &ascii_plan.dry_run_digest)
-        .await
-        .unwrap();
-    assert_eq!(ascii_report.inserted, 1);
+    let applied = i.apply(ascii_run, &ascii_plan.dry_run_digest).await;
+    if nbsp_matches_space {
+        assert_eq!(ascii_plan.review.blocking, 1);
+        assert_eq!(ascii_plan.rows[0].refusal_code, Some("duplicate_in_file"));
+        let err = applied.unwrap_err();
+        assert_eq!((err.status.as_u16(), err.code), (422, "import_unresolved"));
+    } else {
+        assert_eq!(ascii_plan.review.blocking, 0);
+        assert_eq!(applied.unwrap().inserted, 1);
+    }
 
     // 5. Concurrent creation between dry_run and apply returns 409, never 500.
     let race_run = i
@@ -256,5 +283,8 @@ async fn prehire_nbsp_name_uniqueness_caught_in_dry_run_and_never_500_on_apply(p
         .apply(race_run, &race_plan.dry_run_digest)
         .await
         .unwrap_err();
-    assert_eq!(apply_err.status, 409);
+    assert_eq!(
+        (apply_err.status.as_u16(), apply_err.code),
+        (409, "rows_changed_since_preview")
+    );
 }

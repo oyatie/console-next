@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { employerPremiumRows } from "../present";
+import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
@@ -216,6 +218,7 @@ export function RunPayslipPreview({
                 readOnly
                 density="dense"
                 items={[
+                  ...employerPremiumRows(line.employer_contributions),
                   {
                     key: "payDate",
                     label: t("payroll.create.payDate"),
@@ -227,6 +230,12 @@ export function RunPayslipPreview({
                       fmtDate(detail.run.pay_date)
                     ),
                   },
+                  ...(line.wage_source_ref ? [{
+                    key: "source",
+                    label: t("payrollRun.source.reference", { revision: line.wage_source_revision ?? 0 }),
+                    value: <>{line.wage_source_ref}{line.overtime_reconciled && line.employee_id &&
+                      <OvertimeReceiptDownload run={detail.run.id} employee={line.employee_id} />}</>,
+                  }] : []),
                   {
                     key: "bank",
                     label: t("payroll.run.bankField"),

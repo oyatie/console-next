@@ -87,6 +87,9 @@ test('the shared image preserves release provenance, probes and panic diagnostic
   assert.match(dockerfile, /org\.opencontainers\.image\.title="console-app"/);
   assert.match(dockerfile, /RUST_BACKTRACE=1 RUST_LIB_BACKTRACE=0/);
   assert.match(dockerfile, /COPY --from=web \/src\/api-probe.json \/app\/api-probe.json/);
+  for (const app of ['web', 'ops']) {
+    assert.ok(dockerfile.includes(`COPY --from=web /src/apps/${app}/dist /app/${app}`));
+  }
   assert.match(dockerfile, /node deploy\/ci\/api-probe.mjs backend\/openapi\/openapi.yaml "\$\{SOURCE_REVISION\}"/);
   assert.match(dockerfile, /USER 65532:65532/);
 });
@@ -94,6 +97,7 @@ test('the shared image preserves release provenance, probes and panic diagnostic
 test('runtime smoke requires two missing shells, a hardened app run and exit 64 for an invalid role', t => {
   const dir = mkdtempSync(join(tmpdir(), 'image-smoke-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'ops.html'), '<title>CossKorea Ops</title>');
   writeFileSync(join(dir, 'curl'), `#!/bin/bash
 case "\${!#}" in
   */healthz) echo '{"status":"ok","role":"api"}' ;;
@@ -106,6 +110,7 @@ esac
 set -e
 case "$1" in
   port) echo 127.0.0.1:8080; exit 0 ;;
+  cp) test "$2" = smoke-container:/app/ops/index.html; cp "$(dirname "$0")/ops.html" "$3"; exit 0 ;;
   logs|rm) exit 0 ;;
   run) shift ;;
   *) exit 99 ;;
@@ -161,6 +166,8 @@ esac
     const result = smoke('/bin/sh', 127, roleStatus);
     assert.equal(result.status, roleStatus === 64 ? 0 : 1, result.stderr);
   }
+  writeFileSync(join(dir, 'ops.html'), '<title>Console</title>');
+  assert.notEqual(smoke('/bin/sh', 127, 64).status, 0);
 });
 
 const revision = 'a'.repeat(40);

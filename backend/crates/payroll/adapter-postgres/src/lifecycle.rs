@@ -26,8 +26,7 @@
 
 use console_payroll_domain::{
     DeductionCode, GoldenPayrollCase, LineCalculationInput, PayrollReleaseGateInput,
-    ProfessionalReviewerKind, ProfessionalValidation, VerifiedNtsTaxRow, build_line_calculation,
-    validate_release_gate,
+    ProfessionalReviewerKind, ProfessionalValidation, VerifiedNtsTaxRow, validate_release_gate,
 };
 #[path = "lifecycle_amounts.rs"]
 mod amounts;
@@ -35,15 +34,11 @@ use amounts::{SourceAmounts, insert_line_calculation_in_tx, select_source_amount
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Row, Transaction};
-use time::format_description::well_known::Iso8601;
-use time::{Date, OffsetDateTime};
+use time::{Date, OffsetDateTime, format_description::well_known::Iso8601};
 use uuid::Uuid;
 
 const DEFAULT_LIMIT: i64 = 100;
 const MAX_LIMIT: i64 = 500;
-/// Cap on per-check blocking refs returned by the preflight (the note carries
-/// the full count).
-const PREFLIGHT_REF_CAP: i64 = 50;
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -67,7 +62,12 @@ pub struct ClosePreflight {
 
 mod dto;
 pub use dto::RunCalcSummary;
+mod employer_source;
 mod issuance;
+pub mod overtime;
+pub mod overtime_holds;
+pub mod professional_release;
+pub mod wage_sources;
 pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_payslip_issuance_in_tx};
 use issuance::{invalid_state, run_head};
 
@@ -184,228 +184,9 @@ const fn deduction_code_str(code: DeductionCode) -> &'static str {
     }
 }
 
-pub async fn calculate_run_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-) -> Result<CalculationOutcome, LifecycleError> {
-    let Some(run) = run_head(tx, run_id, true).await? else {
-        return Err(LifecycleError::NotFound);
-    };
-    if run.status != "ATTENDANCE_CLOSED" {
-        return Err(invalid_state("calculate", &run.status));
-    }
-    // The transient state is real: any concurrent reader inside this
-    // transaction window sees CALCULATING.
-    sqlx::query(
-        "UPDATE payroll_draft_runs SET status = 'CALCULATING', updated_at = now() WHERE id = $1",
-    )
-    .bind(run_id)
-    .execute(tx.as_mut())
-    .await?;
-
-    let version: i32 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(version), 0) + 1 FROM payroll_line_calculations WHERE run_id = $1",
-    )
-    .bind(run_id)
-    .fetch_one(tx.as_mut())
-    .await?;
-
-    let lines = sqlx::query(
-        "SELECT id, employee_id, employee_display_name, gross_pay_source_present, \
-                nts_tax_row_status, overtime_hours::float8 AS overtime_hours, \
-                source_data_import_row_ids \
-         FROM payroll_draft_lines WHERE run_id = $1 AND calculation_status <> 'VOID' \
-         ORDER BY employee_company, employee_display_name, id FOR UPDATE",
-    )
-    .bind(run_id)
-    .fetch_all(tx.as_mut())
-    .await?;
-
-    let mut calculated: i64 = 0;
-    let mut blocked: i64 = 0;
-    let mut exceptions_created: i64 = 0;
-
-    for row in &lines {
-        let line_id: Uuid = row.try_get("id")?;
-        let employee_id: Option<Uuid> = row.try_get("employee_id")?;
-        let display_name: String = row.try_get("employee_display_name")?;
-        let gross_present: bool = row.try_get("gross_pay_source_present")?;
-        let nts_status: String = row.try_get("nts_tax_row_status")?;
-        let overtime_hours: Option<f64> = row.try_get("overtime_hours")?;
-        let import_row_ids: Vec<Uuid> = row.try_get("source_data_import_row_ids")?;
-
-        let mut blockers: Vec<String> = Vec::new();
-        if !gross_present {
-            blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
-        }
-        if nts_status != "VERIFIED_SOURCE_ROW" {
-            blockers.push("NTS_TAX_ROW_UNVERIFIED".to_owned());
-        }
-
-        let mut amounts: Option<SourceAmounts> = None;
-        if blockers.is_empty() {
-            let canonical_rows: Vec<Value> = if import_row_ids.is_empty() {
-                Vec::new()
-            } else {
-                sqlx::query_scalar("SELECT canonical_row FROM data_import_rows WHERE id = ANY($1)")
-                    .bind(&import_row_ids)
-                    .fetch_all(tx.as_mut())
-                    .await?
-            };
-            // The readiness flags promised a verified source; if the linked
-            // ledger rows carry no payroll figures (NOT_MATERIALIZED) or two
-            // different figure sets (CONFLICTING), that is a truthful blocker
-            // — never an estimate, never an arbitrary pick.
-            match select_source_amounts(&canonical_rows) {
-                Ok(selected) => amounts = Some(selected),
-                Err(blocker) => blockers.push(blocker.to_owned()),
-            }
-        }
-
-        if let Some(amounts) = amounts {
-            let breakdown = [
-                amounts.base_pay_won,
-                amounts.overtime_pay_won,
-                amounts.meal_allowance_won,
-                amounts.taxable_won,
-            ];
-            match build_line_calculation(LineCalculationInput {
-                pay_date: run.period_end,
-                gross_won: amounts.gross_won,
-                pension_standard_monthly_income_won: amounts.pension_standard_monthly_income_won,
-                tax_row: amounts.tax_row,
-            }) {
-                Ok(calc) => {
-                    let deductions: Vec<Value> = calc
-                        .lines
-                        .iter()
-                        .map(|line| {
-                            json!({
-                                "code": deduction_code_str(line.code),
-                                "label_ko": line.label_ko,
-                                "amount_won": line.amount_won,
-                                "source_url": line.source_url,
-                            })
-                        })
-                        .collect();
-                    insert_line_calculation_in_tx(
-                        tx,
-                        line_id,
-                        version,
-                        calc.gross_won,
-                        &deductions,
-                        calc.total_employee_deductions_won,
-                        calc.net_won,
-                        &calc.tax_table_version,
-                        breakdown,
-                    )
-                    .await?;
-                    calculated += 1;
-                    sqlx::query(
-                        "UPDATE payroll_draft_lines SET calculation_status = 'READY_FOR_REVIEW', \
-                         blockers = '[]'::jsonb, updated_at = now() WHERE id = $1",
-                    )
-                    .bind(line_id)
-                    .execute(tx.as_mut())
-                    .await?;
-                }
-                Err(err) => {
-                    blockers.push(format!("CALCULATION_REJECTED: {}", err.message));
-                    blocked += 1;
-                    write_line_blockers(tx, line_id, &blockers).await?;
-                }
-            }
-        } else {
-            blocked += 1;
-            write_line_blockers(tx, line_id, &blockers).await?;
-        }
-
-        // Real attendance-derived signal: overtime hours on the roster line
-        // mean the overtime allowance must be confirmed against the gross
-        // source. The delta is NOT derivable from a verified source, so it
-        // stays NULL.
-        if overtime_hours.unwrap_or(0.0) > 0.0 {
-            let inserted = sqlx::query(
-                "INSERT INTO payroll_run_exceptions \
-                 (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
-                  amount_delta_won, summary_ko, detail, linked_refs) \
-                 SELECT l.org_id, l.run_id, l.id, l.employee_id, l.employee_display_name, \
-                        'OVERTIME_ALLOWANCE', 'warn', NULL, $2, $3, $4 \
-                 FROM payroll_draft_lines l WHERE l.id = $1 \
-                 ON CONFLICT (org_id, run_id, line_id, kind) WHERE line_id IS NOT NULL \
-                 DO NOTHING",
-            )
-            .bind(line_id)
-            .bind(format!(
-                "연장 {:.1}시간 — 연장수당 반영 확인 필요",
-                overtime_hours.unwrap_or(0.0)
-            ))
-            .bind(json!({ "overtime_hours": overtime_hours }))
-            .bind(json!([
-                { "kind": "payroll_line", "code": display_name, "id": line_id },
-                { "kind": "employee", "code": display_name, "id": employee_id },
-            ]))
-            .execute(tx.as_mut())
-            .await?;
-            exceptions_created += i64::try_from(inserted.rows_affected()).unwrap_or(0);
-        }
-    }
-
-    // Carry-forward: HELD exceptions from the previous run of the same series
-    // are re-opened on this run (carried_from_run_id keeps the lineage).
-    let carried = sqlx::query(
-        "INSERT INTO payroll_run_exceptions \
-         (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
-          amount_delta_won, summary_ko, detail, linked_refs, carried_from_run_id) \
-         SELECT e.org_id, $1, NULL, e.employee_id, e.employee_display_name, e.kind, \
-                e.severity, e.amount_delta_won, e.summary_ko, e.detail, e.linked_refs, e.run_id \
-         FROM payroll_run_exceptions e \
-         WHERE e.status = 'HELD' \
-           AND e.run_id = (SELECT r.id FROM payroll_draft_runs r \
-                           WHERE r.source_label = $2 AND r.period_end < $3 \
-                           ORDER BY r.period_end DESC LIMIT 1) \
-           AND NOT EXISTS (SELECT 1 FROM payroll_run_exceptions x \
-                           WHERE x.run_id = $1 AND x.carried_from_run_id = e.run_id \
-                             AND x.kind = e.kind \
-                             AND x.employee_id IS NOT DISTINCT FROM e.employee_id)",
-    )
-    .bind(run_id)
-    .bind(&run.source_label)
-    .bind(run.period_start)
-    .execute(tx.as_mut())
-    .await?;
-    exceptions_created += i64::try_from(carried.rows_affected()).unwrap_or(0);
-
-    sqlx::query(
-        "UPDATE payroll_draft_runs SET status = 'CALCULATED', updated_at = now() WHERE id = $1",
-    )
-    .bind(run_id)
-    .execute(tx.as_mut())
-    .await?;
-
-    Ok(CalculationOutcome {
-        version,
-        calculated_lines: calculated,
-        blocked_lines: blocked,
-        exceptions_created,
-    })
-}
-
-async fn write_line_blockers(
-    tx: &mut Transaction<'_, Postgres>,
-    line_id: Uuid,
-    blockers: &[String],
-) -> Result<(), LifecycleError> {
-    sqlx::query(
-        "UPDATE payroll_draft_lines SET calculation_status = 'BLOCKED_LEGAL_GATE', \
-         blockers = $2, updated_at = now() WHERE id = $1",
-    )
-    .bind(line_id)
-    .bind(serde_json::to_value(blockers).map_err(json_internal)?)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
-}
+#[path = "run_calculation.rs"]
+mod run_calculation;
+pub use run_calculation::calculate_run_in_tx;
 
 // ---------------------------------------------------------------------------
 // Exceptions
@@ -527,6 +308,7 @@ pub async fn resolve_exception_in_tx(
         Some("OPEN") => {}
         Some(_) => return Err(LifecycleError::AlreadyResolved),
     }
+    overtime_holds::verify_resolution(tx, run_id, exception_id, action).await?;
     let row = sqlx::query(
         "UPDATE payroll_run_exceptions \
          SET status = $3, resolved_by = $4, resolved_at = now(), resolved_reason = $5, \
@@ -567,171 +349,18 @@ pub async fn exception_counts_in_tx(
 
 #[path = "decisions.rs"]
 mod decisions;
-pub use decisions::{decide_run_in_tx, submit_run_in_tx};
-
-pub async fn withdraw_run_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-) -> Result<(), LifecycleError> {
-    let Some(run) = run_head(tx, run_id, true).await? else {
-        return Err(LifecycleError::NotFound);
-    };
-    if run.status != "REJECTED" {
-        return Err(invalid_state("withdraw", &run.status));
-    }
-    // The rejection evidence lives in the audit trail; the columns reset so
-    // the SoD CHECK admits a fresh submit/decide pair.
-    sqlx::query(
-        "UPDATE payroll_draft_runs \
-         SET status = 'CALCULATED', submitted_by = NULL, submitted_at = NULL, \
-             decided_by = NULL, decided_at = NULL, decision_reason = NULL, updated_at = now() \
-         WHERE id = $1",
-    )
-    .bind(run_id)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
-}
+pub use decisions::{
+    decide_run_in_tx, decide_with_verification_in_tx, submit_run_in_tx, withdraw_run_in_tx,
+};
 
 // ---------------------------------------------------------------------------
 // Disbursement (operator-attested; no bank API exists)
 // ---------------------------------------------------------------------------
 
-fn disbursement_from_row(row: &sqlx::postgres::PgRow) -> Result<Disbursement, LifecycleError> {
-    Ok(Disbursement {
-        id: row.try_get("id")?,
-        run_id: row.try_get("run_id")?,
-        scheduled_at: row.try_get("scheduled_at")?,
-        status: row.try_get("status")?,
-        attested_by: row.try_get("attested_by")?,
-        attested_at: row.try_get("attested_at")?,
-        reason: row.try_get("reason")?,
-        created_at: row.try_get("created_at")?,
-        updated_at: row.try_get("updated_at")?,
-    })
-}
-
-pub async fn get_disbursement_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-) -> Result<Option<Disbursement>, LifecycleError> {
-    let row = sqlx::query(
-        "SELECT id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                created_at, updated_at \
-         FROM payroll_disbursements WHERE run_id = $1",
-    )
-    .bind(run_id)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    row.as_ref().map(disbursement_from_row).transpose()
-}
-
-pub async fn schedule_disbursement_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-    scheduled_at: OffsetDateTime,
-) -> Result<Disbursement, LifecycleError> {
-    let Some(run) = run_head(tx, run_id, true).await? else {
-        return Err(LifecycleError::NotFound);
-    };
-    if run.status != "APPROVED" {
-        return Err(invalid_state("schedule disbursement for", &run.status));
-    }
-    let row = sqlx::query(
-        "INSERT INTO payroll_disbursements (org_id, run_id, scheduled_at) \
-         SELECT r.org_id, r.id, $2 FROM payroll_draft_runs r WHERE r.id = $1 \
-         ON CONFLICT (run_id) DO NOTHING \
-         RETURNING id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                   created_at, updated_at",
-    )
-    .bind(run_id)
-    .bind(scheduled_at)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    let Some(row) = row else {
-        return Err(LifecycleError::InvalidState(
-            "a disbursement is already scheduled for this run".to_owned(),
-        ));
-    };
-    sqlx::query(
-        "UPDATE payroll_draft_runs SET status = 'DISBURSEMENT_SCHEDULED', updated_at = now() \
-         WHERE id = $1",
-    )
-    .bind(run_id)
-    .execute(tx.as_mut())
-    .await?;
-    disbursement_from_row(&row)
-}
-
-pub async fn attest_disbursement_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-    actor: Uuid,
-    new_status: &str,
-    reason: Option<&str>,
-) -> Result<Disbursement, LifecycleError> {
-    let Some(run) = run_head(tx, run_id, true).await? else {
-        return Err(LifecycleError::NotFound);
-    };
-    let row = sqlx::query(
-        "SELECT id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                created_at, updated_at \
-         FROM payroll_disbursements WHERE run_id = $1 FOR UPDATE",
-    )
-    .bind(run_id)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    let Some(row) = row else {
-        return Err(LifecycleError::InvalidState(
-            "no disbursement is scheduled for this run".to_owned(),
-        ));
-    };
-    let current = disbursement_from_row(&row)?;
-    let allowed = matches!(
-        (current.status.as_str(), new_status),
-        ("SCHEDULED", "SUBMITTED_TO_BANK")
-            | ("SUBMITTED_TO_BANK", "PAID")
-            | ("SUBMITTED_TO_BANK", "FAILED")
-            | ("FAILED", "SCHEDULED")
-    );
-    if !allowed {
-        return Err(LifecycleError::InvalidTransition(format!(
-            "cannot attest {new_status} from {}",
-            current.status
-        )));
-    }
-    if new_status == "FAILED" && reason.is_none_or(|r| r.trim().is_empty()) {
-        return Err(LifecycleError::Validation(
-            "a reason is required to attest a failed disbursement".to_owned(),
-        ));
-    }
-    let row = sqlx::query(
-        "UPDATE payroll_disbursements \
-         SET status = $2, attested_by = $3, attested_at = now(), \
-             reason = CASE WHEN $2 = 'FAILED' THEN $4 ELSE NULL END, updated_at = now() \
-         WHERE run_id = $1 \
-         RETURNING id, run_id, scheduled_at, status, attested_by, attested_at, reason, \
-                   created_at, updated_at",
-    )
-    .bind(run_id)
-    .bind(new_status)
-    .bind(actor)
-    .bind(reason)
-    .fetch_one(tx.as_mut())
-    .await?;
-    if new_status == "PAID" {
-        if run.status != "DISBURSEMENT_SCHEDULED" {
-            return Err(invalid_state("mark paid", &run.status));
-        }
-        sqlx::query(
-            "UPDATE payroll_draft_runs SET status = 'PAID', updated_at = now() WHERE id = $1",
-        )
-        .bind(run_id)
-        .execute(tx.as_mut())
-        .await?;
-    }
-    disbursement_from_row(&row)
-}
+mod disbursement;
+pub use disbursement::{
+    attest_disbursement_in_tx, get_disbursement_in_tx, schedule_disbursement_in_tx,
+};
 
 // ---------------------------------------------------------------------------
 // Payslip issuance (release-gated) + delivery readback
@@ -1092,13 +721,13 @@ mod tests {
     fn release_gate_record() -> Value {
         json!({
             "release_gate": {
-                "rate_table_version": "statutory-rates-2026-06-27",
+                "rate_table_version": console_payroll_domain::KR_RATE_TABLE_VERSION,
                 "official_source_urls": [
                     "https://www.nps.or.kr/pnsinfo/ntpsklg/getOHAF0038M0.do",
                 ],
                 "golden_cases": [{
                     "case_id": "GC-2026-06-A",
-                    "rate_table_version": "statutory-rates-2026-06-27",
+                    "rate_table_version": console_payroll_domain::KR_RATE_TABLE_VERSION,
                     "professionally_validated": true,
                     "pay_date": "2026-06-30",
                     "monthly_gross_pay_won": 3_000_000,

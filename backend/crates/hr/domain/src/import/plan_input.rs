@@ -12,6 +12,8 @@ pub struct ImportRow {
     pub sheet: String,
     pub row: i32,
     pub name: String,
+    /// Identity key under the roster database collation.
+    pub name_key: String,
     pub company: String,
     pub company_brn: Option<String>,
     pub employee_number: Option<String>,

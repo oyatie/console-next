@@ -1,6 +1,7 @@
 use crate::context::principal_from_headers;
 use crate::error::RestError;
 use crate::me::authz::served_authz_projection;
+use crate::me::served_modules::ServedModules;
 use crate::state::IdentityRestState;
 use crate::users::dto::UpdateSelfRequest;
 use axum::Json;
@@ -61,12 +62,104 @@ pub(crate) async fn get_me_authz(
     State(state): State<IdentityRestState>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    // The resolved Principal already carries the live branch scope + runtime
-    // custom-role grants (armed under this request's org), so the projection is
-    // pure — no DB read beyond principal resolution.
     let principal = principal_from_headers(&state, &headers).await?;
+    use console_platform_request_context::tenant_module::TenantModule;
+    let tasks = (state.evaluation_tasks)(&principal);
+    let (read_cycles, create_cycles) = (state.evaluation_cycles)(&principal);
+    let (read_benefits, manage_benefits) = (state.benefit_access)(&principal);
+    let (read_compliance, manage_compliance) = (state.compliance_access)(&principal);
+    let (read_consulting, manage_consulting) = (state.consulting_access)(&principal);
+    use console_platform_authz::Feature;
+    let may = |feature| console_platform_authz::permit_capability(&principal, feature).is_ok();
+    let (registry, rentals) = state.equipment_served;
+    let sales = state.sales_served && may(Feature::SalesManage);
+    let kpi = state.reporting_served && may(Feature::KpiRead);
+    let diary = state.reporting_served && may(Feature::DailyPlanReview);
+    let schedules = state.inspections_served && may(Feature::InspectionScheduleManage);
+    let rounds = state.inspections_served && may(Feature::InspectionRoundComplete);
+    let requested = [
+        (TenantModule::WorkOrders, state.work_orders_served),
+        (TenantModule::Equipment, registry || rentals),
+        (TenantModule::Reporting, kpi || diary),
+        (TenantModule::Sales, sales),
+        (
+            TenantModule::Polls,
+            state.polls_served && (state.calendar_access)(&principal),
+        ),
+        (TenantModule::Support, state.support_desk_served),
+        (TenantModule::Notices, state.notices_served),
+        (TenantModule::Inspections, schedules || rounds),
+        (
+            TenantModule::Consulting,
+            read_consulting || manage_consulting,
+        ),
+        (
+            TenantModule::Compliance,
+            read_compliance || manage_compliance,
+        ),
+        (
+            TenantModule::Evaluation,
+            tasks || read_cycles || create_cycles,
+        ),
+        (TenantModule::Benefits, read_benefits || manage_benefits),
+        (TenantModule::Calendar, (state.calendar_access)(&principal)),
+    ]
+    .into_iter()
+    .filter_map(|(module, allowed)| allowed.then_some(module))
+    .collect();
+    let enabled = TenantModule::enabled_modules(state.pool(), principal.org_id, requested)
+        .await
+        .map_err(RestError::from_kernel)?;
+    let evaluation = enabled.contains(&TenantModule::Evaluation);
+    let support = enabled.contains(&TenantModule::Support);
+    let staff = support && (state.support_staff)(&principal);
+    let notices = enabled.contains(&TenantModule::Notices);
+    let reporting = enabled.contains(&TenantModule::Reporting);
+    let inspections = enabled.contains(&TenantModule::Inspections);
+    let benefits = enabled.contains(&TenantModule::Benefits);
+    let compliance = enabled.contains(&TenantModule::Compliance);
+    let consulting = enabled.contains(&TenantModule::Consulting);
+    let calendar = enabled.contains(&TenantModule::Calendar);
     Ok(Json(served_authz_projection(
         &principal,
-        state.documents_served,
+        ServedModules {
+            work_orders: enabled.contains(&TenantModule::WorkOrders),
+            equipment: (
+                enabled.contains(&TenantModule::Equipment) && registry,
+                enabled.contains(&TenantModule::Equipment) && rentals,
+            ),
+            mail: state.mail_served,
+            notification_center: state.notification_center_served,
+            documents: state.documents_served,
+            sales: enabled.contains(&TenantModule::Sales),
+            analytics_projection: (state.projection_available)(&principal),
+            integrity: (state.integrity_access)(&principal),
+            ledger: (state.ledger_access)(&principal),
+            evidence: if compliance {
+                (state.evidence_access)(&principal)
+            } else {
+                (false, false, false)
+            },
+            compliance: (
+                compliance && read_compliance,
+                compliance && manage_compliance,
+            ),
+            polls: enabled.contains(&TenantModule::Polls),
+            support: (support, staff, staff && may(Feature::WorkOrderStart)),
+            notices: (
+                notices,
+                notices && console_platform_authz::authorize_publication(&principal, None).is_ok(),
+            ),
+            reporting: (reporting && kpi, reporting && diary),
+            inspections: (inspections && schedules, inspections && rounds),
+            benefits: (benefits && read_benefits, benefits && manage_benefits),
+            consulting: (
+                consulting && read_consulting,
+                consulting && manage_consulting,
+            ),
+            calendar,
+            evaluation_tasks: evaluation && tasks,
+            evaluation_cycles: (evaluation && read_cycles, evaluation && create_cycles),
+        },
     )))
 }

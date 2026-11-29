@@ -5,9 +5,13 @@
 //! one yet.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod equipment_revision;
+use equipment_revision::lock_observed_revision;
+mod substitution_history;
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::Path;
+use substitution_history::fetch_equipment_timeline_substitutions;
 
 use calamine::{Data, DataType, Range, Reader, open_workbook_auto, open_workbook_auto_from_rs};
 use console_kernel_core::{
@@ -361,18 +365,25 @@ impl PgRegistryStore {
     }
 
     /// Apply a partial update to one equipment row, audited with before/after.
-    // console-gate: state-changing-handler
     pub async fn update_equipment(
         &self,
         command: UpdateEquipmentCommand,
     ) -> Result<AuditEventId, PgRegistryError> {
+        self.update_equipment_if_current(command, None).await
+    }
+
+    // console-gate: state-changing-handler
+    pub async fn update_equipment_if_current(
+        &self,
+        command: UpdateEquipmentCommand,
+        expected: Option<OffsetDateTime>,
+    ) -> Result<AuditEventId, PgRegistryError> {
         if command.fields.is_empty() {
             return Err(KernelError::validation("no equipment fields to update").into());
         }
-        let existing =
-            fetch_equipment_admin_row(self.pool(), command.equipment_id, &command.branch_scope)
-                .await?
-                .ok_or_else(|| KernelError::not_found("equipment was not found"))?;
+        let existing = self
+            .required_admin_row(command.equipment_id, command.branch_scope.clone())
+            .await?;
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
         let before_snapshot = existing.snapshot.clone();
@@ -395,6 +406,7 @@ impl PgRegistryStore {
 
         with_audit::<_, (), PgRegistryError>(&self.pool, event, move |tx| {
             Box::pin(async move {
+                lock_observed_revision(tx, equipment_id, existing.updated_at, expected).await?;
                 if let Some(customer_name) = fields.customer_name.as_deref() {
                     let customer_id =
                         upsert_customer(tx, branch_uuid, customer_name, org_uuid).await?;
@@ -491,15 +503,22 @@ impl PgRegistryStore {
     /// a NEW version (`status = 'ROLLBACK'`, `source_version = target`), never
     /// by mutating history. The stored content is re-applied through the same
     /// scalar update path a normal edit uses, inside one audited transaction.
-    // console-gate: state-changing-handler
     pub async fn rollback_equipment(
         &self,
         command: RollbackEquipmentCommand,
     ) -> Result<i32, PgRegistryError> {
-        let existing =
-            fetch_equipment_admin_row(self.pool(), command.equipment_id, &command.branch_scope)
-                .await?
-                .ok_or_else(|| KernelError::not_found("equipment was not found"))?;
+        self.rollback_equipment_if_current(command, None).await
+    }
+
+    // console-gate: state-changing-handler
+    pub async fn rollback_equipment_if_current(
+        &self,
+        command: RollbackEquipmentCommand,
+        expected: Option<OffsetDateTime>,
+    ) -> Result<i32, PgRegistryError> {
+        let existing = self
+            .required_admin_row(command.equipment_id, command.branch_scope.clone())
+            .await?;
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
         let equipment_id = command.equipment_id;
@@ -524,6 +543,7 @@ impl PgRegistryStore {
 
         with_audit::<_, i32, PgRegistryError>(&self.pool, event, move |tx| {
             Box::pin(async move {
+                lock_observed_revision(tx, equipment_id, existing.updated_at, expected).await?;
                 let target = EQUIPMENT_VERSIONS
                     .get(tx, *equipment_id.as_uuid(), target_version)
                     .await?
@@ -561,15 +581,22 @@ impl PgRegistryStore {
 
     /// Soft-delete one equipment row by marking it Disposed. Never hard
     /// deletes, so audit history and work-order/substitution FKs stay intact.
-    // console-gate: state-changing-handler
     pub async fn soft_delete_equipment(
         &self,
         command: DeleteEquipmentCommand,
     ) -> Result<(), PgRegistryError> {
-        let existing =
-            fetch_equipment_admin_row(self.pool(), command.equipment_id, &command.branch_scope)
-                .await?
-                .ok_or_else(|| KernelError::not_found("equipment was not found"))?;
+        self.soft_delete_equipment_if_current(command, None).await
+    }
+
+    // console-gate: state-changing-handler
+    pub async fn soft_delete_equipment_if_current(
+        &self,
+        command: DeleteEquipmentCommand,
+        expected: Option<OffsetDateTime>,
+    ) -> Result<(), PgRegistryError> {
+        let existing = self
+            .required_admin_row(command.equipment_id, command.branch_scope.clone())
+            .await?;
         if existing.status == EquipmentStatus::Disposed {
             return Err(KernelError::conflict("equipment is already disposed").into());
         }
@@ -588,6 +615,7 @@ impl PgRegistryStore {
 
         with_audit::<_, (), PgRegistryError>(&self.pool, event, move |tx| {
             Box::pin(async move {
+                lock_observed_revision(tx, equipment_id, existing.updated_at, expected).await?;
                 sqlx::query(
                     "UPDATE registry_equipment SET status = $2, updated_at = now() WHERE id = $1",
                 )
@@ -898,7 +926,7 @@ impl PgRegistryStore {
                 let substitutions = fetch_equipment_timeline_substitutions(
                     tx.as_mut(),
                     equipment_id,
-                    &branch_scope,
+                    &branch_scope.clone().into(),
                 )
                 .await?;
                 let cost_summary =
@@ -1809,37 +1837,6 @@ async fn fetch_equipment_timeline_work_orders(
         .collect()
 }
 
-async fn fetch_equipment_timeline_substitutions(
-    conn: &mut PgConnection,
-    equipment_id: uuid::Uuid,
-    branch_scope: &BranchScope,
-) -> Result<Vec<EquipmentTimelineSubstitution>, PgRegistryError> {
-    let mut builder = QueryBuilder::<Postgres>::new(
-        r#"
-        SELECT
-            sub.id                      AS id,
-            sub.source_equipment_id     AS source_equipment_id,
-            sub.substitute_equipment_id AS substitute_equipment_id,
-            sub.assignment_location     AS assignment_location,
-            sub.assigned_at             AS assigned_at,
-            sub.returned_at             AS returned_at
-        FROM equipment_substitutions sub
-        WHERE (sub.source_equipment_id =
-        "#,
-    );
-    builder.push_bind(equipment_id);
-    builder.push(" OR sub.substitute_equipment_id = ");
-    builder.push_bind(equipment_id);
-    builder.push(")");
-    push_branch_scope_column_filter(&mut builder, "sub.branch_id", branch_scope);
-    builder.push(" ORDER BY sub.assigned_at DESC LIMIT 6");
-
-    let rows = builder.build().fetch_all(conn).await?;
-    rows.iter()
-        .map(equipment_timeline_substitution_from_row)
-        .collect()
-}
-
 async fn fetch_equipment_cost_summary(
     conn: &mut PgConnection,
     equipment_id: uuid::Uuid,
@@ -1997,7 +1994,7 @@ fn equipment_timeline_graph_from_parts(
         );
     }
 
-    for substitution in &substitutions {
+    for substitution in substitutions.iter().take(6) {
         let relationship = if substitution.source_equipment_id == base.equipment_id {
             "대차 투입"
         } else {
@@ -2044,6 +2041,10 @@ fn equipment_timeline_graph_from_parts(
             site_id: base.site_id,
             site_name: base.site_name,
         },
+        active_substitutions: substitutions
+            .into_iter()
+            .filter(|s| s.returned_at.is_none())
+            .collect(),
         lifecycle_events,
         graph,
         work_order_count,
@@ -3113,92 +3114,6 @@ async fn insert_equipment(
     Ok(())
 }
 
-/// One equipment row's branch, identity, status, and JSON snapshot for the
-/// admin CRUD path (update/delete need the before-image for the audit row).
-#[derive(Debug, Clone)]
-struct EquipmentAdminRow {
-    branch_id: BranchId,
-    equipment_no: EquipmentNo,
-    status: EquipmentStatus,
-    snapshot: serde_json::Value,
-}
-
-/// Fetch one equipment row for an admin mutation, **already narrowed to the
-/// caller's branch scope**. A row in another branch of the same org returns
-/// `None` — indistinguishable from a missing row, so existence is not revealed.
-/// The check lives here, not in each handler, because every by-primary-key
-/// equipment mutation (update, rollback, soft delete, and the object-action
-/// write-back that routes through update) funnels through this one fetch.
-/// Mirrors `update_site`.
-async fn fetch_equipment_admin_row(
-    pool: &PgPool,
-    equipment_id: EquipmentId,
-    branch_scope: &BranchScope,
-) -> Result<Option<EquipmentAdminRow>, PgRegistryError> {
-    let org = current_org().map_err(KernelError::from)?;
-    let row = with_org_conn::<_, _, PgRegistryError>(pool, org, move |tx| {
-        Box::pin(async move {
-            Ok(sqlx::query(
-                r#"
-        SELECT id, branch_id, equipment_no, status, management_no, model,
-               specification, ton_text, ton_milli, power_label,
-               manager_name, placement_location, placement_no, operation_shift,
-               maker, vin, vehicle_registration_no, insured, insurer,
-               policy_holder, insured_party, asset_owner, rental_fee,
-               vehicle_value, residual_value, note
-        FROM registry_equipment
-        WHERE id = $1
-        "#,
-            )
-            .bind(*equipment_id.as_uuid())
-            .fetch_optional(tx.as_mut())
-            .await?)
-        })
-    })
-    .await?;
-    let Some(row) = row else {
-        return Ok(None);
-    };
-    if !branch_scope.allows(BranchId::from_uuid(row.try_get("branch_id")?)) {
-        return Ok(None);
-    }
-    let equipment_no = EquipmentNo::parse(row.try_get::<String, _>("equipment_no")?)?;
-    let status = EquipmentStatus::parse(&row.try_get::<String, _>("status")?)?;
-    let snapshot = json!({
-        "id": EquipmentId::from_uuid(row.try_get("id")?),
-        "equipment_no": equipment_no.as_str(),
-        "status": status,
-        "management_no": row.try_get::<Option<String>, _>("management_no")?,
-        "model": row.try_get::<Option<String>, _>("model")?,
-        "specification": row.try_get::<String, _>("specification")?,
-        "ton_text": row.try_get::<String, _>("ton_text")?,
-        "ton_milli": row.try_get::<Option<i32>, _>("ton_milli")?,
-        "power_label": row.try_get::<Option<String>, _>("power_label")?,
-        "manager_name": row.try_get::<Option<String>, _>("manager_name")?,
-        "placement_location": row.try_get::<Option<String>, _>("placement_location")?,
-        "placement_no": row.try_get::<Option<String>, _>("placement_no")?,
-        "operation_shift": row.try_get::<Option<String>, _>("operation_shift")?,
-        "maker": row.try_get::<Option<String>, _>("maker")?,
-        "vin": row.try_get::<Option<String>, _>("vin")?,
-        "vehicle_registration_no": row.try_get::<Option<String>, _>("vehicle_registration_no")?,
-        "insured": row.try_get::<Option<bool>, _>("insured")?,
-        "insurer": row.try_get::<Option<String>, _>("insurer")?,
-        "policy_holder": row.try_get::<Option<String>, _>("policy_holder")?,
-        "insured_party": row.try_get::<Option<String>, _>("insured_party")?,
-        "asset_owner": row.try_get::<Option<String>, _>("asset_owner")?,
-        "rental_fee": row.try_get::<Option<i64>, _>("rental_fee")?,
-        "vehicle_value": row.try_get::<Option<i64>, _>("vehicle_value")?,
-        "residual_value": row.try_get::<Option<i64>, _>("residual_value")?,
-        "note": row.try_get::<Option<String>, _>("note")?,
-    });
-    Ok(Some(EquipmentAdminRow {
-        branch_id: BranchId::from_uuid(row.try_get("branch_id")?),
-        equipment_no,
-        status,
-        snapshot,
-    }))
-}
-
 /// Build the equipment master row the create command would persist, deriving
 /// the prefix codes from the validated `equipment_no` exactly like the importer.
 fn master_list_row_from_create(command: &CreateEquipmentCommand) -> MasterListEquipment {
@@ -3316,7 +3231,7 @@ fn update_after_snapshot(
     let mut after = before.clone();
     let Some(map) = after.as_object_mut() else {
         // The before-snapshot is always built as a JSON object by
-        // `fetch_equipment_admin_row`; if that ever changes, fall back to the
+        // `required_admin_row`; if that ever changes, fall back to the
         // unmodified before-image rather than panicking.
         return after;
     };

@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+use super::{
+    payment_plan::{PaymentKind, active_component, confirmed},
+    store::load_exit_case_context,
+};
+use crate::{
+    HrError, authz::authorize_hr_case, cases::register::Register, own_record::own_record_guard,
+};
+use console_hr_domain::{
+    cases::clocks::Clock,
+    exits::{
+        case::ExitCaseContext,
+        settlement_due::{SettlementDue, settlement_windows},
+    },
+    text::parse_yyyy_mm_dd,
+};
+use console_kernel_core::{KernelError, OrgId};
+use console_platform_authz::{Feature, Principal};
+use console_platform_db::statutory_read::load_statutory_register;
+use sqlx::{Postgres, Transaction};
+use time::Date;
+use uuid::Uuid;
+pub(super) async fn validate_active_window(
+    tx: &mut Transaction<'_, Postgres>,
+    context: &ExitCaseContext,
+    due: SettlementDue,
+    key: &str,
+    date: Date,
+    org: OrgId,
+) -> Result<(), HrError> {
+    let case = context.id;
+    let component: Option<(String,String)> = sqlx::query_as(
+                "SELECT c.state,i.status FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id
+                 WHERE i.org_id=$1 AND i.case_id=$2 AND i.item_key=$3 FOR UPDATE OF c,i"
+            ).bind(org.as_uuid()).bind(case).bind(key).fetch_optional(tx.as_mut()).await?;
+    if !confirmed(&context.status) || !component.is_some_and(|(c, i)| active_component(&c, &i)) {
+        return Err(KernelError::invalid_transition(
+            "payment plans require a confirmed exit with an open payment item",
+        )
+        .into());
+    }
+    let last_day = parse_yyyy_mm_dd(&context.effective_exit_date)?;
+    let register = Register(load_statutory_register(tx.as_mut()).await?);
+    let window = settlement_windows(last_day, &register)
+        .into_iter()
+        .find(|w| w.due == due)
+        .ok_or_else(|| HrError::internal("settlement window unavailable"))?;
+    if window.opens_on.is_none_or(|open| date < open)
+        || matches!(window.clock, Clock::Due {date: limit, held:false} if date > limit)
+    {
+        return Err(
+            KernelError::validation("payment date is outside the settlement window")
+                .with_field("planned_pay_date")
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+pub async fn authorize_statement_subject(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    case: Uuid,
+) -> Result<ExitCaseContext, HrError> {
+    let org = principal.org_id;
+    let context = load_exit_case_context(tx, *org.as_uuid(), case, true).await?;
+    authorize_hr_case(
+        tx,
+        principal,
+        Feature::ExitSettlementManage,
+        context.branch_id,
+        context.employee_id,
+    )
+    .await?;
+    own_record_guard(
+        tx,
+        org,
+        principal.user_id,
+        context.employee_id,
+        Feature::ExitSettlementManage,
+    )
+    .await?;
+    Ok(context)
+}
+
+pub async fn verify_statement(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    context: &ExitCaseContext,
+    kind: PaymentKind,
+    date: Date,
+    gross: i64,
+) -> Result<Option<String>, HrError> {
+    let case = context.id;
+    let (due, key) = kind.component();
+    validate_active_window(tx, context, due, key, date, org).await?;
+    let plan: Option<Date> = sqlx::query_scalar("SELECT CASE WHEN $3='X6' THEN final_pay_planned_on ELSE severance_planned_on END FROM employee_exit_cases WHERE id=$1 AND org_id=$2")
+        .bind(case).bind(org.as_uuid()).bind(key).fetch_one(tx.as_mut()).await?;
+    if plan != Some(date) {
+        return Err(KernelError::conflict(
+            "confirm the current company payment plan before submitting settlement",
+        )
+        .into());
+    }
+    let digest = if due == SettlementDue::SeverancePay {
+        let found:Option<String>=sqlx::query_scalar("SELECT certified_package_digest FROM employee_exit_settlement_packages WHERE org_id=$1 AND exit_case_id=$2 AND certification_status='CERTIFIED' AND severance_pay_won=$3 AND certified_package_digest IS NOT NULL FOR SHARE")
+            .bind(org.as_uuid()).bind(case).bind(gross).fetch_optional(tx.as_mut()).await?;
+        let verified = super::queries::load_exit_case_by_id(tx, *org.as_uuid(), case)
+            .await?
+            .settlement_package;
+        if !verified.is_some_and(|p| p.certification_status == "CERTIFIED") {
+            return Err(KernelError::conflict(
+                "the certified severance revision must match the current package",
+            )
+            .into());
+        }
+        Some(found.ok_or_else(|| {
+            KernelError::conflict(
+                "severance requires a current certified package with matching gross entitlement",
+            )
+        })?)
+    } else {
+        None
+    };
+    Ok(digest)
+}

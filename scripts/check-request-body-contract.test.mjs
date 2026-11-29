@@ -26,11 +26,11 @@ const fixtureRoots = [];
 // and source-derived re-export/Option resolution. Any route, body, or accepted enum value change fails
 // until this snapshot is deliberately re-derived.
 const LIVE_CENSUS = Object.freeze({
-  population: 463,
-  resolved: 228,
-  skipped: 235,
-  enumCandidates: 110,
-  enumResolved: 95,
+  population: 496,
+  resolved: 258,
+  skipped: 238,
+  enumCandidates: 122,
+  enumResolved: 107,
   enumSkipped: 15,
 });
 

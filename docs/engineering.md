@@ -59,7 +59,7 @@ When renaming a check, inspect the active repository rulesets read-only and upda
 | `deploy/gates.json` environment suites | Production selects suite runs by exact workflow filename |
 | `scripts/pull-measured-evidence.sh` and `scripts/pull_measured_evidence_test.py` | Evidence ingestion matches **Collect release test evidence** and reports its job ID in diagnostics |
 | `.github/workflows/promote.yml` | `workflow_run.workflows` matches `Platform validation and images` |
-| `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The policy records `Candidate checks` as workflow metadata; admission matches required check contexts, which remain unchanged |
+| `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The production signer binds dev pushes to the workflow name `ci` and path `.github/workflows/ci.yml`. Admission also checks the required job contexts |
 | `deploy/ci/promote.test.mjs`, `deploy/ci/gates.test.mjs`, `scripts/ci-backend.test.mjs` and `scripts/workflow-names.test.ts` | Fixtures and contract checks use the same display names, including reusable-workflow prefixes; dependency wiring still uses job IDs |
 
 The database workflow display name is `Database tests` (formerly `db-tests`), and shard checks are
@@ -72,7 +72,7 @@ artifact names and timing lookups remain stable. Repository settings are managed
 | A screen | also its state and mock specs: `npm run e2e:states -- e2e/states/<area>.spec.ts e2e/mock/<screen>.spec.ts`, or by test title, `npm run e2e:states -- --grep '<screen key>: '` (see below). Without a filter the command runs every mock and state spec, far more than its ten-minute limit allows on one machine; CI runs them in shards |
 | A journey | the spec you changed, against the [local stack](../deploy/dev/README.md) (Docker Compose and a backend built with `full,e2e-test-support`): `npx playwright test e2e/<spec>.spec.ts --project=parallel` |
 | Backend code | in `backend/`: `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings` for the touched packages, and their tests |
-| Database-backed tests | with `DATABASE_URL` set to the database from Set up: `node scripts/backend-tests.mjs --db`. It needs `cargo-nextest` and runs the whole database selection, which CI splits into shards; see [rust-testing.md](architecture/rust-testing.md) |
+| Database-backed tests | with `DATABASE_URL` set to the database from Set up: `bash scripts/with-test-seaweedfs.sh node scripts/backend-tests.mjs --db`. It needs `cargo-nextest` and runs the whole database selection, which CI splits into shards; see [rust-testing.md](architecture/rust-testing.md) |
 | A `sqlx::query!` macro, or a column one reads | in `backend/`: `cargo sqlx prepare --workspace` (from `sqlx-cli`) with `DATABASE_URL` pointing at a database that has every migration applied, then commit `backend/.sqlx`. CI compiles with `SQLX_OFFLINE=true`, so a query missing from the cache fails the build there even when it compiles locally against a live database. See [the database crate README](../backend/crates/platform/db/README.md) |
 | Backend structure | each gate under `backend/ci/gates`: `cargo run -q --locked -p console-gate-<name>` |
 | The API contract | the steps in "The API contract" |

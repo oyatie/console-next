@@ -35,6 +35,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/inspections/schedule-options",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__inspections__schedule-options.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/inspections/schedules",
         operations: &[
             Operation {
@@ -48,6 +55,24 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/inspections/schedules/{schedule_id}",
+        operations: &[Operation {
+            method: "patch",
+            body: include_str!(
+                "../openapi/paths/api__v1__inspections__schedules__schedule_id.patch.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/inspections/schedules/{schedule_id}/cancel",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__inspections__schedules__schedule_id__cancel.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/inspections/schedules/{schedule_id}/rounds",
         operations: &[Operation {
             method: "post",
@@ -59,6 +84,10 @@ const PATHS: &[PathItem] = &[
 ];
 
 const SCHEMAS: &[NamedYaml] = &[
+    NamedYaml {
+        name: "CancelInspectionScheduleRequest",
+        body: include_str!("../openapi/schemas/CancelInspectionScheduleRequest.yaml"),
+    },
     NamedYaml {
         name: "CompleteInspectionRoundRequest",
         body: include_str!("../openapi/schemas/CompleteInspectionRoundRequest.yaml"),
@@ -80,6 +109,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/InspectionRoundSummary.yaml"),
     },
     NamedYaml {
+        name: "InspectionScheduleOptions",
+        body: include_str!("../openapi/schemas/InspectionScheduleOptions.yaml"),
+    },
+    NamedYaml {
         name: "InspectionSchedulePage",
         body: include_str!("../openapi/schemas/InspectionSchedulePage.yaml"),
     },
@@ -90,5 +123,9 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "InspectionScheduleSummary",
         body: include_str!("../openapi/schemas/InspectionScheduleSummary.yaml"),
+    },
+    NamedYaml {
+        name: "ReviseInspectionScheduleRequest",
+        body: include_str!("../openapi/schemas/ReviseInspectionScheduleRequest.yaml"),
     },
 ];

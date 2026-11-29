@@ -2,7 +2,7 @@
 //!
 //! A published notice's title/body/audience is readable by any authenticated
 //! org member; drafts, draft edits, publish, progress, and the receipts drill
-//! are gated behind [`Feature::NoticeManage`] (the HQ/announcement tier).
+//! are gated behind [`console_platform_authz::Feature::NoticeManage`] (the HQ/announcement tier).
 //! Receipt acknowledgment is recipient-scoped from the
 //! authenticated principal, exactly like the notifications mark-read idiom —
 //! never from request input. Draft existence never leaks to non-managers
@@ -10,6 +10,9 @@
 //! existence is not a secret, its data is).
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod error;
+mod lifecycle;
+use error::RestError;
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
@@ -19,16 +22,16 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use console_kernel_core::{KernelError, NoticeId, TraceContext};
-use console_notices_adapter_postgres::{PgNoticeError, PgNoticeStore};
+use console_notices_adapter_postgres::PgNoticeStore;
 use console_notices_application::{
     AcknowledgeNoticeCommand, CreateDraftNoticeCommand, GetNoticeQuery, ListNoticeReceiptsQuery,
     ListNoticesQuery, NoticeAudienceInput, NoticeProgressQuery, PublishNoticeCommand,
     UpdateDraftNoticeCommand,
 };
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Action, Feature, Principal, authorize_org_wide};
+use console_platform_authz::Principal;
 use console_platform_request_context::RequestContextError;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 pub const NOTICES_PATH: &str = "/api/v1/notices";
 pub const NOTICE_PATH_TEMPLATE: &str = "/api/v1/notices/{id}";
@@ -38,6 +41,9 @@ pub const NOTICE_PROGRESS_PATH_TEMPLATE: &str = "/api/v1/notices/{id}/progress";
 pub const NOTICE_RECEIPTS_PATH_TEMPLATE: &str = "/api/v1/notices/{id}/receipts";
 
 pub const NOTICES_ROUTE_PATHS: &[&str] = &[
+    lifecycle::CORRECT,
+    lifecycle::WITHDRAW,
+    lifecycle::DISCARD,
     NOTICES_PATH,
     NOTICE_PATH_TEMPLATE,
     NOTICE_PUBLISH_PATH_TEMPLATE,
@@ -69,6 +75,7 @@ pub fn router(state: NoticeRestState) -> Router {
     let verifier = state.jwt_verifier.clone();
     let pool = state.store.pool().clone();
     let router = Router::new()
+        .merge(lifecycle::router())
         .route(NOTICES_PATH, get(list_notices).post(create_draft))
         .route(NOTICE_PATH_TEMPLATE, get(get_notice).patch(update_draft))
         .route(NOTICE_PUBLISH_PATH_TEMPLATE, post(publish_notice))
@@ -76,11 +83,15 @@ pub fn router(state: NoticeRestState) -> Router {
         .route(NOTICE_PROGRESS_PATH_TEMPLATE, get(notice_progress))
         .route(NOTICE_RECEIPTS_PATH_TEMPLATE, get(notice_receipts))
         .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool)
+    console_platform_request_context::with_request_context(router, verifier, pool).layer(
+        axum::Extension(console_platform_request_context::tenant_module::TenantModule::Notices),
+    )
 }
 
 #[derive(Debug, Deserialize)]
 struct ListParams {
+    offset: Option<i64>,
+    include_history: Option<bool>,
     limit: Option<i64>,
 }
 
@@ -91,17 +102,20 @@ struct ReceiptsParams {
     offset: Option<i64>,
 }
 
+/// Check notice publication against its intended audience. Only a concrete branch
+/// permits a branch-scoped publisher; a shared audience requires tenant-wide authority.
+pub use console_platform_authz::authorize_publication;
+
 /// `true` when the principal holds the publish tier (draft visibility +
 /// publish/progress/receipts + per-row progress hydration). Deny-by-default
 /// on the authz check: any error (missing grant, scope failure, …) is treated
 /// as "not a manager", not surfaced.
 fn is_notice_manager(principal: &Principal) -> bool {
-    authorize_org_wide(principal, Action::new(Feature::NoticeManage)).is_ok()
+    authorize_publication(principal, None).is_ok()
 }
 
 fn require_notice_manager(principal: &Principal) -> Result<(), RestError> {
-    authorize_org_wide(principal, Action::new(Feature::NoticeManage))
-        .map_err(RestError::from_kernel)
+    authorize_publication(principal, None).map_err(RestError::from_kernel)
 }
 
 async fn create_draft(
@@ -137,16 +151,19 @@ async fn update_draft(
     require_notice_manager(&principal)?;
     let summary = state
         .store
-        .update_draft(UpdateDraftNoticeCommand {
-            notice_id,
-            editor: principal.user_id,
-            title: body.title,
-            body: body.body,
-            category: body.category,
-            audience: body.audience,
-            trace: TraceContext::generate(),
-            occurred_at: time::OffsetDateTime::now_utc(),
-        })
+        .update_checked(
+            UpdateDraftNoticeCommand {
+                notice_id,
+                editor: principal.user_id,
+                title: body.title,
+                body: body.body,
+                category: body.category,
+                audience: body.audience,
+                trace: TraceContext::generate(),
+                occurred_at: time::OffsetDateTime::now_utc(),
+            },
+            body.expected_updated_at,
+        )
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(summary).into_response())
@@ -160,11 +177,15 @@ async fn list_notices(
     let principal = principal_from_headers(&state, &headers).await?;
     let items = state
         .store
-        .list(ListNoticesQuery {
-            include_drafts: is_notice_manager(&principal),
-            limit: params.limit.unwrap_or(50),
-            viewer: principal.user_id,
-        })
+        .list_page(
+            ListNoticesQuery {
+                include_drafts: is_notice_manager(&principal),
+                limit: params.limit.unwrap_or(50),
+                viewer: principal.user_id,
+            },
+            params.offset.unwrap_or(0),
+            params.include_history.unwrap_or(false),
+        )
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(items).into_response())
@@ -190,21 +211,31 @@ async fn get_notice(
     Ok(Json(summary).into_response())
 }
 
+#[derive(Deserialize)]
+struct ReviewedPublication {
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    expected_updated_at: Option<time::OffsetDateTime>,
+}
+
 async fn publish_notice(
     State(state): State<NoticeRestState>,
     headers: HeaderMap,
     Path(notice_id): Path<NoticeId>,
+    Query(reviewed): Query<ReviewedPublication>,
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     require_notice_manager(&principal)?;
     let summary = state
         .store
-        .publish(PublishNoticeCommand {
-            notice_id,
-            publisher: principal.user_id,
-            trace: TraceContext::generate(),
-            occurred_at: time::OffsetDateTime::now_utc(),
-        })
+        .publish_checked(
+            PublishNoticeCommand {
+                notice_id,
+                publisher: principal.user_id,
+                trace: TraceContext::generate(),
+                occurred_at: time::OffsetDateTime::now_utc(),
+            },
+            reviewed.expected_updated_at,
+        )
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(summary).into_response())
@@ -266,80 +297,6 @@ async fn notice_receipts(
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(page).into_response())
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorBody {
-    error: ErrorPayload,
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorPayload {
-    code: &'static str,
-    message: String,
-}
-
-#[derive(Debug)]
-struct RestError {
-    status: StatusCode,
-    code: &'static str,
-    message: String,
-}
-
-impl RestError {
-    fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            status,
-            code,
-            message: message.into(),
-        }
-    }
-
-    fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, "unauthorized", message)
-    }
-
-    fn unavailable(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", message)
-    }
-
-    fn from_kernel(err: KernelError) -> Self {
-        Self::new(
-            StatusCode::from_u16(err.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-            err.code.unwrap_or(err.kind.code()),
-            err.message,
-        )
-    }
-
-    fn from_store(err: PgNoticeError) -> Self {
-        match err {
-            PgNoticeError::Domain(err) => Self::from_kernel(err),
-            PgNoticeError::Db(_) => {
-                // Never leak sqlx/schema internals (OWASP A05). Log server-side.
-                tracing::error!(error = %err, "notice store error");
-                Self::new(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "internal",
-                    "internal server error",
-                )
-            }
-        }
-    }
-}
-
-impl IntoResponse for RestError {
-    fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(ErrorBody {
-                error: ErrorPayload {
-                    code: self.code,
-                    message: self.message,
-                },
-            }),
-        )
-            .into_response()
-    }
 }
 
 async fn principal_from_headers(

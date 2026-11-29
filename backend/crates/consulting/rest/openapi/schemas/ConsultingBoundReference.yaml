@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [id]
+properties:
+  id: { $ref: '#/components/schemas/Uuid' }

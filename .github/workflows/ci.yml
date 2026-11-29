@@ -9,7 +9,8 @@
 # backend also runs non-database Rust tests, including full-feature OpenAPI drift, with nextest
 # and reconciles JUnit with a fresh test inventory.
 # Database tests remain INTEG's; solo journeys gate merge groups, mocked states run for affected web changes.
-name: Candidate checks
+# The production signer binds the dev push to this workflow name and path.
+name: ci
 on:
   push:
     branches: [dev]
@@ -407,7 +408,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked --features console-platform-storage/test-seaweedfs -- -D warnings
       # Pull requests do not run the database tests, and only these features build them; lint them here so one that no longer compiles cannot merge.
       - name: Lint the database test targets
-        run: cargo clippy --workspace --all-targets --locked --features test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked --features test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth,console-docs-rest/test-seaweedfs -- -D warnings
       - &cache-collect
         name: Collect Rust cache changes
         if: github.event_name == 'merge_group'

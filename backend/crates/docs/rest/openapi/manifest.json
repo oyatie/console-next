@@ -4,6 +4,10 @@
     "/api/v1/evidence/objects": [
       "get"
     ],
+    "/api/v1/evidence/objects/timestamped": [
+      "get",
+      "post"
+    ],
     "/api/v1/evidence/objects/{id}": [
       "get"
     ],
@@ -50,6 +54,8 @@
     "LegalHoldState",
     "LegalHoldStatus",
     "TimestampAuthorityProofView",
+    "TimestampedEvidenceCapability",
+    "TimestampedEvidenceUpload",
     "TsaProofStatus",
     "VerifyOutcome",
     "WormStorageStatus"

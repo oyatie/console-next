@@ -15,6 +15,32 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
     use Feature as F;
     use Level as L;
     match feature {
+        F::EquipmentRegisterRead => Some((D::EquipmentRegister, L::View)),
+        F::EquipmentRegisterEdit => Some((D::EquipmentRegister, L::Edit)),
+        F::EquipmentRegisterImport => Some((D::EquipmentImport, L::Edit)),
+        F::EquipmentCostLedgerRead => Some((D::EquipmentLedger, L::View)),
+        F::EquipmentCostLedgerWrite => Some((D::EquipmentLedger, L::Edit)),
+        F::RentalQuoteManage => Some((D::EquipmentQuotes, L::Edit)),
+        F::WorkOrderReadAll => Some((D::OrderRead, L::View)),
+        F::WorkOrderCreate | F::WorkOrderEditIntake => Some((D::OrderIntake, L::Edit)),
+        F::AssigneeManage | F::PriorityManage => Some((D::OrderAssignment, L::Edit)),
+        F::WorkOrderStart | F::WorkReportSubmit => Some((D::OrderWork, L::Edit)),
+        F::TargetManage => Some((D::OrderTarget, L::Edit)),
+        F::CompletionReview => Some((D::OrderReview, L::Approve)),
+        F::DailyPlanRequest => Some((D::PlanRequest, L::Edit)),
+        F::DailyPlanReview => Some((D::PlanReview, L::Approve)),
+        F::Equipment3rObserve => Some((D::RentalObservation, L::View)),
+        F::Equipment3rRegistry => Some((D::RentalRegistration, L::Edit)),
+        F::Equipment3rQuote => Some((D::RentalQuoting, L::Edit)),
+        F::Equipment3rApprove => Some((D::RentalApproval, L::Approve)),
+        F::Equipment3rDispatch => Some((D::RentalDelivery, L::Edit)),
+        F::Equipment3rInspect => Some((D::RentalInspection, L::Edit)),
+        F::Equipment3rAssess => Some((D::RentalAssessment, L::Edit)),
+        F::Equipment3rDisposition => Some((D::RentalDisposition, L::Edit)),
+        F::InspectionScheduleManage => Some((D::InspectionScheduling, L::Edit)),
+        F::InspectionRoundComplete => Some((D::InspectionRounds, L::Edit)),
+        F::ConsultingRead => Some((D::Consulting, L::View)),
+        F::ConsultingManage => Some((D::ConsultingActions, L::Edit)),
         F::OrgChangeRead => Some((D::Org, L::View)),
         F::OrgChangeDraft
         | F::OrgChangeApply
@@ -40,6 +66,7 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         F::AttendanceExceptionManage | F::AttendanceSubstitutionManage => {
             Some((D::Attendance, L::Edit))
         }
+        F::AttendanceOvertimeDecide => Some((D::Attendance, L::Approve)),
         F::PayrollRunRead => Some((D::Pay, L::View)),
         F::PayrollRunManage => Some((D::Pay, L::Edit)),
         F::EvaluationRead => Some((D::Evaluation, L::View)),
@@ -60,37 +87,21 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         F::RetainedRecordsRead => Some((D::Retention, L::View)),
         F::TodoAssign => Some((D::TodoRequest, L::Edit)),
         F::Login
+        | F::ApprovalFinalize
         | F::PrivacyRequestFile
         | F::TenantOffboard
-        | F::WorkOrderCreate
-        | F::WorkOrderEditIntake
-        | F::WorkOrderReadAll
-        | F::WorkOrderStart
-        | F::WorkReportSubmit
         | F::EvidenceAttach
-        | F::PriorityManage
-        | F::AssigneeManage
-        | F::TargetManage
-        | F::CompletionReview
-        | F::ApprovalFinalize
-        | F::DailyPlanRequest
-        | F::DailyPlanReview
         | F::OrgWideQueueTriage
         | F::KpiRead
         | F::KpiExclusionManage
         | F::RegionManage
         | F::BranchManage
         | F::EquipmentManage
-        | F::RentalQuoteManage
-        | F::EquipmentCostLedgerRead
-        | F::EquipmentCostLedgerWrite
         | F::PurchaseRequestCreate
         | F::PurchaseRequestRead
         | F::PurchaseRequestApprove
         | F::PurchaseFinalApprove
         | F::PurchaseExecute
-        | F::InspectionScheduleManage
-        | F::InspectionRoundComplete
         | F::OpsDashboardRead
         | F::SalesManage
         | F::LogisticsReceive
@@ -106,8 +117,6 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         | F::InventoryReorder
         | F::BenefitCatalogRead
         | F::BenefitCatalogManage
-        | F::ConsultingRead
-        | F::ConsultingManage
         | F::ComplianceDomainRead
         | F::ComplianceDomainManage
         | F::ComplianceEvidenceLink
@@ -122,14 +131,6 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         | F::FacilitiesAccept
         | F::FacilitiesObserve
         | F::ProductionSourceIngest
-        | F::Equipment3rRegistry
-        | F::Equipment3rQuote
-        | F::Equipment3rApprove
-        | F::Equipment3rDispatch
-        | F::Equipment3rInspect
-        | F::Equipment3rAssess
-        | F::Equipment3rDisposition
-        | F::Equipment3rObserve
         | F::RecruitingRead
         | F::RecruitingManage => None,
     }

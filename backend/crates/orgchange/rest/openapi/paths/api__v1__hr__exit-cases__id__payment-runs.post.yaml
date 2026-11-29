@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- hr
+operationId: submitExitSettlementRun
+summary: Submit a single employee settlement component for independent payroll approval
+description: Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, verifies severance against the certified revision and uses the saved payment date.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [kind, planned_pay_date, gross_entitlement_won, prior_gross_won, prior_net_won, deductions_won, net_won, statutory_ref, statement_evidence_id, destination_evidence_id]
+        properties:
+          kind: { type: string, enum: [FINAL_PAY, SEVERANCE_PAY] }
+          planned_pay_date: { type: string, format: date }
+          gross_entitlement_won: { type: integer, format: int64 }
+          prior_gross_won: { type: integer, format: int64 }
+          prior_net_won: { type: integer, format: int64 }
+          deductions_won: { type: integer, format: int64 }
+          net_won: { type: integer, format: int64 }
+          statutory_ref: { type: string, minLength: 1, maxLength: 200 }
+          statement_evidence_id: { $ref: '#/components/schemas/Uuid' }
+          destination_evidence_id: { $ref: '#/components/schemas/Uuid' }
+responses:
+  '200':
+    description: Linked payroll run. An identical retry returns the original run.
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [run_id]
+          properties:
+            run_id: { $ref: '#/components/schemas/Uuid' }
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'

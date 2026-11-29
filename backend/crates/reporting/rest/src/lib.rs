@@ -12,26 +12,25 @@ use axum::{Json, Router};
 use console_kernel_core::{BranchId, ErrorKind, KernelError, RegionId, TraceContext, UserId};
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::{
-    Action, Feature, Principal, authorize, authorize_capability, authorize_org_wide,
+    Feature, Principal, permit_branch, permit_capability, permit_organization,
 };
 use console_reporting_adapter_postgres::PgKpiRepository;
 use console_reporting_application::{
-    KpiExportQuery, KpiQuery, KpiQueryError, KpiQueryPort, KpiScope, OpsSummaryPort,
-    OpsSummaryQuery, Period, ReportingExportError, ReportingExportPort, ReportingExportQuery,
-    WorkDiaryBody, WorkDiaryConfirmCommand, WorkDiaryDraft, WorkDiaryDraftPort, WorkDiaryQuery,
+    KpiExportQuery, KpiQuery, KpiQueryError, KpiScope, OpsSummaryPort, OpsSummaryQuery, Period,
+    ReportingExportError, ReportingExportPort, ReportingExportQuery, WorkDiaryBody,
+    WorkDiaryConfirmCommand, WorkDiaryDraft, WorkDiaryDraftPort, WorkDiaryQuery,
     WorkDiaryUpdateCommand,
 };
 use serde::{Deserialize, Serialize};
 use time::macros::format_description;
 use time::{Date, Time};
 
-pub const KPI_PATH: &str = "/api/v1/kpi";
-pub const OPS_SUMMARY_PATH: &str = "/api/v1/ops/summary";
-pub const DAILY_STATUS_EXPORT_PATH: &str = "/api/v1/exports/daily-status";
-pub const WORK_DIARY_EXPORT_PATH: &str = "/api/v1/exports/work-diary";
-pub const KPI_EXPORT_PATH: &str = "/api/v1/exports/kpi";
-pub const WORK_DIARY_PATH: &str = "/api/v1/reporting/work-diary";
-pub const WORK_DIARY_CONFIRM_PATH: &str = "/api/v1/reporting/work-diary/confirm";
+mod boards;
+pub use boards::{BOARDS, KPI_PATH, WORK_DIARY_CONFIRM_PATH, WORK_DIARY_PATH, boards_router};
+pub use routes::{
+    DAILY_STATUS_EXPORT_PATH, EXTENDED_REPORT_PATHS, KPI_EXPORT_PATH, OPS_SUMMARY_PATH,
+    WORK_DIARY_EXPORT_PATH,
+};
 pub const KPI_ROUTE_PATHS: &[&str] = &[
     KPI_PATH,
     OPS_SUMMARY_PATH,
@@ -65,20 +64,8 @@ impl KpiRestState {
     }
 }
 
-pub fn router(state: KpiRestState) -> Router {
-    let verifier = state.jwt_verifier.clone();
-    let pool = state.repository.pool().clone();
-    let router = Router::new()
-        .route(KPI_PATH, get(get_kpis))
-        .route(OPS_SUMMARY_PATH, get(get_ops_summary))
-        .route(DAILY_STATUS_EXPORT_PATH, get(get_daily_status_export))
-        .route(WORK_DIARY_EXPORT_PATH, get(get_work_diary_export))
-        .route(KPI_EXPORT_PATH, get(get_kpi_export))
-        .route(WORK_DIARY_PATH, get(get_work_diary).put(update_work_diary))
-        .route(WORK_DIARY_CONFIRM_PATH, post(confirm_work_diary))
-        .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool)
-}
+mod routes;
+pub use routes::router;
 
 #[derive(Debug, Deserialize)]
 struct KpiRequestQuery {
@@ -89,6 +76,13 @@ struct KpiRequestQuery {
 #[derive(Debug, Deserialize)]
 struct DateRequestQuery {
     date: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct DiaryMutationQuery {
+    date: String,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    expected_updated_at: Option<time::OffsetDateTime>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -203,10 +197,10 @@ async fn get_kpis(
 
     let report = state
         .repository
-        .query_kpis(KpiQuery {
+        .query_summary(KpiQuery {
             period,
             scope,
-            branch_scope: principal.branch_scope,
+            audience: principal.session_branches(),
         })
         .await
         .map_err(RestError::from_query)?;
@@ -313,7 +307,7 @@ async fn get_work_diary(
         .get_or_generate_work_diary(WorkDiaryQuery {
             actor: principal.user_id,
             date,
-            branch_scope: principal.branch_scope,
+            audience: principal.session_branches(),
             trace: TraceContext::generate(),
             occurred_at: time::OffsetDateTime::now_utc(),
         })
@@ -325,7 +319,7 @@ async fn get_work_diary(
 async fn update_work_diary(
     State(state): State<KpiRestState>,
     headers: HeaderMap,
-    Query(params): Query<DateRequestQuery>,
+    Query(params): Query<DiaryMutationQuery>,
     Json(body): Json<WorkDiaryUpdateRequest>,
 ) -> Result<Json<WorkDiaryDraft>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
@@ -334,9 +328,10 @@ async fn update_work_diary(
     let draft = state
         .repository
         .update_work_diary(WorkDiaryUpdateCommand {
+            expected_updated_at: params.expected_updated_at,
             actor: principal.user_id,
             date,
-            branch_scope: principal.branch_scope,
+            audience: principal.session_branches(),
             body: body.body,
             trace: TraceContext::generate(),
             occurred_at: time::OffsetDateTime::now_utc(),
@@ -349,7 +344,7 @@ async fn update_work_diary(
 async fn confirm_work_diary(
     State(state): State<KpiRestState>,
     headers: HeaderMap,
-    Query(params): Query<DateRequestQuery>,
+    Query(params): Query<DiaryMutationQuery>,
 ) -> Result<Json<WorkDiaryDraft>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let date = parse_date(&params.date)?;
@@ -357,9 +352,10 @@ async fn confirm_work_diary(
     let draft = state
         .repository
         .confirm_work_diary(WorkDiaryConfirmCommand {
+            expected_updated_at: params.expected_updated_at,
             actor: principal.user_id,
             date,
-            branch_scope: principal.branch_scope,
+            audience: principal.session_branches(),
             trace: TraceContext::generate(),
             occurred_at: time::OffsetDateTime::now_utc(),
         })
@@ -400,12 +396,11 @@ fn authorize_reporting_feature(principal: &Principal, feature: Feature) -> Resul
     // Export/work-diary repositories receive the principal's complete branch
     // scope and filter their reads/writes with it. This is a capability
     // preflight, not authorization against one invented representative branch.
-    authorize_capability(principal, Action::new(feature)).map_err(RestError::from_kernel)
+    permit_capability(principal, feature).map_err(RestError::from_kernel)
 }
 
 fn authorize_ops_summary(principal: &Principal) -> Result<(), RestError> {
-    authorize_org_wide(principal, Action::new(Feature::OpsDashboardRead))
-        .map_err(RestError::from_kernel)
+    permit_organization(principal, Feature::OpsDashboardRead).map_err(RestError::from_kernel)
 }
 
 fn parse_period(raw: &str) -> Result<Period, RestError> {
@@ -459,15 +454,14 @@ fn parse_scope(raw: Option<&str>) -> Result<KpiScope, RestError> {
 }
 
 fn authorize_kpi_scope(principal: &Principal, scope: KpiScope) -> Result<(), RestError> {
-    let action = Action::new(Feature::KpiRead);
     match scope {
         // A branch named by the request is a concrete resource branch.
-        KpiScope::Branch(branch_id) => authorize(principal, action, branch_id),
+        KpiScope::Branch(branch_id) => permit_branch(principal, Feature::KpiRead, branch_id),
         // These reports are further confined by the principal's complete scope
         // in the repository. Picking one member of that scope here would make
         // the branch check vacuous and custom-grant behavior order-dependent.
         KpiScope::Company | KpiScope::Region(_) | KpiScope::Technician(_) => {
-            authorize_capability(principal, action)
+            permit_capability(principal, Feature::KpiRead)
         }
     }
     .map_err(RestError::from_kernel)

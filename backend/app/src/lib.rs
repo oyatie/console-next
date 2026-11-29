@@ -13,7 +13,7 @@ pub mod cedar_parity;
 compile_error!("the dev-auth feature is forbidden in non-development builds");
 
 mod coldstart_guard;
-#[cfg(feature = "workspace")]
+#[cfg(feature = "calendar")]
 mod collaboration;
 #[cfg(feature = "full")]
 mod console_telemetry;
@@ -66,9 +66,11 @@ mod wiring;
 mod workbench;
 #[cfg(feature = "workspace")]
 mod workbench_native;
+#[cfg(any(feature = "workspace", feature = "workorder"))]
+mod workflow_authority;
 #[cfg(feature = "workorder")]
 mod workflow_drain;
-#[cfg(feature = "workspace")]
+#[cfg(any(feature = "workspace", feature = "workorder"))]
 mod workflow_object_context;
 #[cfg(feature = "workspace")]
 pub mod workflow_schedules;

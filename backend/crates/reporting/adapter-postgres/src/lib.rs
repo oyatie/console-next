@@ -1,6 +1,10 @@
 //! Postgres reporting adapter.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod diary;
+mod diary_sources;
+mod kpi;
+
 use std::io::Cursor;
 
 use console_kernel_core::{
@@ -23,7 +27,7 @@ use console_reporting_domain::{
     KpiInspectionRecord, KpiMetric, KpiP1Record, KpiPriorityLevel, KpiReport, KpiRollupScope,
     KpiScope, KpiWorkOrderStatus, KpiWorkResultType, OpsEquipmentStatus, OpsFunnel,
     OpsMechanicLoad, OpsSummary, PeriodicInspectionRow, UnavailableMetric, WorkDiaryActionEntry,
-    WorkDiaryBody, WorkDiaryDraft, WorkDiaryStatus, calculate_kpi_report, kpi_export_rows,
+    WorkDiaryBody, WorkDiaryDraft, WorkDiaryStatus, kpi_export_rows,
 };
 use console_workorder_domain::{PriorityLevel, WorkOrderStatus, WorkResultType};
 use sqlx::{PgPool, Postgres, QueryBuilder, Row};
@@ -63,6 +67,9 @@ enum PgReportingError {
     #[error("database error: {0}")]
     Sqlx(#[from] sqlx::Error),
 
+    #[error(transparent)]
+    Kpi(#[from] KpiQueryError),
+
     #[error("workbook error: {0}")]
     Workbook(String),
 
@@ -74,6 +81,7 @@ impl From<PgReportingError> for ReportingExportError {
     fn from(value: PgReportingError) -> Self {
         match value {
             PgReportingError::Db(error) => Self::Database(error.to_string()),
+            PgReportingError::Kpi(error) => Self::Database(error.to_string()),
             PgReportingError::Domain(error) => Self::Kernel(error),
             PgReportingError::Sqlx(error) => Self::Database(error.to_string()),
             PgReportingError::Workbook(error) => Self::Workbook(error),
@@ -122,27 +130,6 @@ impl PgKpiRepository {
     #[must_use]
     pub fn pool(&self) -> &PgPool {
         &self.pool
-    }
-
-    async fn query_kpis_inner(&self, query: KpiQuery) -> Result<KpiReport, KpiQueryError> {
-        if query.period.start >= query.period.end {
-            return Err(KernelError::validation("KPI period start must be before end").into());
-        }
-
-        let records = self.load_work_order_records(&query).await?;
-        let inspection_records = self.load_inspection_records(&query).await?;
-        let p1_records = self.load_p1_records(&query).await?;
-        let unavailable_metrics = self.unavailable_source_metrics().await?;
-        let mut report = calculate_kpi_report(
-            query.period,
-            query.scope,
-            &records,
-            &inspection_records,
-            &p1_records,
-            unavailable_metrics,
-        );
-        self.resolve_scope_names(&mut report).await?;
-        Ok(report)
     }
 
     /// Fill `scope_display_name` on every rollup so the console shows each scope
@@ -208,98 +195,6 @@ impl PgKpiRepository {
         Ok(())
     }
 
-    async fn load_work_order_records(
-        &self,
-        query: &KpiQuery,
-    ) -> Result<Vec<KpiInputRecord>, KpiQueryError> {
-        let mut builder = QueryBuilder::<Postgres>::new(
-            r#"
-            SELECT
-                w.id AS work_order_id,
-                w.branch_id,
-                b.region_id,
-                primary_assignment.mechanic_id AS technician_id,
-                w.status,
-                w.priority,
-                w.result_type,
-                w.delay_reason,
-                w.created_at,
-                first_start.occurred_at AS first_in_progress_at,
-                completion_approval.approved_at,
-                w.target_due_at
-            FROM work_orders w
-            JOIN branches b ON b.id = w.branch_id
-            JOIN LATERAL (
-                SELECT approved_at
-                FROM work_order_approval_steps
-                WHERE work_order_id = w.id
-                  AND role IN ('EXECUTIVE', 'ADMIN')
-                  AND status = 'APPROVED'
-                  AND approved_at IS NOT NULL
-                ORDER BY CASE role WHEN 'EXECUTIVE' THEN 1 ELSE 2 END, step_order DESC
-                LIMIT 1
-            ) completion_approval ON TRUE
-            LEFT JOIN LATERAL (
-                SELECT occurred_at
-                FROM work_order_status_history
-                WHERE work_order_id = w.id
-                  AND to_status = 'IN_PROGRESS'
-                ORDER BY occurred_at, id
-                LIMIT 1
-            ) first_start ON TRUE
-            LEFT JOIN LATERAL (
-                SELECT mechanic_id
-                FROM work_order_assignments
-                WHERE work_order_id = w.id
-                  AND role = 'PRIMARY'
-                ORDER BY assigned_at, id
-                LIMIT 1
-            ) primary_assignment ON TRUE
-            WHERE completion_approval.approved_at >=
-            "#,
-        );
-        builder.push_bind(query.period.start);
-        builder.push(" AND completion_approval.approved_at < ");
-        builder.push_bind(query.period.end);
-        builder.push(" AND w.kpi_excluded = FALSE");
-        builder.push(
-            r#"
-            AND NOT EXISTS (
-                SELECT 1
-                FROM kpi_exclusions ex
-                WHERE ex.scope = 'WORK_ORDER'
-                  AND ex.target_id = w.id
-                  AND ex.revoked_at IS NULL
-            )
-            AND NOT EXISTS (
-                SELECT 1
-                FROM outsource_works ow
-                JOIN kpi_exclusions ex
-                  ON ex.scope = 'OUTSOURCE'
-                 AND ex.target_id = ow.id
-                 AND ex.revoked_at IS NULL
-                WHERE ow.work_order_id = w.id
-            )
-            AND
-            "#,
-        );
-        push_branch_scope_filter(&mut builder, &query.branch_scope);
-        push_requested_scope_filter(&mut builder, query.scope);
-        builder.push(" ORDER BY completion_approval.approved_at, w.id LIMIT ");
-        builder.push_bind(MAX_LIST_ROWS);
-
-        let org = current_org().map_err(|e| KpiQueryError::Database(e.to_string()))?;
-        let rows = with_org_conn::<_, _, PgReportingError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
-        })
-        .await
-        .map_err(|e| KpiQueryError::Database(e.to_string()))?;
-
-        rows.iter()
-            .map(record_from_row)
-            .collect::<Result<Vec<_>, _>>()
-    }
-
     async fn unavailable_source_metrics(&self) -> Result<Vec<UnavailableMetric>, KpiQueryError> {
         let mut unavailable = Vec::new();
         if !any_table_exists(&self.pool, &["regular_inspection_schedules"])
@@ -325,111 +220,6 @@ impl PgKpiRepository {
             });
         }
         Ok(unavailable)
-    }
-
-    async fn load_inspection_records(
-        &self,
-        query: &KpiQuery,
-    ) -> Result<Vec<KpiInspectionRecord>, KpiQueryError> {
-        if !any_table_exists(&self.pool, &["regular_inspection_schedules"])
-            .await
-            .map_err(|err| KpiQueryError::Database(err.to_string()))?
-        {
-            return Ok(Vec::new());
-        }
-
-        let mut builder = QueryBuilder::<Postgres>::new(
-            r#"
-            SELECT
-                s.id AS schedule_id,
-                s.branch_id,
-                b.region_id,
-                s.mechanic_id AS technician_id,
-                s.completed_at IS NOT NULL AND s.completed_at <
-            "#,
-        );
-        builder.push_bind(query.period.end);
-        builder.push(
-            r#" AS completed
-            FROM regular_inspection_schedules s
-            JOIN branches b ON b.id = s.branch_id
-            WHERE s.status <> 'CANCELLED'
-              AND s.due_date >=
-            "#,
-        );
-        builder.push_bind(query.period.start.date());
-        builder.push(" AND s.due_date < ");
-        builder.push_bind(query.period.end.date());
-        builder.push(" AND ");
-        push_branch_column_filter(&mut builder, &query.branch_scope, "s.branch_id");
-        push_requested_inspection_scope_filter(&mut builder, query.scope);
-        builder.push(" ORDER BY s.due_date, s.id LIMIT ");
-        builder.push_bind(MAX_LIST_ROWS);
-
-        let org = current_org().map_err(|e| KpiQueryError::Database(e.to_string()))?;
-        let rows = with_org_conn::<_, _, PgReportingError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
-        })
-        .await
-        .map_err(|e| KpiQueryError::Database(e.to_string()))?;
-        rows.iter()
-            .map(inspection_record_from_row)
-            .collect::<Result<Vec<_>, _>>()
-    }
-
-    async fn load_p1_records(&self, query: &KpiQuery) -> Result<Vec<KpiP1Record>, KpiQueryError> {
-        if !any_table_exists(&self.pool, &["p1_dispatches", "p1_dispatch_responses"])
-            .await
-            .map_err(|err| KpiQueryError::Database(err.to_string()))?
-        {
-            return Ok(Vec::new());
-        }
-
-        // P1 acceptance rate: of P1 emergency dispatches whose broadcast accept
-        // window opened within the period, the share that were accepted by a
-        // mechanic — i.e. the dispatch auto-assigned (AUTO_ASSIGNED), or at least
-        // one target answered ACCEPT — rather than falling through to a manager
-        // force-assign. The accepting technician is attributed via the accepting
-        // response (or the auto-assigned mechanic) for the technician rollup.
-        let mut builder = QueryBuilder::<Postgres>::new(
-            r#"
-            SELECT
-                d.id AS dispatch_id,
-                d.branch_id,
-                b.region_id,
-                COALESCE(d.auto_assigned_mechanic_id, accept.user_id) AS technician_id,
-                (d.status = 'AUTO_ASSIGNED' OR accept.user_id IS NOT NULL) AS accepted
-            FROM p1_dispatches d
-            JOIN branches b ON b.id = d.branch_id
-            LEFT JOIN LATERAL (
-                SELECT user_id
-                FROM p1_dispatch_responses
-                WHERE dispatch_id = d.id
-                  AND response = 'ACCEPT'
-                ORDER BY responded_at, id
-                LIMIT 1
-            ) accept ON TRUE
-            WHERE d.accept_window_started_at >=
-            "#,
-        );
-        builder.push_bind(query.period.start);
-        builder.push(" AND d.accept_window_started_at < ");
-        builder.push_bind(query.period.end);
-        builder.push(" AND ");
-        push_branch_column_filter(&mut builder, &query.branch_scope, "d.branch_id");
-        push_requested_p1_scope_filter(&mut builder, query.scope);
-        builder.push(" ORDER BY d.accept_window_started_at, d.id LIMIT ");
-        builder.push_bind(MAX_LIST_ROWS);
-
-        let org = current_org().map_err(|e| KpiQueryError::Database(e.to_string()))?;
-        let rows = with_org_conn::<_, _, PgReportingError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
-        })
-        .await
-        .map_err(|e| KpiQueryError::Database(e.to_string()))?;
-        rows.iter()
-            .map(p1_record_from_row)
-            .collect::<Result<Vec<_>, _>>()
     }
 
     async fn export_daily_status_inner(
@@ -467,7 +257,7 @@ impl PgKpiRepository {
             .get_or_generate_work_diary_inner(WorkDiaryQuery {
                 actor: query.actor,
                 date: query.date,
-                branch_scope: query.branch_scope.clone(),
+                audience: query.branch_scope.clone().into(),
                 trace: query.trace.clone(),
                 occurred_at: query.occurred_at,
             })
@@ -502,10 +292,10 @@ impl PgKpiRepository {
         // serves, so the export can never diverge from the on-screen numbers.
         let period = query.period;
         let report = self
-            .query_kpis_inner(KpiQuery {
+            .query_summary(KpiQuery {
                 period,
                 scope: query.scope,
-                branch_scope: query.branch_scope.clone(),
+                audience: query.branch_scope.clone().into(),
             })
             .await?;
         let bytes = render_kpi(&report)?;
@@ -543,203 +333,6 @@ impl PgKpiRepository {
         })
     }
 
-    async fn get_or_generate_work_diary_inner(
-        &self,
-        query: WorkDiaryQuery,
-    ) -> Result<WorkDiaryDraft, PgReportingError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let org_uuid = *org.as_uuid();
-        let scope_key = scope_key(&query.branch_scope);
-        if let Some(draft) = self.fetch_work_diary(query.date, &scope_key).await? {
-            return Ok(draft);
-        }
-
-        let body = self.generate_work_diary_body(&query).await?;
-        let body_value = serde_json::to_value(&body)?;
-        let draft_id = uuid::Uuid::new_v4();
-        let branch_id = single_branch(&query.branch_scope);
-        let event = audit_event(
-            "work_diary.generate",
-            query.actor,
-            "work_diary_draft",
-            draft_id,
-            branch_id,
-            query.trace,
-            query.occurred_at,
-        )?
-        .with_org(org);
-
-        let actor = *query.actor.as_uuid();
-        let date = query.date;
-        let status = WorkDiaryStatus::Draft.as_str();
-        let scope_key_for_insert = scope_key.clone();
-        let branch_uuid = branch_id.map(|id| *id.as_uuid());
-        let occurred_at = query.occurred_at;
-        with_audit::<_, (), PgReportingError>(&self.pool, event, |tx| {
-            Box::pin(async move {
-                sqlx::query(
-                    r#"
-                    INSERT INTO work_diary_drafts (
-                        id, diary_date, branch_id, scope_key, status, body,
-                        generated_by, generated_at, created_at, updated_at, org_id
-                    )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $8, $9)
-                    "#,
-                )
-                .bind(draft_id)
-                .bind(date)
-                .bind(branch_uuid)
-                .bind(scope_key_for_insert)
-                .bind(status)
-                .bind(body_value)
-                .bind(actor)
-                .bind(occurred_at)
-                .bind(org_uuid)
-                .execute(tx.as_mut())
-                .await?;
-                Ok(())
-            })
-        })
-        .await?;
-
-        self.fetch_work_diary(query.date, &scope_key)
-            .await?
-            .ok_or_else(|| {
-                KernelError::not_found("generated work diary draft was not found after insert")
-                    .into()
-            })
-    }
-
-    async fn update_work_diary_inner(
-        &self,
-        command: WorkDiaryUpdateCommand,
-    ) -> Result<WorkDiaryDraft, PgReportingError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let scope_key = scope_key(&command.branch_scope);
-        let existing = self
-            .fetch_work_diary(command.date, &scope_key)
-            .await?
-            .ok_or_else(|| KernelError::not_found("work diary draft was not found"))?;
-        if existing.status != WorkDiaryStatus::Draft {
-            return Err(KernelError::conflict("confirmed work diary cannot be edited").into());
-        }
-
-        let body_value = serde_json::to_value(&command.body)?;
-        let event = audit_event(
-            "work_diary.update",
-            command.actor,
-            "work_diary_draft",
-            existing.id,
-            single_branch(&command.branch_scope),
-            command.trace,
-            command.occurred_at,
-        )?
-        .with_org(org);
-
-        let actor = *command.actor.as_uuid();
-        let date = command.date;
-        let occurred_at = command.occurred_at;
-        let scope_key_for_update = scope_key.clone();
-        with_audit::<_, (), PgReportingError>(&self.pool, event, |tx| {
-            Box::pin(async move {
-                let rows = sqlx::query(
-                    r#"
-                    UPDATE work_diary_drafts
-                    SET body = $3,
-                        edited_by = $4,
-                        edited_at = $5,
-                        updated_at = $5
-                    WHERE diary_date = $1
-                      AND scope_key = $2
-                      AND status = 'DRAFT'
-                    "#,
-                )
-                .bind(date)
-                .bind(scope_key_for_update)
-                .bind(body_value)
-                .bind(actor)
-                .bind(occurred_at)
-                .execute(tx.as_mut())
-                .await?
-                .rows_affected();
-                if rows != 1 {
-                    return Err(KernelError::conflict("work diary draft was not editable").into());
-                }
-                Ok(())
-            })
-        })
-        .await?;
-
-        self.fetch_work_diary(command.date, &scope_key)
-            .await?
-            .ok_or_else(|| KernelError::not_found("work diary draft was not found").into())
-    }
-
-    async fn confirm_work_diary_inner(
-        &self,
-        command: WorkDiaryConfirmCommand,
-    ) -> Result<WorkDiaryDraft, PgReportingError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let scope_key = scope_key(&command.branch_scope);
-        let existing = self
-            .fetch_work_diary(command.date, &scope_key)
-            .await?
-            .ok_or_else(|| KernelError::not_found("work diary draft was not found"))?;
-        if existing.status != WorkDiaryStatus::Draft {
-            return Err(KernelError::conflict("work diary is already confirmed").into());
-        }
-
-        let event = audit_event(
-            "work_diary.confirm",
-            command.actor,
-            "work_diary_draft",
-            existing.id,
-            single_branch(&command.branch_scope),
-            command.trace,
-            command.occurred_at,
-        )?
-        .with_org(org);
-
-        let actor = *command.actor.as_uuid();
-        let date = command.date;
-        let occurred_at = command.occurred_at;
-        let scope_key_for_update = scope_key.clone();
-        with_audit::<_, (), PgReportingError>(&self.pool, event, |tx| {
-            Box::pin(async move {
-                let rows = sqlx::query(
-                    r#"
-                    UPDATE work_diary_drafts
-                    SET status = 'CONFIRMED',
-                        confirmed_by = $3,
-                        confirmed_at = $4,
-                        updated_at = $4
-                    WHERE diary_date = $1
-                      AND scope_key = $2
-                      AND status = 'DRAFT'
-                    "#,
-                )
-                .bind(date)
-                .bind(scope_key_for_update)
-                .bind(actor)
-                .bind(occurred_at)
-                .execute(tx.as_mut())
-                .await?
-                .rows_affected();
-                if rows != 1 {
-                    return Err(
-                        KernelError::conflict("work diary draft was not confirmable").into(),
-                    );
-                }
-                Ok(())
-            })
-        })
-        .await?;
-
-        self.fetch_work_diary(command.date, &scope_key)
-            .await?
-            .ok_or_else(|| KernelError::not_found("work diary draft was not found").into())
-    }
-
     async fn daily_status_report(
         &self,
         query: &ReportingExportQuery,
@@ -755,31 +348,6 @@ impl PgKpiRepository {
             periodic_inspections: self
                 .load_periodic_inspection_rows(query.date, &query.branch_scope)
                 .await?,
-            source_notes,
-        })
-    }
-
-    async fn generate_work_diary_body(
-        &self,
-        query: &WorkDiaryQuery,
-    ) -> Result<WorkDiaryBody, PgReportingError> {
-        let source_notes = self.export_source_notes().await?;
-        let previous_results = self
-            .load_completed_rows(query.date, &query.branch_scope)
-            .await?;
-        let next_date = query
-            .date
-            .next_day()
-            .ok_or_else(|| KernelError::validation("work diary date overflow"))?;
-        let today_plans = self.load_plan_rows(next_date, &query.branch_scope).await?;
-        let urgent_actions = self
-            .load_work_diary_action_entries(query.date, &query.branch_scope)
-            .await?;
-
-        Ok(WorkDiaryBody {
-            previous_results: diary_results_text(&previous_results),
-            today_plans: diary_plans_text(&today_plans),
-            urgent_actions,
             source_notes,
         })
     }
@@ -845,87 +413,13 @@ impl PgKpiRepository {
         .await
     }
 
-    async fn fetch_work_diary(
-        &self,
-        date: Date,
-        scope_key: &str,
-    ) -> Result<Option<WorkDiaryDraft>, PgReportingError> {
-        let scope_key = scope_key.to_owned();
-        let org = current_org().map_err(KernelError::from)?;
-        let row = with_org_conn::<_, _, PgReportingError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(sqlx::query(
-                    r#"
-            SELECT id, diary_date, status, body, confirmed_by, confirmed_at
-            FROM work_diary_drafts
-            WHERE diary_date = $1
-              AND scope_key = $2
-            "#,
-                )
-                .bind(date)
-                .bind(scope_key)
-                .fetch_optional(tx.as_mut())
-                .await?)
-            })
-        })
-        .await?;
-
-        row.map(|row| draft_from_row(&row)).transpose()
-    }
-
     async fn load_completed_rows(
         &self,
         date: Date,
         branch_scope: &BranchScope,
     ) -> Result<Vec<DailyStatusRow>, PgReportingError> {
-        let (start, end) = day_bounds(date);
-        let mut builder = QueryBuilder::<Postgres>::new(
-            r#"
-            SELECT
-                w.created_at::date AS request_date,
-                s.name AS site_name,
-                e.management_no,
-                e.model,
-                e.vin,
-                w.symptom,
-                primary_assignment.mechanic_name,
-                w.target_due_at::date AS scheduled_date,
-                completion_approval.approved_at::date AS completed_date,
-                w.action_taken AS result_note,
-                w.priority,
-                w.status
-            FROM work_orders w
-            JOIN registry_equipment e ON e.id = w.equipment_id
-            JOIN registry_sites s ON s.id = w.site_id
-            JOIN LATERAL (
-                SELECT approved_at
-                FROM work_order_approval_steps
-                WHERE work_order_id = w.id
-                  AND role IN ('EXECUTIVE', 'ADMIN')
-                  AND status = 'APPROVED'
-                  AND approved_at IS NOT NULL
-                ORDER BY CASE role WHEN 'EXECUTIVE' THEN 1 ELSE 2 END, step_order DESC
-                LIMIT 1
-            ) completion_approval ON TRUE
-            LEFT JOIN LATERAL (
-                SELECT u.display_name AS mechanic_name
-                FROM work_order_assignments a
-                JOIN person_accounts_current u ON u.id = a.mechanic_id
-                WHERE a.work_order_id = w.id
-                  AND a.role = 'PRIMARY'
-                ORDER BY a.assigned_at, a.id
-                LIMIT 1
-            ) primary_assignment ON TRUE
-            WHERE w.status = 'FINAL_COMPLETED'
-              AND completion_approval.approved_at >=
-            "#,
-        );
-        builder.push_bind(start);
-        builder.push(" AND completion_approval.approved_at < ");
-        builder.push_bind(end);
-        builder.push(" AND ");
-        push_branch_column_filter(&mut builder, branch_scope, "w.branch_id");
-        builder.push(" ORDER BY completion_approval.approved_at, w.request_no LIMIT ");
+        let mut builder = diary_sources::results(date, &branch_scope.clone().into());
+        builder.push(" LIMIT ");
         builder.push_bind(MAX_LIST_ROWS);
 
         let org = current_org().map_err(KernelError::from)?;
@@ -941,34 +435,8 @@ impl PgKpiRepository {
         date: Date,
         branch_scope: &BranchScope,
     ) -> Result<Vec<DailyStatusRow>, PgReportingError> {
-        let mut builder = QueryBuilder::<Postgres>::new(
-            r#"
-            SELECT
-                w.created_at::date AS request_date,
-                COALESCE(s.name, i.description) AS site_name,
-                e.management_no,
-                e.model,
-                e.vin,
-                COALESCE(w.symptom, i.description) AS symptom,
-                u.display_name AS mechanic_name,
-                COALESCE(w.target_due_at::date, p.plan_date) AS scheduled_date,
-                NULL::date AS completed_date,
-                i.description AS result_note,
-                COALESCE(w.priority, 'UNSET') AS priority,
-                COALESCE(w.status, p.status) AS status
-            FROM daily_work_plans p
-            JOIN daily_work_plan_items i ON i.plan_id = p.id
-            JOIN person_accounts_current u ON u.id = p.mechanic_id
-            LEFT JOIN work_orders w ON w.id = i.work_order_id
-            LEFT JOIN registry_equipment e ON e.id = w.equipment_id
-            LEFT JOIN registry_sites s ON s.id = w.site_id
-            WHERE p.plan_date =
-            "#,
-        );
-        builder.push_bind(date);
-        builder.push(" AND p.status IN ('APPROVED', 'FINAL_CONFIRMED') AND ");
-        push_branch_column_filter(&mut builder, branch_scope, "p.branch_id");
-        builder.push(" ORDER BY u.display_name, i.sort_order, i.id LIMIT ");
+        let mut builder = diary_sources::plans(date, &branch_scope.clone().into());
+        builder.push(" LIMIT ");
         builder.push_bind(MAX_LIST_ROWS);
 
         let org = current_org().map_err(KernelError::from)?;
@@ -1024,51 +492,6 @@ impl PgKpiRepository {
         })
         .await?;
         rows.iter().map(daily_status_row_from_row).collect()
-    }
-
-    async fn load_work_diary_action_entries(
-        &self,
-        date: Date,
-        branch_scope: &BranchScope,
-    ) -> Result<Vec<WorkDiaryActionEntry>, PgReportingError> {
-        let (start, end) = day_bounds(date);
-        let mut builder = QueryBuilder::<Postgres>::new(
-            r#"
-            SELECT
-                s.name AS site_name,
-                e.management_no,
-                w.diagnosis,
-                w.action_taken
-            FROM work_orders w
-            JOIN registry_equipment e ON e.id = w.equipment_id
-            JOIN registry_sites s ON s.id = w.site_id
-            JOIN LATERAL (
-                SELECT approved_at
-                FROM work_order_approval_steps
-                WHERE work_order_id = w.id
-                  AND role IN ('EXECUTIVE', 'ADMIN')
-                  AND status = 'APPROVED'
-                  AND approved_at IS NOT NULL
-                ORDER BY CASE role WHEN 'EXECUTIVE' THEN 1 ELSE 2 END, step_order DESC
-                LIMIT 1
-            ) completion_approval ON TRUE
-            WHERE completion_approval.approved_at >=
-            "#,
-        );
-        builder.push_bind(start);
-        builder.push(" AND completion_approval.approved_at < ");
-        builder.push_bind(end);
-        builder.push(" AND (w.diagnosis IS NOT NULL OR w.action_taken IS NOT NULL) AND ");
-        push_branch_column_filter(&mut builder, branch_scope, "w.branch_id");
-        builder.push(" ORDER BY completion_approval.approved_at, w.request_no LIMIT ");
-        builder.push_bind(MAX_LIST_ROWS);
-
-        let org = current_org().map_err(KernelError::from)?;
-        let rows = with_org_conn::<_, _, PgReportingError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
-        })
-        .await?;
-        rows.iter().map(action_entry_from_row).collect()
     }
 
     async fn load_periodic_inspection_rows(
@@ -1345,7 +768,11 @@ async fn any_table_exists(pool: &PgPool, table_names: &[&str]) -> Result<bool, s
 
 impl KpiQueryPort for PgKpiRepository {
     async fn query_kpis(&self, query: KpiQuery) -> Result<KpiReport, KpiQueryError> {
-        self.query_kpis_inner(query).await
+        self.query_kpis_inner(
+            query,
+            console_reporting_domain::KpiAccumulator::with_source_ids(),
+        )
+        .await
     }
 }
 
@@ -1411,33 +838,28 @@ impl WorkDiaryDraftPort for PgKpiRepository {
     }
 }
 
-fn push_branch_scope_filter(builder: &mut QueryBuilder<Postgres>, branch_scope: &BranchScope) {
-    push_branch_column_filter(builder, branch_scope, "w.branch_id");
-}
-
 fn push_branch_column_filter(
     builder: &mut QueryBuilder<Postgres>,
     branch_scope: &BranchScope,
     column: &'static str,
 ) {
-    match branch_scope {
-        BranchScope::All => {
-            builder.push("TRUE");
-        }
-        BranchScope::Branches(branches) if branches.is_empty() => {
-            builder.push("FALSE");
-        }
-        BranchScope::Branches(branches) => {
-            let branch_ids = branches
-                .iter()
-                .map(|branch_id| *branch_id.as_uuid())
-                .collect::<Vec<_>>();
-            builder.push(column);
-            builder.push(" = ANY(");
-            builder.push_bind(branch_ids);
-            builder.push(")");
-        }
-    };
+    push_audience_filter(builder, &branch_scope.clone().into(), column);
+}
+
+fn push_audience_filter(
+    builder: &mut QueryBuilder<Postgres>,
+    audience: &console_kernel_core::BranchAudience,
+    column: &'static str,
+) {
+    if let Some(ids) = audience.branch_ids() {
+        builder
+            .push(column)
+            .push(" = ANY(")
+            .push_bind(ids)
+            .push(")");
+    } else {
+        builder.push("TRUE");
+    }
 }
 
 fn push_requested_scope_filter(builder: &mut QueryBuilder<Postgres>, scope: KpiScope) {
@@ -1487,9 +909,10 @@ fn push_requested_p1_scope_filter(builder: &mut QueryBuilder<Postgres>, scope: K
             builder.push(" AND d.branch_id = ");
             builder.push_bind(*branch_id.as_uuid());
         }
-        // Technician rollups for P1 acceptance are derived in the domain from the
-        // accepting/auto-assigned mechanic, so no SQL-side technician filter here.
-        KpiScope::Technician(_) => {}
+        KpiScope::Technician(user) => {
+            builder.push(" AND COALESCE(d.auto_assigned_mechanic_id, accept.user_id) = ");
+            builder.push_bind(*user.as_uuid());
+        }
     }
 }
 
@@ -1667,6 +1090,7 @@ fn draft_from_row(row: &sqlx::postgres::PgRow) -> Result<WorkDiaryDraft, PgRepor
     let body: serde_json::Value = row.try_get("body")?;
     let confirmed_by: Option<uuid::Uuid> = row.try_get("confirmed_by")?;
     Ok(WorkDiaryDraft {
+        updated_at: row.try_get("updated_at")?,
         id: row.try_get("id")?,
         date: row.try_get("diary_date")?,
         status: WorkDiaryStatus::from_db_str(&status_raw)?,
@@ -1870,45 +1294,6 @@ fn write_cell(
     value: impl Into<String>,
 ) {
     sheet.cell_mut((column, row)).set_value(value);
-}
-
-fn diary_results_text(rows: &[DailyStatusRow]) -> String {
-    if rows.is_empty() {
-        return "완료 업무 없음".to_owned();
-    }
-    rows.iter()
-        .map(|row| {
-            format!(
-                "▶ {} {} {}",
-                row.site_name,
-                management_no_display(row.management_no.clone()).unwrap_or_default(),
-                row.symptom
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn diary_plans_text(rows: &[DailyStatusRow]) -> String {
-    if rows.is_empty() {
-        return "예정 업무 없음".to_owned();
-    }
-    rows.iter()
-        .map(|row| {
-            let plan_text = row
-                .result_note
-                .as_deref()
-                .filter(|value| !value.trim().is_empty())
-                .unwrap_or(&row.symptom);
-            format!(
-                "▶ {} {} {}",
-                row.site_name,
-                management_no_display(row.management_no.clone()).unwrap_or_default(),
-                plan_text
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn audit_event(

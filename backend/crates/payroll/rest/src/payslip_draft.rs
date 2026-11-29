@@ -38,16 +38,17 @@ use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
 use console_payroll_adapter_postgres::payslip_draft::{
     AttendanceSummary, ContractWage, NewContractWage, StatutoryCitation, attendance_summary_in_tx,
     contract_wage_in_force_in_tx, employee_display_name_in_tx, insert_contract_wage_in_tx,
-    statutory_citations_in_tx,
+    statutory_citations_for_assessment_in_tx,
 };
 use console_payroll_domain::{
-    Instrument, StatutoryComponent, StatutoryInsuranceInput, build_statutory_insurance_draft,
+    Instrument, StatutoryComponent, StatutoryInsuranceInput,
+    build_statutory_insurance_draft_for_assessment,
 };
 use console_platform_authz::Feature;
 use console_platform_db::with_audits;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use time::{Date, Month};
+use time::Date;
 use uuid::Uuid;
 
 use crate::access::require_pay_action_in_tx;
@@ -92,50 +93,8 @@ pub(crate) struct CreateContractWageRequest {
     source_note: String,
 }
 
-fn parse_date(value: &str, field: &str) -> Result<Date, RestError> {
-    Date::parse(
-        value,
-        &time::macros::format_description!("[year]-[month]-[day]"),
-    )
-    .map_err(|_| {
-        RestError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "validation",
-            format!("{field} must be YYYY-MM-DD"),
-        )
-    })
-}
-
-/// `YYYY-MM` → the exact calendar month. Half-open end is derived, never
-/// guessed: February and the 31-day months must both be right.
-fn parse_period(value: &str) -> Result<(Date, Date), RestError> {
-    let invalid = || {
-        RestError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "validation",
-            "period must be YYYY-MM",
-        )
-    };
-    let (year, month) = value.split_once('-').ok_or_else(invalid)?;
-    // Shape first. `"26-07"` otherwise parses as year 26 AD and produces a
-    // confusing downstream "missing payroll rate for 0026-07-31" instead of
-    // naming the malformed input.
-    if year.len() != 4
-        || month.len() != 2
-        || !year.bytes().all(|b| b.is_ascii_digit())
-        || !month.bytes().all(|b| b.is_ascii_digit())
-    {
-        return Err(invalid());
-    }
-    let year: i32 = year.parse().map_err(|_| invalid())?;
-    let month: u8 = month.parse().map_err(|_| invalid())?;
-    let month = Month::try_from(month).map_err(|_| invalid())?;
-    let start = Date::from_calendar_date(year, month, 1).map_err(|_| invalid())?;
-    let end = start
-        .replace_day(start.month().length(start.year()))
-        .map_err(|_| invalid())?;
-    Ok((start, end))
-}
+mod dates;
+use dates::{parse_date, parse_period};
 
 async fn create_contract_wage(
     State(state): State<PayrollRestState>,
@@ -245,7 +204,7 @@ async fn get_payslip_draft(
                     attendance_summary_in_tx(tx, employee_id, period_start, period_end)
                         .await
                         .map_err(RestError::from_store)?;
-                let citations = statutory_citations_in_tx(tx, pay_date)
+                let citations = statutory_citations_for_assessment_in_tx(tx, pay_date, period_end)
                     .await
                     .map_err(RestError::from_store)?;
                 // Audit only a real employee read — a miss carries no payload.
@@ -314,12 +273,15 @@ async fn get_payslip_draft(
         .into_response());
     }
 
-    let draft = build_statutory_insurance_draft(&StatutoryInsuranceInput {
-        pay_date,
-        monthly_remuneration_won: wage.amount_won,
-        pension_standard_monthly_income_won: None,
-        monthly_standard_hours: Some(wage.monthly_standard_hours),
-    })
+    let draft = build_statutory_insurance_draft_for_assessment(
+        &StatutoryInsuranceInput {
+            pay_date,
+            monthly_remuneration_won: wage.amount_won,
+            pension_standard_monthly_income_won: None,
+            monthly_standard_hours: Some(wage.monthly_standard_hours),
+        },
+        period_end,
+    )
     .map_err(RestError::from_kernel)?;
 
     // The timesheet must be load-bearing or not claimed. It drives no FIGURE in

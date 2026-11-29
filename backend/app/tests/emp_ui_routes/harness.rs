@@ -32,6 +32,17 @@ impl Caller {
         body: Option<Value>,
         key: bool,
     ) -> (StatusCode, Value) {
+        self.send_key(method, uri, body, key.then(Uuid::new_v4))
+            .await
+    }
+
+    pub async fn send_key(
+        &self,
+        method: &str,
+        uri: &str,
+        body: Option<Value>,
+        key: Option<Uuid>,
+    ) -> (StatusCode, Value) {
         let mut builder = Request::builder()
             .method(method)
             .uri(uri)
@@ -39,8 +50,8 @@ impl Caller {
         if let Some(token) = &self.token {
             builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
         }
-        if key {
-            builder = builder.header("Idempotency-Key", Uuid::new_v4().to_string());
+        if let Some(key) = key {
+            builder = builder.header("Idempotency-Key", key.to_string());
         }
         let request = builder
             .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))

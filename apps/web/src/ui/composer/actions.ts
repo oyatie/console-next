@@ -3,6 +3,25 @@ import { t } from "@console/i18n";
 
 /** Action nouns and verbs are catalog data; screens describe intent, never build frame copy. */
 const ACTION_KINDS = {
+  objectTransition: ["audit.lifecycle.state", "units"],
+  evaluationEnrollment: ["evaluation.subjects", "people"],
+  evaluationGrade: ["evaluation.grade", "units"],
+  bulletin: ["bulletin.noun", "units"],
+  deskTicket: ["desk.ticket", "units"],
+  dailyWorkPlan: ["workOps.plan", "units"],
+  fieldWorkOrder: ["workOps.order", "units"],
+  equipmentRecord: ["equipment.asset", "units"],
+  rentalCase: ["equipment.rental", "units"],
+  inspectionSchedule: ["inspection.scheduleNoun", "units"],
+  inspectionRound: ["inspection.roundNoun", "units"],
+  evaluationGoals: ["evaluation.goals", "units"],
+  objectRetention: ["audit.lifecycle.hold", "units"],
+  salesListing: ["sales.listing", "units"],
+  workDiary: [null, "units"],
+  consultingEngagement: [null, "units"],
+  findingReview: ["audit.findings.outcome", "units"],
+  evidenceOriginal: ["audit.upload.original", "units"],
+  evidenceHold: ["audit.vault.hold", "units"],
   supportAccess: ["supportAccess.title", "units"],
   support: ["composer.action.support", "units"],
   directoryView: ["directoryViews.noun", "units"],
@@ -53,15 +72,19 @@ const ACTION_KINDS = {
   screenStyle: ["settingsHub.key.display.experience", "units"],
   settingPolicy: ["settingsHub.policy.noun", "units"],
   attendanceClose: ["attendance.close.noun", "units"],
+  attendanceOvertimeDecision: ["attendance.overtime.decision.title", "units"],
   attendanceException: ["attendance.issues.noun", "units"],
   attendanceSubstitution: ["attendance.sub.noun", "units"],
   payrollRun: ["payrollRun.noun", "units"],
+  accessReview: ["accessReview.title", "units"],
   accessLogReview: ["accessLog.review.noun", "units"],
   privacyIntake: ["privacy.intake.noun", "units"],
+  accountInvite: ["accounts.invite", "people"],
 } as const;
 
 /** Withdraw pending approval; cancel before effect; correct an applied fact; revoke an applied act. */
 const ACTION_VERBS = {
+  confirm: "reports.confirm",
   end: "composer.verb.end",
   assign: "composer.verb.assign",
   calculate: "composer.verb.calculate",

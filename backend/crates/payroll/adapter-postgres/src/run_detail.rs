@@ -45,6 +45,9 @@ pub struct PayrollLineSummary {
     pub id: Uuid,
     pub employee_id: Option<Uuid>,
     pub employee_number: Option<String>,
+    pub legal_entity_id: Option<Uuid>,
+    pub workplace_id: Option<Uuid>,
+    pub employer_contributions: Option<serde_json::Value>,
     pub employee_display_name: String,
     pub employee_company: String,
     pub org_unit: Option<String>,
@@ -64,6 +67,9 @@ pub struct PayrollLineSummary {
     pub calculation_status: String,
     pub blockers: Value,
     pub calculation_version: Option<i32>,
+    pub wage_source_revision: Option<i32>,
+    pub wage_source_ref: Option<String>,
+    pub overtime_reconciled: bool,
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
@@ -104,7 +110,13 @@ pub async fn get_run_filtered_in_tx(
     };
     let run = run_summary_from_row(&run_row)?;
     let legal_basis: Value = run_row.try_get("legal_basis")?;
-    let source_summary: Value = run_row.try_get("source_summary")?;
+    let mut source_summary: Value = run_row.try_get("source_summary")?;
+    if run.kind.as_deref() == Some("EXIT_SETTLEMENT")
+        && let Some(statement) =
+            crate::pay_groups::exit_statement::review_statement(tx, run_id).await?
+    {
+        source_summary["exit_payment_statement"] = statement;
+    }
 
     let counts_row = sqlx::query(
         "SELECT COUNT(*)::bigint AS run_lines_total, \
@@ -149,7 +161,7 @@ pub async fn get_run_filtered_in_tx(
 
     let line_rows = sqlx::query(
         r#"
-        SELECT l.id, l.employee_id, e.employee_number, l.employee_display_name, l.employee_company,
+        SELECT l.id, l.employee_id, e.employee_number, l.legal_entity_id, l.workplace_id, c.employer_contributions, l.employee_display_name, l.employee_company,
                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit,
                COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position,
                l.work_days::float8 AS work_days,
@@ -163,7 +175,7 @@ pub async fn get_run_filtered_in_tx(
                l.gross_pay_source_present, l.net_pay_source_present,
                l.bank_account_registered,
                l.nts_tax_row_status, l.calculation_status, l.blockers,
-               c.version AS calculation_version,
+               c.version AS calculation_version, w.revision AS wage_source_revision, w.source_ref AS wage_source_ref, COALESCE(w.reconciled,false) AS overtime_reconciled,
                c.base_pay_won,
                c.overtime_pay_won,
                c.meal_allowance_won,
@@ -176,6 +188,10 @@ pub async fn get_run_filtered_in_tx(
         FROM payroll_draft_lines l
         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
         LEFT JOIN LATERAL (
+            SELECT revision, source_ref, figures ? 'reconciliation' AS reconciled FROM payroll_wage_sources w WHERE w.org_id=l.org_id
+                AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1
+        ) w ON true
+        LEFT JOIN LATERAL (
             SELECT r.attributes
             FROM org_unit_revisions r
             WHERE r.org_id = e.org_id AND r.org_unit_id = e.org_unit_id
@@ -183,21 +199,8 @@ pub async fn get_run_filtered_in_tx(
             LIMIT 1
         ) ou ON e.org_unit_id IS NOT NULL
         LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id
-        LEFT JOIN LATERAL (
-            SELECT version, base_pay_won, overtime_pay_won, meal_allowance_won, taxable_won,
-                   gross_won, deductions, total_deductions_won, net_won, tax_table_version
-            FROM payroll_line_calculations
-            WHERE org_id = l.org_id
-              AND run_id = l.run_id
-              AND line_id = l.id
-              AND version = (
-                  SELECT MAX(version)
-                  FROM payroll_line_calculations
-                  WHERE org_id = l.org_id AND run_id = l.run_id
-              )
-            ORDER BY version DESC
-            LIMIT 1
-        ) c ON TRUE
+        LEFT JOIN payroll_current_line_calculations c
+          ON (c.org_id,c.run_id,c.line_id)=(l.org_id,l.run_id,l.id)
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
           AND ($4::bool = FALSE OR NOT l.bank_account_registered)
           AND (

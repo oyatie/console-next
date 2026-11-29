@@ -59,8 +59,8 @@
     },
     {
       "operation": "PATCH /api/v1/equipment/{id}",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "update_equipment",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::update_equipment",
       "body_type": "UpdateEquipmentRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -142,8 +142,8 @@
     },
     {
       "operation": "PATCH /api/v1/sites/{id}",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "update_site",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::update_site",
       "body_type": "UpdateSiteRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -473,6 +473,13 @@
       "reason": "rust_struct_not_strict"
     },
     {
+      "operation": "POST /api/v1/collaboration/polls/{id}/status",
+      "rust_file": "backend/app/src/collaboration.rs",
+      "handler": "poll_manage::transition",
+      "body_type": "Transition",
+      "reason": "rust_struct_not_strict"
+    },
+    {
       "operation": "POST /api/v1/collaboration/polls/{id}/vote",
       "rust_file": "backend/app/src/collaboration.rs",
       "handler": "vote_poll",
@@ -481,49 +488,49 @@
     },
     {
       "operation": "POST /api/v1/compliance/control-obligation-coverage",
-      "rust_file": "backend/crates/compliance/rest/src/lib.rs",
+      "rust_file": "backend/crates/compliance/rest/src/catalog.rs",
       "handler": "link_control_obligation",
       "body_type": "LinkControlObligationRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/compliance/evidence-bindings",
-      "rust_file": "backend/crates/compliance/rest/src/lib.rs",
+      "rust_file": "backend/crates/compliance/rest/src/catalog.rs",
       "handler": "create_evidence_binding",
       "body_type": "CreateEvidenceBindingRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/compliance/framework-controls",
-      "rust_file": "backend/crates/compliance/rest/src/lib.rs",
+      "rust_file": "backend/crates/compliance/rest/src/catalog.rs",
       "handler": "create_framework_control",
       "body_type": "CreateControlRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/compliance/frameworks",
-      "rust_file": "backend/crates/compliance/rest/src/lib.rs",
+      "rust_file": "backend/crates/compliance/rest/src/catalog.rs",
       "handler": "create_framework",
       "body_type": "CreateFrameworkRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/compliance/obligation-regulation-links",
-      "rust_file": "backend/crates/compliance/rest/src/lib.rs",
+      "rust_file": "backend/crates/compliance/rest/src/catalog.rs",
       "handler": "link_obligation_regulation",
       "body_type": "LinkObligationRegulationRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/compliance/obligations",
-      "rust_file": "backend/crates/compliance/rest/src/lib.rs",
+      "rust_file": "backend/crates/compliance/rest/src/catalog.rs",
       "handler": "create_obligation",
       "body_type": "CreateObligationRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/compliance/regulations",
-      "rust_file": "backend/crates/compliance/rest/src/lib.rs",
+      "rust_file": "backend/crates/compliance/rest/src/catalog.rs",
       "handler": "create_regulation",
       "body_type": "CreateRegulationRequest",
       "reason": "rust_struct_not_strict"
@@ -544,8 +551,8 @@
     },
     {
       "operation": "POST /api/v1/customers",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "create_customer",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::create_customer",
       "body_type": "CreateCustomerRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -584,7 +591,7 @@
       "body_type": "EmployeeImportApplyRequest",
       "body_struct_file": "backend/crates/hr/adapter-postgres/src/import/types.rs",
       "body_struct": "EmployeeImportApplyRequest",
-      "schema_sha256": "71196da268d3f92de282318edef8ca2da1b26592c7ec74530aa15ee5c83e6a70",
+      "schema_sha256": "de0be9e81065aee20d1796baab1d210750d1457877eefa79768faa05512b8b42",
       "status": "resolved"
     },
     {
@@ -661,22 +668,22 @@
     },
     {
       "operation": "POST /api/v1/equipment",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "create_equipment",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::create_equipment",
       "body_type": "CreateEquipmentRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/equipment-substitutions",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "assign_equipment_substitute",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::assign_equipment_substitute",
       "body_type": "AssignSubstituteRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/equipment-substitutions/{id}/return",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "return_equipment_substitute",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::return_equipment_substitute",
       "body_type": "ReturnSubstituteRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -689,15 +696,15 @@
     },
     {
       "operation": "POST /api/v1/equipment/ownership-transfer-requests/{id}/decisions",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "decide_equipment_ownership_transfer",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::decide_equipment_ownership_transfer",
       "body_type": "DecideOwnershipTransferRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/equipment/{id}/ownership-transfer-requests",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "create_equipment_ownership_transfer",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::create_equipment_ownership_transfer",
       "body_type": "CreateOwnershipTransferRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -738,8 +745,8 @@
     },
     {
       "operation": "POST /api/v1/financial/equipment/{equipmentId}/cost-ledger/manual",
-      "rust_file": "backend/crates/financial/rest/src/lib.rs",
-      "handler": "append_manual_cost_ledger",
+      "rust_file": "backend/crates/financial/rest/src/equipment_console.rs",
+      "handler": "super::append_manual_cost_ledger",
       "body_type": "AppendManualCostLedgerRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -801,15 +808,15 @@
     },
     {
       "operation": "POST /api/v1/financial/rental-quotes",
-      "rust_file": "backend/crates/financial/rest/src/lib.rs",
-      "handler": "create_rental_quote",
+      "rust_file": "backend/crates/financial/rest/src/equipment_console.rs",
+      "handler": "super::create_rental_quote",
       "body_type": "CreateRentalQuoteRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/financial/rental-quotes/compute",
-      "rust_file": "backend/crates/financial/rest/src/lib.rs",
-      "handler": "compute_quote",
+      "rust_file": "backend/crates/financial/rest/src/equipment_console.rs",
+      "handler": "super::compute_quote",
       "body_type": "ComputeQuoteRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -1045,17 +1052,17 @@
     },
     {
       "operation": "POST /api/v1/lifecycles/{objectType}/{objectId}/hold",
-      "rust_file": "backend/app/src/lifecycle.rs",
+      "rust_file": "backend/app/src/lifecycle/record_routes.rs",
       "handler": "set_lifecycle_hold",
       "body_type": "SetLifecycleHoldRequest",
       "body_struct_file": "backend/app/src/lifecycle_bodies.rs",
       "body_struct": "SetLifecycleHoldRequest",
-      "schema_sha256": "0745dd31aa03e0f278f024dab3ae2fd83c9e96f18f6ef75dbbc5aa373d383788",
+      "schema_sha256": "85273251befcae56295022eba0144222c1fb3e99ab8d0dd88201b62a7b7986b7",
       "status": "resolved"
     },
     {
       "operation": "POST /api/v1/lifecycles/{objectType}/{objectId}/transition",
-      "rust_file": "backend/app/src/lifecycle.rs",
+      "rust_file": "backend/app/src/lifecycle/record_routes.rs",
       "handler": "transition_lifecycle",
       "body_type": "TransitionLifecycleRequest",
       "body_struct_file": "backend/app/src/lifecycle_bodies.rs",
@@ -1267,8 +1274,8 @@
     },
     {
       "operation": "POST /api/v1/object-actions/execute",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "execute_object_action",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::execute_object_action",
       "body_type": "ExecuteObjectActionRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -1469,6 +1476,13 @@
       "handler": "lifecycle::resolve_exception",
       "body_type": "ResolveExceptionBody",
       "reason": "rust_struct_not_strict"
+    },
+    {
+      "operation": "POST /api/v1/payroll/runs/{id}/professional-validation",
+      "rust_file": "backend/crates/payroll/rest/src/professional_release.rs",
+      "handler": "record",
+      "body_type": "review::Review",
+      "reason": "openapi_schema_composition_unsupported"
     },
     {
       "operation": "POST /api/v1/payroll/runs/{id}/schedule-disbursement",
@@ -1835,8 +1849,8 @@
     },
     {
       "operation": "POST /api/v1/sites",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "create_site",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::create_site",
       "body_type": "CreateSiteRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -2148,6 +2162,13 @@
       "reason": "no_direct_json_binding"
     },
     {
+      "operation": "PUT /api/v1/collaboration/polls/{id}/draft",
+      "rust_file": "backend/app/src/collaboration.rs",
+      "handler": "poll_manage::edit",
+      "body_type": "DraftEdit",
+      "reason": "rust_struct_not_strict"
+    },
+    {
       "operation": "PUT /api/v1/console/rollout/opt-in",
       "rust_file": "backend/crates/identity/rest/src/lib.rs",
       "handler": "update_console_rollout_opt_in",
@@ -2263,8 +2284,8 @@
     },
     {
       "operation": "PUT /api/v1/reporting/work-diary",
-      "rust_file": "backend/crates/reporting/rest/src/lib.rs",
-      "handler": "update_work_diary",
+      "rust_file": "backend/crates/reporting/rest/src/boards.rs",
+      "handler": "super::update_work_diary",
       "body_type": "WorkDiaryUpdateRequest",
       "reason": "rust_struct_not_strict"
     },

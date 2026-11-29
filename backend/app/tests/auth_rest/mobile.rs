@@ -166,6 +166,11 @@ pub(super) async fn seed_mobile_step_up_work_order(
 }
 
 pub(super) async fn seed_mobile_step_up_poll(pool: &PgPool, actor: UserId) -> (Uuid, Uuid) {
+    sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) VALUES($1,'polls',true,'mobile-passkey')")
+        .bind(*OrgId::one().as_uuid())
+        .execute(pool)
+        .await
+        .unwrap();
     let poll_id = Uuid::new_v4();
     sqlx::query(
         r#"

@@ -7,6 +7,12 @@ description: Admin-gated (EquipmentManage). Marks the row disposed rather than h
 security:
 - bearerAuth: []
 parameters:
+- in: header
+  name: If-Match
+  required: false
+  description: Strong validator containing the quoted revision field from the equipment detail.
+  schema:
+    type: string
 - $ref: '#/components/parameters/EquipmentId'
 responses:
   '204':

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [latest, calculation_version, pay_date, rate_table_version, legacy_record]
+properties:
+  pay_date: {type: string, format: date}
+  calculation_version: {type: [integer, "null"]}
+  rate_table_version: {type: string}
+  legacy_record: {type: boolean}
+  latest:
+    type: [object, "null"]
+    required: [id, revision, action, evidence_code, evidence_copy_id, proposal_id, pay_date, calculation_version, gate, recorded_at, reason, can_review]
+    properties:
+      id: {type: string, format: uuid}
+      revision: {type: integer}
+      action: {type: string, enum: [PROPOSE, APPROVE, REJECT]}
+      evidence_code: {type: string}
+      evidence_copy_id: {type: string, format: uuid}
+      proposal_id: {type: [string, "null"], format: uuid}
+      pay_date: {type: string, format: date}
+      calculation_version: {type: integer}
+      gate: {$ref: '#/components/schemas/PayrollProfessionalGate'}
+      recorded_at: {type: string, format: date-time}
+      reason: {type: [string, "null"]}
+      can_review: {type: boolean}

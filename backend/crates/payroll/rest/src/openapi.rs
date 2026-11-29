@@ -38,6 +38,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/pay-group-memberships",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__pay-group-memberships.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__pay-group-memberships.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/payroll/pay-groups",
         operations: &[
             Operation {
@@ -167,6 +184,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/professional-validation",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__runs__id__professional-validation.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__runs__id__professional-validation.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/schedule-disbursement",
         operations: &[Operation {
             method: "post",
@@ -181,6 +215,23 @@ const PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!("../openapi/paths/api__v1__payroll__runs__id__submit.post.yaml"),
         }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/wage-sources",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__runs__id__wage-sources.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__runs__id__wage-sources.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/payroll/runs/{id}/withdraw",
@@ -293,6 +344,18 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/PayrollPreflightCheck.yaml"),
     },
     NamedYaml {
+        name: "PayrollProfessionalGate",
+        body: include_str!("../openapi/schemas/PayrollProfessionalGate.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollProfessionalReview",
+        body: include_str!("../openapi/schemas/PayrollProfessionalReview.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollProfessionalReviewCommand",
+        body: include_str!("../openapi/schemas/PayrollProfessionalReviewCommand.yaml"),
+    },
+    NamedYaml {
         name: "PayrollRate",
         body: include_str!("../openapi/schemas/PayrollRate.yaml"),
     },
@@ -331,6 +394,22 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollStatutoryInstrument",
         body: include_str!("../openapi/schemas/PayrollStatutoryInstrument.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollEmployerInsuranceInput",
+        body: include_str!("../openapi/schemas/PayrollEmployerInsuranceInput.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollEmployerContributions",
+        body: include_str!("../openapi/schemas/PayrollEmployerContributions.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollEmployerPremium",
+        body: include_str!("../openapi/schemas/PayrollEmployerPremium.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollWageSourceInput",
+        body: include_str!("../openapi/schemas/PayrollWageSourceInput.yaml"),
     },
     NamedYaml {
         name: "ResolvePayrollExceptionRequest",

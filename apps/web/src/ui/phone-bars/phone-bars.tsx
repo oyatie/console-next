@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useId, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ChevronLeft, Ellipsis, type LucideIcon } from "lucide-react";
 import { t } from "@console/i18n";
-import { chunk } from "../../lib/chunk-guard";
+import { BarOverflowLinks } from "../bar-overflow-links";
 import { Badge } from "../badge/badge";
 import s from "./phone-bars.module.css";
-
-const BarOverflowLinks = lazy(() =>
-  chunk(import("../bar-overflow-links")).then(m => ({ default: m.BarOverflowLinks })),
-);
 
 type PhoneBackAction = {
   /** Accessible name for the back control (typically `common.back`). */
@@ -212,42 +208,28 @@ export function PhoneBottomNav({
         })}
         {overflowItems.length > 0 ? (
           <li className={s.entry}>
-            <Suspense
-              fallback={
-                <button
-                  type="button"
-                  className={s.slot!}
-                  aria-label={resolvedMoreLabel}
-                  aria-expanded={false}
-                  data-active={overflowActive || undefined}
-                >
-                  {moreTrigger}
-                </button>
+            <BarOverflowLinks
+              label={resolvedMoreLabel}
+              triggerClassName={s.slot!}
+              triggerActive={overflowActive}
+              placement="top"
+              trigger={moreTrigger}
+              entries={overflowItems.map(item => ({
+                id: item.id,
+                label: item.label,
+                href: item.href,
+                count: item.count,
+                current: item.id === activeId,
+              }))}
+              onSelect={
+                onNavigate
+                  ? entry => {
+                      const matched = overflowItems.find(item => item.id === entry.id);
+                      if (matched) onNavigate(matched);
+                    }
+                  : undefined
               }
-            >
-              <BarOverflowLinks
-                label={resolvedMoreLabel}
-                triggerClassName={s.slot!}
-                triggerActive={overflowActive}
-                placement="top"
-                trigger={moreTrigger}
-                entries={overflowItems.map(item => ({
-                  id: item.id,
-                  label: item.label,
-                  href: item.href,
-                  count: item.count,
-                  current: item.id === activeId,
-                }))}
-                onSelect={
-                  onNavigate
-                    ? entry => {
-                        const matched = overflowItems.find(item => item.id === entry.id);
-                        if (matched) onNavigate(matched);
-                      }
-                    : undefined
-                }
-              />
-            </Suspense>
+            />
           </li>
         ) : null}
       </ul>

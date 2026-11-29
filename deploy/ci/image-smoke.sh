@@ -12,7 +12,10 @@ for shell in /bin/sh /busybox/sh; do
   fi
 done
 container="$(docker run --detach --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop ALL --security-opt no-new-privileges --publish 127.0.0.1::8080 "${image}")"
-trap 'docker logs "${container}"; docker rm --force "${container}" >/dev/null' EXIT
+ops_index="$(mktemp)"
+trap 'rm -f "${ops_index}"; docker logs "${container}"; docker rm --force "${container}" >/dev/null' EXIT
+docker cp "${container}:/app/ops/index.html" "${ops_index}"
+grep -Fq '<title>CossKorea Ops</title>' "${ops_index}"
 port="$(docker port "${container}" 8080/tcp | cut -d: -f2)"
 curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 "http://127.0.0.1:${port}/healthz" | jq -e '.status == "ok" and .role == "api"'
 curl --fail --silent --show-error "http://127.0.0.1:${port}/readyz" | jq -e '.status == "ready"'

@@ -23,6 +23,7 @@ mod lifecycle_refusal;
 #[path = "payslip_payload.rs"]
 mod payslip_payload;
 
+use crate::run_detail::run_detail_in_tx;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -31,10 +32,10 @@ use console_inbox_adapter_postgres::emit_inbox_doc_in_tx;
 use console_inbox_application::EmitInboxDocCommand;
 use console_inbox_domain::{InboxDocKind, NewInboxDoc};
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext, UserId};
+use console_payroll_adapter_postgres::PayrollRunDetail;
 use console_payroll_adapter_postgres::lifecycle::{
     self, ClosePreflight, Disbursement, ExceptionPage, PayrollException, PayslipDeliverySummary,
 };
-use console_payroll_adapter_postgres::{PayrollRunDetail, get_run_in_tx};
 use console_platform_authz::Feature;
 use console_platform_db::{with_audit, with_audits, with_org_conn};
 use serde::Deserialize;
@@ -46,7 +47,7 @@ use uuid::Uuid;
 use crate::access::require_run_in_tx;
 use crate::{PageParams, PayrollRestState, RestError, principal_from_headers};
 
-fn audit_event(
+pub(super) fn audit_event(
     actor: UserId,
     org: console_kernel_core::OrgId,
     action: &str,
@@ -64,16 +65,6 @@ fn audit_event(
     )
     .with_org(org)
     .with_snapshots(None, after))
-}
-
-async fn run_detail_in_tx(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    run_id: Uuid,
-) -> Result<PayrollRunDetail, RestError> {
-    get_run_in_tx(tx, run_id, None, None)
-        .await
-        .map_err(RestError::from_store)?
-        .ok_or_else(|| RestError::new(StatusCode::NOT_FOUND, "not_found", "run not found"))
 }
 
 // ---------------------------------------------------------------------------
@@ -171,41 +162,6 @@ pub(crate) async fn close_attendance(
 // ---------------------------------------------------------------------------
 // Calculation
 // ---------------------------------------------------------------------------
-
-pub(crate) async fn calculate_run(
-    State(state): State<PayrollRestState>,
-    headers: HeaderMap,
-    Path(run_id): Path<Uuid>,
-) -> Result<Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    let (org, actor) = (principal.org_id, principal.user_id);
-    let pool = state.store.pool().clone();
-    let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
-        Box::pin(async move {
-            require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let outcome = lifecycle::calculate_run_in_tx(tx, run_id)
-                .await
-                .map_err(RestError::from_lifecycle)?;
-            let detail = run_detail_in_tx(tx, run_id).await?;
-            let event = audit_event(
-                actor,
-                org,
-                "payroll_run.calculate",
-                "payroll_draft_run",
-                run_id,
-                Some(json!({
-                    "version": outcome.version,
-                    "calculated_lines": outcome.calculated_lines,
-                    "blocked_lines": outcome.blocked_lines,
-                    "exceptions_created": outcome.exceptions_created,
-                })),
-            )?;
-            Ok((detail, vec![event]))
-        })
-    })
-    .await?;
-    Ok(Json(detail).into_response())
-}
 
 // ---------------------------------------------------------------------------
 // Exceptions
@@ -347,12 +303,13 @@ pub(crate) async fn decide_run(
     let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            lifecycle::decide_run_in_tx(
+            lifecycle::decide_with_verification_in_tx(
                 tx,
                 run_id,
                 *actor.as_uuid(),
                 &body.decision,
                 body.reason.as_deref(),
+                Some(crate::OVERTIME_CHECKS),
             )
             .await
             .map_err(RestError::from_lifecycle)?;

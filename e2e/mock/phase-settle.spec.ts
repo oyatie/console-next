@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fits } from "../a11y";
+import { seededExperience } from "../experience";
 import { openAccount } from "../shell";
 import { authz, checklist, failure, id, inbox, screenAccess, user } from "./fixtures";
 import { mockRoute } from "./route";
@@ -15,6 +16,7 @@ import { screens } from "../states/registry";
 import { expectStable, recordShifts } from "../stability";
 import { orgPanelReads } from "./org-work";
 import { advanceUntil } from "./clock";
+import { observePaint } from "../perf/measurement";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -138,6 +140,7 @@ for (const path of ["/people", entityRecordPath]) for (const width of [1440, 390
 
 test("a cold record paints within 1.5 seconds of its data while settings takes 3 seconds @ui-state", async ({ page }, info) => {
   const fixture = await mockEntityRecord(page, "populated");
+  await page.addInitScript(observePaint);
   await page.addInitScript(name => {
     const observer = new MutationObserver(() => {
       const heading = document.querySelector("main h1");
@@ -160,6 +163,7 @@ test("a cold record paints within 1.5 seconds of its data while settings takes 3
     await page.goto(entityRecordPath);
     await (await entityRead).finished();
     await expect(page.getByRole("main").getByRole("heading", { name: fixture.entity.current!.name!, level: 1 })).toBeVisible({ timeout: 1_500 });
+    await page.waitForFunction(() => performance.getEntriesByName("record-heading").length > 0);
     const timing = await page.evaluate(() => {
       const heading = performance.getEntriesByName("record-heading")[0]!.startTime;
       const read = performance.getEntriesByType("resource").find(entry => new URL(entry.name).pathname === location.pathname.replace("/org/entities/", "/api/v1/legal-entities/")) as PerformanceResourceTiming;
@@ -254,7 +258,7 @@ for (const phase of ["SETUP", "OPERATING"] as const) test(`entity-record: ${phas
 });
 
 for (const read of ["/api/v1/access/me", "/api/v1/me/authz", "/api/v1/onboarding/checklist"]) {
-  test(`/account: a never-answering ${read} releases the page after two seconds @ui-state`, async ({ page }) => {
+  test(`/account: a never-answering ${read} releases the page after two seconds @ui-state`, async ({ page, storageState }) => {
     const fixture = await mockScreen(page, accountScreens[0], "populated");
     await accountReads(page, "save-unchanged");
     if (read === "/api/v1/onboarding/checklist") await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: screenAccess("/people") });
@@ -282,7 +286,7 @@ for (const read of ["/api/v1/access/me", "/api/v1/me/authz", "/api/v1/onboarding
       await expect(main.locator("[data-phase-band]")).toHaveCount(0);
       if (read === "/api/v1/onboarding/checklist") {
         await openAccount(page);
-        await advanceUntil(page, main.getByRole("heading", { level: 1, name: t("account.title"), exact: true }).waitFor({ state: "visible" }));
+        await advanceUntil(page, main.getByRole("heading", { level: 1, name: t(seededExperience(storageState) === "baseline" ? "account.title" : "shell.profile"), exact: true }).waitFor({ state: "visible" }));
         await expect(main.locator("[data-phase-pending]")).toHaveCount(0);
       }
       expect(fixture.unexpected).toEqual([]);

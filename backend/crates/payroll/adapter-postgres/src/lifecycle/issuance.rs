@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use console_payroll_domain::payroll_sources_verified_on;
+use console_payroll_domain::KR_RATE_TABLE_VERSION;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::{LifecycleError, RunCalcSummary, validate_run_release_gate};
+use super::{LifecycleError, RunCalcSummary};
 
 /// One deliverable line for payslip issuance: the latest stored calculation
 /// joined to the employee's linked user account and draft-line attendance.
@@ -43,9 +43,11 @@ pub struct IssuanceLine {
 #[derive(Debug, Clone)]
 pub struct RunHead {
     pub id: Uuid,
+    pub pay_group_id: Option<Uuid>,
     pub attribution_month: Option<String>,
     pub period_start: Date,
     pub period_end: Date,
+    pub variable_period_end: Option<Date>,
     pub pay_date: Option<Date>,
     pub source_label: String,
     pub status: String,
@@ -58,11 +60,11 @@ pub(super) async fn run_head(
     run_id: Uuid,
     for_update: bool,
 ) -> Result<Option<RunHead>, LifecycleError> {
-    let sql_locked = "SELECT id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
-         period_start, period_end, pay_date, source_label, status, \
+    let sql_locked = "SELECT id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
+         period_start, period_end, variable_period_end, pay_date, source_label, status, \
          submitted_by, legal_basis FROM payroll_draft_runs WHERE id = $1 FOR UPDATE";
-    let sql_plain = "SELECT id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
-         period_start, period_end, pay_date, source_label, status, \
+    let sql_plain = "SELECT id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
+         period_start, period_end, variable_period_end, pay_date, source_label, status, \
          submitted_by, legal_basis FROM payroll_draft_runs WHERE id = $1";
     let row = sqlx::query(if for_update { sql_locked } else { sql_plain })
         .bind(run_id)
@@ -71,9 +73,11 @@ pub(super) async fn run_head(
     row.map(|row| {
         Ok(RunHead {
             id: row.try_get("id")?,
+            pay_group_id: row.try_get("pay_group_id")?,
             attribution_month: row.try_get("attribution_month")?,
             period_start: row.try_get("period_start")?,
             period_end: row.try_get("period_end")?,
+            variable_period_end: row.try_get("variable_period_end")?,
             pay_date: row.try_get("pay_date")?,
             source_label: row.try_get("source_label")?,
             status: row.try_get("status")?,
@@ -100,33 +104,36 @@ pub async fn latest_calc_summary_in_tx(
                 BOOL_AND(payable) AS payable, SUM(gross_won)::BIGINT AS gross_sum, \
                 SUM(total_deductions_won)::BIGINT AS deductions_sum, \
                 SUM(net_won)::BIGINT AS net_sum \
-         FROM payroll_line_calculations \
+         FROM payroll_current_line_calculations \
          WHERE run_id = $1 \
-           AND version = (SELECT MAX(version) FROM payroll_line_calculations WHERE run_id = $1) \
          GROUP BY version",
     )
     .bind(run_id)
     .fetch_optional(tx.as_mut())
     .await?;
-    row.map(|row| {
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let payable =
+        super::professional_release::status::qualified(tx, run_id, row.try_get("version")?).await?;
+    {
         let calculated_lines: i64 = row.try_get("calculated_lines")?;
         let all_calculated = calculated_lines == lines_total;
         let gross_sum: Option<i64> = row.try_get("gross_sum")?;
         let deductions_sum: Option<i64> = row.try_get("deductions_sum")?;
         let net_sum: Option<i64> = row.try_get("net_sum")?;
-        Ok(RunCalcSummary {
+        Ok(Some(RunCalcSummary {
             version: row.try_get("version")?,
             calculated_at: row.try_get("calculated_at")?,
             calculated_lines,
             blocked_lines: (lines_total - calculated_lines).max(0),
-            payable: row.try_get("payable")?,
-            kernel_rate_table: format!("statutory-rates-{}", payroll_sources_verified_on()),
+            payable: all_calculated && (payable || row.try_get::<bool, _>("payable")?),
+            kernel_rate_table: KR_RATE_TABLE_VERSION.to_owned(),
             total_gross_won: if all_calculated { gross_sum } else { None },
             total_deductions_won: if all_calculated { deductions_sum } else { None },
             total_net_won: if all_calculated { net_sum } else { None },
-        })
-    })
-    .transpose()
+        }))
+    }
 }
 
 /// Collect the latest calculation per line alongside the linked user account
@@ -136,13 +143,13 @@ pub async fn load_payslip_issuance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<(RunHead, Vec<IssuanceLine>), LifecycleError> {
-    let Some(run) = run_head(tx, run_id, false).await? else {
+    let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
     if run.status != "PAID" {
         return Err(invalid_state("issue payslips for", &run.status));
     }
-    validate_run_release_gate(&run.legal_basis)?;
+    super::professional_release::verify_release(tx, &run, true).await?;
     let rows = sqlx::query(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
@@ -160,7 +167,7 @@ pub async fn load_payslip_issuance_in_tx(
                 l.leave_remaining::float8 AS leave_remaining, \
                 l.bank_account_registered, \
                 u.id AS recipient_user_id \
-         FROM payroll_line_calculations c \
+         FROM payroll_current_line_calculations c \
          JOIN payroll_draft_lines l ON l.org_id = c.org_id AND l.id = c.line_id \
          LEFT JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \
          LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \

@@ -35,8 +35,8 @@ async fn run_detail_does_not_leak_v1_line_calculations_alongside_v2(pool: PgPool
 
     let alice_line: Uuid = sqlx::query_scalar(
         "INSERT INTO payroll_draft_lines \
-         (org_id, run_id, employee_source_key, employee_display_name, employee_company) \
-         VALUES ($1, $2, 'src-alice', 'Alice', 'SAE') RETURNING id",
+         (org_id, run_id, employee_source_key, employee_display_name, employee_company, calculation_status) \
+         VALUES ($1, $2, 'src-alice', 'Alice', 'SAE', 'READY_FOR_REVIEW') RETURNING id",
     )
     .bind(org)
     .bind(run_id)
@@ -46,8 +46,8 @@ async fn run_detail_does_not_leak_v1_line_calculations_alongside_v2(pool: PgPool
 
     let bob_line: Uuid = sqlx::query_scalar(
         "INSERT INTO payroll_draft_lines \
-         (org_id, run_id, employee_source_key, employee_display_name, employee_company) \
-         VALUES ($1, $2, 'src-bob', 'Bob', 'SAE') RETURNING id",
+         (org_id, run_id, employee_source_key, employee_display_name, employee_company, calculation_status) \
+         VALUES ($1, $2, 'src-bob', 'Bob', 'SAE', 'BLOCKED_LEGAL_GATE') RETURNING id",
     )
     .bind(org)
     .bind(run_id)

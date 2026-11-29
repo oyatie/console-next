@@ -60,11 +60,11 @@ pub async fn plan_run(
     crate::import::cells_repair::apply_cell_repairs_to_stored(&mut stored, &decisions.cells);
     let hashes = identities::run_hash_candidates(tx, org_uuid, run_id, vault).await?;
     let phones = crate::import::phones::run_keys(tx, org_uuid, run_id).await?;
-    let rows: Vec<_> = stored
+    let mut rows: Vec<_> = stored
         .iter()
         .map(|row| import_row(row, (&hashes, &phones)))
         .collect();
-    let people = people_for_rows(tx, org_uuid, &rows).await?;
+    let people = people_for_rows(tx, org_uuid, &mut rows).await?;
     let units = units_named(active_org_units_by_name(tx).await?, &rows);
     let bindable = units
         .values()

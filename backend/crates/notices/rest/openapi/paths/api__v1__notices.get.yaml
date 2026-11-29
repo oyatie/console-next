@@ -5,6 +5,15 @@ summary: List notices (published-only for most callers; NoticeManage sees drafts
 security:
 - bearerAuth: []
 parameters:
+- name: offset
+  in: query
+  schema:
+    type: integer
+    minimum: 0
+- name: include_history
+  in: query
+  schema:
+    type: boolean
 - name: limit
   in: query
   required: false

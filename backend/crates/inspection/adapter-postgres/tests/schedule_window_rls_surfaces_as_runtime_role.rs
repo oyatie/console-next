@@ -28,6 +28,8 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
+#[path = "support/option_scope.rs"]
+mod option_scope;
 
 /// A second, non-SAE tenant id, to prove cross-tenant isolation under `console_rt`.
 const ORG_T2: Uuid = Uuid::from_u128(0x2222_2222_2222_2222_2222_2222_2222_2222);
@@ -206,6 +208,7 @@ async fn list_total_as_rt(
         let store = PgInspectionStore::new(rt_pool.clone());
         store
             .list_due_schedules(ListInspectionSchedulesQuery {
+                include_cancelled: false,
                 branch_scope,
                 due_start,
                 due_end,
@@ -306,6 +309,16 @@ async fn cross_tenant_schedule_is_invisible_as_runtime_role(owner_pool: PgPool) 
     let t2_mechanic = seed_prevention_mechanic(&owner_pool, org2_uuid, t2_branch).await;
     let t2_equipment = seed_equipment(&owner_pool, org2_uuid, t2_branch).await;
     create_schedule_as_rt(&rt_pool, org2, t2_branch, t2_equipment, t2_mechanic, due).await;
+
+    option_scope::check(
+        &rt_pool,
+        sae,
+        sae_branch,
+        t2_branch,
+        sae_mechanic,
+        sae_equipment,
+    )
+    .await;
 
     // Under SAE's armed GUC, a wide window sees ONLY SAE's schedule, not org2's.
     let sae_total = list_total_as_rt(

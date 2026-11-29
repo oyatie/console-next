@@ -37,7 +37,10 @@ mod access;
 mod lifecycle;
 mod pay_groups;
 mod payslip_draft;
+mod professional_release;
 mod reference;
+mod run_calculation;
+pub use run_calculation::OVERTIME_CHECKS;
 mod run_detail;
 mod runs_query;
 mod self_service;
@@ -65,6 +68,7 @@ pub const PAYROLL_RUN_CLOSE_PREFLIGHT_PATH_TEMPLATE: &str =
 pub const PAYROLL_RUN_CLOSE_ATTENDANCE_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/close-attendance";
 pub const PAYROLL_RUN_CALCULATE_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/calculate";
+pub const PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/wage-sources";
 pub const PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/exceptions";
 pub const PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/exceptions/{exception_id}/resolve";
@@ -81,6 +85,7 @@ pub const PAYROLL_RUN_PAYSLIP_DELIVERY_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/payslip-delivery";
 
 pub use pay_groups::PAYROLL_PAY_GROUPS_PATH;
+pub const PAYROLL_PAY_GROUP_MEMBERSHIPS_PATH: &str = "/api/v1/payroll/pay-group-memberships";
 pub use payslip_draft::{
     PAYROLL_EMPLOYEE_CONTRACT_WAGES_PATH_TEMPLATE, PAYROLL_EMPLOYEE_PAYSLIP_DRAFT_PATH_TEMPLATE,
 };
@@ -88,6 +93,7 @@ pub use payslip_draft::{
 pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_REFERENCE_RATES_PATH,
     PAYROLL_PAY_GROUPS_PATH,
+    PAYROLL_PAY_GROUP_MEMBERSHIPS_PATH,
     PAYROLL_RUNS_PATH,
     PAYROLL_RUN_PREVIEW_PATH,
     PAYROLL_RUN_PATH_TEMPLATE,
@@ -95,6 +101,8 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_CLOSE_PREFLIGHT_PATH_TEMPLATE,
     PAYROLL_RUN_CLOSE_ATTENDANCE_PATH_TEMPLATE,
     PAYROLL_RUN_CALCULATE_PATH_TEMPLATE,
+    PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE,
+    professional_release::PATH,
     PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE,
     PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE,
     PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,
@@ -127,6 +135,7 @@ pub fn router(state: PayrollRestState) -> Router {
     let pool = state.store.pool().clone();
     let router = Router::new()
         .merge(pay_groups::router())
+        .merge(professional_release::router())
         .route(PAYROLL_REFERENCE_RATES_PATH, get(reference::list))
         .route(PAYROLL_RUNS_PATH, get(runs_query::list_runs))
         .route(PAYROLL_RUN_PATH_TEMPLATE, get(run_detail::get_run))
@@ -141,7 +150,11 @@ pub fn router(state: PayrollRestState) -> Router {
         )
         .route(
             PAYROLL_RUN_CALCULATE_PATH_TEMPLATE,
-            post(lifecycle::calculate_run),
+            post(run_calculation::calculate_run),
+        )
+        .route(
+            PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE,
+            get(run_calculation::overtime_receipts).post(run_calculation::calculate_with_sources),
         )
         .route(
             PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE,

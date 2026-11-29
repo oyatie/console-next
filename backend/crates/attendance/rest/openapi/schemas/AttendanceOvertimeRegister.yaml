@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [decisions, sources]
+properties:
+  decisions: { type: array, items: { $ref: '#/components/schemas/AttendanceOvertimeDecision' } }
+  sources:
+    type: array
+    items:
+      type: object
+      required: [employee_id, work_date, entry_id, from_minutes, to_minutes, attendance_category, reason_code, recognised, settlement_state, pay_components, evidence_kind, evidence_id, prior_rejection_id, prior_rejection_reason]
+      properties:
+        employee_id: { $ref: '#/components/schemas/Uuid' }
+        work_date: { type: string, format: date }
+        entry_id: { $ref: '#/components/schemas/Uuid' }
+        from_minutes: { type: integer }
+        to_minutes: { type: integer }
+        attendance_category: { type: string }
+        reason_code: { type: string }
+        recognised: { type: boolean }
+        settlement_state: { type: string, enum: [APPROVED, DISPUTED, EXCLUDED, OPEN, SCHEDULE_REQUIRED] }
+        pay_components: { type: array, items: { type: string, enum: [OVERTIME, HOLIDAY, NIGHT] } }
+        evidence_kind: { type: [string, "null"], enum: [DECISION, EXCEPTION_RESOLUTION, null] }
+        evidence_id: { type: [string, "null"], format: uuid }
+        prior_rejection_id: { type: [string, "null"], format: uuid }
+        prior_rejection_reason: { type: [string, "null"] }

@@ -116,7 +116,9 @@ async fn t2_cross_tenant_blind_index_isolation_and_transplant_fail_closed(pool: 
         ..ImportRow::default()
     };
     let found = with_org_conn(&b.rt, b.org, move |tx| {
-        Box::pin(async move { plan_facts::people_for_rows(tx, b.org_uuid, &[lookup_row]).await })
+        Box::pin(
+            async move { plan_facts::people_for_rows(tx, b.org_uuid, &mut [lookup_row]).await },
+        )
     })
     .await
     .unwrap();

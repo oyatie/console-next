@@ -37,6 +37,7 @@ impl Feature {
             Self::RoleManage => [D, D, D, D, D, A],
             Self::RegionManage => [D, D, D, A, A, A],
             Self::BranchManage => [D, D, D, A, A, A],
+            Self::EquipmentRegisterRead | Self::EquipmentRegisterEdit | Self::EquipmentRegisterImport => [D, D, D, D, D, D],
             Self::EquipmentManage => [D, D, D, A, A, A],
             Self::MasterListImport => [D, D, D, A, D, A],
             Self::RentalQuoteManage => [D, A, D, A, A, A],
@@ -167,6 +168,7 @@ impl Feature {
             // PREREG-2: Cedar-only. No legacy decision exists, so the matrix
             // grants nobody; the per-action Cedar schema is the only allow path.
             Self::SettingsManage
+            | Self::AttendanceOvertimeDecide
             | Self::ReasonCodeManage
             | Self::ExceptionDecide
             | Self::PrivacyRequestFile

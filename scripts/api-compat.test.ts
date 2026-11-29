@@ -64,8 +64,10 @@ test.each([
   ["leave v2 leave_type", schemas.LeaveRequestV2View!.properties!.leave_type!, 2],
   ["change request kind", schemas.ChangeRequest!.properties!.kind!, 9],
   ["change request subject_type", schemas.ChangeRequest!.properties!.subject_type!, 5],
-  ["access domain", schemas.AccessDomain!, 20],
-  ["action inbox source", schemas.ActionInboxItem!.properties!.kind!, 49],
+  ["access domain", schemas.AccessDomain!, 44],
+  ["action inbox source", schemas.ActionInboxItem!.properties!.kind!, 50],
+  ["payroll preflight check key", schemas.PayrollPreflightCheck!.properties!.key!, 4],
+  ["setting entry source layer", schemas.SettingEntry!.properties!.source!.properties!.layer!, 7],
 ] as const)("%s permits future response values and retains every documented value", (_, schema, count) => {
   expect(schema.type).toBe("string");
   expect(schema.enum).toBeUndefined();

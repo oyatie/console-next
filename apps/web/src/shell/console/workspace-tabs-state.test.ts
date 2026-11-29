@@ -6,6 +6,7 @@ import {
   isViewQueryRoute,
   normalizeAppPath,
   sameCanonicalHref,
+  sameTabTarget,
 } from "./tab-href";
 import { MAX_WORKSPACE_TABS, readStoredActiveWorkspaceTab, readStoredWorkspaceTabs } from "./tab-storage";
 import {
@@ -182,6 +183,8 @@ test("canonicalHref and normalizeAppPath deduplicate trailing slashes and query 
   expect(sameCanonicalHref("/people/exits/", "/people/exits")).toBe(true);
   expect(sameCanonicalHref("/org?filter=history&tab=changes", "/org?tab=changes&filter=history")).toBe(true);
   expect(canonicalHref("/people/10587/?b=2&a=1")).toBe("/people/10587?a=1&b=2");
+  expect(isViewQueryRoute("/evaluation/subjects/member?kind=SELF")).toBe(true);
+  expect(sameTabTarget("/evaluation/subjects/member?kind=SELF", "/evaluation/subjects/member?kind=MANAGER")).toBe(false);
   expect(isViewQueryRoute("/org?tab=entities")).toBe(true);
   expect(isViewQueryRoute("/org?sel=u1")).toBe(false);
   expect(isViewQueryRoute("/people?tab=2")).toBe(true);

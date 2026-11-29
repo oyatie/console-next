@@ -177,7 +177,7 @@ pub fn key() -> String {
     format!("att-s1-{}", Uuid::new_v4().simple())
 }
 
-type TestAccessFuture<'a> =
+pub type TestAccessFuture<'a> =
     Pin<Box<dyn Future<Output = Result<BoardReadAccess, ScheduleStoreError>> + Send + 'a>>;
 
 fn read_access(

@@ -53,7 +53,7 @@ must exit successfully. Any discrepancy fails `backend-tests` and the required `
 The runner uses the existing [CI JUnit profile](../../.config/nextest.toml), with no retries and no early
 exit after the first failure.
 
-Run `node scripts/backend-tests.mjs --db` with `DATABASE_URL` for the database selection. The command
+Run `bash scripts/with-test-seaweedfs.sh node scripts/backend-tests.mjs --db` with `DATABASE_URL` for the database selection. The wrapper starts a disposable SeaweedFS container for the signed evidence test and removes it on exit. The command
 enables the workspace `test-postgres` features and the app's full, E2E-fixture and development-auth
 test surfaces, then selects SQLx tests and ordinary tests absent from the default-feature inventory;
 there is no checked-in test list.

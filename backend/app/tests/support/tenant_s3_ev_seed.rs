@@ -220,6 +220,30 @@ pub async fn seed_all_nine_s3_tables(
     )
     .bind(org_uuid).bind(ev_obj).bind("f".repeat(64)).bind(actor).bind(ce2).execute(owner).await.unwrap();
 
+    // A worker crash can leave either object in WORM before the final receipt
+    // is recorded. Both reserved keys must survive in the erase outbox.
+    let upload = Uuid::new_v4();
+    sqlx::query("INSERT INTO docs_retained_uploads(org_id,object_id,actor_id,request_sha256,bucket,retain_until)
+        VALUES($1,$2,$3,repeat('a',64),'replica-bkt',now()+interval '30 days')")
+        .bind(org_uuid).bind(upload).bind(actor).execute(owner).await.unwrap();
+    for kind in ["original", "timestamp"] {
+        keys.push((
+            "EXPLICIT".into(),
+            Some("replica-bkt".into()),
+            format!("evidence/{org_uuid}/{upload}/{kind}"),
+        ));
+    }
+    let run: Uuid = sqlx::query_scalar(
+        "INSERT INTO payroll_draft_runs(org_id,period_start,period_end,source_label)
+        VALUES($1,'2026-05-01','2026-05-31','professional-review-erase-fixture') RETURNING id",
+    )
+    .bind(org_uuid)
+    .fetch_one(owner)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO payroll_release_validations(org_id,run_id,revision,action,evidence_copy_id,pay_date,calculation_version,gate,actor_id,request_id,request_sha256)
+        VALUES($1,$2,1,'PROPOSE',$3,'2026-05-31',1,'{}',$4,gen_random_uuid(),repeat('c',64))")
+        .bind(org_uuid).bind(run).bind(copy_orig).bind(actor).execute(owner).await.unwrap();
     keys.push(("PRIMARY".into(), None, ev_orig_key));
     keys.push(("PRIMARY".into(), None, ev_deriv_key));
     keys.push(("PRIMARY".into(), None, ev_tsa_key));

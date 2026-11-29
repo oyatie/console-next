@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [items]
+properties:
+  items:
+    type: array
+    items:
+      type: object
+      required: [id, closed_on, kind, source_record_id, source_url, owner_user_id, owner_name, confirmed_due_on, resolution, evidence_reference, resolved_at, resolved_by, withdrawn_at, version]
+      properties:
+        id: { type: string, format: uuid }
+        closed_on: { type: string, format: date }
+        kind: { type: string, enum: [NTS_CLOSE, NTS_AMEND, NTS_REVIEW, NPS, NHIS, EI, IACI] }
+        source_record_id: { type: string, format: uuid }
+        source_url: { type: string, format: uri }
+        owner_user_id: { type: [string, 'null'], format: uuid }
+        owner_name: { type: [string, 'null'] }
+        confirmed_due_on: { type: [string, 'null'], format: date }
+        resolution: { type: [string, 'null'], enum: [FILED, NOT_REQUIRED, null] }
+        evidence_reference: { type: [string, 'null'] }
+        resolved_by: { type: [string, 'null'], format: uuid }
+        resolved_at: { type: [string, 'null'], format: date-time }
+        withdrawn_at: { type: [string, 'null'], format: date-time }
+        version: { type: integer, minimum: 1 }

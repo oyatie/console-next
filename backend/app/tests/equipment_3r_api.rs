@@ -3,6 +3,10 @@
 //! pilot.  It intentionally crosses the assembled HTTP router rather than
 //! calling stores, and runs as `console_rt` so RLS is exercised, not bypassed.
 
+#[path = "equipment_3r/branches.rs"]
+mod branches;
+use branches::seed_branch;
+
 use axum::body::{Body, to_bytes};
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{BranchId, OrgId, UserId};
@@ -1364,26 +1368,6 @@ async fn seed_dispatched_case(
     case
 }
 
-async fn seed_branch(pool: &PgPool, org: OrgId, name: &str) -> BranchId {
-    let region: Uuid =
-        sqlx::query_scalar("INSERT INTO regions (name, org_id) VALUES ($1,$2) RETURNING id")
-            .bind(format!("region-{name}"))
-            .bind(*org.as_uuid())
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    BranchId::from_uuid(
-        sqlx::query_scalar(
-            "INSERT INTO branches (region_id,name,org_id) VALUES ($1,$2,$3) RETURNING id",
-        )
-        .bind(region)
-        .bind(name)
-        .bind(*org.as_uuid())
-        .fetch_one(pool)
-        .await
-        .unwrap(),
-    )
-}
 async fn seed_user(pool: &PgPool, org: OrgId, user: UserId, branch: BranchId) {
     sqlx::query(
         "INSERT INTO users (id,display_name,roles,is_active,org_id) VALUES ($1,$2,$3,true,$4)",

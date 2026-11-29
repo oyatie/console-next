@@ -33,6 +33,7 @@ import { CloseForm } from "./exit-close";
 import { ExitBoard } from "./exit-board";
 import { LinkedCase } from "./lifecycle-trail";
 import { lifecycleTrailError } from "../present";
+import { ExitPaymentTiming } from "./exit-payment-plan";
 import { CasePanel } from "./exit-facts";
 import { useCaseActions } from "./use-case-actions";
 import s from "./exit.module.css";
@@ -168,7 +169,7 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
           <DocRailSection label={t("exit.facts")}>
             <PaneHead title={t("exit.facts")} />
             <DocRailBody>
-              <CasePanel c={c} trailUnavailable={trail.isError} consoleMode />
+              <CasePanel c={c} trailUnavailable={trail.isError} consoleMode><ExitPaymentTiming caseId={c.id} deadlines={c.settlement_deadlines} /></CasePanel>
             </DocRailBody>
           </DocRailSection>
         ) : undefined
@@ -178,7 +179,7 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
           !settled ? (
             <ReadSkeleton layout="record" />
           ) : (
-            <section className={s.stack} aria-labelledby="exit">
+            <div className={s.stack}>
               <CaseAxis c={c} onBack={setClosing} onDone={done} consoleMode />
               <QueryState q={trail} own={lifecycleTrailError}>
                 {(value) => (
@@ -188,7 +189,7 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
                   </>
                 )}
               </QueryState>
-            </section>
+            </div>
           )
         ) : null
       }
@@ -275,7 +276,7 @@ function CaseBody({ c }: { c: Case }) {
           )}
           <CaseAxis c={c} onBack={setClosing} onDone={done} />
         </div>
-        <CasePanel c={c} trailUnavailable={trail.isError} />
+        <CasePanel c={c} trailUnavailable={trail.isError}><ExitPaymentTiming caseId={c.id} deadlines={c.settlement_deadlines} /></CasePanel>
       </div>
       <QueryState q={trail} own={lifecycleTrailError}>{(value) => <><ExitBoard value={value} lastWorkingDay={c.effective_exit_date} dueSoonDays={typeof dueSoonDays === "number" ? dueSoonDays : null} />{value.linked_case_id && <LinkedCase id={value.linked_case_id} />}</>}</QueryState>
       {closing && <CloseForm c={c} reject={closing === "reject_exit"} onClose={close} onDone={done} />}

@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - support
+operationId: submitTenantSupportIntake
+summary: Submit a customer request to the signed-in organization's support desk
+security:
+- bearerAuth: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/TenantSupportIntakeRequest'
+responses:
+  '202':
+    description: Support request received.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SupportIntakeAck'
+  '400':
+    $ref: '#/components/responses/ValidationError'
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'

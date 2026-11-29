@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+tags: [attendance]
+security: [{ bearerAuth: [] }]
+operationId: listAttendanceOvertimeDecisions
+summary: List the signed overtime decisions and reversals for one employee and work date
+parameters:
+  - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+  - { name: work_date, in: query, required: true, schema: { type: string, format: date } }
+responses:
+  '200': { description: Most recent decision first, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceOvertimeRegister' } } } }
+  '401': { $ref: '#/components/responses/Unauthorized' }
+  '403': { $ref: '#/components/responses/Forbidden' }
+  '404': { $ref: '#/components/responses/NotFound' }
+  '422': { $ref: '#/components/responses/ValidationError' }

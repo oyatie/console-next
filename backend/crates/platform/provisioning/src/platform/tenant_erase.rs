@@ -12,6 +12,13 @@ use sqlx::{PgPool, Postgres, Transaction};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+const ACTIVE_PRESERVATION: &str = "SELECT EXISTS(
+    SELECT 1 FROM docs_evidence_legal_holds WHERE org_id=$1 AND status='ACTIVE'
+) OR EXISTS(
+    SELECT 1 FROM object_lifecycles WHERE org_id=$1 AND object_type='support_ticket'
+        AND (legal_hold OR retention_until>(statement_timestamp() AT TIME ZONE 'Asia/Seoul')::date)
+)";
+
 async fn cooling(
     tx: &mut Transaction<'_, Postgres>,
     now: OffsetDateTime,
@@ -53,7 +60,10 @@ impl PlatformProvisioner {
         let mut tx = pool.begin().await?;
         let organization = crate::fetch_org_tx(&mut tx, org).await?;
         arm(&mut tx, OrgId::from_uuid(org)).await?;
-        let legal_hold: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM docs_evidence_legal_holds WHERE org_id=$1 AND status='ACTIVE')").bind(org).fetch_one(tx.as_mut()).await?;
+        let legal_hold: bool = sqlx::query_scalar(ACTIVE_PRESERVATION)
+            .bind(org)
+            .fetch_one(tx.as_mut())
+            .await?;
         arm(&mut tx, OrgId::platform()).await?;
         let read = TenantEraseRead {
             request: request(&mut tx, org).await?,
@@ -92,7 +102,10 @@ impl PlatformProvisioner {
             .await?;
         let organization = crate::fetch_org_tx(tx, org).await?;
         arm(tx, OrgId::from_uuid(org)).await?;
-        let held: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM docs_evidence_legal_holds WHERE org_id=$1 AND status='ACTIVE')").bind(org).fetch_one(tx.as_mut()).await?;
+        let held: bool = sqlx::query_scalar(ACTIVE_PRESERVATION)
+            .bind(org)
+            .fetch_one(tx.as_mut())
+            .await?;
         arm(tx, OrgId::platform()).await?;
         let now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
             .fetch_one(tx.as_mut())

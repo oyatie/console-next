@@ -40,7 +40,7 @@ const VIEW_QUERY_KEYS: Readonly<Record<string, readonly string[]>> = {
 
 export const isViewQueryRoute = (href: string): boolean => {
   const { path, search } = splitHref(href);
-  const keys = VIEW_QUERY_KEYS[path];
+  const keys = path.startsWith("/evaluation/subjects/") ? ["kind"] : VIEW_QUERY_KEYS[path];
   if (!keys || !search) return false;
   const params = new URLSearchParams(search);
   return keys.some(key => {
@@ -77,6 +77,9 @@ export function canonicalViewTarget(href: string): string {
     const view = params.get("view");
     if (tab && tab !== "month") kept.set("tab", tab);
     else if (view) kept.set("view", view);
+  } else if (path.startsWith("/evaluation/subjects/")) {
+    const kind = params.get("kind");
+    if (kind === "SELF" || kind === "MANAGER") kept.set("kind", kind);
   } else if (path === "/statutory") {
     const tab = params.get("tab");
     if (tab === "register") kept.set("tab", tab);

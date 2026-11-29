@@ -95,4 +95,21 @@ async fn the_close_job_needs_both_doors_and_refuses_on_the_wire(pool: PgPool) {
     let (status, _) = ops.call("POST", &path, Some(bad)).await;
     assert!(status.is_client_error());
     assert_eq!(written(&pool).await, (0, 0));
+    let filings = format!("/api/v1/workplaces/{workplace}/closure-filings");
+    for (method, payload) in [
+        ("GET", None),
+        (
+            "POST",
+            Some(json!({"filing_id":Uuid::new_v4(),"expected_version":1,"action":"CLAIM"})),
+        ),
+    ] {
+        let (status, body) = hr_only.call(method, &filings, payload.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        let (status, body) = ops.call(method, &filings, payload).await;
+        assert_eq!(
+            (status, code(&body)),
+            (StatusCode::NOT_FOUND, "workplace_not_found"),
+            "{body}"
+        );
+    }
 }

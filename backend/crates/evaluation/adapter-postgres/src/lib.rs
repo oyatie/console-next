@@ -7,6 +7,7 @@
 //! (design §4.5). Preflight gates are re-computed inside the transition
 //! transaction — the GET report is advisory, the transaction is the enforcer.
 
+mod enrollment;
 use console_evaluation_application::{
     CreateCycleInput, CycleDetail, CyclePage, CycleQuery, CycleSummary, EvidenceInput,
     EvidenceLinkView, GoalInput, GoalView, LedgerEntry, LedgerPage, PreflightItem, PreflightReport,
@@ -123,7 +124,10 @@ impl PgEvaluationStore {
             Box::pin(async move {
                 let stage = query.stage.map(CycleStage::as_db);
                 let rows = sqlx::query(
-                    "SELECT c.id, c.name, c.kind, c.period_label, c.due_date, c.stage, c.created_at, \
+                    "WITH visible AS NOT MATERIALIZED (SELECT * FROM evaluation_cycles c \
+                          WHERE ($1::text IS NULL AND c.stage <> 'ARCHIVED') OR c.stage=$1), \
+                        page AS (SELECT * FROM visible ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3) \
+                     SELECT tally.total, c.id, c.name, c.kind, c.period_label, c.due_date, c.stage, c.created_at, \
                             (SELECT count(*) FROM evaluation_subjects s WHERE s.cycle_id = c.id) AS subjects_total, \
                             (SELECT count(*) FROM evaluation_subjects s \
                                WHERE s.cycle_id = c.id AND EXISTS (SELECT 1 FROM evaluation_reviews r \
@@ -135,27 +139,23 @@ impl PgEvaluationStore {
                                WHERE s.cycle_id = c.id AND s.calibrated_grade IS NOT NULL) AS calibrated, \
                             (SELECT count(*) FROM evaluation_subjects s \
                                WHERE s.cycle_id = c.id AND s.final_grade IS NOT NULL) AS finalized \
-                     FROM evaluation_cycles c \
-                     WHERE ($1::text IS NULL AND c.stage <> 'ARCHIVED') OR c.stage = $1 \
-                     ORDER BY c.created_at DESC \
-                     LIMIT $2 OFFSET $3",
+                     FROM (SELECT count(*) AS total FROM visible) tally LEFT JOIN page c ON true \
+                     ORDER BY c.created_at DESC, c.id DESC",
                 )
                 .bind(stage)
                 .bind(query.limit)
                 .bind(query.offset)
                 .fetch_all(tx.as_mut())
                 .await?;
-                let total: i64 = sqlx::query_scalar(
-                    "SELECT count(*) FROM evaluation_cycles c \
-                     WHERE ($1::text IS NULL AND c.stage <> 'ARCHIVED') OR c.stage = $1",
-                )
-                .bind(stage)
-                .fetch_one(tx.as_mut())
-                .await?;
-                let items = rows
-                    .into_iter()
-                    .map(cycle_summary_from_row)
-                    .collect::<Result<Vec<_>, PgEvaluationError>>()?;
+                // The count and page share one snapshot. The outer join retains the total even past the last row.
+                let mut total = 0;
+                let mut items = Vec::with_capacity(rows.len());
+                for row in rows {
+                    total = row.try_get("total")?;
+                    if row.try_get::<Option<Uuid>, _>("id")?.is_some() {
+                        items.push(cycle_summary_from_row(row)?);
+                    }
+                }
                 Ok(CyclePage { items, total })
             })
         })
@@ -270,92 +270,6 @@ impl PgEvaluationStore {
     // -----------------------------------------------------------------------
     // Subjects and goals
     // -----------------------------------------------------------------------
-
-    pub async fn add_subject(
-        &self,
-        actor: UserId,
-        cycle_id: Uuid,
-        employee_id: Uuid,
-        manager_user_id: UserId,
-    ) -> Result<SubjectDetail, PgEvaluationError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let now = OffsetDateTime::now_utc();
-        let id = Uuid::new_v4();
-        with_audits(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let stage = cycle_stage(tx, cycle_id, true)
-                    .await?
-                    .ok_or_else(|| KernelError::not_found("evaluation cycle was not found"))?;
-                if !matches!(stage, CycleStage::Draft | CycleStage::Open) {
-                    return Err(KernelError::conflict(
-                        "subjects can be enrolled only while the cycle is draft or open",
-                    )
-                    .into());
-                }
-                let employee: Option<PgRow> =
-                    sqlx::query("SELECT name FROM employees WHERE id = $1")
-                        .bind(employee_id)
-                        .fetch_optional(tx.as_mut())
-                        .await?;
-                if employee.is_none() {
-                    return Err(KernelError::not_found("employee was not found").into());
-                }
-                let manager: Option<i32> =
-                    sqlx::query_scalar("SELECT 1 FROM users WHERE id = $1 AND is_active")
-                        .bind(*manager_user_id.as_uuid())
-                        .fetch_optional(tx.as_mut())
-                        .await?;
-                if manager.is_none() {
-                    return Err(KernelError::not_found("manager user was not found").into());
-                }
-                let duplicate: Option<i32> = sqlx::query_scalar(
-                    "SELECT 1 FROM evaluation_subjects WHERE cycle_id = $1 AND employee_id = $2",
-                )
-                .bind(cycle_id)
-                .bind(employee_id)
-                .fetch_optional(tx.as_mut())
-                .await?;
-                if duplicate.is_some() {
-                    return Err(KernelError::conflict(
-                        "employee is already enrolled in this cycle",
-                    )
-                    .into());
-                }
-                sqlx::query(
-                    "INSERT INTO evaluation_subjects \
-                       (id, org_id, cycle_id, employee_id, manager_user_id, created_at, updated_at) \
-                     VALUES ($1, $2, $3, $4, $5, $6, $6)",
-                )
-                .bind(id)
-                .bind(*org.as_uuid())
-                .bind(cycle_id)
-                .bind(employee_id)
-                .bind(*manager_user_id.as_uuid())
-                .bind(now)
-                .execute(tx.as_mut())
-                .await?;
-                let detail = load_subject_detail(tx, id)
-                    .await?
-                    .ok_or_else(|| KernelError::internal("enrolled subject did not load"))?;
-                let event = audit_event(
-                    org,
-                    actor,
-                    "evaluation.subject.added",
-                    "evaluation_subject",
-                    id,
-                    now,
-                    None,
-                    Some(json!({
-                        "cycle_id": cycle_id,
-                        "employee_id": employee_id,
-                        "manager_user_id": manager_user_id,
-                    })),
-                )?;
-                Ok((detail, vec![event]))
-            })
-        })
-        .await
-    }
 
     pub async fn get_subject(
         &self,

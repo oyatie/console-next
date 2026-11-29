@@ -25,3 +25,13 @@ pub enum AttendanceStoreError {
     #[error("invalid close month")]
     InvalidCloseMonth,
 }
+
+pub(crate) fn eligibility_guard_conflict(error: sqlx::Error) -> AttendanceStoreError {
+    if let sqlx::Error::Database(database) = &error
+        && database.code().as_deref() == Some("23514")
+        && database.message() == "attendance_substitutions_worker_eligibility_guard"
+    {
+        return AttendanceStoreError::Conflict;
+    }
+    AttendanceStoreError::Sql(error)
+}
