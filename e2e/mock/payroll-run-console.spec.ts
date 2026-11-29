@@ -723,12 +723,16 @@ test("review payroll exceptions beyond the first fifty employees", async ({ page
   } finally { fixture.release(); }
 });
 
-for (const method of ["verified amounts", "monthly declarations"] as const) {
+for (const method of ["verified amounts", "monthly declarations", "employer assessment"] as const) {
   test(`verify wage sources from the payroll run using ${method}`, async ({ page }) => {
   const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
   const line = initialDetail.lines[0]!;
   const initial = { ...initialDetail, run: { ...initialDetail.run, status: "ATTENDANCE_CLOSED" as const } };
-  const revised = { ...initialDetail, lines: [{ ...line, wage_source_ref: "PAY-JUNE-A", wage_source_revision: 1 }, ...initialDetail.lines.slice(1)] };
+  const receipt = method === "employer assessment" ? { assessment_month: "2026-06", legal_entity_id: id(200), workplace_id: id(201), evidence_ref: "AGENCY-JUNE",
+    employment_stabilization: null, workers_compensation: { method: "INDIVIDUAL" as const, assessment_base_won: 3000000, rate_ppm: 5400,
+      commuting_rate_ppm: 600, amount_won: 16200, industry_code: "907", employer_class: null, requires_agency_amount: false,
+      statutory_source: "https://www.moel.go.kr/info/lawinfo/instruction/view.do?bbs_seq=20251201757" } } : null;
+  const revised = { ...initialDetail, lines: [{ ...line, wage_source_ref: "PAY-JUNE-A", wage_source_revision: 1, employer_contributions: receipt }, ...initialDetail.lines.slice(1)] };
   const receipts: unknown[] = [];
   await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", () => ({ status: 200, json: receipts.length ? revised : initial }));
   await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/wage-sources", request => {
@@ -749,22 +753,36 @@ for (const method of ["verified amounts", "monthly declarations"] as const) {
     const parts = [];
     for await (const part of template!) parts.push(part);
     const [header] = Buffer.concat(parts).toString("utf8").split("\r\n");
-    const tax = method === "verified amounts"
+    const tax = method !== "monthly declarations"
       ? { table_version: "NTS-V1", monthly_income_tax_won: "74350", local_income_tax_won: "7430" }
       : { withholding_wage_won: "3000000", family_count: "3", children_8_to_20: "1",
           election_percent: "100", secondary_workplace: "false", local_discard_sub_ten_won: "true" };
     const fields: Record<string, string | undefined | null> = { employee_id: line.employee_id, employee_number: line.employee_number,
       source_ref: "PAY-JUNE-A", expected_revision: "0", monthly_gross_pay_won: "3000000", base_pay_won: "3000000", ...tax };
+    if (method === "employer assessment") Object.assign(fields, {
+      legal_entity_id: id(200), workplace_id: id(201), insurance_assessment_month: "2026-06",
+      insurance_evidence_ref: "AGENCY-JUNE", stabilization_method: "PUBLISHED", stabilization_base_won: "3000000",
+      stabilization_class: "BELOW150", accident_method: "INDIVIDUAL", accident_base_won: "3000000",
+      accident_industry_code: "907", accident_commuting_covered: "true", accident_assigned_industry_ppm: "4800",
+    });
     const row = header!.replace(/^\uFEFF/, "").split(",").map(key => fields[key] ?? "");
     await input.setInputFiles({ name: "wages.csv", mimeType: "text/csv", buffer: Buffer.from(header + "\r\n" + row.join(",")) });
     await expect(dialog.getByText(t("payrollRun.source.ready", { count: 1 }))).toBeVisible();
     await dialog.locator('button[type="submit"]').click();
     await expect(dialog).toBeHidden();
     expect(receipts).toMatchObject([{ wage_sources: [{ employee_id: line.employee_id, expected_revision: 0, source_ref: "PAY-JUNE-A",
-      payroll: method === "verified amounts" ? { nts_tax_row: { monthly_income_tax_won: 74350 } } :
+      payroll: method === "employer assessment" ? { employer_insurance: { workers_compensation: {
+        method: "INDIVIDUAL", assigned_industry_rate_ppm: 4800 }, employment_stabilization: { employer_class: "BELOW150" } } }
+      : method === "verified amounts" ? { nts_tax_row: { monthly_income_tax_won: 74350 } } :
         { resident_monthly_annex: { withholding_wage_won: 3000000, family_count: 3, children_8_to_20: 1, secondary_workplace: false } } }] }]);
     await page.reload();
     await expect(page.getByText("PAY-JUNE-A", { exact: true })).toBeVisible();
+    if (method === "employer assessment") {
+      await expect(page.getByText(t("payrollRun.employer.reference", { month: "2026-06", reference: "AGENCY-JUNE" }))).toBeVisible();
+      const premium = page.getByText(/16,200.*907.*600/);
+      await expect(premium).toContainText("5,400");
+      await expect(premium).toContainText("3,000,000");
+    }
   } finally { fixture.release(); }
 });
 }

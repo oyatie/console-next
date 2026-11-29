@@ -28229,6 +28229,81 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
         };
+        PayrollEmployerContributions: {
+            requires_placement_review?: boolean;
+            /** Format: uuid */
+            legal_entity_id: string;
+            /** Format: uuid */
+            workplace_id: string;
+            assessment_month: string;
+            evidence_ref: string;
+            employment_stabilization: components["schemas"]["PayrollEmployerPremium"] | null;
+            workers_compensation: components["schemas"]["PayrollEmployerPremium"] | null;
+        };
+        /** @description Include one or both of the verified employment stabilization and workers compensation assessments. */
+        PayrollEmployerInsuranceInput: {
+            /** Format: uuid */
+            legal_entity_id: string;
+            /** Format: uuid */
+            workplace_id: string;
+            assessment_month: string;
+            evidence_ref: string;
+            employment_stabilization?: {
+                /** @enum {string} */
+                method: "PUBLISHED";
+                /** Format: int64 */
+                assessment_base_won: number;
+                /** @enum {string} */
+                employer_class: "BELOW150" | "PRIORITY_SUPPORT150_PLUS" | "NON_PRIORITY150_TO999" | "NON_PRIORITY1000_PLUS_OR_PUBLIC";
+            } | {
+                /** @enum {string} */
+                method: "AGENCY_AMOUNT";
+                /** Format: int64 */
+                assessed_amount_won: number;
+            } | {
+                /** @enum {string} */
+                method: "EXEMPT";
+            };
+            workers_compensation?: {
+                /** @enum {string} */
+                method: "PUBLISHED";
+                /** Format: int64 */
+                assessment_base_won: number;
+                industry_code: string;
+                commuting_covered: boolean;
+            } | {
+                /** @enum {string} */
+                method: "INDIVIDUAL";
+                /** Format: int64 */
+                assessment_base_won: number;
+                industry_code: string;
+                commuting_covered: boolean;
+                assigned_industry_rate_ppm: number;
+            } | {
+                /** @enum {string} */
+                method: "AGENCY_AMOUNT";
+                /** Format: int64 */
+                assessed_amount_won: number;
+            } | {
+                /** @enum {string} */
+                method: "EXEMPT";
+            };
+        };
+        PayrollEmployerPremium: {
+            /** @enum {string} */
+            method: "PUBLISHED" | "INDIVIDUAL" | "EXEMPT" | "AGENCY_AMOUNT";
+            /** Format: int64 */
+            assessment_base_won: number | null;
+            rate_ppm: number | null;
+            commuting_rate_ppm: number | null;
+            /** Format: int64 */
+            amount_won: number | null;
+            industry_code: string | null;
+            employer_class: string | null;
+            requires_agency_amount: boolean;
+            /** Format: uri */
+            statutory_source: string;
+        };
         PayrollException: {
             id: components["schemas"]["Uuid"];
             run_id: components["schemas"]["Uuid"];
@@ -28293,6 +28368,11 @@ export interface components {
             offset: number;
         };
         PayrollLineSummary: {
+            /** Format: uuid */
+            legal_entity_id?: string | null;
+            /** Format: uuid */
+            workplace_id?: string | null;
+            employer_contributions?: components["schemas"]["PayrollEmployerContributions"] | null;
             id: components["schemas"]["Uuid"];
             /** Format: uuid */
             employee_id?: string | null;
@@ -28807,6 +28887,7 @@ export interface components {
                 taxable_won?: number | null;
                 /** Format: int64 */
                 pension_standard_monthly_income_won?: number | null;
+                employer_insurance?: components["schemas"]["PayrollEmployerInsuranceInput"];
                 /** @description Verified declarations for resident regular monthly wages subject to Annex 2, with applicable exclusions reflected in withholding_wage_won. Use verified tax amounts for other income, special tax treatment or bonus periods. */
                 resident_monthly_annex?: {
                     /** Format: int64 */

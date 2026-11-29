@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -217,6 +218,7 @@ export function RunPayslipPreview({
                 readOnly
                 density="dense"
                 items={[
+                  ...employerPremiumRows(line.employer_contributions),
                   {
                     key: "payDate",
                     label: t("payroll.create.payDate"),

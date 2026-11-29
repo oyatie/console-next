@@ -49,3 +49,17 @@ test("resident monthly declarations and verified amounts are distinct source met
     expect(parsed(changes)).toEqual({ invalidRow: 2 });
   }
 });
+
+test("employer assessment parsing requires evidence and the fields for each chosen method", () => {
+  const data: Record<string,string> = { employee_id: row[0]!, expected_revision: "0", source_ref: "WAGES",
+    monthly_gross_pay_won: "3000000", table_version:"reviewed", monthly_income_tax_won:"74350",local_income_tax_won:"7430",
+    legal_entity_id:"00000000-0000-4000-8000-000000000202", workplace_id:"00000000-0000-4000-8000-000000000203",
+    insurance_assessment_month:"2026-06",insurance_evidence_ref:"AGENCY",stabilization_method:"AGENCY_AMOUNT",stabilization_agency_won:"13500",
+    accident_method:"PUBLISHED",accident_base_won:"3000000",accident_industry_code:"000",accident_commuting_covered:"false" };
+  const parsed = (changes: Record<string,string>) => parseWageSheet(sheet(sourceHeaders.map(k => ({...data,...changes})[k] ?? "")));
+  expect(parsed({})).toMatchObject({rows:[{payroll:{employer_insurance:{workers_compensation:{industry_code:"000",commuting_covered:false},
+    employment_stabilization:{assessed_amount_won:13500}}}}]});
+  const invalid:Record<string,string>[]=[{insurance_evidence_ref:""},{accident_commuting_covered:""},{accident_industry_code:"999"},
+    {accident_method:"INDIVIDUAL"},{stabilization_method:"EXEMPT"},{insurance_assessment_month:"2027-01"}];
+  for(const change of invalid) expect(parsed(change)).toEqual({invalidRow:2});
+});

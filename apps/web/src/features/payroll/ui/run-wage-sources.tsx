@@ -28,6 +28,7 @@ export function RunWageSources({ lines, selection, onChange }: {
   };
   const template = () => downloadCsv("payroll-wage-sources.csv", sourceHeaders, lines.filter(line => line.employee_id).map(line =>
     sourceHeaders.map(key => key === "employee_id" ? line.employee_id! : key === "employee_number" ? line.employee_number ?? ""
+      : key === "legal_entity_id" ? line.legal_entity_id ?? "" : key === "workplace_id" ? line.workplace_id ?? ""
       : key === "expected_revision" ? line.wage_source_revision ?? 0 : "")));
   return <>
     <Button variant="secondary" onClick={template}>{t("payrollRun.source.template")}</Button>

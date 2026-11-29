@@ -98,13 +98,14 @@ pub(super) async fn insert_line_calculation_in_tx(
     net_won: i64,
     tax_table_version: &str,
     breakdown: [Option<i64>; 4],
+    employer_contributions: Option<Value>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO payroll_line_calculations \
          (org_id, run_id, line_id, version, gross_won, deductions, \
           total_deductions_won, net_won, tax_table_version, \
-          base_pay_won, overtime_pay_won, meal_allowance_won, taxable_won) \
-         SELECT l.org_id, l.run_id, l.id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11 \
+          base_pay_won, overtime_pay_won, meal_allowance_won, taxable_won, employer_contributions) \
+         SELECT l.org_id, l.run_id, l.id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12 \
          FROM payroll_draft_lines l WHERE l.id = $1",
     )
     .bind(line_id)
@@ -118,6 +119,7 @@ pub(super) async fn insert_line_calculation_in_tx(
     .bind(breakdown[1])
     .bind(breakdown[2])
     .bind(breakdown[3])
+    .bind(employer_contributions)
     .execute(tx.as_mut())
     .await?;
     Ok(())

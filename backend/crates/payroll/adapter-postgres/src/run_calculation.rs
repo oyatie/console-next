@@ -28,12 +28,14 @@ pub async fn calculate_run_in_tx(
     .await?;
 
     let lines = sqlx::query(
-        "SELECT id, employee_id, employee_display_name, gross_pay_source_present, \
+        "SELECT l.id, employee_id, employee_display_name, gross_pay_source_present, \
                 nts_tax_row_status, overtime_hours::float8 AS overtime_hours, \
                 source_data_import_row_ids, \
+                coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
+                  AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
                 (SELECT w.figures FROM payroll_wage_sources w WHERE w.org_id=l.org_id \
                  AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1) AS wage_source \
-         FROM payroll_draft_lines l WHERE run_id = $1 AND calculation_status <> 'VOID' \
+         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id WHERE l.run_id = $1 AND calculation_status <> 'VOID' \
          ORDER BY employee_company, employee_display_name, id FOR UPDATE",
     )
     .bind(run_id)
@@ -75,6 +77,8 @@ pub async fn calculate_run_in_tx(
             .and_then(|source| source.get("annex_source_url"))
             .and_then(Value::as_str)
             .map(str::to_owned);
+        let employer =
+            employer_source::for_calculation(verified.as_ref(), row.try_get("matches_insurance")?);
         let itemized = verified
             .as_ref()
             .is_some_and(|source| source.get("reconciliation").is_some());
@@ -149,6 +153,7 @@ pub async fn calculate_run_in_tx(
                         calc.net_won,
                         &calc.tax_table_version,
                         breakdown,
+                        employer,
                     )
                     .await?;
                     calculated += 1;

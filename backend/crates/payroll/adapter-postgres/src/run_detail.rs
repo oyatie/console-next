@@ -45,6 +45,9 @@ pub struct PayrollLineSummary {
     pub id: Uuid,
     pub employee_id: Option<Uuid>,
     pub employee_number: Option<String>,
+    pub legal_entity_id: Option<Uuid>,
+    pub workplace_id: Option<Uuid>,
+    pub employer_contributions: Option<serde_json::Value>,
     pub employee_display_name: String,
     pub employee_company: String,
     pub org_unit: Option<String>,
@@ -158,7 +161,7 @@ pub async fn get_run_filtered_in_tx(
 
     let line_rows = sqlx::query(
         r#"
-        SELECT l.id, l.employee_id, e.employee_number, l.employee_display_name, l.employee_company,
+        SELECT l.id, l.employee_id, e.employee_number, l.legal_entity_id, l.workplace_id, c.employer_contributions, l.employee_display_name, l.employee_company,
                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit,
                COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position,
                l.work_days::float8 AS work_days,

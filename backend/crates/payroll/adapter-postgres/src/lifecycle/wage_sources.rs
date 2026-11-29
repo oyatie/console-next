@@ -19,6 +19,8 @@ pub struct WageFigures {
     pub nts_tax_row: Option<Withholding>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resident_monthly_annex: Option<MonthlyWithholdingFacts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub employer_insurance: Option<super::employer_source::EmployerInsuranceSource>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -111,22 +113,32 @@ pub async fn record_wage_sources_in_tx(
                 "invalid or repeated employee payroll source".into(),
             ));
         }
-        let active: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM payroll_draft_lines l JOIN employees e ON
+        let active: Vec<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+            "SELECT l.legal_entity_id,l.workplace_id FROM payroll_draft_lines l JOIN employees e ON
              (e.org_id,e.id)=(l.org_id,l.employee_id) WHERE l.run_id=$1 AND l.employee_id=$2
              AND ($3::text IS NULL OR e.employee_number=$3) AND l.calculation_status <> 'VOID'",
         )
         .bind(run_id)
         .bind(employee)
         .bind(number)
-        .fetch_one(tx.as_mut())
+        .fetch_all(tx.as_mut())
         .await?;
-        if active != 1 {
+        let [placement] = active.as_slice() else {
             return Err(LifecycleError::Validation(
                 "employee must identify one active run line".into(),
             ));
-        }
+        };
         let mut figures = serde_json::json!(&input.payroll);
+        let month = run.attribution_month.clone().unwrap_or_else(|| {
+            format!(
+                "{:04}-{:02}",
+                run.period_end.year(),
+                u8::from(run.period_end.month())
+            )
+        });
+        if let Some(source) = &input.payroll.employer_insurance {
+            figures["employer_contributions"] = source.receipt(placement, &month)?;
+        }
         if let Some(facts) = input.payroll.resident_monthly_annex {
             let date = run.pay_date.unwrap_or(run.period_end);
             let tax = earned_withholding(date, facts)
@@ -168,10 +180,23 @@ pub async fn record_wage_sources_in_tx(
                 "supply the revised overtime itemization when replacing a reconciled source".into(),
             ));
         }
+        if previous
+            .as_ref()
+            .is_some_and(|row| row.2.get("employer_insurance").is_some())
+            && input.payroll.employer_insurance.is_none()
+        {
+            return Err(LifecycleError::Validation(
+                "retain or revise the verified employer assessment when replacing this source"
+                    .into(),
+            ));
+        }
         if input.expected_revision != current {
             return Err(LifecycleError::InvalidState(
                 "payroll source changed; reload its revision".into(),
             ));
+        }
+        if input.payroll.employer_insurance.is_some() {
+            super::employer_source::claim_month(tx, run_id, employee, &month).await?;
         }
         sqlx::query(
             "INSERT INTO payroll_wage_sources

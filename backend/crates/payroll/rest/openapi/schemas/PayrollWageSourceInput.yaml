@@ -21,6 +21,8 @@ properties:
       meal_allowance_won: { type: [integer, 'null'], format: int64, minimum: 0 }
       taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
       pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+      employer_insurance:
+        $ref: '#/components/schemas/PayrollEmployerInsuranceInput'
       resident_monthly_annex:
         description: Verified declarations for resident regular monthly wages subject to Annex 2, with applicable exclusions reflected in withholding_wage_won. Use verified tax amounts for other income, special tax treatment or bonus periods.
         type: object

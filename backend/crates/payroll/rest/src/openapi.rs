@@ -396,6 +396,18 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/PayrollStatutoryInstrument.yaml"),
     },
     NamedYaml {
+        name: "PayrollEmployerInsuranceInput",
+        body: include_str!("../openapi/schemas/PayrollEmployerInsuranceInput.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollEmployerContributions",
+        body: include_str!("../openapi/schemas/PayrollEmployerContributions.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollEmployerPremium",
+        body: include_str!("../openapi/schemas/PayrollEmployerPremium.yaml"),
+    },
+    NamedYaml {
         name: "PayrollWageSourceInput",
         body: include_str!("../openapi/schemas/PayrollWageSourceInput.yaml"),
     },

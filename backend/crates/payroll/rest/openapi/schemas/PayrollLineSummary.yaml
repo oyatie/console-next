@@ -10,6 +10,12 @@ required:
 - calculation_status
 - blockers
 properties:
+  legal_entity_id: {type: [string, 'null'], format: uuid}
+  workplace_id: {type: [string, 'null'], format: uuid}
+  employer_contributions:
+    oneOf:
+      - {$ref: '#/components/schemas/PayrollEmployerContributions'}
+      - {type: 'null'}
   id:
     $ref: '#/components/schemas/Uuid'
   employee_id:

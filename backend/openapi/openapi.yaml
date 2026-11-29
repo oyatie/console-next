@@ -60089,6 +60089,99 @@ components:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
           $ref: '#/components/schemas/Timestamp'
+    PayrollEmployerContributions:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [legal_entity_id, workplace_id, assessment_month, evidence_ref, employment_stabilization, workers_compensation]
+      properties:
+        requires_placement_review: {type: boolean}
+        legal_entity_id: {type: string, format: uuid}
+        workplace_id: {type: string, format: uuid}
+        assessment_month: {type: string}
+        evidence_ref: {type: string}
+        employment_stabilization:
+          oneOf:
+            - {$ref: '#/components/schemas/PayrollEmployerPremium'}
+            - {type: 'null'}
+        workers_compensation:
+          oneOf:
+            - {$ref: '#/components/schemas/PayrollEmployerPremium'}
+            - {type: 'null'}
+    PayrollEmployerInsuranceInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [legal_entity_id, workplace_id, assessment_month, evidence_ref]
+      description: Include one or both of the verified employment stabilization and workers compensation assessments.
+      properties:
+        legal_entity_id: {type: string, format: uuid}
+        workplace_id: {type: string, format: uuid}
+        assessment_month: {type: string, pattern: '^2026-(0[1-9]|1[0-2])$'}
+        evidence_ref: {type: string, minLength: 1, maxLength: 200}
+        employment_stabilization:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [method, assessment_base_won, employer_class]
+              properties:
+                method: {type: string, enum: [PUBLISHED]}
+                assessment_base_won: {type: integer, format: int64, minimum: 0}
+                employer_class: {type: string, enum: [BELOW150, PRIORITY_SUPPORT150_PLUS, NON_PRIORITY150_TO999, NON_PRIORITY1000_PLUS_OR_PUBLIC]}
+            - type: object
+              additionalProperties: false
+              required: [method, assessed_amount_won]
+              properties:
+                method: {type: string, enum: [AGENCY_AMOUNT]}
+                assessed_amount_won: {type: integer, format: int64, minimum: 0}
+            - type: object
+              additionalProperties: false
+              required: [method]
+              properties:
+                method: {type: string, enum: [EXEMPT]}
+        workers_compensation:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [method, assessment_base_won, industry_code, commuting_covered]
+              properties:
+                method: {type: string, enum: [PUBLISHED]}
+                assessment_base_won: {type: integer, format: int64, minimum: 0}
+                industry_code: {type: string, pattern: '^(000|100|103|200|202|204|206|209|210|218|219|224|226|229|300|400|500|501|510|600|700|800|901|905|907|910|911|913|OVERSEAS_DISPATCH)$'}
+                commuting_covered: {type: boolean}
+            - type: object
+              additionalProperties: false
+              required: [method, assessment_base_won, industry_code, commuting_covered, assigned_industry_rate_ppm]
+              properties:
+                method: {type: string, enum: [INDIVIDUAL]}
+                assessment_base_won: {type: integer, format: int64, minimum: 0}
+                industry_code: {type: string, pattern: '^(000|100|103|200|202|204|206|209|210|218|219|224|226|229|300|400|500|501|510|600|700|800|901|905|907|910|911|913|OVERSEAS_DISPATCH)$'}
+                commuting_covered: {type: boolean}
+                assigned_industry_rate_ppm: {type: integer, minimum: 0, maximum: 4294967295}
+            - type: object
+              additionalProperties: false
+              required: [method, assessed_amount_won]
+              properties:
+                method: {type: string, enum: [AGENCY_AMOUNT]}
+                assessed_amount_won: {type: integer, format: int64, minimum: 0}
+            - type: object
+              additionalProperties: false
+              required: [method]
+              properties:
+                method: {type: string, enum: [EXEMPT]}
+    PayrollEmployerPremium:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [method, assessment_base_won, rate_ppm, commuting_rate_ppm, amount_won, industry_code, employer_class, requires_agency_amount, statutory_source]
+      properties:
+        method: {type: string, enum: [PUBLISHED, INDIVIDUAL, EXEMPT, AGENCY_AMOUNT]}
+        assessment_base_won: {type: [integer, 'null'], format: int64}
+        rate_ppm: {type: [integer, 'null']}
+        commuting_rate_ppm: {type: [integer, 'null']}
+        amount_won: {type: [integer, 'null'], format: int64}
+        industry_code: {type: [string, 'null']}
+        employer_class: {type: [string, 'null']}
+        requires_agency_amount: {type: boolean}
+        statutory_source: {type: string, format: uri}
     PayrollException:
       type: object
       required:
@@ -60228,6 +60321,12 @@ components:
       - calculation_status
       - blockers
       properties:
+        legal_entity_id: {type: [string, 'null'], format: uuid}
+        workplace_id: {type: [string, 'null'], format: uuid}
+        employer_contributions:
+          oneOf:
+            - {$ref: '#/components/schemas/PayrollEmployerContributions'}
+            - {type: 'null'}
         id:
           $ref: '#/components/schemas/Uuid'
         employee_id:
@@ -61118,6 +61217,8 @@ components:
             meal_allowance_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+            employer_insurance:
+              $ref: '#/components/schemas/PayrollEmployerInsuranceInput'
             resident_monthly_annex:
               description: Verified declarations for resident regular monthly wages subject to Annex 2, with applicable exclusions reflected in withholding_wage_won. Use verified tax amounts for other income, special tax treatment or bonus periods.
               type: object

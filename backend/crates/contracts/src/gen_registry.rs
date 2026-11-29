@@ -13421,6 +13421,18 @@ const PAYROLL_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollStatutoryInstrument.yaml"),
     },
     NamedYaml {
+        name: "PayrollEmployerInsuranceInput",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollEmployerInsuranceInput.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollEmployerContributions",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollEmployerContributions.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollEmployerPremium",
+        body: include_str!("../../payroll/rest/openapi/schemas/PayrollEmployerPremium.yaml"),
+    },
+    NamedYaml {
         name: "PayrollWageSourceInput",
         body: include_str!("../../payroll/rest/openapi/schemas/PayrollWageSourceInput.yaml"),
     },
