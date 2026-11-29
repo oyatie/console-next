@@ -149,6 +149,22 @@ pub(super) async fn verify(
         ("[redacted]", "[redacted]")
     );
     assert_ne!(contact.2, "[redacted]");
+    let legacy_contact = sqlx::query(
+        "UPDATE support_tickets SET requester_name='restored' WHERE org_id=$1 AND id=$2",
+    )
+    .bind(org)
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        legacy_contact
+            .as_database_error()
+            .unwrap()
+            .code()
+            .as_deref(),
+        Some("55000")
+    );
     policy(
         pool,
         org,
@@ -181,6 +197,29 @@ pub(super) async fn verify(
             .unwrap()
             .iter()
             .all(|r| r["body"] == "[redacted]")
+    );
+    // Previous binaries can still submit SQL without the current application's read-only guard.
+    let old_writer = sqlx::query("INSERT INTO support_ticket_comments(org_id,ticket_id,author_user_id,body,is_internal_note) VALUES($1,$2,$3,'replacement',true)")
+        .bind(org).bind(id).bind(reviewer.as_uuid()).execute(pool).await.unwrap_err();
+    assert_eq!(
+        old_writer.as_database_error().unwrap().code().as_deref(),
+        Some("55000")
+    );
+    let old_link_write = sqlx::query(
+        "UPDATE support_tickets SET requester_contact='replacement' WHERE org_id=$1 AND id=$2",
+    )
+    .bind(org)
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        old_link_write
+            .as_database_error()
+            .unwrap()
+            .code()
+            .as_deref(),
+        Some("55000")
     );
     let history = call(
         manager,
