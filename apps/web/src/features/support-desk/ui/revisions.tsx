@@ -12,7 +12,7 @@ import { TextArea } from "../../../ui/field/text-area";
 import { Pager } from "../../../ui/pager";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { categories, priorities, tickets, type TicketDetail } from "../api";
-import { historyPath, historyQuery, saveRevision, type Revision } from "../revision-api";
+import { historyPath, historyQuery, saveRevision, type Revision } from "../api/revisions";
 import { DeskSelect } from "./fields";
 
 type Comment = TicketDetail["comments"][number];

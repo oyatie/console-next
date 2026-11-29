@@ -13,7 +13,7 @@ SELECT c.id,c.ticket_id,c.author_user_id,COALESCE(r.body,c.body) AS body,c.is_in
          SELECT 1 FROM support_ticket_acceptances a WHERE a.org_id=c.org_id AND a.ticket_id=c.ticket_id
            AND a.recorded_by_user_id=c.author_user_id AND a.occurred_at=c.created_at
            AND a.kind='CUSTOMER_DECLINED')) AS staff_authored
-FROM support_ticket_comments c LEFT JOIN users u ON u.org_id=c.org_id AND u.id=c.author_user_id
+FROM support_ticket_comments c LEFT JOIN person_accounts_current u ON u.org_id=c.org_id AND u.id=c.author_user_id
 LEFT JOIN LATERAL (SELECT v.body,v.revision FROM support_comment_corrections v
  WHERE v.org_id=c.org_id AND v.comment_id=c.id ORDER BY v.revision DESC LIMIT 1) r ON TRUE";
 const INSERT_CLASSIFICATION: &str = "INSERT INTO support_ticket_classifications(org_id,ticket_id,revision,actor_id,occurred_at,reason,old_category,new_category,old_priority,new_priority,old_due_at,new_due_at)
@@ -31,7 +31,7 @@ const HISTORY: &str = "SELECT v.*,u.display_name AS actor_name FROM (
                 UNION ALL SELECT 'comment',r.comment_id,r.revision,r.org_id,r.actor_id,r.occurred_at,r.reason,NULL,NULL,NULL,NULL,NULL,NULL,COALESCE(p.body,c.body),r.body
                 FROM support_comment_corrections r JOIN support_ticket_comments c ON c.org_id=r.org_id AND c.id=r.comment_id
                 LEFT JOIN support_comment_corrections p ON p.org_id=r.org_id AND p.comment_id=r.comment_id AND p.revision=r.revision-1 WHERE r.ticket_id=$1
-                ) v LEFT JOIN users u ON u.org_id=v.org_id AND u.id=v.actor_id ORDER BY v.occurred_at DESC,v.kind,v.subject,v.revision DESC LIMIT 26 OFFSET $2";
+                ) v LEFT JOIN person_accounts_current u ON u.org_id=v.org_id AND u.id=v.actor_id ORDER BY v.occurred_at DESC,v.kind,v.subject,v.revision DESC LIMIT 26 OFFSET $2";
 
 fn reason(text: &str) -> Result<&str, PgSupportError> {
     let text = text.trim();

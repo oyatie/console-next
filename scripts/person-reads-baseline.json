@@ -33,10 +33,5 @@
   "backend/crates/messenger/adapter-postgres/src/lib.rs:users.display_name:736fa55b1e349d377d93": 1,
   "backend/crates/messenger/adapter-postgres/src/lib.rs:users.display_name:cea8f56e604e513a85c7": 1,
   "backend/crates/payroll/adapter-postgres/src/payslip_draft.rs:employees.name:8fccc7422cdb106e4bd2": 1,
-  "backend/crates/platform/db/src/period_lock/request.rs:users.display_name:2e492edf8e3f7e9e4253": 1,
-  "backend/crates/support/adapter-postgres/src/lib.rs:users.display_name:0052b7c4af10689e0eb4": 1,
-  "backend/crates/support/adapter-postgres/src/lib.rs:users.display_name:0975fecc75bbb0802bfd": 1,
-  "backend/crates/support/adapter-postgres/src/lib.rs:users.display_name:45273b8023b5991d2b43": 1,
-  "backend/crates/support/adapter-postgres/src/lib.rs:users.display_name:b08cb4d4d3a85b92e47d": 1,
-  "backend/crates/support/adapter-postgres/src/lib.rs:users.display_name:e7883ade07f9ef3539e1": 1
+  "backend/crates/platform/db/src/period_lock/request.rs:users.display_name:2e492edf8e3f7e9e4253": 1
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
-import { get } from "../../lib/query";
+import { get } from "../../../lib/query";
 type S = components["schemas"];
 export const historyPath = "/api/v1/support/tickets/{id}/revision-history";
 export const historyQuery = (id: string, offset: number) =>

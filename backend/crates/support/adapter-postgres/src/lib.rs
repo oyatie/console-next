@@ -71,7 +71,7 @@ impl From<sqlx::Error> for PgSupportError {
 const TICKET_SUMMARY_SELECT: &str = "SELECT \
      id, branch_id, origin, category, priority, status, title, \
      requester_user_id, requester_name, assignee_user_id, \
-     (SELECT u.display_name FROM users u \
+     (SELECT u.display_name FROM person_accounts_current u \
        WHERE u.id = support_tickets.assignee_user_id) AS assignee_name, \
      due_at, created_at, updated_at, resolved_at, closed_at, \
      site_id, customer_id, work_order_id, \
@@ -101,7 +101,7 @@ const WORK_ORDER_TERMINAL_STATUSES: &str = "('FINAL_COMPLETED','REJECTED','ARCHI
 const ACCEPTANCE_SELECT: &str = "SELECT \
      a.id, a.ticket_id, a.kind, a.channel, a.accepted_by, a.note, \
      a.recorded_by_user_id, \
-     (SELECT u.display_name FROM users u \
+     (SELECT u.display_name FROM person_accounts_current u \
        WHERE u.id = a.recorded_by_user_id) AS recorded_by_name, \
      a.occurred_at, a.request_fingerprint \
      FROM support_ticket_acceptances a";
@@ -1018,7 +1018,7 @@ impl PgSupportStore {
                     .await?;
                     let att_rows = sqlx::query(
                         "SELECT user_id, \
-                         (SELECT u.display_name FROM users u \
+                         (SELECT u.display_name FROM person_accounts_current u \
                            WHERE u.id = site_attendance_events.user_id) AS user_name, \
                          work_order_id, kind, occurred_at \
                          FROM site_attendance_events WHERE site_id = $1 \
