@@ -1,0 +1,30 @@
+type: object
+additionalProperties: false
+required:
+- expected_updated_at
+- reason
+- mechanic_id
+- cycle
+- interval_days
+- due_date
+properties:
+  expected_updated_at:
+    $ref: '#/components/schemas/Timestamp'
+  reason:
+    type: string
+    minLength: 1
+    maxLength: 1000
+  mechanic_id:
+    $ref: '#/components/schemas/Uuid'
+  cycle:
+    $ref: '#/components/schemas/InspectionCycle'
+  interval_days:
+    type: integer
+    format: int32
+    minimum: 1
+  due_date:
+    $ref: '#/components/schemas/Date'
+  note:
+    type:
+    - string
+    - 'null'

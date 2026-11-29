@@ -2,6 +2,7 @@
 use super::*;
 
 impl PgComplianceStore {
+    // console-gate: state-changing-handler
     pub async fn create_evidence_binding(
         &self,
         command: CreateEvidenceBindingCommand,
@@ -88,6 +89,7 @@ impl PgComplianceStore {
     /// Evidence identity and provenance are never rewritten. The locked
     /// PROPOSED → ACCEPTED transition records before/after snapshots in the
     /// same transaction; a replay or raced decision is a truthful conflict.
+    // console-gate: state-changing-handler
     pub async fn accept_evidence_binding(
         &self,
         command: AcceptEvidenceBindingCommand,

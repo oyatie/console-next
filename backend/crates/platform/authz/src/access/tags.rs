@@ -15,6 +15,10 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
     use Feature as F;
     use Level as L;
     match feature {
+        F::InspectionScheduleManage => Some((D::InspectionScheduling, L::Edit)),
+        F::InspectionRoundComplete => Some((D::InspectionRounds, L::Edit)),
+        F::ConsultingRead => Some((D::Consulting, L::View)),
+        F::ConsultingManage => Some((D::ConsultingActions, L::Edit)),
         F::OrgChangeRead => Some((D::Org, L::View)),
         F::OrgChangeDraft
         | F::OrgChangeApply
@@ -90,8 +94,6 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         | F::PurchaseRequestApprove
         | F::PurchaseFinalApprove
         | F::PurchaseExecute
-        | F::InspectionScheduleManage
-        | F::InspectionRoundComplete
         | F::OpsDashboardRead
         | F::SalesManage
         | F::LogisticsReceive
@@ -107,8 +109,6 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         | F::InventoryReorder
         | F::BenefitCatalogRead
         | F::BenefitCatalogManage
-        | F::ConsultingRead
-        | F::ConsultingManage
         | F::ComplianceDomainRead
         | F::ComplianceDomainManage
         | F::ComplianceEvidenceLink

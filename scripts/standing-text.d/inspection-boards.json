@@ -1,0 +1,10 @@
+{
+  "baseline": {
+    "apps/web/src/features/inspections/ui/schedules.tsx#InspectionSchedules": 56,
+    "apps/web/src/features/inspections/ui/schedules.tsx#MyInspections": 56
+  },
+  "newScreens": {
+    "apps/web/src/features/inspections/ui/schedules.tsx#InspectionSchedules": { "FACT": 34, "REFUSAL": 18, "EMPTY": 2, "LEGAL": 0, "RECEIPT": 2, "EXPLANATION": 0 },
+    "apps/web/src/features/inspections/ui/schedules.tsx#MyInspections": { "FACT": 34, "REFUSAL": 18, "EMPTY": 2, "LEGAL": 0, "RECEIPT": 2, "EXPLANATION": 0 }
+  }
+}

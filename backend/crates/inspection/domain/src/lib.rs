@@ -16,6 +16,9 @@ macro_rules! inspection_enum {
             $($variant,)+
         }
 
+        inspection_enum!(@impl $name { $($variant => ($wire, $label_ko)),+ });
+    };
+    (@impl $name:ident { $($variant:ident => ($wire:literal, $label_ko:literal)),+ $(,)? }) => {
         impl $name {
             #[must_use]
             pub const fn as_db_str(self) -> &'static str {
@@ -44,8 +47,19 @@ macro_rules! inspection_enum {
     };
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum InspectionCycle {
+    Daily,
+    Weekly,
+    Monthly,
+    Quarterly,
+    Yearly,
+    Custom,
+}
+
 inspection_enum! {
-    pub enum InspectionCycle {
+    @impl InspectionCycle {
         Daily => ("DAILY", "일간"),
         Weekly => ("WEEKLY", "주간"),
         Monthly => ("MONTHLY", "월간"),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { moduleReady, modulesQuery, PERSONAL_LOCATION_MODULE } from "../../../reference/onboarding/api";
+import { modulesQuery } from "../../../reference/onboarding/api";
+import { moduleReady, PERSONAL_LOCATION_MODULE } from "../../../reference/onboarding/modules";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";

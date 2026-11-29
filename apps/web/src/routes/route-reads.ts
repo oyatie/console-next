@@ -14,6 +14,8 @@ export const recordLifecycleAccess = { servedCapability: "lifecycle_manage" } as
 export const salesAccess = { servedCapability: "served_sales_manage" } as const;
 export const consultingEntryAccess = { servedCapability: "served_consulting_entry" } as const;
 export const consultingEngagementAccess = { servedCapability: "served_consulting" } as const;
+export const inspectionSchedulesAccess = { servedCapability: "served_inspection_schedules" } as const;
+export const inspectionRoundsAccess = { servedCapability: "served_inspection_rounds" } as const;
 export const evaluationCyclesAccess = { servedCapability: "served_evaluation_cycles" } as const;
 export const createEvaluationAccess = { servedCapability: "served_evaluation_cycle_create" } as const;
 export const evaluationTasksAccess = { servedCapability: "served_evaluation_tasks" } as const;
@@ -36,6 +38,8 @@ export const servedRouteReads = {
   "/sales/inquiries": { access: salesAccess, reads: ["/api/v1/sales/inquiries"] },
   "/consulting": { access: consultingEntryAccess, reads: ["/api/v1/consulting/engagements"] },
   "/consulting/engagements/$engagementId": { access: consultingEngagementAccess, reads: ["/api/v1/consulting/engagements/{engagement_id}", "/api/v1/consulting/engagements/{engagement_id}/history"] },
+  "/inspections": { access: inspectionSchedulesAccess, reads: ["/api/v1/inspections/schedules"] },
+  "/me/inspections": { access: inspectionRoundsAccess, reads: ["/api/v1/inspections/my-schedules"] },
   "/evaluation": { access: evaluationCyclesAccess, reads: ["/api/v1/evaluation/cycles"] },
   "/evaluation/cycles/$cycleId": { access: evaluationCyclesAccess, reads: ["/api/v1/evaluation/cycles/{cycle_id}", "/api/v1/evaluation/cycles/{cycle_id}/preflight"] },
   "/evaluation/new": { access: createEvaluationAccess, reads: ["/api/v1/me/authz"] },

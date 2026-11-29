@@ -28,10 +28,18 @@
     ],
     "/api/v1/consulting/options": [
       "get"
+    ],
+    "/api/v1/consulting/reference-bindings": [
+      "get",
+      "post"
+    ],
+    "/api/v1/consulting/reference-sources": [
+      "get"
     ]
   },
   "schemas": [
     "ConsultingBenefitObservation",
+    "ConsultingBoundReference",
     "ConsultingDiagnostic",
     "ConsultingDiagnosticCreateRequest",
     "ConsultingEngagement",
@@ -45,6 +53,8 @@
     "ConsultingInitiativeCreateRequest",
     "ConsultingObservationCreateRequest",
     "ConsultingOptionPage",
+    "ConsultingReferenceBindRequest",
+    "ConsultingReferenceSourcePage",
     "ConsultingTransitionRequest"
   ],
   "external_schemas": [

@@ -86,6 +86,7 @@
       "src/features/sales/ui/inquiries.tsx",
       "src/features/sales/ui/listings.tsx",
       "src/features/evaluation/ui/cycles.tsx",
+      "src/features/inspections/ui/schedules.tsx",
       "src/features/evaluation/ui/tasks.tsx",
       "src/features/audit/ui/restricted-stream.tsx",
       "src/features/company-domain/ui/domain-page.tsx",

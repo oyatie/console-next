@@ -1,20 +1,25 @@
 //! Inspection REST API.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod completion_time;
+mod schedule_changes;
+mod schedule_list;
+mod schedule_options;
+use completion_time::{CompleteRoundRequest, CompletionTime};
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use console_inspection_adapter_postgres::{PgInspectionError, PgInspectionStore};
 use console_inspection_application::{
     CompleteInspectionRoundCommand, CreateInspectionScheduleCommand, ListInspectionSchedulesQuery,
     ListMyInspectionSchedulesQuery,
 };
-use console_inspection_domain::{InspectionCycle, InspectionRoundOutcome};
+use console_inspection_domain::InspectionCycle;
 use console_kernel_core::{
     BranchId, EquipmentId, ErrorKind, InspectionScheduleId, KernelError, TraceContext, UserId,
 };
@@ -25,18 +30,18 @@ use serde::{Deserialize, Serialize};
 use time::macros::format_description;
 use time::{Date, OffsetDateTime};
 
-// The OpenAPI contract types `due_date` as a `string` (ISO `YYYY-MM-DD`), but a
-// bare `time::Date` serde impl expects the array form and rejects the string the
-// web client sends (422). Deserialize it from the ISO date string instead — the
-// same fix the work-order daily-plan `plan_date` already uses.
-time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
-
+pub const EDIT_PATH: &str = "/api/v1/inspections/schedules/{schedule_id}";
+pub const CANCEL_PATH: &str = "/api/v1/inspections/schedules/{schedule_id}/cancel";
+pub const SCHEDULE_OPTIONS_PATH: &str = "/api/v1/inspections/schedule-options";
 pub const INSPECTION_SCHEDULES_PATH: &str = "/api/v1/inspections/schedules";
 pub const MY_INSPECTION_SCHEDULES_PATH: &str = "/api/v1/inspections/my-schedules";
 pub const INSPECTION_ROUNDS_PATH_TEMPLATE: &str =
     "/api/v1/inspections/schedules/{schedule_id}/rounds";
 pub const INSPECTION_ROUTE_PATHS: &[&str] = &[
     INSPECTION_SCHEDULES_PATH,
+    SCHEDULE_OPTIONS_PATH,
+    EDIT_PATH,
+    CANCEL_PATH,
     MY_INSPECTION_SCHEDULES_PATH,
     INSPECTION_ROUNDS_PATH_TEMPLATE,
 ];
@@ -63,15 +68,23 @@ pub fn router(state: InspectionRestState) -> Router {
     let router = Router::new()
         .route(
             INSPECTION_SCHEDULES_PATH,
-            get(list_schedules).post(create_schedule),
+            get(schedule_list::list_schedules).post(create_schedule),
         )
-        .route(MY_INSPECTION_SCHEDULES_PATH, get(list_my_schedules))
+        .route(EDIT_PATH, patch(schedule_changes::revise))
+        .route(CANCEL_PATH, post(schedule_changes::cancel))
+        .route(SCHEDULE_OPTIONS_PATH, get(schedule_options::list))
+        .route(
+            MY_INSPECTION_SCHEDULES_PATH,
+            get(schedule_list::list_my_schedules),
+        )
         .route(
             "/api/v1/inspections/schedules/{schedule_id}/rounds",
             post(complete_round),
         )
         .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool)
+    console_platform_request_context::with_request_context(router, verifier, pool).layer(
+        axum::Extension(console_platform_request_context::tenant_module::TenantModule::Inspections),
+    )
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,33 +94,10 @@ struct CreateScheduleRequest {
     mechanic_id: UserId,
     cycle: InspectionCycle,
     interval_days: i32,
-    #[serde(with = "iso_date")]
+    #[serde(with = "console_inspection_application::iso_date")]
     due_date: Date,
     note: Option<String>,
 }
-
-#[derive(Debug, Deserialize)]
-struct CompleteRoundRequest {
-    outcome: InspectionRoundOutcome,
-    completed_at: Option<OffsetDateTime>,
-    findings: String,
-    note: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ListSchedulesRequest {
-    due_start: String,
-    due_end: String,
-    /// Page size. Optional; the adapter clamps to `1..=500` and a missing value
-    /// defaults below, so older clients that omit it still get a bounded page.
-    limit: Option<i64>,
-    /// Zero-based row offset for offset pagination. Optional, defaults to 0.
-    offset: Option<i64>,
-}
-
-/// Default schedule page size when the client omits `limit`. Generous enough
-/// that a typical month's roster fits in one page, but still bounded.
-const DEFAULT_SCHEDULE_LIMIT: i64 = 200;
 
 #[derive(Debug, Serialize)]
 struct ErrorBody {
@@ -151,67 +141,6 @@ async fn create_schedule(
     Ok((StatusCode::CREATED, Json(schedule)))
 }
 
-async fn list_schedules(
-    State(state): State<InspectionRestState>,
-    headers: HeaderMap,
-    Query(query): Query<ListSchedulesRequest>,
-) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    // LIST gate: the page spans the caller's whole `branch_scope`, which
-    // `list_due_schedules` filters on below, so there is no single resource
-    // branch. The row-level sites (`create_schedule` / `complete_round`) pass the
-    // real `regular_inspection_schedules.branch_id` and are unchanged.
-    authorize_capability(&principal, Action::new(Feature::InspectionScheduleManage))
-        .map_err(RestError::from_kernel)?;
-    let offset = query.offset.unwrap_or(0);
-    if offset < 0 {
-        return Err(RestError::from_kernel(KernelError::validation(
-            "offset must be non-negative",
-        )));
-    }
-    let page = state
-        .store
-        .list_due_schedules(ListInspectionSchedulesQuery {
-            branch_scope: principal.branch_scope,
-            due_start: parse_date(&query.due_start)?,
-            due_end: parse_date(&query.due_end)?,
-            limit: query.limit.unwrap_or(DEFAULT_SCHEDULE_LIMIT),
-            offset,
-        })
-        .await
-        .map_err(RestError::from_store)?;
-    Ok(Json(page))
-}
-
-async fn list_my_schedules(
-    State(state): State<InspectionRestState>,
-    headers: HeaderMap,
-    Query(query): Query<ListSchedulesRequest>,
-) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    authorize_capability(&principal, Action::new(Feature::InspectionRoundComplete))
-        .map_err(RestError::from_kernel)?;
-    let offset = query.offset.unwrap_or(0);
-    if offset < 0 {
-        return Err(RestError::from_kernel(KernelError::validation(
-            "offset must be non-negative",
-        )));
-    }
-    let page = state
-        .store
-        .list_my_due_schedules(ListMyInspectionSchedulesQuery {
-            branch_scope: principal.branch_scope,
-            mechanic_id: principal.user_id,
-            due_start: parse_date(&query.due_start)?,
-            due_end: parse_date(&query.due_end)?,
-            limit: query.limit.unwrap_or(DEFAULT_SCHEDULE_LIMIT),
-            offset,
-        })
-        .await
-        .map_err(RestError::from_store)?;
-    Ok(Json(page))
-}
-
 async fn complete_round(
     State(state): State<InspectionRestState>,
     headers: HeaderMap,
@@ -238,7 +167,7 @@ async fn complete_round(
             actor: principal.user_id,
             schedule_id,
             outcome: body.outcome,
-            completed_at: body.completed_at.unwrap_or(occurred_at),
+            completed_at: body.completed_at.map_or(occurred_at, CompletionTime::value),
             findings: body.findings,
             note: body.note,
             trace: TraceContext::generate(),
@@ -247,11 +176,6 @@ async fn complete_round(
         .await
         .map_err(RestError::from_store)?;
     Ok((StatusCode::CREATED, Json(round)))
-}
-
-fn parse_date(raw: &str) -> Result<Date, RestError> {
-    let format = format_description!("[year]-[month]-[day]");
-    Date::parse(raw, &format).map_err(|_| RestError::bad_request("date must use YYYY-MM-DD"))
 }
 
 async fn principal_from_headers(

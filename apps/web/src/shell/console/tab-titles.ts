@@ -20,6 +20,8 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/leave": "leave.title",
   "/payslips": "shell.title.payslip",
   "/me/attendance": "shell.link.meAttendance",
+  "/inspections": "inspection.title",
+  "/me/inspections": "inspection.mine",
   "/evaluation": "evaluation.title",
   "/compliance/evidence/new": "compliance.propose",
   "/compliance/new": "compliance.create",

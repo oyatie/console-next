@@ -108,9 +108,45 @@ const PATHS: &[PathItem] = &[
             body: include_str!("../openapi/paths/api__v1__consulting__options.get.yaml"),
         }],
     },
+    PathItem {
+        path: "/api/v1/consulting/reference-bindings",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__consulting__reference-bindings.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__consulting__reference-bindings.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v1/consulting/reference-sources",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__consulting__reference-sources.get.yaml"),
+        }],
+    },
 ];
 
 const SCHEMAS: &[NamedYaml] = &[
+    NamedYaml {
+        name: "ConsultingBoundReference",
+        body: include_str!("../openapi/schemas/ConsultingBoundReference.yaml"),
+    },
+    NamedYaml {
+        name: "ConsultingReferenceBindRequest",
+        body: include_str!("../openapi/schemas/ConsultingReferenceBindRequest.yaml"),
+    },
+    NamedYaml {
+        name: "ConsultingReferenceSourcePage",
+        body: include_str!("../openapi/schemas/ConsultingReferenceSourcePage.yaml"),
+    },
     NamedYaml {
         name: "ConsultingBenefitObservation",
         body: include_str!("../openapi/schemas/ConsultingBenefitObservation.yaml"),

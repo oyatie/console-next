@@ -4300,6 +4300,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/consulting/reference-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConsultingReviewedReference"];
+        put?: never;
+        post: operations["bindConsultingReference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/consulting/reference-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConsultingReferenceSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers": {
         parameters: {
             query?: never;
@@ -8338,6 +8370,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspections/schedule-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find equipment or eligible mechanics for an inspection schedule */
+        get: operations["listInspectionScheduleOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspections/schedules": {
         parameters: {
             query?: never;
@@ -8350,6 +8399,40 @@ export interface paths {
         put?: never;
         /** Create a regular inspection schedule */
         post: operations["createInspectionSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspections/schedules/{schedule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Revise a scheduled inspection */
+        patch: operations["reviseInspectionSchedule"];
+        trace?: never;
+    };
+    "/api/v1/inspections/schedules/{schedule_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a scheduled inspection */
+        post: operations["cancelInspectionSchedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16619,7 +16702,7 @@ export interface components {
         };
         AccessRoleLineInput: {
             /** @enum {string} */
-            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request";
+            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request" | "consulting" | "consulting_actions" | "inspection_scheduling" | "inspection_rounds";
             levels: components["schemas"]["AccessLevel"][];
         };
         /** @enum {string} */
@@ -19021,6 +19104,10 @@ export interface components {
             /** @description Why the scheduled event is withdrawn (required, trimmed, non-empty). Returned as cancel_reason. */
             reason: string;
         };
+        CancelInspectionScheduleRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            reason: string;
+        };
         CancelOrgChangeRequest: {
             reason: string;
         };
@@ -19589,7 +19676,12 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        ConsultingBoundReference: {
+            id: components["schemas"]["Uuid"];
+        };
         ConsultingDiagnostic: {
+            supersedes_id?: components["schemas"]["Uuid"];
+            correction_reason?: string | null;
             id: components["schemas"]["Uuid"];
             summary: string;
             document_id?: components["schemas"]["Uuid"];
@@ -19597,6 +19689,8 @@ export interface components {
             created_at: string;
         };
         ConsultingDiagnosticCreateRequest: {
+            supersedesId?: components["schemas"]["Uuid"];
+            correctionReason?: string | null;
             summary: string;
             documentId?: components["schemas"]["Uuid"];
         };
@@ -19637,6 +19731,8 @@ export interface components {
             total: number;
         };
         ConsultingFinding: {
+            supersedes_id?: components["schemas"]["Uuid"];
+            correction_reason?: string | null;
             id: components["schemas"]["Uuid"];
             diagnostic_id: components["schemas"]["Uuid"];
             statement: string;
@@ -19646,6 +19742,8 @@ export interface components {
             created_at: string;
         };
         ConsultingFindingCreateRequest: {
+            supersedesId?: components["schemas"]["Uuid"];
+            correctionReason?: string | null;
             diagnosticId: components["schemas"]["Uuid"];
             statement: string;
             evidenceId: components["schemas"]["Uuid"];
@@ -19697,6 +19795,21 @@ export interface components {
                 label: string;
                 /** Format: date-time */
                 recorded_at: string | null;
+            }[];
+            /** Format: int64 */
+            next_offset: number | null;
+        };
+        ConsultingReferenceBindRequest: {
+            /** @enum {string} */
+            kind: "DOCUMENT" | "EVIDENCE" | "KPI_DEFINITION" | "ONTOLOGY_INSTANCE";
+            sourceId: components["schemas"]["Uuid"];
+            sourceVersion: string;
+        };
+        ConsultingReferenceSourcePage: {
+            items: {
+                id: components["schemas"]["Uuid"];
+                label: string;
+                version: string;
             }[];
             /** Format: int64 */
             next_offset: number | null;
@@ -24621,6 +24734,15 @@ export interface components {
             note: string | null;
             completed_at: components["schemas"]["Timestamp"];
         };
+        InspectionScheduleOptions: {
+            items: {
+                id: components["schemas"]["Uuid"];
+                branch_id: components["schemas"]["Uuid"];
+                label: string;
+            }[];
+            /** Format: int64 */
+            next_offset: number | null;
+        };
         InspectionSchedulePage: {
             items: components["schemas"]["InspectionScheduleSummary"][];
             /** Format: int64 */
@@ -24633,6 +24755,10 @@ export interface components {
         /** @enum {string} */
         InspectionScheduleStatus: "SCHEDULED" | "COMPLETED" | "CANCELLED";
         InspectionScheduleSummary: {
+            /** @description Reason supplied for the latest schedule revision or cancellation. */
+            last_change_reason?: string | null;
+            /** @description Recorded completion and findings for this schedule, when present. */
+            latest_round?: components["schemas"]["InspectionRoundSummary"] | null;
             id: components["schemas"]["Uuid"];
             branch_id: components["schemas"]["Uuid"];
             equipment_id: components["schemas"]["Uuid"];
@@ -24648,6 +24774,8 @@ export interface components {
             completed_at: string | null;
             note: string | null;
             site_name: string;
+            /** @description Registry equipment number, usable when no management number has been assigned. */
+            equipment_no?: string | null;
             management_no: string | null;
             model: string | null;
             created_at: components["schemas"]["Timestamp"];
@@ -30778,6 +30906,16 @@ export interface components {
         ReviewTargetChangeRequest: {
             decision: components["schemas"]["TargetChangeDecision"];
             memo?: string;
+        };
+        ReviseInspectionScheduleRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            reason: string;
+            mechanic_id: components["schemas"]["Uuid"];
+            cycle: components["schemas"]["InspectionCycle"];
+            /** Format: int32 */
+            interval_days: number;
+            due_date: components["schemas"]["Date"];
+            note?: string | null;
         };
         RevisionSummary: {
             /** Format: uuid */
@@ -41884,6 +42022,136 @@ export interface operations {
             };
         };
     };
+    getConsultingReviewedReference: {
+        parameters: {
+            query: {
+                kind: "DOCUMENT" | "EVIDENCE" | "KPI_DEFINITION" | "ONTOLOGY_INSTANCE";
+                sourceId: components["schemas"]["Uuid"];
+                sourceVersion: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Previously reviewed revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultingBoundReference"];
+                };
+            };
+            /** @description Missing enrollment or source review permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No binding for this revision in the tenant */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bindConsultingReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsultingReferenceBindRequest"];
+            };
+        };
+        responses: {
+            /** @description Revision was already reviewed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultingBoundReference"];
+                };
+            };
+            /** @description Reviewed revision bound to the tenant */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultingBoundReference"];
+                };
+            };
+            /** @description Missing enrollment or source review permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Source changed or is unavailable */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid source revision */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listConsultingReferenceSources: {
+        parameters: {
+            query: {
+                kind: "DOCUMENT" | "EVIDENCE" | "KPI_DEFINITION" | "ONTOLOGY_INSTANCE";
+                q?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Source revisions eligible for review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultingReferenceSourcePage"];
+                };
+            };
+            /** @description Missing enrollment or source review permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid search or offset */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     createCustomer: {
         parameters: {
             query?: never;
@@ -50732,6 +51000,7 @@ export interface operations {
                 due_end: components["schemas"]["Date"];
                 limit?: number;
                 offset?: number;
+                include_cancelled?: boolean;
             };
             header?: never;
             path?: never;
@@ -50763,6 +51032,45 @@ export interface operations {
             };
         };
     };
+    listInspectionScheduleOptions: {
+        parameters: {
+            query: {
+                kind: "equipment" | "mechanic";
+                /** @description Required for mechanics, selected from the equipment. */
+                branch_id?: components["schemas"]["Uuid"];
+                q?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 25 matching selections from the caller’s scope. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionScheduleOptions"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            /** @description JWT verification is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listInspectionSchedules: {
         parameters: {
             query: {
@@ -50770,6 +51078,7 @@ export interface operations {
                 due_end: components["schemas"]["Date"];
                 limit?: number;
                 offset?: number;
+                include_cancelled?: boolean;
             };
             header?: never;
             path?: never;
@@ -50816,6 +51125,88 @@ export interface operations {
         responses: {
             /** @description Inspection schedule created. */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionScheduleSummary"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            /** @description JWT verification is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reviseInspectionSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseInspectionScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated inspection schedule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionScheduleSummary"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            /** @description JWT verification is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancelInspectionSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelInspectionScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated inspection schedule. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

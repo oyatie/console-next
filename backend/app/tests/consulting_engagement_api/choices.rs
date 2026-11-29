@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+#[path = "corrections.rs"]
+mod corrections;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn consulting_choices_follow_tenant_enrollment_source_kind_and_approval_ownership(

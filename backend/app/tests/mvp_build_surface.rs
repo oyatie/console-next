@@ -35,8 +35,10 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "benefit",
         "compliance-catalog",
         "sales-internal",
+        "inspection",
         "evaluation",
         "calendar",
+        "consulting",
     ] {
         assert!(
             CONFIGURED_ROUTE_SURFACES

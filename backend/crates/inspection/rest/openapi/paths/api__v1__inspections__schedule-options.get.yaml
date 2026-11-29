@@ -1,0 +1,47 @@
+tags:
+  - inspections
+operationId: listInspectionScheduleOptions
+summary: Find equipment or eligible mechanics for an inspection schedule
+security:
+- bearerAuth: []
+parameters:
+- name: kind
+  in: query
+  required: true
+  schema: { type: string, enum: [equipment, mechanic] }
+- name: branch_id
+  in: query
+  description: Required for mechanics, selected from the equipment.
+  schema: { $ref: '#/components/schemas/Uuid' }
+- name: q
+  in: query
+  schema: { type: string, maxLength: 120 }
+- name: offset
+  in: query
+  required: false
+  schema:
+    type: integer
+    format: int64
+    minimum: 0
+    default: 0
+responses:
+  '200':
+    description: Up to 25 matching selections from the caller’s scope.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/InspectionScheduleOptions'
+  '400':
+    $ref: '#/components/responses/ValidationError'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '503':
+    description: JWT verification is not configured.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

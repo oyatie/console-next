@@ -27,6 +27,10 @@ pub enum Domain {
     Tenant,
     SupportAccess,
     TodoRequest,
+    Consulting,
+    ConsultingActions,
+    InspectionScheduling,
+    InspectionRounds,
 }
 
 /// View · edit · approve · export.
@@ -68,7 +72,7 @@ const VIEW_EDIT_EXPORT: &[Level] = &[Level::View, Level::Edit, Level::Export];
 const VIEW_EDIT_APPROVE: &[Level] = &[Level::View, Level::Edit, Level::Approve];
 
 impl Domain {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 24] = [
         Self::Org,
         Self::HrBasic,
         Self::Appointment,
@@ -89,6 +93,10 @@ impl Domain {
         Self::Tenant,
         Self::SupportAccess,
         Self::TodoRequest,
+        Self::Consulting,
+        Self::ConsultingActions,
+        Self::InspectionScheduling,
+        Self::InspectionRounds,
     ];
 
     #[must_use]
@@ -114,6 +122,10 @@ impl Domain {
             Self::Tenant => "tenant",
             Self::SupportAccess => "support_access",
             Self::TodoRequest => "todo_request",
+            Self::Consulting => "consulting",
+            Self::ConsultingActions => "consulting_actions",
+            Self::InspectionScheduling => "inspection_scheduling",
+            Self::InspectionRounds => "inspection_rounds",
         }
     }
 
@@ -145,7 +157,11 @@ impl Domain {
             Self::Audit => &[Level::View, Level::Approve, Level::Export],
             Self::Settings | Self::Exceptions | Self::Retention => VIEW_EDIT_APPROVE,
             Self::Tenant | Self::SupportAccess => &[Level::Approve],
-            Self::TodoRequest => &[Level::Edit],
+            Self::TodoRequest
+            | Self::ConsultingActions
+            | Self::InspectionScheduling
+            | Self::InspectionRounds => &[Level::Edit],
+            Self::Consulting => &[Level::View],
             Self::Discipline => &[],
         }
     }
@@ -160,7 +176,10 @@ impl Domain {
     /// widens no read: no branch, legal entity, workplace or setup checklist.
     #[must_use]
     pub const fn reads(self) -> bool {
-        !matches!(self, Self::TodoRequest)
+        !matches!(
+            self,
+            Self::TodoRequest | Self::Consulting | Self::ConsultingActions
+        )
     }
 
     /// Live record clearance groups, independent of legacy operation keys.

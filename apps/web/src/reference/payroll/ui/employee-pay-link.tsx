@@ -4,7 +4,8 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { myAccessQuery } from "../../authz/api";
 import { accessRefusal } from "../../authz/domain/access";
-import { modulesQuery, moduleReady } from "../../onboarding/api";
+import { modulesQuery } from "../../onboarding/api";
+import { moduleReady } from "../../onboarding/modules";
 export function EmployeePayLink({ employeeId }: { employeeId: string }) {
   const access = useQuery(myAccessQuery);
   const modules = useQuery(modulesQuery);

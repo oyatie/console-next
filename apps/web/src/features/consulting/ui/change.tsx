@@ -10,7 +10,7 @@ import { Composer } from "../../../ui/composer/composer";
 import { choices, engagements, saveChange, type Change, type Engagement } from "../api";
 import { OptionField } from "./option-field";
 
-import { stages, type Next } from "../domain/workflow";
+import { currentRevisions, stages, type Next } from "../domain/workflow";
 
 export function EngagementChange({ row, kind, onClose }: { row: Engagement; kind: Change["kind"]; onClose: () => void }) {
   const [description, describe] = useState("");
@@ -19,6 +19,23 @@ export function EngagementChange({ row, kind, onClose }: { row: Engagement; kind
   const [document, setDoc] = useState("");
   const [evidence, setEvidence] = useState("");
   const [kpi, setKpi] = useState("");
+  const [predecessor, setPredecessor] = useState("");
+  const [reason, setReason] = useState("");
+  const diagnoses = currentRevisions(row.diagnostics);
+  const findings = currentRevisions(row.findings);
+  const revisable = kind === "diagnostic" ? diagnoses.map(item => ({ id: item.id, label: item.summary }))
+    : kind === "finding" ? findings.map(item => ({ id: item.id, label: item.statement })) : [];
+  function replace(id: string) {
+    setPredecessor(id);
+    setReason("");
+    const diagnostic = kind === "diagnostic" ? diagnoses.find(item => item.id === id) : undefined;
+    const finding = kind === "finding" ? findings.find(item => item.id === id) : undefined;
+    describe(diagnostic?.summary ?? finding?.statement ?? "");
+    setDoc(diagnostic?.document_id ?? finding?.document_id ?? "");
+    setEvidence(finding?.evidence_id ?? "");
+    select(finding?.diagnostic_id ?? "");
+  }
+  const correction = predecessor ? { supersedesId: predecessor, correctionReason: reason.trim() } : {};
   const [approval, setApproval] = useState("");
   const [time, setTime] = useState("");
   const [direction, setDirection] = useState<"INCREASE" | "DECREASE">("INCREASE");
@@ -32,13 +49,13 @@ export function EngagementChange({ row, kind, onClose }: { row: Engagement; kind
   const note = description.trim();
   const textLabel = { diagnostic: "summary", finding: "statement", initiative: "hypothesis", observation: "note", transition: "reason" } as const;
   const parentRows = kind === "observation" ? row.initiatives.map(r => ({ id: r.id, label: r.title }))
-    : kind === "initiative" ? row.findings.map(r => ({ id: r.id, label: r.statement }))
-    : row.diagnostics.map(r => ({ id: r.id, label: r.summary }));
+    : kind === "initiative" ? findings.map(r => ({ id: r.id, label: r.statement }))
+    : diagnoses.map(r => ({ id: r.id, label: r.summary }));
   const selected = parentRows.some(r => r.id === parent);
-  if (note) {
+  if (note && (!predecessor || (reason.trim() && reason.trim().length <= 1000 && revisable.some(item => item.id === predecessor)))) {
     switch (kind) {
-      case "diagnostic": change = { kind, body: { summary: note, documentId: document || undefined } }; break;
-      case "finding": if (selected && evidence) change = { kind, body: { statement: note, diagnosticId: parent, evidenceId: evidence, documentId: document || undefined } }; break;
+      case "diagnostic": change = { kind, body: { ...correction, summary: note, documentId: document || undefined } }; break;
+      case "finding": if (selected && evidence) change = { kind, body: { ...correction, statement: note, diagnosticId: parent, evidenceId: evidence, documentId: document || undefined } }; break;
       case "initiative": if (selected && kpi && title.trim()) change = { kind, body: { findingId: parent, hypothesis: note, title: title.trim(), kpiDefinitionId: kpi, targetDirection: direction } }; break;
       case "observation": {
         const initiative = row.initiatives.find(r => r.id === parent);
@@ -55,6 +72,12 @@ export function EngagementChange({ row, kind, onClose }: { row: Engagement; kind
       if (!change || command.isPending) return false;
       command.mutate(change);
     }}>
+    {revisable.length > 0 && <Field label={t("consulting.replaces")} required={null}>{p =>
+      <SelectInput {...p} value={predecessor} onChange={e => replace(e.target.value)}><option value="">{t("consulting.newRecord")}</option>
+        {revisable.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </SelectInput>}</Field>}
+    {predecessor && <Field label={t("consulting.correctionReason")} required>{p =>
+      <TextArea {...p} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} />}</Field>}
     {(kind === "initiative" || kind === "finding" || kind === "observation") && <Field required
       label={t(`consulting.${kind === "initiative" ? "finding" : kind === "finding" ? "diagnostic" : "initiative"}`)}>{p =>
       <SelectInput {...p} value={parent} onChange={e => select(e.target.value)}><option value="">{t("consulting.choose")}</option>

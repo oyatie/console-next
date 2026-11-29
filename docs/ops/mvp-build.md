@@ -1,7 +1,9 @@
 # Backend build profiles
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
-the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog.
+the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar, consulting, inspections and the compliance catalog.
+Inspection scheduling and mechanic rounds require tenant enrollment. Branch grants control who can manage schedules, and only the assigned active prevention mechanic can complete a round.
+Consulting requires an active tenant enrollment, an enabled module setting and separate organization-wide read or management permission. Reviewing a new reference additionally requires access to its source.
 
 The dedicated `calendar` feature mounts the internal calendar events route for enrolled tenants. Polls, workflow studio and workspace workers require the separate `workspace` feature.
 The benefit catalog requires an active benefits enrollment and an enabled

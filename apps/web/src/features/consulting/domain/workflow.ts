@@ -29,3 +29,8 @@ export function availableChanges(row: Engagement): Change["kind"][] {
   if (stages(row).length) kinds.push("transition");
   return kinds;
 }
+
+export function currentRevisions<T extends { id: string; supersedes_id?: string | null }>(rows: T[]): T[] {
+  const replaced = new Set(rows.map(item => item.supersedes_id));
+  return rows.filter(item => !replaced.has(item.id));
+}

@@ -61,7 +61,7 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 default = ["mvp"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
 # payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
-mvp = ["attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog"]
+mvp = ["attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",

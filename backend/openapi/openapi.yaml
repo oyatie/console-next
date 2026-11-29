@@ -8300,6 +8300,50 @@ paths:
         '200': { description: Eligible tenant-scoped choices in stable order, content: { application/json: { schema: { $ref: '#/components/schemas/ConsultingOptionPage' } } } }
         '403': { description: Consulting or registry access refused }
         '422': { description: Invalid offset or missing engagement }
+  /api/v1/consulting/reference-bindings:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [consulting]
+      operationId: getConsultingReviewedReference
+      security: [{ bearerAuth: [] }]
+      parameters:
+      - { name: kind, in: query, required: true, schema: { type: string, enum: [DOCUMENT, EVIDENCE, KPI_DEFINITION, ONTOLOGY_INSTANCE] } }
+      - { name: sourceId, in: query, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+      - { name: sourceVersion, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      responses:
+        '200': { description: Previously reviewed revision, content: { application/json: { schema: { $ref: '#/components/schemas/ConsultingBoundReference' } } } }
+        '403': { description: Missing enrollment or source review permission }
+        '404': { description: No binding for this revision in the tenant }
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [consulting]
+      operationId: bindConsultingReference
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsultingReferenceBindRequest' }
+      responses:
+        '200': { description: Revision was already reviewed, content: { application/json: { schema: { $ref: '#/components/schemas/ConsultingBoundReference' } } } }
+        '201': { description: Reviewed revision bound to the tenant, content: { application/json: { schema: { $ref: '#/components/schemas/ConsultingBoundReference' } } } }
+        '403': { description: Missing enrollment or source review permission }
+        '409': { description: Source changed or is unavailable }
+        '422': { description: Invalid source revision }
+  /api/v1/consulting/reference-sources:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [consulting]
+      operationId: listConsultingReferenceSources
+      security: [{ bearerAuth: [] }]
+      parameters:
+      - { name: kind, in: query, required: true, schema: { type: string, enum: [DOCUMENT, EVIDENCE, KPI_DEFINITION, ONTOLOGY_INSTANCE] } }
+      - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+      - { name: offset, in: query, schema: { type: integer, format: int64, minimum: 0 } }
+      responses:
+        '200': { description: Source revisions eligible for review, content: { application/json: { schema: { $ref: '#/components/schemas/ConsultingReferenceSourcePage' } } } }
+        '403': { description: Missing enrollment or source review permission }
+        '422': { description: Invalid search or offset }
   /api/v1/customers:
     post:
       tags:
@@ -18066,6 +18110,9 @@ paths:
           format: int64
           minimum: 0
           default: 0
+      - name: include_cancelled
+        in: query
+        schema: {type: boolean, default: false}
       responses:
         '200':
           description: A branch-scoped page of schedules assigned to the authenticated mechanic.
@@ -18073,6 +18120,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InspectionSchedulePage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          description: JWT verification is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/inspections/schedule-options:
+    get:
+      tags:
+        - inspections
+      operationId: listInspectionScheduleOptions
+      summary: Find equipment or eligible mechanics for an inspection schedule
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: kind
+        in: query
+        required: true
+        schema: { type: string, enum: [equipment, mechanic] }
+      - name: branch_id
+        in: query
+        description: Required for mechanics, selected from the equipment.
+        schema: { $ref: '#/components/schemas/Uuid' }
+      - name: q
+        in: query
+        schema: { type: string, maxLength: 120 }
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+      responses:
+        '200':
+          description: Up to 25 matching selections from the caller’s scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InspectionScheduleOptions'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -18123,6 +18219,9 @@ paths:
           format: int64
           minimum: 0
           default: 0
+      - name: include_cancelled
+        in: query
+        schema: {type: boolean, default: false}
       responses:
         '200':
           description: A page of inspection schedules due in the requested range.
@@ -18160,6 +18259,96 @@ paths:
       responses:
         '201':
           description: Inspection schedule created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InspectionScheduleSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          description: JWT verification is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/inspections/schedules/{schedule_id}:
+    patch:
+      tags:
+        - inspections
+      operationId: reviseInspectionSchedule
+      summary: Revise a scheduled inspection
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: schedule_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviseInspectionScheduleRequest'
+      responses:
+        '200':
+          description: Updated inspection schedule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InspectionScheduleSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          description: JWT verification is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/inspections/schedules/{schedule_id}/cancel:
+    post:
+      tags:
+        - inspections
+      operationId: cancelInspectionSchedule
+      summary: Cancel a scheduled inspection
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: schedule_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelInspectionScheduleRequest'
+      responses:
+        '200':
+          description: Updated inspection schedule.
           content:
             application/json:
               schema:
@@ -36945,6 +37134,10 @@ components:
       - tenant
       - support_access
       - todo_request
+      - consulting
+      - consulting_actions
+      - inspection_scheduling
+      - inspection_rounds
     AccessEffectLine:
       type: object
       required:
@@ -37905,6 +38098,10 @@ components:
           - tenant
           - support_access
           - todo_request
+          - consulting
+          - consulting_actions
+          - inspection_scheduling
+          - inspection_rounds
 
         levels:
           type: array
@@ -41578,6 +41775,17 @@ components:
           minLength: 1
           maxLength: 1000
           description: Why the scheduled event is withdrawn (required, trimmed, non-empty). Returned as cancel_reason.
+    CancelInspectionScheduleRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_updated_at, reason]
+      properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
     CancelOrgChangeRequest:
       type: object
       additionalProperties: false
@@ -42702,10 +42910,16 @@ components:
           pattern: ^[A-Za-z0-9._:-]+$
     ConsultingBenefitObservation:
       { type: object, required: [id, initiative_id, kpi_definition_id, evidence_id, observed_at, note, created_at], properties: { id: { $ref: '#/components/schemas/Uuid' }, initiative_id: { $ref: '#/components/schemas/Uuid' }, kpi_definition_id: { $ref: '#/components/schemas/Uuid' }, evidence_id: { $ref: '#/components/schemas/Uuid' }, observed_at: { type: string, format: date-time }, note: { type: string }, created_at: { type: string, format: date-time } } }
+    ConsultingBoundReference:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [id]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
     ConsultingDiagnostic:
-      { type: object, required: [id, summary, created_at], properties: { id: { $ref: '#/components/schemas/Uuid' }, summary: { type: string }, document_id: { $ref: '#/components/schemas/Uuid', nullable: true }, created_at: { type: string, format: date-time } } }
+      { type: object, required: [id, summary, created_at], properties: { supersedes_id: { $ref: '#/components/schemas/Uuid', nullable: true }, correction_reason: { type: string, maxLength: 1000, nullable: true }, id: { $ref: '#/components/schemas/Uuid' }, summary: { type: string }, document_id: { $ref: '#/components/schemas/Uuid', nullable: true }, created_at: { type: string, format: date-time } } }
     ConsultingDiagnosticCreateRequest:
-      { type: object, additionalProperties: false, required: [summary], properties: { summary: { type: string, minLength: 1 }, documentId: { $ref: '#/components/schemas/Uuid', nullable: true } } }
+      { type: object, additionalProperties: false, required: [summary], properties: { supersedesId: { $ref: '#/components/schemas/Uuid', nullable: true }, correctionReason: { type: string, maxLength: 1000, nullable: true }, summary: { type: string, minLength: 1 }, documentId: { $ref: '#/components/schemas/Uuid', nullable: true } } }
     ConsultingEngagement:
       type: object
       required: [id, customer_id, title, status, version, created_at, updated_at]
@@ -42741,9 +42955,9 @@ components:
       required: [items, limit, offset, total]
       properties: { items: { type: array, items: { $ref: '#/components/schemas/ConsultingEngagement' } }, limit: { type: integer }, offset: { type: integer }, total: { type: integer } }
     ConsultingFinding:
-      { type: object, required: [id, diagnostic_id, statement, evidence_id, created_at], properties: { id: { $ref: '#/components/schemas/Uuid' }, diagnostic_id: { $ref: '#/components/schemas/Uuid' }, statement: { type: string }, evidence_id: { $ref: '#/components/schemas/Uuid' }, document_id: { $ref: '#/components/schemas/Uuid', nullable: true }, created_at: { type: string, format: date-time } } }
+      { type: object, required: [id, diagnostic_id, statement, evidence_id, created_at], properties: { supersedes_id: { $ref: '#/components/schemas/Uuid', nullable: true }, correction_reason: { type: string, maxLength: 1000, nullable: true }, id: { $ref: '#/components/schemas/Uuid' }, diagnostic_id: { $ref: '#/components/schemas/Uuid' }, statement: { type: string }, evidence_id: { $ref: '#/components/schemas/Uuid' }, document_id: { $ref: '#/components/schemas/Uuid', nullable: true }, created_at: { type: string, format: date-time } } }
     ConsultingFindingCreateRequest:
-      { type: object, additionalProperties: false, required: [diagnosticId, statement, evidenceId], properties: { diagnosticId: { $ref: '#/components/schemas/Uuid' }, statement: { type: string, minLength: 1 }, evidenceId: { $ref: '#/components/schemas/Uuid' }, documentId: { $ref: '#/components/schemas/Uuid', nullable: true } } }
+      { type: object, additionalProperties: false, required: [diagnosticId, statement, evidenceId], properties: { supersedesId: { $ref: '#/components/schemas/Uuid', nullable: true }, correctionReason: { type: string, maxLength: 1000, nullable: true }, diagnosticId: { $ref: '#/components/schemas/Uuid' }, statement: { type: string, minLength: 1 }, evidenceId: { $ref: '#/components/schemas/Uuid' }, documentId: { $ref: '#/components/schemas/Uuid', nullable: true } } }
     ConsultingHistoryEntry:
       { type: object, required: [id, event_type, version, payload, occurred_at], properties: { id: { $ref: '#/components/schemas/Uuid' }, event_type: { type: string }, from_status: { type: string, nullable: true }, to_status: { type: string, nullable: true }, version: { type: integer, format: int64 }, payload: { type: object, additionalProperties: true }, occurred_at: { type: string, format: date-time } } }
     ConsultingInitiative:
@@ -42766,6 +42980,30 @@ components:
               id: { $ref: '#/components/schemas/Uuid' }
               label: { type: string }
               recorded_at: { type: string, format: date-time, nullable: true }
+        next_offset: { type: integer, format: int64, nullable: true }
+    ConsultingReferenceBindRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [kind, sourceId, sourceVersion]
+      properties:
+        kind: { type: string, enum: [DOCUMENT, EVIDENCE, KPI_DEFINITION, ONTOLOGY_INSTANCE] }
+        sourceId: { $ref: '#/components/schemas/Uuid' }
+        sourceVersion: { type: string, minLength: 1, maxLength: 256 }
+    ConsultingReferenceSourcePage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items, next_offset]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, label, version]
+            properties:
+              id: { $ref: '#/components/schemas/Uuid' }
+              label: { type: string }
+              version: { type: string }
         next_offset: { type: integer, format: int64, nullable: true }
     ConsultingTransitionRequest:
       { type: object, additionalProperties: false, required: [toStatus, expectedVersion, reason], properties: { toStatus: { type: string, enum: [PROPOSED, APPROVED, IMPLEMENTED, MEASURED, SUSTAINED, CORRECTIVE] }, expectedVersion: { type: integer, format: int64, minimum: 1 }, approvalId: { $ref: '#/components/schemas/Uuid', nullable: true }, reason: { type: string, minLength: 1 } } }
@@ -52526,6 +52764,23 @@ components:
           - 'null'
         completed_at:
           $ref: '#/components/schemas/Timestamp'
+    InspectionScheduleOptions:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items, next_offset]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, branch_id, label]
+            properties:
+              id: { $ref: '#/components/schemas/Uuid' }
+              branch_id: { $ref: '#/components/schemas/Uuid' }
+              label: { type: string }
+        next_offset:
+          type: [integer, 'null']
+          format: int64
     InspectionSchedulePage:
       type: object
       required:
@@ -52573,6 +52828,14 @@ components:
       - created_at
       - updated_at
       properties:
+        last_change_reason:
+          type: [string, 'null']
+          description: Reason supplied for the latest schedule revision or cancellation.
+        latest_round:
+          description: Recorded completion and findings for this schedule, when present.
+          anyOf:
+          - $ref: '#/components/schemas/InspectionRoundSummary'
+          - type: 'null'
         id:
           $ref: '#/components/schemas/Uuid'
         branch_id:
@@ -52608,6 +52871,9 @@ components:
           - 'null'
         site_name:
           type: string
+        equipment_no:
+          type: [string, 'null']
+          description: Registry equipment number, usable when no management number has been assigned.
         management_no:
           type:
           - string
@@ -65529,6 +65795,37 @@ components:
           $ref: '#/components/schemas/TargetChangeDecision'
         memo:
           type: string
+    ReviseInspectionScheduleRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - expected_updated_at
+      - reason
+      - mechanic_id
+      - cycle
+      - interval_days
+      - due_date
+      properties:
+        expected_updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        mechanic_id:
+          $ref: '#/components/schemas/Uuid'
+        cycle:
+          $ref: '#/components/schemas/InspectionCycle'
+        interval_days:
+          type: integer
+          format: int32
+          minimum: 1
+        due_date:
+          $ref: '#/components/schemas/Date'
+        note:
+          type:
+          - string
+          - 'null'
     RevisionSummary:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

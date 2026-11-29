@@ -2524,6 +2524,32 @@ const CONSULTING_FRAGMENT_PATHS: &[PathItem] = &[
             ),
         }],
     },
+    PathItem {
+        path: "/api/v1/consulting/reference-bindings",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../consulting/rest/openapi/paths/api__v1__consulting__reference-bindings.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../consulting/rest/openapi/paths/api__v1__consulting__reference-bindings.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v1/consulting/reference-sources",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../consulting/rest/openapi/paths/api__v1__consulting__reference-sources.get.yaml"
+            ),
+        }],
+    },
 ];
 
 const CONSULTING_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
@@ -2532,6 +2558,10 @@ const CONSULTING_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!(
             "../../consulting/rest/openapi/schemas/ConsultingBenefitObservation.yaml"
         ),
+    },
+    NamedYaml {
+        name: "ConsultingBoundReference",
+        body: include_str!("../../consulting/rest/openapi/schemas/ConsultingBoundReference.yaml"),
     },
     NamedYaml {
         name: "ConsultingDiagnostic",
@@ -2594,6 +2624,18 @@ const CONSULTING_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ConsultingOptionPage",
         body: include_str!("../../consulting/rest/openapi/schemas/ConsultingOptionPage.yaml"),
+    },
+    NamedYaml {
+        name: "ConsultingReferenceBindRequest",
+        body: include_str!(
+            "../../consulting/rest/openapi/schemas/ConsultingReferenceBindRequest.yaml"
+        ),
+    },
+    NamedYaml {
+        name: "ConsultingReferenceSourcePage",
+        body: include_str!(
+            "../../consulting/rest/openapi/schemas/ConsultingReferenceSourcePage.yaml"
+        ),
     },
     NamedYaml {
         name: "ConsultingTransitionRequest",
@@ -8645,6 +8687,15 @@ const INSPECTION_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/inspections/schedule-options",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../inspection/rest/openapi/paths/api__v1__inspections__schedule-options.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/inspections/schedules",
         operations: &[
             Operation {
@@ -8662,6 +8713,24 @@ const INSPECTION_FRAGMENT_PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/inspections/schedules/{schedule_id}",
+        operations: &[Operation {
+            method: "patch",
+            body: include_str!(
+                "../../inspection/rest/openapi/paths/api__v1__inspections__schedules__schedule_id.patch.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/inspections/schedules/{schedule_id}/cancel",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../inspection/rest/openapi/paths/api__v1__inspections__schedules__schedule_id__cancel.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/inspections/schedules/{schedule_id}/rounds",
         operations: &[Operation {
             method: "post",
@@ -8673,6 +8742,12 @@ const INSPECTION_FRAGMENT_PATHS: &[PathItem] = &[
 ];
 
 const INSPECTION_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
+    NamedYaml {
+        name: "CancelInspectionScheduleRequest",
+        body: include_str!(
+            "../../inspection/rest/openapi/schemas/CancelInspectionScheduleRequest.yaml"
+        ),
+    },
     NamedYaml {
         name: "CompleteInspectionRoundRequest",
         body: include_str!(
@@ -8698,6 +8773,10 @@ const INSPECTION_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../inspection/rest/openapi/schemas/InspectionRoundSummary.yaml"),
     },
     NamedYaml {
+        name: "InspectionScheduleOptions",
+        body: include_str!("../../inspection/rest/openapi/schemas/InspectionScheduleOptions.yaml"),
+    },
+    NamedYaml {
         name: "InspectionSchedulePage",
         body: include_str!("../../inspection/rest/openapi/schemas/InspectionSchedulePage.yaml"),
     },
@@ -8708,6 +8787,12 @@ const INSPECTION_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "InspectionScheduleSummary",
         body: include_str!("../../inspection/rest/openapi/schemas/InspectionScheduleSummary.yaml"),
+    },
+    NamedYaml {
+        name: "ReviseInspectionScheduleRequest",
+        body: include_str!(
+            "../../inspection/rest/openapi/schemas/ReviseInspectionScheduleRequest.yaml"
+        ),
     },
 ];
 

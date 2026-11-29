@@ -17,6 +17,7 @@ import { EngagementChange } from "./change";
 
 const route = getRouteApi("/app/consulting/engagements/$engagementId");
 const events: Readonly<Record<string, MessageId>> = {
+  "finding.corrected": "consulting.event.finding.corrected", "diagnostic.corrected": "consulting.event.diagnostic.corrected",
   "engagement.created": "consulting.event.engagement.created", "engagement.transitioned": "consulting.event.engagement.transitioned",
   "diagnostic.recorded": "consulting.event.diagnostic.recorded", "finding.recorded": "consulting.event.finding.recorded",
   "initiative.proposed": "consulting.event.initiative.proposed", "benefit.observed": "consulting.event.benefit.observed",

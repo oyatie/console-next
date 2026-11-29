@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, unwrap, type components } from "@console/api";
+import { ApiError, api, unwrap, type components } from "@console/api";
+import { COMMAND_NOT_APPLIED } from "../../lib/react/command";
 import { get } from "../../lib/query";
 
 type Schema = components["schemas"];
@@ -25,5 +26,21 @@ export async function saveChange(id: string, change: Change, key: string) {
     case "initiative": await unwrap(api.POST("/api/v1/consulting/engagements/{engagement_id}/initiatives", { ...init, body: change.body })); break;
     case "observation": await unwrap(api.POST("/api/v1/consulting/engagements/{engagement_id}/observations", { ...init, body: change.body })); break;
     case "transition": await unwrap(api.POST("/api/v1/consulting/engagements/{engagement_id}/transition", { ...init, body: change.body })); break;
+  }
+}
+
+export type ReferenceKind = Exclude<OptionKind, "CUSTOMER" | "APPROVAL">;
+export const sources = "/api/v1/consulting/reference-sources";
+export const sourceQuery = (kind: ReferenceKind, q: string, offset: number) =>
+  get(sources, { params: { query: { kind, q, offset } } });
+export const bindReference = (body: Schema["ConsultingReferenceBindRequest"], key: string) =>
+  unwrap(api.POST("/api/v1/consulting/reference-bindings", { body, headers: { "Idempotency-Key": key } }));
+
+export async function verifyReference(query: Schema["ConsultingReferenceBindRequest"]) {
+  try {
+    return await unwrap(api.GET("/api/v1/consulting/reference-bindings", { params: { query } }));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404 && error.code === "reference_not_found") return COMMAND_NOT_APPLIED;
+    throw error;
   }
 }

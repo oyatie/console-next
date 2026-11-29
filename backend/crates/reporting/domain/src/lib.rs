@@ -1,6 +1,9 @@
 //! Pure reporting/KPI domain.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod metric_definitions;
+pub use metric_definitions::{KPI_DEFINITIONS, KpiDefinition, KpiMetric};
+
 use std::collections::BTreeMap;
 
 use console_kernel_core::{BranchId, RegionId, Timestamp, UserId};
@@ -545,18 +548,6 @@ pub enum KpiRollupScope {
     Region(RegionId),
     Branch(BranchId),
     Technician(UserId),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum KpiMetric {
-    CompletedCount,
-    AverageResponseSpeed,
-    CompletionDurationAndDueCompliance,
-    RevisitRate,
-    DelayRateAndReasonDistribution,
-    InspectionPlanCompletionRate,
-    P1AcceptanceRate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

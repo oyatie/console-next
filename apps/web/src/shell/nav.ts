@@ -6,7 +6,7 @@ import type { AllPaths } from "@console/api/pending";
 import type { AccessEffective } from "../reference/authz/api";
 import { accessRefusal, type ServedCapability } from "../reference/authz/domain/access";
 import { SETTINGS_VIEWS } from "./settings-views";
-import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onboarding/api";
+import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onboarding/modules";
 
 type Modules = AllPaths["/api/v1/onboarding/modules"]["get"]["responses"][200]["content"]["application/json"];
 type NavCountKey = "inbox" | "approvals";
@@ -23,6 +23,8 @@ export const TENANT_NAV: readonly NavHub[] = [
     { to: "/", label: "shell.link.todo", icon: Home, countKey: "inbox" },
     // Keep own requests reachable until the inbox page includes the requester's tab.
     REQUESTS,
+    { to: "/inspections", label: "inspection.title", icon: ClipboardCheck },
+    { to: "/me/inspections", label: "inspection.mine", icon: ClipboardCheck },
     { to: "/sales/listings", label: "sales.listings", icon: Building },
     { to: "/sales/inquiries", label: "sales.inquiries", icon: ClipboardCheck },
   ] },

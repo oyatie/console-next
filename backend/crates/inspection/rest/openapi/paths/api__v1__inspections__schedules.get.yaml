@@ -32,6 +32,9 @@ parameters:
     format: int64
     minimum: 0
     default: 0
+- name: include_cancelled
+  in: query
+  schema: {type: boolean, default: false}
 responses:
   '200':
     description: A page of inspection schedules due in the requested range.

@@ -68,14 +68,14 @@ pub(crate) async fn get_me_authz(
     let (read_benefits, manage_benefits) = (state.benefit_access)(&principal);
     let (read_compliance, manage_compliance) = (state.compliance_access)(&principal);
     let (read_consulting, manage_consulting) = (state.consulting_access)(&principal);
-    let sales = state.sales_served
-        && console_platform_authz::authorize_capability(
-            &principal,
-            console_platform_authz::Action::new(console_platform_authz::Feature::SalesManage),
-        )
-        .is_ok();
+    use console_platform_authz::{Action, Feature, authorize_capability};
+    let may = |feature| authorize_capability(&principal, Action::new(feature)).is_ok();
+    let sales = state.sales_served && may(Feature::SalesManage);
+    let schedules = state.inspections_served && may(Feature::InspectionScheduleManage);
+    let rounds = state.inspections_served && may(Feature::InspectionRoundComplete);
     let requested = [
         (TenantModule::Sales, sales),
+        (TenantModule::Inspections, schedules || rounds),
         (
             TenantModule::Consulting,
             read_consulting || manage_consulting,
@@ -98,6 +98,7 @@ pub(crate) async fn get_me_authz(
         .await
         .map_err(RestError::from_kernel)?;
     let evaluation = enabled.contains(&TenantModule::Evaluation);
+    let inspections = enabled.contains(&TenantModule::Inspections);
     let benefits = enabled.contains(&TenantModule::Benefits);
     let compliance = enabled.contains(&TenantModule::Compliance);
     let consulting = enabled.contains(&TenantModule::Consulting);
@@ -119,6 +120,7 @@ pub(crate) async fn get_me_authz(
                 compliance && read_compliance,
                 compliance && manage_compliance,
             ),
+            inspections: (inspections && schedules, inspections && rounds),
             benefits: (benefits && read_benefits, benefits && manage_benefits),
             consulting: (
                 consulting && read_consulting,

@@ -97,3 +97,76 @@ async fn projection_and_routes_agree_for_independent_consulting_grants(pool: PgP
         }
     }
 }
+
+#[cfg(feature = "consulting")]
+#[path = "settings_support/mod.rs"]
+mod settings_support;
+
+#[cfg(feature = "consulting")]
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn governed_consulting_roles_use_the_current_version_and_grant_dates(pool: PgPool) {
+    let (org, admin) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
+    let user = http::add_user(&pool, org, &[]).await;
+    let ctx = http::ctx(&pool, org, user, &[], None).await;
+    sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) VALUES($1,'consulting',true,'governed consulting')").bind(org).execute(&pool).await.unwrap();
+    let edit = settings_support::seed_grant_with_line(
+        &pool,
+        org,
+        admin,
+        user,
+        ("TENANT", None),
+        ("consulting_actions", &["edit"]),
+    )
+    .await;
+    let another_user = http::add_user(&pool, org, &[]).await;
+    let template = settings_support::seed_grant_with_line(
+        &pool,
+        org,
+        admin,
+        another_user,
+        ("TENANT", None),
+        ("consulting", &["view"]),
+    )
+    .await;
+    sqlx::query("INSERT INTO access_grants(org_id,account_id,role_id,scope_kind,valid_from,effective_in_setup,change_mode,reason_code,granted_by)
+        SELECT org_id,$2,role_id,scope_kind,now()+interval '1 day',effective_in_setup,change_mode,reason_code,granted_by FROM access_grants WHERE id=$1")
+        .bind(template).bind(user.as_uuid()).execute(&pool).await.unwrap();
+    let (status, caps) = ctx.call("GET", "/api/v1/me/authz", None).await;
+    assert_eq!(status, StatusCode::OK, "{caps}");
+    assert!(advertised(&caps, "served_consulting_manage"));
+    assert!(!advertised(&caps, "served_consulting"));
+    let (status, body) = ctx
+        .call("GET", "/api/v1/consulting/options?kind=DOCUMENT", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = ctx
+        .call("GET", "/api/v1/consulting/engagements", None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    settings_support::seed_grant_with_line(
+        &pool,
+        org,
+        admin,
+        user,
+        ("TENANT", None),
+        ("consulting", &["view"]),
+    )
+    .await;
+    sqlx::query("UPDATE access_grants SET valid_to=now()-interval '1 second' WHERE id=$1")
+        .bind(edit)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, caps) = ctx.call("GET", "/api/v1/me/authz", None).await;
+    assert_eq!(status, StatusCode::OK, "{caps}");
+    assert!(!advertised(&caps, "served_consulting_manage"));
+    assert!(advertised(&caps, "served_consulting"));
+    let (status, body) = ctx
+        .call("GET", "/api/v1/consulting/engagements", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = ctx
+        .call("GET", "/api/v1/consulting/options?kind=DOCUMENT", None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+}

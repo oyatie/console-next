@@ -58,13 +58,30 @@ test("create using a customer and collect diagnostic, finding, initiative and ob
     const kind = new URL(req.url()).searchParams.get("kind")!;
     return { status: 200, json: { items: optionIds[kind] ? [{ id: optionIds[kind]!, label: `Eligible ${kind}`, recorded_at: null }] : [], next_offset: null } };
   });
+  await mockRoute(page, "get", "/api/v1/consulting/reference-sources", req => {
+    expect(new URL(req.url()).searchParams.get("kind")).toBe("DOCUMENT");
+    return { status: 200, json: { items: [{ id: id(30), label: "Handover procedure", version: "2:digest" }], next_offset: null } };
+  });
+  const lostBindingResponse = process.env.E2E_EXPERIENCE === "console";
+  let binds = 0;
+  await mockRoute(page, "get", "/api/v1/consulting/reference-bindings", req => {
+    expect(Object.fromEntries(new URL(req.url()).searchParams)).toEqual({ kind: "DOCUMENT", sourceId: id(30), sourceVersion: "2:digest" });
+    return { status: 200, json: { id: id(31) } };
+  });
+  await mockRoute(page, "post", "/api/v1/consulting/reference-bindings", req => {
+    binds++;
+    expect(req.postDataJSON()).toEqual({ kind: "DOCUMENT", sourceId: id(30), sourceVersion: "2:digest" });
+    expect(req.headers()["idempotency-key"]).toBeTruthy();
+    optionIds.DOCUMENT = id(31);
+    return lostBindingResponse ? { status: 409, json: failure("command_applied") } : { status: 201, json: { id: id(31) } };
+  });
   await mockRoute(page, "post", collection, req => {
-    expect(req.postDataJSON()).toMatchObject({ customerId: id(2), title: initial.title, idempotencyKey: req.headers()["idempotency-key"] });
+    expect(req.postDataJSON()).toMatchObject({ customerId: id(2), customerDocumentId: id(31), title: initial.title, idempotencyKey: req.headers()["idempotency-key"] });
     return { status: 201, json: row };
   });
   await mockRoute(page, "post", "/api/v1/consulting/engagements/{engagement_id}/diagnostics", req => {
-    expect(req.postDataJSON()).toEqual({ summary: "Handover varies", documentId: id(4) });
-    const d = { id: id(10), summary: "Handover varies", document_id: id(4), created_at: AT };
+    expect(req.postDataJSON()).toEqual({ summary: "Handover varies", documentId: id(31) });
+    const d = { id: id(10), summary: "Handover varies", document_id: id(31), created_at: AT };
     row.diagnostics.push(d); return { status: 201, json: d };
   });
   await mockRoute(page, "post", "/api/v1/consulting/engagements/{engagement_id}/findings", req => {
@@ -86,12 +103,18 @@ test("create using a customer and collect diagnostic, finding, initiative and ob
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Engagement name").fill(initial.title);
   await dialog.getByRole("combobox", { name: "Customer" }).selectOption(id(2));
+  await dialog.getByRole("button", { name: "Review source for Reviewed document" }).click();
+  await dialog.getByRole("combobox", { name: "Source and revision" }).selectOption({ label: "Handover procedure · 2:digest" });
+  await dialog.getByRole("button", { name: "Bind reviewed revision" }).click();
+  if (lostBindingResponse) await dialog.getByRole("button", { name: "Check whether it was recorded" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Reviewed document" })).toHaveValue(id(31));
+  expect(binds).toBe(1);
   await dialog.getByRole("button", { name: /^record$/i }).click();
   await expect(page).toHaveURL(new RegExp(detail));
   const start = async (name: string) => { await page.getByRole("button", { name, exact: true }).click(); };
   const submit = async () => { await dialog.getByRole("button", { name: /^record$/i }).click(); await expect(dialog).toHaveCount(0); };
   await start("Diagnostic"); await dialog.getByLabel("Diagnostic summary").fill("Handover varies");
-  await dialog.getByRole("combobox", { name: "Reviewed document" }).selectOption(id(4)); await submit();
+  await dialog.getByRole("combobox", { name: "Reviewed document" }).selectOption(id(31)); await submit();
   await start("Finding"); await dialog.getByRole("combobox", { name: "Diagnostic" }).selectOption(id(10));
   await dialog.getByLabel("Finding statement").fill("No handover log"); await dialog.getByRole("combobox", { name: "Reviewed evidence" }).selectOption(id(3)); await submit();
   await start("Initiative"); await dialog.getByRole("combobox", { name: "Finding" }).selectOption(id(11));
@@ -152,4 +175,49 @@ test("create-only users receive their receipt without reading the register or op
   await dialog.getByRole("button",{name:"Record",exact:true}).click();
   await expect(page.getByText(`Created engagement “${initial.title}”.`)).toBeVisible();
   await expect(page).toHaveURL(/\/consulting$/);expect(screen.unexpected).toEqual([]);
+});
+
+test("correct a diagnosis and a finding while displaying both revisions and reasons", async ({ page }) => {
+  const screen = await mount(page, "write");
+  const row = await records(page);
+  row.diagnostics.push({ id: id(20), summary: "Preliminary cause", created_at: AT });
+  row.findings.push({ id: id(21), statement: "Initial observation", diagnostic_id: id(20), evidence_id: id(3), created_at: AT });
+  await mockRoute(page, "get", "/api/v1/consulting/options", req => ({
+    status: 200, json: { items: new URL(req.url()).searchParams.get("kind") === "EVIDENCE"
+      ? [{ id: id(3), label: "Audit evidence", recorded_at: AT }] : [], next_offset: null },
+  }));
+  await mockRoute(page, "post", "/api/v1/consulting/engagements/{engagement_id}/diagnostics", req => {
+    expect(req.postDataJSON()).toEqual({ summary: "Verified cause", supersedesId: id(20), correctionReason: "Site inspection" });
+    const d = { id: id(22), summary: "Verified cause", supersedes_id: id(20), correction_reason: "Site inspection", created_at: AT };
+    row.diagnostics.push(d); row.version++; return { status: 201, json: d };
+  });
+  await mockRoute(page, "post", "/api/v1/consulting/engagements/{engagement_id}/findings", req => {
+    expect(req.postDataJSON()).toEqual({ diagnosticId: id(22), evidenceId: id(3), statement: "Verified finding", supersedesId: id(21), correctionReason: "Evidence rechecked" });
+    const f = { id: id(23), diagnostic_id: id(22), evidence_id: id(3), statement: "Verified finding", supersedes_id: id(21), correction_reason: "Evidence rechecked", created_at: AT };
+    row.findings.push(f); row.version++; return { status: 201, json: f };
+  });
+  try {
+    await page.goto(detail);
+    const dialog = page.getByRole("dialog");
+    await page.getByRole("button", { name: "Diagnostic", exact: true }).click();
+    await dialog.getByRole("combobox", { name: "Corrects record" }).selectOption(id(20));
+    await expect(dialog.getByLabel("Diagnostic summary")).toHaveValue("Preliminary cause");
+    await dialog.getByLabel("Diagnostic summary").fill("Verified cause");
+    await dialog.getByLabel("Reason for correction").fill("Site inspection");
+    await dialog.getByRole("button", { name: /^record$/i }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole("button", { name: "Finding", exact: true }).click();
+    await dialog.getByRole("combobox", { name: "Corrects record" }).selectOption(id(21));
+    const diagnostic = dialog.getByRole("combobox", { name: "Diagnostic" });
+    await expect(diagnostic.getByRole("option", { name: "Preliminary cause" })).toHaveCount(0);
+    await diagnostic.selectOption(id(22));
+    await dialog.getByLabel("Finding statement").fill("Verified finding");
+    await dialog.getByLabel("Reason for correction").fill("Evidence rechecked");
+    await dialog.getByRole("button", { name: /^record$/i }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("Evidence rechecked", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Initial observation" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Verified finding" })).toBeVisible();
+    expect(screen.unexpected).toEqual([]);
+  } finally { screen.release(); }
 });

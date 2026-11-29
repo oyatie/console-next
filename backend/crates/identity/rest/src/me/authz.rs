@@ -163,6 +163,7 @@ pub(crate) struct ServedModules {
     pub(crate) compliance: (bool, bool),
     pub(crate) consulting: (bool, bool),
     pub(crate) benefits: (bool, bool),
+    pub(crate) inspections: (bool, bool),
     pub(crate) calendar: bool,
     pub(crate) sales: bool,
     pub(crate) evaluation_tasks: bool,
@@ -184,6 +185,7 @@ pub(crate) fn served_authz_projection(
         consulting: (read_consulting, manage_consulting),
         evidence: (read_evidence, propose_evidence, accept_evidence),
         benefits: (read_benefits, manage_benefits),
+        inspections: (schedules, rounds),
         calendar,
         evaluation_tasks,
         evaluation_cycles: (read_cycles, manage_cycles),
@@ -228,6 +230,16 @@ pub(crate) fn served_authz_projection(
         ),
         (Feature::Login, "served_calendar", calendar),
         (Feature::SalesManage, "served_sales_manage", sales),
+        (
+            Feature::InspectionScheduleManage,
+            "served_inspection_schedules",
+            schedules,
+        ),
+        (
+            Feature::InspectionRoundComplete,
+            "served_inspection_rounds",
+            rounds,
+        ),
         (
             Feature::ComplianceDomainRead,
             "served_compliance_evidence",

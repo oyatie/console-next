@@ -1,6 +1,10 @@
 //! Postgres inspection adapter.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod schedule_changes;
+mod schedule_options;
+use schedule_options::push_branch_column_filter;
+
 use console_inspection_application::{
     CompleteInspectionRoundCommand, CreateInspectionScheduleCommand, InspectionRoundSummary,
     InspectionSchedulePage, InspectionScheduleSummary, ListInspectionSchedulesQuery,
@@ -13,7 +17,7 @@ use console_kernel_core::{
     BranchId, BranchScope, EquipmentId, ErrorKind, InspectionRoundId, InspectionScheduleId,
     KernelError, UserId,
 };
-use console_platform_db::{DbError, with_audit, with_audits, with_org_conn};
+use console_platform_db::{DbError, with_audit, with_audits, with_org_conn, with_org_snapshot};
 use console_platform_request_context::current_org;
 use sqlx::{PgPool, Postgres, QueryBuilder, Row, Transaction};
 
@@ -251,15 +255,7 @@ impl PgInspectionStore {
         &self,
         query: ListInspectionSchedulesQuery,
     ) -> Result<InspectionSchedulePage, PgInspectionError> {
-        self.list_due_schedules_inner(
-            query.branch_scope,
-            None,
-            query.due_start,
-            query.due_end,
-            query.limit,
-            query.offset,
-        )
-        .await
+        self.list_due_schedules_inner(query, None).await
     }
 
     pub async fn list_my_due_schedules(
@@ -267,25 +263,32 @@ impl PgInspectionStore {
         query: ListMyInspectionSchedulesQuery,
     ) -> Result<InspectionSchedulePage, PgInspectionError> {
         self.list_due_schedules_inner(
-            query.branch_scope,
+            ListInspectionSchedulesQuery {
+                branch_scope: query.branch_scope,
+                due_start: query.due_start,
+                due_end: query.due_end,
+                limit: query.limit,
+                offset: query.offset,
+                include_cancelled: query.include_cancelled,
+            },
             Some(query.mechanic_id),
-            query.due_start,
-            query.due_end,
-            query.limit,
-            query.offset,
         )
         .await
     }
 
     async fn list_due_schedules_inner(
         &self,
-        branch_scope: BranchScope,
+        query: ListInspectionSchedulesQuery,
         mechanic_id: Option<UserId>,
-        due_start: time::Date,
-        due_end: time::Date,
-        requested_limit: i64,
-        requested_offset: i64,
     ) -> Result<InspectionSchedulePage, PgInspectionError> {
+        let ListInspectionSchedulesQuery {
+            branch_scope,
+            due_start,
+            due_end,
+            limit: requested_limit,
+            offset: requested_offset,
+            include_cancelled,
+        } = query;
         if due_start >= due_end {
             return Err(
                 KernelError::validation("inspection due_start must be before due_end").into(),
@@ -299,42 +302,23 @@ impl PgInspectionStore {
         let mut count_builder = QueryBuilder::<Postgres>::new(
             "SELECT COUNT(*) FROM regular_inspection_schedules s WHERE s.due_date >= ",
         );
-        count_builder.push_bind(due_start);
-        count_builder.push(" AND s.due_date < ");
-        count_builder.push_bind(due_end);
-        count_builder.push(" AND s.status <> 'CANCELLED' AND ");
-        push_branch_column_filter(&mut count_builder, &branch_scope, "s.branch_id");
-        if let Some(mechanic_id) = mechanic_id.as_ref() {
-            count_builder.push(" AND s.mechanic_id = ");
-            count_builder.push_bind(*mechanic_id.as_uuid());
-        }
-
-        let mut builder = QueryBuilder::<Postgres>::new(
-            r#"
-            SELECT
-                s.id, s.branch_id, s.equipment_id, s.mechanic_id, s.cycle,
-                s.interval_days, s.due_date, s.status, s.completed_at, s.note,
-                site.name AS site_name, e.management_no, e.model,
-                mech.display_name AS mechanic_display_name,
-                s.created_at, s.updated_at
-            FROM regular_inspection_schedules s
-            JOIN registry_equipment e ON e.id = s.equipment_id
-            JOIN registry_sites site ON site.id = e.site_id
-            -- Same-org LEFT JOIN: `users` is RLS-scoped to app.current_org like
-            -- the schedules, so a mechanic only resolves within the caller's
-            -- tenant; a hard-deleted mechanic simply yields NULL.
-            LEFT JOIN person_accounts_current mech ON mech.id = s.mechanic_id
-            WHERE s.due_date >=
-            "#,
-        );
-        builder.push_bind(due_start);
-        builder.push(" AND s.due_date < ");
-        builder.push_bind(due_end);
-        builder.push(" AND s.status <> 'CANCELLED' AND ");
-        push_branch_column_filter(&mut builder, &branch_scope, "s.branch_id");
-        if let Some(mechanic_id) = mechanic_id.as_ref() {
-            builder.push(" AND s.mechanic_id = ");
-            builder.push_bind(*mechanic_id.as_uuid());
+        let mut builder = QueryBuilder::<Postgres>::new(SCHEDULE_SELECT);
+        builder.push(" WHERE s.due_date >= ");
+        for query in [&mut count_builder, &mut builder] {
+            query
+                .push_bind(due_start)
+                .push(" AND s.due_date < ")
+                .push_bind(due_end);
+            if !include_cancelled {
+                query.push(" AND s.status <> 'CANCELLED'");
+            }
+            query.push(" AND ");
+            push_branch_column_filter(query, &branch_scope, "s.branch_id");
+            if let Some(mechanic) = mechanic_id {
+                query
+                    .push(" AND s.mechanic_id = ")
+                    .push_bind(*mechanic.as_uuid());
+            }
         }
         builder.push(" ORDER BY s.due_date, site.name, e.management_no, s.id LIMIT ");
         builder.push_bind(limit);
@@ -342,17 +326,18 @@ impl PgInspectionStore {
         builder.push_bind(offset);
 
         let org = current_org().map_err(KernelError::from)?;
-        let (total, rows) = with_org_conn::<_, _, PgInspectionError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let total: i64 = count_builder
-                    .build_query_scalar()
-                    .fetch_one(tx.as_mut())
-                    .await?;
-                let rows = builder.build().fetch_all(tx.as_mut()).await?;
-                Ok((total, rows))
+        let (total, rows) =
+            with_org_snapshot::<_, _, PgInspectionError>(&self.pool, org, move |tx| {
+                Box::pin(async move {
+                    let total: i64 = count_builder
+                        .build_query_scalar()
+                        .fetch_one(tx.as_mut())
+                        .await?;
+                    let rows = builder.build().fetch_all(tx.as_mut()).await?;
+                    Ok((total, rows))
+                })
             })
-        })
-        .await?;
+            .await?;
         let items = rows
             .iter()
             .map(schedule_from_row)
@@ -510,28 +495,30 @@ async fn lock_schedule_tx(
     })
 }
 
+const SCHEDULE_SELECT: &str = "SELECT s.id, s.branch_id, s.equipment_id, s.mechanic_id, s.cycle,
+    s.interval_days, s.due_date, s.status, s.completed_at, s.note, s.last_change_reason, site.name AS site_name,
+    e.equipment_no, e.management_no, e.model, mech.display_name AS mechanic_display_name, s.created_at, s.updated_at,
+    CASE WHEN r.id IS NOT NULL THEN jsonb_build_object(
+        'id',r.id,'schedule_id',r.schedule_id,'branch_id',r.branch_id,'equipment_id',r.equipment_id,
+        'mechanic_id',r.mechanic_id,'completed_by',r.completed_by,'outcome',r.outcome,
+        'findings',r.findings,'note',r.note,'completed_at',r.completed_at) END AS latest_round
+    FROM regular_inspection_schedules s
+    JOIN registry_equipment e ON (e.id,e.org_id)=(s.equipment_id,s.org_id)
+    JOIN registry_sites site ON (site.id,site.org_id)=(e.site_id,e.org_id)
+    LEFT JOIN person_accounts_current mech ON (mech.id,mech.org_id)=(s.mechanic_id,s.org_id)
+    LEFT JOIN inspection_rounds r ON (r.schedule_id,r.org_id)=(s.id,s.org_id)";
+
 async fn fetch_schedule_summary_tx(
     tx: &mut Transaction<'_, Postgres>,
     schedule_id: InspectionScheduleId,
 ) -> Result<InspectionScheduleSummary, PgInspectionError> {
-    let row = sqlx::query(
-        r#"
-        SELECT
-            s.id, s.branch_id, s.equipment_id, s.mechanic_id, s.cycle,
-            s.interval_days, s.due_date, s.status, s.completed_at, s.note,
-            site.name AS site_name, e.management_no, e.model,
-            mech.display_name AS mechanic_display_name,
-            s.created_at, s.updated_at
-        FROM regular_inspection_schedules s
-        JOIN registry_equipment e ON e.id = s.equipment_id
-        JOIN registry_sites site ON site.id = e.site_id
-        LEFT JOIN person_accounts_current mech ON mech.id = s.mechanic_id
-        WHERE s.id = $1
-        "#,
-    )
-    .bind(*schedule_id.as_uuid())
-    .fetch_one(tx.as_mut())
-    .await?;
+    let mut query = QueryBuilder::<Postgres>::new(SCHEDULE_SELECT);
+    let row = query
+        .push(" WHERE s.id = ")
+        .push_bind(*schedule_id.as_uuid())
+        .build()
+        .fetch_one(tx.as_mut())
+        .await?;
     schedule_from_row(&row)
 }
 
@@ -564,6 +551,10 @@ fn schedule_from_row(
         equipment_id: EquipmentId::from_uuid(row.try_get("equipment_id")?),
         mechanic_id: UserId::from_uuid(row.try_get("mechanic_id")?),
         mechanic_display_name: row.try_get("mechanic_display_name")?,
+        last_change_reason: row.try_get("last_change_reason")?,
+        latest_round: row
+            .try_get::<Option<sqlx::types::Json<InspectionRoundSummary>>, _>("latest_round")?
+            .map(|r| r.0),
         cycle: console_inspection_domain::InspectionCycle::from_db_str(&cycle_raw)?,
         interval_days: row.try_get("interval_days")?,
         due_date: row.try_get("due_date")?,
@@ -571,6 +562,7 @@ fn schedule_from_row(
         completed_at: row.try_get("completed_at")?,
         note: row.try_get("note")?,
         site_name: row.try_get("site_name")?,
+        equipment_no: row.try_get("equipment_no")?,
         management_no: row.try_get("management_no")?,
         model: row.try_get("model")?,
         created_at: row.try_get("created_at")?,
@@ -605,31 +597,6 @@ fn ensure_branch(actual: BranchId, expected: BranchId) -> Result<(), PgInspectio
                 .into(),
         )
     }
-}
-
-fn push_branch_column_filter(
-    builder: &mut QueryBuilder<Postgres>,
-    branch_scope: &BranchScope,
-    column: &'static str,
-) {
-    match branch_scope {
-        BranchScope::All => {
-            builder.push("TRUE");
-        }
-        BranchScope::Branches(branches) if branches.is_empty() => {
-            builder.push("FALSE");
-        }
-        BranchScope::Branches(branches) => {
-            let branch_ids = branches
-                .iter()
-                .map(|branch_id| *branch_id.as_uuid())
-                .collect::<Vec<_>>();
-            builder.push(column);
-            builder.push(" = ANY(");
-            builder.push_bind(branch_ids);
-            builder.push(")");
-        }
-    };
 }
 
 #[cfg(test)]

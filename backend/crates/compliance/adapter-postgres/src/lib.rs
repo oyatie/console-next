@@ -1250,7 +1250,6 @@ impl PgComplianceStore {
         .await
     }
 
-    // console-gate: state-changing-handler
     pub async fn list_evidence_bindings(
         &self,
         query: EvidenceBindingQuery,

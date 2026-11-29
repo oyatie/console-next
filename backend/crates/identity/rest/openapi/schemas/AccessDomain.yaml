@@ -21,3 +21,7 @@ x-extensible-enum:
 - tenant
 - support_access
 - todo_request
+- consulting
+- consulting_actions
+- inspection_scheduling
+- inspection_rounds
