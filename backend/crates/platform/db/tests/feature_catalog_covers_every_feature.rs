@@ -134,5 +134,63 @@ async fn overtime_catalog_upgrade_preserves_grants_and_allows_an_explicit_grant(
     assert_eq!(inserted.rows_affected(), 1);
 }
 
+#[sqlx::test(migrations = false)]
+async fn equipment_catalog_upgrade_preserves_existing_grants_across_tenants(pool: PgPool) {
+    MIGRATOR.run_to(20261130032000000, &pool).await.unwrap();
+    let read = Feature::EquipmentRegisterRead.as_str();
+    let edit = Feature::EquipmentRegisterEdit.as_str();
+    let import = Feature::EquipmentRegisterImport.as_str();
+    let created: time::OffsetDateTime = sqlx::query_scalar(
+        "INSERT INTO feature_catalog(feature_key) VALUES ($1) RETURNING created_at",
+    )
+    .bind(read)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    for (slug, permission) in [
+        ("equipment-policy-a", read),
+        ("equipment-policy-b", Feature::Login.as_str()),
+    ] {
+        sqlx::query(
+            "WITH tenant AS (
+                 INSERT INTO organizations(id,slug,name) VALUES(gen_random_uuid(),$1,$1) RETURNING id
+             ), role AS (
+                 INSERT INTO policy_roles(org_id,role_key,display_name)
+                 SELECT id,'operator','Operator' FROM tenant RETURNING org_id,id
+             )
+             INSERT INTO policy_role_permissions(org_id,role_id,feature_key,permission_level)
+             SELECT org_id,id,$2,'limited' FROM role",
+        ).bind(slug).bind(permission).execute(&pool).await.unwrap();
+    }
+    let grants = "SELECT jsonb_agg(p ORDER BY p.id) FROM policy_role_permissions p";
+    let before: serde_json::Value = sqlx::query_scalar(grants).fetch_one(&pool).await.unwrap();
+    MIGRATOR.run(&pool).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let replay = sqlx::raw_sql(include_str!(
+        "../migrations/20261130040000000_equipment_register_feature_catalog.sql"
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(replay.rows_affected(), 0);
+    tx.commit().await.unwrap();
+    let after: serde_json::Value = sqlx::query_scalar(grants).fetch_one(&pool).await.unwrap();
+    assert_eq!(before, after);
+    let preserved: time::OffsetDateTime =
+        sqlx::query_scalar("SELECT created_at FROM feature_catalog WHERE feature_key=$1")
+            .bind(read)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(created, preserved);
+    let granted = sqlx::query(
+        "INSERT INTO policy_role_permissions(org_id,role_id,feature_key,permission_level)
+         SELECT org.id,r.id,k,'allow' FROM organizations org JOIN policy_roles r ON r.org_id=org.id
+         CROSS JOIN unnest($1::text[]) AS k WHERE org.slug='equipment-policy-a' AND r.role_key='operator'",
+    ).bind([edit, import].as_slice()).execute(&pool).await.unwrap();
+    assert_eq!(granted.rows_affected(), 2);
+}
+
 /// One migrator for every `#[sqlx::test]` in this file (expanded once, not per test).
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
