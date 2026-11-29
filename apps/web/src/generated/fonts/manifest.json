@@ -6,8 +6,8 @@
     "node_modules/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css": "2973bcae80262dcb630cfb793fbf6af29bd986c769ee54953fb3e5b3e32323ca"
   },
   "outputs": {
-    "catalog.woff2": "97243b1d607ad2206816e0950eab6a38caaead5ba81f91a2f0453ae5fc786094",
-    "catalog.css": "95cd50a81179f0a6a962497bd80b632bc4ee0d0d91aa608b398c4399fa8c219d"
+    "catalog.woff2": "93e8e2ac1d7d03dfafefc0ec40ad37e452117167e7df1786fdc8045a188bc501",
+    "catalog.css": "d8ac959440a9450b465508224d74c7cbf1288782bf69f754b7f0e20eb19fa00f"
   },
   "family": "Pretendard Variable Catalog",
   "codepoints": [
@@ -444,6 +444,7 @@
     54872,
     54876,
     54924,
+    54925,
     54980,
     55092,
     55120,
@@ -883,6 +884,7 @@
     54872,
     54876,
     54924,
+    54925,
     54980,
     55092,
     55120,

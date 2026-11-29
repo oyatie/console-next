@@ -10,6 +10,8 @@ export const koDenied: Record<keyof typeof enDenied, string> = {
   "denied.capability.served_support_desk": "지원 요청 관리 권한이 필요합니다.",
   "denied.capability.served_support_intake": "조직에서 지원 요청 접수를 사용해야 합니다.",
   "denied.capability.served_support_comment": "댓글 작성 권한이 필요합니다.",
+  "denied.capability.served_work_orders": "작업 지시 이용 및 조회 권한이 필요합니다.",
+  "denied.capability.served_work_plans": "일일 계획 이용 및 조회 권한이 필요합니다.",
   "denied.capability.served_equipment": "장비 기능을 이용 중인 조직의 장비 조회 권한이 필요합니다.",
   "denied.capability.served_equipment_import": "조직 전체 장비 일괄 등록 권한이 필요합니다.",
   "denied.capability.served_rentals": "조직 또는 배정된 지점의 임대 조회 권한이 필요합니다.",

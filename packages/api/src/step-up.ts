@@ -30,6 +30,10 @@ export async function assertBoundPasskeyHash(kind: StepUpKind, objectId: string,
   return assertBinding(binding);
 }
 
+export function assertWorkOrderApprovalPasskey(objectId: string): Promise<Envelope> {
+  return assertBinding({ action_kind: "APPROVAL_DECISION", object_id: objectId, reason_key: "operations_passkey_approval_decision", replay_attempt: null });
+}
+
 export function assertPollPasskey(objectId: string): Promise<Envelope> {
   return assertBinding({ action_kind: "POLL_VOTE", object_id: objectId, reason_key: "operations_passkey_poll_vote", replay_attempt: null });
 }

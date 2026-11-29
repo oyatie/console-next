@@ -31,6 +31,14 @@ properties:
     - consulting_actions
     - inspection_scheduling
     - inspection_rounds
+    - order_read
+    - order_intake
+    - order_assignment
+    - order_work
+    - order_target
+    - order_review
+    - plan_request
+    - plan_review
     - equipment_register
     - equipment_import
     - equipment_ledger

@@ -1,5 +1,7 @@
 type: object
+required: [id, branch_id, mechanic_id, mechanic_name, plan_date, status, items]
 properties:
+  mechanic_name: {type: [string, 'null']}
   id:
     $ref: '#/components/schemas/Uuid'
   branch_id:

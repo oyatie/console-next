@@ -273,6 +273,8 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+      - {name: offset, in: query, schema: {type: integer, minimum: 0}}
       - name: plan_date
         in: query
         required: false
@@ -34027,6 +34029,34 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/work-order-options:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [work-orders]
+      operationId: listWorkOrderOptions
+      summary: Search permitted branches, assets, people or work orders for a field command
+      security: [{bearerAuth: []}]
+      parameters:
+      - {in: query, name: kind, required: true, schema: {type: string, enum: [branch, asset, mechanic, approver, plan_order]}}
+      - {in: query, name: branch_id, schema: {type: string, format: uuid}}
+      - {in: query, name: q, schema: {type: string, maxLength: 160}}
+      - {in: query, name: offset, schema: {type: integer, minimum: 0}}
+      responses:
+        '200':
+          description: Up to 26 options ordered by label and identifier.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, branch_id, label, management_no]
+                  properties:
+                    id: {type: string, format: uuid}
+                    branch_id: {type: string, format: uuid}
+                    label: {type: string}
+                    management_no: {type: [string, 'null']}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /api/v1/work-orders:
     get:
       tags:
@@ -34240,6 +34270,47 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/work-orders/{workOrderId}/related:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [work-orders]
+      operationId: listWorkOrderRelatedActions
+      summary: Read target-date requests and outsourcing records for a visible work order
+      security: [{bearerAuth: []}]
+      parameters:
+      - {$ref: '#/components/parameters/WorkOrderId'}
+      - {in: query, name: offset, schema: {type: integer, minimum: 0}}
+      responses:
+        '200':
+          description: Up to 26 target requests and outsourcing records per collection for 25-row paging.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [targets, outsourcing]
+                properties:
+                  targets:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, reason, status, due_at, review_memo]
+                      properties:
+                        id: {type: string, format: uuid}
+                        reason: {type: string}
+                        status: {type: string}
+                        due_at: {type: string, format: date-time}
+                        review_memo: {type: [string, 'null']}
+                  outsourcing:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, vendor, reason, status]
+                      properties:
+                        id: {type: string, format: uuid}
+                        vendor: {type: string}
+                        reason: {type: string}
+                        status: {type: string}
+        '404': {$ref: '#/components/responses/NotFound'}
   /api/v1/work-orders/{workOrderId}/settlement:
     get:
       tags:
@@ -37031,6 +37102,10 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: If-Match
+        in: header
+        description: Quoted updated_at from the work-order detail. A stale observation returns conflict.
+        schema: {type: string}
       - $ref: '#/components/parameters/WorkOrderId'
       requestBody:
         required: true
@@ -37087,6 +37162,10 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: If-Match
+        in: header
+        description: Quoted updated_at from the work-order detail. A stale observation returns conflict.
+        schema: {type: string}
       - $ref: '#/components/parameters/WorkOrderId'
       requestBody:
         required: true
@@ -37133,6 +37212,10 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: If-Match
+        in: header
+        description: Quoted updated_at from the work-order detail. A stale observation returns conflict.
+        schema: {type: string}
       - $ref: '#/components/parameters/WorkOrderId'
       requestBody:
         required: true
@@ -37589,6 +37672,14 @@ components:
       - consulting_actions
       - inspection_scheduling
       - inspection_rounds
+      - order_read
+      - order_intake
+      - order_assignment
+      - order_work
+      - order_target
+      - order_review
+      - plan_request
+      - plan_review
       - equipment_register
       - equipment_import
       - equipment_ledger
@@ -38565,6 +38656,14 @@ components:
           - consulting_actions
           - inspection_scheduling
           - inspection_rounds
+          - order_read
+          - order_intake
+          - order_assignment
+          - order_work
+          - order_target
+          - order_review
+          - plan_request
+          - plan_review
           - equipment_register
           - equipment_import
           - equipment_ledger
@@ -45928,7 +46027,9 @@ components:
       - FINAL_CONFIRMED
     DailyPlanSummary:
       type: object
+      required: [id, branch_id, mechanic_id, mechanic_name, plan_date, status, items]
       properties:
+        mechanic_name: {type: [string, 'null']}
         id:
           $ref: '#/components/schemas/Uuid'
         branch_id:

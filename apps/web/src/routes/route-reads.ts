@@ -11,6 +11,8 @@ export const complianceCatalogAccess = { servedCapability: "served_compliance_ca
 export const manageComplianceAccess = { servedCapability: "served_compliance_catalog_manage" } as const;
 export const payrollOutlookAccess = { servedCapability: "analytics_projection" } as const;
 export const recordLifecycleAccess = { servedCapability: "lifecycle_manage" } as const;
+export const workOrderAccess = { servedCapability: "served_work_orders" } as const;
+export const workPlanAccess = { servedCapability: "served_work_plans" } as const;
 export const equipmentAccess = { servedCapability: "served_equipment" } as const;
 export const equipmentImportAccess = { servedCapability: "served_equipment_import" } as const;
 export const rentalsAccess = { servedCapability: "served_rentals" } as const;
@@ -46,6 +48,9 @@ export const servedRouteReads = {
   "/compliance/new": { access: manageComplianceAccess, reads: ["/api/v1/me/authz"] },
   "/payroll/outlook": { access: payrollOutlookAccess, reads: ["/api/v1/analytics/projection"], method: "post" },
   "/audit/lifecycles/$objectType/$objectId": { access: recordLifecycleAccess, reads: ["/api/v1/lifecycles/{objectType}/{objectId}"] },
+  "/work-orders": { access: workOrderAccess, reads: ["/api/v1/work-orders"] },
+  "/work-orders/$workOrderId": { access: workOrderAccess, reads: ["/api/v1/work-orders/{workOrderId}"] },
+  "/work-plans": { access: workPlanAccess, reads: ["/api/daily-work-plans"] },
   "/equipment": { access: equipmentAccess, reads: ["/api/v1/equipment/list"] },
   "/equipment/$id": { access: equipmentAccess, reads: ["/api/v1/equipment/{id}"] },
   "/equipment/import": { access: equipmentImportAccess, reads: ["/api/v1/me/authz"] },

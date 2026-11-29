@@ -19,7 +19,7 @@ mod comms;
 mod e2e_fixtures;
 pub(crate) mod enrollment;
 #[cfg(any(
-    feature = "dispatch",
+    feature = "workorder-dispatch",
     feature = "logistics",
     feature = "inventory",
     feature = "equipment",
@@ -219,7 +219,7 @@ pub fn build_router(state: AppState) -> Router {
             #[cfg(feature = "analytics-quant")]
             let r = finance::mount_analytics_quant(r, &deps);
             // Field operations, maintenance and assets.
-            #[cfg(feature = "dispatch")]
+            #[cfg(feature = "workorder-dispatch")]
             let r = field::mount_dispatch(r, &deps);
             #[cfg(feature = "logistics")]
             let r = field::mount_logistics(r, &deps);

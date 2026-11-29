@@ -21,6 +21,14 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         F::EquipmentCostLedgerRead => Some((D::EquipmentLedger, L::View)),
         F::EquipmentCostLedgerWrite => Some((D::EquipmentLedger, L::Edit)),
         F::RentalQuoteManage => Some((D::EquipmentQuotes, L::Edit)),
+        F::WorkOrderReadAll => Some((D::OrderRead, L::View)),
+        F::WorkOrderCreate | F::WorkOrderEditIntake => Some((D::OrderIntake, L::Edit)),
+        F::AssigneeManage | F::PriorityManage => Some((D::OrderAssignment, L::Edit)),
+        F::WorkOrderStart | F::WorkReportSubmit => Some((D::OrderWork, L::Edit)),
+        F::TargetManage => Some((D::OrderTarget, L::Edit)),
+        F::CompletionReview => Some((D::OrderReview, L::Approve)),
+        F::DailyPlanRequest => Some((D::PlanRequest, L::Edit)),
+        F::DailyPlanReview => Some((D::PlanReview, L::Approve)),
         F::Equipment3rObserve => Some((D::RentalObservation, L::View)),
         F::Equipment3rRegistry => Some((D::RentalRegistration, L::Edit)),
         F::Equipment3rQuote => Some((D::RentalQuoting, L::Edit)),
@@ -79,21 +87,10 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         F::RetainedRecordsRead => Some((D::Retention, L::View)),
         F::TodoAssign => Some((D::TodoRequest, L::Edit)),
         F::Login
+        | F::ApprovalFinalize
         | F::PrivacyRequestFile
         | F::TenantOffboard
-        | F::WorkOrderCreate
-        | F::WorkOrderEditIntake
-        | F::WorkOrderReadAll
-        | F::WorkOrderStart
-        | F::WorkReportSubmit
         | F::EvidenceAttach
-        | F::PriorityManage
-        | F::AssigneeManage
-        | F::TargetManage
-        | F::CompletionReview
-        | F::ApprovalFinalize
-        | F::DailyPlanRequest
-        | F::DailyPlanReview
         | F::OrgWideQueueTriage
         | F::KpiRead
         | F::KpiExclusionManage

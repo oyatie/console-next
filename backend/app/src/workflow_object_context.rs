@@ -227,6 +227,21 @@ async fn list_workflow_runs_for_object(
     uri: Uri,
 ) -> Result<Json<WorkflowRunsForObjectResponse>, WorkflowObjectContextError> {
     let query = parse_query(&uri)?;
+    if query.object_type == WorkflowObjectKind::WorkOrder {
+        if !console_platform_request_context::tenant_module::TenantModule::WorkOrders
+            .enabled(&state.pool, principal.org_id)
+            .await
+            .map_err(WorkflowObjectContextError::from_kernel)?
+        {
+            return Err(WorkflowObjectContextError::not_found(
+                "work order was not found",
+            ));
+        }
+    } else if !cfg!(feature = "workspace") {
+        return Err(WorkflowObjectContextError::not_found(
+            "workflow subject not found",
+        ));
+    }
     let as_of = OffsetDateTime::now_utc();
     let org = principal.org_id;
     let caller = *principal.user_id.as_uuid();
@@ -238,9 +253,14 @@ async fn list_workflow_runs_for_object(
             // The subject check is intentionally first.  Missing, cross-org,
             // cross-branch, or feature-invisible subjects all become the same
             // 404 before a workflow row/cursor is considered.
-            let subject_branch = resolve_subject_branch(tx, query.object_type, query.object_id)
-                .await?
-                .filter(|branch| subject_authorized(&principal, query.object_type, *branch));
+            let subject_branch=resolve_subject_branch(tx,query.object_type,query.object_id).await?;
+            let subject_branch=match subject_branch {
+                Some(branch) if subject_authorized(&principal,query.object_type,branch)=>Some(branch),
+                Some(Some(branch)) if query.object_type==WorkflowObjectKind::WorkOrder
+                    && [Feature::WorkOrderStart,Feature::WorkReportSubmit].iter().any(|f|authorize(&principal,Action::new(*f),branch).is_ok())
+                    && sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT 1 FROM work_order_assignments WHERE work_order_id=$1 AND mechanic_id=$2)").bind(query.object_id).bind(caller).fetch_one(tx.as_mut()).await? =>Some(Some(branch)),
+                _=>None,
+            };
             let Some(subject_branch) = subject_branch else {
                 return Err(WorkflowObjectContextError::not_found(
                     "workflow subject not found",
@@ -252,7 +272,7 @@ async fn list_workflow_runs_for_object(
             // only the initiator or an org-wide workflow administrator can see
             // its associated runs (fail closed for role-routed visibility).
             let held_role_keys = subject_branch.map_or_else(Vec::new, |branch| {
-                crate::workflow_studio::held_authority_role_keys(&principal, org, Some(branch))
+                crate::workflow_authority::held_authority_role_keys(&principal, org, Some(branch))
             });
 
             let cursor = match query.before {
@@ -306,60 +326,9 @@ async fn list_workflow_runs_for_object(
 /// Loads the source row's actual branch inside the armed tenant transaction.
 /// `Some(None)` is a branch-less support ticket; the caller must have all
 /// branch scope to see it, and it cannot be used to mint routed authority.
-async fn resolve_subject_branch(
-    tx: &mut Transaction<'_, Postgres>,
-    object_type: WorkflowObjectKind,
-    object_id: Uuid,
-) -> Result<Option<Option<BranchId>>, WorkflowObjectContextError> {
-    let branch_id: Option<Option<Uuid>> = match object_type {
-        WorkflowObjectKind::WorkOrder => {
-            sqlx::query_scalar("SELECT branch_id FROM work_orders WHERE id = $1")
-                .bind(object_id)
-                .fetch_optional(tx.as_mut())
-                .await?
-        }
-        WorkflowObjectKind::SupportTicket => {
-            sqlx::query_scalar("SELECT branch_id FROM support_tickets WHERE id = $1")
-                .bind(object_id)
-                .fetch_optional(tx.as_mut())
-                .await?
-        }
-    };
-    Ok(branch_id.map(|branch| branch.map(BranchId::from_uuid)))
-}
-
-/// Subject authorization is computed after loading the actual source branch.
-/// `authorize` intersects the principal's live branch scope with any custom
-/// grant's branch scope, so an A-only grant cannot read a B subject.
-fn subject_authorized(
-    principal: &Principal,
-    object_type: WorkflowObjectKind,
-    branch: Option<BranchId>,
-) -> bool {
-    let feature = match object_type {
-        WorkflowObjectKind::WorkOrder => Feature::WorkOrderReadAll,
-        WorkflowObjectKind::SupportTicket => Feature::Login,
-    };
-    match branch {
-        Some(branch) => authorize(principal, Action::new(feature), branch).is_ok(),
-        // A nullable support-ticket branch is tenant-wide. It is deliberately
-        // unavailable to a branch-scoped caller, even if a Login grant itself
-        // names an individual branch.
-        None => {
-            principal.branch_scope == BranchScope::All
-                && (principal
-                    .roles
-                    .iter()
-                    .any(|role| permission_for(*role, feature) == PermissionLevel::Allow)
-                    || principal.effective_feature_grants.iter().any(|grant| {
-                        grant.feature == feature
-                            && grant.permission == PermissionLevel::Allow
-                            && grant.branch_scope == BranchScope::All
-                    }))
-        }
-    }
-}
-
+#[path = "workflow_object_context_subject.rs"]
+mod subject;
+use subject::{resolve_subject_branch, subject_authorized};
 async fn load_visible_cursor(
     tx: &mut Transaction<'_, Postgres>,
     before: Uuid,
@@ -625,12 +594,12 @@ mod tests {
         );
 
         assert!(
-            !crate::workflow_studio::held_authority_role_keys(&principal, org, Some(branch_a))
+            !crate::workflow_authority::held_authority_role_keys(&principal, org, Some(branch_a))
                 .is_empty(),
             "ADMIN can hold a routed review authority in its actual branch"
         );
         assert!(
-            crate::workflow_studio::held_authority_role_keys(&principal, org, Some(branch_b))
+            crate::workflow_authority::held_authority_role_keys(&principal, org, Some(branch_b))
                 .is_empty(),
             "no arbitrary representative branch may turn A authority into B authority"
         );

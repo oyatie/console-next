@@ -5,6 +5,10 @@ summary: Update work-order priority
 security:
 - bearerAuth: []
 parameters:
+- name: If-Match
+  in: header
+  description: Quoted updated_at from the work-order detail. A stale observation returns conflict.
+  schema: {type: string}
 - $ref: '#/components/parameters/WorkOrderId'
 requestBody:
   required: true

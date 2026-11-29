@@ -159,6 +159,7 @@ pub(crate) fn served_authz_projection(
     modules: ServedModules,
 ) -> MeAuthzResponse {
     let ServedModules {
+        work_orders,
         equipment: (registry, rentals),
         mail,
         notification_center,
@@ -181,6 +182,7 @@ pub(crate) fn served_authz_projection(
         evaluation_cycles: (read_cycles, manage_cycles),
     } = modules;
     let mut response = me_authz_projection(principal);
+    equipment::project_work(principal, work_orders, &mut response);
     if documents
         && let Some(cap) = response
             .capabilities

@@ -78,6 +78,7 @@ pub(crate) async fn get_me_authz(
     let schedules = state.inspections_served && may(Feature::InspectionScheduleManage);
     let rounds = state.inspections_served && may(Feature::InspectionRoundComplete);
     let requested = [
+        (TenantModule::WorkOrders, state.work_orders_served),
         (TenantModule::Equipment, registry || rentals),
         (TenantModule::Reporting, kpi || diary),
         (TenantModule::Sales, sales),
@@ -122,6 +123,7 @@ pub(crate) async fn get_me_authz(
     Ok(Json(served_authz_projection(
         &principal,
         ServedModules {
+            work_orders: enabled.contains(&TenantModule::WorkOrders),
             equipment: (
                 enabled.contains(&TenantModule::Equipment) && registry,
                 enabled.contains(&TenantModule::Equipment) && rentals,

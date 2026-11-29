@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { koWorkOrders } from "../ko/work-ops";
 import { koEquipment } from "../ko/equipment";
 import { koCompliance } from "../ko/compliance";
 import { koSales } from "../ko/sales";
@@ -9,6 +10,7 @@ import { koInspections } from "../ko/inspection";
 
 export const koOperations = {
   ...koEquipment,
+  ...koWorkOrders,
   ...koCompliance,
   ...koSales,
   ...koConsulting,

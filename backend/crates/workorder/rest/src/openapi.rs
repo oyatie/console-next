@@ -181,6 +181,22 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/work-order-options",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__work-order-options.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/work-orders/{workOrderId}/related",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__work-orders__workOrderId__related.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/work-orders",
         operations: &[Operation {
             method: "get",

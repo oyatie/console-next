@@ -16169,6 +16169,15 @@ const WORKORDER_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/work-order-options",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../workorder/rest/openapi/paths/api__v1__work-order-options.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/work-orders",
         operations: &[Operation {
             method: "get",
@@ -16190,6 +16199,15 @@ const WORKORDER_FRAGMENT_PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../../workorder/rest/openapi/paths/api__v1__work-orders__workOrderId__reject.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/work-orders/{workOrderId}/related",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../workorder/rest/openapi/paths/api__v1__work-orders__workOrderId__related.get.yaml"
             ),
         }],
     },

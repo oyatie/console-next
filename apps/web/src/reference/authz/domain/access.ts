@@ -3,6 +3,8 @@ import type { AccessEffective } from "../api";
 
 export type Requirement = { action: keyof NonNullable<AccessEffective["decisions"]> } | { domain: AccessEffective["entries"][number]["domain"]; level: AccessEffective["entries"][number]["level"]; tenant?: boolean; scopes?: readonly AccessEffective["entries"][number]["scope"]["kind"][] };
 export const SERVED_CAPABILITIES = [
+  "served_work_orders",
+  "served_work_plans",
   "served_equipment",
   "served_equipment_import",
   "served_rentals",

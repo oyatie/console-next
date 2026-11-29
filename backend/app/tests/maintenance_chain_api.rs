@@ -929,34 +929,9 @@ async fn console_rt_pool(owner_pool: &PgPool) -> PgPool {
         .unwrap()
 }
 
-async fn seed_branch(pool: &PgPool, region_name: &str, branch_name: &str) -> BranchId {
-    sqlx::query(
-        "INSERT INTO organizations (id, slug, name) VALUES ($1, 'sae', 'SAE') \
-         ON CONFLICT (id) DO NOTHING",
-    )
-    .bind(*OrgId::one().as_uuid())
-    .execute(pool)
-    .await
-    .unwrap();
-    let region_id: uuid::Uuid =
-        sqlx::query_scalar("INSERT INTO regions (name, org_id) VALUES ($1, $2) RETURNING id")
-            .bind(region_name)
-            .bind(*OrgId::one().as_uuid())
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    let branch_id: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO branches (region_id, name, org_id) VALUES ($1, $2, $3) RETURNING id",
-    )
-    .bind(region_id)
-    .bind(branch_name)
-    .bind(*OrgId::one().as_uuid())
-    .fetch_one(pool)
-    .await
-    .unwrap();
-    BranchId::from_uuid(branch_id)
-}
-
+#[path = "support/maintenance_chain_api_branch.rs"]
+mod branch_fixture;
+use branch_fixture::seed_branch;
 async fn seed_other_org(pool: &PgPool) -> OrgId {
     let org_id: uuid::Uuid = sqlx::query_scalar(
         "INSERT INTO organizations (slug, name) VALUES ('other-tenant', 'Other Tenant') \
@@ -968,26 +943,7 @@ async fn seed_other_org(pool: &PgPool) -> OrgId {
     OrgId::from_uuid(org_id)
 }
 
-async fn seed_other_org_branch(pool: &PgPool, org: OrgId) -> BranchId {
-    let region_id: uuid::Uuid =
-        sqlx::query_scalar("INSERT INTO regions (name, org_id) VALUES ($1, $2) RETURNING id")
-            .bind("Other Region")
-            .bind(*org.as_uuid())
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    let branch_id: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO branches (region_id, name, org_id) VALUES ($1, $2, $3) RETURNING id",
-    )
-    .bind(region_id)
-    .bind("Test Bay C")
-    .bind(*org.as_uuid())
-    .fetch_one(pool)
-    .await
-    .unwrap();
-    BranchId::from_uuid(branch_id)
-}
-
+use branch_fixture::seed_other_org_branch;
 async fn seed_user(pool: &PgPool, org: OrgId, user_id: UserId, role: &str, branch_id: BranchId) {
     sqlx::query("INSERT INTO users (id, display_name, roles, org_id) VALUES ($1, $2, $3, $4)")
         .bind(*user_id.as_uuid())

@@ -2,7 +2,8 @@
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
 the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar, consulting, inspections, notices and the compliance catalog.
-The `equipment-console` feature mounts the equipment register, imports, cost and quote endpoints and 3R rental operations. Provision the tenant’s equipment release module, then assign scoped access roles. The tenant setting can disable the module. Work-order and purchasing routes keep their separate build and permission requirements.
+The `equipment-console` feature mounts the equipment register, imports, cost and quote endpoints and 3R rental operations. Provision the tenant’s equipment release module, then assign scoped access roles. The tenant setting can disable the module. Purchasing retains its separate build and permission requirements.
+The default work-order profile serves enrolled tenants at `/work-orders` and `/work-plans`. Scoped grants distinguish branch-wide reads, assigned work, intake, assignment, review and planning. P1 alert delivery and employee responses run with the dispatch worker. The dispatcher queue, candidate search and forced assignment require the separate `dispatch` profile.
 Inspection scheduling and mechanic rounds require tenant enrollment. Branch grants control who can manage schedules, and only the assigned active prevention mechanic can complete a round.
 Consulting requires an active tenant enrollment, an enabled module setting and separate organization-wide read or management permission. Reviewing a new reference additionally requires access to its source.
 

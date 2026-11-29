@@ -20,6 +20,7 @@ mod decide;
 mod equipment;
 pub use equipment::{
     equipment_edit_scope, equipment_import_feature, equipment_read_scope, rental_observation_scope,
+    visible_feature_scope,
 };
 mod feature;
 mod grants;

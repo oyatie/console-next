@@ -30,7 +30,6 @@ fn record_clearance_levels_are_live_offered_levels() {
 #[test]
 fn fenced_keys_are_untagged() {
     for f in [
-        Feature::WorkOrderCreate,
         Feature::EquipmentManage,
         Feature::AiAssist,
         Feature::MailUse,
@@ -123,5 +122,21 @@ fn runtime_settings_read_never_implies_settings_view_or_cross_tenant_access() {
         slice
             .allows("settings_runtime_read", &tree().tenant())
             .is_err()
+    );
+}
+
+#[test]
+fn field_operator_grants_are_independent() {
+    assert_eq!(
+        tag(Feature::WorkOrderCreate),
+        Some((Domain::OrderIntake, Level::Edit))
+    );
+    assert_eq!(
+        tag(Feature::WorkOrderStart),
+        Some((Domain::OrderWork, Level::Edit))
+    );
+    assert_eq!(
+        tag(Feature::WorkOrderReadAll),
+        Some((Domain::OrderRead, Level::View))
     );
 }

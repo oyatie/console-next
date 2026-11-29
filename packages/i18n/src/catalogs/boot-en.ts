@@ -7,6 +7,8 @@ import { bootBootstrapEn } from "./boot-bootstrap";
 
 export const bootEn = {
   ...bootBootstrapEn,
+  "workOps.orders": "Work orders",
+  "workOps.plans": "Daily work plans",
   "reports.kpi": "KPI report",
   "reports.diary": "Work diary",
   "bulletin.title": "Notice board",

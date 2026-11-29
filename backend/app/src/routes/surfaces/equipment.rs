@@ -33,3 +33,14 @@ pub(super) const RENTALS: ConfiguredRouteSurface = surface(
     "equipment-3r",
     console_equipment_rest::EQUIPMENT_3R_ROUTE_PATHS,
 );
+
+#[cfg(all(feature = "workorder-dispatch", not(feature = "dispatch")))]
+pub(super) const DISPATCH: ConfiguredRouteSurface = surface(
+    "workorder-dispatch",
+    console_dispatch_rest::WORK_ORDER_DISPATCH_PATHS,
+);
+#[cfg(all(feature = "workorder", not(feature = "workspace")))]
+pub(super) const WORKFLOW: ConfiguredRouteSurface = surface(
+    "workorder-flow",
+    &[crate::workflow_object_context::WORKFLOW_RUNS_FOR_OBJECT_PATH],
+);

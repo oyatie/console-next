@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { enWorkOrders } from "../en/work-ops";
 import { enEquipment } from "../en/equipment";
 import { enCompliance } from "../en/compliance";
 import { enSales } from "../en/sales";
@@ -9,6 +10,7 @@ import { enInspections } from "../en/inspection";
 
 export const enOperations = {
   ...enEquipment,
+  ...enWorkOrders,
   ...enCompliance,
   ...enSales,
   ...enConsulting,

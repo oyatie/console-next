@@ -8,6 +8,8 @@ import type { BootMessageId } from "./boot";
 
 export const bootKo: Record<BootMessageId, string> = {
   ...bootBootstrapKo,
+  "workOps.orders": "작업 지시",
+  "workOps.plans": "일일 작업 계획",
   "reports.kpi": "운영 지표",
   "reports.diary": "작업 일지",
   "bulletin.title": "공지 게시판",

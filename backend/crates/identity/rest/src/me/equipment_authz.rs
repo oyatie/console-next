@@ -33,3 +33,38 @@ pub(super) fn served(
         (Feature::Equipment3rObserve, "served_rental_record", rentals),
     ]
 }
+
+pub(super) fn project_work(principal: &Principal, enrolled: bool, response: &mut MeAuthzResponse) {
+    if !enrolled {
+        return;
+    }
+    for (name, features) in [
+        (
+            "served_work_orders",
+            &[
+                Feature::WorkOrderReadAll,
+                Feature::WorkOrderStart,
+                Feature::WorkReportSubmit,
+            ][..],
+        ),
+        (
+            "served_work_plans",
+            &[
+                Feature::DailyPlanRequest,
+                Feature::DailyPlanReview,
+                Feature::OrgWideQueueTriage,
+            ][..],
+        ),
+    ] {
+        if let Ok(branch_scope) = console_platform_authz::visible_feature_scope(principal, features)
+        {
+            response.capabilities.push(MeAuthzCapability {
+                feature: name.to_owned(),
+                permission: "allow".to_owned(),
+                org_wide: branch_scope == BranchScope::All,
+                scoped: false,
+                branch_scope,
+            });
+        }
+    }
+}

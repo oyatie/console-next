@@ -20,6 +20,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
         PgOnboardingStore::new(pool.clone()),
     )
     .with_passkey_step_up(state.policy_step_up.clone())
+    .with_work_orders_served(cfg!(feature = "workorder"))
     .with_equipment_served(
         cfg!(any(feature = "equipment-console", feature = "registry")),
         cfg!(feature = "equipment"),

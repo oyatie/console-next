@@ -66,9 +66,11 @@ mod wiring;
 mod workbench;
 #[cfg(feature = "workspace")]
 mod workbench_native;
+#[cfg(any(feature = "workspace", feature = "workorder"))]
+mod workflow_authority;
 #[cfg(feature = "workorder")]
 mod workflow_drain;
-#[cfg(feature = "workspace")]
+#[cfg(any(feature = "workspace", feature = "workorder"))]
 mod workflow_object_context;
 #[cfg(feature = "workspace")]
 pub mod workflow_schedules;

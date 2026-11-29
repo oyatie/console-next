@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [work-orders]
+operationId: listWorkOrderRelatedActions
+summary: Read target-date requests and outsourcing records for a visible work order
+security: [{bearerAuth: []}]
+parameters:
+- {$ref: '#/components/parameters/WorkOrderId'}
+- {in: query, name: offset, schema: {type: integer, minimum: 0}}
+responses:
+  '200':
+    description: Up to 26 target requests and outsourcing records per collection for 25-row paging.
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [targets, outsourcing]
+          properties:
+            targets:
+              type: array
+              items:
+                type: object
+                required: [id, reason, status, due_at, review_memo]
+                properties:
+                  id: {type: string, format: uuid}
+                  reason: {type: string}
+                  status: {type: string}
+                  due_at: {type: string, format: date-time}
+                  review_memo: {type: [string, 'null']}
+            outsourcing:
+              type: array
+              items:
+                type: object
+                required: [id, vendor, reason, status]
+                properties:
+                  id: {type: string, format: uuid}
+                  vendor: {type: string}
+                  reason: {type: string}
+                  status: {type: string}
+  '404': {$ref: '#/components/responses/NotFound'}

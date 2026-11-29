@@ -28,6 +28,8 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/polls": "polls.title",
   "/support": "desk.title",
   "/support/request": "desk.intake",
+  "/work-orders": "workOps.orders",
+  "/work-plans": "workOps.plans",
   "/equipment": "equipment.register",
   "/equipment/import": "equipment.import",
   "/equipment-3r/units": "equipment.units",

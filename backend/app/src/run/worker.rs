@@ -22,9 +22,9 @@ use crate::workflow_drain;
 use crate::workflow_schedules;
 use axum::Router;
 use axum::routing::get;
-#[cfg(feature = "dispatch")]
+#[cfg(feature = "workorder-dispatch")]
 use console_dispatch_adapter_postgres::PgDispatchStore;
-#[cfg(feature = "dispatch")]
+#[cfg(feature = "workorder-dispatch")]
 use console_dispatch_worker::{AlimtalkEscalationPolicy, DispatchWorker};
 use console_kernel_core::{EvidenceId, OrgId, TraceContext};
 use console_platform_jobs::{
@@ -141,7 +141,7 @@ pub(crate) async fn run_dispatch_worker(
             )) as std::sync::Arc<dyn console_comms_application::CredentialCipher>
         }),
     );
-    #[cfg(feature = "dispatch")]
+    #[cfg(feature = "workorder-dispatch")]
     let dispatch_worker = DispatchWorker::new(
         PgDispatchStore::new(pool),
         state.push_notifier.clone(),
@@ -151,7 +151,7 @@ pub(crate) async fn run_dispatch_worker(
             AlimtalkEscalationPolicy::disabled()
         },
     );
-    #[cfg(not(feature = "dispatch"))]
+    #[cfg(not(feature = "workorder-dispatch"))]
     drop(pool);
     // Compose the dispatch-timer worker with the evidence-transcode handler so a
     // SINGLE apalis worker on the `console.dispatch` queue services both job
@@ -167,7 +167,7 @@ pub(crate) async fn run_dispatch_worker(
         );
     }
     let worker = CompositeJobHandler {
-        #[cfg(feature = "dispatch")]
+        #[cfg(feature = "workorder-dispatch")]
         dispatch: dispatch_worker,
         evidence: evidence_worker,
     };
@@ -242,7 +242,7 @@ fn dispatch_apalis_worker_name(service_name: &str, pod_name: Option<&str>) -> St
 /// goes to the evidence handler, everything else to the dispatch-timer worker
 /// (refused when the dispatch module is compiled out; nothing enqueues one then).
 struct CompositeJobHandler {
-    #[cfg(feature = "dispatch")]
+    #[cfg(feature = "workorder-dispatch")]
     dispatch: DispatchWorker,
     evidence: Option<EvidenceTranscodeWorker>,
 }
@@ -263,9 +263,9 @@ impl PlatformJobHandler for CompositeJobHandler {
                 },
                 // Delegate via the PlatformJobHandler impl so the dispatch
                 // worker's error is mapped into JobQueueError.
-                #[cfg(feature = "dispatch")]
+                #[cfg(feature = "workorder-dispatch")]
                 other => PlatformJobHandler::handle(&self.dispatch, other).await,
-                #[cfg(not(feature = "dispatch"))]
+                #[cfg(not(feature = "workorder-dispatch"))]
                 other => Err(JobQueueError::Worker(format!(
                     "the dispatch module is not in this build: {other:?}"
                 ))),

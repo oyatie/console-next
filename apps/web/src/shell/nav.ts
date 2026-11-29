@@ -30,6 +30,8 @@ export const TENANT_NAV: readonly NavHub[] = [
     { to: "/polls", label: "polls.title", icon: ClipboardCheck },
     { to: "/support", label: "desk.title", icon: ClipboardCheck },
     { to: "/support/request", label: "desk.intake", icon: ClipboardCheck },
+    { to: "/work-orders", label: "workOps.orders", icon: ClipboardCheck },
+    { to: "/work-plans", label: "workOps.plans", icon: FileText },
     { to: "/equipment", label: "equipment.register", icon: ClipboardCheck },
     { to: "/equipment/import", label: "equipment.import", icon: FileText },
     { to: "/equipment-3r/units", label: "equipment.units", icon: Building },

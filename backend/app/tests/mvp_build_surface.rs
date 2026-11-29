@@ -251,7 +251,10 @@ async fn compiled_out_module_routes_answer_404_and_mvp_routes_answer(
                 "/api/v1/location-consent/status",
                 cfg!(feature = "compliance"),
             ),
-            ("/api/v1/me/dispatch-offers", cfg!(feature = "dispatch")),
+            (
+                "/api/v1/me/dispatch-offers",
+                cfg!(feature = "workorder-dispatch"),
+            ),
             (
                 "/api/v1/workflow-studio/submittable-definitions",
                 cfg!(feature = "workspace"),

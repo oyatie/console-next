@@ -7,6 +7,8 @@
 
 mod equipment_console;
 mod mobile_sync_authz;
+mod operator_options;
+mod order_visibility;
 pub use equipment_console::{EQUIPMENT_CONSOLE_PATHS, equipment_router};
 mod openapi;
 mod storage_error;
@@ -76,6 +78,8 @@ pub mod m2_strangler;
 pub mod workflow_triggers;
 
 pub const APPROVAL_ITEMS_PATH: &str = "/api/approval-items";
+pub const WORKORDER_OPTIONS_PATH: &str = "/api/v1/work-order-options";
+pub const WORKORDER_RELATED_PATH: &str = "/api/v1/work-orders/{work_order_id}/related";
 pub const WORKORDERS_V1_PATH: &str = "/api/v1/work-orders";
 pub const WORKORDER_DETAIL_V1_PATH_TEMPLATE: &str = "/api/v1/work-orders/{work_order_id}";
 pub const WORKORDER_REJECT_V1_PATH_TEMPLATE: &str = "/api/v1/work-orders/{work_order_id}/reject";
@@ -120,6 +124,8 @@ pub const MOBILE_APPROVE_WORK_ORDER_PATH_TEMPLATE: &str =
 
 pub const WORKORDER_ROUTE_PATHS: &[&str] = &[
     APPROVAL_ITEMS_PATH,
+    WORKORDER_OPTIONS_PATH,
+    WORKORDER_RELATED_PATH,
     WORKORDERS_V1_PATH,
     WORKORDER_DETAIL_V1_PATH_TEMPLATE,
     WORKORDER_REJECT_V1_PATH_TEMPLATE,
@@ -255,6 +261,8 @@ pub fn router(state: WorkOrderRestState) -> Router {
     let equipment = equipment_router(state.clone());
     let router = Router::new()
         .route(APPROVAL_ITEMS_PATH, get(list_approval_items))
+        .route(WORKORDER_OPTIONS_PATH, get(operator_options::options))
+        .route(WORKORDER_RELATED_PATH, get(operator_options::related))
         .route(WORKORDERS_V1_PATH, get(list_work_orders))
         .route(
             WORKORDER_DETAIL_V1_PATH_TEMPLATE,
@@ -308,7 +316,11 @@ pub fn router(state: WorkOrderRestState) -> Router {
         .route(SETTLEMENT_REVIEW_V1_PATH_TEMPLATE, post(review_settlement))
         .route(SETTLEMENT_VOID_V1_PATH_TEMPLATE, post(void_settlement))
         .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool).merge(equipment)
+    console_platform_request_context::with_request_context(router, verifier, pool)
+        .layer(axum::Extension(
+            console_platform_request_context::tenant_module::TenantModule::WorkOrders,
+        ))
+        .merge(equipment)
 }
 
 pub fn mobile_router<S>(state: MobileRestState<S>) -> Router
@@ -317,22 +329,33 @@ where
 {
     let verifier = state.jwt_verifier.clone();
     let pool = state.pool.clone();
-    let router = Router::new()
-        .route(SYNC_PATH, post(sync_batch::<S>))
+    let devices = Router::new()
         .route(DEVICES_PATH, post(register_device::<S>))
+        .with_state(state.clone());
+    let devices = console_platform_request_context::with_request_context(
+        devices,
+        verifier.clone(),
+        pool.clone(),
+    );
+    let work = Router::new()
+        .route(
+            MOBILE_APPROVE_WORK_ORDER_PATH_TEMPLATE,
+            post(approve_mobile_work_order::<S>),
+        )
+        .route(SYNC_PATH, post(sync_batch::<S>))
         .route(EVIDENCE_PRESIGN_PATH, post(presign_evidence::<S>))
         .route(EVIDENCE_CONFIRM_PATH_TEMPLATE, post(confirm_evidence::<S>))
         .route(
             EVIDENCE_STAGING_PRESIGN_PATH,
             post(presign_evidence_staging::<S>),
         )
-        .route(
-            MOBILE_APPROVE_WORK_ORDER_PATH_TEMPLATE,
-            post(approve_mobile_work_order::<S>),
-        )
         .route(EVIDENCE_STATUS_PATH_TEMPLATE, get(evidence_status::<S>))
         .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool)
+    console_platform_request_context::with_request_context(work, verifier, pool)
+        .layer(axum::Extension(
+            console_platform_request_context::tenant_module::TenantModule::WorkOrders,
+        ))
+        .merge(devices)
 }
 
 #[derive(Debug, Deserialize)]
@@ -470,6 +493,8 @@ struct ReviewDailyPlanRequestBody {
 
 #[derive(Debug, Default, Deserialize)]
 struct ListDailyPlansQuery {
+    limit: Option<u16>,
+    offset: Option<u32>,
     /// Optional `YYYY-MM-DD` filter for a single plan day; absent = all days.
     plan_date: Option<String>,
 }
@@ -599,6 +624,7 @@ struct WorkOrderListQuery {
 
 #[derive(Debug, Clone)]
 struct NormalizedWorkOrderListQuery {
+    visibility: Option<order_visibility::OrderVisibility>,
     statuses: Vec<String>,
     priorities: Vec<String>,
     maintenance_types: Vec<String>,
@@ -2345,11 +2371,17 @@ async fn list_work_orders(
     RawQuery(raw_query): RawQuery,
 ) -> Result<Json<WorkOrderListPage>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    authorize_read_access(&principal)?;
-    let query = parse_work_order_list_query(raw_query.as_deref(), principal.user_id)?;
+    let visibility = order_visibility::OrderVisibility::new(&principal)?;
+    let mut query = parse_work_order_list_query(raw_query.as_deref(), principal.user_id)?;
     let pool = state.store.pool();
     // Admins triage org-wide so a just-filed order is never hidden from them by a
     // branch-scope filter (#19.13b); other roles keep their explicit branch set.
+    if let Some(id) = query.around_work_order_id {
+        visibility
+            .require_order(pool, WorkOrderId::from_uuid(id))
+            .await?;
+    }
+    query.visibility = Some(visibility);
     let list_scope = work_order_list_scope(&principal);
 
     let org = current_org()
@@ -2784,7 +2816,7 @@ async fn get_work_order_detail(
     Path(work_order_id): Path<uuid::Uuid>,
 ) -> Result<Json<WorkOrderDetail>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    authorize_read_access(&principal)?;
+    let visibility = order_visibility::OrderVisibility::new(&principal)?;
     let pool = state.store.pool();
     let org = current_org()
         .map_err(KernelError::from)
@@ -2826,11 +2858,7 @@ async fn get_work_order_detail(
     );
     builder.push_bind(work_order_id);
     builder.push(" AND ");
-    push_branch_scope_filter(
-        &mut builder,
-        &principal.branch_scope,
-        BranchColumn::new("w.branch_id").map_err(RestError::from_kernel)?,
-    );
+    visibility.predicate(&mut builder)?;
     let row = with_org_conn::<_, _, RestError>(pool, org, move |tx| {
         Box::pin(async move { Ok(builder.build().fetch_optional(tx.as_mut()).await?) })
     })
@@ -3024,17 +3052,9 @@ async fn get_settlement(
 ) -> Result<Json<SettlementSummary>, RestError> {
     let work_order_id = WorkOrderId::from_uuid(work_order_id);
     let principal = principal_from_headers(&state, &headers).await?;
-    let summary = state
-        .store
-        .work_order(work_order_id)
-        .await
-        .map_err(RestError::from_store)?;
-    authorize(
-        &principal,
-        Action::new(Feature::WorkOrderReadAll),
-        summary.branch_id,
-    )
-    .map_err(RestError::from_kernel)?;
+    order_visibility::OrderVisibility::new(&principal)?
+        .require_order(state.store.pool(), work_order_id)
+        .await?;
     let settlement = state
         .store
         .live_settlement_for_work_order(work_order_id)
@@ -3223,12 +3243,9 @@ async fn get_work_order(
         .work_order(work_order_id)
         .await
         .map_err(RestError::from_store)?;
-    authorize(
-        &principal,
-        Action::new(Feature::WorkOrderReadAll),
-        summary.branch_id,
-    )
-    .map_err(RestError::from_kernel)?;
+    order_visibility::OrderVisibility::new(&principal)?
+        .require_order(state.store.pool(), work_order_id)
+        .await?;
     Ok(Json(summary))
 }
 
@@ -3248,16 +3265,19 @@ async fn update_work_order_intake(
     .await?;
     let summary = state
         .store
-        .update_work_order_intake(UpdateWorkOrderIntakeCommand {
-            actor: principal.user_id,
-            work_order_id,
-            symptom: body.symptom,
-            customer_request: body.customer_request,
-            maintenance_type: body.maintenance_type,
-            maintenance_cause: body.maintenance_cause,
-            trace: TraceContext::generate(),
-            occurred_at: time::OffsetDateTime::now_utc(),
-        })
+        .update_work_order_intake_observed(
+            UpdateWorkOrderIntakeCommand {
+                actor: principal.user_id,
+                work_order_id,
+                symptom: body.symptom,
+                customer_request: body.customer_request,
+                maintenance_type: body.maintenance_type,
+                maintenance_cause: body.maintenance_cause,
+                trace: TraceContext::generate(),
+                occurred_at: time::OffsetDateTime::now_utc(),
+            },
+            order_visibility::observed_revision(&headers)?,
+        )
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(summary))
@@ -3279,13 +3299,16 @@ async fn update_priority(
     .await?;
     let summary = state
         .store
-        .update_priority(UpdatePriorityCommand {
-            actor: principal.user_id,
-            work_order_id,
-            priority: body.priority,
-            trace: TraceContext::generate(),
-            occurred_at: time::OffsetDateTime::now_utc(),
-        })
+        .update_priority_observed(
+            UpdatePriorityCommand {
+                actor: principal.user_id,
+                work_order_id,
+                priority: body.priority,
+                trace: TraceContext::generate(),
+                occurred_at: time::OffsetDateTime::now_utc(),
+            },
+            order_visibility::observed_revision(&headers)?,
+        )
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(summary))
@@ -3315,15 +3338,18 @@ async fn assign_work_order(
         .collect();
     let summary = state
         .store
-        .assign_work_order(WorkOrderAssignmentCommand {
-            actor: principal.user_id,
-            work_order_id,
-            assignments,
-            admin_approver_id: body.admin_approver_id,
-            executive_approver_id: body.executive_approver_id,
-            trace: TraceContext::generate(),
-            occurred_at: time::OffsetDateTime::now_utc(),
-        })
+        .assign_work_order_observed(
+            WorkOrderAssignmentCommand {
+                actor: principal.user_id,
+                work_order_id,
+                assignments,
+                admin_approver_id: body.admin_approver_id,
+                executive_approver_id: body.executive_approver_id,
+                trace: TraceContext::generate(),
+                occurred_at: time::OffsetDateTime::now_utc(),
+            },
+            order_visibility::observed_revision(&headers)?,
+        )
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(summary))
@@ -3612,76 +3638,8 @@ async fn review_target_change(
     Ok(Json(summary))
 }
 
-async fn list_daily_plans(
-    State(state): State<WorkOrderRestState>,
-    headers: HeaderMap,
-    Query(query): Query<ListDailyPlansQuery>,
-) -> Result<Json<DailyPlanListResponse>, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    authorize_daily_plan_list(&principal)?;
-    let plan_date = query
-        .plan_date
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| {
-            time::Date::parse(
-                value,
-                time::macros::format_description!("[year]-[month]-[day]"),
-            )
-            .map_err(|_| RestError::bad_request("plan_date must use YYYY-MM-DD"))
-        })
-        .transpose()?;
-    // Admins triage the queue org-wide so DRAFT/REQUESTED plans in any branch are
-    // reachable (#19.17); other roles keep their explicit branch set.
-    let branch_scope = work_order_list_scope(&principal);
-    let page = state
-        .store
-        .list_daily_plans(DailyPlanListQuery {
-            branch_scope,
-            plan_date,
-        })
-        .await
-        .map_err(RestError::from_store)?;
-    Ok(Json(DailyPlanListResponse { items: page.items }))
-}
-
-async fn create_daily_plan(
-    State(state): State<WorkOrderRestState>,
-    headers: HeaderMap,
-    Json(body): Json<CreateDailyPlanRequest>,
-) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    authorize(
-        &principal,
-        Action::new(Feature::DailyPlanRequest),
-        body.branch_id,
-    )
-    .map_err(RestError::from_kernel)?;
-    let items = body
-        .items
-        .into_iter()
-        .map(|item| DailyPlanItemInput {
-            work_order_id: item.work_order_id,
-            description: item.description,
-        })
-        .collect();
-    let summary = state
-        .store
-        .create_daily_plan(CreateDailyPlanCommand {
-            actor: principal.user_id,
-            branch_id: body.branch_id,
-            mechanic_id: body.mechanic_id,
-            plan_date: body.plan_date,
-            items,
-            trace: TraceContext::generate(),
-            occurred_at: time::OffsetDateTime::now_utc(),
-        })
-        .await
-        .map_err(RestError::from_store)?;
-    Ok((StatusCode::CREATED, Json(summary)))
-}
-
+mod daily_plans;
+use daily_plans::{create_daily_plan, list_daily_plans};
 async fn request_daily_plan_review(
     State(state): State<WorkOrderRestState>,
     headers: HeaderMap,
@@ -3709,15 +3667,7 @@ async fn get_daily_plan(
         .daily_plan(plan_id)
         .await
         .map_err(RestError::from_store)?;
-    // Both the creating mechanic and the reviewing admin hold DailyPlanRequest
-    // (Mechanic/Admin = Allow), so it scopes the read to the plan's branch
-    // without granting it to roles that have no business in the plan flow.
-    authorize(
-        &principal,
-        Action::new(Feature::DailyPlanRequest),
-        plan.branch_id,
-    )
-    .map_err(RestError::from_kernel)?;
+    operator_options::allow_plan(&principal, &plan)?;
     Ok(Json(plan))
 }
 
@@ -3818,6 +3768,7 @@ async fn transition_daily_plan_endpoint(
         .daily_plan(plan_id)
         .await
         .map_err(RestError::from_store)?;
+    operator_options::allow_plan(&principal, &plan)?;
     authorize(&principal, action, plan.branch_id).map_err(RestError::from_kernel)?;
     let command = SendDailyPlanForReviewCommand {
         actor: principal.user_id,
@@ -3833,25 +3784,6 @@ async fn transition_daily_plan_endpoint(
     }
     .map_err(RestError::from_store)?;
     Ok(Json(summary).into_response())
-}
-
-fn authorize_read_access(principal: &Principal) -> Result<(), RestError> {
-    authorize_feature_in_scope(principal, Feature::WorkOrderReadAll)
-}
-
-/// Authorize the daily-plan LIST: the queue is a MECHANIC-requests / ADMIN-reviews
-/// flow, so visibility is gated on holding `DailyPlanRequest` OR `DailyPlanReview`
-/// — NOT the broad `WorkOrderReadAll` (which RECEPTIONIST + EXECUTIVE also pass).
-/// A RECEPTIONIST or EXECUTIVE with no daily-plan permission gets a 403. Branch
-/// filtering still happens via `work_order_list_scope`.
-fn authorize_daily_plan_list(principal: &Principal) -> Result<(), RestError> {
-    // The daily-plan request/review participants OR an org-wide queue triager
-    // (EXECUTIVE / SUPER_ADMIN, via OrgWideQueueTriage) may read the queue — the
-    // latter for org-wide oversight, mirroring their work-order-queue visibility.
-    // RECEPTIONIST (none of these capabilities) stays excluded.
-    authorize_feature_in_scope(principal, Feature::DailyPlanRequest)
-        .or_else(|_| authorize_feature_in_scope(principal, Feature::DailyPlanReview))
-        .or_else(|_| authorize_feature_in_scope(principal, Feature::OrgWideQueueTriage))
 }
 
 /// Resolve the exact approval sources this principal may see. This is
@@ -4206,6 +4138,7 @@ fn parse_work_order_list_query(
         }
     }
     Ok(NormalizedWorkOrderListQuery {
+        visibility: None,
         statuses: normalize_status_filters(query.status)?,
         priorities: normalize_priority_filters(query.priority)?,
         maintenance_types: normalize_maintenance_type_filters(query.maintenance_type)?,
@@ -4435,6 +4368,10 @@ fn push_work_order_filters(
         branch_scope,
         BranchColumn::new("w.branch_id").map_err(RestError::from_kernel)?,
     );
+    if let Some(visibility) = &query.visibility {
+        builder.push(" AND ");
+        visibility.predicate(builder)?;
+    }
     if !query.statuses.is_empty() {
         builder.push(" AND w.status = ANY(");
         builder.push_bind(query.statuses.clone());
@@ -4765,6 +4702,7 @@ fn approval_item_from_row(
         "DAILY_PLAN" => {
             let daily_status: String = row.try_get("daily_status")?;
             let plan = DailyPlanSummary {
+                mechanic_name: None,
                 id: DailyPlanId::from_uuid(row.try_get("daily_plan_id")?),
                 branch_id: BranchId::from_uuid(row.try_get("daily_branch_id")?),
                 mechanic_id: UserId::from_uuid(row.try_get("daily_mechanic_id")?),
@@ -5063,6 +5001,20 @@ async fn authorize_for_work_order(
         .await
         .map_err(RestError::from_store)?;
     authorize(&principal, action, summary.branch_id).map_err(RestError::from_kernel)?;
+    if matches!(
+        action.feature(),
+        Feature::WorkOrderStart | Feature::WorkReportSubmit
+    ) && authorize(
+        &principal,
+        Action::new(Feature::WorkOrderReadAll),
+        summary.branch_id,
+    )
+    .is_err()
+    {
+        order_visibility::OrderVisibility::new(&principal)?
+            .require_order(state.store.pool(), work_order_id)
+            .await?;
+    }
     Ok(principal)
 }
 

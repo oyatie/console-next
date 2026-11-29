@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #[derive(Default)]
 pub(crate) struct ServedModules {
+    pub(crate) work_orders: bool,
     pub(crate) equipment: (bool, bool),
     pub(crate) mail: bool,
     pub(crate) notification_center: bool,

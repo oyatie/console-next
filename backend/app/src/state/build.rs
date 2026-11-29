@@ -13,11 +13,15 @@ use crate::state::DatabaseDependency;
 use crate::state::db::migration::migration_database_pool_options;
 use crate::state::db::runtime_pool::connect_runtime_pool;
 use crate::state::db::serving::connect_command_pool;
-#[cfg(any(feature = "dispatch", feature = "support-desk", feature = "mail"))]
+#[cfg(any(
+    feature = "workorder-dispatch",
+    feature = "support-desk",
+    feature = "mail"
+))]
 use crate::state::modules;
 use crate::wiring::realtime::realtime_hub_from_database;
 use console_platform_email::{DisabledEmailSender, EmailSender, LettreSmtpSender, StubEmailSender};
-#[cfg(any(feature = "dispatch", feature = "workorder"))]
+#[cfg(any(feature = "workorder-dispatch", feature = "workorder"))]
 use console_platform_jobs::ApalisPostgresJobQueue;
 use console_platform_storage::{EvidenceService, SeaweedS3Storage};
 use sqlx::PgPool;
@@ -92,9 +96,9 @@ impl AppState {
             sales_media_storage: None,
             #[cfg(feature = "docs")]
             worm_evidence_storage: None,
-            #[cfg(any(feature = "dispatch", feature = "workorder"))]
+            #[cfg(any(feature = "workorder-dispatch", feature = "workorder"))]
             dispatch_job_queue: None,
-            #[cfg(any(feature = "dispatch", feature = "support-desk"))]
+            #[cfg(any(feature = "workorder-dispatch", feature = "support-desk"))]
             push_notifier: None,
             email_sender,
             realtime_hub,
@@ -219,7 +223,7 @@ impl AppState {
                 storage_config.replica_bucket.clone(),
             ));
         }
-        #[cfg(any(feature = "dispatch", feature = "workorder"))]
+        #[cfg(any(feature = "workorder-dispatch", feature = "workorder"))]
         if let (DatabaseDependency::Postgres(_), Some(database_url)) =
             (&state.database, config.database_url.as_deref())
             && config.dispatch_jobs_enabled
@@ -229,7 +233,7 @@ impl AppState {
                 .map_err(|err| AppError::Config(format!("invalid dispatch job queue: {err}")))?;
             state.dispatch_job_queue = Some(Arc::new(queue));
         }
-        #[cfg(any(feature = "dispatch", feature = "support-desk"))]
+        #[cfg(any(feature = "workorder-dispatch", feature = "support-desk"))]
         modules::attach_push_notifier(&mut state, &config)?;
         if let Some(email_config) = config.email.clone() {
             let sender = LettreSmtpSender::new(email_config)

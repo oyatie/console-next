@@ -23,6 +23,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     surface("inbox", console_inbox_rest::INBOX_ROUTE_PATHS),
     #[cfg(feature = "inventory")]
     surface("inventory", console_inventory_rest::INVENTORY_ROUTE_PATHS),
+    #[cfg(all(feature = "workorder-dispatch", not(feature = "dispatch")))]
+    equipment::DISPATCH,
     #[cfg(feature = "dispatch")]
     surface("dispatch", console_dispatch_rest::DISPATCH_ROUTE_PATHS),
     #[cfg(feature = "benefit")]
@@ -191,6 +193,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "hr-me-profile",
         console_hr_rest::me_profile::ME_PROFILE_ROUTE_PATHS,
     ),
+    #[cfg(all(feature = "workorder", not(feature = "workspace")))]
+    equipment::WORKFLOW,
     #[cfg(feature = "workspace")]
     surface(
         "workflow-studio",

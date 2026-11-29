@@ -8,6 +8,8 @@ export const enDenied = {
   "denied.capability.served_support_desk": "Support desk authority is required.",
   "denied.capability.served_support_intake": "Support intake must be enabled for this organization.",
   "denied.capability.served_support_comment": "Adding comments requires support write access.",
+  "denied.capability.served_work_orders": "Requires enrolled work-order access.",
+  "denied.capability.served_work_plans": "Requires enrolled daily-plan access.",
   "denied.capability.served_equipment": "Requires equipment register access in an enrolled organization.",
   "denied.capability.served_equipment_import": "Requires organization-wide equipment import access.",
   "denied.capability.served_rentals": "Requires rental observation access for this organization or an assigned branch.",

@@ -15158,6 +15158,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-order-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search permitted branches, assets, people or work orders for a field command */
+        get: operations["listWorkOrderOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-orders": {
         parameters: {
             query?: never;
@@ -15223,6 +15240,23 @@ export interface paths {
         put?: never;
         /** Reject a submitted work order with an audit memo */
         post: operations["rejectWorkOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{workOrderId}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read target-date requests and outsourcing records for a visible work order */
+        get: operations["listWorkOrderRelatedActions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16913,7 +16947,7 @@ export interface components {
         };
         AccessRoleLineInput: {
             /** @enum {string} */
-            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request" | "consulting" | "consulting_actions" | "inspection_scheduling" | "inspection_rounds" | "equipment_register" | "equipment_import" | "equipment_ledger" | "equipment_quotes" | "rental_observation" | "rental_registration" | "rental_quoting" | "rental_approval" | "rental_delivery" | "rental_inspection" | "rental_assessment" | "rental_disposition";
+            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request" | "consulting" | "consulting_actions" | "inspection_scheduling" | "inspection_rounds" | "order_read" | "order_intake" | "order_assignment" | "order_work" | "order_target" | "order_review" | "plan_request" | "plan_review" | "equipment_register" | "equipment_import" | "equipment_ledger" | "equipment_quotes" | "rental_observation" | "rental_registration" | "rental_quoting" | "rental_approval" | "rental_delivery" | "rental_inspection" | "rental_assessment" | "rental_disposition";
             levels: components["schemas"]["AccessLevel"][];
         };
         /** @enum {string} */
@@ -21246,12 +21280,13 @@ export interface components {
         /** @enum {string} */
         DailyPlanStatus: "DRAFT" | "REQUESTED" | "APPROVED" | "REJECTED" | "FINAL_CONFIRMED";
         DailyPlanSummary: {
-            id?: components["schemas"]["Uuid"];
-            branch_id?: components["schemas"]["Uuid"];
-            mechanic_id?: components["schemas"]["Uuid"];
-            plan_date?: components["schemas"]["Date"];
-            status?: components["schemas"]["DailyPlanStatus"];
-            items?: components["schemas"]["DailyPlanItemSummary"][];
+            mechanic_name: string | null;
+            id: components["schemas"]["Uuid"];
+            branch_id: components["schemas"]["Uuid"];
+            mechanic_id: components["schemas"]["Uuid"];
+            plan_date: components["schemas"]["Date"];
+            status: components["schemas"]["DailyPlanStatus"];
+            items: components["schemas"]["DailyPlanItemSummary"][];
         };
         /** Format: date */
         Date: string;
@@ -34610,6 +34645,8 @@ export interface operations {
     listDailyWorkPlans: {
         parameters: {
             query?: {
+                limit?: number;
+                offset?: number;
                 /** @description Optional single-day filter (YYYY-MM-DD). Absent returns every day. */
                 plan_date?: components["schemas"]["Date"];
             };
@@ -66945,6 +66982,39 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listWorkOrderOptions: {
+        parameters: {
+            query: {
+                kind: "branch" | "asset" | "mechanic" | "approver" | "plan_order";
+                branch_id?: string;
+                q?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 26 options ordered by label and identifier. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        branch_id: string;
+                        label: string;
+                        management_no: string | null;
+                    }[];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
     listWorkOrders: {
         parameters: {
             query?: {
@@ -67071,6 +67141,48 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listWorkOrderRelatedActions: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                workOrderId: components["parameters"]["WorkOrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 26 target requests and outsourcing records per collection for 25-row paging. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        targets: {
+                            /** Format: uuid */
+                            id: string;
+                            reason: string;
+                            status: string;
+                            /** Format: date-time */
+                            due_at: string;
+                            review_memo: string | null;
+                        }[];
+                        outsourcing: {
+                            /** Format: uuid */
+                            id: string;
+                            vendor: string;
+                            reason: string;
+                            status: string;
+                        }[];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getWorkOrderSettlement: {
@@ -69649,7 +69761,10 @@ export interface operations {
     updateWorkOrderIntake: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Quoted updated_at from the work-order detail. A stale observation returns conflict. */
+                "If-Match"?: string;
+            };
             path: {
                 workOrderId: components["parameters"]["WorkOrderId"];
             };
@@ -69706,7 +69821,10 @@ export interface operations {
     assignWorkOrder: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Quoted updated_at from the work-order detail. A stale observation returns conflict. */
+                "If-Match"?: string;
+            };
             path: {
                 workOrderId: components["parameters"]["WorkOrderId"];
             };
@@ -69758,7 +69876,10 @@ export interface operations {
     updateWorkOrderPriority: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Quoted updated_at from the work-order detail. A stale observation returns conflict. */
+                "If-Match"?: string;
+            };
             path: {
                 workOrderId: components["parameters"]["WorkOrderId"];
             };
