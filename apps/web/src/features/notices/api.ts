@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
+import { pinned } from "../../lib/record-versions";
 import { get } from "../../lib/query";
 
 type S = components["schemas"];
@@ -25,15 +26,16 @@ export async function apply(command: Command, key: string): Promise<Notice | nul
   try {
     if (command.kind === "create") return await unwrap(api.POST(notices, { headers, body: command.draft }));
     const params = { path: { id: command.row.id } };
-    const expected_updated_at = command.row.updated_at;
-    switch (command.kind) {
-      case "edit": return await unwrap(api.PATCH("/api/v1/notices/{id}", { headers, params, body: { ...command.draft, expected_updated_at } }));
-      case "publish": return await unwrap(api.POST("/api/v1/notices/{id}/publish", { headers, params: { ...params, query: { expected_updated_at } } }));
-      case "correct": return await unwrap(api.POST("/api/v1/notices/{id}/correct", { headers, params, body: { expected_updated_at, title: command.title, body: command.body, reason: command.reason } }));
-      case "withdraw": return await unwrap(api.POST("/api/v1/notices/{id}/withdraw", { headers, params, body: { expected_updated_at, reason: command.reason } }));
-      case "discard": return await unwrap(api.POST("/api/v1/notices/{id}/discard", { headers, params, body: { expected_updated_at, reason: command.reason } }));
-      case "ack": await unwrap(api.POST("/api/v1/notices/{id}/ack", { headers, params })); return null;
-    }
+    if (command.kind === "ack") { await unwrap(api.POST("/api/v1/notices/{id}/ack", { headers, params })); return null; }
+    return await pinned(`notices/${command.row.id}`, command.row.updated_at, ["publication"], async expected_updated_at => {
+      switch (command.kind) {
+        case "edit": return await unwrap(api.PATCH("/api/v1/notices/{id}", { headers, params, body: { ...command.draft, expected_updated_at } }));
+        case "publish": return await unwrap(api.POST("/api/v1/notices/{id}/publish", { headers, params: { ...params, query: { expected_updated_at } } }));
+        case "correct": return await unwrap(api.POST("/api/v1/notices/{id}/correct", { headers, params, body: { expected_updated_at, title: command.title, body: command.body, reason: command.reason } }));
+        case "withdraw": return await unwrap(api.POST("/api/v1/notices/{id}/withdraw", { headers, params, body: { expected_updated_at, reason: command.reason } }));
+        case "discard": return await unwrap(api.POST("/api/v1/notices/{id}/discard", { headers, params, body: { expected_updated_at, reason: command.reason } }));
+      }
+    }, out => out?.updated_at);
   } catch (error) {
     if (error instanceof ApiError && error.status === 409 && error.code === "command_applied") return null;
     throw error;

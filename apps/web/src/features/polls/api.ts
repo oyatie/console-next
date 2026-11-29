@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, assertPollPasskey, unwrap, type components } from "@console/api";
+import { pinned } from "../../lib/record-versions";
 import { get } from "../../lib/query";
 
 type S = components["schemas"];
@@ -22,11 +23,11 @@ export function createPoll(body: Create, key: string) {
   return recorded(unwrap(api.POST(pollsPath, { body, headers: { "Idempotency-Key": key } })));
 }
 export function editPoll(id: string, body: Draft, key: string) {
-  return recorded(unwrap(api.PUT("/api/v1/collaboration/polls/{id}/draft", { params: { path: { id } }, body, headers: { "Idempotency-Key": key } })));
+  return pinned(`polls/${id}`, body.expected_updated_at, ["ballot"], at => recorded(unwrap(api.PUT("/api/v1/collaboration/polls/{id}/draft", { params: { path: { id } }, body: { ...body, expected_updated_at: at }, headers: { "Idempotency-Key": key } }))), out => out?.updated_at);
 }
 export function transitionPoll(row: Poll, status: Status, key: string) {
-  return recorded(unwrap(api.POST("/api/v1/collaboration/polls/{id}/status", { params: { path: { id: row.id } },
-    body: { status, expected_updated_at: row.updated_at }, headers: { "Idempotency-Key": key } })));
+  return pinned(`polls/${row.id}`, row.updated_at, ["ballot"], at => recorded(unwrap(api.POST("/api/v1/collaboration/polls/{id}/status", { params: { path: { id: row.id } },
+    body: { status, expected_updated_at: at }, headers: { "Idempotency-Key": key } }))), out => out?.updated_at);
 }
 export async function castVote(id: string, selected: string[], mobile: boolean, key: string) {
   const params = { path: { id } }, headers = { "Idempotency-Key": key }, body = { selected_option_ids: selected };

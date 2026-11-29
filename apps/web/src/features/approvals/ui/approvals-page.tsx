@@ -7,7 +7,7 @@ import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { SEARCH_DEBOUNCE_MS } from "../../../lib/freshness";
 import { readIdentity } from "../../../lib/query";
 import { modulesQuery } from "../../../reference/onboarding/api";
-import { APPROVAL_SUBMISSION_MODULE, moduleReady } from "../../../reference/onboarding/modules";
+import { APPROVAL_SUBMISSION_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
 import { useMarkActiveCachedQuery } from "../../../lib/react/cached-pages";
 import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";

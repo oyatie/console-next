@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useServedCapability } from "../../../reference/authz/ui/use-documents-served";
 import { modulesQuery } from "../../../reference/onboarding/api";
-import { DISPATCH_OFFERS_MODULE, moduleReady } from "../../../reference/onboarding/modules";
+import { DISPATCH_OFFERS_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";

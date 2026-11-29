@@ -11,7 +11,7 @@ import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { modulesQuery } from "../../../reference/onboarding/api";
-import { moduleReady } from "../../../reference/onboarding/modules";
+import { moduleReady } from "../../../reference/onboarding/domain/modules";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";

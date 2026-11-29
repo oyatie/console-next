@@ -12,7 +12,7 @@ import { RestrictedAccessGate } from "../../audit/ui/restricted-access-gate";
 import { canUseServed } from "./use-documents-served";
 import { ApiError, authzApplies, authzQuery, myAccessQuery } from "../api";
 import { modulesQuery } from "../../onboarding/api";
-import { moduleReady, type ModuleKey } from "../../onboarding/modules";
+import { moduleReady, type ModuleKey } from "../../onboarding/domain/modules";
 
 function ModuleGate({ children, module }: { children: ReactNode; module: ModuleKey }) {
   const modules = useQuery(modulesQuery);

@@ -6,7 +6,7 @@ import type { AllPaths } from "@console/api/pending";
 import type { AccessEffective } from "../reference/authz/api";
 import { accessRefusal, type ServedCapability } from "../reference/authz/domain/access";
 import { SETTINGS_VIEWS } from "./settings-views";
-import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onboarding/modules";
+import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onboarding/domain/modules";
 
 type Modules = AllPaths["/api/v1/onboarding/modules"]["get"]["responses"][200]["content"]["application/json"];
 type NavCountKey = "inbox" | "approvals";

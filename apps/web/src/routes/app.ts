@@ -1,6 +1,6 @@
 // The route frame: sign-in, passkey set-up, the signed-in app and its small screens. Each feature's
 // screens hang off `app` in their own file here (routes compose slices; slices never import routes).
-import { PERSONAL_LOCATION_MODULE } from "../reference/onboarding/modules";
+import { PERSONAL_LOCATION_MODULE } from "../reference/onboarding/domain/modules";
 import { createRootRoute, createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { chunk } from "../lib/chunk-guard";
 import { bootScreen, screen } from "../lib/fonts";
@@ -8,7 +8,7 @@ import { streamReady } from "../lib/live/session-stream";
 import { RootShell } from "./root-shell";
 import type { TenantsSearch } from "../features/platform/ui/tenants-page";
 import type { AccessRequirement } from "../reference/authz/domain/access";
-import type { ModuleKey } from "../reference/onboarding/modules";
+import type { ModuleKey } from "../reference/onboarding/domain/modules";
 import { FLOORPLANS, type Floorplan } from "../ui/page/floorplan";
 import type { PatternId } from "../ui/patterns/patterns";
 

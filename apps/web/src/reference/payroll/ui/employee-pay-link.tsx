@@ -5,7 +5,7 @@ import { t } from "@console/i18n";
 import { myAccessQuery } from "../../authz/api";
 import { accessRefusal } from "../../authz/domain/access";
 import { modulesQuery } from "../../onboarding/api";
-import { moduleReady } from "../../onboarding/modules";
+import { moduleReady } from "../../onboarding/domain/modules";
 export function EmployeePayLink({ employeeId }: { employeeId: string }) {
   const access = useQuery(myAccessQuery);
   const modules = useQuery(modulesQuery);
