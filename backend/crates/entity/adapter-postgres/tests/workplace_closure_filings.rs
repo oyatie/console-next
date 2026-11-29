@@ -68,7 +68,10 @@ async fn scoped_registration_facts_and_receipts_follow_the_closure_lifecycle(own
         w.actor.user.as_uuid().to_string()
     );
     assert!(items[0]["confirmed_due_on"].is_null());
-    assert!(items[0]["source_url"].as_str().unwrap().contains("gov.kr"));
+    assert_eq!(
+        items[0]["source_url"],
+        "https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1031508015"
+    );
     let scoped = Actor {
         scope: EntityScope::Only(vec![w.hq]),
         ..w.actor.clone()

@@ -44,4 +44,4 @@ For closure of a registered establishment, each filing follows its own trigger. 
 
 ## Production evidence
 
-The public instruments establish statutory rates and applicability. The tenant’s qualified reviewer supplies the signed validation of the applicable rate version and golden payroll cases. The source record does not issue bank instructions. If an earlier November run used the previous long-term-care basis, compare its stored amount with the agency assessment and record any verified adjustment through the payroll correction process.
+The combined employee and employer calculation uses rate-table version `statutory-rates-2026-11-30.1`. The public instruments establish statutory rates and applicability. The tenant’s qualified reviewer supplies the signed validation of the applicable rate version and golden payroll cases. The source record does not issue bank instructions. If an earlier November run used the previous long-term-care basis, compare its stored amount with the agency assessment and record any verified adjustment through the payroll correction process.

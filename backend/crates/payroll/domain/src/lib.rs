@@ -11,7 +11,7 @@ pub mod minimum_wage;
 pub mod pay_groups;
 mod premium_bands;
 mod statutory_component;
-pub const KR_RATE_TABLE_VERSION: &str = "statutory-rates-2026-11-30";
+pub const KR_RATE_TABLE_VERSION: &str = "statutory-rates-2026-11-30.1";
 
 mod statutory_rates;
 mod withholding_annex;
