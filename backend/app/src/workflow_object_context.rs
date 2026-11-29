@@ -12,11 +12,9 @@ use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use console_kernel_core::{BranchId, BranchScope, KernelError};
+use console_kernel_core::{BranchId, KernelError};
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{
-    Action, Feature, PermissionLevel, Principal, authorize, authorize_org_wide, permission_for,
-};
+use console_platform_authz::{Feature, Principal, permit_branch, permit_organization};
 use console_platform_db::{DbError, with_org_conn};
 use serde::Serialize;
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -245,8 +243,7 @@ async fn list_workflow_runs_for_object(
     let as_of = OffsetDateTime::now_utc();
     let org = principal.org_id;
     let caller = *principal.user_id.as_uuid();
-    let is_workflow_admin =
-        authorize_org_wide(&principal, Action::new(Feature::RoleManage)).is_ok();
+    let is_workflow_admin = permit_organization(&principal, Feature::RoleManage).is_ok();
 
     let response = with_org_conn::<_, _, WorkflowObjectContextError>(&state.pool, org, move |tx| {
         Box::pin(async move {
@@ -257,7 +254,7 @@ async fn list_workflow_runs_for_object(
             let subject_branch=match subject_branch {
                 Some(branch) if subject_authorized(&principal,query.object_type,branch)=>Some(branch),
                 Some(Some(branch)) if query.object_type==WorkflowObjectKind::WorkOrder
-                    && [Feature::WorkOrderStart,Feature::WorkReportSubmit].iter().any(|f|authorize(&principal,Action::new(*f),branch).is_ok())
+                    && [Feature::WorkOrderStart,Feature::WorkReportSubmit].iter().any(|f|permit_branch(&principal,*f,branch).is_ok())
                     && sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT 1 FROM work_order_assignments WHERE work_order_id=$1 AND mechanic_id=$2)").bind(query.object_id).bind(caller).fetch_one(tx.as_mut()).await? =>Some(Some(branch)),
                 _=>None,
             };
@@ -524,8 +521,8 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    use console_kernel_core::{OrgId, UserId};
-    use console_platform_authz::{EffectiveFeatureGrant, Role};
+    use console_kernel_core::{BranchScope, OrgId, UserId};
+    use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel, Role};
 
     #[test]
     fn query_is_closed_and_bounded() {

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 additionalProperties: false
 required: [expected_updated_at, title, question, options, anonymity, allow_multiple]

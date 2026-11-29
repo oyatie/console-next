@@ -156,8 +156,8 @@ async fn list_equipment_substitutes(
     Path(equipment_id): Path<EquipmentId>,
     Query(query): Query<SubstituteQuery>,
 ) -> Result<Json<SubstituteCandidatePage>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_read_scope(&principal).map_err(RestError::from_kernel)?;
     let include_all_branches = query.all_branches.unwrap_or(false);
     if include_all_branches && !is_super_admin(&principal) {
@@ -170,7 +170,7 @@ async fn list_equipment_substitutes(
         .store
         .substitute_candidates(SubstituteSearch {
             equipment_id,
-            branch_scope: principal.branch_scope,
+            branch_scope: audience.into(),
             include_all_branches,
         })
         .await
@@ -273,14 +273,14 @@ async fn equipment_by_location(
     State(state): State<RegistryRestState>,
     headers: HeaderMap,
 ) -> Result<Json<EquipmentByLocationPage>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_read_scope(&principal).map_err(RestError::from_kernel)?;
 
     let items = state
         .store
         .equipment_by_location(EquipmentByLocationQuery {
-            branch_scope: principal.branch_scope,
+            branch_scope: audience.into(),
         })
         .await
         .map_err(RestError::from_store)?
@@ -373,14 +373,14 @@ async fn list_equipment(
     headers: HeaderMap,
     Query(params): Query<EquipmentListQueryParams>,
 ) -> Result<Json<EquipmentListResponse>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_read_scope(&principal).map_err(RestError::from_kernel)?;
 
     let page = state
         .store
         .list_equipment(EquipmentListQuery {
-            branch_scope: principal.branch_scope,
+            branch_scope: audience.into(),
             q: params.q,
             status: params.status,
             branch_id: params.branch_id,
@@ -411,14 +411,14 @@ async fn get_equipment(
     headers: HeaderMap,
     Path(equipment_id): Path<EquipmentId>,
 ) -> Result<Json<EquipmentListItemResponse>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_read_scope(&principal).map_err(RestError::from_kernel)?;
 
     let item = state
         .store
         .get_equipment(EquipmentReadQuery {
-            branch_scope: principal.branch_scope,
+            branch_scope: audience.into(),
             equipment_id,
         })
         .await
@@ -438,14 +438,14 @@ async fn get_equipment_timeline_graph(
     headers: HeaderMap,
     Path(equipment_id): Path<EquipmentId>,
 ) -> Result<Json<EquipmentTimelineGraph>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_read_scope(&principal).map_err(RestError::from_kernel)?;
 
     let lens = state
         .store
         .equipment_timeline_graph(EquipmentTimelineGraphQuery {
-            branch_scope: principal.branch_scope,
+            branch_scope: audience.into(),
             equipment_id,
         })
         .await
@@ -663,7 +663,11 @@ async fn create_site(
 /// branch and sees every branch anyway, so it returns `None` — the adapter then
 /// lands the row on the org's default HQ branch.
 fn principal_create_branch(principal: &Principal) -> Option<BranchId> {
-    match &principal.branch_scope {
+    create_branch_from_scope(&principal.branch_scope)
+}
+
+fn create_branch_from_scope(scope: &BranchScope) -> Option<BranchId> {
+    match scope {
         BranchScope::All => None,
         // fabricated-branch: ok selects the target for row CREATION; never authorizes
         BranchScope::Branches(branches) => branches.iter().next().copied(),
@@ -926,13 +930,13 @@ async fn assign_equipment_substitute(
     headers: HeaderMap,
     Json(body): Json<AssignSubstituteRequest>,
 ) -> Result<(StatusCode, Json<SubstituteAssignmentResponse>), RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
 
     let command = SubstituteAssignmentCommand {
         actor: principal.user_id,
-        branch_scope: principal.branch_scope.clone(),
+        branch_scope: audience.into(),
         source_equipment_id: body.source_equipment_id,
         substitute_equipment_id: body.substitute_equipment_id,
         assigned_to: body.assigned_to,
@@ -954,13 +958,13 @@ async fn return_equipment_substitute(
     Path(substitution_id): Path<EquipmentSubstitutionId>,
     Json(body): Json<ReturnSubstituteRequest>,
 ) -> Result<Json<SubstituteAssignmentResponse>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
 
     let command = SubstituteReturnCommand {
         actor: principal.user_id,
-        branch_scope: principal.branch_scope.clone(),
+        branch_scope: audience.into(),
         substitution_id,
         trace: TraceContext::generate(),
         returned_at: OffsetDateTime::now_utc(),
@@ -1041,13 +1045,13 @@ async fn list_equipment_ownership_transfers(
     headers: HeaderMap,
     Path(equipment_id): Path<EquipmentId>,
 ) -> Result<Json<OwnershipTransferPage>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
 
     let items = state
         .store
-        .list_equipment_ownership_transfers(equipment_id, &principal.branch_scope)
+        .list_equipment_ownership_transfers(equipment_id, audience.as_scope())
         .await
         .map_err(RestError::from_store)?
         .into_iter()
@@ -1062,13 +1066,13 @@ async fn create_equipment_ownership_transfer(
     Path(equipment_id): Path<EquipmentId>,
     Json(body): Json<CreateOwnershipTransferRequest>,
 ) -> Result<(StatusCode, Json<OwnershipTransferResponse>), RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
 
     let command = CreateEquipmentOwnershipTransferCommand {
         actor: principal.user_id,
-        branch_scope: principal.branch_scope.clone(),
+        branch_scope: audience.into(),
         equipment_id,
         to_owner: require_nonempty(body.to_owner, "to_owner")?,
         reason: require_nonempty(body.reason, "reason")?,
@@ -1094,13 +1098,12 @@ async fn decide_equipment_ownership_transfer(
     // carries the ordered sending-org, receiving-org, legal, and accounting
     // steps. Future custom policy can split those step permissions without
     // changing the immutable workflow/event contract.
-    let mut principal = principal;
-    principal.branch_scope =
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
 
     let command = DecideEquipmentOwnershipTransferCommand {
         actor: principal.user_id,
-        branch_scope: principal.branch_scope.clone(),
+        branch_scope: audience.into(),
         request_id,
         decision: body.decision,
         comment: require_nonempty(body.comment, "comment")?,
@@ -1268,14 +1271,14 @@ async fn get_object_action_catalog(
     headers: HeaderMap,
     Query(query): Query<ObjectActionCatalogQueryParams>,
 ) -> Result<Json<ObjectActionCatalogResponse>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
     let object_type = normalize_object_type(&query.object_type)?;
     let equipment = state
         .store
         .get_equipment(EquipmentReadQuery {
-            branch_scope: principal.branch_scope.clone(),
+            branch_scope: audience.into(),
             equipment_id: query.object_id,
         })
         .await
@@ -1338,10 +1341,8 @@ async fn execute_object_action_inner(
             "idempotency_key must be 128 characters or fewer",
         ));
     }
-    let mut scoped = principal.clone();
-    scoped.branch_scope =
+    let audience =
         console_platform_authz::equipment_edit_scope(principal).map_err(RestError::from_kernel)?;
-    let principal = &scoped;
     verify_object_action_step_up(state, principal, body.step_up).await?;
 
     let input: UpdateEquipmentRequest = serde_json::from_value(body.input)
@@ -1353,7 +1354,7 @@ async fn execute_object_action_inner(
         .update_equipment_if_current(
             UpdateEquipmentCommand {
                 actor: principal.user_id,
-                branch_scope: principal.branch_scope.clone(),
+                branch_scope: audience.into(),
                 equipment_id: body.object_id,
                 fields,
                 trace,
@@ -1571,14 +1572,14 @@ async fn create_equipment(
     headers: HeaderMap,
     Json(body): Json<CreateEquipmentRequest>,
 ) -> Result<(StatusCode, Json<CreateEquipmentResponse>), RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
 
     let equipment_no = EquipmentNo::parse(body.equipment_no).map_err(RestError::from_kernel)?;
     let command = CreateEquipmentCommand {
         actor: principal.user_id,
-        branch_id: principal_create_branch(&principal),
+        branch_id: create_branch_from_scope(audience.as_scope()),
         equipment_no,
         customer_name: require_nonempty(body.customer_name, "customer_name")?,
         site_name: require_nonempty(body.site_name, "site_name")?,
@@ -1716,8 +1717,8 @@ async fn update_equipment(
     Path(equipment_id): Path<EquipmentId>,
     Json(body): Json<UpdateEquipmentRequest>,
 ) -> Result<StatusCode, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
 
     let fields = equipment_fields_from_request(body)?;
@@ -1726,7 +1727,7 @@ async fn update_equipment(
         .update_equipment_if_current(
             UpdateEquipmentCommand {
                 actor: principal.user_id,
-                branch_scope: principal.branch_scope.clone(),
+                branch_scope: audience.into(),
                 equipment_id,
                 fields,
                 trace: TraceContext::generate(),
@@ -1765,13 +1766,13 @@ async fn list_equipment_versions(
     headers: HeaderMap,
     Path(equipment_id): Path<EquipmentId>,
 ) -> Result<Json<EquipmentVersionListResponse>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_read_scope(&principal).map_err(RestError::from_kernel)?;
 
     let versions = state
         .store
-        .list_equipment_versions(equipment_id, &principal.branch_scope)
+        .list_equipment_versions(equipment_id, audience.as_scope())
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(EquipmentVersionListResponse {
@@ -1803,8 +1804,8 @@ async fn rollback_equipment(
     headers: HeaderMap,
     Path((equipment_id, version)): Path<(EquipmentId, i32)>,
 ) -> Result<(StatusCode, Json<EquipmentRollbackResponse>), RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
 
     let new_version = state
@@ -1812,7 +1813,7 @@ async fn rollback_equipment(
         .rollback_equipment_if_current(
             RollbackEquipmentCommand {
                 actor: principal.user_id,
-                branch_scope: principal.branch_scope.clone(),
+                branch_scope: audience.into(),
                 equipment_id,
                 version,
                 trace: TraceContext::generate(),
@@ -1880,8 +1881,8 @@ async fn delete_equipment(
     headers: HeaderMap,
     Path(equipment_id): Path<EquipmentId>,
 ) -> Result<StatusCode, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_edit_scope(&principal).map_err(RestError::from_kernel)?;
 
     state
@@ -1889,7 +1890,7 @@ async fn delete_equipment(
         .soft_delete_equipment_if_current(
             DeleteEquipmentCommand {
                 actor: principal.user_id,
-                branch_scope: principal.branch_scope.clone(),
+                branch_scope: audience.into(),
                 equipment_id,
                 trace: TraceContext::generate(),
                 occurred_at: OffsetDateTime::now_utc(),

@@ -4,7 +4,7 @@ use super::*;
 pub(super) async fn fetch_equipment_timeline_substitutions(
     conn: &mut PgConnection,
     equipment_id: uuid::Uuid,
-    branch_scope: &BranchScope,
+    audience: &console_kernel_core::BranchAudience,
 ) -> Result<Vec<EquipmentTimelineSubstitution>, PgRegistryError> {
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"
@@ -23,7 +23,7 @@ pub(super) async fn fetch_equipment_timeline_substitutions(
     builder.push(" OR sub.substitute_equipment_id = ");
     builder.push_bind(equipment_id);
     builder.push(")");
-    push_branch_scope_column_filter(&mut builder, "sub.branch_id", branch_scope);
+    push_branch_scope_column_filter(&mut builder, "sub.branch_id", audience.as_scope());
     builder.push(") scoped WHERE sequence <= 6 OR returned_at IS NULL ORDER BY sequence");
 
     let rows = builder.build().fetch_all(conn).await?;

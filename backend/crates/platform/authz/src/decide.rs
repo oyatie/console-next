@@ -1,16 +1,28 @@
-use console_kernel_core::{BranchId, BranchScope, KernelError, Timestamp};
-
 use crate::{Action, Feature, PermissionLevel, Principal, ResourceBranch, Role, ServicePrincipal};
+use console_kernel_core::{BranchAudience, BranchId, KernelError, Timestamp};
 
-/// Authorize publication to the actual branch audience or across the organization.
+impl Principal {
+    /// Tenant and token membership ceiling resolved when authenticating the request.
+    #[must_use]
+    pub fn session_branches(&self) -> BranchAudience {
+        self.branch_scope.clone().into()
+    }
+}
+
+impl crate::EffectiveFeatureGrant {
+    pub(crate) fn audience(&self) -> BranchAudience {
+        self.branch_scope.clone().into()
+    }
+}
+
+/// Authorize notice publication to the supplied audience.
 pub fn authorize_publication(
     principal: &Principal,
     branch: Option<BranchId>,
 ) -> Result<(), KernelError> {
-    let action = Action::new(Feature::NoticeManage);
     match branch {
-        Some(branch) => authorize(principal, action, branch),
-        None => authorize_org_wide(principal, action),
+        Some(id) => crate::permit_branch(principal, Feature::NoticeManage, id),
+        None => crate::permit_organization(principal, Feature::NoticeManage),
     }
 }
 
@@ -38,7 +50,7 @@ pub fn authorize_org_wide(principal: &Principal, action: Action) -> Result<(), K
     if !feature_available_in_v1(action.feature()) {
         return Err(KernelError::forbidden("feature is unavailable in v1"));
     }
-    if principal.branch_scope != BranchScope::All {
+    if !principal.branch_scope.is_all() {
         return Err(KernelError::forbidden(
             "org-wide access requires all-branch scope",
         ));
@@ -203,7 +215,7 @@ fn authorize_inner(
             }
         }
         None => {
-            if principal.branch_scope.is_empty() {
+            if !has_branch_scope(principal) {
                 return Err(KernelError::forbidden("principal has no branch scope"));
             }
         }
@@ -263,11 +275,11 @@ pub(crate) fn has_covering_feature_grant(
     effective_feature_grants(principal, at).any(|grant| {
         grant.feature == feature
             && grant.permission.satisfies(required)
-            && grant.branch_scope.intersect(&principal.branch_scope) == principal.branch_scope
+            && grant.branch_scope.covers(&principal.branch_scope)
     })
 }
 
-fn support_permission(principal: &Principal, action: Action) -> Result<(), KernelError> {
+pub(crate) fn support_permission(principal: &Principal, action: Action) -> Result<(), KernelError> {
     use crate::cedar_pbac::actions::support_session;
     let Some(support) = &principal.support else {
         return Err(KernelError::forbidden("support principal required"));

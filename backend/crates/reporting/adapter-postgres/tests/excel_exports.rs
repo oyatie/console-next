@@ -129,7 +129,7 @@ async fn work_diary_draft_can_be_generated_edited_confirmed_and_exported(pool: P
                 expected_updated_at: None,
                 actor: seeded.actor,
                 date: EXPORT_DATE,
-                branch_scope: BranchScope::single(seeded.branch),
+                audience: BranchScope::single(seeded.branch).into(),
                 body: edited_body,
                 trace: TraceContext::generate(),
                 occurred_at: EXPORT_START + Duration::hours(18),
@@ -143,7 +143,7 @@ async fn work_diary_draft_can_be_generated_edited_confirmed_and_exported(pool: P
                 expected_updated_at: None,
                 actor: seeded.actor,
                 date: EXPORT_DATE,
-                branch_scope: BranchScope::single(seeded.branch),
+                audience: BranchScope::single(seeded.branch).into(),
                 trace: TraceContext::generate(),
                 occurred_at: EXPORT_START + Duration::hours(19),
             })
@@ -295,7 +295,7 @@ fn work_diary_query(actor: UserId, branch: BranchId) -> WorkDiaryQuery {
     WorkDiaryQuery {
         actor,
         date: EXPORT_DATE,
-        branch_scope: BranchScope::single(branch),
+        audience: BranchScope::single(branch).into(),
         trace: TraceContext::generate(),
         occurred_at: EXPORT_START + Duration::hours(16),
     }

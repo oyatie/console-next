@@ -6,7 +6,7 @@ pub(super) async fn list_daily_plans(
     Query(query): Query<ListDailyPlansQuery>,
 ) -> Result<Json<DailyPlanListResponse>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    let branch_scope = console_platform_authz::visible_feature_scope(
+    let audience = console_platform_authz::feature_branches(
         &principal,
         &[
             Feature::DailyPlanRequest,
@@ -18,11 +18,11 @@ pub(super) async fn list_daily_plans(
     if query.limit.is_some_and(|n| n == 0 || n > 100) {
         return Err(RestError::bad_request("limit must be 1 through 100"));
     }
-    let reviewer_scope = console_platform_authz::visible_feature_scope(
+    let reviewer_scope = console_platform_authz::feature_branches(
         &principal,
         &[Feature::DailyPlanReview, Feature::OrgWideQueueTriage],
     )
-    .unwrap_or_else(|_| BranchScope::Branches(Default::default()));
+    .unwrap_or_else(|_| console_kernel_core::BranchAudience::none());
     let plan_date = query
         .plan_date
         .as_deref()
@@ -43,7 +43,7 @@ pub(super) async fn list_daily_plans(
         .store
         .list_daily_plans_window(
             DailyPlanListQuery {
-                branch_scope,
+                audience,
                 plan_date,
             },
             query.offset.unwrap_or_default(),
@@ -61,19 +61,11 @@ pub(super) async fn create_daily_plan(
     Json(body): Json<CreateDailyPlanRequest>,
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    authorize(
-        &principal,
-        Action::new(Feature::DailyPlanRequest),
-        body.branch_id,
-    )
-    .map_err(RestError::from_kernel)?;
-    if principal.user_id != body.mechanic_id {
-        authorize(
-            &principal,
-            Action::new(Feature::DailyPlanReview),
-            body.branch_id,
-        )
+    console_platform_authz::permit_branch(&principal, Feature::DailyPlanRequest, body.branch_id)
         .map_err(RestError::from_kernel)?;
+    if principal.user_id != body.mechanic_id {
+        console_platform_authz::permit_branch(&principal, Feature::DailyPlanReview, body.branch_id)
+            .map_err(RestError::from_kernel)?;
     }
     let items = body
         .items
@@ -97,7 +89,9 @@ pub(super) async fn create_daily_plan(
             },
             [Feature::WorkOrderReadAll, Feature::DailyPlanReview]
                 .into_iter()
-                .all(|f| authorize(&principal, Action::new(f), body.branch_id).is_err()),
+                .all(|f| {
+                    console_platform_authz::permit_branch(&principal, f, body.branch_id).is_err()
+                }),
         )
         .await
         .map_err(RestError::from_store)?;

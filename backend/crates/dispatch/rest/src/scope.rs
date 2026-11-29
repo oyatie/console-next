@@ -27,10 +27,6 @@ fn rest_error_from_request_context(
         console_platform_request_context::RequestContextError::AccessScope(error) => {
             RestError::from_kernel(error)
         }
-        console_platform_request_context::RequestContextError::BranchScope(message)
-        | console_platform_request_context::RequestContextError::EffectivePolicy(message) => {
-            RestError::from_kernel(KernelError::internal(message))
-        }
         console_platform_request_context::RequestContextError::MissingOrg => {
             RestError::from_kernel(KernelError::internal(
                 "no tenant context is bound to the current request",
@@ -45,41 +41,20 @@ fn rest_error_from_request_context(
         console_platform_request_context::RequestContextError::InvalidClaim(message) => {
             RestError::unauthorized(format!("token claim is invalid: {message}"))
         }
+        error => RestError::from_kernel(error.into()),
     }
 }
 
-pub(super) fn authorized_feature_scope(
+pub(super) fn queue_audience(
     principal: &Principal,
-    feature: Feature,
-) -> Result<BranchScope, RestError> {
-    let builtin_allows = principal
-        .roles
-        .iter()
-        .any(|role| permission_for(*role, feature) == PermissionLevel::Allow);
-    let custom_scope = custom_feature_scope(&principal.effective_feature_grants, feature);
-    let scope = match (builtin_allows, custom_scope) {
-        (true, _) => principal.branch_scope.clone(),
-        (false, Some(scope)) => principal.branch_scope.intersect(&scope),
-        (false, None) => BranchScope::none(),
-    };
-    if scope.is_empty() {
+) -> Result<console_kernel_core::BranchAudience, RestError> {
+    let audience =
+        console_platform_authz::feature_branches(principal, &[Feature::WorkOrderReadAll])
+            .map_err(RestError::from_kernel)?;
+    if audience.is_empty() {
         return Err(RestError::from_kernel(KernelError::forbidden(
-            "principal has no authorized branch scope for feature",
+            "dispatch queue has no authorized branches",
         )));
     }
-    Ok(scope)
-}
-
-fn custom_feature_scope(grants: &[EffectiveFeatureGrant], feature: Feature) -> Option<BranchScope> {
-    let mut branches = BTreeSet::new();
-    for grant in grants {
-        if grant.feature != feature || grant.permission != PermissionLevel::Allow {
-            continue;
-        }
-        match &grant.branch_scope {
-            BranchScope::All => return Some(BranchScope::All),
-            BranchScope::Branches(values) => branches.extend(values),
-        }
-    }
-    (!branches.is_empty()).then_some(BranchScope::Branches(branches))
+    Ok(audience)
 }

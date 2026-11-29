@@ -31,7 +31,7 @@ pub struct DailyPlanSummary {
 /// reporting read filters APPROVED/FINAL_CONFIRMED separately and is unchanged.
 #[derive(Debug, Clone)]
 pub struct DailyPlanListQuery {
-    pub branch_scope: BranchScope,
+    pub audience: console_kernel_core::BranchAudience,
     pub plan_date: Option<Date>,
 }
 

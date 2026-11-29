@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 use console_inspection_application::{
     ChangeInspectionSchedule, InspectionScheduleSummary, RevisedSchedule, ScheduleChange,
@@ -71,15 +72,11 @@ async fn apply(
     let schedule_id = InspectionScheduleId::from_uuid(id);
     let branch = state
         .store
-        .schedule_branch_in_scope(schedule_id, &principal.branch_scope)
+        .schedule_branch_in_scope(schedule_id, &principal.session_branches())
         .await
         .map_err(RestError::from_store)?;
-    authorize(
-        &principal,
-        Action::new(Feature::InspectionScheduleManage),
-        branch,
-    )
-    .map_err(RestError::from_kernel)?;
+    console_platform_authz::permit_branch(&principal, Feature::InspectionScheduleManage, branch)
+        .map_err(RestError::from_kernel)?;
     state
         .store
         .change_schedule(ChangeInspectionSchedule {

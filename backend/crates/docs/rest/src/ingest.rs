@@ -107,9 +107,7 @@ pub(crate) async fn register(
     headers: HeaderMap,
     Json(upload): Json<Upload>,
 ) -> Result<Json<EvidenceObjectDetail>, RestError> {
-    let actor = authorize(&state, &headers, Feature::RoleManage).await?;
-    authorize_org_wide(&actor, Action::new(Feature::EvidenceAttach))
-        .map_err(RestError::from_kernel)?;
+    let actor = EvidenceAccess::Register.actor(&state, &headers).await?;
     let key = headers
         .get("idempotency-key")
         .and_then(|s| s.to_str().ok())
@@ -260,8 +258,7 @@ pub(crate) async fn capability(
     State(state): State<DocsRestState>,
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, RestError> {
-    let principal = authorize(&state, &headers, Feature::EvidenceAttach).await?;
-    let allowed = state.intake.is_some()
-        && authorize_org_wide(&principal, Action::new(Feature::RoleManage)).is_ok();
+    let principal = EvidenceAccess::Inspect.actor(&state, &headers).await?;
+    let allowed = state.intake.is_some() && EvidenceAccess::Register.require(&principal).is_ok();
     Ok(Json(serde_json::json!({"can_upload":allowed})))
 }

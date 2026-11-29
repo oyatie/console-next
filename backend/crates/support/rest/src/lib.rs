@@ -28,11 +28,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use console_kernel_core::{
-    BranchId, BranchScope, CustomerId, ErrorKind, KernelError, OrgId, SiteId, SupportTicketId,
-    TraceContext, UserId, WorkOrderId,
+    BranchId, CustomerId, ErrorKind, KernelError, OrgId, SiteId, SupportTicketId, TraceContext,
+    UserId, WorkOrderId,
 };
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Action, Feature, Principal, authorize, authorize_capability};
+use console_platform_authz::{Feature, Principal};
 use console_platform_push::{FcmPushMessage, PushNotifier};
 use console_platform_request_context::{TrustedClientIp, rate_limit};
 use console_support_adapter_postgres::{
@@ -328,12 +328,8 @@ async fn create_internal_ticket(
     Json(body): Json<CreateInternalTicketRequest>,
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    authorize(
-        &principal,
-        Action::new(Feature::AssigneeManage),
-        body.branch_id,
-    )
-    .map_err(RestError::from_kernel)?;
+    console_platform_authz::permit_branch(&principal, Feature::AssigneeManage, body.branch_id)
+        .map_err(RestError::from_kernel)?;
     let summary = state
         .store
         .create_internal_ticket(CreateInternalTicketCommand {
@@ -358,15 +354,12 @@ async fn list_tickets(
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let scope = desk::staff_scope(&principal).map_err(RestError::from_kernel)?;
-    let cross_branch = console_platform_authz::authorize_org_wide(
-        &principal,
-        Action::new(Feature::AssigneeManage),
-    )
-    .is_ok();
+    let cross_branch =
+        console_platform_authz::permit_organization(&principal, Feature::AssigneeManage).is_ok();
     let tickets = state
         .store
         .list_tickets(ListTicketsQuery {
-            branch_scope: scope,
+            branch_scope: scope.into(),
             status: query.status,
             priority: query.priority,
             category: query.category,
@@ -481,7 +474,7 @@ async fn list_field_sites(
     // Field read gate mirrors the shell nav gate (work_order_read_all): the
     // overview carries customer PII (contact, geo), so the open-signup MEMBER
     // tier is denied server-side, not just nav-hidden.
-    authorize_capability(&principal, Action::new(Feature::WorkOrderReadAll))
+    console_platform_authz::permit_capability(&principal, Feature::WorkOrderReadAll)
         .map_err(RestError::from_kernel)?;
     let page = state
         .store
@@ -512,7 +505,7 @@ async fn get_field_site(
         .site_branch_in_scope(site_id, &principal.branch_scope)
         .await
         .map_err(RestError::from_store)?;
-    authorize(&principal, Action::new(Feature::WorkOrderReadAll), branch)
+    console_platform_authz::permit_branch(&principal, Feature::WorkOrderReadAll, branch)
         .map_err(RestError::from_kernel)?;
     let detail = state
         .store
@@ -727,10 +720,9 @@ async fn authorize_on_ticket(
         .await
         .map_err(RestError::from_store)?;
     match branch {
-        Some(branch_id) => {
-            authorize(principal, Action::new(feature), branch_id).map_err(RestError::from_kernel)
-        }
-        None => console_platform_authz::authorize_org_wide(principal, Action::new(feature))
+        Some(branch_id) => console_platform_authz::permit_branch(principal, feature, branch_id)
+            .map_err(RestError::from_kernel),
+        None => console_platform_authz::permit_organization(principal, feature)
             .map_err(RestError::from_kernel),
     }
 }

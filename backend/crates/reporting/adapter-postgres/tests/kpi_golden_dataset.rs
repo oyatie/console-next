@@ -308,7 +308,7 @@ async fn p1_acceptance_rate_is_isolated_per_tenant(pool: PgPool) {
             .query_kpis(KpiQuery {
                 period: period(),
                 scope: KpiScope::Company,
-                branch_scope: BranchScope::All,
+                audience: BranchScope::All.into(),
             })
             .await
             .unwrap();
@@ -416,7 +416,7 @@ async fn rollups_respect_branch_scope_across_two_branches(pool: PgPool) {
             .query_kpis(KpiQuery {
                 period: period(),
                 scope: KpiScope::Company,
-                branch_scope: BranchScope::single(seeded.branch_a),
+                audience: BranchScope::single(seeded.branch_a).into(),
             })
             .await
             .unwrap();
@@ -458,7 +458,7 @@ async fn company_report_result(
     repo.query_kpis(KpiQuery {
         period: period(),
         scope: KpiScope::Company,
-        branch_scope: BranchScope::All,
+        audience: BranchScope::All.into(),
     })
     .await
 }

@@ -34,7 +34,7 @@ async fn work_diary_update_and_confirm_succeed_as_runtime_role(owner_pool: PgPoo
             .get_or_generate_work_diary(WorkDiaryQuery {
                 actor,
                 date: DIARY_DATE,
-                branch_scope: branch_scope.clone(),
+                audience: branch_scope.clone().into(),
                 trace: TraceContext::generate(),
                 occurred_at: OffsetDateTime::now_utc(),
             })
@@ -47,7 +47,7 @@ async fn work_diary_update_and_confirm_succeed_as_runtime_role(owner_pool: PgPoo
                 expected_updated_at: None,
                 actor,
                 date: DIARY_DATE,
-                branch_scope: branch_scope.clone(),
+                audience: branch_scope.clone().into(),
                 body: generated.body,
                 trace: TraceContext::generate(),
                 occurred_at: OffsetDateTime::now_utc() + Duration::seconds(1),
@@ -61,7 +61,7 @@ async fn work_diary_update_and_confirm_succeed_as_runtime_role(owner_pool: PgPoo
                 expected_updated_at: None,
                 actor,
                 date: DIARY_DATE,
-                branch_scope,
+                audience: branch_scope.into(),
                 trace: TraceContext::generate(),
                 occurred_at: OffsetDateTime::now_utc() + Duration::seconds(2),
             })

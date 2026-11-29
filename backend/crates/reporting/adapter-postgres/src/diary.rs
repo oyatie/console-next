@@ -8,7 +8,7 @@ impl PgKpiRepository {
     ) -> Result<WorkDiaryDraft, PgReportingError> {
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
-        let scope_key = scope_key(&query.branch_scope);
+        let scope_key = scope_key(query.audience.as_scope());
         if let Some(draft) = self.fetch_work_diary(query.date, &scope_key).await? {
             return Ok(draft);
         }
@@ -16,7 +16,7 @@ impl PgKpiRepository {
         let body = self.generate_work_diary_body(&query).await?;
         let body_value = serde_json::to_value(&body)?;
         let draft_id = uuid::Uuid::new_v4();
-        let branch_id = single_branch(&query.branch_scope);
+        let branch_id = single_branch(query.audience.as_scope());
         let event = audit_event(
             "work_diary.generate",
             query.actor,
@@ -81,7 +81,7 @@ impl PgKpiRepository {
         command: WorkDiaryUpdateCommand,
     ) -> Result<WorkDiaryDraft, PgReportingError> {
         let org = current_org().map_err(KernelError::from)?;
-        let scope_key = scope_key(&command.branch_scope);
+        let scope_key = scope_key(command.audience.as_scope());
         let existing = self
             .fetch_work_diary(command.date, &scope_key)
             .await?
@@ -96,7 +96,7 @@ impl PgKpiRepository {
             command.actor,
             "work_diary_draft",
             existing.id,
-            single_branch(&command.branch_scope),
+            single_branch(command.audience.as_scope()),
             command.trace,
             command.occurred_at,
         )?
@@ -142,7 +142,7 @@ impl PgKpiRepository {
         command: WorkDiaryConfirmCommand,
     ) -> Result<WorkDiaryDraft, PgReportingError> {
         let org = current_org().map_err(KernelError::from)?;
-        let scope_key = scope_key(&command.branch_scope);
+        let scope_key = scope_key(command.audience.as_scope());
         let existing = self
             .fetch_work_diary(command.date, &scope_key)
             .await?
@@ -156,7 +156,7 @@ impl PgKpiRepository {
             command.actor,
             "work_diary_draft",
             existing.id,
-            single_branch(&command.branch_scope),
+            single_branch(command.audience.as_scope()),
             command.trace,
             command.occurred_at,
         )?

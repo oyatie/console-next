@@ -22,6 +22,8 @@
 //! lane merges it into `build_router` (this crate does not touch that merge).
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod access;
+use access::EvidenceAccess;
 mod ingest;
 pub const TIMESTAMPED_PATH: &str = "/api/v1/evidence/objects/timestamped";
 mod register_read;
@@ -53,7 +55,6 @@ use console_kernel_core::{
     TraceContext, UserId,
 };
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Action, Feature, Principal, authorize_org_wide};
 use console_platform_db::{DbError, with_audits};
 use console_platform_request_context::current_org;
 use console_platform_storage::S3ObjectStore;
@@ -365,7 +366,7 @@ async fn verify_object(
     headers: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Result<Json<EvidenceVerifyReport>, RestError> {
-    let principal = authorize(&state, &headers, Feature::EvidenceAttach).await?;
+    let principal = EvidenceAccess::Inspect.actor(&state, &headers).await?;
     let report = state
         .verify_object_fixity(
             principal.user_id,
@@ -455,7 +456,7 @@ async fn hold_object(
     Path(id): Path<Uuid>,
     Json(body): Json<HoldRequest>,
 ) -> Result<Response, RestError> {
-    let principal = authorize(&state, &headers, Feature::RoleManage).await?;
+    let principal = EvidenceAccess::ManageHold.actor(&state, &headers).await?;
     let object_id = EvidenceObjectId::from_uuid(id);
     let now = OffsetDateTime::now_utc();
     let trace = TraceContext::generate();
@@ -547,31 +548,6 @@ impl HoldError {
             }
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Auth
-// ---------------------------------------------------------------------------
-
-/// The console EvidenceCard is an org-scoped compliance surface. Reads + verify
-/// gate on `EvidenceAttach`; the legal-hold mutation gates on the org-admin
-/// `RoleManage` capability (a hold is governance-grade).
-// legacy role matrix is the sole enforcer today; the wire lane may
-// swap these for the granular `evidence_*` feature keys already in the catalog.
-async fn authorize(
-    state: &DocsRestState,
-    headers: &HeaderMap,
-    feature: Feature,
-) -> Result<Principal, RestError> {
-    let verifier = state.jwt_verifier.as_ref().ok_or_else(|| {
-        RestError::unavailable("JWT verification is not configured for evidence API")
-    })?;
-    let principal =
-        console_platform_request_context::resolve_principal(verifier, state.docs.pool(), headers)
-            .await
-            .map_err(rest_error_from_request_context)?;
-    authorize_org_wide(&principal, Action::new(feature)).map_err(RestError::from_kernel)?;
-    Ok(principal)
 }
 
 // ---------------------------------------------------------------------------

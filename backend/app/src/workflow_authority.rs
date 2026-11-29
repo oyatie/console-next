@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use console_kernel_core::{BranchId, KernelError};
-use console_platform_authz::{
-    Action, AuthorizationRequest, AuthorizationResource, Feature, Principal, RlsScopeProof,
-};
-use console_workflow_runtime::{
-    WAITING_COMPLETION_DOMAIN, build_guard_request, guard, workflow_coexistence_entry,
-};
+use console_kernel_core::BranchId;
+use console_platform_authz::{Feature, Principal};
+use console_workflow_runtime::{WAITING_COMPLETION_DOMAIN, guard, workflow_coexistence_entry};
 use std::str::FromStr;
 pub(crate) const WORKFLOW_AUTHORITY_ROLE_KEYS: [&str; 4] =
     ["hr_reviewer", "manager_approver", "executive", "admin"];
@@ -93,32 +89,4 @@ pub(crate) fn held_authority_role_keys(
         .collect()
 }
 
-pub(crate) fn spine_guard_request(
-    principal: &Principal,
-    required_policy: &str,
-    org: console_kernel_core::OrgId,
-    branch: Option<BranchId>,
-    resource_type: &str,
-    object_id: &str,
-    domain: &str,
-) -> Result<AuthorizationRequest, KernelError> {
-    let Some(branch) = branch else {
-        let feature = Feature::from_str(required_policy)?;
-        let resource = AuthorizationResource::branchless(org, resource_type.to_owned())
-            .with_resource_id(object_id.to_owned());
-        return Ok(
-            AuthorizationRequest::new(principal.clone(), Action::new(feature), resource)
-                .with_policy_domain(domain.to_owned())
-                .with_rls_scope_proof(RlsScopeProof::runtime_role_guc(org)),
-        );
-    };
-    build_guard_request(
-        principal,
-        required_policy,
-        org,
-        branch,
-        resource_type,
-        object_id,
-        domain,
-    )
-}
+pub(crate) use console_workflow_runtime::build_guard_request as spine_guard_request;

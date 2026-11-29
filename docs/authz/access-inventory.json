@@ -87,12 +87,6 @@
     },
     {
       "model": "BranchScope",
-      "file": "backend/app/src/workflow_object_context.rs",
-      "kind": "reference",
-      "count": 5
-    },
-    {
-      "model": "BranchScope",
       "file": "backend/crates/attendance/adapter-postgres/src/lib.rs",
       "kind": "reference",
       "count": 8
@@ -161,7 +155,7 @@
       "model": "BranchScope",
       "file": "backend/crates/consulting/rest/src/lib.rs",
       "kind": "reference",
-      "count": 5
+      "count": 1
     },
     {
       "model": "BranchScope",
@@ -174,12 +168,6 @@
       "file": "backend/crates/dispatch/application/src/lib.rs",
       "kind": "reference",
       "count": 2
-    },
-    {
-      "model": "BranchScope",
-      "file": "backend/crates/dispatch/rest/src/lib.rs",
-      "kind": "reference",
-      "count": 12
     },
     {
       "model": "BranchScope",
@@ -437,7 +425,7 @@
       "model": "BranchScope",
       "file": "backend/crates/inspection/adapter-postgres/src/lib.rs",
       "kind": "reference",
-      "count": 9
+      "count": 1
     },
     {
       "model": "BranchScope",
@@ -449,7 +437,7 @@
       "model": "BranchScope",
       "file": "backend/crates/inspection/rest/src/lib.rs",
       "kind": "reference",
-      "count": 4
+      "count": 1
     },
     {
       "model": "BranchScope",
@@ -635,7 +623,7 @@
       "model": "BranchScope",
       "file": "backend/crates/platform/authz/src/decide.rs",
       "kind": "reference",
-      "count": 11
+      "count": 9
     },
     {
       "model": "BranchScope",
@@ -809,7 +797,7 @@
       "model": "BranchScope",
       "file": "backend/crates/registry/adapter-postgres/src/lib.rs",
       "kind": "reference",
-      "count": 42
+      "count": 40
     },
     {
       "model": "BranchScope",
@@ -821,25 +809,25 @@
       "model": "BranchScope",
       "file": "backend/crates/registry/rest/src/lib.rs",
       "kind": "reference",
-      "count": 23
+      "count": 8
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/reporting/adapter-postgres/src/lib.rs",
       "kind": "reference",
-      "count": 42
+      "count": 25
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/reporting/application/src/lib.rs",
       "kind": "reference",
-      "count": 18
+      "count": 14
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/reporting/rest/src/lib.rs",
       "kind": "reference",
-      "count": 7
+      "count": 3
     },
     {
       "model": "BranchScope",
@@ -863,7 +851,7 @@
       "model": "BranchScope",
       "file": "backend/crates/support/rest/src/lib.rs",
       "kind": "reference",
-      "count": 13
+      "count": 6
     },
     {
       "model": "BranchScope",
@@ -875,19 +863,19 @@
       "model": "BranchScope",
       "file": "backend/crates/workorder/adapter-postgres/src/lib.rs",
       "kind": "reference",
-      "count": 8
+      "count": 4
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/workorder/application/src/lib.rs",
       "kind": "reference",
-      "count": 3
+      "count": 2
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/workorder/rest/src/lib.rs",
       "kind": "reference",
-      "count": 26
+      "count": 20
     },
     {
       "model": "finding",
@@ -999,15 +987,9 @@
     },
     {
       "model": "matrix",
-      "file": "backend/app/src/workflow_object_context.rs",
-      "kind": "reference",
-      "count": 4
-    },
-    {
-      "model": "matrix",
       "file": "backend/app/src/workflow_studio.rs",
       "kind": "reference",
-      "count": 3
+      "count": 2
     },
     {
       "model": "matrix",
@@ -1055,19 +1037,13 @@
       "model": "matrix",
       "file": "backend/crates/consulting/rest/src/lib.rs",
       "kind": "reference",
-      "count": 2
+      "count": 1
     },
     {
       "model": "matrix",
       "file": "backend/crates/dispatch/rest/src/lib.rs",
       "kind": "reference",
       "count": 12
-    },
-    {
-      "model": "matrix",
-      "file": "backend/crates/docs/rest/src/lib.rs",
-      "kind": "reference",
-      "count": 6
     },
     {
       "model": "matrix",
@@ -1085,7 +1061,7 @@
       "model": "matrix",
       "file": "backend/crates/equipment/rest/src/lib.rs",
       "kind": "reference",
-      "count": 10
+      "count": 6
     },
     {
       "model": "matrix",
@@ -1175,7 +1151,7 @@
       "model": "matrix",
       "file": "backend/crates/inspection/rest/src/lib.rs",
       "kind": "reference",
-      "count": 8
+      "count": 4
     },
     {
       "model": "matrix",
@@ -1192,12 +1168,6 @@
     {
       "model": "matrix",
       "file": "backend/crates/logistics/rest/src/lib.rs",
-      "kind": "reference",
-      "count": 3
-    },
-    {
-      "model": "matrix",
-      "file": "backend/crates/notices/rest/src/lib.rs",
       "kind": "reference",
       "count": 3
     },
@@ -1361,13 +1331,7 @@
       "model": "matrix",
       "file": "backend/crates/registry/rest/src/lib.rs",
       "kind": "reference",
-      "count": 6
-    },
-    {
-      "model": "matrix",
-      "file": "backend/crates/reporting/rest/src/lib.rs",
-      "kind": "reference",
-      "count": 7
+      "count": 2
     },
     {
       "model": "matrix",
@@ -1389,12 +1353,6 @@
     },
     {
       "model": "matrix",
-      "file": "backend/crates/support/rest/src/lib.rs",
-      "kind": "reference",
-      "count": 10
-    },
-    {
-      "model": "matrix",
       "file": "backend/crates/workflow/runtime/src/authz_guard.rs",
       "kind": "reference",
       "count": 1
@@ -1403,7 +1361,7 @@
       "model": "matrix",
       "file": "backend/crates/workorder/rest/src/lib.rs",
       "kind": "reference",
-      "count": 49
+      "count": 43
     },
     {
       "model": "ScopeGrant",

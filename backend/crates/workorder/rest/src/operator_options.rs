@@ -38,12 +38,9 @@ pub(super) async fn options(
         OptionKind::Approver => &[AssigneeManage],
         OptionKind::PlanOrder => &[DailyPlanRequest, DailyPlanReview],
     };
-    let scope = console_platform_authz::visible_feature_scope(&p, features)
-        .map_err(RestError::from_kernel)?;
-    let branches = match scope {
-        BranchScope::All => None,
-        BranchScope::Branches(v) => Some(v.into_iter().map(|b| *b.as_uuid()).collect::<Vec<_>>()),
-    };
+    let scope =
+        console_platform_authz::feature_branches(&p, features).map_err(RestError::from_kernel)?;
+    let branches = scope.branch_ids();
     let search = q.q.unwrap_or_default();
     if search.chars().count() > 160 {
         return Err(RestError::bad_request("search exceeds 160 characters"));
@@ -54,15 +51,15 @@ pub(super) async fn options(
     }
     let mine = matches!(q.kind, OptionKind::Mechanic)
         && branch.is_some_and(|b| {
-            [AssigneeManage, DailyPlanReview]
-                .iter()
-                .all(|f| authorize(&p, Action::new(*f), BranchId::from_uuid(b)).is_err())
+            [AssigneeManage, DailyPlanReview].iter().all(|f| {
+                console_platform_authz::permit_branch(&p, *f, BranchId::from_uuid(b)).is_err()
+            })
         });
     let assigned = matches!(q.kind, OptionKind::PlanOrder)
         && branch.is_some_and(|b| {
-            [WorkOrderReadAll, DailyPlanReview]
-                .iter()
-                .all(|f| authorize(&p, Action::new(*f), BranchId::from_uuid(b)).is_err())
+            [WorkOrderReadAll, DailyPlanReview].iter().all(|f| {
+                console_platform_authz::permit_branch(&p, *f, BranchId::from_uuid(b)).is_err()
+            })
         });
     let inner = match q.kind {
         OptionKind::Branch => {
@@ -115,9 +112,10 @@ pub(super) fn allow_plan(
 ) -> Result<(), RestError> {
     if [Feature::DailyPlanReview, Feature::OrgWideQueueTriage]
         .iter()
-        .any(|f| authorize(p, Action::new(*f), plan.branch_id).is_ok())
+        .any(|f| console_platform_authz::permit_branch(p, *f, plan.branch_id).is_ok())
         || (p.user_id == plan.mechanic_id
-            && authorize(p, Action::new(Feature::DailyPlanRequest), plan.branch_id).is_ok())
+            && console_platform_authz::permit_branch(p, Feature::DailyPlanRequest, plan.branch_id)
+                .is_ok())
     {
         return Ok(());
     }

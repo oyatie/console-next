@@ -6,7 +6,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod equipment_revision;
-use equipment_revision::{fetch_equipment_admin_row, lock_observed_revision};
+use equipment_revision::lock_observed_revision;
 mod substitution_history;
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -381,10 +381,9 @@ impl PgRegistryStore {
         if command.fields.is_empty() {
             return Err(KernelError::validation("no equipment fields to update").into());
         }
-        let existing =
-            fetch_equipment_admin_row(self.pool(), command.equipment_id, &command.branch_scope)
-                .await?
-                .ok_or_else(|| KernelError::not_found("equipment was not found"))?;
+        let existing = self
+            .required_admin_row(command.equipment_id, command.branch_scope.clone())
+            .await?;
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
         let before_snapshot = existing.snapshot.clone();
@@ -517,10 +516,9 @@ impl PgRegistryStore {
         command: RollbackEquipmentCommand,
         expected: Option<OffsetDateTime>,
     ) -> Result<i32, PgRegistryError> {
-        let existing =
-            fetch_equipment_admin_row(self.pool(), command.equipment_id, &command.branch_scope)
-                .await?
-                .ok_or_else(|| KernelError::not_found("equipment was not found"))?;
+        let existing = self
+            .required_admin_row(command.equipment_id, command.branch_scope.clone())
+            .await?;
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
         let equipment_id = command.equipment_id;
@@ -596,10 +594,9 @@ impl PgRegistryStore {
         command: DeleteEquipmentCommand,
         expected: Option<OffsetDateTime>,
     ) -> Result<(), PgRegistryError> {
-        let existing =
-            fetch_equipment_admin_row(self.pool(), command.equipment_id, &command.branch_scope)
-                .await?
-                .ok_or_else(|| KernelError::not_found("equipment was not found"))?;
+        let existing = self
+            .required_admin_row(command.equipment_id, command.branch_scope.clone())
+            .await?;
         if existing.status == EquipmentStatus::Disposed {
             return Err(KernelError::conflict("equipment is already disposed").into());
         }
@@ -929,7 +926,7 @@ impl PgRegistryStore {
                 let substitutions = fetch_equipment_timeline_substitutions(
                     tx.as_mut(),
                     equipment_id,
-                    &branch_scope,
+                    &branch_scope.clone().into(),
                 )
                 .await?;
                 let cost_summary =
@@ -3234,7 +3231,7 @@ fn update_after_snapshot(
     let mut after = before.clone();
     let Some(map) = after.as_object_mut() else {
         // The before-snapshot is always built as a JSON object by
-        // `fetch_equipment_admin_row`; if that ever changes, fall back to the
+        // `required_admin_row`; if that ever changes, fall back to the
         // unmodified before-image rather than panicking.
         return after;
     };

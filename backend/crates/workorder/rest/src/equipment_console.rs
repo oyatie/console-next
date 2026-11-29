@@ -20,8 +20,8 @@ async fn lookup_equipment(
     headers: HeaderMap,
     Query(query): Query<EquipmentLookupQuery>,
 ) -> Result<Json<EquipmentLookupResponse>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_read_scope(&principal).map_err(RestError::from_kernel)?;
     let management_no = normalize_management_no(&query.management_no)?;
     let org = current_org()
@@ -33,7 +33,7 @@ async fn lookup_equipment(
     let exact_rows = fetch_equipment_lookup_candidates(
         &state,
         *org.as_uuid(),
-        &principal.branch_scope,
+        audience.as_scope(),
         management_no.clone(),
         true,
     )
@@ -54,7 +54,7 @@ async fn lookup_equipment(
     let norm_rows = fetch_equipment_lookup_candidates(
         &state,
         *org.as_uuid(),
-        &principal.branch_scope,
+        audience.as_scope(),
         management_no,
         false,
     )
@@ -76,8 +76,8 @@ async fn autocomplete_equipment(
     headers: HeaderMap,
     Query(query): Query<EquipmentAutocompleteQuery>,
 ) -> Result<Json<EquipmentAutocompletePage>, RestError> {
-    let mut principal = principal_from_headers(&state, &headers).await?;
-    principal.branch_scope =
+    let principal = principal_from_headers(&state, &headers).await?;
+    let audience =
         console_platform_authz::equipment_read_scope(&principal).map_err(RestError::from_kernel)?;
     let raw_query = normalize_management_no(&query.q)?;
     let limit = normalize_limit(query.limit, 10, 20)?;
@@ -100,7 +100,7 @@ async fn autocomplete_equipment(
     );
     push_branch_scope_filter(
         &mut builder,
-        &principal.branch_scope,
+        audience.as_scope(),
         BranchColumn::new("e.branch_id").map_err(RestError::from_kernel)?,
     );
     // management_no is leading-zero-insensitive (stored '010' matches typed

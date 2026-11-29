@@ -10,13 +10,16 @@ pub(super) struct RegisterPage {
     visible_only: bool,
 }
 impl RegisterPage {
-    fn observation_scope(&self, p: &Principal) -> Result<BranchScope, RestError> {
+    fn observation_scope(
+        &self,
+        p: &Principal,
+    ) -> Result<console_kernel_core::BranchAudience, RestError> {
         if self.visible_only {
             return console_platform_authz::rental_observation_scope(p).map_err(RestError::kernel);
         }
-        authorize_org_wide(p, Action::new(Feature::Equipment3rObserve))
+        console_platform_authz::permit_organization(p, Feature::Equipment3rObserve)
             .map_err(RestError::kernel)?;
-        Ok(BranchScope::All)
+        Ok(p.session_branches())
     }
 
     fn bounds(&self) -> Result<(i64, i64), RestError> {

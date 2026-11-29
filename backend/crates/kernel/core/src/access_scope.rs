@@ -2,8 +2,88 @@
 //! [`BranchScope`](crate::BranchScope) remains the per-org projection consumed
 //! by current authz/repository code.
 
-use crate::{BranchId, BranchScope, OrgId};
+use crate::branch::BranchScope::{self, All, Branches};
+use crate::{BranchId, OrgId};
 use std::collections::BTreeSet;
+
+/// Residual branch audience of a server decision. SQL NULL encodes unrestricted
+/// access, while an empty array explicitly admits no rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchAudience(BranchScope);
+
+impl From<BranchScope> for BranchAudience {
+    fn from(scope: BranchScope) -> Self {
+        Self(scope)
+    }
+}
+
+impl From<BranchAudience> for BranchScope {
+    fn from(audience: BranchAudience) -> Self {
+        audience.0
+    }
+}
+
+impl BranchAudience {
+    #[must_use]
+    pub const fn all() -> Self {
+        Self(All)
+    }
+    #[must_use]
+    pub fn none() -> Self {
+        Self(Branches(BTreeSet::new()))
+    }
+    #[must_use]
+    pub fn single(branch: BranchId) -> Self {
+        Self(Branches(BTreeSet::from([branch])))
+    }
+    #[must_use]
+    pub const fn as_scope(&self) -> &BranchScope {
+        &self.0
+    }
+    #[must_use]
+    pub fn allows(&self, branch: BranchId) -> bool {
+        self.0.allows(branch)
+    }
+    #[must_use]
+    pub fn is_all(&self) -> bool {
+        self.0.is_all()
+    }
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    #[must_use]
+    pub fn intersect(&self, other: &Self) -> Self {
+        Self(self.0.intersect(&other.0))
+    }
+    #[must_use]
+    pub fn covers(&self, other: &Self) -> bool {
+        self.0.covers(&other.0)
+    }
+    #[must_use]
+    pub fn overlaps(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Branches(left), Branches(right)) => !left.is_disjoint(right),
+            _ => !self.is_empty() && !other.is_empty(),
+        }
+    }
+    #[must_use]
+    pub fn union(&self, other: &Self) -> Self {
+        match (&self.0, &other.0) {
+            (Branches(left), Branches(right)) => {
+                Self(Branches(left.union(right).copied().collect()))
+            }
+            _ => Self::all(),
+        }
+    }
+    #[must_use]
+    pub fn branch_ids(&self) -> Option<Vec<uuid::Uuid>> {
+        match &self.0 {
+            All => None,
+            Branches(ids) => Some(ids.iter().map(|id| *id.as_uuid()).collect()),
+        }
+    }
+}
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
@@ -84,15 +164,15 @@ impl AccessScope {
         projection: Option<&BranchProjection>,
     ) -> BranchScope {
         match self.level {
-            AccessScopeLevel::Group => BranchScope::All,
-            AccessScopeLevel::Org if self.node_id.as_uuid() == org_id.as_uuid() => BranchScope::All,
-            AccessScopeLevel::Org => BranchScope::none(),
+            AccessScopeLevel::Group => All,
+            AccessScopeLevel::Org if self.node_id.as_uuid() == org_id.as_uuid() => All,
+            AccessScopeLevel::Org => Branches(BTreeSet::new()),
             AccessScopeLevel::Region | AccessScopeLevel::Branch | AccessScopeLevel::Worksite => {
                 match projection {
                     Some(p) if p.node_id == self.node_id && p.org_id == org_id => {
-                        BranchScope::Branches(p.branches.clone())
+                        Branches(p.branches.clone())
                     }
-                    _ => BranchScope::none(),
+                    _ => Branches(BTreeSet::new()),
                 }
             }
         }

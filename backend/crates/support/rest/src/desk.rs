@@ -19,28 +19,10 @@ pub const ROUTES: &[&str] = &[
 ];
 
 /// Narrow list reads to the branches where a concrete management decision succeeds.
-pub fn staff_scope(principal: &Principal) -> Result<BranchScope, KernelError> {
-    let action = Action::new(Feature::AssigneeManage);
-    if authorize_capability(principal, action).is_ok() {
-        return Ok(principal.branch_scope.clone());
-    }
-    let mut allowed = std::collections::BTreeSet::new();
-    for grant in &principal.effective_feature_grants {
-        if grant.feature == Feature::AssigneeManage
-            && let BranchScope::Branches(branches) = &grant.branch_scope
-        {
-            allowed.extend(
-                branches
-                    .iter()
-                    .filter(|b| authorize(principal, action, **b).is_ok())
-                    .copied(),
-            );
-        }
-    }
-    if allowed.is_empty() {
-        return Err(KernelError::forbidden("support desk authority is required"));
-    }
-    Ok(BranchScope::Branches(allowed))
+pub fn staff_scope(
+    principal: &Principal,
+) -> Result<console_kernel_core::BranchAudience, KernelError> {
+    console_platform_authz::feature_branches(principal, &[Feature::AssigneeManage])
 }
 
 #[derive(Deserialize)]

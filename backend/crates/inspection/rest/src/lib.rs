@@ -24,7 +24,7 @@ use console_kernel_core::{
     BranchId, EquipmentId, ErrorKind, InspectionScheduleId, KernelError, TraceContext, UserId,
 };
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Action, Feature, Principal, authorize, authorize_capability};
+use console_platform_authz::{Action, Feature, Principal, authorize};
 use console_platform_db::DbError;
 use serde::{Deserialize, Serialize};
 use time::macros::format_description;
@@ -151,7 +151,7 @@ async fn complete_round(
     let schedule_id = InspectionScheduleId::from_uuid(schedule_id);
     let branch_id = state
         .store
-        .schedule_branch_in_scope(schedule_id, &principal.branch_scope)
+        .schedule_branch_in_scope(schedule_id, &principal.session_branches())
         .await
         .map_err(RestError::from_store)?;
     authorize(

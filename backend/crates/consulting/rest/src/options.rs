@@ -105,6 +105,7 @@ pub(super) async fn list_options(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use console_kernel_core::BranchScope;
     use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel, Role};
     #[test]
     fn consulting_management_alone_does_not_grant_customer_directory_reads() {

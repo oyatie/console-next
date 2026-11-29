@@ -22,9 +22,8 @@ pub(super) async fn resolve_subject_branch(
     Ok(branch_id.map(|branch| branch.map(BranchId::from_uuid)))
 }
 
-/// Subject authorization is computed after loading the actual source branch.
-/// `authorize` intersects the principal's live branch scope with any custom
-/// grant's branch scope, so an A-only grant cannot read a B subject.
+/// Resolve the permitted audience against the persisted branch. A branchless
+/// subject is visible only when that audience spans the tenant.
 pub(super) fn subject_authorized(
     principal: &Principal,
     object_type: WorkflowObjectKind,
@@ -35,21 +34,8 @@ pub(super) fn subject_authorized(
         WorkflowObjectKind::SupportTicket => Feature::Login,
     };
     match branch {
-        Some(branch) => authorize(principal, Action::new(feature), branch).is_ok(),
-        // A nullable support-ticket branch is tenant-wide. It is deliberately
-        // unavailable to a branch-scoped caller, even if a Login grant itself
-        // names an individual branch.
-        None => {
-            principal.branch_scope == BranchScope::All
-                && (principal
-                    .roles
-                    .iter()
-                    .any(|role| permission_for(*role, feature) == PermissionLevel::Allow)
-                    || principal.effective_feature_grants.iter().any(|grant| {
-                        grant.feature == feature
-                            && grant.permission == PermissionLevel::Allow
-                            && grant.branch_scope == BranchScope::All
-                    }))
-        }
+        Some(branch) => console_platform_authz::permit_branch(principal, feature, branch).is_ok(),
+        None => console_platform_authz::feature_branches(principal, &[feature])
+            .is_ok_and(|branches| branches.is_all()),
     }
 }

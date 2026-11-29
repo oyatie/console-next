@@ -4,7 +4,7 @@
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{FromRequestParts, Path, Query, State};
@@ -21,13 +21,10 @@ use console_dispatch_application::{
 };
 use console_dispatch_domain::{DispatchResponseKind, DispatchTimerConfig};
 use console_kernel_core::{
-    BranchScope, ErrorKind, KernelError, P1DispatchAlertId, P1DispatchId, TraceContext, UserId,
-    WorkOrderId,
+    ErrorKind, KernelError, P1DispatchAlertId, P1DispatchId, TraceContext, UserId, WorkOrderId,
 };
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{
-    Action, EffectiveFeatureGrant, Feature, PermissionLevel, Principal, authorize, permission_for,
-};
+use console_platform_authz::{Action, Feature, Principal, authorize};
 use console_platform_jobs::{JobQueue, JobQueueError, JobRequest};
 use console_platform_push::{FcmPushMessage, PushError, PushNotifier};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -194,7 +191,7 @@ async fn list_dispatch_queue(
     DispatchQuery(query): DispatchQuery<DispatchQueueRequest>,
 ) -> Result<Json<DispatchQueuePage>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    let branch_scope = authorized_feature_scope(&principal, Feature::WorkOrderReadAll)?;
+    let audience = scope::queue_audience(&principal)?;
     let now = time::OffsetDateTime::now_utc();
     let after = query
         .after
@@ -213,7 +210,7 @@ async fn list_dispatch_queue(
     let page = state
         .store
         .list_dispatch_queue(ListDispatchQueueQuery {
-            branch_scope,
+            branch_scope: audience.into(),
             statuses,
             limit,
             after,
@@ -550,7 +547,7 @@ fn provider_failure_reason(err: PushError) -> String {
 }
 
 mod scope;
-use scope::{authorized_feature_scope, principal_from_headers};
+use scope::principal_from_headers;
 fn current_trace_context() -> TraceContext {
     TraceContext::generate()
 }

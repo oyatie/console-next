@@ -16,9 +16,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use console_kernel_core::{AuditAction, AuditEvent, BranchScope, KernelError, OrgId, UserId};
+use console_kernel_core::{AuditAction, AuditEvent, KernelError, OrgId, UserId};
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Feature, Principal, authorize_org_wide};
+use console_platform_authz::{Feature, Principal, permit_consulting, permit_organization};
 use console_platform_db::{DbError, with_audits, with_org_conn};
 use console_platform_request_context::{RequestContextError, current_audit_context, current_org};
 use serde::{Deserialize, Serialize};
@@ -778,23 +778,7 @@ fn require(principal: &Principal, write: bool) -> Result<(), RestError> {
     } else {
         Feature::ConsultingRead
     };
-    // Consulting records have no branch. Only the tenant node of a governed
-    // grant can authorize them, and neither role line widens other data scopes.
-    if principal.support.is_none()
-        && principal.scope_grants.iter().any(|grant| {
-            grant.feature == feature
-                && grant.kind == console_platform_authz::access::NodeKind::Tenant
-                && grant.id == *principal.org_id.as_uuid()
-        })
-    {
-        return Ok(());
-    }
-    if principal.branch_scope != BranchScope::All {
-        return Err(RestError::kernel(KernelError::forbidden(
-            "organization-wide consulting scope is required",
-        )));
-    }
-    authorize_org_wide(principal, feature.into()).map_err(RestError::kernel)
+    permit_consulting(principal, feature).map_err(RestError::kernel)
 }
 async fn principal(
     state: &ConsultingRestState,

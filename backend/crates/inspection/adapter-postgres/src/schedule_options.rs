@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 use console_inspection_application::{ScheduleOption, ScheduleOptionKind, ScheduleOptions};
+use console_kernel_core::BranchAudience;
 
 impl PgInspectionStore {
     pub async fn schedule_options(
         &self,
         kind: ScheduleOptionKind,
-        scope: BranchScope,
+        scope: BranchAudience,
         branch: Option<BranchId>,
         search: String,
         offset: i64,
@@ -23,7 +24,7 @@ impl PgInspectionStore {
         }
         let scope = branch.map_or_else(
             || scope.clone(),
-            |id| scope.intersect(&BranchScope::single(id)),
+            |id| scope.intersect(&BranchAudience::single(id)),
         );
         with_org_conn::<_, _, PgInspectionError>(&self.pool, org, move |tx| Box::pin(async move {
             let source = match kind {
@@ -59,27 +60,18 @@ impl PgInspectionStore {
 
 pub(super) fn push_branch_column_filter(
     builder: &mut QueryBuilder<Postgres>,
-    branch_scope: &BranchScope,
+    scope: &BranchAudience,
     column: &'static str,
 ) {
-    match branch_scope {
-        BranchScope::All => {
-            builder.push("TRUE");
-        }
-        BranchScope::Branches(branches) if branches.is_empty() => {
-            builder.push("FALSE");
-        }
-        BranchScope::Branches(branches) => {
-            let branch_ids = branches
-                .iter()
-                .map(|branch_id| *branch_id.as_uuid())
-                .collect::<Vec<_>>();
-            builder.push(column);
-            builder.push(" = ANY(");
-            builder.push_bind(branch_ids);
-            builder.push(")");
-        }
-    };
+    if let Some(ids) = scope.branch_ids() {
+        builder
+            .push(column)
+            .push(" = ANY(")
+            .push_bind(ids)
+            .push(")");
+    } else {
+        builder.push("TRUE");
+    }
 }
 
 pub(super) async fn ensure_prevention_mechanic_tx(

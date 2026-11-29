@@ -19,13 +19,13 @@ pub(super) async fn list(
     Query(query): Query<OptionsQuery>,
 ) -> Result<Json<ScheduleOptions>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    authorize_capability(&principal, Action::new(Feature::InspectionScheduleManage))
+    console_platform_authz::permit_capability(&principal, Feature::InspectionScheduleManage)
         .map_err(RestError::from_kernel)?;
     let page = state
         .store
         .schedule_options(
             query.kind,
-            principal.branch_scope,
+            principal.session_branches(),
             query.branch_id,
             query.q,
             query.offset,

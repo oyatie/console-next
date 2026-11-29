@@ -257,7 +257,7 @@ impl PgKpiRepository {
             .get_or_generate_work_diary_inner(WorkDiaryQuery {
                 actor: query.actor,
                 date: query.date,
-                branch_scope: query.branch_scope.clone(),
+                audience: query.branch_scope.clone().into(),
                 trace: query.trace.clone(),
                 occurred_at: query.occurred_at,
             })
@@ -295,7 +295,7 @@ impl PgKpiRepository {
             .query_summary(KpiQuery {
                 period,
                 scope: query.scope,
-                branch_scope: query.branch_scope.clone(),
+                audience: query.branch_scope.clone().into(),
             })
             .await?;
         let bytes = render_kpi(&report)?;
@@ -418,7 +418,7 @@ impl PgKpiRepository {
         date: Date,
         branch_scope: &BranchScope,
     ) -> Result<Vec<DailyStatusRow>, PgReportingError> {
-        let mut builder = diary_sources::results(date, branch_scope);
+        let mut builder = diary_sources::results(date, &branch_scope.clone().into());
         builder.push(" LIMIT ");
         builder.push_bind(MAX_LIST_ROWS);
 
@@ -435,7 +435,7 @@ impl PgKpiRepository {
         date: Date,
         branch_scope: &BranchScope,
     ) -> Result<Vec<DailyStatusRow>, PgReportingError> {
-        let mut builder = diary_sources::plans(date, branch_scope);
+        let mut builder = diary_sources::plans(date, &branch_scope.clone().into());
         builder.push(" LIMIT ");
         builder.push_bind(MAX_LIST_ROWS);
 
@@ -838,33 +838,28 @@ impl WorkDiaryDraftPort for PgKpiRepository {
     }
 }
 
-fn push_branch_scope_filter(builder: &mut QueryBuilder<Postgres>, branch_scope: &BranchScope) {
-    push_branch_column_filter(builder, branch_scope, "w.branch_id");
-}
-
 fn push_branch_column_filter(
     builder: &mut QueryBuilder<Postgres>,
     branch_scope: &BranchScope,
     column: &'static str,
 ) {
-    match branch_scope {
-        BranchScope::All => {
-            builder.push("TRUE");
-        }
-        BranchScope::Branches(branches) if branches.is_empty() => {
-            builder.push("FALSE");
-        }
-        BranchScope::Branches(branches) => {
-            let branch_ids = branches
-                .iter()
-                .map(|branch_id| *branch_id.as_uuid())
-                .collect::<Vec<_>>();
-            builder.push(column);
-            builder.push(" = ANY(");
-            builder.push_bind(branch_ids);
-            builder.push(")");
-        }
-    };
+    push_audience_filter(builder, &branch_scope.clone().into(), column);
+}
+
+fn push_audience_filter(
+    builder: &mut QueryBuilder<Postgres>,
+    audience: &console_kernel_core::BranchAudience,
+    column: &'static str,
+) {
+    if let Some(ids) = audience.branch_ids() {
+        builder
+            .push(column)
+            .push(" = ANY(")
+            .push_bind(ids)
+            .push(")");
+    } else {
+        builder.push("TRUE");
+    }
 }
 
 fn push_requested_scope_filter(builder: &mut QueryBuilder<Postgres>, scope: KpiScope) {

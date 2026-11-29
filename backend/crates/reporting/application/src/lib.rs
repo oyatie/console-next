@@ -19,7 +19,7 @@ use time::Date;
 pub struct KpiQuery {
     pub period: Period,
     pub scope: KpiScope,
-    pub branch_scope: BranchScope,
+    pub audience: console_kernel_core::BranchAudience,
 }
 
 /// Audited KPI workbook download request. Carries the same aggregation inputs as

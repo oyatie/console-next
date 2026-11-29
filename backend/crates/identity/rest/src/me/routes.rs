@@ -69,8 +69,8 @@ pub(crate) async fn get_me_authz(
     let (read_benefits, manage_benefits) = (state.benefit_access)(&principal);
     let (read_compliance, manage_compliance) = (state.compliance_access)(&principal);
     let (read_consulting, manage_consulting) = (state.consulting_access)(&principal);
-    use console_platform_authz::{Action, Feature, authorize_capability};
-    let may = |feature| authorize_capability(&principal, Action::new(feature)).is_ok();
+    use console_platform_authz::Feature;
+    let may = |feature| console_platform_authz::permit_capability(&principal, feature).is_ok();
     let (registry, rentals) = state.equipment_served;
     let sales = state.sales_served && may(Feature::SalesManage);
     let kpi = state.reporting_served && may(Feature::KpiRead);

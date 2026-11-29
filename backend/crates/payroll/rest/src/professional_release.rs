@@ -11,7 +11,7 @@ use axum::{
     routing::get,
 };
 use console_payroll_adapter_postgres::lifecycle::professional_release as review;
-use console_platform_authz::{Action, Feature, authorize_org_wide};
+use console_platform_authz::{Feature, permit_organization};
 use console_platform_db::with_audits;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -28,7 +28,7 @@ async fn read(
     Path(run): Path<Uuid>,
 ) -> Result<Json<Value>, RestError> {
     let p = principal_from_headers(&state, &headers).await?;
-    authorize_org_wide(&p, Action::new(Feature::EvidenceAttach)).map_err(RestError::from_kernel)?;
+    permit_organization(&p, Feature::EvidenceAttach).map_err(RestError::from_kernel)?;
     let (org, actor) = (p.org_id, p.user_id);
     with_audits(state.store.pool(), org, move |tx| {
         Box::pin(async move {
@@ -59,7 +59,7 @@ async fn record(
     Json(input): Json<review::Review>,
 ) -> Result<Json<Uuid>, RestError> {
     let p = principal_from_headers(&state, &headers).await?;
-    authorize_org_wide(&p, Action::new(Feature::EvidenceAttach)).map_err(RestError::from_kernel)?;
+    permit_organization(&p, Feature::EvidenceAttach).map_err(RestError::from_kernel)?;
     let key = headers
         .get("idempotency-key")
         .and_then(|v| v.to_str().ok())

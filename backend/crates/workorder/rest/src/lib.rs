@@ -2275,21 +2275,10 @@ fn has_org_wide_queue_triage(principal: &Principal) -> bool {
         .any(|role| permission_for(*role, Feature::OrgWideQueueTriage) == PermissionLevel::Allow)
 }
 
-/// The branch scope to apply when triaging the work-order queue.
-///
-/// A receptionist files a work order against a branch they belong to; the
-/// org-wide triager who must act on it may not be a member of that branch, so a
-/// strict branch-scope filter would hide the just-created order from them
-/// (#19.13b). Principals holding `OrgWideQueueTriage` (EXECUTIVE + SUPER_ADMIN)
-/// see the whole org — RLS still confines the read to the caller's tenant —
-/// while every other role (including a branch-scoped ADMIN) keeps its explicit
-/// branch set.
+/// Principal resolution already gives unrestricted executives and super-admins
+/// every branch, and intersects a branch-restricted token with that membership.
 fn work_order_list_scope(principal: &Principal) -> BranchScope {
-    if has_org_wide_queue_triage(principal) {
-        BranchScope::All
-    } else {
-        principal.branch_scope.clone()
-    }
+    principal.session_branches().into()
 }
 
 /// Work orders in these statuses are closed: their completion evidence set is

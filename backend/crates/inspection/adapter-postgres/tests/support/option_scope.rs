@@ -13,7 +13,13 @@ pub(super) async fn check(
         use console_inspection_application::ScheduleOptionKind::{Equipment, Mechanic};
         let store = PgInspectionStore::new(rt_pool.clone());
         let matches = store
-            .schedule_options(Equipment, BranchScope::All, None, "TEST-25".into(), 0)
+            .schedule_options(
+                Equipment,
+                console_kernel_core::BranchAudience::all(),
+                None,
+                "TEST-25".into(),
+                0,
+            )
             .await
             .unwrap();
         assert_eq!(matches.items.len(), 1);
@@ -23,7 +29,7 @@ pub(super) async fn check(
             store
                 .schedule_options(
                     Equipment,
-                    BranchScope::single(t2_branch),
+                    console_kernel_core::BranchAudience::single(t2_branch),
                     None,
                     String::new(),
                     0
@@ -36,7 +42,7 @@ pub(super) async fn check(
         let people = store
             .schedule_options(
                 Mechanic,
-                BranchScope::All,
+                console_kernel_core::BranchAudience::all(),
                 Some(sae_branch),
                 String::new(),
                 0,
@@ -49,7 +55,7 @@ pub(super) async fn check(
             store
                 .schedule_options(
                     Mechanic,
-                    BranchScope::All,
+                    console_kernel_core::BranchAudience::all(),
                     Some(t2_branch),
                     String::new(),
                     0
@@ -61,7 +67,13 @@ pub(super) async fn check(
         );
         assert!(
             store
-                .schedule_options(Mechanic, BranchScope::All, None, String::new(), 0)
+                .schedule_options(
+                    Mechanic,
+                    console_kernel_core::BranchAudience::all(),
+                    None,
+                    String::new(),
+                    0
+                )
                 .await
                 .is_err()
         );

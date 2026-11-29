@@ -114,16 +114,21 @@ pub(super) async fn staff_detail(
 ) -> Result<Json<TicketDetail>, RestError> {
     let mut detail = state
         .store
-        .get_ticket(id, &principal.branch_scope, CommentAudience::Internal)
+        .get_ticket(
+            id,
+            principal.session_branches().as_scope(),
+            CommentAudience::Internal,
+        )
         .await
         .map_err(RestError::from_store)?;
     let can_write = match detail.ticket.branch_id {
-        Some(branch) => authorize(principal, Action::new(Feature::WorkOrderStart), branch).is_ok(),
-        None => console_platform_authz::authorize_org_wide(
-            principal,
-            Action::new(Feature::WorkOrderStart),
-        )
-        .is_ok(),
+        Some(branch) => {
+            console_platform_authz::permit_branch(principal, Feature::WorkOrderStart, branch)
+                .is_ok()
+        }
+        None => {
+            console_platform_authz::permit_organization(principal, Feature::WorkOrderStart).is_ok()
+        }
     };
     for comment in &mut detail.comments {
         comment.can_correct = can_write

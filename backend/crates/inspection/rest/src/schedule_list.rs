@@ -28,7 +28,7 @@ pub(super) async fn list_schedules(
     // `list_due_schedules` filters on below, so there is no single resource
     // branch. The row-level sites (`create_schedule` / `complete_round`) pass the
     // real `regular_inspection_schedules.branch_id` and are unchanged.
-    authorize_capability(&principal, Action::new(Feature::InspectionScheduleManage))
+    console_platform_authz::permit_capability(&principal, Feature::InspectionScheduleManage)
         .map_err(RestError::from_kernel)?;
     let offset = query.offset.unwrap_or(0);
     if offset < 0 {
@@ -39,7 +39,7 @@ pub(super) async fn list_schedules(
     let page = state
         .store
         .list_due_schedules(ListInspectionSchedulesQuery {
-            branch_scope: principal.branch_scope,
+            branch_scope: principal.session_branches().into(),
             include_cancelled: query.include_cancelled,
             due_start: parse_date(&query.due_start)?,
             due_end: parse_date(&query.due_end)?,
@@ -57,7 +57,7 @@ pub(super) async fn list_my_schedules(
     Query(query): Query<ListSchedulesRequest>,
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    authorize_capability(&principal, Action::new(Feature::InspectionRoundComplete))
+    console_platform_authz::permit_capability(&principal, Feature::InspectionRoundComplete)
         .map_err(RestError::from_kernel)?;
     let offset = query.offset.unwrap_or(0);
     if offset < 0 {
@@ -68,7 +68,7 @@ pub(super) async fn list_my_schedules(
     let page = state
         .store
         .list_my_due_schedules(ListMyInspectionSchedulesQuery {
-            branch_scope: principal.branch_scope,
+            branch_scope: principal.session_branches().into(),
             include_cancelled: query.include_cancelled,
             mechanic_id: principal.user_id,
             due_start: parse_date(&query.due_start)?,

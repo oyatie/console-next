@@ -5,7 +5,7 @@ pub use console_support_application::{DeskOption, DeskOptionKind as OptionKind, 
 impl PgSupportStore {
     pub async fn desk_options(
         &self,
-        scope: BranchScope,
+        scope: console_kernel_core::BranchAudience,
         kind: OptionKind,
         branch: Option<BranchId>,
         site: Option<SiteId>,
@@ -24,12 +24,7 @@ impl PgSupportStore {
         if kind == OptionKind::WorkOrder && site.is_none() {
             return Err(KernelError::validation("select a site first").into());
         }
-        let branches = match scope {
-            BranchScope::All => None,
-            BranchScope::Branches(ids) => {
-                Some(ids.into_iter().map(|id| *id.as_uuid()).collect::<Vec<_>>())
-            }
-        };
+        let branches = scope.branch_ids();
         let sql = match kind {
             OptionKind::Branch => {
                 "SELECT id,id AS branch_id,name AS label FROM branches WHERE deactivated_at IS NULL"

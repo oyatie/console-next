@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+use console_kernel_core::BranchAudience;
 
 #[derive(Debug, Clone)]
 pub(super) struct OrderVisibility {
-    all: BranchScope,
-    assigned: BranchScope,
+    all: BranchAudience,
+    assigned: BranchAudience,
     user: UserId,
 }
 impl OrderVisibility {
     pub(super) fn new(principal: &Principal) -> Result<Self, RestError> {
         let scope = |features: &[Feature]| {
-            console_platform_authz::visible_feature_scope(principal, features)
-                .unwrap_or_else(|_| BranchScope::Branches(Default::default()))
+            console_platform_authz::feature_branches(principal, features)
+                .unwrap_or_else(|_| BranchAudience::none())
         };
         let all = if has_org_wide_queue_triage(principal) {
-            BranchScope::All
+            principal.session_branches()
         } else {
             scope(&[Feature::WorkOrderReadAll])
         };
@@ -34,14 +35,14 @@ impl OrderVisibility {
         sql.push("(");
         push_branch_scope_filter(
             sql,
-            &self.all,
+            self.all.as_scope(),
             BranchColumn::new("w.branch_id").map_err(RestError::from_kernel)?,
         );
-        if !self.assigned.is_empty() && self.all != BranchScope::All {
+        if !self.assigned.is_empty() && !self.all.is_all() {
             sql.push(" OR (");
             push_branch_scope_filter(
                 sql,
-                &self.assigned,
+                self.assigned.as_scope(),
                 BranchColumn::new("w.branch_id").map_err(RestError::from_kernel)?,
             );
             sql.push(" AND EXISTS(SELECT 1 FROM work_order_assignments a WHERE a.work_order_id=w.id AND a.mechanic_id=").push_bind(*self.user.as_uuid()).push("))");
@@ -94,4 +95,33 @@ pub(super) fn observed_revision(
                 .map_err(|_| RestError::bad_request("invalid work-order revision"))
         })
         .transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use console_kernel_core::OrgId;
+    use console_platform_authz::Role;
+
+    #[test]
+    fn executive_triage_keeps_the_verified_session_branch_ceiling() -> Result<(), RestError> {
+        let own = BranchId::new();
+        let outside = BranchId::new();
+        for (membership, allowed_outside) in
+            [(BranchScope::single(own), false), (BranchScope::All, true)]
+        {
+            let actor = Principal::new(
+                UserId::new(),
+                OrgId::new(),
+                [Role::Executive].into(),
+                membership,
+            );
+            let visibility = OrderVisibility::new(&actor)?;
+            let queue = work_order_list_scope(&actor);
+            assert!(visibility.all.allows(own) && queue.allows(own));
+            assert_eq!(visibility.all.allows(outside), allowed_outside);
+            assert_eq!(queue.allows(outside), allowed_outside);
+        }
+        Ok(())
+    }
 }

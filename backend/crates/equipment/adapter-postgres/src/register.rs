@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
-use console_kernel_core::BranchScope;
-fn branch_ids(scope: BranchScope) -> Option<Vec<Uuid>> {
-    match scope {
-        BranchScope::All => None,
-        BranchScope::Branches(ids) => Some(ids.into_iter().map(|b| *b.as_uuid()).collect()),
-    }
-}
+use console_kernel_core::BranchAudience;
 
 impl PgEquipment3rStore {
     pub async fn list_units(
@@ -14,7 +8,7 @@ impl PgEquipment3rStore {
         offset: i64,
         limit: i64,
         search: String,
-        scope: BranchScope,
+        audience: BranchAudience,
     ) -> Result<Value, PgEquipment3rError> {
         let org = current_org().map_err(KernelError::from)?;
         let rows = with_org_conn::<_, _, PgEquipment3rError>(&self.pool, org, move |tx| {
@@ -25,7 +19,7 @@ impl PgEquipment3rStore {
                 .bind(limit)
                 .bind(offset)
                 .bind(search)
-                .bind(branch_ids(scope))
+                .bind(audience.branch_ids())
                 .fetch_all(tx.as_mut())
                 .await
                 .map_err(Into::into)
@@ -44,7 +38,7 @@ impl PgEquipment3rStore {
         offset: i64,
         limit: i64,
         search: String,
-        scope: BranchScope,
+        audience: BranchAudience,
     ) -> Result<Value, PgEquipment3rError> {
         let org = current_org().map_err(KernelError::from)?;
         let rows = with_org_conn::<_, _, PgEquipment3rError>(&self.pool, org, move |tx| {
@@ -55,7 +49,7 @@ impl PgEquipment3rStore {
                 .bind(limit)
                 .bind(offset)
                 .bind(search)
-                .bind(branch_ids(scope))
+                .bind(audience.branch_ids())
                 .fetch_all(tx.as_mut())
                 .await
                 .map_err(Into::into)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 use console_inspection_application::{ChangeInspectionSchedule, ScheduleChange};
 use console_kernel_core::TraceContext;

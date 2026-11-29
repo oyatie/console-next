@@ -145,7 +145,7 @@ impl PgWorkOrderStore {
         query: DailyPlanListQuery,
         offset: u32,
         limit: Option<u16>,
-        visibility: Option<(UserId, BranchScope)>,
+        visibility: Option<(UserId, console_kernel_core::BranchAudience)>,
     ) -> Result<DailyPlanListPage, PgWorkOrderError> {
         let org = current_org().map_err(KernelError::from)?;
         let items = with_org_conn::<_, _, PgWorkOrderError>(&self.pool, org, move |tx| {
@@ -157,26 +157,18 @@ impl PgWorkOrderStore {
                     WHERE
                     "#,
                 );
-                match &query.branch_scope {
-                    BranchScope::All => {
-                        builder.push("TRUE");
-                    }
-                    BranchScope::Branches(branches) if branches.is_empty() => {
-                        builder.push("FALSE");
-                    }
-                    BranchScope::Branches(branches) => {
-                        let ids = branches.iter().map(|b| *b.as_uuid()).collect::<Vec<_>>();
-                        builder.push("branch_id = ANY(");
-                        builder.push_bind(ids);
-                        builder.push(")");
-                    }
+                if let Some(ids) = query.audience.branch_ids() {
+                    builder.push("branch_id = ANY(").push_bind(ids).push(")");
+                } else {
+                    builder.push("TRUE");
                 }
                 if let Some(plan_date) = query.plan_date {
                     builder.push(" AND plan_date = ");
                     builder.push_bind(plan_date);
                 }
-                if let Some((actor, BranchScope::Branches(branches))) = visibility {
-                    builder.push(" AND (mechanic_id=").push_bind(*actor.as_uuid()).push(" OR branch_id=ANY(").push_bind(branches.into_iter().map(|b|*b.as_uuid()).collect::<Vec<_>>()).push("))");
+                if let Some((actor, permitted)) = visibility
+                    && let Some(branches) = permitted.branch_ids() {
+                    builder.push(" AND (mechanic_id=").push_bind(*actor.as_uuid()).push(" OR branch_id=ANY(").push_bind(branches).push("))");
                 }
                 builder.push(" ORDER BY plan_date DESC, created_at DESC, id DESC");
                 if let Some(limit)=limit {builder.push(" LIMIT ").push_bind(i64::from(limit));}

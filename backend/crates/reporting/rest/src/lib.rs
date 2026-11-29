@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use console_kernel_core::{BranchId, ErrorKind, KernelError, RegionId, TraceContext, UserId};
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::{
-    Action, Feature, Principal, authorize, authorize_capability, authorize_org_wide,
+    Feature, Principal, permit_branch, permit_capability, permit_organization,
 };
 use console_reporting_adapter_postgres::PgKpiRepository;
 use console_reporting_application::{
@@ -200,7 +200,7 @@ async fn get_kpis(
         .query_summary(KpiQuery {
             period,
             scope,
-            branch_scope: principal.branch_scope,
+            audience: principal.session_branches(),
         })
         .await
         .map_err(RestError::from_query)?;
@@ -307,7 +307,7 @@ async fn get_work_diary(
         .get_or_generate_work_diary(WorkDiaryQuery {
             actor: principal.user_id,
             date,
-            branch_scope: principal.branch_scope,
+            audience: principal.session_branches(),
             trace: TraceContext::generate(),
             occurred_at: time::OffsetDateTime::now_utc(),
         })
@@ -331,7 +331,7 @@ async fn update_work_diary(
             expected_updated_at: params.expected_updated_at,
             actor: principal.user_id,
             date,
-            branch_scope: principal.branch_scope,
+            audience: principal.session_branches(),
             body: body.body,
             trace: TraceContext::generate(),
             occurred_at: time::OffsetDateTime::now_utc(),
@@ -355,7 +355,7 @@ async fn confirm_work_diary(
             expected_updated_at: params.expected_updated_at,
             actor: principal.user_id,
             date,
-            branch_scope: principal.branch_scope,
+            audience: principal.session_branches(),
             trace: TraceContext::generate(),
             occurred_at: time::OffsetDateTime::now_utc(),
         })
@@ -396,12 +396,11 @@ fn authorize_reporting_feature(principal: &Principal, feature: Feature) -> Resul
     // Export/work-diary repositories receive the principal's complete branch
     // scope and filter their reads/writes with it. This is a capability
     // preflight, not authorization against one invented representative branch.
-    authorize_capability(principal, Action::new(feature)).map_err(RestError::from_kernel)
+    permit_capability(principal, feature).map_err(RestError::from_kernel)
 }
 
 fn authorize_ops_summary(principal: &Principal) -> Result<(), RestError> {
-    authorize_org_wide(principal, Action::new(Feature::OpsDashboardRead))
-        .map_err(RestError::from_kernel)
+    permit_organization(principal, Feature::OpsDashboardRead).map_err(RestError::from_kernel)
 }
 
 fn parse_period(raw: &str) -> Result<Period, RestError> {
@@ -455,15 +454,14 @@ fn parse_scope(raw: Option<&str>) -> Result<KpiScope, RestError> {
 }
 
 fn authorize_kpi_scope(principal: &Principal, scope: KpiScope) -> Result<(), RestError> {
-    let action = Action::new(Feature::KpiRead);
     match scope {
         // A branch named by the request is a concrete resource branch.
-        KpiScope::Branch(branch_id) => authorize(principal, action, branch_id),
+        KpiScope::Branch(branch_id) => permit_branch(principal, Feature::KpiRead, branch_id),
         // These reports are further confined by the principal's complete scope
         // in the repository. Picking one member of that scope here would make
         // the branch check vacuous and custom-grant behavior order-dependent.
         KpiScope::Company | KpiScope::Region(_) | KpiScope::Technician(_) => {
-            authorize_capability(principal, action)
+            permit_capability(principal, Feature::KpiRead)
         }
     }
     .map_err(RestError::from_kernel)

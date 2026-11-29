@@ -16,7 +16,7 @@ impl PgKpiRepository {
         let next = date
             .next_day()
             .ok_or_else(|| KernelError::validation("work diary date overflow"))?;
-        let scope = query.branch_scope.clone();
+        let scope = query.audience.clone();
         with_org_snapshot(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let previous_results = diary_text(tx, results(date, &scope), false).await?;
@@ -75,7 +75,10 @@ async fn diary_text(
     Ok(text)
 }
 
-pub(super) fn results(date: Date, branch_scope: &BranchScope) -> QueryBuilder<Postgres> {
+pub(super) fn results(
+    date: Date,
+    audience: &console_kernel_core::BranchAudience,
+) -> QueryBuilder<Postgres> {
     let (start, end) = day_bounds(date);
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"
@@ -122,12 +125,15 @@ pub(super) fn results(date: Date, branch_scope: &BranchScope) -> QueryBuilder<Po
     builder.push(" AND completion_approval.approved_at < ");
     builder.push_bind(end);
     builder.push(" AND ");
-    push_branch_column_filter(&mut builder, branch_scope, "w.branch_id");
+    push_audience_filter(&mut builder, audience, "w.branch_id");
     builder.push(" ORDER BY completion_approval.approved_at, w.request_no");
     builder
 }
 
-pub(super) fn plans(date: Date, branch_scope: &BranchScope) -> QueryBuilder<Postgres> {
+pub(super) fn plans(
+    date: Date,
+    audience: &console_kernel_core::BranchAudience,
+) -> QueryBuilder<Postgres> {
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"
             SELECT
@@ -154,12 +160,15 @@ pub(super) fn plans(date: Date, branch_scope: &BranchScope) -> QueryBuilder<Post
     );
     builder.push_bind(date);
     builder.push(" AND p.status IN ('APPROVED', 'FINAL_CONFIRMED') AND ");
-    push_branch_column_filter(&mut builder, branch_scope, "p.branch_id");
+    push_audience_filter(&mut builder, audience, "p.branch_id");
     builder.push(" ORDER BY u.display_name, i.sort_order, i.id");
     builder
 }
 
-pub(super) fn actions(date: Date, branch_scope: &BranchScope) -> QueryBuilder<Postgres> {
+pub(super) fn actions(
+    date: Date,
+    audience: &console_kernel_core::BranchAudience,
+) -> QueryBuilder<Postgres> {
     let (start, end) = day_bounds(date);
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"
@@ -188,7 +197,7 @@ pub(super) fn actions(date: Date, branch_scope: &BranchScope) -> QueryBuilder<Po
     builder.push(" AND completion_approval.approved_at < ");
     builder.push_bind(end);
     builder.push(" AND (w.diagnosis IS NOT NULL OR w.action_taken IS NOT NULL) AND ");
-    push_branch_column_filter(&mut builder, branch_scope, "w.branch_id");
+    push_audience_filter(&mut builder, audience, "w.branch_id");
     builder.push(" ORDER BY completion_approval.approved_at, w.request_no");
     builder
 }

@@ -23,7 +23,7 @@ impl SourceKind {
         }
     }
 
-    fn authorize(self, actor: &Principal) -> Result<(), RestError> {
+    fn require_source(self, actor: &Principal) -> Result<(), RestError> {
         require(actor, true)?;
         let source_permission = match self {
             Self::Document => Feature::LifecycleManage,
@@ -31,7 +31,7 @@ impl SourceKind {
             Self::KpiDefinition => Feature::KpiRead,
             Self::OntologyInstance => Feature::RoleManage,
         };
-        authorize_org_wide(actor, source_permission.into()).map_err(RestError::kernel)
+        permit_organization(actor, source_permission).map_err(RestError::kernel)
     }
 }
 
@@ -152,7 +152,7 @@ pub(super) async fn list(
     Query(params): Query<SourceQuery>,
 ) -> Result<Json<Sources>, RestError> {
     let actor = principal(&state, &headers).await?;
-    params.kind.authorize(&actor)?;
+    params.kind.require_source(&actor)?;
     let offset = params.offset.unwrap_or(0);
     let search = params.q.unwrap_or_default();
     if !(0..=i64::MAX - 31).contains(&offset) || search.chars().count() > 200 {
@@ -182,7 +182,7 @@ pub(super) async fn binding(
     Query(input): Query<BindReference>,
 ) -> Result<Json<BoundReference>, RestError> {
     let actor = principal(&state, &headers).await?;
-    input.kind.authorize(&actor)?;
+    input.kind.require_source(&actor)?;
     let org = actor.org_id;
     let id = with_org_conn(&state.pool, org, move |tx| {
         Box::pin(async move {
@@ -214,7 +214,7 @@ pub(super) async fn bind(
     Json(input): Json<BindReference>,
 ) -> Result<(StatusCode, Json<BoundReference>), RestError> {
     let actor = principal(&state, &headers).await?;
-    input.kind.authorize(&actor)?;
+    input.kind.require_source(&actor)?;
     if input.source_version.trim().is_empty() || input.source_version.len() > 256 {
         return Err(RestError::kernel(KernelError::validation(
             "invalid source version",
@@ -275,4 +275,40 @@ async fn record_review(
         context.trace, OffsetDateTime::now_utc()).with_org(org).with_request_context(context.request)
         .with_snapshots(None, Some(serde_json::json!({"source_kind":input.kind,"source_id":input.source_id,"source_version":input.source_version})));
     Ok(((id, true), vec![event]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use console_kernel_core::BranchScope;
+    use console_platform_authz::access::{NodeKind, ScopeGrant};
+    use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel, Role};
+
+    #[test]
+    fn source_lookup_requires_both_consulting_write_and_the_selected_source_grant() {
+        let org = OrgId::new();
+        let mut actor = Principal::new(UserId::new(), org, [Role::Member].into(), BranchScope::All);
+        actor.scope_grants.push(ScopeGrant {
+            feature: Feature::ConsultingManage,
+            kind: NodeKind::Tenant,
+            id: *org.as_uuid(),
+        });
+        assert!(SourceKind::Evidence.require_source(&actor).is_err());
+        let grant = EffectiveFeatureGrant::new(
+            Feature::EvidenceAttach,
+            PermissionLevel::Allow,
+            BranchScope::All,
+        );
+        let mut reviewer = actor.with_effective_feature_grants(vec![grant]);
+        assert!(SourceKind::Evidence.require_source(&reviewer).is_ok());
+        for kind in [
+            SourceKind::Document,
+            SourceKind::KpiDefinition,
+            SourceKind::OntologyInstance,
+        ] {
+            assert!(kind.require_source(&reviewer).is_err());
+        }
+        reviewer.scope_grants.clear();
+        assert!(SourceKind::Evidence.require_source(&reviewer).is_err());
+    }
 }

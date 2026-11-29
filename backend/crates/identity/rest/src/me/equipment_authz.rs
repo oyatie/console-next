@@ -56,14 +56,13 @@ pub(super) fn project_work(principal: &Principal, enrolled: bool, response: &mut
             ][..],
         ),
     ] {
-        if let Ok(branch_scope) = console_platform_authz::visible_feature_scope(principal, features)
-        {
+        if let Ok(branch_scope) = console_platform_authz::feature_branches(principal, features) {
             response.capabilities.push(MeAuthzCapability {
                 feature: name.to_owned(),
                 permission: "allow".to_owned(),
-                org_wide: branch_scope == BranchScope::All,
+                org_wide: branch_scope.is_all(),
                 scoped: false,
-                branch_scope,
+                branch_scope: branch_scope.into(),
             });
         }
     }

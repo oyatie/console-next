@@ -14,8 +14,7 @@ use console_inspection_domain::{
     InspectionRoundOutcome, InspectionScheduleStatus, validate_interval_days,
 };
 use console_kernel_core::{
-    BranchId, BranchScope, EquipmentId, ErrorKind, InspectionRoundId, InspectionScheduleId,
-    KernelError, UserId,
+    BranchId, EquipmentId, ErrorKind, InspectionRoundId, InspectionScheduleId, KernelError, UserId,
 };
 use console_platform_db::{DbError, with_audit, with_audits, with_org_conn, with_org_snapshot};
 use console_platform_request_context::current_org;
@@ -294,6 +293,7 @@ impl PgInspectionStore {
                 KernelError::validation("inspection due_start must be before due_end").into(),
             );
         }
+        let audience = branch_scope.into();
         let limit = requested_limit.clamp(1, MAX_SCHEDULE_LIMIT);
         let offset = requested_offset.max(0);
 
@@ -313,7 +313,7 @@ impl PgInspectionStore {
                 query.push(" AND s.status <> 'CANCELLED'");
             }
             query.push(" AND ");
-            push_branch_column_filter(query, &branch_scope, "s.branch_id");
+            push_branch_column_filter(query, &audience, "s.branch_id");
             if let Some(mechanic) = mechanic_id {
                 query
                     .push(" AND s.mechanic_id = ")
@@ -374,14 +374,14 @@ impl PgInspectionStore {
     pub async fn schedule_branch_in_scope(
         &self,
         schedule_id: InspectionScheduleId,
-        branch_scope: &BranchScope,
+        audience: &console_kernel_core::BranchAudience,
     ) -> Result<BranchId, PgInspectionError> {
         let mut builder = QueryBuilder::<Postgres>::new(
             "SELECT branch_id FROM regular_inspection_schedules WHERE id = ",
         );
         builder.push_bind(*schedule_id.as_uuid());
         builder.push(" AND ");
-        push_branch_column_filter(&mut builder, branch_scope, "branch_id");
+        push_branch_column_filter(&mut builder, audience, "branch_id");
 
         let org = current_org().map_err(KernelError::from)?;
         let branch_id = with_org_conn::<_, _, PgInspectionError>(&self.pool, org, move |tx| {

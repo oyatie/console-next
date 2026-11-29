@@ -35,7 +35,7 @@ async fn streamed_report_counts_every_source_row_beyond_the_old_register_cap(poo
         let repo=PgKpiRepository::new(console_platform_test_support::runtime_role_pool(&pool).await);
         let report=repo.query_summary(KpiQuery {
             period:Period{start:datetime!(1980-01-01 00:00 UTC),end:datetime!(2010-01-01 00:00 UTC)},
-            branch_scope:BranchScope::single(seeded.branch_a),scope:KpiScope::Company,
+            audience: BranchScope::single(seeded.branch_a).into(),scope:KpiScope::Company,
         }).await.unwrap();
         let company=report.rollup(&KpiRollupScope::Company).unwrap();
         assert_eq!(company.inspection_schedule_due_count,10001);

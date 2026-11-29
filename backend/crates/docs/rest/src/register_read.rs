@@ -111,7 +111,7 @@ pub(super) async fn list_objects(
     headers: HeaderMap,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<EvidenceObjectPageResponse>, RestError> {
-    authorize(&state, &headers, Feature::EvidenceAttach).await?;
+    EvidenceAccess::Inspect.actor(&state, &headers).await?;
     let page = state
         .docs
         .list_objects(query.try_into().map_err(RestError::from_kernel)?)
@@ -125,7 +125,7 @@ pub(super) async fn get_object(
     headers: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Result<Json<EvidenceObjectDetail>, RestError> {
-    authorize(&state, &headers, Feature::EvidenceAttach).await?;
+    EvidenceAccess::Inspect.actor(&state, &headers).await?;
     let detail = state
         .docs
         .get_object(EvidenceObjectId::from_uuid(id))

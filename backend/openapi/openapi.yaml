@@ -7664,6 +7664,7 @@ paths:
           $ref: '#/components/responses/ValidationError'
   /api/v1/collaboration/polls/{id}/draft:
     put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - collaboration
       operationId: reviseCollaborationPoll
@@ -7701,6 +7702,7 @@ paths:
           $ref: '#/components/responses/ValidationError'
   /api/v1/collaboration/polls/{id}/history:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - collaboration
       operationId: readHistoryOfCollaborationPoll
@@ -7733,6 +7735,7 @@ paths:
           $ref: '#/components/responses/ValidationError'
   /api/v1/collaboration/polls/{id}/status:
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - collaboration
       operationId: transitionCollaborationPoll
@@ -18310,6 +18313,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/inspections/schedule-options:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - inspections
       operationId: listInspectionScheduleOptions
@@ -18457,6 +18461,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/inspections/schedules/{schedule_id}:
     patch:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - inspections
       operationId: reviseInspectionSchedule
@@ -18502,6 +18507,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/inspections/schedules/{schedule_id}/cancel:
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
         - inspections
       operationId: cancelInspectionSchedule
@@ -42350,6 +42356,7 @@ components:
           maxLength: 1000
           description: Why the scheduled event is withdrawn (required, trimmed, non-empty). Returned as cancel_reason.
     CancelInspectionScheduleRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required: [expected_updated_at, reason]
@@ -63361,6 +63368,7 @@ components:
       - NAMED
       - ANONYMOUS
     PollDraftEdit:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required: [expected_updated_at, title, question, options, anonymity, allow_multiple]
@@ -63375,6 +63383,7 @@ components:
         allow_multiple: {type: boolean}
         closes_at: {type: [string, 'null'], format: date-time}
     PollHistoryPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [items, next_offset]
       properties:
@@ -63507,6 +63516,7 @@ components:
       - CLOSED
       - ARCHIVED
     PollTransition:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required: [expected_updated_at, status]
@@ -66607,6 +66617,7 @@ components:
         memo:
           type: string
     ReviseInspectionScheduleRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required:

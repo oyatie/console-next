@@ -98,6 +98,18 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
         StatusCode::CONFLICT
     );
     let path = format!("{prefix}/professional-validation");
+    for (role, grant_pay) in [("MEMBER", true), ("SUPER_ADMIN", false)] {
+        let reviewer = seed_user(&pool, org, role, None).await;
+        if grant_pay {
+            pay_view::grant_manage(&pool, org, reviewer, None).await;
+        }
+        let token = keys.token(&pool, reviewer, org, role).await;
+        assert_eq!(
+            send(&rt, &keys, "GET", &path, &token, None).await.0,
+            StatusCode::FORBIDDEN,
+            "reviewer needs both org-wide evidence access and scoped payroll management"
+        );
+    }
     let (status, view) = send(&rt, &keys, "GET", &path, &a, None).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     assert!(view["latest"].is_null());

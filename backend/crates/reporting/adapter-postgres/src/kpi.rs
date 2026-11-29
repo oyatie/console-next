@@ -130,7 +130,7 @@ fn work_order_source(query: &KpiQuery) -> QueryBuilder<Postgres> {
             AND
             "#,
     );
-    push_branch_scope_filter(&mut builder, &query.branch_scope);
+    push_audience_filter(&mut builder, &query.audience, "w.branch_id");
     push_requested_scope_filter(&mut builder, query.scope);
     builder
 }
@@ -159,7 +159,7 @@ fn inspection_source(query: &KpiQuery) -> QueryBuilder<Postgres> {
     builder.push(" AND s.due_date < ");
     builder.push_bind(query.period.end.date());
     builder.push(" AND ");
-    push_branch_column_filter(&mut builder, &query.branch_scope, "s.branch_id");
+    push_audience_filter(&mut builder, &query.audience, "s.branch_id");
     push_requested_inspection_scope_filter(&mut builder, query.scope);
     builder
 }
@@ -190,7 +190,7 @@ fn p1_source(query: &KpiQuery) -> QueryBuilder<Postgres> {
     builder.push(" AND d.accept_window_started_at < ");
     builder.push_bind(query.period.end);
     builder.push(" AND ");
-    push_branch_column_filter(&mut builder, &query.branch_scope, "d.branch_id");
+    push_audience_filter(&mut builder, &query.audience, "d.branch_id");
     push_requested_p1_scope_filter(&mut builder, query.scope);
     builder
 }
