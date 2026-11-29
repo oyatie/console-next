@@ -365,7 +365,6 @@ impl PgRegistryStore {
     }
 
     /// Apply a partial update to one equipment row, audited with before/after.
-    // console-gate: state-changing-handler
     pub async fn update_equipment(
         &self,
         command: UpdateEquipmentCommand,
@@ -505,7 +504,6 @@ impl PgRegistryStore {
     /// a NEW version (`status = 'ROLLBACK'`, `source_version = target`), never
     /// by mutating history. The stored content is re-applied through the same
     /// scalar update path a normal edit uses, inside one audited transaction.
-    // console-gate: state-changing-handler
     pub async fn rollback_equipment(
         &self,
         command: RollbackEquipmentCommand,
@@ -585,7 +583,6 @@ impl PgRegistryStore {
 
     /// Soft-delete one equipment row by marking it Disposed. Never hard
     /// deletes, so audit history and work-order/substitution FKs stay intact.
-    // console-gate: state-changing-handler
     pub async fn soft_delete_equipment(
         &self,
         command: DeleteEquipmentCommand,
