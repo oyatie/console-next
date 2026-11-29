@@ -19,7 +19,6 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::path::PathBuf;
 use tokio::sync::Semaphore;
 
-pub const TIMESTAMPED_PATH: &str = "/api/v1/evidence/objects/timestamped";
 const MAX_ORIGINAL: usize = 16 * 1024 * 1024;
 const MAX_TOKEN: usize = 128 * 1024;
 

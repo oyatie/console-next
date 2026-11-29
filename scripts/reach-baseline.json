@@ -320,11 +320,6 @@
    "reason": "Org change-set management follows MVP bulk-command delivery; units/maturity/plan.md §3.",
    "when": "post-mvp"
   },
-  "DELETE /api/v1/me/notification-policies/{id}": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
   "DELETE /api/v1/me/todos/{todoId}": {
    "lane": "MAT-PARITY",
    "reason": "할 일 board is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
@@ -439,31 +434,6 @@
    "lane": "E3a",
    "reason": "E3a owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
    "when": "mvp"
-  },
-  "GET /api/v1/me/notification-policies": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
-  "GET /api/v1/me/notifications": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
-  "GET /api/v1/me/notifications/by-object": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
-  "GET /api/v1/me/notifications/summary": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
-  "GET /api/v1/me/notifications/unread-count": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
   },
   "GET /api/v1/me/todos": {
    "lane": "MAT-PARITY",
@@ -680,21 +650,6 @@
    "reason": "H1 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
    "when": "mvp"
   },
-  "POST /api/v1/me/notifications/read-all": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
-  "POST /api/v1/me/notifications/{id}/read": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
-  "POST /api/v1/me/notifications/{id}/unread": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
   "POST /api/v1/me/todos": {
    "lane": "MAT-PARITY",
    "reason": "할 일 board is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
@@ -754,11 +709,6 @@
    "lane": "leave",
    "reason": "Leave module promoted to mvp; web callers follow in the leave screen PR.",
    "when": "mvp"
-  },
-  "PUT /api/v1/me/notification-policies": {
-   "lane": "MAT-PARITY",
-   "reason": "Notification centre is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
   },
   "PUT /api/v1/policy/users/{id}/assignments": {
    "lane": "K2",

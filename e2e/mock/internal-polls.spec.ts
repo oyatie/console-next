@@ -81,11 +81,11 @@ for (const mobile of [false, true]) test(`a member votes and sees the saved choi
   try {
     await page.goto("/polls");
     await page.getByText(ballot.title, { exact: true }).first().click();
-    await page.getByRole("radio", { name: /Morning/ }).check();
+    await page.getByRole("combobox", { name: t("polls.single") }).selectOption(id(862));
     await page.getByRole("button", { name: t("polls.vote"), exact: true }).click();
     await expect(page.getByText(t("polls.voted"))).toBeVisible();
     await page.reload(); await page.getByText(ballot.title, { exact: true }).first().click();
-    await expect(page.getByRole("radio", { name: /Morning/ })).toBeChecked();
+    await expect(page.getByRole("combobox", { name: t("polls.single") })).toHaveValue(id(862));
     expect(ceremonies).toBe(mobile ? 1 : 0);
     expect(screen.unexpected).toEqual([]);
   } finally { screen.release(); }

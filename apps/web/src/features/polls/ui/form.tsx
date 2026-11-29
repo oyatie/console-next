@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { ApiError } from "@console/api";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -13,7 +12,7 @@ import { Dialog } from "../../../ui/dialog";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { TextArea } from "../../../ui/field/text-area";
-import { createPoll, editPoll, historyPath, pollsPath, type Create, type Poll } from "../api";
+import { stalePoll, createPoll, editPoll, historyPath, pollsPath, type Create, type Poll } from "../api";
 
 type Props = { original?: Poll; close: () => void; saved: (row: Poll | null) => void; reload: () => void };
 export function PollForm({ original, close, saved, reload }: Props) {
@@ -38,7 +37,7 @@ export function PollForm({ original, close, saved, reload }: Props) {
     return original ? editPoll(original.id, { ...ballot, expected_updated_at: original.updated_at }, key)
       : createPoll({ ...ballot, target_scope_type: scope, target_scope_ref: target || null, status: "DRAFT" }, key);
   }, invalidates: [pollsPath, historyPath], settle: true, onSuccess: saved });
-  const stale = save.error instanceof ApiError && save.error.status === 409;
+  const stale = stalePoll(save.error);
   return <Dialog open title={t(original ? "polls.edit" : "polls.create")} onClose={close} dismissable={!save.isPending}>
     <Form onSubmit={() => { if (ready && !stale && !save.isPending) save.mutate(undefined); }}>
       <Field label={t("polls.subject")} required>{p => <TextInput {...p} maxLength={160} value={title} onChange={e => setTitle(e.target.value)} />}</Field>

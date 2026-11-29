@@ -1,0 +1,8 @@
+{
+  "baseline": {
+    "apps/web/src/features/notifications/ui/center.tsx#NotificationCenter": 21
+  },
+  "newScreens": {
+    "apps/web/src/features/notifications/ui/center.tsx#NotificationCenter": { "FACT": 9, "REFUSAL": 9, "EMPTY": 3, "LEGAL": 0, "RECEIPT": 0, "EXPLANATION": 0 }
+  }
+}

@@ -24,6 +24,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
     .with_polls_served(cfg!(feature = "polls"))
     .with_notices_served(cfg!(feature = "notices"))
     .with_inspections_served(cfg!(feature = "inspection"))
+    .with_notification_center_served(cfg!(feature = "notifications"))
     .with_documents_served(cfg!(feature = "docs"));
     #[cfg(feature = "analytics-quant")]
     let identity = identity

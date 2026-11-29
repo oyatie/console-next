@@ -23,7 +23,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod ingest;
-pub use ingest::TIMESTAMPED_PATH;
+pub const TIMESTAMPED_PATH: &str = "/api/v1/evidence/objects/timestamped";
 mod register_read;
 #[cfg(test)]
 use register_read::{decode_register_cursor, encode_register_cursor};

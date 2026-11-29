@@ -155,6 +155,7 @@ pub(crate) fn me_authz_projection(principal: &Principal) -> MeAuthzResponse {
 
 #[derive(Default)]
 pub(crate) struct ServedModules {
+    pub(crate) notification_center: bool,
     pub(crate) documents: bool,
     pub(crate) analytics_projection: bool,
     pub(crate) integrity: (bool, bool),
@@ -178,6 +179,7 @@ pub(crate) fn served_authz_projection(
     modules: ServedModules,
 ) -> MeAuthzResponse {
     let ServedModules {
+        notification_center,
         documents,
         sales,
         analytics_projection,
@@ -233,6 +235,11 @@ pub(crate) fn served_authz_projection(
             analytics_projection,
         ),
         (Feature::Login, "served_calendar", calendar),
+        (
+            Feature::Login,
+            "served_notification_center",
+            notification_center,
+        ),
         (Feature::Login, "served_polls", polls),
         (Feature::Login, "served_notices", read_notices),
         (

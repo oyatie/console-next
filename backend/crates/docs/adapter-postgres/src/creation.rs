@@ -2,7 +2,6 @@
 use super::*;
 
 impl PgDocsStore {
-    // console-gate: state-changing-handler
     pub async fn create_object(
         &self,
         command: CreateEvidenceObjectCommand,
@@ -21,6 +20,7 @@ impl PgDocsStore {
             .await
     }
 
+    // console-gate: state-changing-handler
     async fn create_with_receipt(
         &self,
         command: CreateEvidenceObjectCommand,

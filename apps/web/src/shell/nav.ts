@@ -24,6 +24,7 @@ export const TENANT_NAV: readonly NavHub[] = [
     // Keep own requests reachable until the inbox page includes the requester's tab.
     REQUESTS,
     { to: "/notices", label: "bulletin.title", icon: ClipboardCheck },
+    { to: "/notifications", label: "notificationCenter.title", icon: ClipboardCheck },
     { to: "/polls", label: "polls.title", icon: ClipboardCheck },
     { to: "/inspections", label: "inspection.title", icon: ClipboardCheck },
     { to: "/me/inspections", label: "inspection.mine", icon: ClipboardCheck },

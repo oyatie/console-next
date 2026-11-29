@@ -35,3 +35,5 @@ export async function castVote(id: string, selected: string[], mobile: boolean, 
   })));
   return recorded(unwrap(api.POST("/api/v1/collaboration/polls/{id}/vote", { params, body, headers })));
 }
+
+export const stalePoll = (error: unknown) => error instanceof ApiError && error.status === 409;

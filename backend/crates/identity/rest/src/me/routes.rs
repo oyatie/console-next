@@ -112,6 +112,7 @@ pub(crate) async fn get_me_authz(
     Ok(Json(served_authz_projection(
         &principal,
         ServedModules {
+            notification_center: state.notification_center_served,
             documents: state.documents_served,
             sales: enabled.contains(&TenantModule::Sales),
             analytics_projection: (state.projection_available)(&principal),

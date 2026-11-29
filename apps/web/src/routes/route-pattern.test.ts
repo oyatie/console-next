@@ -105,6 +105,7 @@ test("the screens drawn through built patterns declare them, and no other route 
     "/audit/restricted": "list-record",
     "/audit/location-consents": "list-record",
     "/calendar": "month-grid",
+    "/notifications": "list-record",
     "/polls": "list-record",
     "/benefits": "settings",
     "/audit/findings": "worklist",

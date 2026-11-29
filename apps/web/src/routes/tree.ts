@@ -22,10 +22,11 @@ import { salesRoutes } from "./sales";
 import { consultingRoutes } from "./consulting";
 import { complianceRoutes } from "./compliance";
 import { noticeRoutes } from "./notices";
+import { notificationsRoute } from "./notifications";
 import { pollsRoute } from "./polls";
 import { inspectionRoutes } from "./inspections";
 import { evaluationRoutes } from "./evaluation";
 import { meRoutes } from "./me";
 import { teamRoutes } from "./team";
 
-export const routeTree = root.addChildren([...frame.signIn, app.addChildren([...frame.screens, ...payrollRoutes, ...orgRoutes, ...entityRoutes, ...onboardingRoutes, companyDomainRoute, ...peopleRoutes, ...identifierRoutes, ...accessRoutes, ...auditRoutes, ...orgBulkRoutes, ...requestRoutes, ...attendanceRoutes, statutoryRoute, settingsRoute, benefitsRoute, overtimeSettingsRoute, inboxRoute, approvalsRoute, approvalNewRoute, approvalViewerRoute, leaveRoute, payslipsRoute, ...meRoutes, ...teamRoutes, ...salesRoutes, ...consultingRoutes, ...evaluationRoutes, ...noticeRoutes, pollsRoute, ...inspectionRoutes, ...complianceRoutes])]);
+export const routeTree = root.addChildren([...frame.signIn, app.addChildren([...frame.screens, ...payrollRoutes, ...orgRoutes, ...entityRoutes, ...onboardingRoutes, companyDomainRoute, ...peopleRoutes, ...identifierRoutes, ...accessRoutes, ...auditRoutes, ...orgBulkRoutes, ...requestRoutes, ...attendanceRoutes, statutoryRoute, settingsRoute, benefitsRoute, overtimeSettingsRoute, inboxRoute, approvalsRoute, approvalNewRoute, approvalViewerRoute, leaveRoute, payslipsRoute, ...meRoutes, ...teamRoutes, ...salesRoutes, ...consultingRoutes, ...evaluationRoutes, ...noticeRoutes, pollsRoute, notificationsRoute, ...inspectionRoutes, ...complianceRoutes])]);
