@@ -193,21 +193,8 @@ pub async fn get_run_filtered_in_tx(
             LIMIT 1
         ) ou ON e.org_unit_id IS NOT NULL
         LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id
-        LEFT JOIN LATERAL (
-            SELECT version, base_pay_won, overtime_pay_won, meal_allowance_won, taxable_won,
-                   gross_won, deductions, total_deductions_won, net_won, tax_table_version
-            FROM payroll_line_calculations
-            WHERE org_id = l.org_id
-              AND run_id = l.run_id
-              AND line_id = l.id
-              AND version = (
-                  SELECT MAX(version)
-                  FROM payroll_line_calculations
-                  WHERE org_id = l.org_id AND run_id = l.run_id
-              )
-            ORDER BY version DESC
-            LIMIT 1
-        ) c ON TRUE
+        LEFT JOIN payroll_current_line_calculations c
+          ON (c.org_id,c.run_id,c.line_id)=(l.org_id,l.run_id,l.id)
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
           AND ($4::bool = FALSE OR NOT l.bank_account_registered)
           AND (

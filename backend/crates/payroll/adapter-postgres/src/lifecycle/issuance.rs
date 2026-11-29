@@ -102,9 +102,8 @@ pub async fn latest_calc_summary_in_tx(
                 BOOL_AND(payable) AS payable, SUM(gross_won)::BIGINT AS gross_sum, \
                 SUM(total_deductions_won)::BIGINT AS deductions_sum, \
                 SUM(net_won)::BIGINT AS net_sum \
-         FROM payroll_line_calculations \
+         FROM payroll_current_line_calculations \
          WHERE run_id = $1 \
-           AND version = (SELECT MAX(version) FROM payroll_line_calculations WHERE run_id = $1) \
          GROUP BY version",
     )
     .bind(run_id)
@@ -162,7 +161,7 @@ pub async fn load_payslip_issuance_in_tx(
                 l.leave_remaining::float8 AS leave_remaining, \
                 l.bank_account_registered, \
                 u.id AS recipient_user_id \
-         FROM payroll_line_calculations c \
+         FROM payroll_current_line_calculations c \
          JOIN payroll_draft_lines l ON l.org_id = c.org_id AND l.id = c.line_id \
          LEFT JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \
          LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \

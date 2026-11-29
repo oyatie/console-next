@@ -16,7 +16,7 @@ pub async fn submit_run_in_tx(
         return Err(LifecycleError::ExceptionsOpen(open));
     }
     let calculated: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM payroll_line_calculations WHERE run_id = $1)",
+        "SELECT EXISTS (SELECT 1 FROM payroll_current_line_calculations WHERE run_id = $1)",
     )
     .bind(run_id)
     .fetch_one(tx.as_mut())
