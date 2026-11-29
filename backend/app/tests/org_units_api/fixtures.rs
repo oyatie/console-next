@@ -6,6 +6,20 @@ mod org_change_fixtures;
 #[path = "../../../test-support/person_fixtures.rs"]
 mod person_fixtures;
 
+pub(super) const EMPLOYEE_COMPANY: &str = "조직 테스트 법인";
+
+pub(super) fn employee_company_units(chart: &Value) -> &[Value] {
+    let company = chart["companies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|company| company["company"] == EMPLOYEE_COMPANY)
+        .expect("registered employees' company is present in the chart");
+    company["units"]
+        .as_array()
+        .expect("company lists its units")
+}
+
 pub(super) async fn seed_org(pool: &PgPool, org: Uuid, name: &str) {
     let slug = format!("ou-{}", &org.simple().to_string()[..12]);
     go_live::live_org(pool, org, slug, name).await;

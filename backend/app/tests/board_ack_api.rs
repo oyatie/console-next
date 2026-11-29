@@ -9,13 +9,13 @@ use axum::body::{Body, to_bytes};
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{BranchId, OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
+use console_platform_test_support::runtime_role_pool;
 use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -37,6 +37,15 @@ async fn board_notice_publishes_to_scoped_audience_with_ack_tracking(pool: PgPoo
         .execute(&pool)
         .await
         .unwrap();
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref)
+         VALUES ($1, 'notices', true, 'board-ack-fixture'), ($2, 'notices', true, 'board-ack-fixture')",
+    )
+    .bind(sae.as_uuid())
+    .bind(OTHER_ORG)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let branch_a = seed_branch(&pool, *sae.as_uuid(), "창원지사").await;
     let branch_b = seed_branch(&pool, *sae.as_uuid(), "부산지사").await;
@@ -299,20 +308,6 @@ async fn grant_runtime_role(owner: &PgPool) {
     ] {
         sqlx::query(grant).execute(owner).await.unwrap();
     }
-}
-
-async fn runtime_role_pool(owner: &PgPool) -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .after_connect(|conn, _| {
-            Box::pin(async move {
-                sqlx::query("SET ROLE console_rt").execute(conn).await?;
-                Ok(())
-            })
-        })
-        .connect_with(owner.connect_options().as_ref().clone())
-        .await
-        .unwrap()
 }
 
 async fn send(

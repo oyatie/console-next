@@ -135,15 +135,16 @@ async fn enrolled_modules_remain_independent_and_check_current_policy_before_rep
         .call("GET", console_identity_rest::USERS_ME_PATH, None)
         .await;
     assert_eq!(status, StatusCode::OK, "{profile}");
-    let (status, polls) = caller
-        .call("GET", "/api/v1/collaboration/polls", None)
-        .await;
-    let expected_polls = if cfg!(feature = "workspace") {
-        StatusCode::OK
+    let polls = "/api/v1/collaboration/polls";
+    let response = caller.call("GET", polls, None).await;
+    if cfg!(feature = "polls") {
+        disabled(response);
+        enroll(&pool, org, "polls", true, "admitted").await;
+        let (status, body) = caller.call("GET", polls, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
     } else {
-        StatusCode::NOT_FOUND
-    };
-    assert_eq!(status, expected_polls, "{polls}");
+        assert_eq!(response.0, StatusCode::NOT_FOUND, "{}", response.1);
+    }
     #[cfg(feature = "full")]
     {
         let (status, page) = caller.call("GET", "/api/v1/me/workbench", None).await;

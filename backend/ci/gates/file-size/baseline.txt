@@ -14,7 +14,7 @@ app/tests/action_inbox_api.rs	877
 app/tests/attendance_persona_api.rs	415
 app/tests/audit_api.rs	684
 app/tests/auth_rest.rs	4431
-app/tests/board_ack_api.rs	358
+app/tests/board_ack_api.rs	354
 app/tests/cedar_freshness_mint.rs	375
 app/tests/cedar_shadow_role_manage.rs	304
 app/tests/compliance_api.rs	449

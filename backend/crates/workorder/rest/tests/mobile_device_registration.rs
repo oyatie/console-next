@@ -245,6 +245,11 @@ async fn empty_branch_scope_is_refused_at_the_handler(pool: PgPool) {
             "a principal with no branch membership must not register a device: {:?}",
             response.json
         );
+        assert_eq!(response.json["error"]["code"], "forbidden");
+        assert_eq!(
+            response.json["error"]["message"],
+            "principal has no branch scope"
+        );
         let devices: i64 =
             sqlx::query_scalar("SELECT count(*) FROM registered_devices WHERE user_id = $1")
                 .bind(*user.as_uuid())
