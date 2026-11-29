@@ -1,0 +1,27 @@
+type: object
+additionalProperties: false
+required: [employee_id, expected_revision, source_ref, payroll]
+properties:
+  employee_id: { type: string, format: uuid }
+  employee_number: { type: [string, 'null'] }
+  expected_revision: { type: integer, minimum: 0 }
+  source_ref: { type: string, minLength: 1, maxLength: 200 }
+  payroll:
+    type: object
+    additionalProperties: false
+    required: [monthly_gross_pay_won, nts_tax_row]
+    properties:
+      monthly_gross_pay_won: { type: integer, format: int64, minimum: 0 }
+      base_pay_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+      overtime_pay_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+      meal_allowance_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+      taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+      pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+      nts_tax_row:
+        type: object
+        additionalProperties: false
+        required: [table_version, monthly_income_tax_won, local_income_tax_won]
+        properties:
+          table_version: { type: string, minLength: 1, maxLength: 120 }
+          monthly_income_tax_won: { type: integer, format: int64, minimum: 0 }
+          local_income_tax_won: { type: integer, format: int64, minimum: 0 }

@@ -38,6 +38,7 @@ mod lifecycle;
 mod pay_groups;
 mod payslip_draft;
 mod reference;
+mod run_calculation;
 mod run_detail;
 mod runs_query;
 mod self_service;
@@ -65,6 +66,7 @@ pub const PAYROLL_RUN_CLOSE_PREFLIGHT_PATH_TEMPLATE: &str =
 pub const PAYROLL_RUN_CLOSE_ATTENDANCE_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/close-attendance";
 pub const PAYROLL_RUN_CALCULATE_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/calculate";
+pub const PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/wage-sources";
 pub const PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/exceptions";
 pub const PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/exceptions/{exception_id}/resolve";
@@ -97,6 +99,7 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_CLOSE_PREFLIGHT_PATH_TEMPLATE,
     PAYROLL_RUN_CLOSE_ATTENDANCE_PATH_TEMPLATE,
     PAYROLL_RUN_CALCULATE_PATH_TEMPLATE,
+    PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE,
     PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE,
     PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE,
     PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,
@@ -143,7 +146,11 @@ pub fn router(state: PayrollRestState) -> Router {
         )
         .route(
             PAYROLL_RUN_CALCULATE_PATH_TEMPLATE,
-            post(lifecycle::calculate_run),
+            post(run_calculation::calculate_run),
+        )
+        .route(
+            PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE,
+            post(run_calculation::calculate_with_sources),
         )
         .route(
             PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE,

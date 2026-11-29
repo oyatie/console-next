@@ -116,6 +116,15 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/wage-sources",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__payroll__runs__id__wage-sources.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/close-attendance",
         operations: &[Operation {
             method: "post",
@@ -348,6 +357,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PayrollStatutoryInstrument",
         body: include_str!("../openapi/schemas/PayrollStatutoryInstrument.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollWageSourceInput",
+        body: include_str!("../openapi/schemas/PayrollWageSourceInput.yaml"),
     },
     NamedYaml {
         name: "ResolvePayrollExceptionRequest",

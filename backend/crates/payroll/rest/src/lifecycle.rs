@@ -46,7 +46,7 @@ use uuid::Uuid;
 use crate::access::require_run_in_tx;
 use crate::{PageParams, PayrollRestState, RestError, principal_from_headers};
 
-fn audit_event(
+pub(super) fn audit_event(
     actor: UserId,
     org: console_kernel_core::OrgId,
     action: &str,
@@ -66,7 +66,7 @@ fn audit_event(
     .with_snapshots(None, after))
 }
 
-async fn run_detail_in_tx(
+pub(super) async fn run_detail_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     run_id: Uuid,
 ) -> Result<PayrollRunDetail, RestError> {
@@ -171,41 +171,6 @@ pub(crate) async fn close_attendance(
 // ---------------------------------------------------------------------------
 // Calculation
 // ---------------------------------------------------------------------------
-
-pub(crate) async fn calculate_run(
-    State(state): State<PayrollRestState>,
-    headers: HeaderMap,
-    Path(run_id): Path<Uuid>,
-) -> Result<Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    let (org, actor) = (principal.org_id, principal.user_id);
-    let pool = state.store.pool().clone();
-    let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
-        Box::pin(async move {
-            require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let outcome = lifecycle::calculate_run_in_tx(tx, run_id)
-                .await
-                .map_err(RestError::from_lifecycle)?;
-            let detail = run_detail_in_tx(tx, run_id).await?;
-            let event = audit_event(
-                actor,
-                org,
-                "payroll_run.calculate",
-                "payroll_draft_run",
-                run_id,
-                Some(json!({
-                    "version": outcome.version,
-                    "calculated_lines": outcome.calculated_lines,
-                    "blocked_lines": outcome.blocked_lines,
-                    "exceptions_created": outcome.exceptions_created,
-                })),
-            )?;
-            Ok((detail, vec![event]))
-        })
-    })
-    .await?;
-    Ok(Json(detail).into_response())
-}
 
 // ---------------------------------------------------------------------------
 // Exceptions

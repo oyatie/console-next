@@ -1506,10 +1506,10 @@ fn deduction_totals(lines: &[DeductionLine], gross_won: i64) -> Result<(i64, i64
                 .checked_add(amount)
                 .ok_or_else(|| KernelError::validation("deduction total overflow"))
         })?;
-    let net = gross_won
-        .checked_sub(total)
-        .ok_or_else(|| KernelError::validation("deductions exceed gross wage"))?;
-    Ok((total, net))
+    if total > gross_won {
+        return Err(KernelError::validation("deductions exceed gross wage"));
+    }
+    Ok((total, gross_won - total))
 }
 
 /// `None` is a statutory service exclusion, decided before requesting wage sources.

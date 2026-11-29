@@ -12084,6 +12084,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/wage-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify run members’ wage sources and calculate draft payroll in one transaction. */
+        post: operations["verifyPayrollWageSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/withdraw": {
         parameters: {
             query?: never;
@@ -27679,6 +27696,10 @@ export interface components {
             /** @enum {string} */
             calculation_status: "BLOCKED_LEGAL_GATE" | "READY_FOR_REVIEW" | "APPROVED" | "ISSUED" | "VOID";
             blockers: unknown[];
+            /** @description Current verified payroll input revision. Use zero for the first input. */
+            wage_source_revision?: number | null;
+            /** @description Reference to the payroll source verified for this employee and run. */
+            wage_source_ref?: string | null;
             /** Format: int32 */
             calculation_version?: number | null;
             /** Format: int64 */
@@ -28067,6 +28088,34 @@ export interface components {
             url: string;
             /** Format: date */
             retrieved_on: string;
+        };
+        PayrollWageSourceInput: {
+            /** Format: uuid */
+            employee_id: string;
+            employee_number?: string | null;
+            expected_revision: number;
+            source_ref: string;
+            payroll: {
+                /** Format: int64 */
+                monthly_gross_pay_won: number;
+                /** Format: int64 */
+                base_pay_won?: number | null;
+                /** Format: int64 */
+                overtime_pay_won?: number | null;
+                /** Format: int64 */
+                meal_allowance_won?: number | null;
+                /** Format: int64 */
+                taxable_won?: number | null;
+                /** Format: int64 */
+                pension_standard_monthly_income_won?: number | null;
+                nts_tax_row: {
+                    table_version: string;
+                    /** Format: int64 */
+                    monthly_income_tax_won: number;
+                    /** Format: int64 */
+                    local_income_tax_won: number;
+                };
+            };
         };
         PeopleDataHealthResponse: {
             cohort: {
@@ -58982,6 +59031,39 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    verifyPayrollWageSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    wage_sources: components["schemas"]["PayrollWageSourceInput"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The run detail after the calculation, including the latest calculation summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     withdrawPayrollRun: {

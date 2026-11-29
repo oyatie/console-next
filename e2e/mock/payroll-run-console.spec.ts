@@ -717,3 +717,40 @@ test("review payroll exceptions beyond the first fifty employees", async ({ page
     await expect(page.getByText("Employee 1", { exact: true })).toBeVisible();
   } finally { fixture.release(); }
 });
+
+test("verify wage sources from the payroll run and reject an invalid sheet before writing", async ({ page }) => {
+  const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
+  const line = initialDetail.lines[0]!;
+  const initial = { ...initialDetail, run: { ...initialDetail.run, status: "ATTENDANCE_CLOSED" as const } };
+  const revised = { ...initialDetail, lines: [{ ...line, wage_source_ref: "PAY-JUNE-A", wage_source_revision: 1 }, ...initialDetail.lines.slice(1)] };
+  const receipts: unknown[] = [];
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", () => ({ status: 200, json: receipts.length ? revised : initial }));
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/wage-sources", request => {
+    receipts.push(request.postDataJSON());
+    return { status: 200, json: revised };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    await page.getByRole("button", { name: t("payrollRun.cta.calculate"), exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const input = dialog.getByLabel(t("payrollRun.source.label"));
+    await input.setInputFiles({ name: "wages.csv", mimeType: "text/csv", buffer: Buffer.from("bad header") });
+    await expect(dialog.getByText(t("payrollRun.source.rowError", { row: 1 })).first()).toBeVisible();
+    await expect(dialog.locator('button[type="submit"]')).toHaveCount(0);
+    const download = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: t("payrollRun.source.template") }).click();
+    const template = await (await download).createReadStream();
+    const parts = [];
+    for await (const part of template!) parts.push(part);
+    const [header] = Buffer.concat(parts).toString("utf8").split("\r\n");
+    const row = [line.employee_id, line.employee_number, "0", "PAY-JUNE-A", "3000000", "NTS-V1", "74350", "7430", "3000000", "", "", "", ""];
+    await input.setInputFiles({ name: "wages.csv", mimeType: "text/csv", buffer: Buffer.from(header + "\r\n" + row.join(",")) });
+    await expect(dialog.getByText(t("payrollRun.source.ready", { count: 1 }))).toBeVisible();
+    await dialog.locator('button[type="submit"]').click();
+    await expect(dialog).toBeHidden();
+    expect(receipts).toMatchObject([{ wage_sources: [{ employee_id: line.employee_id, expected_revision: 0, source_ref: "PAY-JUNE-A",
+      payroll: { monthly_gross_pay_won: 3000000, nts_tax_row: { monthly_income_tax_won: 74350 } } }] }]);
+    await page.reload();
+    await expect(page.getByText("PAY-JUNE-A", { exact: true })).toBeVisible();
+  } finally { fixture.release(); }
+});

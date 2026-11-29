@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enPayrollRun = {
+  "payrollRun.source.template": "Download CSV for the employees on this page",
+  "payrollRun.source.label": "Verified wage sources",
+  "payrollRun.source.hint": "Keep the employees you are updating. Enter gross pay, the verified withholding table version and tax amounts, and a source reference for each employee. A submitted row replaces that employee’s wage source for this run.",
+  "payrollRun.source.fileError": "Choose a readable CSV file up to 1 MB.",
+  "payrollRun.source.rowError": "Check row {row, number} against the template. Use whole won and one row per employee.",
+  "payrollRun.source.reading": "Reading payroll sources…",
+  "payrollRun.source.ready": "{count, number} employee wage sources ready to verify",
+  "payrollRun.source.reference": "Wage source (revision {revision, number})",
   "payrollRun.noun": "Payroll run",
   "payrollRun.cta.closeAttendance": "Close attendance",
   "payrollRun.cta.calculate": "Calculate payroll",

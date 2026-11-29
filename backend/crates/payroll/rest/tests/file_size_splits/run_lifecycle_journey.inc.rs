@@ -2,6 +2,8 @@
 mod pay_view;
 #[path = "../support/run_detail_assertions.rs"]
 mod run_detail_assertions;
+#[path = "../support/run_wage_sources.rs"]
+mod run_wage_sources;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {

@@ -80,6 +80,12 @@ properties:
   blockers:
     type: array
     items: {}
+  wage_source_revision:
+    type: [integer, 'null']
+    description: Current verified payroll input revision. Use zero for the first input.
+  wage_source_ref:
+    type: [string, 'null']
+    description: Reference to the payroll source verified for this employee and run.
   calculation_version:
     type:
     - integer

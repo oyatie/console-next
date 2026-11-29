@@ -73,6 +73,8 @@ pub(super) fn line_summary_from_row(
         calculation_status: row.try_get("calculation_status")?,
         blockers: row.try_get("blockers")?,
         calculation_version: row.try_get("calculation_version")?,
+        wage_source_revision: row.try_get("wage_source_revision")?,
+        wage_source_ref: row.try_get("wage_source_ref")?,
         base_pay_won: row.try_get("base_pay_won")?,
         overtime_pay_won: row.try_get("overtime_pay_won")?,
         meal_allowance_won: row.try_get("meal_allowance_won")?,

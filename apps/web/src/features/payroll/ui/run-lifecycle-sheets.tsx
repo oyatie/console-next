@@ -30,6 +30,8 @@ import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { payrollLifecycleError, runStatus } from "../present";
 
+import { RunWageSources, type SourceSelection } from "./run-wage-sources";
+
 type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
 
 export function RunLifecycleSheet({
@@ -45,6 +47,7 @@ export function RunLifecycleSheet({
   bankHoldCount: number;
   onClose: () => void;
 }) {
+  const [source, setSource] = useState<SourceSelection>({});
   const today = todayKst();
   const [attest, setAttest] = useState<string[]>([]);
   const [decision, setDecision] = useState<"APPROVE" | "REJECT">("APPROVE");
@@ -63,12 +66,12 @@ export function RunLifecycleSheet({
   });
 
   const cmd = useCommand({
-    run: async () => {
+    run: async (_: void, key: string) => {
       switch (kind) {
         case "closeAttendance":
           return closePayrollAttendance(detail.run.id);
         case "calculate":
-          return calculatePayrollRun(detail.run.id);
+          return calculatePayrollRun(detail.run.id, source.rows, key);
         case "submit":
           return submitPayrollRun(detail.run.id);
         case "decide":
@@ -155,6 +158,7 @@ export function RunLifecycleSheet({
   })();
 
   const blockedReason = (() => {
+    if (kind === "calculate" && (source.error || source.message)) return source.error ?? source.message;
     if (kind === "closeAttendance") {
       if (preflight.data && !preflight.data.can_close) return t("payrollRun.error.preflight_blocked");
       if (!attest.includes("attest")) return t("payrollRun.closeAttendance.attest");
@@ -181,7 +185,6 @@ export function RunLifecycleSheet({
     <Composer
       open
       title={title}
-      subtitle={`${detail.run.attribution_month ?? ""} · ${runStatus(detail.run.status)}`}
       action={{ kind: "payrollRun", mode: actionMode }}
       tone={kind === "decide" && decision === "REJECT" ? "danger" : "primary"}
       onClose={onClose}
@@ -190,7 +193,7 @@ export function RunLifecycleSheet({
       error={cmd.error}
       notice={<CommandError error={cmd.error} own={payrollLifecycleError} />}
       consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence") : undefined}
-      dirty={attest.length > 0 || Boolean(decisionReason || disbursementReason || scheduledTime) || scheduledDate !== (detail.run.pay_date ?? "")}
+      dirty={Boolean(source.rows || source.error || source.message) || attest.length > 0 || Boolean(decisionReason || disbursementReason || scheduledTime) || scheduledDate !== (detail.run.pay_date ?? "")}
       blocked={blockedReason ? { reason: blockedReason } : undefined}
       onSubmit={() => {
         const now = Date.now();
@@ -227,6 +230,7 @@ export function RunLifecycleSheet({
         ]}
       />
 
+      {kind === "calculate" && <RunWageSources lines={detail.lines} selection={source} onChange={setSource} />}
       {kind === "closeAttendance" && (
         <>
           {preflight.data && (

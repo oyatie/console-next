@@ -58,8 +58,10 @@ export const payrollClosePreflightQuery = (id: string) =>
 export const closePayrollAttendance = (id: string) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/close-attendance", { params: { path: { id } }, body: { attest: true } }));
 
-export const calculatePayrollRun = (id: string) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/calculate", { params: { path: { id } } }));
+export const calculatePayrollRun = (id: string, rows: components["schemas"]["PayrollWageSourceInput"][] | undefined, key: string) =>
+  rows
+    ? unwrap(api.POST("/api/v1/payroll/runs/{id}/wage-sources", { params: { path: { id } }, headers: { "idempotency-key": key }, body: { wage_sources: rows } }))
+    : unwrap(api.POST("/api/v1/payroll/runs/{id}/calculate", { params: { path: { id } }, headers: { "idempotency-key": key } }));
 
 export const payrollExceptionsQuery = (id: string, query?: { limit?: number; offset?: number }) =>
   ({ ...get("/api/v1/payroll/runs/{id}/exceptions", { params: { path: { id }, query } }), retry: false });

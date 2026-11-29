@@ -227,6 +227,11 @@ export function RunPayslipPreview({
                       fmtDate(detail.run.pay_date)
                     ),
                   },
+                  ...(line.wage_source_ref ? [{
+                    key: "source",
+                    label: t("payrollRun.source.reference", { revision: line.wage_source_revision ?? 0 }),
+                    value: line.wage_source_ref,
+                  }] : []),
                   {
                     key: "bank",
                     label: t("payroll.run.bankField"),

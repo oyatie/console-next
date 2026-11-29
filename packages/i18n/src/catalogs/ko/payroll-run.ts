@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { enPayrollRun } from "../en/payroll-run";
 export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
+  "payrollRun.source.template": "현재 페이지 직원의 CSV 양식 내려받기",
+  "payrollRun.source.label": "검증된 급여 원천자료",
+  "payrollRun.source.hint": "수정할 직원만 남기고 총지급액, 검증한 간이세액표 버전과 원천징수 세액, 근거 자료 번호를 입력하십시오. 제출한 행은 이번 급여 회차에서 해당 직원의 원천자료를 대체합니다.",
+  "payrollRun.source.fileError": "1MB 이하의 CSV 파일을 선택하십시오.",
+  "payrollRun.source.rowError": "양식의 {row, number}번째 행을 확인하십시오. 금액은 원 단위 정수로, 직원마다 한 행씩 입력하십시오.",
+  "payrollRun.source.reading": "급여 원천자료를 읽고 있습니다.",
+  "payrollRun.source.ready": "직원 {count, number}명의 급여 원천자료를 검증할 수 있습니다.",
+  "payrollRun.source.reference": "급여 원천자료 (버전 {revision, number})",
   "payrollRun.noun": "급여 정산",
   "payrollRun.cta.closeAttendance": "근태 마감",
   "payrollRun.cta.calculate": "급여 계산",
