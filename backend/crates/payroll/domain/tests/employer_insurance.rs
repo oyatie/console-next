@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use console_kernel_core::KernelError;
 use console_payroll_domain::employer_insurance::{
     AccidentAssessment as W, EmployerClass as C, EmploymentAssessment as E,
 };
 use time::macros::date;
 
 #[test]
-fn every_2026_industry_and_commuting_component_match_notice_2025_91() {
+fn every_2026_industry_and_commuting_component_match_notice_2025_91() -> Result<(), KernelError> {
     let day = date!(2026 - 11 - 30);
     let classifications = [
         ("100", 185),
@@ -45,8 +46,7 @@ fn every_2026_industry_and_commuting_component_match_notice_2025_91() {
                 industry_code: industry.into(),
                 commuting_covered: commuting,
             }
-            .premium(day)
-            .unwrap();
+            .premium(day)?;
             let expected = per_thousand * 1_000 + if commuting { 600 } else { 0 };
             assert_eq!(p.rate_ppm, Some(expected));
             assert_eq!(p.amount_won, Some(i64::from(expected)));
@@ -58,8 +58,7 @@ fn every_2026_industry_and_commuting_component_match_notice_2025_91() {
         commuting_covered: true,
         assigned_industry_rate_ppm: 4800,
     }
-    .premium(day)
-    .unwrap();
+    .premium(day)?;
     assert_eq!(
         (adjusted.rate_ppm, adjusted.amount_won),
         (Some(5400), Some(16200))
@@ -70,12 +69,13 @@ fn every_2026_industry_and_commuting_component_match_notice_2025_91() {
         commuting_covered: false,
     };
     assert!(unknown.premium(day).is_err());
-    assert_eq!(W::Exempt.premium(day).unwrap().amount_won, Some(0));
+    assert_eq!(W::Exempt.premium(day)?.amount_won, Some(0));
     assert!(W::Exempt.premium(date!(2027 - 01 - 01)).is_err());
+    Ok(())
 }
 
 #[test]
-fn employer_classes_and_fractional_assessments_keep_their_evidence() {
+fn employer_classes_and_fractional_assessments_keep_their_evidence() -> Result<(), KernelError> {
     let day = date!(2026 - 01 - 01);
     for (class, amount) in [
         (C::Below150, 7500),
@@ -87,24 +87,21 @@ fn employer_classes_and_fractional_assessments_keep_their_evidence() {
             assessment_base_won: 3_000_000,
             employer_class: class,
         }
-        .premium(day)
-        .unwrap();
+        .premium(day)?;
         assert_eq!(p.amount_won, Some(amount));
     }
     let fractional = E::Published {
         assessment_base_won: 3_000_001,
         employer_class: C::Below150,
     }
-    .premium(day)
-    .unwrap();
+    .premium(day)?;
     assert!(fractional.requires_agency_amount);
     assert_eq!(fractional.amount_won, None);
     assert_eq!(
         E::AgencyAmount {
             assessed_amount_won: 7509
         }
-        .premium(day)
-        .unwrap()
+        .premium(day)?
         .amount_won,
         Some(7509)
     );
@@ -123,4 +120,5 @@ fn employer_classes_and_fractional_assessments_keep_their_evidence() {
         .premium(day)
         .is_err()
     );
+    Ok(())
 }

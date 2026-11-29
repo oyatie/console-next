@@ -77,6 +77,13 @@ pub(crate) fn statutory_component(
     })
 }
 
+fn rounding_unit_label(rounding: Rounding) -> &'static str {
+    match rounding {
+        Rounding::Resolved { unit, .. } | Rounding::Assumed { unit, .. } => unit.as_str(),
+        Rounding::Unresolved { question_id, .. } => question_id,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,12 +134,5 @@ mod tests {
             statutory_component(date!(2026 - 12 - 31), health, "건강보험", Some(200_000)).unwrap();
         assert_eq!(line.total_won, Some(20_160));
         assert_eq!(line.blocked_by, None);
-    }
-}
-
-fn rounding_unit_label(rounding: Rounding) -> &'static str {
-    match rounding {
-        Rounding::Resolved { unit, .. } | Rounding::Assumed { unit, .. } => unit.as_str(),
-        Rounding::Unresolved { question_id, .. } => question_id,
     }
 }

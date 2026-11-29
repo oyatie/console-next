@@ -42,6 +42,26 @@ path = "src/lib.rs"
 "/api/v1/audit-streams/" = "compliance"
 "/api/v1/statutory/insurance-loss-codes/" = "compliance"
 "/api/v1/collaboration/calendar/" = "calendar"
+"/api/v1/financial/purchase-requests/" = "financial"
+"/api/v1/equipment-by-location/" = "registry"
+"/api/v1/customers/" = "registry"
+"/api/v1/sites/" = "registry"
+"/api/v1/workflow-studio/" = "workspace"
+"/api/v1/workflow-runs/{run_id}/" = "workspace"
+"/api/v1/workflow-runs/mine/" = "workspace"
+"/api/v1/workflow-tasks/" = "workspace"
+"/api/v1/approval-inbox/bulk-tasks/" = "workspace"
+"/api/v1/console/dispatch/queue/" = "dispatch"
+"/api/v1/p1-dispatches/{dispatchId}/candidates/" = "dispatch"
+"/api/v1/p1-dispatches/{dispatchId}/force-assign/" = "dispatch"
+
+# The workflow object history and employee dispatch response have distinct mounts.
+[package.metadata.console.operation-features]
+"GET /api/v1/workflow-runs" = "workspace"
+"POST /api/v1/workflow-runs" = "workspace"
+"GET /api/v1/p1-dispatches/{dispatchId}" = "dispatch"
+"GET /api/v1/p1-dispatches/{dispatchId}/responses" = "dispatch"
+"POST /api/v1/p1-dispatches/{dispatchId}/responses" = "workorder-dispatch"
 
 [features]
 # Enables the inline PostgreSQL integration suite. This is intentionally inert

@@ -113,7 +113,14 @@ export function releasePathFilter(app) {
     if (!prefix.startsWith("/api/") || !prefix.endsWith("/") || !Object.hasOwn(app.features, feature))
       throw new Error(`reach: invalid route feature ${prefix} -> ${feature}`);
   }
-  return (pathname, packageShipped = true) => {
+  const operations = app.metadata?.console?.["operation-features"] ?? {};
+  for (const [operation, feature] of Object.entries(operations)) {
+    if (!/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE) \/api\/\S+$/.test(operation) || !Object.hasOwn(app.features, feature))
+      throw new Error(`reach: invalid operation feature ${operation} -> ${feature}`);
+  }
+  return (pathname, packageShipped = true, method) => {
+    const feature = operations[`${method} ${pathname}`];
+    if (feature) return enabled.has(feature);
     const matches = entries.filter(([prefix]) => pathname === prefix.slice(0, -1) || pathname.startsWith(prefix));
     return matches.length ? matches.every(([, feature]) => enabled.has(feature)) : packageShipped;
   };
@@ -241,7 +248,11 @@ function operationTree(files, root = ROOT) {
   const owners = new Map(Object.entries(spec.paths).flatMap(([p, item]) => Object.keys(item).map((m) => [`${m.toUpperCase()} ${p}`, crates.get(`${m.toUpperCase()} ${p.replace(/[{}]/g, "")}`)]).filter(([, c]) => c)));
   const uncalled = operationGaps({ spec, files, crates: owners });
   const modules = new Set(["identity", "orgchange", "attendance", "payroll"]);
-  return { uncalled, gaps: uncalled.filter((op) => mounted(op.slice(op.indexOf(" ") + 1), !owners.has(op) || releaseCrates.has(owners.get(op)))), served: new Set(owners.keys()), dispositionGaps: uncalled.filter(op => modules.has(owners.get(op))) };
+  const gaps = uncalled.filter(op => {
+    const [method, pathname] = op.split(" ");
+    return mounted(pathname, !owners.has(op) || releaseCrates.has(owners.get(op)), method);
+  });
+  return { uncalled, gaps, served: new Set(owners.keys()), dispositionGaps: uncalled.filter(op => modules.has(owners.get(op))) };
 }
 
 const walk = (dir) => readdirSync(dir).flatMap((n) => { const p = path.join(dir, n); return statSync(p).isDirectory() ? walk(p) : /\.[jt]sx?$/.test(n) && !/\.(test|gallery)\./.test(n) ? [p] : []; });

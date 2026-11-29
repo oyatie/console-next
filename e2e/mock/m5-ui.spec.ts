@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
+import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
@@ -242,34 +243,44 @@ test("Item 24 /payroll/runs/$id lifecycle actions, SoD refusal, and exceptions p
   await mockPasskeyRoutes(page);
   const groups = saeonPayGroups();
   const detail = saeonPayrollRunDetail({ offset: 0, limit: 50 });
-  detail.run.status = "SUBMITTED";
   detail.exceptions_open = 1;
+  detail.exceptions_total = 1;
   const runId = detail.run.id;
+  const actor = saeonAdminUser();
   const access = screenAccess(`/payroll/runs/${runId}`);
   access.is_ops = true;
   await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: access });
-  await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: saeonAdminUser() });
+  await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: actor });
   await mockRoute(page, "get", "/api/v1/payroll/pay-groups", { status: 200, json: groups });
   await mockRoute(page, "get", "/api/v1/legal-entities", { status: 200, json: { items: [] } });
   await mockRoute(page, "get", "/api/v1/payroll/reference/rates", { status: 200, json: saeonPayrollRates() });
-  await page.route(`**/api/v1/payroll/runs/${runId}`, route => route.fulfill({ json: detail }));
-  await page.route(`**/api/v1/payroll/runs/${runId}/exceptions*`, async route => {
-    if (route.request().method() === "GET") {
-      return route.fulfill({
-        json: {
-          items: [{
-            id: id(501),
-            employee_id: detail.lines[0]!.employee_id,
-            employee_name: detail.lines[0]!.employee_display_name,
-            kind: "MISSING_BANK",
-            status: "OPEN",
-            carried_from_run_id: null,
-            note: null,
-          }],
-        },
-      });
-    }
-    return route.fulfill({ json: {} });
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", () => ({ status: 200, json: detail }));
+  const line = detail.lines[0]!;
+  const exception: components["schemas"]["PayrollException"] = {
+    id: id(501), run_id: runId, line_id: line.id, employee_id: line.employee_id ?? null,
+    employee_display_name: line.employee_display_name, kind: "ACCOUNT_VERIFICATION",
+    severity: "warn", status: "OPEN", summary_ko: "지급 계좌 확인", detail: {}, linked_refs: [],
+    amount_delta_won: null, resolved_by: null, resolved_at: null, resolved_reason: null,
+    carried_from_run_id: null, created_at: AT,
+  };
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/exceptions", () => ({
+    status: 200, json: { items: [exception], offset: 0, limit: 50, total: 1, open: detail.exceptions_open },
+  }));
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve", request => {
+    expect(request.postDataJSON()).toEqual({ action: "CONFIRM" });
+    expect(detail.run.status).toBe("CALCULATED");
+    exception.status = "CONFIRMED";
+    exception.resolved_by = actor.id;
+    exception.resolved_at = AT;
+    detail.exceptions_open = 0;
+    return { status: 200, json: exception };
+  });
+  await mockRoute(page, "post", "/api/v1/payroll/runs/{id}/submit", () => {
+    expect(detail.exceptions_open).toBe(0);
+    detail.run.status = "SUBMITTED";
+    detail.run.submitted_by = actor.id;
+    detail.run.submitted_at = AT;
+    return { status: 200, json: detail };
   });
   await page.route(`**/api/v1/payroll/runs/${runId}/decision`, route =>
     route.fulfill({ status: 409, json: failure("sod_violation") }),
@@ -277,7 +288,10 @@ test("Item 24 /payroll/runs/$id lifecycle actions, SoD refusal, and exceptions p
 
   await page.goto(`/payroll/runs/${runId}`);
   await page.getByRole("button", { name: t("payrollRun.tool.exceptions"), exact: true }).first().click();
-  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).click();
+  await expect(page.getByText("CONFIRMED", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true }).click();
+  await page.getByRole("dialog").locator('button[type="submit"]').click();
   await page.getByRole("button", { name: t("payrollRun.cta.decide"), exact: true }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: t("composer.commit", { action: t("payrollRun.noun"), verb: t("composer.verb.approve"), count: 0, unit: t("composer.unit.units") }) }).click();

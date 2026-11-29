@@ -220,6 +220,16 @@ test("the default catalog leaves personal location, covert access and statutory 
   for (const path of ["/api/v1/privacy/rights-requests/mine", "/api/v1/compliance/frameworks", "/api/v1/compliance/evidence-bindings"]) expect(mounted(path)).toBe(true);
   for (const path of ["/api/v1/location-pings", "/api/v1/location-consent/status", "/api/v1/location/arrival-events", "/api/v1/audit-streams/ceo-covert/events", "/api/v1/statutory/insurance-loss-codes"]) expect(mounted(path)).toBe(false);
   expect(app.features.compliance).toContain("compliance-catalog");
+  // The same URL has a dispatcher read and an employee response in different routers.
+  const responses = "/api/v1/p1-dispatches/{dispatchId}/responses";
+  expect(mounted(responses, true, "GET")).toBe(false);
+  expect(mounted(responses, true, "POST")).toBe(true);
+  expect(mounted("/api/v1/workflow-runs", true, "GET")).toBe(false);
+  expect(mounted("/api/v1/workflow-runs/for-object", true, "GET")).toBe(true);
+  expect(mounted("/api/v1/financial/purchase-requests")).toBe(false);
+  const full = releasePathFilter({ ...app, features: { ...app.features, default: ["full"] } });
+  expect(full(responses, true, "GET")).toBe(true);
+  expect(full("/api/v1/financial/purchase-requests")).toBe(true);
 });
 
 

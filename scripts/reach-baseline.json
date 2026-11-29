@@ -798,6 +798,21 @@
    "reason": "The contract deprecates this legacy fact-derived checklist. Retain it for N-1 clients until compatibility retirement; remaining onboarding work belongs with the current personnel lifecycle surface.",
    "when": "N-1 compatibility retirement",
    "scope": "route"
+  },
+  "POST /api/v1/devices": {
+   "lane": "Work orders",
+   "reason": "Device binding uses the native mobile installation identity and push transport. The web console has no native device to register.",
+   "when": "Keep while the client contract is served; verify via backend/crates/workorder/rest/tests/mobile_device_registration.rs"
+  },
+  "POST /api/v1/sync": {
+   "lane": "Work orders",
+   "reason": "Native offline-operation replay uses the device-bound operation log. The online web console submits individual authorized commands.",
+   "when": "Keep while the client contract is served; verify via backend/crates/workorder/rest/tests/mobile_sync_authz.rs"
+  },
+  "GET /api/approval-items": {
+   "lane": "Work orders",
+   "reason": "Federated read contract for API clients. Console reviewers work from the source order, plan and equipment records, which apply the same source permissions.",
+   "when": "Keep while the client contract is served; verify via backend/app/tests/workorder_api.rs"
   }
  }
 }

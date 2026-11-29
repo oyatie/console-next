@@ -16,6 +16,7 @@ import { screens } from "../states/registry";
 import { expectStable, recordShifts } from "../stability";
 import { orgPanelReads } from "./org-work";
 import { advanceUntil } from "./clock";
+import { observePaint } from "../perf/measurement";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -139,6 +140,7 @@ for (const path of ["/people", entityRecordPath]) for (const width of [1440, 390
 
 test("a cold record paints within 1.5 seconds of its data while settings takes 3 seconds @ui-state", async ({ page }, info) => {
   const fixture = await mockEntityRecord(page, "populated");
+  await page.addInitScript(observePaint);
   await page.addInitScript(name => {
     const observer = new MutationObserver(() => {
       const heading = document.querySelector("main h1");
@@ -161,6 +163,7 @@ test("a cold record paints within 1.5 seconds of its data while settings takes 3
     await page.goto(entityRecordPath);
     await (await entityRead).finished();
     await expect(page.getByRole("main").getByRole("heading", { name: fixture.entity.current!.name!, level: 1 })).toBeVisible({ timeout: 1_500 });
+    await page.waitForFunction(() => performance.getEntriesByName("record-heading").length > 0);
     const timing = await page.evaluate(() => {
       const heading = performance.getEntriesByName("record-heading")[0]!.startTime;
       const read = performance.getEntriesByType("resource").find(entry => new URL(entry.name).pathname === location.pathname.replace("/org/entities/", "/api/v1/legal-entities/")) as PerformanceResourceTiming;

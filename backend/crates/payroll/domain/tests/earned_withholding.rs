@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use console_kernel_core::KernelError;
 use console_payroll_domain::earned_withholding::{MonthlyWithholdingFacts, earned_withholding};
 use time::macros::date;
 
@@ -14,30 +15,29 @@ fn facts(wage: i64, family: u32, children: u32) -> MonthlyWithholdingFacts {
 }
 
 #[test]
-fn official_cells_credits_elections_and_jurisdiction_rounding() {
+fn official_cells_credits_elections_and_jurisdiction_rounding() -> Result<(), KernelError> {
     let day = date!(2026 - 11 - 29);
     let monthly = |f| {
-        let row = earned_withholding(day, f).unwrap();
-        (row.monthly_income_tax_won, row.local_income_tax_won)
+        earned_withholding(day, f).map(|row| (row.monthly_income_tax_won, row.local_income_tax_won))
     };
-    assert_eq!(monthly(facts(769_999, 1, 0)), (0, 0));
-    assert_eq!(monthly(facts(1_059_999, 1, 0)), (0, 0));
-    assert_eq!(monthly(facts(1_060_000, 1, 0)), (1_040, 100));
+    assert_eq!(monthly(facts(769_999, 1, 0))?, (0, 0));
+    assert_eq!(monthly(facts(1_059_999, 1, 0))?, (0, 0));
+    assert_eq!(monthly(facts(1_060_000, 1, 0))?, (1_040, 100));
     assert_eq!(
         monthly(MonthlyWithholdingFacts {
             election_percent: 80,
             ..facts(1_060_000, 1, 0)
-        }),
+        })?,
         (0, 0)
     );
-    assert_eq!(monthly(facts(3_000_000, 1, 0)), (74_350, 7_430));
-    assert_eq!(monthly(facts(3_019_999, 3, 1)), (11_110, 1_110));
-    assert_eq!(monthly(facts(3_000_000, 3, 2)), (0, 0));
+    assert_eq!(monthly(facts(3_000_000, 1, 0))?, (74_350, 7_430));
+    assert_eq!(monthly(facts(3_019_999, 3, 1))?, (11_110, 1_110));
+    assert_eq!(monthly(facts(3_000_000, 3, 2))?, (0, 0));
     assert_eq!(
         monthly(MonthlyWithholdingFacts {
             election_percent: 80,
             ..facts(3_000_000, 1, 0)
-        }),
+        })?,
         (59_480, 5_940)
     );
     assert_eq!(
@@ -45,20 +45,20 @@ fn official_cells_credits_elections_and_jurisdiction_rounding() {
             election_percent: 120,
             local_discard_sub_ten_won: false,
             ..facts(3_000_000, 1, 0)
-        }),
+        })?,
         (89_220, 8_922)
     );
     assert_eq!(
         monthly(MonthlyWithholdingFacts {
             secondary_workplace: true,
             ..facts(3_000_000, 3, 2)
-        }),
+        })?,
         (74_350, 7_430)
     );
-    assert_eq!(monthly(facts(10_000_000, 12, 0)), (930_840, 93_080));
-    assert_eq!(monthly(facts(10_000_000, 4, 3)), (1_091_680, 109_160));
-    let earlier = earned_withholding(date!(2026 - 02 - 28), facts(3_000_000, 3, 1)).unwrap();
-    let revised = earned_withholding(date!(2026 - 03 - 01), facts(3_000_000, 3, 1)).unwrap();
+    assert_eq!(monthly(facts(10_000_000, 12, 0))?, (930_840, 93_080));
+    assert_eq!(monthly(facts(10_000_000, 4, 3))?, (1_091_680, 109_160));
+    let earlier = earned_withholding(date!(2026 - 02 - 28), facts(3_000_000, 3, 1))?;
+    let revised = earned_withholding(date!(2026 - 03 - 01), facts(3_000_000, 3, 1))?;
     assert_eq!(
         (
             earlier.monthly_income_tax_won,
@@ -67,10 +67,11 @@ fn official_cells_credits_elections_and_jurisdiction_rounding() {
         (19_440, 11_110)
     );
     assert_ne!(earlier.table_version, revised.table_version);
+    Ok(())
 }
 
 #[test]
-fn exact_upper_bracket_anchors_and_transition() {
+fn exact_upper_bracket_anchors_and_transition() -> Result<(), KernelError> {
     for (wage, addition) in [
         (10_000_000, 0),
         (10_000_001, 25_000),
@@ -81,9 +82,10 @@ fn exact_upper_bracket_anchors_and_transition() {
         (87_000_000, 31_034_600),
         (88_000_000, 31_484_600),
     ] {
-        let row = earned_withholding(date!(2026 - 01 - 01), facts(wage, 1, 0)).unwrap();
+        let row = earned_withholding(date!(2026 - 01 - 01), facts(wage, 1, 0))?;
         assert_eq!(row.monthly_income_tax_won, 1_507_400 + addition, "{wage}");
     }
+    Ok(())
 }
 
 #[test]
