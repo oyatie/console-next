@@ -98,7 +98,9 @@ test("org reads use entity reach or the branch-less capability floor; neither wi
   expect(source("entity/rest/src/handlers.rs")).toMatch(/fn list_entities[\s\S]*?Need::Read, Target::Tenant/);
   expect(source("orgchange/rest/src/org_units.rs")).toMatch(/fn list_org_units[\s\S]*?allow_read\(&p\)/);
   expect(source("orgchange/rest/src/access.rs")).toMatch(/authorize_capability\(p, Action::new\(feature\)\)/);
-  expect(source("platform/authz/src/decide.rs")).toContain("if principal.branch_scope.is_empty()");
+  const decision = source("platform/authz/src/decide.rs");
+  expect(decision).toMatch(/None => \{\s*if !has_branch_scope\(principal\) \{\s*return Err\(KernelError::forbidden/);
+  expect(decision).toMatch(/fn has_branch_scope\(principal: &Principal\) -> bool \{\s*!principal\.branch_scope\.is_empty\(\)/);
   for (const op of ["GET /api/v1/legal-entities", "GET /api/v1/org-structure", "GET /api/v1/org-changes", "GET /api/v1/org-structure/batches"] as const) {
     expect(operationAccess[op]).toEqual({ domain: "org", level: "view", scopes: ["TENANT", "LEGAL_ENTITY", "WORKPLACE"] });
   }
