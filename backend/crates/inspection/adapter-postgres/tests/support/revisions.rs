@@ -4,11 +4,11 @@ use console_inspection_application::{ChangeInspectionSchedule, RevisedSchedule, 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn stale_manager_cannot_overwrite_or_complete_cancelled_assignment(pool: PgPool) {
     console_platform_request_context::scope_org(OrgId::one(), async {
-        let branch = seed_branch(&pool, "서비스", "서울").await;
-        let admin = seed_user(&pool, "관리자", "ADMIN", None, branch).await;
-        let mechanic = seed_user(&pool, "예방기사", "MECHANIC", Some("예방"), branch).await;
-        let substitute = seed_user(&pool, "대체기사", "MECHANIC", Some("예방"), branch).await;
-        let equipment = seed_equipment(&pool, branch, "999", "현장", "INSPR-0999").await;
+        let branch = seed_branch(&pool, "Service", "North").await;
+        let admin = seed_user(&pool, "Scheduler", "ADMIN", None, branch).await;
+        let mechanic = seed_user(&pool, "Mechanic", "MECHANIC", Some(console_identity_domain::Team::Prevention.as_db_str()), branch).await;
+        let substitute = seed_user(&pool, "Relief mechanic", "MECHANIC", Some(console_identity_domain::Team::Prevention.as_db_str()), branch).await;
+        let equipment = seed_equipment(&pool, branch, "999", "Depot", "INSPR-0999").await;
         let store = PgInspectionStore::new(pool.clone());
         let row = store.create_schedule(CreateInspectionScheduleCommand {
             actor: admin, branch_id: branch, equipment_id: equipment, mechanic_id: mechanic,

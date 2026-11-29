@@ -3,7 +3,7 @@
 
 mod schedule_changes;
 mod schedule_options;
-use schedule_options::push_branch_column_filter;
+use schedule_options::{ensure_prevention_mechanic_tx, push_branch_column_filter};
 
 use console_inspection_application::{
     CompleteInspectionRoundCommand, CreateInspectionScheduleCommand, InspectionRoundSummary,
@@ -429,40 +429,6 @@ async fn equipment_branch_tx(
             .fetch_one(tx.as_mut())
             .await?;
     Ok(BranchId::from_uuid(branch_id))
-}
-
-async fn ensure_prevention_mechanic_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    mechanic_id: UserId,
-    branch_id: BranchId,
-) -> Result<(), PgInspectionError> {
-    let valid: bool = sqlx::query_scalar(
-        r#"
-        SELECT EXISTS (
-            SELECT 1
-            FROM users u
-            JOIN user_branches ub ON ub.user_id = u.id
-            WHERE u.id = $1
-              AND ub.branch_id = $2
-              AND u.is_active = TRUE
-              AND u.team = '예방'
-              AND u.roles @> ARRAY['MECHANIC']::TEXT[]
-        )
-        "#,
-    )
-    .bind(*mechanic_id.as_uuid())
-    .bind(*branch_id.as_uuid())
-    .fetch_one(tx.as_mut())
-    .await?;
-
-    if valid {
-        Ok(())
-    } else {
-        Err(KernelError::validation(
-            "inspection schedule mechanic must be an active prevention mechanic in the branch",
-        )
-        .into())
-    }
 }
 
 async fn lock_schedule_tx(

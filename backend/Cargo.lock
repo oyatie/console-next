@@ -2303,6 +2303,7 @@ dependencies = [
 name = "console-inspection-adapter-postgres"
 version = "0.1.0"
 dependencies = [
+ "console-identity-domain",
  "console-inspection-application",
  "console-inspection-domain",
  "console-kernel-core",

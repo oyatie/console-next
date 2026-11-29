@@ -34,10 +34,14 @@ impl PgInspectionStore {
                 ScheduleOptionKind::Mechanic =>
                     "SELECT u.id, ub.branch_id, u.display_name AS label
                      FROM person_accounts_current u JOIN user_branches ub ON ub.user_id=u.id AND ub.org_id=u.org_id
-                     WHERE u.is_active AND u.team='예방' AND u.roles @> ARRAY['MECHANIC']::TEXT[]",
+                     WHERE u.is_active AND u.roles @> ARRAY['MECHANIC']::TEXT[] AND u.team=",
             };
             let mut q = QueryBuilder::<Postgres>::new("SELECT id, branch_id, label FROM (");
-            q.push(source).push(") options WHERE ");
+            q.push(source);
+            if matches!(kind, ScheduleOptionKind::Mechanic) {
+                q.push_bind(console_identity_domain::Team::Prevention.as_db_str());
+            }
+            q.push(") options WHERE ");
             push_branch_column_filter(&mut q, &scope, "branch_id");
             q.push(" AND strpos(lower(label), lower(").push_bind(search.trim()).push(")) > 0 ORDER BY label,id LIMIT ")
                 .push_bind(PAGE as i64+1).push(" OFFSET ").push_bind(offset);
@@ -76,4 +80,39 @@ pub(super) fn push_branch_column_filter(
             builder.push(")");
         }
     };
+}
+
+pub(super) async fn ensure_prevention_mechanic_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    mechanic_id: UserId,
+    branch_id: BranchId,
+) -> Result<(), PgInspectionError> {
+    let valid: bool = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS (
+            SELECT 1
+            FROM users u
+            JOIN user_branches ub ON ub.user_id = u.id
+            WHERE u.id = $1
+              AND ub.branch_id = $2
+              AND u.is_active = TRUE
+              AND u.team = $3
+              AND u.roles @> ARRAY['MECHANIC']::TEXT[]
+        )
+        "#,
+    )
+    .bind(*mechanic_id.as_uuid())
+    .bind(*branch_id.as_uuid())
+    .bind(console_identity_domain::Team::Prevention.as_db_str())
+    .fetch_one(tx.as_mut())
+    .await?;
+
+    if valid {
+        Ok(())
+    } else {
+        Err(KernelError::validation(
+            "inspection schedule mechanic must be an active prevention mechanic in the branch",
+        )
+        .into())
+    }
 }

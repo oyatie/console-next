@@ -126,7 +126,7 @@ crates/identity/rest/tests/authentication_locking.rs	862
 crates/identity/rest/tests/org_setup.rs	4041
 crates/inbox/adapter-postgres/tests/inbox_docs_rls_surfaces_as_runtime_role.rs	306
 crates/inbox/rest/tests/api.rs	693
-crates/inspection/adapter-postgres/src/lib.rs	555
+crates/inspection/adapter-postgres/src/lib.rs	523
 crates/inspection/rest/src/lib.rs	311
 crates/inventory/adapter-postgres/src/lib.rs	1455
 crates/inventory/adapter-postgres/tests/consume_idempotency_concurrency.rs	861
