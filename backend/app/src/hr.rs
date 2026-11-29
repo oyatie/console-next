@@ -1,18 +1,12 @@
-#[path = "hr/attendance_import_apply.rs"]
 mod attendance_import_apply;
-#[path = "hr/exit_payments.rs"]
 mod exit_payments;
-use exit_payments::{
-    get_employee_exit_case, list_employee_exit_cases, plan_exit_payment_date,
-    submit_exit_payment_run,
-};
+use exit_payments::{get_employee_exit_case, list_employee_exit_cases};
+#[cfg(feature = "payroll")]
+use exit_payments::{plan_exit_payment_date, submit_exit_payment_run};
 mod self_attendance;
 use self_attendance::{create_my_attendance_record, list_my_attendance_records};
-#[path = "hr/attendance_import_batch.rs"]
 mod attendance_import_batch;
-#[path = "hr/attendance_import_resolve.rs"]
 mod attendance_import_resolve;
-#[path = "hr/attendance_import_response.rs"]
 mod attendance_import_response;
 use attendance_import_apply::apply_attendance_import;
 use attendance_import_response::AttendanceImportSummaryItem;
@@ -141,7 +135,9 @@ pub const HR_ATTENDANCE_RECORDS_PATH: &str = "/api/v1/hr/attendance-records";
 pub const HR_ABSENCE_EXIT_DASHBOARD_PATH: &str = "/api/v1/hr/absence-exit-dashboard";
 pub const HR_EXIT_CASES_PATH: &str = "/api/v1/hr/exit-cases";
 pub const HR_EXIT_CASE_PATH_TEMPLATE: &str = "/api/v1/hr/exit-cases/{id}";
+#[cfg(feature = "payroll")]
 pub const HR_EXIT_PAYMENT_DATE_PATH: &str = "/api/v1/hr/exit-cases/{id}/payment-date";
+#[cfg(feature = "payroll")]
 pub const HR_EXIT_PAYMENT_RUNS_PATH: &str = "/api/v1/hr/exit-cases/{id}/payment-runs";
 pub const HR_EXIT_CASE_CONFIRM_PATH_TEMPLATE: &str = "/api/v1/hr/exit-cases/{id}/confirm";
 pub const HR_EXIT_CASE_REJECT_PATH_TEMPLATE: &str = "/api/v1/hr/exit-cases/{id}/reject";
@@ -179,7 +175,9 @@ pub const HR_ROUTE_PATHS: &[&str] = &[
     HR_EXIT_CASE_REJECT_PATH_TEMPLATE,
     HR_EXIT_CASE_CANCEL_PATH_TEMPLATE,
     HR_EXIT_CASE_APPROVAL_DRAFT_PATH_TEMPLATE,
+    #[cfg(feature = "payroll")]
     HR_EXIT_PAYMENT_DATE_PATH,
+    #[cfg(feature = "payroll")]
     HR_EXIT_PAYMENT_RUNS_PATH,
 ];
 mod attendance_access;
@@ -252,8 +250,6 @@ pub fn router(state: HrState) -> Router {
             get(list_employee_exit_cases).post(report_employee_exit_case),
         )
         .route(HR_EXIT_CASE_PATH_TEMPLATE, get(get_employee_exit_case))
-        .route(HR_EXIT_PAYMENT_DATE_PATH, put(plan_exit_payment_date))
-        .route(HR_EXIT_PAYMENT_RUNS_PATH, post(submit_exit_payment_run))
         .route(
             HR_EXIT_CASE_CONFIRM_PATH_TEMPLATE,
             post(confirm_employee_exit_case),
@@ -315,9 +311,12 @@ pub fn router(state: HrState) -> Router {
         .route(
             EMPLOYEE_HOME_BRANCH_PATH_TEMPLATE,
             put(set_employee_home_branch),
-        )
-        .with_state(state);
-    let router = lane_routes::merge(router, &lanes);
+        );
+    #[cfg(feature = "payroll")]
+    let router = router
+        .route(HR_EXIT_PAYMENT_DATE_PATH, put(plan_exit_payment_date))
+        .route(HR_EXIT_PAYMENT_RUNS_PATH, post(submit_exit_payment_run));
+    let router = lane_routes::merge(router.with_state(state), &lanes);
     let router = console_platform_request_context::with_request_context(
         router,
         verifier.clone(),

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+#[cfg(feature = "payroll")]
 use console_hr_adapter_postgres::exits::payment_plan::ExitPaymentPlanRequest;
+#[cfg(feature = "payroll")]
 use console_payroll_adapter_postgres::pay_groups::exit_statement::{
     ExitPaymentComponent, ExitPaymentStatement,
 };
@@ -19,6 +21,12 @@ pub(super) async fn get_employee_exit_case(
         .hr
         .exit_case(principal.clone(), case_id, &register)
         .await?;
+    #[cfg(not(feature = "payroll"))]
+    for deadline in case.settlement_deadlines.iter_mut().flatten() {
+        deadline.can_plan = None;
+        deadline.can_submit_run = None;
+    }
+    #[cfg(feature = "payroll")]
     if let Some(deadlines) = &mut case.settlement_deadlines
         && deadlines.iter().any(|d| d.can_plan.is_some())
     {
@@ -74,6 +82,7 @@ pub(super) async fn get_employee_exit_case(
     Ok(Json(case))
 }
 
+#[cfg(feature = "payroll")]
 pub(super) async fn plan_exit_payment_date(
     State(state): State<HrState>,
     Extension(principal): Extension<Principal>,
@@ -97,6 +106,7 @@ pub(super) async fn plan_exit_payment_date(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[cfg(feature = "payroll")]
 pub(super) async fn submit_exit_payment_run(
     State(state): State<HrState>,
     Extension(principal): Extension<Principal>,
