@@ -15,6 +15,7 @@ export const koPayrollReview: Record<keyof typeof enPayrollReview, string> = {
   "payrollReview.approve": "검증 기록 승인",
   "payrollReview.reject": "검증 기록 반려",
   "payrollReview.evidenceCode": "원본 근거 자료 코드",
+  "payrollReview.invalidRecord": "요율표 버전, 공식 출처 목록, 전문가 검증 기록, 검산 사례 한 건 이상이 포함된 JSON 객체를 입력하십시오.",
   "payrollReview.record": "전문가 검증 계산 자료 (JSON)",
   "payrollReview.inputsHelp": "검토자 참조 번호, 원본 해시, 공식 출처와 해당 지급일 및 원천징수표별 서명된 검증 사례를 입력하십시오.",
   "payrollReview.file": "전문가 검증 문서 원본",

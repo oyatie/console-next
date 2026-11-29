@@ -114,3 +114,17 @@ test("an independent reviewer compares the document bytes before approving the p
     observed_sha256: hash,
   });
 });
+
+test("a malformed professional record identifies the field and cannot be proposed", async () => {
+  await page.route("**/api/v1/payroll/runs/*/professional-validation", route => route.fulfill({json:{
+    pay_date: "2026-11-25", rate_table_version: "reviewed", legacy_record: false, latest: null,
+  }}));
+  await page.goto(`${server.resolvedUrls!.local[0]}review-test`);
+  const input = page.getByLabel(t("payrollReview.record"));
+  for (const invalid of ["{", JSON.stringify({professional_validation:null,golden_cases:[{}]})]) {
+    await input.fill(invalid);
+    await page.getByText(t("payrollReview.invalidRecord"), { exact: true }).waitFor();
+    expect(await input.getAttribute("aria-invalid")).toBe("true");
+    expect(await page.locator('button[type="submit"]').count()).toBe(0);
+  }
+});

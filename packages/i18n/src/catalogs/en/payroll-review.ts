@@ -14,6 +14,7 @@ export const enPayrollReview = {
   "payrollReview.approve": "Approve the proposal",
   "payrollReview.reject": "Decline the proposal",
   "payrollReview.evidenceCode": "Original evidence code",
+  "payrollReview.invalidRecord": "Enter a JSON object with a rate-table version, official source list, professional validation and at least one sample calculation.",
   "payrollReview.record": "Professionally reviewed calculation inputs (JSON)",
   "payrollReview.inputsHelp": "Enter the reviewer reference, original digest, official sources and signed test cases for this pay date and each withholding table used.",
   "payrollReview.file": "Original professional document",

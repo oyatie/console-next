@@ -42,6 +42,22 @@ function blankRecord(date: string, version: string) {
   );
 }
 
+function readProfessionalRecord(text: string): ProfessionalGate | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!value || typeof value !== "object" || !("rate_table_version" in value) ||
+      typeof value.rate_table_version !== "string" || !("official_source_urls" in value) ||
+      !Array.isArray(value.official_source_urls) || !("golden_cases" in value) ||
+      !Array.isArray(value.golden_cases) || !value.golden_cases.length ||
+      !("professional_validation" in value) || !value.professional_validation ||
+      typeof value.professional_validation !== "object") return undefined;
+  return value as ProfessionalGate;
+}
+
 export function ProfessionalValidationSheet({ run, onClose }: { run: string; onClose: () => void }) {
   const q = useQuery(professionalReview(run));
   const view = q.data;
@@ -56,19 +72,7 @@ export function ProfessionalValidationSheet({ run, onClose }: { run: string; onC
   const sequence = useRef(0);
   const action = choice ?? (latest?.can_review ? "APPROVE" : "PROPOSE");
   const text = record ?? (view ? blankRecord(view.pay_date, view.rate_table_version) : "");
-  let parsed: ProfessionalGate | undefined;
-  try {
-    const value: unknown = JSON.parse(text);
-    if (
-      value &&
-      typeof value === "object" &&
-      "golden_cases" in value &&
-      Array.isArray(value.golden_cases) &&
-      value.golden_cases.length &&
-      "professional_validation" in value
-    )
-      parsed = value as ProfessionalGate;
-  } catch {}
+  const parsed = readProfessionalRecord(text);
   async function compare(file?: File) {
     const n = ++sequence.current;
     setObserved("");
@@ -172,7 +176,8 @@ export function ProfessionalValidationSheet({ run, onClose }: { run: string; onC
                 <Field required label={t("payrollReview.evidenceCode")}>
                   {(props) => <TextInput {...props} value={code} onChange={(e) => setCode(e.target.value)} />}
                 </Field>
-                <Field required label={t("payrollReview.record")} example={t("payrollReview.inputsHelp")}>
+                <Field required label={t("payrollReview.record")} example={t("payrollReview.inputsHelp")}
+                  error={record !== undefined && !parsed ? t("payrollReview.invalidRecord") : undefined}>
                   {(props) => (
                     <TextArea {...props} rows={12} value={text} onChange={(e) => setRecord(e.target.value)} />
                   )}
