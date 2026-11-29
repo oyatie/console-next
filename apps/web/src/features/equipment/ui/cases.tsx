@@ -6,14 +6,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtKrw } from "@console/i18n/format";
 import { Pager } from "../../../ui/pager";
-import { Field, TextInput } from "../../../ui/field/field";
 import { Button } from "../../../ui/button/button";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { QueryState } from "../../../lib/react/query-state";
 import { casesQuery, pageSize, quoteRental, unitsQuery } from "../api/rentals";
 import { EquipmentCommand } from "./command-sheet";
-import { RentalTable } from "./rental-table";
+import { RentalSearch, RentalTable } from "./rental-table";
 import { useEquipmentPermissions } from "./use-permissions";
 
 export function RentalCases() {
@@ -44,21 +43,15 @@ export function RentalCases() {
         actions: can("equipment_3r_quote") && <Button onClick={() => create(true)}>{t("equipment.openQuote")}</Button>,
       }}
       filters={
-        <Field label={t("equipment.searchCases")} required={false}>
-          {(p) => (
-            <TextInput
-              {...p}
-              type="search"
-              maxLength={160}
-              value={filter}
-              onChange={(e) => {
-                search(e.target.value);
-                page(0);
-                select(undefined);
-              }}
-            />
-          )}
-        </Field>
+        <RentalSearch
+          label={t("equipment.searchCases")}
+          value={filter}
+          onChange={value => {
+            search(value);
+            page(0);
+            select(undefined);
+          }}
+        />
       }
       foot={
         <Pager
@@ -120,20 +113,14 @@ export function RentalCases() {
                 action={{ kind: "rentalCase", mode: "record" }}
                 before={
                   <>
-                    <Field label={t("equipment.searchUnit")} required={false}>
-                      {(p) => (
-                        <TextInput
-                          {...p}
-                          type="search"
-                          maxLength={160}
-                          value={unitSearch}
-                          onChange={(e) => {
-                            findUnit(e.target.value);
-                            unitPage(0);
-                          }}
-                        />
-                      )}
-                    </Field>
+                    <RentalSearch
+                      label={t("equipment.searchUnit")}
+                      value={unitSearch}
+                      onChange={value => {
+                        findUnit(value);
+                        unitPage(0);
+                      }}
+                    />
                     <Pager
                       offset={unitOffset}
                       limit={pageSize}

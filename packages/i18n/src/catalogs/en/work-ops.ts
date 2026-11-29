@@ -2,9 +2,7 @@
 export const enWorkOrders = {
   "workOps.yes": "Yes",
   "workOps.no": "No",
-  "workOps.orders": "Work orders",
   "workOps.order": "Work order",
-  "workOps.plans": "Daily work plans",
   "workOps.plan": "Work plan",
   "workOps.all": "Visible orders",
   "workOps.mine": "Assigned to me",

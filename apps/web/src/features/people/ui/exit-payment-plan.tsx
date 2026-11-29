@@ -17,7 +17,7 @@ import { caseQuery, planExitPaymentDate, problemOf } from "../api";
 
 type Deadline = components["schemas"]["ExitSettlementDeadline"];
 
-export function ExitPaymentPlan({ caseId, row }: { caseId: string; row: Deadline }) {
+function ExitPaymentPlan({ caseId, row }: { caseId: string; row: Deadline }) {
   const current = useQuery({ ...caseQuery(caseId), enabled: false });
   const [edit, setEdit] = useState<{ expected: string | null; date: string } | null>(null);
   const [invalid, setInvalid] = useState(false);

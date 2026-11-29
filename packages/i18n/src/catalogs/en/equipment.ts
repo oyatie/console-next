@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enEquipment = {
   "equipment.recovered": "The command was recorded. Review the updated register. The original response is unavailable.",
-  "equipment.register": "Equipment register",
   "equipment.asset": "Equipment",
-  "equipment.import": "Import equipment",
-  "equipment.units": "Rental units",
-  "equipment.cases": "Rental cases",
   "equipment.rental": "Rental case",
   "equipment.registerUnit": "Register rental unit",
   "equipment.openQuote": "Prepare rental case",

@@ -30,7 +30,7 @@ export type Subject = Schema["EvaluationSubjectDetail"];
 export type Goals = Schema["ReplaceEvaluationGoalsRequest"]["goals"];
 export type Review = Schema["SaveEvaluationReviewRequest"];
 export type Kind = "self" | "manager";
-export const subjectPath = "/api/v1/evaluation/subjects/{subject_id}";
+const subjectPath = "/api/v1/evaluation/subjects/{subject_id}";
 export const subjectQuery = (subject_id: string) => get(subjectPath, { params: { path: { subject_id } } });
 export function saveGoals(subject_id: string, goals: Goals, key: string) {
   return recorded(unwrap(api.PUT("/api/v1/evaluation/subjects/{subject_id}/goals", {
@@ -51,9 +51,9 @@ export function submitReview(subject_id: string, kind: Kind, key: string) {
 export type CycleDetail = Schema["EvaluationCycleDetail"];
 export type CycleAction = Schema["EvaluationCycleTransition"];
 export type Calibration = Schema["CalibrateEvaluationSubjectRequest"];
-export type Assignment = Schema["AddEvaluationSubjectRequest"];
-export const cyclePath = "/api/v1/evaluation/cycles/{cycle_id}";
-export const preflightPath = "/api/v1/evaluation/cycles/{cycle_id}/preflight";
+type Assignment = Schema["AddEvaluationSubjectRequest"];
+const cyclePath = "/api/v1/evaluation/cycles/{cycle_id}";
+const preflightPath = "/api/v1/evaluation/cycles/{cycle_id}/preflight";
 export const cycleQuery = (cycle_id: string) => get(cyclePath, { params: { path: { cycle_id } } });
 export const preflightQuery = (cycle_id: string) => get(preflightPath, { params: { path: { cycle_id } } });
 export const cycleReads = ["/api/v1/evaluation/cycles", subjectPath, "/api/v1/evaluation/my-tasks", "/api/v1/evaluation/employees/{employee_id}/reviews"] as const;

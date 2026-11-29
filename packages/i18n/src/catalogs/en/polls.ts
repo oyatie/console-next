@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enPolls = {
-  "polls.title": "Polls",
   "polls.create": "Create poll",
   "polls.edit": "Edit ballot",
   "polls.status": "Status",

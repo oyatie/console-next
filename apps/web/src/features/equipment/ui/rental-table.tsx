@@ -2,7 +2,22 @@
 import { codeLabel } from "../present";
 import { t } from "@console/i18n";
 import { LongTable } from "../../../ui/long-table/long-table";
+import { Field, TextInput } from "../../../ui/field/field";
 import { EmptyState } from "../../../ui/empty-state";
+
+export function RentalSearch({ label, value, onChange }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field label={label} required={false}>
+      {(props) => (
+        <TextInput {...props} type="search" maxLength={160} value={value} onChange={e => onChange(e.target.value)} />
+      )}
+    </Field>
+  );
+}
 
 export function RentalTable<T>({
   label,

@@ -2,9 +2,7 @@
 export const koWorkOrders = {
   "workOps.yes": "예",
   "workOps.no": "아니요",
-  "workOps.orders": "작업 지시",
   "workOps.order": "작업 지시서",
-  "workOps.plans": "일일 작업 계획",
   "workOps.plan": "작업 계획서",
   "workOps.all": "조회 가능한 작업",
   "workOps.mine": "내게 배정된 작업",

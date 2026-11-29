@@ -259,7 +259,7 @@ test("Item 24 /payroll/runs/$id lifecycle actions, SoD refusal, and exceptions p
   const exception: components["schemas"]["PayrollException"] = {
     id: id(501), run_id: runId, line_id: line.id, employee_id: line.employee_id ?? null,
     employee_display_name: line.employee_display_name, kind: "ACCOUNT_VERIFICATION",
-    severity: "warn", status: "OPEN", summary_ko: "지급 계좌 확인", detail: {}, linked_refs: [],
+    severity: "warn", status: "OPEN", summary_ko: t("payroll.run.missingBankFilter"), detail: {}, linked_refs: [],
     amount_delta_won: null, resolved_by: null, resolved_at: null, resolved_reason: null,
     carried_from_run_id: null, created_at: AT,
   };

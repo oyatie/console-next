@@ -3,7 +3,7 @@ import { ApiError, api, unwrap, type components } from "@console/api";
 import { get } from "../../lib/query";
 import { COMMAND_NOT_APPLIED } from "../../lib/react/command";
 import { pinned } from "../../lib/record-versions";
-export const kpiPath = "/api/v1/kpi";
+const kpiPath = "/api/v1/kpi";
 export const diaryPath = "/api/v1/reporting/work-diary";
 export type Rollup = components["schemas"]["KpiRollup"];
 export type Report = components["schemas"]["KpiReport"];
@@ -11,7 +11,7 @@ export type Diary = components["schemas"]["WorkDiaryDraft"];
 export type DiaryBody = components["schemas"]["WorkDiaryBody"];
 export const kpiQuery = (period: string, scope: string) => get(kpiPath, { params: { query: { period, scope } } });
 export const diaryQuery = (date: string) => get(diaryPath, { params: { query: { date } } });
-export type DiaryIntent = { original: Diary; body?: DiaryBody };
+type DiaryIntent = { original: Diary; body?: DiaryBody };
 export function saveDiary({ original, body }: DiaryIntent, key: string) {
   return pinned(`work-diary/${original.id}`, original.updated_at, ["body", "status"], at => {
     const init = { headers: { "Idempotency-Key": key }, params: { query: { date: original.date, expected_updated_at: at } } };

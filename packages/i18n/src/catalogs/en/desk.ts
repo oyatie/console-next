@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enSupportDesk = {
-  "desk.title": "Support desk",
-  "desk.intake": "Request support",
   "desk.ticket": "Support request",
   "desk.subject": "Subject",
   "desk.body": "Description",

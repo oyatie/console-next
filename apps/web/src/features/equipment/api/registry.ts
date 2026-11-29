@@ -5,7 +5,7 @@ type S = components["schemas"];
 export type Asset = S["EquipmentListItem"];
 export type NewAsset = S["CreateEquipmentRequest"];
 export type AssetPatch = S["UpdateEquipmentRequest"];
-export const assetsPath = "/api/v1/equipment/list";
+const assetsPath = "/api/v1/equipment/list";
 export const assetsQuery = (q: string, offset: number) =>
   get(assetsPath, { params: { query: { q: q || undefined, limit: 25, offset } } });
 export const assetQuery = (id: string) => get("/api/v1/equipment/{id}", { params: { path: { id } } });

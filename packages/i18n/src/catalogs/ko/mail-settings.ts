@@ -2,7 +2,6 @@
 export const koMailSettings = {
   "mailSettings.tls": "TLS",
   "mailSettings.starttls": "STARTTLS",
-  "mailSettings.title": "메일 설정",
   "mailSettings.account": "조직 메일 계정",
   "mailSettings.name": "계정 이름",
   "mailSettings.email": "메일 주소",

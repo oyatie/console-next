@@ -8,7 +8,6 @@ import { mockScreen } from "./screen";
 export type S = components["schemas"];
 export const branch = id(880),
   assetId = id(881),
-  caseId = id(882),
   unitId = id(883);
 export const asset: S["EquipmentListItem"] = {
   equipment_id: assetId,
@@ -24,7 +23,7 @@ export const asset: S["EquipmentListItem"] = {
   updated_at: AT,
 };
 export const rental: S["Equipment3rCaseDetailView"] = {
-  id: caseId,
+  id: id(882),
   unitId,
   branchId: branch,
   createdBy: id(884),

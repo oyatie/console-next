@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enInspections = {
-  "inspection.title": "Inspection schedules",
-  "inspection.mine": "My inspections",
   "inspection.scheduleNoun": "Inspection",
   "inspection.roundNoun": "Inspection result",
   "inspection.create": "Schedule inspection",

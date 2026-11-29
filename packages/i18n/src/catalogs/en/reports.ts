@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enReports = {
-  "reports.kpi": "KPI report",
-  "reports.diary": "Work diary",
   "reports.window": "Report period in UTC: {start} up to, but excluding, {end}",
   "reports.start": "Start date (UTC)",
   "reports.end": "End date, exclusive (UTC)",

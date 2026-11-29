@@ -3,7 +3,6 @@ import { api, ApiError, unwrap, type components } from "@console/api";
 import { get } from "../../lib/query";
 
 type S = components["schemas"];
-export type Notification = S["NotificationSummary"];
 export type Policy = S["NotificationPolicySummary"];
 export type Change =
   | { kind: "read" | "unread"; id: string }

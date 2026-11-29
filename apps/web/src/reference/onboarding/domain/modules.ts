@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api";
 
-export type Modules = components["schemas"]["OnboardingModules"];
+type Modules = components["schemas"]["OnboardingModules"];
 export type ModuleKey = Modules[number]["key"];
 export const PERSONAL_LOCATION_MODULE = "personal_location" satisfies ModuleKey;
 export const DISPATCH_OFFERS_MODULE = "dispatch_offers" satisfies ModuleKey;

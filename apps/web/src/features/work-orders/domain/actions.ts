@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { Order } from "../api/queries";
+import type { components } from "@console/api/schema";
 import type { OrderAction } from "./forms";
+type Order = components["schemas"]["WorkOrderDetail"];
 type Access = {
   user?: string;
   roles: readonly string[];

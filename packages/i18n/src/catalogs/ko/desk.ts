@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const koSupportDesk = {
-  "desk.title": "지원 요청 관리",
-  "desk.intake": "지원 요청",
   "desk.ticket": "지원 요청",
   "desk.subject": "제목",
   "desk.body": "내용",

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const koInspections = {
-  "inspection.title": "정기 점검 일정",
-  "inspection.mine": "내 점검",
   "inspection.scheduleNoun": "정기 점검",
   "inspection.roundNoun": "점검 결과",
   "inspection.create": "점검 일정 등록",

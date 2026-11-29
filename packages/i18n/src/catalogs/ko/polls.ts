@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const koPolls = {
-  "polls.title": "투표",
   "polls.create": "투표 생성",
   "polls.edit": "투표 내용 수정",
   "polls.status": "상태",

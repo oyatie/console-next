@@ -7,7 +7,7 @@ type S = components["schemas"];
 export type Poll = S["PollResponse"];
 export type Status = S["PollStatus"];
 export type Create = S["CreatePollRequest"];
-export type Draft = S["PollDraftEdit"];
+type Draft = S["PollDraftEdit"];
 export const pollsPath = "/api/v1/collaboration/polls";
 export const historyPath = "/api/v1/collaboration/polls/{id}/history";
 export const pollsQuery = (status: Status, offset: number) => get(pollsPath, { params: { query: { status, offset, limit: 25 } } });

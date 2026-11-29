@@ -2,7 +2,6 @@
 export const enMailSettings = {
   "mailSettings.tls": "TLS",
   "mailSettings.starttls": "STARTTLS",
-  "mailSettings.title": "Mail settings",
   "mailSettings.account": "Corporate mailbox",
   "mailSettings.name": "Account name",
   "mailSettings.email": "Email address",

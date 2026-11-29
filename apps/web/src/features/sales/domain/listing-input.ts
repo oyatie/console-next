@@ -26,7 +26,7 @@ export const maximum = {
   description: 4000,
   equipment_id: 36,
 };
-export type Draft = Record<(typeof optionalText)[number] | (typeof numbers)[number] | "model_name", string> &
+type Draft = Record<(typeof optionalText)[number] | (typeof numbers)[number] | "model_name", string> &
   Pick<ListingInput, "kind" | "condition" | "listing_type" | "status">;
 
 export function draftFrom(row?: Listing): Draft {

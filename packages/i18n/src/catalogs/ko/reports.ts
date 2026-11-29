@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const koReports = {
-  "reports.kpi": "운영 지표",
-  "reports.diary": "작업 일지",
   "reports.window": "집계 기간(UTC) {start}부터 {end} 전까지",
   "reports.start": "시작일 (UTC)",
   "reports.end": "종료일 미포함 (UTC)",

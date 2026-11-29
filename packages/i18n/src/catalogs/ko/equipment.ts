@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const koEquipment = {
   "equipment.recovered": "처리가 기록되었습니다. 갱신된 대장을 확인하십시오. 최초 응답은 다시 볼 수 없습니다.",
-  "equipment.register": "장비 대장",
   "equipment.asset": "장비",
-  "equipment.import": "장비 일괄 등록",
-  "equipment.units": "임대 자산",
-  "equipment.cases": "임대 건",
   "equipment.rental": "임대 건",
   "equipment.registerUnit": "임대 자산 등록",
   "equipment.openQuote": "임대 견적 접수",

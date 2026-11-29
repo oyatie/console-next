@@ -7,7 +7,6 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtKrw } from "@console/i18n/format";
 import { Pager } from "../../../ui/pager";
-import { Field, TextInput } from "../../../ui/field/field";
 import { branchesQuery } from "../../../reference/org/api";
 import { Button } from "../../../ui/button/button";
 import { ListRecord } from "../../../ui/patterns/list-record";
@@ -16,7 +15,7 @@ import { KeyValue } from "../../../ui/key-value/key-value";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { historyQuery, pageSize, registerUnit, unitQuery, unitsQuery } from "../api/rentals";
 import { EquipmentCommand } from "./command-sheet";
-import { RentalTable } from "./rental-table";
+import { RentalSearch, RentalTable } from "./rental-table";
 import { useEquipmentPermissions } from "./use-permissions";
 
 function UnitRecord({ id }: { id: string }) {
@@ -88,21 +87,15 @@ export function RentalUnits() {
       }}
       notes={receipt && <Receipt state="recorded" message={receipt} />}
       filters={
-        <Field label={t("equipment.search")} required={false}>
-          {(p) => (
-            <TextInput
-              {...p}
-              type="search"
-              maxLength={160}
-              value={filter}
-              onChange={(e) => {
-                search(e.target.value);
-                page(0);
-                select(undefined);
-              }}
-            />
-          )}
-        </Field>
+        <RentalSearch
+          label={t("equipment.search")}
+          value={filter}
+          onChange={value => {
+            search(value);
+            page(0);
+            select(undefined);
+          }}
+        />
       }
       foot={
         <Pager

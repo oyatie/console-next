@@ -3,11 +3,9 @@ import { api, unwrap, type components } from "@console/api";
 import type { paths } from "@console/api/schema";
 import { get } from "../../../lib/query";
 type S = components["schemas"];
-export type Unit = S["Equipment3rUnitView"];
-export type Rental = S["Equipment3rCaseView"];
 export type RentalDetail = S["Equipment3rCaseDetailView"];
-export const unitPath = "/api/v1/equipment-3r/units";
-export const casesPath = "/api/v1/equipment-3r/rental-cases";
+const unitPath = "/api/v1/equipment-3r/units";
+const casesPath = "/api/v1/equipment-3r/rental-cases";
 export const pageSize = 25;
 export const unitsQuery = (offset: number, q = "") =>
   get(unitPath, { params: { query: { offset, limit: pageSize + 1, visible_only: true, q: q || undefined } } });

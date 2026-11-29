@@ -5,8 +5,8 @@ import { get } from "../../../lib/query";
 export type S = components["schemas"];
 export type Order = S["WorkOrderDetail"];
 export type Plan = S["DailyPlanSummary"];
-export const ordersPath = "/api/v1/work-orders";
-export const plansPath = "/api/daily-work-plans";
+const ordersPath = "/api/v1/work-orders";
+const plansPath = "/api/daily-work-plans";
 export const orderQuery = (workOrderId: string) =>
   get("/api/v1/work-orders/{workOrderId}", { params: { path: { workOrderId } } });
 export const pageSize = 25;

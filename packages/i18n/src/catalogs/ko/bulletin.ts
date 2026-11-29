@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const koBulletin = {
-  "bulletin.title": "공지 게시판",
   "bulletin.noun": "공지",
   "bulletin.action.create": "공지 초안 작성",
   "bulletin.action.edit": "공지 초안 수정",

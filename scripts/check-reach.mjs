@@ -126,12 +126,14 @@ export function releasePathFilter(app) {
   };
 }
 
+const productSource = file => /^(apps\/web\/|packages\/)/.test(file) && !/\.(test|spec|gallery)\.|\.d\.ts$|\/(?:__tests__|e2e|pending)\//.test(file);
+
 /** Only executable call expressions count; types, cache prefixes and test fixtures cannot reach an op. */
 export function operationGaps({ spec, files, crates, releaseCrates }) {
   const ops = Object.entries(spec.paths).flatMap(([p, item]) => Object.keys(item).filter((m) => /^(get|post|put|patch|delete|head|options|trace)$/.test(m) && item[m].deprecated !== true).map((m) => ({ key: `${m.toUpperCase()} ${p}`, method: m.toUpperCase(), path: p })));
   const reached = new Set();
   for (const [file, src] of files) {
-    if (!/^(apps\/web\/|packages\/)/.test(file) || /\.(test|spec|gallery)\.|\.d\.ts$|\/(?:__tests__|e2e|pending)\//.test(file)) continue;
+    if (!productSource(file)) continue;
     const ast = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
     const constants = new Map();
     const literal = (n) => {
@@ -281,7 +283,7 @@ export function operationsAtBase(base, unreleasedOnly = false) {
   const spec = yaml.load(contract.stdout);
   const list = spawnSync("git", ["ls-tree", "-r", "--name-only", base, "--", "apps/web", "packages"], { cwd: ROOT, encoding: "utf8" });
   if (list.status !== 0) throw new Error(`reach: base sources unreadable: ${list.stderr}`);
-  const names = list.stdout.trim().split("\n").filter((f) => /\.[jt]sx?$/.test(f));
+  const names = list.stdout.trim().split("\n").filter((f) => /\.[jt]sx?$/.test(f) && productSource(f));
   const blobs = spawnSync("git", ["cat-file", "--batch"], { cwd: ROOT, input: names.map((f) => `${base}:${f}\n`).join(""), maxBuffer: 1 << 28 });
   if (blobs.status !== 0) throw new Error(`reach: base sources unreadable: ${blobs.stderr}`);
   let offset = 0;
@@ -293,7 +295,7 @@ export function operationsAtBase(base, unreleasedOnly = false) {
     offset = end + size + 2;
     return [f, src];
   });
-  let gaps = operationGaps({ spec, files, crates: new Map() });
+  let gaps;
   if (unreleasedOnly) {
     const root = mkdtempSync(path.join(tmpdir(), "reach-release-"));
     try {
@@ -301,11 +303,14 @@ export function operationsAtBase(base, unreleasedOnly = false) {
       if (archive.status !== 0) throw new Error(`reach: base release unreadable: ${archive.error ?? archive.stderr}`);
       const unpack = spawnSync("tar", ["-xf", "-", "-C", root], { input: archive.stdout, encoding: "utf8" });
       if (unpack.status !== 0) throw new Error(`reach: base release unreadable: ${unpack.error ?? unpack.stderr}`);
-      const release = new Set(operationTree(files, root).gaps);
-      gaps = gaps.filter((op) => !release.has(op));
+      const tree = operationTree(files, root);
+      const release = new Set(tree.gaps);
+      gaps = tree.uncalled.filter((op) => !release.has(op));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  } else {
+    gaps = operationGaps({ spec, files, crates: new Map() });
   }
   return Object.fromEntries(gaps.map((op) => [op, {}]));
 }

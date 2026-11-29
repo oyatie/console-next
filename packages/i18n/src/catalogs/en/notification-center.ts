@@ -4,7 +4,6 @@ export const enNotificationCenter = {
   "notificationCenter.sources": "By source",
   "notificationCenter.mutedCount": "Muted unread notifications: {n, number}",
   "notificationCenter.groupCount": "{unread, number} unread of {total, number}",
-  "notificationCenter.title": "Notification center",
   "notificationCenter.policies": "Delivery preferences",
   "notificationCenter.readAll": "Mark all as read",
   "notificationCenter.onlyUnread": "Unread only",

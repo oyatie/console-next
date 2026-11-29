@@ -3,8 +3,7 @@ import type { components } from "@console/api";
 import { AT, id, user } from "./fixtures";
 type S = components["schemas"];
 export const branch = id(970),
-  work = id(971),
-  asset = id(972);
+  work = id(971);
 export const row = (): S["WorkOrderDetail"] => ({
   id: work,
   branch_id: branch,
@@ -18,7 +17,7 @@ export const row = (): S["WorkOrderDetail"] => ({
   created_at: AT,
   updated_at: AT,
   equipment: {
-    id: asset,
+    id: id(972),
     equipment_no: "LFT25-0350",
     management_no: "350",
     model: "LX",

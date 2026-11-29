@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enSales = {
-  "sales.listings": "Sales listings",
-  "sales.inquiries": "Customer inquiries",
   "sales.listing": "Listing",
   "sales.all": "All",
   "sales.saved": "Saved {name}",

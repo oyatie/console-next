@@ -4,7 +4,6 @@ export const koNotificationCenter = {
   "notificationCenter.sources": "출처별 알림",
   "notificationCenter.mutedCount": "수신을 끈 읽지 않은 알림 {n, number}건",
   "notificationCenter.groupCount": "전체 {total, number}건 중 읽지 않음 {unread, number}건",
-  "notificationCenter.title": "알림 센터",
   "notificationCenter.policies": "수신 설정",
   "notificationCenter.readAll": "모두 읽음으로 표시",
   "notificationCenter.onlyUnread": "읽지 않은 알림만",

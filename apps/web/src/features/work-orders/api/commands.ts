@@ -15,7 +15,7 @@ import {
   type Command,
 } from "../domain/forms";
 import type { Order, Plan } from "./queries";
-export type Input = {
+type Input = {
   kind: Command;
   d: Values;
   lines: Line[];

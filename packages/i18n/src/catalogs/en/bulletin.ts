@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enBulletin = {
-  "bulletin.title": "Notice board",
   "bulletin.noun": "Notice",
   "bulletin.action.create": "Create notice draft",
   "bulletin.action.edit": "Edit notice draft",

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const koSales = {
-  "sales.listings": "판매 매물",
-  "sales.inquiries": "고객 문의",
   "sales.listing": "매물",
   "sales.all": "전체",
   "sales.saved": "{name} 매물을 저장했습니다",
