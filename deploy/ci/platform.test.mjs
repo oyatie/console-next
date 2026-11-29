@@ -54,11 +54,10 @@ test('exit tests require four proofs across both native architectures on every p
 
 test('the image ships the real API, worker and migrations without development features', () => {
   const dockerfile = read('deploy/images/console.Dockerfile');
-  assert.match(dockerfile, /cargo build --locked --release -p console-app --bin console-app/);
+  assert.match(dockerfile, /RUN cargo fetch --locked\nRUN --network=none cargo build --locked --release -p console-app --bin console-app --offline/);
   assert.doesNotMatch(dockerfile, /--features.*(?:dev-auth|e2e-test-support)/);
   assert.match(dockerfile, /COPY --from=web.*dist/);
-  // The context holds apps/web and packages only: the root build type-checks e2e/ and tests outside it.
-  assert.match(dockerfile, /npm run build -w @console\/web\n/);
+  assert.match(dockerfile, /RUN --network=none npm run build -w @console\/web -w @console\/ops\n/);
   assert.doesNotMatch(dockerfile, /npm run build\n/);
   assert.match(dockerfile, /USER 65532:65532/);
   assert.match(dockerfile, /COPY third-party\/rust\/vendor \/src\/third-party\/rust\/vendor/);

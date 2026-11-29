@@ -29,7 +29,8 @@ COPY third-party/rust/vendor /src/third-party/rust/vendor
 COPY rustfmt.toml /src/rustfmt.toml
 COPY docs/specs/cedar-pbac-coexistence-map.json /src/docs/specs/
 ENV SQLX_OFFLINE=true
-RUN cargo build --locked --release -p console-app --bin console-app
+RUN cargo fetch --locked
+RUN --network=none cargo build --locked --release -p console-app --bin console-app --offline
 # Preserve the pinned build image's matching OpenSSL CLI and shared libraries.
 RUN mkdir -p /tmp/tsa-openssl && \
     ldd /usr/bin/openssl | awk '/lib(ssl|crypto)\.so/{print $3}' | xargs -r -I '{}' cp -L '{}' /tmp/tsa-openssl/ && \
