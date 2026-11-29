@@ -83,6 +83,8 @@
       "src/features/compliance/ui/catalog.tsx",
       "src/features/consulting/ui/register.tsx",
       "src/features/consulting/ui/engagement.tsx",
+      "src/features/sales/ui/inquiries.tsx",
+      "src/features/sales/ui/listings.tsx",
       "src/features/evaluation/ui/cycles.tsx",
       "src/features/evaluation/ui/tasks.tsx",
       "src/features/audit/ui/restricted-stream.tsx",
@@ -143,6 +145,7 @@
       "src/ui/external-url-host.tsx"
     ],
     "routes": [
+      "src/features/evaluation/ui/cycle.tsx",
       "src/features/account/Account.tsx",
       "src/features/approvals/ui/approval-viewer.tsx",
       "src/features/audit/ui/lifecycle-record.tsx",

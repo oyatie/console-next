@@ -45,9 +45,9 @@ export function PhaseBand({ children, operatingSince }: { children: ReactNode; o
       if (principal) deadlines.set(principal, null);
       return;
     }
-    const until = deadlines.get(principal) ?? Date.now() + PHASE_HOLD_MS;
+    const until = deadlines.get(principal) ?? performance.now() + PHASE_HOLD_MS;
     if (principal) deadlines.set(principal, until);
-    const timer = window.setTimeout(() => setSettled(true), until - Date.now());
+    const timer = window.setTimeout(() => setSettled(true), until - performance.now());
     return () => window.clearTimeout(timer);
   }, [principal, decided]);
   const duration = receiptDuration(settings.data?.items);

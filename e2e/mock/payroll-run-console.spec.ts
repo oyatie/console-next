@@ -686,6 +686,8 @@ test("schedule an afternoon transfer on the company's pay date", async ({ page }
       && response.request().method() === "GET" && response.ok());
     await page.reload();
     expect((await (await reloadDetail).json()).run.status).toBe("DISBURSEMENT_SCHEDULED");
+    // Advance the installed browser clock through the setup-status hold after a full navigation.
+    await page.clock.runFor(2_000);
     await expect(page.getByRole("button", { name: t("payrollRun.cta.attestDisbursement"), exact: true })).toBeVisible();
   } finally { fixture.release(); }
 });

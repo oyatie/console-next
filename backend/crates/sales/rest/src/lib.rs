@@ -220,7 +220,7 @@ pub fn storefront_router(state: SalesRestState) -> Router {
     // submit lands in the SAME org the staff inquiry inbox reads under (#19.21)
     // and no hardcoded `OrgId::one()` literal lives in this public router (#43).
     let storefront_org = state.storefront_org;
-    let public = Router::new()
+    Router::new()
         .route(STOREFRONT_LISTINGS_PATH, get(storefront_list_listings))
         .route(
             STOREFRONT_LISTING_PATH_TEMPLATE,
@@ -236,9 +236,7 @@ pub fn storefront_router(state: SalesRestState) -> Router {
             move |req: axum::extract::Request, next: axum::middleware::Next| async move {
                 console_platform_request_context::scope_org(storefront_org, next.run(req)).await
             },
-        ));
-
-    public
+        ))
 }
 
 // ---------------------------------------------------------------------------

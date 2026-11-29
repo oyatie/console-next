@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { DISPATCH_OFFERS_MODULE } from "../reference/onboarding/api";
+import { DISPATCH_OFFERS_MODULE } from "../reference/onboarding/modules";
 import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import type { MeAttendanceSearch } from "../features/me/ui/me-attendance-page";
 import type { MeDeskSearch, MeDeskView } from "../features/me/ui/me-desk-page";

@@ -2,7 +2,7 @@
 import { createRoute, lazyRouteComponent, type AnyRoute } from "@tanstack/react-router";
 import { app, screen } from "./app";
 import { overtimeReadAccess, benefitsAccess } from "./route-reads";
-import { settingsRequirement } from "../shell/settings-views";
+import { settingsRequirement } from "../shell/settings-destinations";
 
 export const settingsRoute = createRoute({
   getParentRoute: () => app,

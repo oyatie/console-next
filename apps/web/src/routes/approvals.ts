@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { approvalBox, type ApprovalBox } from "../features/approvals/domain/inbox";
-import { APPROVALS_MODULE, APPROVAL_SUBMISSION_MODULE } from "../reference/onboarding/api";
+import { APPROVALS_MODULE, APPROVAL_SUBMISSION_MODULE } from "../reference/onboarding/modules";
 import { app, screen, str } from "./app";
 
 const loadApprovals = () => import("../features/approvals/ui/approvals-page");
