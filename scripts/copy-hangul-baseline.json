@@ -15,6 +15,20 @@
       "source": "https://github.com/unicode-org/cldr-json/tree/48.0.0/cldr-json/cldr-localenames-full/main"
     },
     {
+      "name": "official-kr-ltc-assessment",
+      "path": "backend/crates/platform/db/migrations/20261129232500000_ltc_november_assessment.sql",
+      "pattern": "'[^'\\r\\n]*\\p{Script=Hangul}[^'\\r\\n]*'",
+      "reason": "Published Korean legal titles, provision identifiers and reference record text for the cited effective-date amendment.",
+      "source": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=286217&efYd=20261127"
+    },
+    {
+      "name": "official-kr-withholding-annex",
+      "path": "backend/crates/platform/db/migrations/20261129233000000_withholding_annex_application.sql",
+      "pattern": "'[^'\\r\\n]*\\p{Script=Hangul}[^'\\r\\n]*'",
+      "reason": "Published Korean legal titles, provision identifiers and reference record text for the cited effective-date amendment.",
+      "source": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=283631&efYd=20260301"
+    },
+    {
       "name": "synthetic-import-header-input",
       "path": "backend/crates/hr/domain/src/import/detect_tests.rs",
       "pattern": "\"[^\"\\r\\n]*\"",

@@ -3215,8 +3215,8 @@ mod tests {
 
     fn citation_applies_on(instrument: Instrument, date: Date) -> bool {
         instrument.enforced_on <= date
-            || (instrument.promulgation_ko == "법률 제21690호"
-                && instrument.article_ko.contains("부칙 제3조")
+            || (instrument.url
+                == "https://www.law.go.kr/LSW/lsInfoR.do?chrClsCd=010202&efYd=20261127&lsiSeq=286217"
                 && instrument.enforced_on == date!(2026 - 11 - 27)
                 && date >= date!(2026 - 11 - 01))
     }
