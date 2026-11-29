@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 export const enAudit = {
+  "audit.upload.title": "Register original",
+  "audit.upload.documentTitle": "Document title",
+  "audit.upload.source": "Source reference",
+  "audit.upload.sourceHint": "Use the issuer’s document or review reference.",
+  "audit.upload.original": "Original document",
+  "audit.upload.originalHint": "Choose the original file, up to 16 MiB.",
+  "audit.upload.invalidTimestamp": "The timestamp could not be verified. Check that the token was issued for this exact file by a trusted timestamp authority.",
+  "audit.upload.token": "Signed timestamp token",
+  "audit.upload.tokenHint": "Choose the RFC 3161 token in DER format, up to 128 KiB.",
+  "audit.upload.required": "Enter the document details and choose both files.",
+  "audit.upload.saved": "Registered original {code}",
   "audit.lifecycle.transition": "{from} → {to}",
   "audit.lifecycle.refreshHold": "Review the current hold and deadline",
   "audit.lifecycle.title": "Object lifecycle",

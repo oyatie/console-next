@@ -97,9 +97,9 @@ crates/dispatch/application/src/lib.rs	327
 crates/dispatch/rest/src/lib.rs	659
 crates/dispatch/worker/src/lib.rs	341
 crates/dispatch/worker/tests/timer_delivery.rs	310
-crates/docs/adapter-postgres/src/lib.rs	1706
+crates/docs/adapter-postgres/src/lib.rs	1598
 crates/docs/domain/src/lib.rs	668
-crates/docs/rest/src/lib.rs	680
+crates/docs/rest/src/lib.rs	602
 crates/docs/rest/tests/evidence_rest_rls_surfaces_as_runtime_role.rs	664
 crates/equipment/adapter-postgres/src/lib.rs	1189
 crates/equipment/rest/src/lib.rs	524
@@ -239,7 +239,7 @@ crates/platform/provisioning/tests/rls_auth_chain_as_runtime_role.rs	542
 crates/platform/provisioning/tests/self_enroll_handoff_as_runtime_role.rs	313
 crates/platform/push/src/lib.rs	339
 crates/platform/realtime/tests/postgres_bridge.rs	715
-crates/platform/storage/src/lib.rs	2105
+crates/platform/storage/src/lib.rs	2081
 crates/platform/storage/tests/evidence_processing_rls_surfaces_as_runtime_role.rs	365
 crates/policy/adapter-postgres/src/lib.rs	323
 crates/policy/application/src/lib.rs	344

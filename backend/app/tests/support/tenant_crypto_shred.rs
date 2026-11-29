@@ -235,11 +235,11 @@ pub async fn assert_all_nine_s3_outbox_drain(
     .unwrap();
     let expected_primary_plus_explicit = expected_keys
         .iter()
-        .filter(|(k, _, _)| k != "REPLICA")
+        .filter(|(k, bucket, _)| k != "REPLICA" && bucket.as_deref() != Some("replica-bkt"))
         .count();
     let expected_replica = expected_keys
         .iter()
-        .filter(|(k, _, _)| k == "REPLICA")
+        .filter(|(k, bucket, _)| k == "REPLICA" || bucket.as_deref() == Some("replica-bkt"))
         .count();
     assert_eq!(
         (stats.deleted, stats.deferred_worm, stats.retried),

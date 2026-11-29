@@ -14903,6 +14903,32 @@ paths:
       responses:
         '200': { description: A page of EV objects., content: { application/json: { schema: { $ref: '#/components/schemas/EvidenceObjectPage' } } } }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/evidence/objects/timestamped:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [Evidence]
+      security: [{ bearerAuth: [] }]
+      operationId: readTimestampedEvidenceCapability
+      summary: Identify the current operator's available evidence intake action.
+      responses:
+        '200': {description: Operator availability, content: {application/json: {schema: {$ref: '#/components/schemas/TimestampedEvidenceCapability'}}}}
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [Evidence]
+      security: [{ bearerAuth: [] }]
+      operationId: registerTimestampedEvidence
+      summary: Register supplied original bytes under verified timestamp and immutable storage.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TimestampedEvidenceUpload'}}}
+      responses:
+        '200': {description: Registered evidence and custody history, content: {application/json: {schema: {$ref: '#/components/schemas/EvidenceObjectDetail'}}}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {description: Invalid cryptographic evidence or source record, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+        '503': {description: Evidence intake, verification or retained storage unavailable}
   /api/v1/evidence/objects/{id}:
     get:
       tags: [Evidence]
@@ -69412,6 +69438,22 @@ components:
         failure_reason: { type: string, nullable: true }
         created_by: { type: string, format: uuid }
         created_at: { type: string, format: date-time }
+    TimestampedEvidenceCapability:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [can_upload]
+      properties:
+        can_upload: {type: boolean}
+    TimestampedEvidenceUpload:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [title, source_reference, original_base64, timestamp_token_base64]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        source_reference: {type: string, minLength: 1, maxLength: 120}
+        original_base64: {type: string, format: byte, minLength: 4, maxLength: 22369624}
+        timestamp_token_base64: {type: string, format: byte, minLength: 4, maxLength: 174764}
     TodoAskRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

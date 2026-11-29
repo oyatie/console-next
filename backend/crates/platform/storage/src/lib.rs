@@ -520,31 +520,6 @@ impl SeaweedS3Storage {
         ensure_success("delete object version", response).await
     }
 
-    pub async fn head_object_version(
-        &self,
-        bucket: &str,
-        key: &str,
-        version_id: &str,
-    ) -> Result<ObjectHead, StorageError> {
-        let response = self
-            .s3_empty(
-                Method::HEAD,
-                self.object_version_url(bucket, key, version_id)?,
-            )
-            .await?;
-        if !response.status().is_success() {
-            return Err(s3_response_error("head object version", response).await);
-        }
-        let headers = response.headers();
-        Ok(ObjectHead {
-            size_bytes: header_i64(headers, &CONTENT_LENGTH).unwrap_or_default(),
-            e_tag: header_string(headers, "etag"),
-            checksum_sha256: header_string(headers, "x-amz-checksum-sha256"),
-            object_lock_mode: header_string(headers, "x-amz-object-lock-mode"),
-            retain_until: header_string(headers, "x-amz-object-lock-retain-until-date"),
-        })
-    }
-
     fn presign_put_url(&self, request: PresignPutRequest) -> Result<PresignedUpload, StorageError> {
         let expires_in_secs = request.expires_in.as_secs();
         let mut url = self.object_url(&request.bucket, &request.key)?;

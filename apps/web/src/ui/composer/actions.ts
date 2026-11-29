@@ -14,6 +14,7 @@ const ACTION_KINDS = {
   salesListing: ["sales.listing", "units"],
   consultingEngagement: [null, "units"],
   findingReview: ["audit.findings.outcome", "units"],
+  evidenceOriginal: ["audit.upload.original", "units"],
   evidenceHold: ["audit.vault.hold", "units"],
   supportAccess: ["supportAccess.title", "units"],
   support: ["composer.action.support", "units"],

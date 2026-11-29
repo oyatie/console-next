@@ -17,6 +17,8 @@ pub(crate) async fn qualified(
           AND v.gate=r.legal_basis->'release_gate' AND v.gate->>'rate_table_version'=$3
           AND c.digest_sha256=lower(v.gate#>>'{professional_validation,artifact_sha256}')
           AND c.copy_kind='ORIGINAL' AND c.size_bytes>0 AND c.worm_status='VERIFIED'
-          AND e.disposed_at IS NULL AND e.admissibility_status='ADMISSIBLE')")
+          AND (c.source_evidence_media_id IS NOT NULL OR c.storage_provider<>'worm-s3' OR EXISTS
+            (SELECT 1 FROM docs_retained_originals r WHERE (r.org_id,r.object_id)=(e.org_id,e.id)
+                AND r.retain_until > clock_timestamp())) AND e.disposed_at IS NULL AND e.admissibility_status='ADMISSIBLE')")
         .bind(run).bind(version).bind(format!("statutory-rates-{}",payroll_sources_verified_on())).fetch_one(tx.as_mut()).await?)
 }

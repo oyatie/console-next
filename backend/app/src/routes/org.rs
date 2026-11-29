@@ -144,6 +144,12 @@ pub(super) fn mount_docs(router: Router, deps: &TenantDeps<'_>) -> Router {
                 .map(|(_, bucket)| bucket.clone())
                 .unwrap_or_default(),
             state.jwt_verifier.clone(),
+        )
+        .with_timestamped_intake(
+            state
+                .worm_evidence_storage
+                .as_ref()
+                .map(|(storage, _)| storage.clone()),
         ),
     ))
 }

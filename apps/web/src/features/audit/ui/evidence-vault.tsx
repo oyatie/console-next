@@ -12,6 +12,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { Field, TextInput } from "../../../ui/field/field";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
+import { EvidenceUpload } from "./evidence-upload";
 import { EvidenceRecord } from "./evidence-record";
 import s from "./audit.module.css";
 
@@ -30,7 +31,7 @@ export function EvidenceVault() {
     setPages(next);
     select(undefined);
   }
-  return <ListRecord q={q} head={{ title: t("audit.vault.title"), titleId: "evidence-title" }} tabs={<AuditTabs />}
+  return <ListRecord q={q} head={{ title: t("audit.vault.title"), titleId: "evidence-title", primary:<EvidenceUpload registered={id=>{setQuery("");setTerm("");setSnapshot(undefined);setPages([]);select(id);}}/> }} tabs={<AuditTabs />}
     filters={<Form className={s.filters} onSubmit={() => { setQuery(term.trim()); setSnapshot(undefined); turn([]); }}>
       <Field label={t("audit.vault.search")} required={null}>{props => <TextInput {...props} value={term} onChange={e => setTerm(e.target.value)} />}</Field>
       <Button type="submit">{t("audit.log.filter.apply")}</Button>

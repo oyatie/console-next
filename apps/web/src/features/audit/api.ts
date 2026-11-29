@@ -75,3 +75,8 @@ export const restrictedStreamQuery = (kind: StreamKind, offset: number, limit: n
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
 });
+
+const timestampedEvidencePath = "/api/v1/evidence/objects/timestamped";
+export const timestampedEvidenceCapability = get(timestampedEvidencePath);
+export const uploadTimestampedEvidence = (body: components["schemas"]["TimestampedEvidenceUpload"], key: string) =>
+  unwrap(api.POST(timestampedEvidencePath, { params: { header: { "Idempotency-Key": key } }, body }));

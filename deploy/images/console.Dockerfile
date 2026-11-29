@@ -30,6 +30,10 @@ COPY rustfmt.toml /src/rustfmt.toml
 COPY docs/specs/cedar-pbac-coexistence-map.json /src/docs/specs/
 ENV SQLX_OFFLINE=true
 RUN cargo build --locked --release -p console-app --bin console-app
+# Preserve the pinned build image's matching OpenSSL CLI and shared libraries.
+RUN mkdir -p /tmp/tsa-openssl && \
+    ldd /usr/bin/openssl | awk '/lib(ssl|crypto)\.so/{print $3}' | xargs -r -I '{}' cp -L '{}' /tmp/tsa-openssl/ && \
+    test -s /tmp/tsa-openssl/libcrypto.so.3
 
 FROM ${RUNTIME_IMAGE}
 ARG SOURCE_REVISION
@@ -39,6 +43,8 @@ LABEL org.opencontainers.image.revision="${SOURCE_REVISION}" \
       com.cosskorea.console.web.revision="${SOURCE_REVISION}"
 WORKDIR /app
 COPY --from=backend /src/backend/target/release/console-app /app/console-app
+COPY --from=backend /usr/bin/openssl /usr/bin/openssl
+COPY --from=backend /tmp/tsa-openssl /app/tsa-openssl
 COPY --from=web /src/apps/web/dist /app/web
 COPY --from=web /src/api-probe.json /app/api-probe.json
 ENV CONSOLE_WEB_DIST=/app/web CONSOLE_HTTP_ADDR=0.0.0.0:8080 RUST_BACKTRACE=1 RUST_LIB_BACKTRACE=0

@@ -24,6 +24,7 @@ async function setup(page: Page, caps: S["MeAuthzCapability"][]) {
   await page.addInitScript(() => localStorage.setItem("console.locale", "en"));
   const screen = await mockScreen(page, screens[0], "populated");
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: { ...authz, capabilities: caps } });
+  await mockRoute(page, "get", "/api/v1/evidence/objects/timestamped", {status:200,json:{can_upload:false}});
   return screen;
 }
 
@@ -144,5 +145,41 @@ test("an org-wide reader follows the register snapshot and can verify without ma
   await expect(verify).toBeVisible();
   expect(queries.at(-1)?.has("cursor")).toBe(false);
   expect(queries.at(-1)?.get("as_of")).toBe("7");
+  expect(screen.unexpected).toEqual([]);
+});
+
+test("an evidence administrator registers document and timestamp bytes and opens the receipt", async ({ page }) => {
+  const screen=await setup(page,[cap("documents"),cap("role_manage")]);
+  const evidence={...object, title:"Counsel review",code:"EV-PROOF",admissibility_status:"ADMISSIBLE" as const};
+  const detail={object:evidence,copies:[],custody_history:[],tsa_proofs:[],legal_holds:[],exports:[]};
+  let posted: S["TimestampedEvidenceUpload"] | undefined;
+  let checked=false;
+  await mockRoute(page,"get",collection,()=>({status:200,json:{items:posted?[evidence]:[],as_of:6,next_cursor:null,total:posted?1:0,offset:0,limit:25}}));
+  await page.route(url=>url.pathname===current,route=>route.fulfill({json:detail}));
+  const intake="/api/v1/evidence/objects/timestamped";
+  await mockRoute(page,"get",intake,{status:200,json:{can_upload:true}});
+  await mockRoute(page,"post",intake,request=>{
+    expect(request.headers()["idempotency-key"]).toBeTruthy();
+    if(!checked) {checked=true;return {status:422,json:failure("evidence_timestamp_invalid")};}
+    posted=request.postDataJSON();
+    return {status:200,json:detail};
+  });
+  await page.goto("/audit/evidence");
+  await page.getByRole("button",{name:"Register original"}).click();
+  const dialog=page.getByRole("dialog");
+  await dialog.getByLabel("Document title").fill(evidence.title);
+  await dialog.getByLabel("Source reference").fill("Reviewed reference");
+  const original=Buffer.from("test-only signed review");
+  const token=Buffer.from([0x30,0x03,0x01,0x01,0xff]);
+  await dialog.getByLabel("Original document").setInputFiles({name:"original.pdf",mimeType:"application/pdf",buffer:original});
+  await dialog.getByLabel("Signed timestamp token").setInputFiles({name:"timestamp.der",mimeType:"application/octet-stream",buffer:token});
+  await dialog.locator('button[type="submit"]').click();
+  await expect(dialog).toContainText("The timestamp could not be verified.");
+  await dialog.getByLabel("Signed timestamp token").setInputFiles({name:"corrected.der",mimeType:"application/octet-stream",buffer:token});
+  await dialog.locator('button[type="submit"]').click();
+  await expect.poll(()=>posted).toEqual({title:evidence.title,source_reference:"Reviewed reference",
+    original_base64:original.toString("base64"),timestamp_token_base64:token.toString("base64")});
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText(evidence.code);
   expect(screen.unexpected).toEqual([]);
 });

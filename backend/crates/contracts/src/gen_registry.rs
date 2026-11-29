@@ -2881,6 +2881,23 @@ const DOCS_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/evidence/objects/timestamped",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../docs/rest/openapi/paths/api__v1__evidence__objects__timestamped.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../docs/rest/openapi/paths/api__v1__evidence__objects__timestamped.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/evidence/objects/{id}",
         operations: &[Operation {
             method: "get",
@@ -3033,6 +3050,14 @@ const DOCS_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "TimestampAuthorityProofView",
         body: include_str!("../../docs/rest/openapi/schemas/TimestampAuthorityProofView.yaml"),
+    },
+    NamedYaml {
+        name: "TimestampedEvidenceCapability",
+        body: include_str!("../../docs/rest/openapi/schemas/TimestampedEvidenceCapability.yaml"),
+    },
+    NamedYaml {
+        name: "TimestampedEvidenceUpload",
+        body: include_str!("../../docs/rest/openapi/schemas/TimestampedEvidenceUpload.yaml"),
     },
     NamedYaml {
         name: "TsaProofStatus",

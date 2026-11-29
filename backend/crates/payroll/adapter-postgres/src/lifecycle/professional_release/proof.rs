@@ -73,7 +73,9 @@ pub(super) async fn original(
     sqlx::query_scalar("SELECT c.id FROM docs_evidence_objects e JOIN docs_evidence_copies c
         ON (c.org_id,c.evidence_object_id)=(e.org_id,e.id) WHERE e.code=$1 AND c.digest_sha256=$2
         AND e.disposed_at IS NULL AND e.admissibility_status='ADMISSIBLE' AND c.copy_kind='ORIGINAL'
-        AND c.size_bytes>0 AND c.worm_status='VERIFIED' AND c.verified_at IS NOT NULL FOR SHARE OF e")
+        AND c.size_bytes>0 AND c.worm_status='VERIFIED' AND (c.source_evidence_media_id IS NOT NULL OR c.storage_provider<>'worm-s3' OR EXISTS
+            (SELECT 1 FROM docs_retained_originals r WHERE (r.org_id,r.object_id)=(e.org_id,e.id)
+                AND r.retain_until > clock_timestamp())) AND c.verified_at IS NOT NULL FOR SHARE OF e")
         .bind(code).bind(digest).fetch_optional(tx.as_mut()).await?
         .ok_or_else(||Error::LegalGate("an admissible verified original evidence copy must match the professional document digest".into()))
 }

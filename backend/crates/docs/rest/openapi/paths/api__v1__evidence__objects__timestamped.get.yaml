@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [Evidence]
+security: [{ bearerAuth: [] }]
+operationId: readTimestampedEvidenceCapability
+summary: Identify the current operator's available evidence intake action.
+responses:
+  '200': {description: Operator availability, content: {application/json: {schema: {$ref: '#/components/schemas/TimestampedEvidenceCapability'}}}}

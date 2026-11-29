@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { enAudit } from "../en/audit";
 export const koAudit: Record<keyof typeof enAudit, string> = {
+  "audit.upload.title": "원본 등록",
+  "audit.upload.documentTitle": "문서명",
+  "audit.upload.source": "발급 근거",
+  "audit.upload.sourceHint": "발급처의 문서 번호 또는 검토 기록 번호를 입력하십시오.",
+  "audit.upload.original": "원본 문서",
+  "audit.upload.originalHint": "16 MiB 이하의 원본 파일을 선택하십시오.",
+  "audit.upload.invalidTimestamp": "전자시점확인에 실패했습니다. 신뢰할 수 있는 발급기관이 선택한 원본 파일에 발급한 토큰인지 확인하십시오.",
+  "audit.upload.token": "전자시점확인 토큰",
+  "audit.upload.tokenHint": "128 KiB 이하의 RFC 3161 토큰 파일을 DER 형식으로 선택하십시오.",
+  "audit.upload.required": "문서 정보와 두 파일을 모두 입력하십시오.",
+  "audit.upload.saved": "원본 {code} 등록 완료",
   "audit.lifecycle.transition": "{from} → {to}",
   "audit.lifecycle.refreshHold": "현재 보존 및 보유 기한 다시 확인",
   "audit.lifecycle.title": "객체 생애주기",

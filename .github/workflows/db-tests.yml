@@ -190,6 +190,7 @@ jobs:
           export CONSOLE_STORAGE_TEST_S3_ENDPOINT="http://$address"
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 3 "$CONSOLE_STORAGE_TEST_S3_ENDPOINT/status"
           cargo nextest run --locked -p console-platform-storage --features test-seaweedfs --test seaweedfs_worm --no-tests fail
+          cargo nextest run --locked -p console-docs-rest --features test-seaweedfs --lib -E 'test(register_verified_timestamp_and_versioned_original_on_seaweed)' --no-tests fail
       - name: Report disk after database tests
         if: ${{ !cancelled() }}
         run: |

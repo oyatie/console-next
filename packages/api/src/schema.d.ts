@@ -6837,6 +6837,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evidence/objects/timestamped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Identify the current operator's available evidence intake action. */
+        get: operations["readTimestampedEvidenceCapability"];
+        put?: never;
+        /** Register supplied original bytes under verified timestamp and immutable storage. */
+        post: operations["registerTimestampedEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evidence/objects/{id}": {
         parameters: {
             query?: never;
@@ -32473,6 +32491,17 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        TimestampedEvidenceCapability: {
+            can_upload: boolean;
+        };
+        TimestampedEvidenceUpload: {
+            title: string;
+            source_reference: string;
+            /** Format: byte */
+            original_base64: string;
+            /** Format: byte */
+            timestamp_token_base64: string;
+        };
         TodoAskRequest: {
             assignee_account_id: components["schemas"]["Uuid"];
             /** @description 1..=500 characters after trimming. */
@@ -48140,6 +48169,70 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+        };
+    };
+    readTimestampedEvidenceCapability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operator availability */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimestampedEvidenceCapability"];
+                };
+            };
+        };
+    };
+    registerTimestampedEvidence: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimestampedEvidenceUpload"];
+            };
+        };
+        responses: {
+            /** @description Registered evidence and custody history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceObjectDetail"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            /** @description Invalid cryptographic evidence or source record */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Evidence intake */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getEvidenceObject: {
