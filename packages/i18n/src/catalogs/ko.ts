@@ -1,3 +1,4 @@
+import { koReports } from "./ko/reports";
 import { koShellRoutes } from "./ko/shell-routes";
 import { koAccessCheck } from "./ko/access-check";
 import { koAuth } from "./ko/auth";
@@ -298,5 +299,5 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koDirectoryViews,
   ...koUiWorklist,
   ...koUiLedger,
-  ...koCompliance, ...koSales, ...koConsulting, ...koInspections, ...koCollaboration, ...koEvaluation, ...koMe, ...koTeam, ...koShellRoutes, ...koAccessPolicies, ...koAccessCheck, ...koAuth,
+  ...koCompliance, ...koSales, ...koConsulting, ...koReports, ...koInspections, ...koCollaboration, ...koEvaluation, ...koMe, ...koTeam, ...koShellRoutes, ...koAccessPolicies, ...koAccessCheck, ...koAuth,
 };

@@ -214,8 +214,10 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     ),
     #[cfg(feature = "sales")]
     surface("sales", console_sales_rest::STOREFRONT_ROUTE_PATHS),
+    #[cfg(feature = "reporting-boards")]
+    surface("reporting-boards", console_reporting_rest::BOARDS),
     #[cfg(feature = "reporting")]
-    surface("reporting", console_reporting_rest::KPI_ROUTE_PATHS),
+    surface("reporting", console_reporting_rest::EXTENDED_REPORT_PATHS),
     #[cfg(feature = "workorder")]
     surface("workorder", console_workorder_rest::WORKORDER_ROUTE_PATHS),
     #[cfg(feature = "workorder")]

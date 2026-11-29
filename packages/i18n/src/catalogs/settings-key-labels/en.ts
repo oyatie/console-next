@@ -29,6 +29,7 @@ export const enSettingLabels = {
   "settingsHub.key.module.polls.enabled": "Polls",
   "settingsHub.key.module.inspections.enabled": "Inspections",
   "settingsHub.key.module.notices.enabled": "Notice board",
+  "settingsHub.key.module.reporting.enabled": "KPI reports and work diaries",
   "settingsHub.key.module.calendar.enabled": "Internal calendar",
   "settingsHub.key.module.compliance.enabled": "Compliance catalog and evidence",
   "settingsHub.key.module.evaluation.enabled": "Evaluations module",

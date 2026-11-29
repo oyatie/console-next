@@ -44,6 +44,7 @@ async fn work_diary_update_and_confirm_succeed_as_runtime_role(owner_pool: PgPoo
 
         let updated = repo
             .update_work_diary(WorkDiaryUpdateCommand {
+                expected_updated_at: None,
                 actor,
                 date: DIARY_DATE,
                 branch_scope: branch_scope.clone(),
@@ -57,6 +58,7 @@ async fn work_diary_update_and_confirm_succeed_as_runtime_role(owner_pool: PgPoo
 
         let confirmed = repo
             .confirm_work_diary(WorkDiaryConfirmCommand {
+                expected_updated_at: None,
                 actor,
                 date: DIARY_DATE,
                 branch_scope,

@@ -750,33 +750,8 @@ pub struct ReportingExportQuery {
     pub occurred_at: Timestamp,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkDiaryQuery {
-    pub actor: UserId,
-    pub date: Date,
-    pub branch_scope: BranchScope,
-    pub trace: TraceContext,
-    pub occurred_at: Timestamp,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkDiaryUpdateCommand {
-    pub actor: UserId,
-    pub date: Date,
-    pub branch_scope: BranchScope,
-    pub body: WorkDiaryBody,
-    pub trace: TraceContext,
-    pub occurred_at: Timestamp,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkDiaryConfirmCommand {
-    pub actor: UserId,
-    pub date: Date,
-    pub branch_scope: BranchScope,
-    pub trace: TraceContext,
-    pub occurred_at: Timestamp,
-}
+mod diary;
+pub use diary::{WorkDiaryConfirmCommand, WorkDiaryQuery, WorkDiaryUpdateCommand};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportedWorkbook {

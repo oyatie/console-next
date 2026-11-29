@@ -14,6 +14,7 @@ export function RegisterTotals({
   head,
   tabs,
   totals,
+  toolbar,
   blockers,
   notes,
   register,
@@ -33,6 +34,8 @@ export function RegisterTotals({
       head={head}
       tabs={tabs}
       overlays={overlays}
+      toolbar={toolbar}
+      toolbarOnInitialLoad={Boolean(toolbar)}
       queryLayout="list"
       detailActive={Boolean(panes.record)}
       statusSegments={statusSegments}

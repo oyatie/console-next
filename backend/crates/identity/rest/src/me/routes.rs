@@ -71,9 +71,12 @@ pub(crate) async fn get_me_authz(
     use console_platform_authz::{Action, Feature, authorize_capability};
     let may = |feature| authorize_capability(&principal, Action::new(feature)).is_ok();
     let sales = state.sales_served && may(Feature::SalesManage);
+    let kpi = state.reporting_served && may(Feature::KpiRead);
+    let diary = state.reporting_served && may(Feature::DailyPlanReview);
     let schedules = state.inspections_served && may(Feature::InspectionScheduleManage);
     let rounds = state.inspections_served && may(Feature::InspectionRoundComplete);
     let requested = [
+        (TenantModule::Reporting, kpi || diary),
         (TenantModule::Sales, sales),
         (
             TenantModule::Polls,
@@ -104,6 +107,7 @@ pub(crate) async fn get_me_authz(
         .map_err(RestError::from_kernel)?;
     let evaluation = enabled.contains(&TenantModule::Evaluation);
     let notices = enabled.contains(&TenantModule::Notices);
+    let reporting = enabled.contains(&TenantModule::Reporting);
     let inspections = enabled.contains(&TenantModule::Inspections);
     let benefits = enabled.contains(&TenantModule::Benefits);
     let compliance = enabled.contains(&TenantModule::Compliance);
@@ -132,6 +136,7 @@ pub(crate) async fn get_me_authz(
                 notices,
                 notices && console_platform_authz::authorize_publication(&principal, None).is_ok(),
             ),
+            reporting: (reporting && kpi, reporting && diary),
             inspections: (inspections && schedules, inspections && rounds),
             benefits: (benefits && read_benefits, benefits && manage_benefits),
             consulting: (

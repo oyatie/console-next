@@ -92,6 +92,8 @@ test("the screens drawn through built patterns declare them, and no other route 
     "/audit": "list-record",
     "/audit/evidence": "list-record",
     "/audit/lifecycles/$objectType/$objectId": "record",
+    "/reports/kpi": "register-totals",
+    "/reports/work-diary": "list-record",
     "/consulting": "list-record",
     "/consulting/engagements/$engagementId": "record",
     "/compliance": "list-record",

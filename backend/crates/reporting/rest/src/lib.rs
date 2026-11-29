@@ -16,22 +16,21 @@ use console_platform_authz::{
 };
 use console_reporting_adapter_postgres::PgKpiRepository;
 use console_reporting_application::{
-    KpiExportQuery, KpiQuery, KpiQueryError, KpiQueryPort, KpiScope, OpsSummaryPort,
-    OpsSummaryQuery, Period, ReportingExportError, ReportingExportPort, ReportingExportQuery,
-    WorkDiaryBody, WorkDiaryConfirmCommand, WorkDiaryDraft, WorkDiaryDraftPort, WorkDiaryQuery,
+    KpiExportQuery, KpiQuery, KpiQueryError, KpiScope, OpsSummaryPort, OpsSummaryQuery, Period,
+    ReportingExportError, ReportingExportPort, ReportingExportQuery, WorkDiaryBody,
+    WorkDiaryConfirmCommand, WorkDiaryDraft, WorkDiaryDraftPort, WorkDiaryQuery,
     WorkDiaryUpdateCommand,
 };
 use serde::{Deserialize, Serialize};
 use time::macros::format_description;
 use time::{Date, Time};
 
-pub const KPI_PATH: &str = "/api/v1/kpi";
-pub const OPS_SUMMARY_PATH: &str = "/api/v1/ops/summary";
-pub const DAILY_STATUS_EXPORT_PATH: &str = "/api/v1/exports/daily-status";
-pub const WORK_DIARY_EXPORT_PATH: &str = "/api/v1/exports/work-diary";
-pub const KPI_EXPORT_PATH: &str = "/api/v1/exports/kpi";
-pub const WORK_DIARY_PATH: &str = "/api/v1/reporting/work-diary";
-pub const WORK_DIARY_CONFIRM_PATH: &str = "/api/v1/reporting/work-diary/confirm";
+mod boards;
+pub use boards::{BOARDS, KPI_PATH, WORK_DIARY_CONFIRM_PATH, WORK_DIARY_PATH, boards_router};
+pub use routes::{
+    DAILY_STATUS_EXPORT_PATH, EXTENDED_REPORT_PATHS, KPI_EXPORT_PATH, OPS_SUMMARY_PATH,
+    WORK_DIARY_EXPORT_PATH,
+};
 pub const KPI_ROUTE_PATHS: &[&str] = &[
     KPI_PATH,
     OPS_SUMMARY_PATH,
@@ -65,20 +64,8 @@ impl KpiRestState {
     }
 }
 
-pub fn router(state: KpiRestState) -> Router {
-    let verifier = state.jwt_verifier.clone();
-    let pool = state.repository.pool().clone();
-    let router = Router::new()
-        .route(KPI_PATH, get(get_kpis))
-        .route(OPS_SUMMARY_PATH, get(get_ops_summary))
-        .route(DAILY_STATUS_EXPORT_PATH, get(get_daily_status_export))
-        .route(WORK_DIARY_EXPORT_PATH, get(get_work_diary_export))
-        .route(KPI_EXPORT_PATH, get(get_kpi_export))
-        .route(WORK_DIARY_PATH, get(get_work_diary).put(update_work_diary))
-        .route(WORK_DIARY_CONFIRM_PATH, post(confirm_work_diary))
-        .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool)
-}
+mod routes;
+pub use routes::router;
 
 #[derive(Debug, Deserialize)]
 struct KpiRequestQuery {
@@ -89,6 +76,13 @@ struct KpiRequestQuery {
 #[derive(Debug, Deserialize)]
 struct DateRequestQuery {
     date: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct DiaryMutationQuery {
+    date: String,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    expected_updated_at: Option<time::OffsetDateTime>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -203,7 +197,7 @@ async fn get_kpis(
 
     let report = state
         .repository
-        .query_kpis(KpiQuery {
+        .query_summary(KpiQuery {
             period,
             scope,
             branch_scope: principal.branch_scope,
@@ -325,7 +319,7 @@ async fn get_work_diary(
 async fn update_work_diary(
     State(state): State<KpiRestState>,
     headers: HeaderMap,
-    Query(params): Query<DateRequestQuery>,
+    Query(params): Query<DiaryMutationQuery>,
     Json(body): Json<WorkDiaryUpdateRequest>,
 ) -> Result<Json<WorkDiaryDraft>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
@@ -334,6 +328,7 @@ async fn update_work_diary(
     let draft = state
         .repository
         .update_work_diary(WorkDiaryUpdateCommand {
+            expected_updated_at: params.expected_updated_at,
             actor: principal.user_id,
             date,
             branch_scope: principal.branch_scope,
@@ -349,7 +344,7 @@ async fn update_work_diary(
 async fn confirm_work_diary(
     State(state): State<KpiRestState>,
     headers: HeaderMap,
-    Query(params): Query<DateRequestQuery>,
+    Query(params): Query<DiaryMutationQuery>,
 ) -> Result<Json<WorkDiaryDraft>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let date = parse_date(&params.date)?;
@@ -357,6 +352,7 @@ async fn confirm_work_diary(
     let draft = state
         .repository
         .confirm_work_diary(WorkDiaryConfirmCommand {
+            expected_updated_at: params.expected_updated_at,
             actor: principal.user_id,
             date,
             branch_scope: principal.branch_scope,

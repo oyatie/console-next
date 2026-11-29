@@ -41,14 +41,17 @@ pub(super) fn mount_sales(router: Router, deps: &TenantDeps<'_>) -> Router {
     router
 }
 
-#[cfg(feature = "reporting")]
+#[cfg(feature = "reporting-boards")]
 pub(super) fn mount_reporting(router: Router, deps: &TenantDeps<'_>) -> Router {
-    router.merge(console_reporting_rest::router(
-        console_reporting_rest::KpiRestState::new(
-            console_reporting_adapter_postgres::PgKpiRepository::new(deps.pool.clone()),
-            deps.state.jwt_verifier.clone(),
-        ),
-    ))
+    let state = console_reporting_rest::KpiRestState::new(
+        console_reporting_adapter_postgres::PgKpiRepository::new(deps.pool.clone()),
+        deps.state.jwt_verifier.clone(),
+    );
+    #[cfg(feature = "reporting")]
+    let routes = console_reporting_rest::router(state);
+    #[cfg(not(feature = "reporting"))]
+    let routes = console_reporting_rest::boards_router(state);
+    router.merge(routes)
 }
 
 #[cfg(feature = "consulting")]

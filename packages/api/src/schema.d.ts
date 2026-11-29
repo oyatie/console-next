@@ -33150,6 +33150,8 @@ export interface components {
             /** Format: uuid */
             confirmed_by: string | null;
             /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
             confirmed_at: string | null;
         };
         /** @enum {string} */
@@ -63511,6 +63513,8 @@ export interface operations {
             query: {
                 /** @description Report date in YYYY-MM-DD format. */
                 date: components["parameters"]["ReportDate"];
+                /** @description Revision opened by the reviewer. A newer revision returns conflict. */
+                expected_updated_at?: string;
             };
             header?: never;
             path?: never;
@@ -63543,6 +63547,8 @@ export interface operations {
             query: {
                 /** @description Report date in YYYY-MM-DD format. */
                 date: components["parameters"]["ReportDate"];
+                /** @description Revision opened by the reviewer. A newer revision returns conflict. */
+                expected_updated_at?: string;
             };
             header?: never;
             path?: never;

@@ -29,6 +29,8 @@ path = "src/lib.rs"
 
 # The authenticated and public routers share a crate but ship independently.
 [package.metadata.console.route-features]
+"/api/v1/exports/" = "reporting"
+"/api/v1/ops/summary/" = "reporting"
 "/api/v1/storefront/" = "sales"
 "/api/v1/compliance/" = "compliance-catalog"
 "/api/v1/location-consent/" = "compliance"
@@ -61,7 +63,7 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 default = ["mvp"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
 # payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
-mvp = ["polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices"]
+mvp = ["polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices", "reporting-boards"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",
@@ -91,7 +93,8 @@ governance = ["dep:console-governance-rest"]
 financial = ["dep:console-financial-adapter-postgres", "dep:console-financial-rest"]
 sales-internal = ["dep:console-sales-adapter-postgres", "dep:console-sales-rest"]
 sales = ["sales-internal"]
-reporting = ["dep:console-reporting-adapter-postgres", "dep:console-reporting-rest"]
+reporting = ["reporting-boards"]
+reporting-boards = ["dep:console-reporting-adapter-postgres", "dep:console-reporting-rest"]
 consulting = ["dep:console-consulting-rest"]
 finance-gl = ["dep:console-finance-gl-adapter-postgres", "dep:console-finance-gl-rest"]
 analytics-quant = ["dep:console-analytics-quant-rest"]

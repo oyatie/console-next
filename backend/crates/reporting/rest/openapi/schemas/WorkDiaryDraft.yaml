@@ -5,6 +5,7 @@ required:
 - status
 - body
 - confirmed_by
+- updated_at
 - confirmed_at
 properties:
   id:
@@ -20,6 +21,7 @@ properties:
     - string
     - 'null'
     format: uuid
+  updated_at: { type: string, format: date-time }
   confirmed_at:
     type:
     - string

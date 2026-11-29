@@ -70,6 +70,7 @@
       "src/ui/qr-code/qr-code.tsx"
     ],
     "routes": [
+      "src/features/reporting/ui/kpi.tsx",
       "src/features/access-log/ui/access-log-page.tsx",
       "src/features/access/ui/access-routes.tsx",
       "src/features/account/ui/privacy-page.tsx",
@@ -149,6 +150,7 @@
       "src/ui/external-url-host.tsx"
     ],
     "routes": [
+      "src/features/reporting/ui/diary.tsx",
       "src/features/notices/ui/record.tsx",
       "src/features/evaluation/ui/cycle.tsx",
       "src/features/account/Account.tsx",

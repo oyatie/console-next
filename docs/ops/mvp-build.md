@@ -5,6 +5,8 @@ the always-on organisation and HR core plus attendance, leave, payroll, inbox, b
 Inspection scheduling and mechanic rounds require tenant enrollment. Branch grants control who can manage schedules, and only the assigned active prevention mechanic can complete a round.
 Consulting requires an active tenant enrollment, an enabled module setting and separate organization-wide read or management permission. Reviewing a new reference additionally requires access to its source.
 
+The `reporting-boards` feature mounts the enrolled tenant KPI report and work diary. Scoped KPI access and daily plan review are independent. Operational summaries and workbook exports require the extended `reporting` feature.
+
 The dedicated `calendar` feature mounts the internal calendar events route for enrolled tenants. The `polls` feature mounts internal ballots with a separate tenant enrollment and the `module.polls.enabled` opt-out. Mobile voting requires a passkey assertion bound to that ballot. Workflow studio and workspace workers require the separate `workspace` feature.
 The benefit catalog requires an active benefits enrollment and an enabled
 tenant setting. Catalog viewing and management retain separate permissions.

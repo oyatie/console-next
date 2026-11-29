@@ -14,6 +14,8 @@ export const registerTotalsOptionalRegions = ["facts"] as const;
  */
 export type RegisterTotalsProps = PatternBaseProps &
   Pick<ComponentProps<typeof PaneGrid>, "record" | "related" | "full" | "onFull" | "onSelect" | "onOpen"> & {
+    /** Filters that remain available after a failed read. */
+    toolbar?: ReactNode;
     /** Optional flush stage + aggregate totals strip directly beneath the command strip. */
     totals?: ReactNode;
     /** Optional pre-check / blocker / advisory strip; omit completely when zero items apply. */

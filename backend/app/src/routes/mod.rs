@@ -33,7 +33,7 @@ mod field;
 #[cfg(any(
     feature = "financial",
     feature = "sales-internal",
-    feature = "reporting",
+    feature = "reporting-boards",
     feature = "consulting",
     feature = "finance-gl",
     feature = "analytics-quant"
@@ -210,7 +210,7 @@ pub fn build_router(state: AppState) -> Router {
             let r = finance::mount_financial(r, &deps);
             #[cfg(feature = "sales-internal")]
             let r = finance::mount_sales(r, &deps);
-            #[cfg(feature = "reporting")]
+            #[cfg(feature = "reporting-boards")]
             let r = finance::mount_reporting(r, &deps);
             #[cfg(feature = "consulting")]
             let r = finance::mount_consulting(r, &deps);

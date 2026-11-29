@@ -12,6 +12,8 @@ export const manageComplianceAccess = { servedCapability: "served_compliance_cat
 export const payrollOutlookAccess = { servedCapability: "analytics_projection" } as const;
 export const recordLifecycleAccess = { servedCapability: "lifecycle_manage" } as const;
 export const salesAccess = { servedCapability: "served_sales_manage" } as const;
+export const kpiAccess = { servedCapability: "served_reporting_kpi" } as const;
+export const diaryAccess = { servedCapability: "served_work_diary" } as const;
 export const consultingEntryAccess = { servedCapability: "served_consulting_entry" } as const;
 export const consultingEngagementAccess = { servedCapability: "served_consulting" } as const;
 export const noticeAccess = { servedCapability: "served_notices" } as const;
@@ -39,6 +41,8 @@ export const servedRouteReads = {
   "/audit/lifecycles/$objectType/$objectId": { access: recordLifecycleAccess, reads: ["/api/v1/lifecycles/{objectType}/{objectId}"] },
   "/sales/listings": { access: salesAccess, reads: ["/api/v1/sales/listings"] },
   "/sales/inquiries": { access: salesAccess, reads: ["/api/v1/sales/inquiries"] },
+  "/reports/kpi": { access: kpiAccess, reads: ["/api/v1/kpi"] },
+  "/reports/work-diary": { access: diaryAccess, reads: ["/api/v1/reporting/work-diary"] },
   "/consulting": { access: consultingEntryAccess, reads: ["/api/v1/consulting/engagements"] },
   "/consulting/engagements/$engagementId": { access: consultingEngagementAccess, reads: ["/api/v1/consulting/engagements/{engagement_id}", "/api/v1/consulting/engagements/{engagement_id}/history"] },
   "/notices": { access: noticeAccess, reads: ["/api/v1/notices"] },

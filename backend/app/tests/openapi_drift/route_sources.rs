@@ -2,6 +2,8 @@
 mod platform_ops;
 pub(super) use platform_ops::platform_route_operations;
 
+#[path = "reporting_sources.rs"]
+mod reporting;
 use super::RouteSource;
 
 pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
@@ -143,12 +145,8 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
         source: include_str!("../../../crates/sales/rest/src/lib.rs"),
         ignored_route_refs: &[],
     },
-    RouteSource {
-        name: "reporting REST router",
-        surface: "reporting",
-        source: include_str!("../../../crates/reporting/rest/src/lib.rs"),
-        ignored_route_refs: &[],
-    },
+    reporting::EXTENDED,
+    reporting::BOARDS,
     RouteSource {
         name: "workorder REST routers",
         surface: "workorder",

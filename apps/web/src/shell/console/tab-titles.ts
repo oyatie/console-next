@@ -16,6 +16,8 @@ export function canonicalTabTarget(pathname: string, searchStr = ""): string {
 }
 
 const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
+  "/reports/kpi": "reports.kpi",
+  "/reports/work-diary": "reports.diary",
   "/inbox": "shellRoutes.inbox",
   "/leave": "leave.title",
   "/payslips": "shell.title.payslip",

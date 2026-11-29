@@ -41,6 +41,7 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "calendar",
         "consulting",
         "collaboration",
+        "reporting-boards",
     ] {
         assert!(
             CONFIGURED_ROUTE_SURFACES
@@ -67,6 +68,10 @@ const COMPILED_OUT: &[(&str, &str, &str)] = &[
     ),
     #[cfg(not(feature = "polls"))]
     ("polls", "collaboration", "/api/v1/collaboration/polls"),
+    #[cfg(not(feature = "reporting"))]
+    ("reporting", "reporting", "/api/v1/ops/summary"),
+    #[cfg(not(feature = "reporting-boards"))]
+    ("reporting-boards", "reporting-boards", "/api/v1/kpi"),
     #[cfg(not(feature = "sales-internal"))]
     ("sales-internal", "sales-internal", "/api/v1/sales/listings"),
     #[cfg(not(feature = "sales"))]

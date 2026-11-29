@@ -165,6 +165,7 @@ pub(crate) struct ServedModules {
     pub(crate) consulting: (bool, bool),
     pub(crate) benefits: (bool, bool),
     pub(crate) notices: (bool, bool),
+    pub(crate) reporting: (bool, bool),
     pub(crate) inspections: (bool, bool),
     pub(crate) calendar: bool,
     pub(crate) polls: bool,
@@ -190,6 +191,7 @@ pub(crate) fn served_authz_projection(
         evidence: (read_evidence, propose_evidence, accept_evidence),
         benefits: (read_benefits, manage_benefits),
         notices: (read_notices, manage_notices),
+        reporting: (kpi, diary),
         inspections: (schedules, rounds),
         calendar,
         polls,
@@ -210,6 +212,8 @@ pub(crate) fn served_authz_projection(
         });
     }
     for (feature, name, allowed) in [
+        (Feature::KpiRead, "served_reporting_kpi", kpi),
+        (Feature::DailyPlanReview, "served_work_diary", diary),
         (
             if read_consulting {
                 Feature::ConsultingRead

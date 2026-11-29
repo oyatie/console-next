@@ -6,6 +6,10 @@ security:
 - bearerAuth: []
 parameters:
 - $ref: '#/components/parameters/ReportDate'
+- name: expected_updated_at
+  in: query
+  description: Revision opened by the reviewer. A newer revision returns conflict.
+  schema: { type: string, format: date-time }
 responses:
   '200':
     description: Confirmed work diary draft.

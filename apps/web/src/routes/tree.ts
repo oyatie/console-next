@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { app, frame, root } from "./app";
+import { reportRoutes } from "./reports";
 import { orgRoutes } from "./org";
 import { peopleRoutes } from "./people";
 import { identifierRoutes } from "./identifiers";
@@ -29,4 +30,4 @@ import { evaluationRoutes } from "./evaluation";
 import { meRoutes } from "./me";
 import { teamRoutes } from "./team";
 
-export const routeTree = root.addChildren([...frame.signIn, app.addChildren([...frame.screens, ...payrollRoutes, ...orgRoutes, ...entityRoutes, ...onboardingRoutes, companyDomainRoute, ...peopleRoutes, ...identifierRoutes, ...accessRoutes, ...auditRoutes, ...orgBulkRoutes, ...requestRoutes, ...attendanceRoutes, statutoryRoute, settingsRoute, benefitsRoute, overtimeSettingsRoute, inboxRoute, approvalsRoute, approvalNewRoute, approvalViewerRoute, leaveRoute, payslipsRoute, ...meRoutes, ...teamRoutes, ...salesRoutes, ...consultingRoutes, ...evaluationRoutes, ...noticeRoutes, pollsRoute, notificationsRoute, ...inspectionRoutes, ...complianceRoutes])]);
+export const routeTree = root.addChildren([...frame.signIn, app.addChildren([...frame.screens, ...payrollRoutes, ...orgRoutes, ...entityRoutes, ...onboardingRoutes, companyDomainRoute, ...peopleRoutes, ...identifierRoutes, ...accessRoutes, ...auditRoutes, ...orgBulkRoutes, ...requestRoutes, ...attendanceRoutes, statutoryRoute, settingsRoute, benefitsRoute, overtimeSettingsRoute, inboxRoute, approvalsRoute, approvalNewRoute, approvalViewerRoute, leaveRoute, payslipsRoute, ...meRoutes, ...teamRoutes, ...salesRoutes, ...consultingRoutes, ...reportRoutes, ...evaluationRoutes, ...noticeRoutes, pollsRoute, notificationsRoute, ...inspectionRoutes, ...complianceRoutes])]);

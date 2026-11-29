@@ -679,100 +679,21 @@ pub fn calculate_kpi_report(
     p1_records: &[KpiP1Record],
     unavailable_metrics: Vec<UnavailableMetric>,
 ) -> KpiReport {
-    let mut builders = BTreeMap::<KpiRollupScope, KpiRollupBuilder>::new();
+    let mut accumulator = KpiAccumulator::with_source_ids();
     for record in records {
-        add_record(&mut builders, KpiRollupScope::Company, record);
-        add_record(
-            &mut builders,
-            KpiRollupScope::Region(record.region_id),
-            record,
-        );
-        add_record(
-            &mut builders,
-            KpiRollupScope::Branch(record.branch_id),
-            record,
-        );
-        if let Some(technician_id) = record.technician_id {
-            add_record(
-                &mut builders,
-                KpiRollupScope::Technician(technician_id),
-                record,
-            );
-        }
+        accumulator.add_work_order(record);
     }
     for record in inspection_records {
-        add_inspection_record(&mut builders, KpiRollupScope::Company, record);
-        add_inspection_record(
-            &mut builders,
-            KpiRollupScope::Region(record.region_id),
-            record,
-        );
-        add_inspection_record(
-            &mut builders,
-            KpiRollupScope::Branch(record.branch_id),
-            record,
-        );
-        add_inspection_record(
-            &mut builders,
-            KpiRollupScope::Technician(record.technician_id),
-            record,
-        );
+        accumulator.add_inspection(record);
     }
     for record in p1_records {
-        add_p1_record(&mut builders, KpiRollupScope::Company, record);
-        add_p1_record(
-            &mut builders,
-            KpiRollupScope::Region(record.region_id),
-            record,
-        );
-        add_p1_record(
-            &mut builders,
-            KpiRollupScope::Branch(record.branch_id),
-            record,
-        );
-        if let Some(technician_id) = record.technician_id {
-            add_p1_record(
-                &mut builders,
-                KpiRollupScope::Technician(technician_id),
-                record,
-            );
-        }
+        accumulator.add_dispatch(record);
     }
-
-    KpiReport {
-        period,
-        requested_scope,
-        rollups: builders
-            .into_iter()
-            .map(|(scope, builder)| builder.finish(scope))
-            .collect(),
-        unavailable_metrics,
-    }
+    accumulator.finish(period, requested_scope, unavailable_metrics)
 }
 
-fn add_record(
-    builders: &mut BTreeMap<KpiRollupScope, KpiRollupBuilder>,
-    scope: KpiRollupScope,
-    record: &KpiInputRecord,
-) {
-    builders.entry(scope).or_default().push(record);
-}
-
-fn add_inspection_record(
-    builders: &mut BTreeMap<KpiRollupScope, KpiRollupBuilder>,
-    scope: KpiRollupScope,
-    record: &KpiInspectionRecord,
-) {
-    builders.entry(scope).or_default().push_inspection(record);
-}
-
-fn add_p1_record(
-    builders: &mut BTreeMap<KpiRollupScope, KpiRollupBuilder>,
-    scope: KpiRollupScope,
-    record: &KpiP1Record,
-) {
-    builders.entry(scope).or_default().push_p1(record);
-}
+mod accumulator;
+pub use accumulator::KpiAccumulator;
 
 #[derive(Debug, Default)]
 struct KpiRollupBuilder {
@@ -796,9 +717,11 @@ struct KpiRollupBuilder {
 }
 
 impl KpiRollupBuilder {
-    fn push(&mut self, record: &KpiInputRecord) {
+    fn push(&mut self, record: &KpiInputRecord, keep_source_ids: bool) {
         self.approved_report_count += 1;
-        self.work_order_ids.push(record.work_order_id);
+        if keep_source_ids {
+            self.work_order_ids.push(record.work_order_id);
+        }
 
         if let Some(first_start) = record.first_in_progress_at
             && first_start >= record.created_at
@@ -1053,58 +976,8 @@ pub struct PeriodicInspectionRow {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorkDiaryBody {
-    pub previous_results: String,
-    pub today_plans: String,
-    pub urgent_actions: Vec<WorkDiaryActionEntry>,
-    pub source_notes: Vec<ExportSourceNote>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorkDiaryActionEntry {
-    pub site_name: String,
-    pub management_no: String,
-    pub diagnosis: String,
-    pub action_taken: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum WorkDiaryStatus {
-    Draft,
-    Confirmed,
-}
-
-impl WorkDiaryStatus {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Draft => "DRAFT",
-            Self::Confirmed => "CONFIRMED",
-        }
-    }
-
-    pub fn from_db_str(value: &str) -> Result<Self, console_kernel_core::KernelError> {
-        match value {
-            "DRAFT" => Ok(Self::Draft),
-            "CONFIRMED" => Ok(Self::Confirmed),
-            other => Err(console_kernel_core::KernelError::validation(format!(
-                "unknown work diary status {other:?}"
-            ))),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorkDiaryDraft {
-    pub id: uuid::Uuid,
-    pub date: time::Date,
-    pub status: WorkDiaryStatus,
-    pub body: WorkDiaryBody,
-    pub confirmed_by: Option<UserId>,
-    pub confirmed_at: Option<Timestamp>,
-}
+mod work_diary;
+pub use work_diary::{WorkDiaryActionEntry, WorkDiaryBody, WorkDiaryDraft, WorkDiaryStatus};
 
 // ---------------------------------------------------------------------------
 // Operational dashboard (per-tenant ops console)

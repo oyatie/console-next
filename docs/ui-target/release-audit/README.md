@@ -136,6 +136,12 @@ PostgreSQL verification covered both build profiles, cross-tenant isolation, evi
 
 Entry 66 adds the compliance evidence worklist. Tenant-wide reviewers can inspect binding provenance. Proposers can link evidence to a control, and authorized managers can accept a proposed binding. The service records one audited transition on acceptance and preserves its original reference and digest.
 
+### Reporting entries 282 and 283
+
+The default build serves the internal KPI register and work diary for enrolled tenants with an effective reporting setting. Each board uses its own scoped permission. KPI totals cover approved work orders, scheduled inspections and emergency dispatches in the selected UTC period. Each diary keeps the generated source notes, the revision reviewed by the operator and the confirmed content. The database enforces separate diaries for each organization, date and branch scope.
+
+Local PostgreSQL checks exercised concurrent first reads, stale saves and confirmations, command replay after enrollment withdrawal and a 10,001-row report. Chromium exercised editing, confirmation, lost replies, stale drafts, read failures, layout and accessibility in Console and Classic at 390 and 1440 pixels. [Routed PostgreSQL tests](../../../backend/app/tests/report_board_admission.rs) · [Large-volume KPI test](../../../backend/crates/reporting/adapter-postgres/tests/support/kpi_totals.rs) · [Chromium workflows](../../../e2e/mock/report-boards.spec.ts)
+
 ### Korean product decisions approved November 29, 2026
 
 | Area | Accepted product behavior | Qualification |

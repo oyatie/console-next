@@ -12,6 +12,7 @@ const ACTION_KINDS = {
   evaluationGoals: ["evaluation.goals", "units"],
   objectRetention: ["audit.lifecycle.hold", "units"],
   salesListing: ["sales.listing", "units"],
+  workDiary: [null, "units"],
   consultingEngagement: [null, "units"],
   findingReview: ["audit.findings.outcome", "units"],
   evidenceOriginal: ["audit.upload.original", "units"],
@@ -78,6 +79,7 @@ const ACTION_KINDS = {
 
 /** Withdraw pending approval; cancel before effect; correct an applied fact; revoke an applied act. */
 const ACTION_VERBS = {
+  confirm: "reports.confirm",
   end: "composer.verb.end",
   assign: "composer.verb.assign",
   calculate: "composer.verb.calculate",

@@ -10,6 +10,8 @@ export const enDenied = {
   "denied.capability.lifecycle_manage": "Requires organization-wide lifecycle management access.",
   "denied.capability.restricted_audit_stream": "Requires clearance for the restricted audit stream.",
   "denied.capability.served_sales_manage": "Requires access to sales operations.",
+  "denied.capability.served_reporting_kpi": "KPI reporting access is required.",
+  "denied.capability.served_work_diary": "Daily plan review access is required.",
   "denied.capability.served_consulting_entry": "Requires access to consulting engagements.",
   "denied.capability.served_consulting": "Consulting read access is required.",
   "denied.capability.served_consulting_manage": "Consulting management access is required.",

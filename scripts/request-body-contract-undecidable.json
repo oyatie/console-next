@@ -2284,8 +2284,8 @@
     },
     {
       "operation": "PUT /api/v1/reporting/work-diary",
-      "rust_file": "backend/crates/reporting/rest/src/lib.rs",
-      "handler": "update_work_diary",
+      "rust_file": "backend/crates/reporting/rest/src/boards.rs",
+      "handler": "super::update_work_diary",
       "body_type": "WorkDiaryUpdateRequest",
       "reason": "rust_struct_not_strict"
     },

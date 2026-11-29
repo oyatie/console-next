@@ -21,6 +21,7 @@ pub struct IdentityRestState {
     pub(crate) ledger_access: fn(&console_platform_authz::Principal) -> bool,
     pub(crate) notification_center_served: bool,
     pub(crate) documents_served: bool,
+    pub(crate) reporting_served: bool,
     pub(crate) sales_served: bool,
     pub(crate) inspections_served: bool,
     pub(crate) polls_served: bool,
@@ -33,6 +34,12 @@ pub struct IdentityRestState {
 }
 
 impl IdentityRestState {
+    #[must_use]
+    pub fn with_reporting_served(mut self, served: bool) -> Self {
+        self.reporting_served = served;
+        self
+    }
+
     #[must_use]
     pub fn new(
         store: PgOrgStore,
@@ -48,6 +55,7 @@ impl IdentityRestState {
             ledger_access: |_| false,
             notification_center_served: false,
             documents_served: false,
+            reporting_served: false,
             sales_served: false,
             inspections_served: false,
             polls_served: false,

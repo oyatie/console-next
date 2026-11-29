@@ -1,3 +1,4 @@
+import { enReports } from "./en/reports";
 import { enUiFlexibleColumns } from "./en/ui-flexible-columns";
 import { enUiLedger } from "./en/ui-ledger";
 import { enGovernanceRefusals } from "./en/governance";
@@ -294,7 +295,7 @@ export const en = {
   ...enDirectoryViews,
   ...enUiWorklist,
   ...enUiLedger,
-  ...enCompliance, ...enSales, ...enConsulting, ...enInspections, ...enCollaboration, ...enEvaluation, ...enMe, ...enTeam, ...enShellRoutes, ...enAccessPolicies, ...enAccessCheck, ...enAuth,
+  ...enCompliance, ...enSales, ...enConsulting, ...enReports, ...enInspections, ...enCollaboration, ...enEvaluation, ...enMe, ...enTeam, ...enShellRoutes, ...enAccessPolicies, ...enAccessCheck, ...enAuth,
 } as const;
 
 export type ScreenMessageId = keyof typeof en;
