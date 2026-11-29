@@ -11,6 +11,10 @@ export const complianceCatalogAccess = { servedCapability: "served_compliance_ca
 export const manageComplianceAccess = { servedCapability: "served_compliance_catalog_manage" } as const;
 export const payrollOutlookAccess = { servedCapability: "analytics_projection" } as const;
 export const recordLifecycleAccess = { servedCapability: "lifecycle_manage" } as const;
+export const equipmentAccess = { servedCapability: "served_equipment" } as const;
+export const equipmentImportAccess = { servedCapability: "served_equipment_import" } as const;
+export const rentalsAccess = { servedCapability: "served_rentals" } as const;
+export const rentalRecordAccess = { servedCapability: "served_rental_record" } as const;
 export const salesAccess = { servedCapability: "served_sales_manage" } as const;
 export const kpiAccess = { servedCapability: "served_reporting_kpi" } as const;
 export const diaryAccess = { servedCapability: "served_work_diary" } as const;
@@ -41,6 +45,12 @@ export const servedRouteReads = {
   "/compliance/new": { access: manageComplianceAccess, reads: ["/api/v1/me/authz"] },
   "/payroll/outlook": { access: payrollOutlookAccess, reads: ["/api/v1/analytics/projection"], method: "post" },
   "/audit/lifecycles/$objectType/$objectId": { access: recordLifecycleAccess, reads: ["/api/v1/lifecycles/{objectType}/{objectId}"] },
+  "/equipment": { access: equipmentAccess, reads: ["/api/v1/equipment/list"] },
+  "/equipment/$id": { access: equipmentAccess, reads: ["/api/v1/equipment/{id}"] },
+  "/equipment/import": { access: equipmentImportAccess, reads: ["/api/v1/me/authz"] },
+  "/equipment-3r/units": { access: rentalsAccess, reads: ["/api/v1/equipment-3r/units"] },
+  "/equipment-3r/rental-cases": { access: rentalsAccess, reads: ["/api/v1/equipment-3r/rental-cases"] },
+  "/equipment-3r/rental-cases/$caseId": { access: rentalRecordAccess, reads: ["/api/v1/equipment-3r/rental-cases/{case_id}"] },
   "/sales/listings": { access: salesAccess, reads: ["/api/v1/sales/listings"] },
   "/sales/inquiries": { access: salesAccess, reads: ["/api/v1/sales/inquiries"] },
   "/reports/kpi": { access: kpiAccess, reads: ["/api/v1/kpi"] },

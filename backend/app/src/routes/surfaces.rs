@@ -2,6 +2,7 @@
 //! A module compiled out of this build (docs/ops/mvp-build.md) lists no surface.
 
 mod contract;
+mod equipment;
 pub use contract::ConfiguredRouteSurface;
 use contract::surface;
 
@@ -31,8 +32,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "consulting",
         console_consulting_rest::CONSULTING_ROUTE_PATHS,
     ),
-    #[cfg(feature = "financial")]
-    surface("financial", console_financial_rest::FINANCIAL_ROUTE_PATHS),
+    #[cfg(any(feature = "financial", feature = "equipment-console"))]
+    equipment::FINANCIAL,
     #[cfg(feature = "evaluation")]
     surface(
         "evaluation",
@@ -73,8 +74,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     ),
     #[cfg(feature = "integrity")]
     surface("integrity", console_integrity::INTEGRITY_ROUTE_PATHS),
-    #[cfg(feature = "registry")]
-    surface("registry", console_registry_rest::REGISTRY_ROUTE_PATHS),
+    #[cfg(any(feature = "registry", feature = "equipment-console"))]
+    equipment::REGISTRY,
     surface("hr", crate::hr::HR_ROUTE_PATHS),
     surface(
         "hr-lifecycle-cases",
@@ -213,8 +214,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     surface("reporting-boards", console_reporting_rest::BOARDS),
     #[cfg(feature = "reporting")]
     surface("reporting", console_reporting_rest::EXTENDED_REPORT_PATHS),
-    #[cfg(feature = "workorder")]
-    surface("workorder", console_workorder_rest::WORKORDER_ROUTE_PATHS),
+    #[cfg(any(feature = "workorder", feature = "equipment-console"))]
+    equipment::WORKORDER,
     #[cfg(feature = "workorder")]
     surface(
         "workorder-mobile",
@@ -280,10 +281,7 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         console_analytics_quant_rest::ANALYTICS_QUANT_ROUTE_PATHS,
     ),
     #[cfg(feature = "equipment")]
-    surface(
-        "equipment-3r",
-        console_equipment_rest::EQUIPMENT_3R_ROUTE_PATHS,
-    ),
+    equipment::RENTALS,
     #[cfg(feature = "notifications")]
     surface(
         "notifications",

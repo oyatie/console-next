@@ -59,8 +59,8 @@
     },
     {
       "operation": "PATCH /api/v1/equipment/{id}",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "update_equipment",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::update_equipment",
       "body_type": "UpdateEquipmentRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -142,8 +142,8 @@
     },
     {
       "operation": "PATCH /api/v1/sites/{id}",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "update_site",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::update_site",
       "body_type": "UpdateSiteRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -551,8 +551,8 @@
     },
     {
       "operation": "POST /api/v1/customers",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "create_customer",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::create_customer",
       "body_type": "CreateCustomerRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -668,22 +668,22 @@
     },
     {
       "operation": "POST /api/v1/equipment",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "create_equipment",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::create_equipment",
       "body_type": "CreateEquipmentRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/equipment-substitutions",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "assign_equipment_substitute",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::assign_equipment_substitute",
       "body_type": "AssignSubstituteRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/equipment-substitutions/{id}/return",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "return_equipment_substitute",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::return_equipment_substitute",
       "body_type": "ReturnSubstituteRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -696,15 +696,15 @@
     },
     {
       "operation": "POST /api/v1/equipment/ownership-transfer-requests/{id}/decisions",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "decide_equipment_ownership_transfer",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::decide_equipment_ownership_transfer",
       "body_type": "DecideOwnershipTransferRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/equipment/{id}/ownership-transfer-requests",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "create_equipment_ownership_transfer",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::create_equipment_ownership_transfer",
       "body_type": "CreateOwnershipTransferRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -745,8 +745,8 @@
     },
     {
       "operation": "POST /api/v1/financial/equipment/{equipmentId}/cost-ledger/manual",
-      "rust_file": "backend/crates/financial/rest/src/lib.rs",
-      "handler": "append_manual_cost_ledger",
+      "rust_file": "backend/crates/financial/rest/src/equipment_console.rs",
+      "handler": "super::append_manual_cost_ledger",
       "body_type": "AppendManualCostLedgerRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -808,15 +808,15 @@
     },
     {
       "operation": "POST /api/v1/financial/rental-quotes",
-      "rust_file": "backend/crates/financial/rest/src/lib.rs",
-      "handler": "create_rental_quote",
+      "rust_file": "backend/crates/financial/rest/src/equipment_console.rs",
+      "handler": "super::create_rental_quote",
       "body_type": "CreateRentalQuoteRequest",
       "reason": "rust_struct_not_strict"
     },
     {
       "operation": "POST /api/v1/financial/rental-quotes/compute",
-      "rust_file": "backend/crates/financial/rest/src/lib.rs",
-      "handler": "compute_quote",
+      "rust_file": "backend/crates/financial/rest/src/equipment_console.rs",
+      "handler": "super::compute_quote",
       "body_type": "ComputeQuoteRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -1274,8 +1274,8 @@
     },
     {
       "operation": "POST /api/v1/object-actions/execute",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "execute_object_action",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::execute_object_action",
       "body_type": "ExecuteObjectActionRequest",
       "reason": "rust_struct_not_strict"
     },
@@ -1849,8 +1849,8 @@
     },
     {
       "operation": "POST /api/v1/sites",
-      "rust_file": "backend/crates/registry/rest/src/lib.rs",
-      "handler": "create_site",
+      "rust_file": "backend/crates/registry/rest/src/equipment_console.rs",
+      "handler": "super::create_site",
       "body_type": "CreateSiteRequest",
       "reason": "rust_struct_not_strict"
     },

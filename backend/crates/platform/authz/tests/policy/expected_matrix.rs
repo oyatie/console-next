@@ -3,7 +3,7 @@
 
 use console_platform_authz::{Feature, PermissionLevel};
 
-pub(crate) fn expected_matrix() -> [(Feature, [PermissionLevel; 6]); 115] {
+pub(crate) fn expected_matrix() -> [(Feature, [PermissionLevel; 6]); 118] {
     use Feature::{
         AiAssist, ApprovalFinalize, ApprovalRouteManage, AssigneeManage, AuditLogRead,
         AuditStreamAccessLogRead, AuditStreamRead, BenefitCatalogManage, BenefitCatalogRead,
@@ -62,6 +62,9 @@ pub(crate) fn expected_matrix() -> [(Feature, [PermissionLevel; 6]); 115] {
         (RoleManage, [D, D, D, D, D, A]),
         (RegionManage, [D, D, D, A, A, A]),
         (BranchManage, [D, D, D, A, A, A]),
+        (Feature::EquipmentRegisterRead, [D, D, D, D, D, D]),
+        (Feature::EquipmentRegisterEdit, [D, D, D, D, D, D]),
+        (Feature::EquipmentRegisterImport, [D, D, D, D, D, D]),
         (EquipmentManage, [D, D, D, A, A, A]),
         (MasterListImport, [D, D, D, A, D, A]),
         (RentalQuoteManage, [D, A, D, A, A, A]),

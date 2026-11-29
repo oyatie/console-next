@@ -31,6 +31,18 @@ pub enum Domain {
     ConsultingActions,
     InspectionScheduling,
     InspectionRounds,
+    EquipmentRegister,
+    EquipmentImport,
+    EquipmentLedger,
+    EquipmentQuotes,
+    RentalObservation,
+    RentalRegistration,
+    RentalQuoting,
+    RentalApproval,
+    RentalDelivery,
+    RentalInspection,
+    RentalAssessment,
+    RentalDisposition,
 }
 
 /// View · edit · approve · export.
@@ -72,7 +84,7 @@ const VIEW_EDIT_EXPORT: &[Level] = &[Level::View, Level::Edit, Level::Export];
 const VIEW_EDIT_APPROVE: &[Level] = &[Level::View, Level::Edit, Level::Approve];
 
 impl Domain {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 36] = [
         Self::Org,
         Self::HrBasic,
         Self::Appointment,
@@ -97,6 +109,18 @@ impl Domain {
         Self::ConsultingActions,
         Self::InspectionScheduling,
         Self::InspectionRounds,
+        Self::EquipmentRegister,
+        Self::EquipmentImport,
+        Self::EquipmentLedger,
+        Self::EquipmentQuotes,
+        Self::RentalObservation,
+        Self::RentalRegistration,
+        Self::RentalQuoting,
+        Self::RentalApproval,
+        Self::RentalDelivery,
+        Self::RentalInspection,
+        Self::RentalAssessment,
+        Self::RentalDisposition,
     ];
 
     #[must_use]
@@ -126,6 +150,18 @@ impl Domain {
             Self::ConsultingActions => "consulting_actions",
             Self::InspectionScheduling => "inspection_scheduling",
             Self::InspectionRounds => "inspection_rounds",
+            Self::EquipmentRegister => "equipment_register",
+            Self::EquipmentImport => "equipment_import",
+            Self::EquipmentLedger => "equipment_ledger",
+            Self::EquipmentQuotes => "equipment_quotes",
+            Self::RentalObservation => "rental_observation",
+            Self::RentalRegistration => "rental_registration",
+            Self::RentalQuoting => "rental_quoting",
+            Self::RentalApproval => "rental_approval",
+            Self::RentalDelivery => "rental_delivery",
+            Self::RentalInspection => "rental_inspection",
+            Self::RentalAssessment => "rental_assessment",
+            Self::RentalDisposition => "rental_disposition",
         }
     }
 
@@ -161,6 +197,18 @@ impl Domain {
             | Self::ConsultingActions
             | Self::InspectionScheduling
             | Self::InspectionRounds => &[Level::Edit],
+            Self::EquipmentRegister => &[Level::View, Level::Edit],
+            Self::EquipmentImport => &[Level::Edit],
+            Self::EquipmentLedger => &[Level::View, Level::Edit],
+            Self::EquipmentQuotes => &[Level::Edit],
+            Self::RentalObservation => &[Level::View],
+            Self::RentalRegistration => &[Level::Edit],
+            Self::RentalQuoting => &[Level::Edit],
+            Self::RentalApproval => &[Level::Approve],
+            Self::RentalDelivery => &[Level::Edit],
+            Self::RentalInspection => &[Level::Edit],
+            Self::RentalAssessment => &[Level::Edit],
+            Self::RentalDisposition => &[Level::Edit],
             Self::Consulting => &[Level::View],
             Self::Discipline => &[],
         }

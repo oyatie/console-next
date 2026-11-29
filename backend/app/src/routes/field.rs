@@ -40,6 +40,34 @@ pub(super) fn mount_inventory(router: Router, deps: &TenantDeps<'_>) -> Router {
     ))
 }
 
+#[cfg(feature = "equipment-console")]
+pub(super) fn mount_equipment_console(router: Router, deps: &TenantDeps<'_>) -> Router {
+    #[cfg(not(feature = "registry"))]
+    let router = router.merge(console_registry_rest::equipment_router(
+        console_registry_rest::RegistryRestState::new(
+            console_registry_adapter_postgres::PgRegistryStore::new(deps.pool.clone()),
+            deps.state.jwt_verifier.clone(),
+        )
+        .with_passkey_step_up(deps.state.policy_step_up.clone()),
+    ));
+    #[cfg(not(feature = "financial"))]
+    let router = router.merge(console_financial_rest::equipment_router(
+        console_financial_rest::FinancialRestState::new(
+            console_financial_adapter_postgres::PgFinancialStore::new(deps.pool.clone()),
+            deps.state.jwt_verifier.clone(),
+        ),
+    ));
+    #[cfg(not(feature = "workorder"))]
+    let router = router.merge(console_workorder_rest::equipment_router(
+        console_workorder_rest::WorkOrderRestState::new(
+            console_workorder_adapter_postgres::PgWorkOrderStore::new(deps.pool.clone()),
+            deps.state.jwt_verifier.clone(),
+        ),
+    ));
+    let _ = deps;
+    router
+}
+
 #[cfg(feature = "equipment")]
 pub(super) fn mount_equipment(router: Router, deps: &TenantDeps<'_>) -> Router {
     router.merge(console_equipment_rest::router(

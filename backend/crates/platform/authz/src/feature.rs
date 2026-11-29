@@ -49,6 +49,9 @@ pub enum Feature {
     /// Create/update/soft-delete equipment master rows (forklifts) outside the
     /// bulk master-list import path.
     EquipmentManage,
+    EquipmentRegisterRead,
+    EquipmentRegisterEdit,
+    EquipmentRegisterImport,
     MasterListImport,
     RentalQuoteManage,
     EquipmentCostLedgerRead,
@@ -324,7 +327,7 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Self; 115] = [
+    pub const ALL: [Self; 118] = [
         Self::Login,
         Self::WorkOrderCreate,
         Self::WorkOrderEditIntake,
@@ -349,6 +352,9 @@ impl Feature {
         Self::RegionManage,
         Self::BranchManage,
         Self::EquipmentManage,
+        Self::EquipmentRegisterRead,
+        Self::EquipmentRegisterEdit,
+        Self::EquipmentRegisterImport,
         Self::MasterListImport,
         Self::RentalQuoteManage,
         Self::EquipmentCostLedgerRead,

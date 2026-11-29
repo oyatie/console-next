@@ -8,6 +8,8 @@ const ACTION_KINDS = {
   evaluationGrade: ["evaluation.grade", "units"],
   bulletin: ["bulletin.noun", "units"],
   deskTicket: ["desk.ticket", "units"],
+  equipmentRecord: ["equipment.asset", "units"],
+  rentalCase: ["equipment.rental", "units"],
   inspectionSchedule: ["inspection.scheduleNoun", "units"],
   inspectionRound: ["inspection.roundNoun", "units"],
   evaluationGoals: ["evaluation.goals", "units"],

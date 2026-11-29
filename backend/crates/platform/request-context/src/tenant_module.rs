@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TenantModule {
+    Equipment,
     Sales,
     Polls,
     Inspections,
@@ -46,6 +47,7 @@ impl TenantModule {
             Self::Notices => ("notices", SettingKey::ModuleNoticesEnabled),
             Self::Polls => ("polls", SettingKey::ModulePollsEnabled),
             Self::Inspections => ("inspections", SettingKey::ModuleInspectionsEnabled),
+            Self::Equipment => ("equipment", SettingKey::ModuleEquipmentEnabled),
             Self::Sales => ("sales", SettingKey::ModuleSalesEnabled),
             Self::Reporting => ("reporting", SettingKey::ModuleReportingEnabled),
             Self::Consulting => ("consulting", SettingKey::ModuleConsultingEnabled),

@@ -6,6 +6,13 @@ description: Executes a typed object write-back action through the server-side a
   so the append-only audit event binds the write to the human actor. The initial slice supports `equipment.update_profile`.
 security:
 - bearerAuth: []
+parameters:
+- in: header
+  name: If-Match
+  required: false
+  description: Strong validator containing the quoted revision field from the equipment detail.
+  schema:
+    type: string
 requestBody:
   required: true
   content:
@@ -13,6 +20,8 @@ requestBody:
       schema:
         $ref: '#/components/schemas/ExecuteObjectActionRequest'
 responses:
+  '409':
+    description: Equipment changed since the supplied revision.
   '200':
     description: Object action execution receipt with audit provenance.
     content:

@@ -70,12 +70,14 @@ pub(crate) async fn get_me_authz(
     let (read_consulting, manage_consulting) = (state.consulting_access)(&principal);
     use console_platform_authz::{Action, Feature, authorize_capability};
     let may = |feature| authorize_capability(&principal, Action::new(feature)).is_ok();
+    let (registry, rentals) = state.equipment_served;
     let sales = state.sales_served && may(Feature::SalesManage);
     let kpi = state.reporting_served && may(Feature::KpiRead);
     let diary = state.reporting_served && may(Feature::DailyPlanReview);
     let schedules = state.inspections_served && may(Feature::InspectionScheduleManage);
     let rounds = state.inspections_served && may(Feature::InspectionRoundComplete);
     let requested = [
+        (TenantModule::Equipment, registry || rentals),
         (TenantModule::Reporting, kpi || diary),
         (TenantModule::Sales, sales),
         (
@@ -119,6 +121,10 @@ pub(crate) async fn get_me_authz(
     Ok(Json(served_authz_projection(
         &principal,
         ServedModules {
+            equipment: (
+                enabled.contains(&TenantModule::Equipment) && registry,
+                enabled.contains(&TenantModule::Equipment) && rentals,
+            ),
             notification_center: state.notification_center_served,
             documents: state.documents_served,
             sales: enabled.contains(&TenantModule::Sales),

@@ -21,7 +21,7 @@ app/tests/compliance_api.rs	449
 app/tests/console_route_telemetry.rs	312
 app/tests/consulting_engagement_api.rs	925
 app/tests/current_authority.rs	729
-app/tests/equipment_3r_api.rs	1344
+app/tests/equipment_3r_api.rs	1327
 app/tests/evaluation_cycle_api.rs	1274
 app/tests/facilities_pilot_story.rs	652
 app/tests/field_visit_api.rs	804
@@ -45,7 +45,7 @@ app/tests/platform_onboarding_e2e.rs	544
 app/tests/purchase_request_collection_api.rs	645
 app/tests/realtime_authority.rs	649
 app/tests/recruiting_pipeline_api.rs	767
-app/tests/registry_api.rs	577
+app/tests/registry_api.rs	561
 app/tests/search_api.rs	505
 app/tests/submittable_definitions_api.rs	385
 app/tests/workbench_native_api.rs	530
@@ -54,7 +54,7 @@ app/tests/workflow_object_context_api.rs	564
 app/tests/workflow_run_read_surface.rs	606
 app/tests/workflow_runtime_finalize_api.rs	835
 app/tests/workflow_runtime_instance_api.rs	1178
-app/tests/workorder_api.rs	1315
+app/tests/workorder_api.rs	1259
 ci/gates/audit-coverage/src/lib.rs	434
 ci/gates/audit-coverage/tests/gate_detects_violation.rs	450
 ci/gates/layer-boundary/src/lib.rs	431
@@ -101,8 +101,8 @@ crates/docs/adapter-postgres/src/lib.rs	1598
 crates/docs/domain/src/lib.rs	668
 crates/docs/rest/src/lib.rs	602
 crates/docs/rest/tests/evidence_rest_rls_surfaces_as_runtime_role.rs	664
-crates/equipment/adapter-postgres/src/lib.rs	1189
-crates/equipment/rest/src/lib.rs	524
+crates/equipment/adapter-postgres/src/lib.rs	1117
+crates/equipment/rest/src/lib.rs	498
 crates/erp/domain/src/lib.rs	686
 crates/evaluation/adapter-postgres/src/lib.rs	1344
 crates/evaluation/rest/src/lib.rs	555
@@ -115,7 +115,7 @@ crates/financial/adapter-postgres/tests/lifecycle_rls_surfaces_as_runtime_role.r
 crates/financial/adapter-postgres/tests/use_cases.rs	1430
 crates/financial/application/src/lib.rs	406
 crates/financial/domain/src/lib.rs	352
-crates/financial/rest/src/lib.rs	1515
+crates/financial/rest/src/lib.rs	1503
 crates/governance/adapter-postgres/src/lib.rs	762
 crates/governance/adapter-postgres/tests/approvals_create_as_runtime_role.rs	535
 crates/governance/adapter-postgres/tests/governance_rls_as_runtime_role.rs	781
@@ -248,13 +248,13 @@ crates/production/rest/src/lib.rs	1446
 crates/production/rest/tests/production_lifecycle_http.rs	1351
 crates/recruiting/adapter-postgres/src/lib.rs	1642
 crates/recruiting/rest/src/lib.rs	707
-crates/registry/adapter-postgres/src/lib.rs	3610
+crates/registry/adapter-postgres/src/lib.rs	3538
 crates/registry/adapter-postgres/tests/create_rls_surfaces_as_runtime_role.rs	341
 crates/registry/adapter-postgres/tests/master_list_import.rs	644
-crates/registry/application/src/lib.rs	934
+crates/registry/application/src/lib.rs	838
 crates/registry/domain/src/lib.rs	381
-crates/registry/rest/src/lib.rs	1800
-crates/registry/rest/tests/equipment_admin.rs	1276
+crates/registry/rest/src/lib.rs	1792
+crates/registry/rest/tests/equipment_admin.rs	1242
 crates/reporting/adapter-postgres/src/lib.rs	1237
 crates/reporting/adapter-postgres/tests/excel_exports.rs	615
 crates/reporting/adapter-postgres/tests/kpi_golden_dataset.rs	1156
@@ -280,7 +280,7 @@ crates/workorder/adapter-postgres/tests/rls_read_surfaces_as_runtime_role.rs	717
 crates/workorder/adapter-postgres/tests/use_cases.rs	1430
 crates/workorder/application/src/lib.rs	548
 crates/workorder/domain/src/lib.rs	1179
-crates/workorder/rest/src/lib.rs	4801
+crates/workorder/rest/src/lib.rs	4704
 crates/workorder/rest/src/m2_strangler.rs	342
 crates/workorder/rest/tests/mobile_evidence.rs	729
 crates/workorder/rest/tests/mobile_sync.rs	480

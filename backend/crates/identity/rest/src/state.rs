@@ -22,6 +22,7 @@ pub struct IdentityRestState {
     pub(crate) notification_center_served: bool,
     pub(crate) documents_served: bool,
     pub(crate) reporting_served: bool,
+    pub(crate) equipment_served: (bool, bool),
     pub(crate) sales_served: bool,
     pub(crate) inspections_served: bool,
     pub(crate) support_desk_served: bool,
@@ -58,6 +59,7 @@ impl IdentityRestState {
             notification_center_served: false,
             documents_served: false,
             reporting_served: false,
+            equipment_served: (false, false),
             sales_served: false,
             inspections_served: false,
             support_desk_served: false,
@@ -106,6 +108,12 @@ impl IdentityRestState {
     #[must_use]
     pub fn with_inspections_served(mut self, served: bool) -> Self {
         self.inspections_served = served;
+        self
+    }
+
+    #[must_use]
+    pub fn with_equipment_served(mut self, registry: bool, rentals: bool) -> Self {
+        self.equipment_served = (registry, rentals);
         self
     }
 

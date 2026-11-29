@@ -16907,7 +16907,7 @@ export interface components {
         };
         AccessRoleLineInput: {
             /** @enum {string} */
-            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request" | "consulting" | "consulting_actions" | "inspection_scheduling" | "inspection_rounds";
+            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request" | "consulting" | "consulting_actions" | "inspection_scheduling" | "inspection_rounds" | "equipment_register" | "equipment_import" | "equipment_ledger" | "equipment_quotes" | "rental_observation" | "rental_registration" | "rental_quoting" | "rental_approval" | "rental_delivery" | "rental_inspection" | "rental_assessment" | "rental_disposition";
             levels: components["schemas"]["AccessLevel"][];
         };
         /** @enum {string} */
@@ -23435,6 +23435,11 @@ export interface components {
             asset_owner?: string | null;
             vin?: string | null;
             updated_at: components["schemas"]["Timestamp"];
+            /**
+             * Format: date-time
+             * @description Exact RFC 3339 modification timestamp used in If-Match. Older responses can omit this field.
+             */
+            revision?: string;
         };
         EquipmentListPage: {
             items: components["schemas"]["EquipmentListItem"][];
@@ -23496,6 +23501,15 @@ export interface components {
         };
         EquipmentTimelineGraph: {
             equipment: components["schemas"]["EquipmentTimelineEquipment"];
+            active_substitutions?: {
+                id: components["schemas"]["Uuid"];
+                source_equipment_id: components["schemas"]["Uuid"];
+                substitute_equipment_id: components["schemas"]["Uuid"];
+                assignment_location: string;
+                assigned_at: components["schemas"]["Timestamp"];
+                /** Format: date-time */
+                returned_at?: string | null;
+            }[];
             lifecycle_events: components["schemas"]["EquipmentLifecycleEvent"][];
             graph: components["schemas"]["EquipmentRelationshipGraph"];
             /** Format: int64 */
@@ -46691,7 +46705,11 @@ export interface operations {
     };
     listEquipment3rRentalCases: {
         parameters: {
-            query?: never;
+            query?: {
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -47096,7 +47114,11 @@ export interface operations {
     };
     listEquipment3rUnits: {
         parameters: {
-            query?: never;
+            query?: {
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -47190,7 +47212,10 @@ export interface operations {
     };
     getEquipment3rUnitHistory: {
         parameters: {
-            query?: never;
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
             header?: never;
             path: {
                 unit_id: components["schemas"]["Uuid"];
@@ -47495,7 +47520,10 @@ export interface operations {
     deleteEquipment: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Strong validator containing the quoted revision field from the equipment detail. */
+                "If-Match"?: string;
+            };
             path: {
                 id: components["parameters"]["EquipmentId"];
             };
@@ -47526,7 +47554,10 @@ export interface operations {
     updateEquipment: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Strong validator containing the quoted revision field from the equipment detail. */
+                "If-Match"?: string;
+            };
             path: {
                 id: components["parameters"]["EquipmentId"];
             };
@@ -47548,6 +47579,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Equipment changed since the supplied revision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: components["responses"]["ValidationError"];
             /** @description JWT verification is not configured. */
             503: {
@@ -47717,7 +47755,10 @@ export interface operations {
     rollbackEquipmentVersion: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Strong validator containing the quoted revision field from the equipment detail. */
+                "If-Match"?: string;
+            };
             path: {
                 id: components["parameters"]["EquipmentId"];
                 version: number;
@@ -47738,6 +47779,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Equipment changed since the supplied revision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: components["responses"]["ValidationError"];
             /** @description JWT verification is not configured. */
             503: {
@@ -56947,7 +56995,10 @@ export interface operations {
     executeObjectAction: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Strong validator containing the quoted revision field from the equipment detail. */
+                "If-Match"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -56969,6 +57020,13 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Equipment changed since the supplied revision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: components["responses"]["ValidationError"];
             /** @description Fresh passkey step-up is required. */
             428: {

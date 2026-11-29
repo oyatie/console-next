@@ -4,6 +4,12 @@
 //! the audited adapter.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "fixtures/branches.rs"]
+mod branches;
+#[path = "fixtures/revisions.rs"]
+mod revisions;
+use branches::seed_branch;
+
 use std::path::PathBuf;
 
 use axum::Router;
@@ -1359,45 +1365,6 @@ async fn issue_token(
 
 // Seed helpers route through `with_audit` because this file lives on a `rest/`
 // handler surface scanned by the audit-coverage gate.
-async fn seed_branch(pool: &PgPool) -> BranchId {
-    let region_id = uuid::Uuid::new_v4();
-    let branch_id = BranchId::new();
-    let region_name = format!("Registry Admin Region {}", uuid::Uuid::new_v4());
-    let branch_name = format!("Registry Admin Branch {}", uuid::Uuid::new_v4());
-    let event = AuditEvent::new(
-        None,
-        AuditAction::new("test.seed_branch").unwrap(),
-        "branch",
-        branch_id.to_string(),
-        TraceContext::generate(),
-        OffsetDateTime::now_utc(),
-    )
-    .with_branch(branch_id);
-    with_audit(pool, event, |tx| {
-        Box::pin(async move {
-            sqlx::query("INSERT INTO regions (id, name, org_id) VALUES ($1, $2, $3)")
-                .bind(region_id)
-                .bind(region_name)
-                .bind(*OrgId::one().as_uuid())
-                .execute(tx.as_mut())
-                .await
-                .map_err(DbError::Sqlx)?;
-            sqlx::query(
-                "INSERT INTO branches (id, region_id, name, org_id) VALUES ($1, $2, $3, $4)",
-            )
-            .bind(*branch_id.as_uuid())
-            .bind(region_id)
-            .bind(branch_name)
-            .bind(*OrgId::one().as_uuid())
-            .execute(tx.as_mut())
-            .await
-            .map_err(DbError::Sqlx)?;
-            Ok::<BranchId, DbError>(branch_id)
-        })
-    })
-    .await
-    .unwrap()
-}
 
 async fn seed_user_in_branch(pool: &PgPool, role: &str, branch_id: BranchId) -> UserId {
     let user_id = UserId::new();

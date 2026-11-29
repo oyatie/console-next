@@ -2,6 +2,7 @@
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
 the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar, consulting, inspections, notices and the compliance catalog.
+The `equipment-console` feature mounts the equipment register, imports, cost and quote endpoints and 3R rental operations. Provision the tenant’s equipment release module, then assign scoped access roles. The tenant setting can disable the module. Work-order and purchasing routes keep their separate build and permission requirements.
 Inspection scheduling and mechanic rounds require tenant enrollment. Branch grants control who can manage schedules, and only the assigned active prevention mechanic can complete a round.
 Consulting requires an active tenant enrollment, an enabled module setting and separate organization-wide read or management permission. Reviewing a new reference additionally requires access to its source.
 

@@ -65,7 +65,7 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 default = ["mvp"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
 # payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
-mvp = ["support-desk", "polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices", "reporting-boards"]
+mvp = ["equipment-console", "support-desk", "polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices", "reporting-boards"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",
@@ -74,7 +74,7 @@ full = [
   # Finance and business
   "financial", "sales", "reporting", "consulting", "finance-gl", "analytics-quant",
   # Field operations, maintenance and assets
-  "dispatch", "logistics", "inventory", "equipment", "inspection", "registry", "workorder", "facilities", "production",
+  "dispatch", "logistics", "inventory", "equipment-console", "inspection", "registry", "workorder", "facilities", "production",
   # Communication
   "support", "messenger", "notifications", "inbox", "todos", "mail", "notices",
   # Workflow studio and the workspace
@@ -103,6 +103,7 @@ analytics-quant = ["dep:console-analytics-quant-rest"]
 dispatch = ["dep:console-dispatch-adapter-postgres", "dep:console-dispatch-rest", "dep:console-dispatch-worker"]
 logistics = ["dep:console-logistics-adapter-postgres", "dep:console-logistics-rest"]
 inventory = ["dep:console-inventory-adapter-postgres", "dep:console-inventory-rest"]
+equipment-console = ["equipment", "dep:console-registry-adapter-postgres", "dep:console-registry-rest", "dep:console-workorder-rest", "dep:console-workorder-adapter-postgres", "dep:console-financial-rest", "dep:console-financial-adapter-postgres"]
 equipment = ["dep:console-equipment-adapter-postgres", "dep:console-equipment-rest"]
 inspection = ["dep:console-inspection-adapter-postgres", "dep:console-inspection-rest"]
 registry = ["dep:console-registry-adapter-postgres", "dep:console-registry-application", "dep:console-registry-domain", "dep:console-registry-rest"]

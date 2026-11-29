@@ -15,6 +15,20 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
     use Feature as F;
     use Level as L;
     match feature {
+        F::EquipmentRegisterRead => Some((D::EquipmentRegister, L::View)),
+        F::EquipmentRegisterEdit => Some((D::EquipmentRegister, L::Edit)),
+        F::EquipmentRegisterImport => Some((D::EquipmentImport, L::Edit)),
+        F::EquipmentCostLedgerRead => Some((D::EquipmentLedger, L::View)),
+        F::EquipmentCostLedgerWrite => Some((D::EquipmentLedger, L::Edit)),
+        F::RentalQuoteManage => Some((D::EquipmentQuotes, L::Edit)),
+        F::Equipment3rObserve => Some((D::RentalObservation, L::View)),
+        F::Equipment3rRegistry => Some((D::RentalRegistration, L::Edit)),
+        F::Equipment3rQuote => Some((D::RentalQuoting, L::Edit)),
+        F::Equipment3rApprove => Some((D::RentalApproval, L::Approve)),
+        F::Equipment3rDispatch => Some((D::RentalDelivery, L::Edit)),
+        F::Equipment3rInspect => Some((D::RentalInspection, L::Edit)),
+        F::Equipment3rAssess => Some((D::RentalAssessment, L::Edit)),
+        F::Equipment3rDisposition => Some((D::RentalDisposition, L::Edit)),
         F::InspectionScheduleManage => Some((D::InspectionScheduling, L::Edit)),
         F::InspectionRoundComplete => Some((D::InspectionRounds, L::Edit)),
         F::ConsultingRead => Some((D::Consulting, L::View)),
@@ -86,9 +100,6 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         | F::RegionManage
         | F::BranchManage
         | F::EquipmentManage
-        | F::RentalQuoteManage
-        | F::EquipmentCostLedgerRead
-        | F::EquipmentCostLedgerWrite
         | F::PurchaseRequestCreate
         | F::PurchaseRequestRead
         | F::PurchaseRequestApprove
@@ -123,14 +134,6 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         | F::FacilitiesAccept
         | F::FacilitiesObserve
         | F::ProductionSourceIngest
-        | F::Equipment3rRegistry
-        | F::Equipment3rQuote
-        | F::Equipment3rApprove
-        | F::Equipment3rDispatch
-        | F::Equipment3rInspect
-        | F::Equipment3rAssess
-        | F::Equipment3rDisposition
-        | F::Equipment3rObserve
         | F::RecruitingRead
         | F::RecruitingManage => None,
     }

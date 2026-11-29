@@ -1,10 +1,9 @@
+#[path = "equipment_authz.rs"]
+mod equipment;
 use console_kernel_core::BranchScope;
-use console_platform_authz::Action;
-use console_platform_authz::Feature;
-use console_platform_authz::PermissionLevel;
-use console_platform_authz::Principal;
-use console_platform_authz::authorize_org_wide;
-use console_platform_authz::permission_for;
+use console_platform_authz::{
+    Action, Feature, PermissionLevel, Principal, authorize_org_wide, permission_for,
+};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -155,6 +154,7 @@ pub(crate) fn me_authz_projection(principal: &Principal) -> MeAuthzResponse {
 
 #[derive(Default)]
 pub(crate) struct ServedModules {
+    pub(crate) equipment: (bool, bool),
     pub(crate) notification_center: bool,
     pub(crate) documents: bool,
     pub(crate) analytics_projection: bool,
@@ -181,6 +181,7 @@ pub(crate) fn served_authz_projection(
     modules: ServedModules,
 ) -> MeAuthzResponse {
     let ServedModules {
+        equipment: (registry, rentals),
         notification_center,
         documents,
         sales,
@@ -332,7 +333,10 @@ pub(crate) fn served_authz_projection(
             "served_integrity_triage",
             triage_findings,
         ),
-    ] {
+    ]
+    .into_iter()
+    .chain(equipment::served(principal, registry, rentals))
+    {
         if allowed
             && let Some(cap) = response
                 .capabilities

@@ -17,6 +17,7 @@ use console_kernel_core::{
 };
 use console_platform_db::{DbError, with_audits, with_org_conn};
 use console_platform_request_context::current_org;
+mod register;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::postgres::PgRow;
@@ -131,26 +132,6 @@ impl PgEquipment3rStore {
         .await
     }
 
-    pub async fn list_units(&self) -> Result<Value, PgEquipment3rError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let rows = with_org_conn::<_, _, PgEquipment3rError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                sqlx::query(
-                    "SELECT id,serial_no,model_name,capacity_class,availability,acquisition_cost_minor,branch_id FROM equipment_3r_units ORDER BY created_at DESC, id LIMIT 200",
-                )
-                .fetch_all(tx.as_mut())
-                .await
-                .map_err(Into::into)
-            })
-        })
-        .await?;
-        let units = rows
-            .iter()
-            .map(unit_view_row)
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(Value::Array(units))
-    }
-
     pub async fn unit_detail(&self, unit: Uuid) -> Result<(Value, BranchId), PgEquipment3rError> {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn::<_, _, PgEquipment3rError>(&self.pool, org, move |tx| {
@@ -187,42 +168,6 @@ impl PgEquipment3rStore {
                     Value::String(rfc3339(row.try_get("updated_at")?)?),
                 );
                 Ok((Value::Object(view), branch))
-            })
-        })
-        .await
-    }
-
-    pub async fn unit_history(&self, unit: Uuid) -> Result<(Value, BranchId), PgEquipment3rError> {
-        let org = current_org().map_err(KernelError::from)?;
-        with_org_conn::<_, _, PgEquipment3rError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let branch: Uuid =
-                    sqlx::query_scalar("SELECT branch_id FROM equipment_3r_units WHERE id=$1")
-                        .bind(unit)
-                        .fetch_optional(tx.as_mut())
-                        .await?
-                        .ok_or_else(|| KernelError::not_found("equipment unit was not found"))?;
-                let rows = sqlx::query(
-                    "SELECT aggregate_kind,aggregate_id,transition,actor_id,occurred_at FROM equipment_3r_history \
-                     WHERE aggregate_id=$1 \
-                        OR aggregate_id IN (SELECT id FROM equipment_3r_rental_cases WHERE unit_id=$1) \
-                        OR aggregate_id IN (SELECT id FROM equipment_3r_dispositions WHERE unit_id=$1) \
-                     ORDER BY occurred_at DESC, id LIMIT 200",
-                )
-                .bind(unit)
-                .fetch_all(tx.as_mut())
-                .await?;
-                let mut entries = Vec::with_capacity(rows.len());
-                for row in &rows {
-                    entries.push(json!({
-                        "aggregateKind": row.try_get::<String, _>("aggregate_kind")?,
-                        "aggregateId": row.try_get::<Uuid, _>("aggregate_id")?,
-                        "transition": row.try_get::<String, _>("transition")?,
-                        "actorId": row.try_get::<Uuid, _>("actor_id")?,
-                        "occurredAt": rfc3339(row.try_get("occurred_at")?)?,
-                    }));
-                }
-                Ok((Value::Array(entries), BranchId::from_uuid(branch)))
             })
         })
         .await
@@ -324,26 +269,6 @@ impl PgEquipment3rStore {
             })
         })
         .await
-    }
-
-    pub async fn list_cases(&self) -> Result<Value, PgEquipment3rError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let rows = with_org_conn::<_, _, PgEquipment3rError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                sqlx::query(
-                    "SELECT id,unit_id,status,customer_name,site_reference,monthly_rate_minor,duration_months,currency_code,branch_id FROM equipment_3r_rental_cases ORDER BY created_at DESC, id LIMIT 200",
-                )
-                .fetch_all(tx.as_mut())
-                .await
-                .map_err(Into::into)
-            })
-        })
-        .await?;
-        let cases = rows
-            .iter()
-            .map(|row| case_view_map(row).map(Value::Object))
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(Value::Array(cases))
     }
 
     pub async fn case_detail(&self, case: Uuid) -> Result<(Value, BranchId), PgEquipment3rError> {

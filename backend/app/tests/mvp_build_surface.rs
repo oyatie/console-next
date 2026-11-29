@@ -35,6 +35,7 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "benefit",
         "compliance-catalog",
         "sales-internal",
+        "equipment-3r",
         "inspection",
         "notices",
         if cfg!(feature = "support") {
@@ -92,11 +93,15 @@ const COMPILED_OUT: &[(&str, &str, &str)] = &[
     #[cfg(not(feature = "inventory"))]
     ("inventory", "inventory", "/api/v1/inventory/items"),
     #[cfg(not(feature = "workorder"))]
-    ("workorder", "workorder", "/api/v1/equipment"),
+    ("workorder", "workorder", "/api/v1/work-orders"),
     #[cfg(not(feature = "dispatch"))]
     ("dispatch", "dispatch", "/api/v1/console/dispatch/queue"),
     #[cfg(not(feature = "financial"))]
-    ("financial", "financial", "/api/v1/financial/rental-quotes"),
+    (
+        "financial",
+        "financial",
+        "/api/v1/financial/purchase-requests",
+    ),
     #[cfg(not(feature = "mail"))]
     ("mail", "comms", "/api/v1/mail/account"),
     #[cfg(not(feature = "workspace"))]

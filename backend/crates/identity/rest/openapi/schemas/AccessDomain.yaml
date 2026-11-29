@@ -25,3 +25,15 @@ x-extensible-enum:
 - consulting_actions
 - inspection_scheduling
 - inspection_rounds
+- equipment_register
+- equipment_import
+- equipment_ledger
+- equipment_quotes
+- rental_observation
+- rental_registration
+- rental_quoting
+- rental_approval
+- rental_delivery
+- rental_inspection
+- rental_assessment
+- rental_disposition

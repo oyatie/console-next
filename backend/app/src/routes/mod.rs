@@ -225,6 +225,8 @@ pub fn build_router(state: AppState) -> Router {
             let r = field::mount_logistics(r, &deps);
             #[cfg(feature = "inventory")]
             let r = field::mount_inventory(r, &deps);
+            #[cfg(feature = "equipment-console")]
+            let r = field::mount_equipment_console(r, &deps);
             #[cfg(feature = "equipment")]
             let r = field::mount_equipment(r, &deps);
             #[cfg(feature = "inspection")]

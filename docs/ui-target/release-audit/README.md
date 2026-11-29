@@ -178,3 +178,12 @@ The payroll run accepts verified wage sources for named employees, checks an ove
 Local verification uses test data. Payroll production qualification requires the signed, effective rate-table validation and release evidence.
 
 Entry 274 serves enrolled tenants at `/polls`. A PostgreSQL lifecycle test covers audience authority, option revisions, repeat voting, closure and anonymous history. Six Chromium journeys on Classic and Console cover the author workflow and a member recovering their saved selection after reload on desktop and phone. The mobile browser checks mock the passkey ceremony.
+
+
+## Equipment registers
+
+Entries 87–92 use the registry, financial, work-order lookup and 3R rental services in the default tenant image. The equipment module requires tenant enrollment. The tenant setting can suspend access, and administrators assign register, import, ledger, quote or rental workflow grants through access roles. Existing authorized roles retain their server-side permissions within the enrolled module.
+
+The register supports exact lookup, search, profile changes, version rollback, passkey-governed actions, substitutions, ownership approval, costs and quotes. An XLSX import reports individual row findings. Rental operators can register units, quote cases, obtain independent approval, record delivery, conduct inspections, assess an outcome and close the case. The API verifies branch scope for each write and checks the observed revision before applying a Design D equipment profile change.
+
+The native admission, 3R, registry API, work-order lookup and equipment-admin tests exercise an isolated PostgreSQL instance. The equipment and equipment-finance browser suites cover both shell modes with deterministic API fixtures. Site-specific enrollment, permissions and operational data come from the tenant.

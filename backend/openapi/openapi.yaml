@@ -13834,6 +13834,10 @@ paths:
       operationId: listEquipment3rRentalCases
       summary: List rental cases, newest first (org-wide observe)
       security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 160 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 200 } }
       responses:
         '200': { description: Rental cases, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Equipment3rCaseView' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -13961,6 +13965,10 @@ paths:
       operationId: listEquipment3rUnits
       summary: List 3R units, newest first (org-wide observe)
       security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 160 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 200 } }
       responses:
         '200': { description: Units, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Equipment3rUnitView' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -13995,7 +14003,10 @@ paths:
       operationId: getEquipment3rUnitHistory
       summary: Transition history for the unit, its cases, and dispositions, newest first
       security: [{ bearerAuth: [] }]
-      parameters: [{ name: unit_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }]
+      parameters:
+        - { name: unit_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 200 } }
       responses:
         '200': { description: History entries, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Equipment3rHistoryEntry' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -14311,6 +14322,12 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - in: header
+        name: If-Match
+        required: false
+        description: Strong validator containing the quoted revision field from the equipment detail.
+        schema:
+          type: string
       - $ref: '#/components/parameters/EquipmentId'
       responses:
         '204':
@@ -14363,6 +14380,12 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - in: header
+        name: If-Match
+        required: false
+        description: Strong validator containing the quoted revision field from the equipment detail.
+        schema:
+          type: string
       - $ref: '#/components/parameters/EquipmentId'
       requestBody:
         required: true
@@ -14371,6 +14394,8 @@ paths:
             schema:
               $ref: '#/components/schemas/UpdateEquipmentRequest'
       responses:
+        '409':
+          description: Equipment changed since the supplied revision.
         '204':
           description: Equipment updated.
         '401':
@@ -14547,6 +14572,12 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - in: header
+        name: If-Match
+        required: false
+        description: Strong validator containing the quoted revision field from the equipment detail.
+        schema:
+          type: string
       - $ref: '#/components/parameters/EquipmentId'
       - name: version
         in: path
@@ -14555,6 +14586,8 @@ paths:
           type: integer
           format: int32
       responses:
+        '409':
+          description: Equipment changed since the supplied revision.
         '201':
           description: Rollback landed as a new version.
           content:
@@ -23650,6 +23683,13 @@ paths:
         so the append-only audit event binds the write to the human actor. The initial slice supports `equipment.update_profile`.
       security:
       - bearerAuth: []
+      parameters:
+      - in: header
+        name: If-Match
+        required: false
+        description: Strong validator containing the quoted revision field from the equipment detail.
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -23657,6 +23697,8 @@ paths:
             schema:
               $ref: '#/components/schemas/ExecuteObjectActionRequest'
       responses:
+        '409':
+          description: Equipment changed since the supplied revision.
         '200':
           description: Object action execution receipt with audit provenance.
           content:
@@ -37544,6 +37586,18 @@ components:
       - consulting_actions
       - inspection_scheduling
       - inspection_rounds
+      - equipment_register
+      - equipment_import
+      - equipment_ledger
+      - equipment_quotes
+      - rental_observation
+      - rental_registration
+      - rental_quoting
+      - rental_approval
+      - rental_delivery
+      - rental_inspection
+      - rental_assessment
+      - rental_disposition
     AccessEffectLine:
       type: object
       required:
@@ -38508,6 +38562,18 @@ components:
           - consulting_actions
           - inspection_scheduling
           - inspection_rounds
+          - equipment_register
+          - equipment_import
+          - equipment_ledger
+          - equipment_quotes
+          - rental_observation
+          - rental_registration
+          - rental_quoting
+          - rental_approval
+          - rental_delivery
+          - rental_inspection
+          - rental_assessment
+          - rental_disposition
 
         levels:
           type: array
@@ -50391,6 +50457,10 @@ components:
           - 'null'
         updated_at:
           $ref: '#/components/schemas/Timestamp'
+        revision:
+          type: string
+          format: date-time
+          description: Exact RFC 3339 modification timestamp used in If-Match. Older responses can omit this field.
     EquipmentListPage:
       type: object
       required:
@@ -50584,6 +50654,18 @@ components:
       properties:
         equipment:
           $ref: '#/components/schemas/EquipmentTimelineEquipment'
+        active_substitutions:
+          type: array
+          items:
+            type: object
+            required: [id, source_equipment_id, substitute_equipment_id, assignment_location, assigned_at]
+            properties:
+              id: { $ref: '#/components/schemas/Uuid' }
+              source_equipment_id: { $ref: '#/components/schemas/Uuid' }
+              substitute_equipment_id: { $ref: '#/components/schemas/Uuid' }
+              assignment_location: { type: string }
+              assigned_at: { $ref: '#/components/schemas/Timestamp' }
+              returned_at: { type: [string, 'null'], format: date-time }
         lifecycle_events:
           type: array
           items:

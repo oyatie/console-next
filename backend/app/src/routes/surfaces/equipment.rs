@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+use super::{ConfiguredRouteSurface, surface};
+
+#[cfg(all(feature = "equipment-console", not(feature = "registry")))]
+pub(super) const REGISTRY: ConfiguredRouteSurface = surface(
+    "equipment-registry",
+    console_registry_rest::EQUIPMENT_CONSOLE_PATHS,
+);
+#[cfg(feature = "registry")]
+pub(super) const REGISTRY: ConfiguredRouteSurface =
+    surface("registry", console_registry_rest::REGISTRY_ROUTE_PATHS);
+
+#[cfg(all(feature = "equipment-console", not(feature = "financial")))]
+pub(super) const FINANCIAL: ConfiguredRouteSurface = surface(
+    "equipment-financial",
+    console_financial_rest::EQUIPMENT_CONSOLE_PATHS,
+);
+#[cfg(feature = "financial")]
+pub(super) const FINANCIAL: ConfiguredRouteSurface =
+    surface("financial", console_financial_rest::FINANCIAL_ROUTE_PATHS);
+
+#[cfg(all(feature = "equipment-console", not(feature = "workorder")))]
+pub(super) const WORKORDER: ConfiguredRouteSurface = surface(
+    "equipment-workorder",
+    console_workorder_rest::EQUIPMENT_CONSOLE_PATHS,
+);
+#[cfg(feature = "workorder")]
+pub(super) const WORKORDER: ConfiguredRouteSurface =
+    surface("workorder", console_workorder_rest::WORKORDER_ROUTE_PATHS);
+
+#[cfg(feature = "equipment")]
+pub(super) const RENTALS: ConfiguredRouteSurface = surface(
+    "equipment-3r",
+    console_equipment_rest::EQUIPMENT_3R_ROUTE_PATHS,
+);
