@@ -59,7 +59,7 @@ When renaming a check, inspect the active repository rulesets read-only and upda
 | `deploy/gates.json` environment suites | Production selects suite runs by exact workflow filename |
 | `scripts/pull-measured-evidence.sh` and `scripts/pull_measured_evidence_test.py` | Evidence ingestion matches **Collect release test evidence** and reports its job ID in diagnostics |
 | `.github/workflows/promote.yml` | `workflow_run.workflows` matches `Platform validation and images` |
-| `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The policy records `Candidate checks` as workflow metadata; admission matches required check contexts, which remain unchanged |
+| `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The production signer binds dev pushes to the workflow name `ci` and path `.github/workflows/ci.yml`. Admission also checks the required job contexts |
 | `deploy/ci/promote.test.mjs`, `deploy/ci/gates.test.mjs`, `scripts/ci-backend.test.mjs` and `scripts/workflow-names.test.ts` | Fixtures and contract checks use the same display names, including reusable-workflow prefixes; dependency wiring still uses job IDs |
 
 The database workflow display name is `Database tests` (formerly `db-tests`), and shard checks are

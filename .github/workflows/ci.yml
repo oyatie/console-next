@@ -9,7 +9,8 @@
 # backend also runs non-database Rust tests, including full-feature OpenAPI drift, with nextest
 # and reconciles JUnit with a fresh test inventory.
 # Database tests remain INTEG's; solo journeys gate merge groups, mocked states run for affected web changes.
-name: Candidate checks
+# The production signer binds the dev push to this workflow name and path.
+name: ci
 on:
   push:
     branches: [dev]
