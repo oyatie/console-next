@@ -191,12 +191,34 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     await go(admin, "/");
     await c.click(rail.getByRole("link", { name: "이용약관 동의" }));
     await expect(admin.getByRole("heading", { name: "운영 시작", level: 1 })).toBeVisible();
-    const firstHomePaint = admin.evaluate(() => new Promise<string[]>(resolve => {
-      const frame = () => location.pathname === "/" ? resolve(Array.from(document.querySelectorAll("#rail a, header nav a"), a => a.textContent!.trim())) : requestAnimationFrame(frame);
+    const firstHomePaint = admin.evaluate(navName => new Promise<{ href: string; label: string; inline: boolean }[]>(resolve => {
+      const frame = () => {
+        if (location.pathname !== "/") { requestAnimationFrame(frame); return; }
+        const nav = document.querySelector(`#rail, header nav[aria-label="${CSS.escape(navName)}"]`);
+        const disclosures = Array.from(nav?.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"][aria-controls]') ?? [])
+          .filter(button => !button.disabled && button.getClientRects().length);
+        resolve(Array.from(nav?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []).flatMap(link => {
+          const inline = link.getClientRects().length > 0;
+          const panel = link.closest("[hidden]");
+          return inline || panel && disclosures.some(button => button.getAttribute("aria-controls") === panel.id)
+            ? [{ href: link.pathname, label: link.textContent!.trim(), inline }] : [];
+        }));
+      };
       requestAnimationFrame(frame);
-    }));
+    }), t("shell.nav"));
     await startOperations(admin, true, c);
-    expect(await firstHomePaint).toEqual(expect.arrayContaining([t("shell.link.attendance"), t("shell.link.statutory")]));
+    const destinations = await firstHomePaint;
+    expect(destinations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ href: "/attendance", label: t("shell.link.attendance") }),
+      expect.objectContaining({ href: "/statutory", label: t("shell.link.statutory") }),
+    ]));
+    if (destinations.find(link => link.href === "/statutory")?.inline === false) {
+      const nav = admin.getByRole("navigation", { name: t("shell.nav"), exact: true });
+      const more = nav.getByRole("button", { name: t("shell.nav.more") });
+      await more.click();
+      await expect(nav.getByRole("link", { name: t("shell.link.statutory"), exact: true })).toBeVisible();
+      await more.click();
+    }
     expect(c.done("운영 시작")).toBeLessThanOrEqual(BUDGET.golive);
   });
 

@@ -92,7 +92,15 @@ test("ModuleNavBar passes WCAG 2.2 AA axe checks and keeps the active module inl
   await expect.poll(async () => await activeLink.textContent()).toBe(t("shell.link.settings"));
 
   const moreBtn = narrow.getByRole("button", { name: t("shell.nav.more") });
+  const collapsedLinks = await moreBtn.evaluate(button => {
+    const panel = document.getElementById(button.getAttribute("aria-controls")!);
+    return panel?.hidden ? Array.from(panel.querySelectorAll("a"), link => link.hash) : [];
+  });
+  expect(collapsedLinks).toContain("#statutory");
+  const statutory = narrow.getByRole("link", { name: t("shell.link.statutory") });
+  expect(await statutory.isVisible()).toBe(false);
   await moreBtn.click();
+  await statutory.waitFor({ state: "visible" });
   const menuLink = narrow.getByRole("link", { name: t("shell.link.payroll") });
   await menuLink.click();
   await expect.poll(async () => await narrow.locator("a[aria-current='page']").textContent()).toBe(t("shell.link.payroll"));
