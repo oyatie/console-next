@@ -14573,6 +14573,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support/customer-intake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a customer request to the signed-in organization's support desk */
+        post: operations["submitTenantSupportIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/support/intake": {
         parameters: {
             query?: never;
@@ -14587,6 +14604,23 @@ export interface paths {
          * @description Unauthenticated, rate-limited customer intake. Generic validation errors are returned; the customer contact is treated as PII and never echoed or logged.
          */
         post: operations["submitSupportIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find branch, assignee, site or work order choices inside the operator's delegated branches */
+        get: operations["listSupportDeskOptions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -32109,6 +32143,15 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        SupportDeskOptions: {
+            items: {
+                id: components["schemas"]["Uuid"];
+                branch_id: components["schemas"]["Uuid"];
+                label: string;
+            }[];
+            /** Format: int64 */
+            next_offset: number | null;
+        };
         SupportIntakeAck: {
             status: string;
         };
@@ -32238,6 +32281,12 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
         };
         SupportTicketDetail: {
+            body?: string;
+            /** @description Available only on the authorized staff ticket read. */
+            requester_contact?: string | null;
+            branch_name?: string | null;
+            work_order_no?: string | null;
+            acceptances?: components["schemas"]["SupportTicketAcceptance"][];
             ticket: components["schemas"]["SupportTicketSummary"];
             comments: components["schemas"]["SupportTicketComment"][];
         };
@@ -32258,6 +32307,15 @@ export interface components {
         /** @enum {string} */
         SupportTicketStatus: "OPEN" | "IN_PROGRESS" | "ON_HOLD" | "RESOLVED" | "CLOSED";
         SupportTicketSummary: {
+            /** @description Current branch, requester account and assignee; an unassigned relationship has no ID. */
+            routing?: {
+                /** Format: uuid */
+                branch_id: string | null;
+                /** Format: uuid */
+                requester_user_id: string | null;
+                /** Format: uuid */
+                assignee_user_id: string | null;
+            };
             id: components["schemas"]["Uuid"];
             branch_id: components["schemas"]["Uuid"];
             origin: components["schemas"]["SupportTicketOrigin"];
@@ -32406,6 +32464,14 @@ export interface components {
             active: boolean;
             /** Format: int32 */
             sort: number;
+        };
+        TenantSupportIntakeRequest: {
+            category: components["schemas"]["SupportTicketCategory"];
+            priority: components["schemas"]["SupportTicketPriority"];
+            title: string;
+            body: string;
+            requester_name: string;
+            requester_contact: string;
         };
         /** @description Send version and sha256 together. For N-1 compatibility, terms_version alone accepts the current published version. */
         TermsAcceptanceRequest: {
@@ -65179,6 +65245,34 @@ export interface operations {
             };
         };
     };
+    submitTenantSupportIntake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantSupportIntakeRequest"];
+            };
+        };
+        responses: {
+            /** @description Support request received. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportIntakeAck"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     submitSupportIntake: {
         parameters: {
             query?: never;
@@ -65204,6 +65298,36 @@ export interface operations {
             400: components["responses"]["ValidationError"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listSupportDeskOptions: {
+        parameters: {
+            query: {
+                kind: "branch" | "assignee" | "site" | "work_order";
+                branch_id?: string;
+                site_id?: string;
+                q?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of named choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportDeskOptions"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
         };
     };
     listSupportTickets: {

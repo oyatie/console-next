@@ -3,6 +3,19 @@ required:
 - ticket
 - comments
 properties:
+  body:
+    type: string
+  requester_contact:
+    type: [string, 'null']
+    description: Available only on the authorized staff ticket read.
+  branch_name:
+    type: [string, 'null']
+  work_order_no:
+    type: [string, 'null']
+  acceptances:
+    type: array
+    items:
+      $ref: '#/components/schemas/SupportTicketAcceptance'
   ticket:
     $ref: '#/components/schemas/SupportTicketSummary'
   comments:

@@ -6,7 +6,7 @@
 //! order-free (overlaps panic either way). Every layer below keeps its place.
 
 #[cfg(any(
-    feature = "support",
+    feature = "support-desk",
     feature = "messenger",
     feature = "notifications",
     feature = "inbox",
@@ -238,7 +238,7 @@ pub fn build_router(state: AppState) -> Router {
             #[cfg(feature = "production")]
             let r = field::mount_production(r, &deps);
             // Communication.
-            #[cfg(feature = "support")]
+            #[cfg(feature = "support-desk")]
             let r = comms::mount_support(r, &deps);
             #[cfg(feature = "messenger")]
             let r = comms::mount_messenger(r, &deps);

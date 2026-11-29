@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ServedCapability } from "../domain/access";
+import { SERVED_CAPABILITIES, type ServedCapability } from "../domain/access";
 import { useQuery } from "@tanstack/react-query";
 import { authzApplies, authzQuery, servedAuthzApplies } from "../api";
 
@@ -33,6 +33,6 @@ export function useServedDestinations(enabled = true) {
     payrollOutlook: canUseServed("analytics_projection", caps),
     consents: canUseServed("served_location_consent_ledger", caps), evidenceVault: canReadEvidence(caps),
     findings: canUseServed("served_integrity_findings", caps),
-    served: (["served_reporting_kpi", "served_work_diary", "served_notification_center", "served_polls", "served_notices", "served_notice_manage", "served_inspection_schedules", "served_inspection_rounds", "served_sales_manage", "served_compliance_evidence", "served_compliance_catalog", "served_compliance_catalog_manage", "served_consulting_entry", "served_evaluation_cycles", "served_evaluation_cycle_create"] as const).filter(feature => canUseServed(feature, caps)),
+    served: SERVED_CAPABILITIES.filter(feature => canUseServed(feature, caps)),
   };
 }

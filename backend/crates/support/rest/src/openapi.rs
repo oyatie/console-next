@@ -27,6 +27,20 @@ const EXTERNAL_SCHEMAS: &[&str] = &[
 
 const PATHS: &[PathItem] = &[
     PathItem {
+        path: "/api/v1/support/options",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__support__options.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/support/customer-intake",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__support__customer-intake.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/field/sites",
         operations: &[Operation {
             method: "get",
@@ -111,6 +125,10 @@ const PATHS: &[PathItem] = &[
 ];
 
 const SCHEMAS: &[NamedYaml] = &[
+    NamedYaml {
+        name: "SupportDeskOptions",
+        body: include_str!("../openapi/schemas/SupportDeskOptions.yaml"),
+    },
     NamedYaml {
         name: "AddCommentRequest",
         body: include_str!("../openapi/schemas/AddCommentRequest.yaml"),
@@ -214,6 +232,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "SupportTicketSummary",
         body: include_str!("../openapi/schemas/SupportTicketSummary.yaml"),
+    },
+    NamedYaml {
+        name: "TenantSupportIntakeRequest",
+        body: include_str!("../openapi/schemas/TenantSupportIntakeRequest.yaml"),
     },
     NamedYaml {
         name: "TransitionTicketRequest",

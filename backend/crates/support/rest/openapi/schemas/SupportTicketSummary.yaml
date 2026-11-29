@@ -22,6 +22,14 @@ required:
 - customer_name
 - work_order_id
 properties:
+  routing:
+    type: object
+    description: Current branch, requester account and assignee; an unassigned relationship has no ID.
+    required: [branch_id, requester_user_id, assignee_user_id]
+    properties:
+      branch_id: {type: [string, 'null'], format: uuid}
+      requester_user_id: {type: [string, 'null'], format: uuid}
+      assignee_user_id: {type: [string, 'null'], format: uuid}
   id:
     $ref: '#/components/schemas/Uuid'
   branch_id:

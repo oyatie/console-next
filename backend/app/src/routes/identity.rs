@@ -27,6 +27,9 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
     .with_inspections_served(cfg!(feature = "inspection"))
     .with_notification_center_served(cfg!(feature = "notifications"))
     .with_documents_served(cfg!(feature = "docs"));
+    #[cfg(feature = "support-desk")]
+    let identity = identity
+        .with_support_desk(|principal| console_support_rest::desk::staff_scope(principal).is_ok());
     #[cfg(feature = "analytics-quant")]
     let identity = identity
         .with_projection_access(|p| console_analytics_quant_rest::projection_access(p).is_ok());

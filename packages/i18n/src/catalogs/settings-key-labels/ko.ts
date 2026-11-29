@@ -31,6 +31,7 @@ export const koSettingLabels: Record<keyof typeof enSettingLabels, string> = {
   "settingsHub.key.module.inspections.enabled": "정기 점검",
   "settingsHub.key.module.notices.enabled": "공지 게시판",
   "settingsHub.key.module.reporting.enabled": "운영 지표 및 작업 일지",
+  "settingsHub.key.module.support_desk.enabled": "고객 지원",
   "settingsHub.key.module.calendar.enabled": "내부 일정",
   "settingsHub.key.module.compliance.enabled": "준법 카탈로그 및 증빙",
   "settingsHub.key.module.evaluation.enabled": "평가 모듈 사용",

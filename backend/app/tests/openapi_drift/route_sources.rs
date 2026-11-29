@@ -4,6 +4,9 @@ pub(super) use platform_ops::platform_route_operations;
 
 #[path = "reporting_sources.rs"]
 mod reporting;
+#[path = "support_router_source.rs"]
+mod support_router_source;
+
 use super::RouteSource;
 
 pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
@@ -73,12 +76,7 @@ pub(super) const CONFIGURED_ROUTE_SOURCES: &[RouteSource] = &[
         source: include_str!("../../../crates/inspection/rest/src/lib.rs"),
         ignored_route_refs: &[],
     },
-    RouteSource {
-        name: "support REST router",
-        surface: "support",
-        source: include_str!("../../../crates/support/rest/src/lib.rs"),
-        ignored_route_refs: &[],
-    },
+    support_router_source::SUPPORT_ROUTER,
     RouteSource {
         name: "identity REST router",
         surface: "identity",

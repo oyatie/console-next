@@ -100,6 +100,10 @@ async fn intake_written_to_configured_org_is_visible_only_to_same_org_staff(pool
     let other_org = OrgId::new();
     seed_org(&pool, public_org).await;
     seed_org(&pool, other_org).await;
+    for org in [public_org, other_org] {
+        sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) VALUES($1,'support_desk',true,$2)")
+            .bind(org.as_uuid()).bind(uuid::Uuid::new_v4().to_string()).execute(&pool).await.unwrap();
+    }
     let same_org_staff = seed_staff_user(&pool, public_org, "Configured support staff").await;
     let other_org_staff = seed_staff_user(&pool, other_org, "Other org support staff").await;
 
@@ -330,37 +334,8 @@ async fn seed_org(pool: &PgPool, org: OrgId) {
     .unwrap();
 }
 
-async fn seed_staff_user(pool: &PgPool, org: OrgId, display_name: &str) -> UserId {
-    let user = UserId::new();
-    let display_name = display_name.to_owned();
-    let event = AuditEvent::new(
-        None,
-        AuditAction::new("test.seed_user").unwrap(),
-        "user",
-        user.to_string(),
-        TraceContext::generate(),
-        OffsetDateTime::now_utc(),
-    )
-    .with_org(org);
-    with_audit(pool, event, |tx| {
-        Box::pin(async move {
-            sqlx::query(
-                "INSERT INTO users (id, display_name, roles, org_id, is_active) VALUES ($1, $2, $3, $4, true)",
-            )
-            .bind(*user.as_uuid())
-            .bind(display_name)
-            .bind(Vec::from(["SUPER_ADMIN".to_owned()]))
-            .bind(*org.as_uuid())
-            .execute(tx.as_mut())
-            .await
-            .map_err(DbError::Sqlx)?;
-            Ok::<(), DbError>(())
-        })
-    })
-    .await
-    .unwrap();
-    user
-}
+mod intake_fixtures;
+use intake_fixtures::seed_staff_user;
 
 fn jwt_settings() -> JwtSettings {
     JwtSettings {

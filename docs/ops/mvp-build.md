@@ -8,6 +8,8 @@ Consulting requires an active tenant enrollment, an enabled module setting and s
 The `reporting-boards` feature mounts the enrolled tenant KPI report and work diary. Scoped KPI access and daily plan review are independent. Operational summaries and workbook exports require the extended `reporting` feature.
 
 The dedicated `calendar` feature mounts the internal calendar events route for enrolled tenants. The `polls` feature mounts internal ballots with a separate tenant enrollment and the `module.polls.enabled` opt-out. Mobile voting requires a passkey assertion bound to that ballot. Workflow studio and workspace workers require the separate `workspace` feature.
+The default `support-desk` feature serves the enrolled staff queue and authenticated customer intake. The session supplies the tenant. The separate `support` profile owns field-site reads and the storefront intake route, which requires an explicit host tenant.
+
 The benefit catalog requires an active benefits enrollment and an enabled
 tenant setting. Catalog viewing and management retain separate permissions.
 The `sales-internal` feature serves the authenticated listing and inquiry boards.

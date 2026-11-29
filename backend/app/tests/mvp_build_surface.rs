@@ -37,6 +37,11 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "sales-internal",
         "inspection",
         "notices",
+        if cfg!(feature = "support") {
+            "support"
+        } else {
+            "support-desk"
+        },
         "evaluation",
         "calendar",
         "consulting",

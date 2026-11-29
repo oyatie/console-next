@@ -25,6 +25,8 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/notices": "bulletin.title",
   "/notifications": "notificationCenter.title",
   "/polls": "polls.title",
+  "/support": "desk.title",
+  "/support/request": "desk.intake",
   "/inspections": "inspection.title",
   "/me/inspections": "inspection.mine",
   "/evaluation": "evaluation.title",

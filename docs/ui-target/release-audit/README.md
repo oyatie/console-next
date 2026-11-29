@@ -10,6 +10,12 @@ The promotion run for `d27db78437` published the preview revision. The productio
 
 On November 29, the product owner excluded the public forklift catalog and customer inquiry pages (entries 307 and 308) from this release. The internal sales workflow remains in scope. The coverage inventory below retains the original board counts.
 
+### Internal support desk and customer intake, November 29
+
+Entries 309 and 310 run in the default `support-desk` build for enrolled tenants. Staff can open, triage, assign, link and transition requests, distinguish internal notes, and record a customer's acceptance or decline. Authenticated customer intake uses the session tenant and returns a receipt without exposing queue records.
+
+The real PostgreSQL and HTTP suites exercise session binding, cross-tenant and branch isolation, named choices, customer response history and opt-out. The two browser experiences exercise form validation and receipt clearing, the staff workflow, explicit link removal, failed-read recovery and access refusal. Request reclassification, comment redaction and retention policy remain separate lifecycle items in the [record inventory](../../product/record-lifecycle.json).
+
 ### Internal sales implementation, November 29
 
 Entry 286 opens the customer inquiry worklist at `/sales/inquiries`. It supports paging, status filters, contact details and status changes. Entry 287 opens the listing register at `/sales/listings`. Operators can draft listings, edit individual fields and withdraw a listing while retaining its record. The internal register cannot make a private record visible on the public catalog.

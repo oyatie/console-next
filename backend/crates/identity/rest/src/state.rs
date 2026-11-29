@@ -24,6 +24,8 @@ pub struct IdentityRestState {
     pub(crate) reporting_served: bool,
     pub(crate) sales_served: bool,
     pub(crate) inspections_served: bool,
+    pub(crate) support_desk_served: bool,
+    pub(crate) support_staff: fn(&console_platform_authz::Principal) -> bool,
     pub(crate) polls_served: bool,
     pub(crate) notices_served: bool,
     pub(crate) projection_available: fn(&console_platform_authz::Principal) -> bool,
@@ -58,6 +60,8 @@ impl IdentityRestState {
             reporting_served: false,
             sales_served: false,
             inspections_served: false,
+            support_desk_served: false,
+            support_staff: |_| false,
             polls_served: false,
             notices_served: false,
             projection_available: |_| false,
@@ -74,6 +78,16 @@ impl IdentityRestState {
     #[must_use]
     pub fn with_passkey_step_up(mut self, passkey_step_up: Option<PasskeyService>) -> Self {
         self.passkey_step_up = passkey_step_up;
+        self
+    }
+
+    #[must_use]
+    pub fn with_support_desk(
+        mut self,
+        staff: fn(&console_platform_authz::Principal) -> bool,
+    ) -> Self {
+        self.support_desk_served = true;
+        self.support_staff = staff;
         self
     }
 

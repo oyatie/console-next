@@ -6,6 +6,7 @@
 //! cross-branch rollups like reporting.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod options;
 use console_kernel_core::{
     BranchId, BranchScope, CustomerId, ErrorKind, KernelError, SiteId, SupportTicketCommentId,
     SupportTicketId, UserId, WorkOrderId,
@@ -209,6 +210,13 @@ impl PgSupportStore {
         &self,
         command: CreateCustomerIntakeCommand,
     ) -> Result<TicketSummary, PgSupportError> {
+        self.customer_intake_for(command, None).await
+    }
+    pub async fn customer_intake_for(
+        &self,
+        command: CreateCustomerIntakeCommand,
+        actor: Option<UserId>,
+    ) -> Result<TicketSummary, PgSupportError> {
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
         let title = require_non_empty(&command.title, "support ticket title is required")?;
@@ -235,7 +243,7 @@ impl PgSupportStore {
         // contact — it is never copied into audit_events.
         let event = support_audit_event(
             "support.ticket.create_customer",
-            None,
+            actor,
             None,
             "support_ticket",
             ticket_id,
@@ -674,7 +682,9 @@ impl PgSupportStore {
         audience: CommentAudience,
     ) -> Result<TicketDetail, PgSupportError> {
         let mut builder =
-            QueryBuilder::<Postgres>::new(format!("{TICKET_SUMMARY_SELECT} WHERE id = "));
+            QueryBuilder::<Postgres>::new(format!("SELECT * FROM (SELECT t.*,s.body,s.requester_contact,b.name AS branch_name,w.request_no AS work_order_no
+                FROM ({TICKET_SUMMARY_SELECT}) t JOIN support_tickets s ON s.id=t.id LEFT JOIN branches b ON b.id=t.branch_id
+                LEFT JOIN work_orders w ON w.id=t.work_order_id) detail WHERE id = "));
         builder.push_bind(*ticket_id.as_uuid());
         builder.push(" AND (");
         // A branch-less customer ticket is only visible to cross-branch staff.
@@ -689,7 +699,25 @@ impl PgSupportStore {
         let ticket = summary_from_row(&row)?;
 
         let comments = self.list_comments(ticket_id, audience).await?;
-        Ok(TicketDetail { ticket, comments })
+        let acceptances = if matches!(audience, CommentAudience::Internal) {
+            self.acceptance_history(ticket_id).await?
+        } else {
+            Vec::new()
+        };
+        Ok(TicketDetail {
+            body: row.try_get("body")?,
+            branch_name: row.try_get("branch_name")?,
+            work_order_no: row.try_get("work_order_no")?,
+            requester_contact: if audience.shows_internal_notes() {
+                row.try_get("requester_contact")?
+            } else {
+                None
+            },
+
+            ticket,
+            comments,
+            acceptances,
+        })
     }
 
     async fn list_comments(
@@ -2015,47 +2043,8 @@ fn acceptance_fingerprint(
     hex::encode(hasher.finalize())
 }
 
-fn summary_from_row(row: &sqlx::postgres::PgRow) -> Result<TicketSummary, PgSupportError> {
-    let origin_raw: String = row.try_get("origin")?;
-    let category_raw: String = row.try_get("category")?;
-    let priority_raw: String = row.try_get("priority")?;
-    let status_raw: String = row.try_get("status")?;
-    Ok(TicketSummary {
-        id: SupportTicketId::from_uuid(row.try_get("id")?),
-        branch_id: row
-            .try_get::<Option<uuid::Uuid>, _>("branch_id")?
-            .map(BranchId::from_uuid),
-        origin: TicketOrigin::from_db_str(&origin_raw)?,
-        category: TicketCategory::from_db_str(&category_raw)?,
-        priority: TicketPriority::from_db_str(&priority_raw)?,
-        status: TicketStatus::from_db_str(&status_raw)?,
-        title: row.try_get("title")?,
-        requester_user_id: row
-            .try_get::<Option<uuid::Uuid>, _>("requester_user_id")?
-            .map(UserId::from_uuid),
-        requester_name: row.try_get("requester_name")?,
-        assignee_user_id: row
-            .try_get::<Option<uuid::Uuid>, _>("assignee_user_id")?
-            .map(UserId::from_uuid),
-        assignee_name: row.try_get("assignee_name")?,
-        due_at: row.try_get("due_at")?,
-        created_at: row.try_get("created_at")?,
-        updated_at: row.try_get("updated_at")?,
-        resolved_at: row.try_get("resolved_at")?,
-        closed_at: row.try_get("closed_at")?,
-        site_id: row
-            .try_get::<Option<uuid::Uuid>, _>("site_id")?
-            .map(SiteId::from_uuid),
-        site_name: row.try_get("site_name")?,
-        customer_id: row
-            .try_get::<Option<uuid::Uuid>, _>("customer_id")?
-            .map(CustomerId::from_uuid),
-        customer_name: row.try_get("customer_name")?,
-        work_order_id: row
-            .try_get::<Option<uuid::Uuid>, _>("work_order_id")?
-            .map(WorkOrderId::from_uuid),
-    })
-}
+mod ticket_summary;
+use ticket_summary::summary_from_row;
 
 fn comment_from_row(row: &sqlx::postgres::PgRow) -> Result<CommentView, PgSupportError> {
     Ok(CommentView {

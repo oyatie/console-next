@@ -7,8 +7,14 @@
     "/api/v1/field/sites/{id}": [
       "get"
     ],
+    "/api/v1/support/customer-intake": [
+      "post"
+    ],
     "/api/v1/support/intake": [
       "post"
+    ],
+    "/api/v1/support/options": [
+      "get"
     ],
     "/api/v1/support/tickets": [
       "get",
@@ -48,6 +54,7 @@
     "FieldWorkOrderRef",
     "LinkSupportTicketRequest",
     "RecordSupportTicketAcceptanceRequest",
+    "SupportDeskOptions",
     "SupportIntakeAck",
     "SupportTicketAcceptance",
     "SupportTicketAcceptanceChannel",
@@ -60,6 +67,7 @@
     "SupportTicketPriority",
     "SupportTicketStatus",
     "SupportTicketSummary",
+    "TenantSupportIntakeRequest",
     "TransitionTicketRequest"
   ],
   "external_schemas": [

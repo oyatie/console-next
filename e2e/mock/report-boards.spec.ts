@@ -38,7 +38,8 @@ for (const width of [390,1440]) test(`read scoped KPI totals, missing sources an
     const [start,end]=period.split(".."); return {status:200,json:{...report,period:{start:start+"T00:00:00Z",end:end+"T00:00:00Z"}}};
   });
   await page.setViewportSize({width,height:900});
-  await page.goto("/reports/kpi");
+  await page.goto(width === 1440 ? "/" : "/reports/kpi");
+  if (width === 1440) await page.getByRole("link",{name:"KPI report",exact:true}).first().click();
   const branch=page.getByRole("rowheader",{name:"North branch"});
   await branch.focus(); await page.keyboard.press("Enter");
   await expect(page.getByText("62.5%",{exact:true})).toBeVisible();
@@ -83,7 +84,8 @@ for (const width of [390,1440]) test(`edit dated diary content and confirm its r
     row={...row!,status:"CONFIRMED",updated_at:"2026-11-22T10:03:01Z",confirmed_at:"2026-11-22T10:03:01Z",confirmed_by:id(5)};writes++;
     return {status:200,json:row};
   });
-  await page.setViewportSize({width,height:900});await page.goto("/reports/work-diary");
+  await page.setViewportSize({width,height:900});await page.goto(width === 1440 ? "/" : "/reports/work-diary");
+  if (width === 1440) await page.getByRole("link",{name:"Work diary",exact:true}).first().click();
   const date=page.getByRole("textbox",{name:"Work date"});
   await date.fill("2026-11-22"); await date.press("Tab");
   await expect.poll(()=>row?.date).toBe("2026-11-22");

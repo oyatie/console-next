@@ -13,12 +13,12 @@ use crate::state::AppState;
 use crate::state::DatabaseDependency;
 #[cfg(feature = "mail")]
 use console_comms_credential_cipher::EnvelopeCredentialCipher;
-#[cfg(any(feature = "dispatch", feature = "support"))]
+#[cfg(any(feature = "dispatch", feature = "support-desk"))]
 use console_platform_push::{FcmHttpV1Client, ProviderPushNotifier, SolapiAlimtalkClient};
 use std::sync::Arc;
 
 /// FCM / Solapi push for the dispatch timers and the support desk.
-#[cfg(any(feature = "dispatch", feature = "support"))]
+#[cfg(any(feature = "dispatch", feature = "support-desk"))]
 pub(super) fn attach_push_notifier(
     state: &mut AppState,
     config: &AppConfig,

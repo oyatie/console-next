@@ -15557,11 +15557,29 @@ const SUPPORT_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/support/customer-intake",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../support/rest/openapi/paths/api__v1__support__customer-intake.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/support/intake",
         operations: &[Operation {
             method: "post",
             body: include_str!(
                 "../../support/rest/openapi/paths/api__v1__support__intake.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/support/options",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../support/rest/openapi/paths/api__v1__support__options.get.yaml"
             ),
         }],
     },
@@ -15698,6 +15716,10 @@ const SUPPORT_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         ),
     },
     NamedYaml {
+        name: "SupportDeskOptions",
+        body: include_str!("../../support/rest/openapi/schemas/SupportDeskOptions.yaml"),
+    },
+    NamedYaml {
         name: "SupportIntakeAck",
         body: include_str!("../../support/rest/openapi/schemas/SupportIntakeAck.yaml"),
     },
@@ -15746,6 +15768,10 @@ const SUPPORT_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "SupportTicketSummary",
         body: include_str!("../../support/rest/openapi/schemas/SupportTicketSummary.yaml"),
+    },
+    NamedYaml {
+        name: "TenantSupportIntakeRequest",
+        body: include_str!("../../support/rest/openapi/schemas/TenantSupportIntakeRequest.yaml"),
     },
     NamedYaml {
         name: "TransitionTicketRequest",

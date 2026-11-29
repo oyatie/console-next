@@ -31,6 +31,8 @@ path = "src/lib.rs"
 [package.metadata.console.route-features]
 "/api/v1/exports/" = "reporting"
 "/api/v1/ops/summary/" = "reporting"
+"/api/v1/support/intake/" = "support"
+"/api/v1/field/sites/" = "support"
 "/api/v1/storefront/" = "sales"
 "/api/v1/compliance/" = "compliance-catalog"
 "/api/v1/location-consent/" = "compliance"
@@ -63,7 +65,7 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 default = ["mvp"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
 # payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
-mvp = ["polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices", "reporting-boards"]
+mvp = ["support-desk", "polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices", "reporting-boards"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",
@@ -107,7 +109,8 @@ registry = ["dep:console-registry-adapter-postgres", "dep:console-registry-appli
 workorder = ["dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-workorder-rest", "dep:console-workflow-domain", "dep:console-workflow-runtime-adapter-postgres", "dep:console-payroll-adapter-postgres"]
 facilities = ["dep:console-facilities-rest"]
 production = ["dep:console-production-rest"]
-support = ["dep:console-support-adapter-postgres", "dep:console-support-application", "dep:console-support-domain", "dep:console-support-rest"]
+support = ["support-desk", "dep:console-support-application", "dep:console-support-domain"]
+support-desk = ["dep:console-support-adapter-postgres", "dep:console-support-rest"]
 messenger = ["dep:console-messenger-rest"]
 notifications = ["dep:console-notifications-rest"]
 inbox = ["dep:console-inbox-rest"]

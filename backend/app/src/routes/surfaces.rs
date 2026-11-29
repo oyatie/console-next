@@ -43,6 +43,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "inspection",
         console_inspection_rest::INSPECTION_ROUTE_PATHS,
     ),
+    #[cfg(all(feature = "support-desk", not(feature = "support")))]
+    surface("support-desk", console_support_rest::desk::ROUTES),
     #[cfg(feature = "support")]
     surface("support", console_support_rest::SUPPORT_ROUTE_PATHS),
     surface("action-inbox", crate::action_inbox::ROUTE_PATHS),

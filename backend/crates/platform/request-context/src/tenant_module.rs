@@ -21,6 +21,7 @@ pub enum TenantModule {
     Inspections,
     Notices,
     Reporting,
+    Support,
     Consulting,
     Benefits,
     Calendar,
@@ -41,6 +42,7 @@ enum PolicyReadError {
 impl TenantModule {
     fn policy(self) -> (&'static str, SettingKey) {
         match self {
+            Self::Support => ("support_desk", SettingKey::ModuleSupportDeskEnabled),
             Self::Notices => ("notices", SettingKey::ModuleNoticesEnabled),
             Self::Polls => ("polls", SettingKey::ModulePollsEnabled),
             Self::Inspections => ("inspections", SettingKey::ModuleInspectionsEnabled),

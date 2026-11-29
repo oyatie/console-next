@@ -82,6 +82,7 @@ pub(crate) async fn get_me_authz(
             TenantModule::Polls,
             state.polls_served && (state.calendar_access)(&principal),
         ),
+        (TenantModule::Support, state.support_desk_served),
         (TenantModule::Notices, state.notices_served),
         (TenantModule::Inspections, schedules || rounds),
         (
@@ -106,6 +107,8 @@ pub(crate) async fn get_me_authz(
         .await
         .map_err(RestError::from_kernel)?;
     let evaluation = enabled.contains(&TenantModule::Evaluation);
+    let support = enabled.contains(&TenantModule::Support);
+    let staff = support && (state.support_staff)(&principal);
     let notices = enabled.contains(&TenantModule::Notices);
     let reporting = enabled.contains(&TenantModule::Reporting);
     let inspections = enabled.contains(&TenantModule::Inspections);
@@ -132,6 +135,7 @@ pub(crate) async fn get_me_authz(
                 compliance && manage_compliance,
             ),
             polls: enabled.contains(&TenantModule::Polls),
+            support: (support, staff, staff && may(Feature::WorkOrderStart)),
             notices: (
                 notices,
                 notices && console_platform_authz::authorize_publication(&principal, None).is_ok(),

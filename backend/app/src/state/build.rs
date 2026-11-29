@@ -13,7 +13,7 @@ use crate::state::DatabaseDependency;
 use crate::state::db::migration::migration_database_pool_options;
 use crate::state::db::runtime_pool::connect_runtime_pool;
 use crate::state::db::serving::connect_command_pool;
-#[cfg(any(feature = "dispatch", feature = "support", feature = "mail"))]
+#[cfg(any(feature = "dispatch", feature = "support-desk", feature = "mail"))]
 use crate::state::modules;
 use crate::wiring::realtime::realtime_hub_from_database;
 use console_platform_email::{DisabledEmailSender, EmailSender, LettreSmtpSender, StubEmailSender};
@@ -94,7 +94,7 @@ impl AppState {
             worm_evidence_storage: None,
             #[cfg(any(feature = "dispatch", feature = "workorder"))]
             dispatch_job_queue: None,
-            #[cfg(any(feature = "dispatch", feature = "support"))]
+            #[cfg(any(feature = "dispatch", feature = "support-desk"))]
             push_notifier: None,
             email_sender,
             realtime_hub,
@@ -229,7 +229,7 @@ impl AppState {
                 .map_err(|err| AppError::Config(format!("invalid dispatch job queue: {err}")))?;
             state.dispatch_job_queue = Some(Arc::new(queue));
         }
-        #[cfg(any(feature = "dispatch", feature = "support"))]
+        #[cfg(any(feature = "dispatch", feature = "support-desk"))]
         modules::attach_push_notifier(&mut state, &config)?;
         if let Some(email_config) = config.email.clone() {
             let sender = LettreSmtpSender::new(email_config)

@@ -2,7 +2,7 @@
 
 pub(crate) mod build;
 pub(crate) mod db;
-#[cfg(any(feature = "dispatch", feature = "support", feature = "mail"))]
+#[cfg(any(feature = "dispatch", feature = "support-desk", feature = "mail"))]
 mod modules;
 mod otp_key;
 mod support;
@@ -19,7 +19,7 @@ use console_platform_email::EmailSender;
 #[cfg(any(feature = "dispatch", feature = "workorder"))]
 use console_platform_jobs::JobQueue;
 use console_platform_provisioning::OtpHmacKey;
-#[cfg(any(feature = "dispatch", feature = "support"))]
+#[cfg(any(feature = "dispatch", feature = "support-desk"))]
 use console_platform_push::PushNotifier;
 use console_platform_realtime::{PgRealtimeHub, PostgresBridgeHandle};
 use console_platform_storage::{EvidenceService, SeaweedS3Storage};
@@ -75,7 +75,7 @@ pub struct AppState {
     pub(crate) worm_evidence_storage: Option<(SeaweedS3Storage, String)>,
     #[cfg(any(feature = "dispatch", feature = "workorder"))]
     pub(crate) dispatch_job_queue: Option<Arc<dyn JobQueue>>,
-    #[cfg(any(feature = "dispatch", feature = "support"))]
+    #[cfg(any(feature = "dispatch", feature = "support-desk"))]
     pub(crate) push_notifier: Option<Arc<dyn PushNotifier>>,
     /// Outbound email sender for the open-signup OTP (#38). Always present: a
     /// `LettreSmtpSender` when live SMTP is configured, an explicitly-enabled

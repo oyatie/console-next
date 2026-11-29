@@ -12,6 +12,9 @@
 //! `PushNotifier` port, degrading gracefully (no-op) when FCM is unconfigured.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod delivery;
+pub mod desk;
+use delivery::deliver_notifications;
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
@@ -63,6 +66,8 @@ pub const SUPPORT_TICKET_ACCEPTANCE_PATH_TEMPLATE: &str = "/api/v1/support/ticke
 pub const FIELD_SITES_PATH: &str = "/api/v1/field/sites";
 pub const FIELD_SITE_PATH_TEMPLATE: &str = "/api/v1/field/sites/{id}";
 pub const SUPPORT_ROUTE_PATHS: &[&str] = &[
+    desk::CUSTOMER_INTAKE,
+    desk::OPTIONS,
     SUPPORT_TICKETS_PATH,
     SUPPORT_TICKET_PATH_TEMPLATE,
     SUPPORT_TICKET_ASSIGN_PATH_TEMPLATE,
@@ -91,17 +96,16 @@ pub struct SupportRestState {
     store: PgSupportStore,
     jwt_verifier: Option<JwtVerifier>,
     push_notifier: Option<Arc<dyn PushNotifier>>,
-    /// Tenant that owns unauthenticated public support intake. It defaults to
-    /// tenant #1 for legacy/local deployments, but the app composition root overrides
-    /// it from the public storefront config (`STOREFRONT_ORG_ID`) when set. The
+    /// The explicitly configured tenant that owns the public support intake.
+    /// The composition root reads the public storefront config when set. The
     /// router captures this configured value instead of hardcoding tenant #1, because
     /// reminted storefront/support tenants would be hidden from same-org staff by
     /// RLS.
-    public_intake_org: OrgId,
+    public_intake_org: Option<OrgId>,
 }
 
 impl SupportRestState {
-    /// Construct with a legacy tenant #1 public-intake org. Prefer
+    /// Construct a desk service. Public intake requires
     /// [`SupportRestState::with_storefront_org`] from the app composition root
     /// so configured public storefront/support tenants are used.
     #[must_use]
@@ -114,7 +118,7 @@ impl SupportRestState {
             store,
             jwt_verifier,
             push_notifier,
-            public_intake_org: OrgId::one(),
+            public_intake_org: None,
         }
     }
 
@@ -122,7 +126,7 @@ impl SupportRestState {
     /// intake (`STOREFRONT_ORG_ID`), mirroring sales REST storefront scoping.
     #[must_use]
     pub fn with_storefront_org(mut self, org: OrgId) -> Self {
-        self.public_intake_org = org;
+        self.public_intake_org = Some(org);
         self
     }
 
@@ -131,36 +135,53 @@ impl SupportRestState {
     }
 }
 
+pub fn desk_router(state: SupportRestState) -> Router {
+    let verifier = state.jwt_verifier.clone();
+    let pool = state.pool().clone();
+    console_platform_request_context::with_request_context(
+        desk::routes()
+            .route(
+                SUPPORT_TICKETS_PATH,
+                get(list_tickets).post(create_internal_ticket),
+            )
+            .route(SUPPORT_TICKET_PATH_TEMPLATE, get(get_ticket))
+            .route(SUPPORT_TICKET_ASSIGN_PATH_TEMPLATE, post(assign_ticket))
+            .route(
+                SUPPORT_TICKET_TRANSITION_PATH_TEMPLATE,
+                post(transition_ticket),
+            )
+            .route(SUPPORT_TICKET_COMMENTS_PATH_TEMPLATE, post(add_comment))
+            .route(SUPPORT_TICKET_LINK_PATH_TEMPLATE, post(link_ticket))
+            .route(
+                SUPPORT_TICKET_ACCEPTANCE_PATH_TEMPLATE,
+                post(record_acceptance),
+            )
+            .with_state(state),
+        verifier,
+        pool,
+    )
+    .layer(axum::Extension(
+        console_platform_request_context::tenant_module::TenantModule::Support,
+    ))
+}
+
 pub fn router(state: SupportRestState) -> Router {
     let verifier = state.jwt_verifier.clone();
     let pool = state.pool().clone();
-    // Authenticated routes — every handler here requires a resolved Principal.
-    let authed = Router::new()
-        .route(
-            SUPPORT_TICKETS_PATH,
-            get(list_tickets).post(create_internal_ticket),
-        )
-        .route(SUPPORT_TICKET_PATH_TEMPLATE, get(get_ticket))
-        .route(SUPPORT_TICKET_ASSIGN_PATH_TEMPLATE, post(assign_ticket))
-        .route(
-            SUPPORT_TICKET_TRANSITION_PATH_TEMPLATE,
-            post(transition_ticket),
-        )
-        .route(SUPPORT_TICKET_COMMENTS_PATH_TEMPLATE, post(add_comment))
-        .route(SUPPORT_TICKET_LINK_PATH_TEMPLATE, post(link_ticket))
-        .route(
-            SUPPORT_TICKET_ACCEPTANCE_PATH_TEMPLATE,
-            post(record_acceptance),
-        )
+    let field = Router::new()
         .route(FIELD_SITES_PATH, get(list_field_sites))
         .route(FIELD_SITE_PATH_TEMPLATE, get(get_field_site))
         .with_state(state.clone());
-    let authed = console_platform_request_context::with_request_context(authed, verifier, pool);
+    let authed = desk_router(state.clone()).merge(
+        console_platform_request_context::with_request_context(field, verifier, pool),
+    );
     // Unauthenticated intake route — no JWT required, but still needs a tenant
     // context for the store. The public intake org is configured by app boot
     // from `STOREFRONT_ORG_ID`, matching the public storefront tenant instead
     // of hardcoding tenant #1 in this router.
-    let public_intake_org = state.public_intake_org;
+    let Some(public_intake_org) = state.public_intake_org else {
+        return authed;
+    };
     let intake = Router::new()
         .route(SUPPORT_INTAKE_PATH, post(customer_intake))
         .with_state(state)
@@ -303,8 +324,12 @@ async fn create_internal_ticket(
     Json(body): Json<CreateInternalTicketRequest>,
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    authorize(&principal, Action::new(Feature::Login), body.branch_id)
-        .map_err(RestError::from_kernel)?;
+    authorize(
+        &principal,
+        Action::new(Feature::AssigneeManage),
+        body.branch_id,
+    )
+    .map_err(RestError::from_kernel)?;
     let summary = state
         .store
         .create_internal_ticket(CreateInternalTicketCommand {
@@ -328,21 +353,16 @@ async fn list_tickets(
     Query(query): Query<ListTicketsRequest>,
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    // LIST gate: `list_tickets` returns rows across the caller's whole
-    // `branch_scope` (the store filters on it below), so there is no single
-    // resource branch. NOT `authorize_org_wide` — `Feature::Login` is
-    // `[A,A,A,A,A,A]` and org-wide routing would deny every branch-scoped user,
-    // i.e. the entire staff surface. The per-row gate `authorize_on_ticket`
-    // loads the ticket's real branch and is unchanged.
-    authorize_capability(&principal, Action::new(Feature::Login))
-        .map_err(RestError::from_kernel)?;
-    // Only cross-branch principals (SUPER_ADMIN/EXECUTIVE) may pull the
-    // untriaged customer-intake queue; branch-scoped staff cannot.
-    let cross_branch = matches!(principal.branch_scope, BranchScope::All);
+    let scope = desk::staff_scope(&principal).map_err(RestError::from_kernel)?;
+    let cross_branch = console_platform_authz::authorize_org_wide(
+        &principal,
+        Action::new(Feature::AssigneeManage),
+    )
+    .is_ok();
     let tickets = state
         .store
         .list_tickets(ListTicketsQuery {
-            branch_scope: principal.branch_scope,
+            branch_scope: scope,
             status: query.status,
             priority: query.priority,
             category: query.category,
@@ -365,7 +385,7 @@ async fn get_ticket(
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let ticket_id = SupportTicketId::from_uuid(id);
-    // Staff path: internal notes are visible.
+    authorize_on_ticket(&state, &principal, ticket_id, Feature::AssigneeManage).await?;
     let detail = state
         .store
         .get_ticket(
@@ -435,6 +455,7 @@ async fn add_comment(
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let ticket_id = SupportTicketId::from_uuid(id);
+    authorize_on_ticket(&state, &principal, ticket_id, Feature::AssigneeManage).await?;
     authorize_on_ticket(&state, &principal, ticket_id, Feature::WorkOrderStart).await?;
     let (view, notifications) = state
         .store
@@ -649,52 +670,6 @@ async fn customer_intake(
 // Notification fan-out (reuses platform/push, degrades gracefully)
 // ---------------------------------------------------------------------------
 
-async fn deliver_notifications(state: &SupportRestState, notifications: &[TicketNotification]) {
-    let Some(notifier) = state.push_notifier.as_ref() else {
-        return;
-    };
-    for notification in notifications {
-        if let Err(err) = deliver_one(state, notifier.as_ref(), notification).await {
-            // Notification delivery is best-effort; never fail the request on it.
-            tracing::warn!(error = %err, "support notification delivery failed");
-        }
-    }
-}
-
-async fn deliver_one(
-    state: &SupportRestState,
-    notifier: &dyn PushNotifier,
-    notification: &TicketNotification,
-) -> Result<(), PgSupportError> {
-    let tokens = state
-        .store
-        .active_push_tokens(notification.recipient)
-        .await?;
-    for token in tokens {
-        let data = BTreeMap::from([
-            ("type".to_owned(), notification.kind.data_kind().to_owned()),
-            ("ticket_id".to_owned(), notification.ticket_id.to_string()),
-        ]);
-        let message = FcmPushMessage {
-            token,
-            title: notification.kind.title().to_owned(),
-            body: notification.body.clone(),
-            data,
-            idempotency_key: format!(
-                "support:{}:{}:{}",
-                notification.ticket_id,
-                notification.kind.data_kind(),
-                notification.recipient
-            ),
-        };
-        // Best-effort: a single failed send is logged, not propagated.
-        if let Err(err) = notifier.send_fcm(message).await {
-            tracing::warn!(error = %err, "support FCM push failed");
-        }
-    }
-    Ok(())
-}
-
 // ---------------------------------------------------------------------------
 // Rate limiter (same DB-backed fixed-window scheme as the auth endpoints)
 //
@@ -760,16 +735,8 @@ async fn authorize_on_ticket(
         Some(branch_id) => {
             authorize(principal, Action::new(feature), branch_id).map_err(RestError::from_kernel)
         }
-        None => {
-            // Untriaged customer ticket: only cross-branch principals can act.
-            if matches!(principal.branch_scope, BranchScope::All) {
-                Ok(())
-            } else {
-                Err(RestError::from_kernel(KernelError::forbidden(
-                    "untriaged tickets require cross-branch authority",
-                )))
-            }
-        }
+        None => console_platform_authz::authorize_org_wide(principal, Action::new(feature))
+            .map_err(RestError::from_kernel),
     }
 }
 

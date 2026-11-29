@@ -32468,6 +32468,36 @@ paths:
           schema:
             type: string
             format: uuid
+  /api/v1/support/customer-intake:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - support
+      operationId: submitTenantSupportIntake
+      summary: Submit a customer request to the signed-in organization's support desk
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantSupportIntakeRequest'
+      responses:
+        '202':
+          description: Support request received.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportIntakeAck'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/v1/support/intake:
     post:
       tags:
@@ -32497,6 +32527,35 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /api/v1/support/options:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [support]
+      operationId: listSupportDeskOptions
+      summary: Find branch, assignee, site or work order choices inside the operator's delegated branches
+      security:
+      - bearerAuth: []
+      parameters:
+      - {name: kind, in: query, required: true, schema: {type: string, enum: [branch, assignee, site, work_order]}}
+      - {name: branch_id, in: query, schema: {type: string, format: uuid}}
+      - {name: site_id, in: query, schema: {type: string, format: uuid}}
+      - {name: q, in: query, schema: {type: string, maxLength: 200}}
+      - {name: offset, in: query, schema: {type: integer, minimum: 0}}
+      responses:
+        '200':
+          description: A page of named choices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportDeskOptions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/support/tickets:
     get:
       tags:
@@ -68526,6 +68585,26 @@ components:
         - method
         - path
         - at
+    SupportDeskOptions:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items, next_offset]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, branch_id, label]
+            properties:
+              id:
+                $ref: '#/components/schemas/Uuid'
+              branch_id:
+                $ref: '#/components/schemas/Uuid'
+              label:
+                type: string
+        next_offset:
+          type: [integer,'null']
+          format: int64
     SupportIntakeAck:
       type: object
       required:
@@ -68909,6 +68988,19 @@ components:
       - ticket
       - comments
       properties:
+        body:
+          type: string
+        requester_contact:
+          type: [string, 'null']
+          description: Available only on the authorized staff ticket read.
+        branch_name:
+          type: [string, 'null']
+        work_order_no:
+          type: [string, 'null']
+        acceptances:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupportTicketAcceptance'
         ticket:
           $ref: '#/components/schemas/SupportTicketSummary'
         comments:
@@ -68980,6 +69072,14 @@ components:
       - customer_name
       - work_order_id
       properties:
+        routing:
+          type: object
+          description: Current branch, requester account and assignee; an unassigned relationship has no ID.
+          required: [branch_id, requester_user_id, assignee_user_id]
+          properties:
+            branch_id: {type: [string, 'null'], format: uuid}
+            requester_user_id: {type: [string, 'null'], format: uuid}
+            assignee_user_id: {type: [string, 'null'], format: uuid}
         id:
           $ref: '#/components/schemas/Uuid'
         branch_id:
@@ -69324,6 +69424,34 @@ components:
         sort:
           type: integer
           format: int32
+    TenantSupportIntakeRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - category
+      - priority
+      - title
+      - body
+      - requester_name
+      - requester_contact
+      properties:
+        category:
+          $ref: '#/components/schemas/SupportTicketCategory'
+        priority:
+          $ref: '#/components/schemas/SupportTicketPriority'
+        title:
+          type: string
+          minLength: 1
+        body:
+          type: string
+          minLength: 1
+        requester_name:
+          type: string
+          minLength: 1
+        requester_contact:
+          type: string
+          minLength: 1
     TermsAcceptanceRequest:
       type: object
       description: Send version and sha256 together. For N-1 compatibility, terms_version alone accepts the current published version.
