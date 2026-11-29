@@ -10,6 +10,7 @@
 !rustfmt.toml
 !packages/**
 !apps/web/**
+!apps/ops/**
 !docs/specs/cedar-pbac-coexistence-map.json
 !backend/**
 !third-party/rust/vendor/**
