@@ -83,6 +83,7 @@ properties:
   wage_source_revision:
     type: [integer, 'null']
     description: Current verified payroll input revision. Use zero for the first input.
+  overtime_reconciled: { type: boolean }
   wage_source_ref:
     type: [string, 'null']
     description: Reference to the payroll source verified for this employee and run.

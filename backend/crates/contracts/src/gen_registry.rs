@@ -805,6 +805,23 @@ const ATTENDANCE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/attendance/people/{employee_id}/overtime-decisions",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../attendance/rest/openapi/paths/api__v1__attendance__people__employee_id__overtime-decisions.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../attendance/rest/openapi/paths/api__v1__attendance__people__employee_id__overtime-decisions.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/attendance/schedule/calendar",
         operations: &[Operation {
             method: "get",
@@ -1130,6 +1147,20 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AttendanceMonthState",
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceMonthState.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceOvertimeDecision",
+        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceOvertimeDecision.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceOvertimeDecisionInput",
+        body: include_str!(
+            "../../attendance/rest/openapi/schemas/AttendanceOvertimeDecisionInput.yaml"
+        ),
+    },
+    NamedYaml {
+        name: "AttendanceOvertimeRegister",
+        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceOvertimeRegister.yaml"),
     },
     NamedYaml {
         name: "AttendancePattern",
@@ -3569,6 +3600,23 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/workplaces/{workplaceId}/closure-filings",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../entity/rest/openapi/paths/api__v1__workplaces__workplaceId__closure-filings.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../entity/rest/openapi/paths/api__v1__workplaces__workplaceId__closure-filings.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/workplaces/{workplaceId}/code",
         operations: &[Operation {
             method: "put",
@@ -4162,6 +4210,14 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../entity/rest/openapi/schemas/WorkplaceClosePlanView.yaml"),
     },
     NamedYaml {
+        name: "WorkplaceClosureFilingUpdate",
+        body: include_str!("../../entity/rest/openapi/schemas/WorkplaceClosureFilingUpdate.yaml"),
+    },
+    NamedYaml {
+        name: "WorkplaceClosureFilings",
+        body: include_str!("../../entity/rest/openapi/schemas/WorkplaceClosureFilings.yaml"),
+    },
+    NamedYaml {
         name: "WorkplaceInput",
         body: include_str!("../../entity/rest/openapi/schemas/WorkplaceInput.yaml"),
     },
@@ -4491,6 +4547,15 @@ const EVALUATION_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/evaluation/enrollment-candidates",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../evaluation/rest/openapi/paths/api__v1__evaluation__enrollment-candidates.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/evaluation/my-tasks",
         operations: &[Operation {
             method: "get",
@@ -4597,6 +4662,12 @@ const EVALUATION_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EvaluationCycleTransition",
         body: include_str!("../../evaluation/rest/openapi/schemas/EvaluationCycleTransition.yaml"),
+    },
+    NamedYaml {
+        name: "EvaluationEnrollmentCandidate",
+        body: include_str!(
+            "../../evaluation/rest/openapi/schemas/EvaluationEnrollmentCandidate.yaml"
+        ),
     },
     NamedYaml {
         name: "EvaluationEvidenceKind",
@@ -6184,6 +6255,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/access/ops-usage",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__access__ops-usage.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/access/ops/holders",
         operations: &[Operation {
             method: "post",
@@ -6198,15 +6278,6 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../../identity/rest/openapi/paths/api__v1__access__ops__holders__release.post.yaml"
-            ),
-        }],
-    },
-    PathItem {
-        path: "/api/v1/access/ops-usage",
-        operations: &[Operation {
-            method: "get",
-            body: include_str!(
-                "../../identity/rest/openapi/paths/api__v1__access__ops-usage.get.yaml"
             ),
         }],
     },
@@ -6715,6 +6786,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/me/access-log",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__me__access-log.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/me/action-inbox",
         operations: &[Operation {
             method: "get",
@@ -6773,15 +6853,6 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../../identity/rest/openapi/paths/api__v1__me__action-inbox__reference__id__read.post.yaml"
-            ),
-        }],
-    },
-    PathItem {
-        path: "/api/v1/me/access-log",
-        operations: &[Operation {
-            method: "get",
-            body: include_str!(
-                "../../identity/rest/openapi/paths/api__v1__me__access-log.get.yaml"
             ),
         }],
     },
@@ -7204,6 +7275,12 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         path: "/api/v1/tenant/company-domain/request",
         operations: &[
             Operation {
+                method: "delete",
+                body: include_str!(
+                    "../../identity/rest/openapi/paths/api__v1__tenant__company-domain__request.delete.yaml"
+                ),
+            },
+            Operation {
                 method: "get",
                 body: include_str!(
                     "../../identity/rest/openapi/paths/api__v1__tenant__company-domain__request.get.yaml"
@@ -7213,12 +7290,6 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
                 method: "post",
                 body: include_str!(
                     "../../identity/rest/openapi/paths/api__v1__tenant__company-domain__request.post.yaml"
-                ),
-            },
-            Operation {
-                method: "delete",
-                body: include_str!(
-                    "../../identity/rest/openapi/paths/api__v1__tenant__company-domain__request.delete.yaml"
                 ),
             },
         ],
@@ -7487,6 +7558,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/AccessGranters.yaml"),
     },
     NamedYaml {
+        name: "AccessInviteGrantLineInput",
+        body: include_str!("../../identity/rest/openapi/schemas/AccessInviteGrantLineInput.yaml"),
+    },
+    NamedYaml {
         name: "AccessLevel",
         body: include_str!("../../identity/rest/openapi/schemas/AccessLevel.yaml"),
     },
@@ -7663,6 +7738,14 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/ConsoleRouteTelemetryRequest.yaml"),
     },
     NamedYaml {
+        name: "CreateAccessInviteRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/CreateAccessInviteRequest.yaml"),
+    },
+    NamedYaml {
+        name: "CreateAccessInviteResponse",
+        body: include_str!("../../identity/rest/openapi/schemas/CreateAccessInviteResponse.yaml"),
+    },
+    NamedYaml {
         name: "CreateAccessRequest",
         body: include_str!("../../identity/rest/openapi/schemas/CreateAccessRequest.yaml"),
     },
@@ -7729,6 +7812,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/DeletePasskeyRequest.yaml"),
     },
     NamedYaml {
+        name: "DesignateOpsHolderRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/DesignateOpsHolderRequest.yaml"),
+    },
+    NamedYaml {
         name: "DeviceLoginApproveRequest",
         body: include_str!("../../identity/rest/openapi/schemas/DeviceLoginApproveRequest.yaml"),
     },
@@ -7769,6 +7856,16 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EnrollHandoffResponse",
         body: include_str!("../../identity/rest/openapi/schemas/EnrollHandoffResponse.yaml"),
+    },
+    NamedYaml {
+        name: "GenerateRecoveryCodesRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/GenerateRecoveryCodesRequest.yaml"),
+    },
+    NamedYaml {
+        name: "GenerateRecoveryCodesResponse",
+        body: include_str!(
+            "../../identity/rest/openapi/schemas/GenerateRecoveryCodesResponse.yaml"
+        ),
     },
     NamedYaml {
         name: "InvitePlatformOperatorRequest",
@@ -7823,84 +7920,6 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "OpsHolderSummary",
         body: include_str!("../../identity/rest/openapi/schemas/OpsHolderSummary.yaml"),
-    },
-    NamedYaml {
-        name: "DesignateOpsHolderRequest",
-        body: include_str!("../../identity/rest/openapi/schemas/DesignateOpsHolderRequest.yaml"),
-    },
-    NamedYaml {
-        name: "ReleaseOpsHolderRequest",
-        body: include_str!("../../identity/rest/openapi/schemas/ReleaseOpsHolderRequest.yaml"),
-    },
-    NamedYaml {
-        name: "AccessInviteGrantLineInput",
-        body: include_str!("../../identity/rest/openapi/schemas/AccessInviteGrantLineInput.yaml"),
-    },
-    NamedYaml {
-        name: "PreviewAccessInviteRequest",
-        body: include_str!("../../identity/rest/openapi/schemas/PreviewAccessInviteRequest.yaml"),
-    },
-    NamedYaml {
-        name: "PreviewAccessInviteItem",
-        body: include_str!("../../identity/rest/openapi/schemas/PreviewAccessInviteItem.yaml"),
-    },
-    NamedYaml {
-        name: "PreviewAccessInviteResponse",
-        body: include_str!("../../identity/rest/openapi/schemas/PreviewAccessInviteResponse.yaml"),
-    },
-    NamedYaml {
-        name: "CreateAccessInviteRequest",
-        body: include_str!("../../identity/rest/openapi/schemas/CreateAccessInviteRequest.yaml"),
-    },
-    NamedYaml {
-        name: "CreateAccessInviteResponse",
-        body: include_str!("../../identity/rest/openapi/schemas/CreateAccessInviteResponse.yaml"),
-    },
-    NamedYaml {
-        name: "RecoveryChannel",
-        body: include_str!("../../identity/rest/openapi/schemas/RecoveryChannel.yaml"),
-    },
-    NamedYaml {
-        name: "RecoveryContactStatus",
-        body: include_str!("../../identity/rest/openapi/schemas/RecoveryContactStatus.yaml"),
-    },
-    NamedYaml {
-        name: "RecoveryCodesSummary",
-        body: include_str!("../../identity/rest/openapi/schemas/RecoveryCodesSummary.yaml"),
-    },
-    NamedYaml {
-        name: "RecoveryStatusResponse",
-        body: include_str!("../../identity/rest/openapi/schemas/RecoveryStatusResponse.yaml"),
-    },
-    NamedYaml {
-        name: "UpsertRecoveryContactRequest",
-        body: include_str!("../../identity/rest/openapi/schemas/UpsertRecoveryContactRequest.yaml"),
-    },
-    NamedYaml {
-        name: "GenerateRecoveryCodesRequest",
-        body: include_str!("../../identity/rest/openapi/schemas/GenerateRecoveryCodesRequest.yaml"),
-    },
-    NamedYaml {
-        name: "GenerateRecoveryCodesResponse",
-        body: include_str!(
-            "../../identity/rest/openapi/schemas/GenerateRecoveryCodesResponse.yaml"
-        ),
-    },
-    NamedYaml {
-        name: "RecoveryChallengeRequest",
-        body: include_str!("../../identity/rest/openapi/schemas/RecoveryChallengeRequest.yaml"),
-    },
-    NamedYaml {
-        name: "RecoveryChallengeResponse",
-        body: include_str!("../../identity/rest/openapi/schemas/RecoveryChallengeResponse.yaml"),
-    },
-    NamedYaml {
-        name: "RecoveryRedeemRequest",
-        body: include_str!("../../identity/rest/openapi/schemas/RecoveryRedeemRequest.yaml"),
-    },
-    NamedYaml {
-        name: "RecoveryRedeemResponse",
-        body: include_str!("../../identity/rest/openapi/schemas/RecoveryRedeemResponse.yaml"),
     },
     NamedYaml {
         name: "OpsRecoveryCancelRequest",
@@ -8165,12 +8184,56 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/PolicyVersionResponse.yaml"),
     },
     NamedYaml {
+        name: "PreviewAccessInviteItem",
+        body: include_str!("../../identity/rest/openapi/schemas/PreviewAccessInviteItem.yaml"),
+    },
+    NamedYaml {
+        name: "PreviewAccessInviteRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/PreviewAccessInviteRequest.yaml"),
+    },
+    NamedYaml {
+        name: "PreviewAccessInviteResponse",
+        body: include_str!("../../identity/rest/openapi/schemas/PreviewAccessInviteResponse.yaml"),
+    },
+    NamedYaml {
         name: "PrivacyConsentAcceptRequest",
         body: include_str!("../../identity/rest/openapi/schemas/PrivacyConsentAcceptRequest.yaml"),
     },
     NamedYaml {
         name: "PrivacyConsentStatusResponse",
         body: include_str!("../../identity/rest/openapi/schemas/PrivacyConsentStatusResponse.yaml"),
+    },
+    NamedYaml {
+        name: "RecoveryChallengeRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/RecoveryChallengeRequest.yaml"),
+    },
+    NamedYaml {
+        name: "RecoveryChallengeResponse",
+        body: include_str!("../../identity/rest/openapi/schemas/RecoveryChallengeResponse.yaml"),
+    },
+    NamedYaml {
+        name: "RecoveryChannel",
+        body: include_str!("../../identity/rest/openapi/schemas/RecoveryChannel.yaml"),
+    },
+    NamedYaml {
+        name: "RecoveryCodesSummary",
+        body: include_str!("../../identity/rest/openapi/schemas/RecoveryCodesSummary.yaml"),
+    },
+    NamedYaml {
+        name: "RecoveryContactStatus",
+        body: include_str!("../../identity/rest/openapi/schemas/RecoveryContactStatus.yaml"),
+    },
+    NamedYaml {
+        name: "RecoveryRedeemRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/RecoveryRedeemRequest.yaml"),
+    },
+    NamedYaml {
+        name: "RecoveryRedeemResponse",
+        body: include_str!("../../identity/rest/openapi/schemas/RecoveryRedeemResponse.yaml"),
+    },
+    NamedYaml {
+        name: "RecoveryStatusResponse",
+        body: include_str!("../../identity/rest/openapi/schemas/RecoveryStatusResponse.yaml"),
     },
     NamedYaml {
         name: "RefreshTokenRequest",
@@ -8185,6 +8248,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!(
             "../../identity/rest/openapi/schemas/ReissuePlatformOperatorInviteRequest.yaml"
         ),
+    },
+    NamedYaml {
+        name: "ReleaseOpsHolderRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/ReleaseOpsHolderRequest.yaml"),
     },
     NamedYaml {
         name: "ReplacePolicyRoleAssignmentsRequest",
@@ -8337,6 +8404,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/UpdateBranchRequest.yaml"),
     },
     NamedYaml {
+        name: "UpdateMeProfileRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/UpdateMeProfileRequest.yaml"),
+    },
+    NamedYaml {
         name: "UpdatePlatformGroupRequest",
         body: include_str!("../../identity/rest/openapi/schemas/UpdatePlatformGroupRequest.yaml"),
     },
@@ -8359,16 +8430,16 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/UpdateRegionRequest.yaml"),
     },
     NamedYaml {
-        name: "UpdateMeProfileRequest",
-        body: include_str!("../../identity/rest/openapi/schemas/UpdateMeProfileRequest.yaml"),
-    },
-    NamedYaml {
         name: "UpdateSelfProfileRequest",
         body: include_str!("../../identity/rest/openapi/schemas/UpdateSelfProfileRequest.yaml"),
     },
     NamedYaml {
         name: "UpdateUserRequest",
         body: include_str!("../../identity/rest/openapi/schemas/UpdateUserRequest.yaml"),
+    },
+    NamedYaml {
+        name: "UpsertRecoveryContactRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/UpsertRecoveryContactRequest.yaml"),
     },
     NamedYaml {
         name: "UserPage",
@@ -11467,6 +11538,24 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/hr/exit-cases/{id}/payment-date",
+        operations: &[Operation {
+            method: "put",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__hr__exit-cases__id__payment-date.put.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/hr/exit-cases/{id}/payment-runs",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__hr__exit-cases__id__payment-runs.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/hr/exit-cases/{id}/reject",
         operations: &[Operation {
             method: "post",
@@ -12947,12 +13036,20 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/v1/payroll/runs/{id}/wage-sources",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__wage-sources.post.yaml"
-            ),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__wage-sources.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__wage-sources.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/payroll/runs/{id}/withdraw",

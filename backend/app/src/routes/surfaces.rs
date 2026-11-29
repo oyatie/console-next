@@ -201,13 +201,20 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "workflow-studio",
         crate::workflow_studio::WORKFLOW_STUDIO_ROUTE_PATHS,
     ),
+    #[cfg(feature = "calendar")]
+    surface("calendar", crate::collaboration::CALENDAR_ROUTE_PATHS),
     #[cfg(feature = "workspace")]
     surface(
         "collaboration",
         crate::collaboration::COLLABORATION_ROUTE_PATHS,
     ),
+    #[cfg(feature = "sales-internal")]
+    surface(
+        "sales-internal",
+        console_sales_rest::SALES_INTERNAL_ROUTE_PATHS,
+    ),
     #[cfg(feature = "sales")]
-    surface("sales", console_sales_rest::SALES_ROUTE_PATHS),
+    surface("sales", console_sales_rest::STOREFRONT_ROUTE_PATHS),
     #[cfg(feature = "reporting")]
     surface("reporting", console_reporting_rest::KPI_ROUTE_PATHS),
     #[cfg(feature = "workorder")]

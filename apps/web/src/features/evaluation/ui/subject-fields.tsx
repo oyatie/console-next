@@ -7,7 +7,7 @@ import { Button } from "../../../ui/button/button";
 import { Field, FieldSet, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { Composer } from "../../../ui/composer/composer";
-import { saveGoals, subjectPath, type Goals, type Review, type Subject } from "../api";
+import { saveGoals, cycleReads, type Goals, type Review, type Subject } from "../api";
 
 type Evidence = NonNullable<Review["evidence_links"]>;
 const kinds = ["ATTENDANCE", "WORK_ORDER", "APPROVAL", "KPI", "OTHER"] as const;
@@ -40,7 +40,7 @@ export function GoalSheet({ subject, onClose }: { subject: Subject; onClose: () 
   const change = (next: Goals) => { setDirty(true); setRows(next); };
   const update = (i: number, patch: Partial<Goals[number]>) => change(rows.map((row, n) => n === i ? { ...row, ...patch } : row));
   const save = useCommand({ run: (goals: Goals, key) => saveGoals(subject.id, goals, key),
-    invalidates: [subjectPath], settle: true, onSuccess: onClose });
+    invalidates: cycleReads, settle: true, onSuccess: onClose });
   const valid = rows.every(row => row.title.trim() && row.target_label.trim() &&
     Number.isInteger(row.weight_pct) && row.weight_pct >= 0 && row.weight_pct <= 100);
   return <Composer action={{ kind: "evaluationGoals", mode: "save" }} open title={t("evaluation.editGoals")} dirty={dirty} onClose={onClose} pending={save.isPending && !save.isChecking}

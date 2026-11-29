@@ -6,6 +6,7 @@ import { registrationOf, workplaceName } from "../domain/view";
 import { History } from "./history-tab";
 import { RegularHeadcount } from "./regular-headcount";
 import { VerificationBadge } from "./verification-badge";
+import { WorkplaceClosureFilings } from "./workplace-closure-filings";
 import { WorkplaceFacts } from "./workplace-facts";
 import { WorkplaceInsurance } from "./workplace-insurance-table";
 import s from "./entity.module.css";
@@ -35,6 +36,7 @@ export function WorkplacePanel({ e, w }: { e: LegalEntity; w: Workplace }) {
         <h3 id={`ins-${w.id}`} className="field__label">{t("workplace.field.insurance")}</h3>
         <WorkplaceInsurance e={e} w={w} />
       </section>
+      {w.can_manage && !e.read_only && <WorkplaceClosureFilings workplaceId={w.id} closed={Boolean(w.closed_on)} />}
       <section aria-labelledby={hid}>
         <h3 id={hid} className="field__label" tabIndex={-1}>{t("entity.history.title")}</h3>
         <History target={{ id: e.id, wp: w.id }} q={history} subject={name} />

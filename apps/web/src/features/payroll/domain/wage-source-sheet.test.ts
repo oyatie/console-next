@@ -18,3 +18,19 @@ test("a repeated employee or malformed amount invalidates the whole sheet", () =
     expect(parseWageSheet(sheet(cells))).toEqual({ invalidRow: 2 });
   }
 });
+
+test("multiple work intervals share a wage row only when its source and pay figures agree", () => {
+  const entry = "00000000-0000-4000-8000-000000000202";
+  const evidence = "00000000-0000-4000-8000-000000000203";
+  const item = (date: string, source = row) => [...source, "3000000", date, "1080", "1140", entry, "DECISION", evidence, "OVERTIME", "50000", "50000"];
+  const first = item("2026-06-02");
+  const second = item("2026-06-03");
+  const parsed = parseWageSheet(sheet(first, second));
+  expect(parsed).toMatchObject({ rows: [{ reconciliation: { items: [
+    { work: { work_date: "2026-06-02", evidence_id: evidence } }, { work: { work_date: "2026-06-03", entry_id: entry } },
+  ] } }] });
+  const revised = [...row];
+  revised[3] = "OTHER-SOURCE";
+  expect(parseWageSheet(sheet(first, item("2026-06-03", revised)))).toEqual({ invalidRow: 3 });
+  expect(parseWageSheet(sheet(first, [...row, "3000000"]))).toEqual({ invalidRow: 3 });
+});

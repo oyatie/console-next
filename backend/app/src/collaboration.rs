@@ -1,18 +1,22 @@
+mod state;
+pub(crate) use state::CollaborationState;
 mod calendar_access;
 pub(crate) use calendar_access::calendar_access;
 mod calendar_read;
 use calendar_read::list_calendar_events;
+#[cfg(feature = "workspace")]
 pub(crate) use calendar_read::read_workbench_calendar;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Extension, Json, Router};
+use axum::{
+    Extension, Json, Router,
+    routing::{get, post},
+};
 use console_kernel_core::{AuditAction, AuditEvent, BranchScope, KernelError, TraceContext};
 use console_platform_auth::{
-    JwtVerifier, MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope,
-    MobilePasskeyStepUpVerificationError, PasskeyService,
+    MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope, MobilePasskeyStepUpVerificationError,
 };
 use console_platform_authz::{Feature, PermissionLevel, Principal, permission_for};
 use console_platform_db::{DbError, with_audit, with_org_conn};
@@ -23,12 +27,14 @@ use std::collections::BTreeSet;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub const CALENDAR_EVENTS_PATH: &str = "/api/v1/collaboration/calendar/events";
-pub const POLLS_PATH: &str = "/api/v1/collaboration/polls";
-pub const POLL_VOTE_PATH_TEMPLATE: &str = "/api/v1/collaboration/polls/{id}/vote";
-pub const MOBILE_POLL_VOTE_PATH_TEMPLATE: &str = "/api/v1/mobile/collaboration/polls/{id}/vote";
-pub const COLLABORATION_ROUTE_PATHS: &[&str] = &[
-    CALENDAR_EVENTS_PATH,
+pub(crate) const CALENDAR_EVENTS_PATH: &str = "/api/v1/collaboration/calendar/events";
+pub(crate) const POLLS_PATH: &str = "/api/v1/collaboration/polls";
+pub(crate) const POLL_VOTE_PATH_TEMPLATE: &str = "/api/v1/collaboration/polls/{id}/vote";
+pub(crate) const MOBILE_POLL_VOTE_PATH_TEMPLATE: &str =
+    "/api/v1/mobile/collaboration/polls/{id}/vote";
+pub(crate) const CALENDAR_ROUTE_PATHS: &[&str] = &[CALENDAR_EVENTS_PATH];
+#[cfg(feature = "workspace")]
+pub(crate) const COLLABORATION_ROUTE_PATHS: &[&str] = &[
     POLLS_PATH,
     POLL_VOTE_PATH_TEMPLATE,
     MOBILE_POLL_VOTE_PATH_TEMPLATE,
@@ -39,31 +45,7 @@ const MAX_LIST_LIMIT: i64 = 100;
 const DEFAULT_LIST_LIMIT: i64 = 30;
 const MAX_POLL_OPTIONS: usize = 20;
 
-#[derive(Clone)]
-pub struct CollaborationState {
-    pool: PgPool,
-    jwt_verifier: Option<JwtVerifier>,
-    passkey_step_up: Option<PasskeyService>,
-}
-
-impl CollaborationState {
-    #[must_use]
-    pub fn new(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> Self {
-        Self {
-            pool,
-            jwt_verifier,
-            passkey_step_up: None,
-        }
-    }
-
-    #[must_use]
-    pub fn with_passkey_step_up(mut self, passkey_step_up: Option<PasskeyService>) -> Self {
-        self.passkey_step_up = passkey_step_up;
-        self
-    }
-}
-
-pub fn router(state: CollaborationState) -> Router {
+pub(crate) fn router(state: CollaborationState) -> Router {
     let verifier = state.jwt_verifier.clone();
     let pool = state.pool.clone();
     let calendar = Router::new()
@@ -80,6 +62,9 @@ pub fn router(state: CollaborationState) -> Router {
     .layer(Extension(
         console_platform_request_context::tenant_module::TenantModule::Calendar,
     ));
+    if !cfg!(feature = "workspace") {
+        return calendar;
+    }
     let router = Router::new()
         .route(POLLS_PATH, get(list_polls).post(create_poll))
         .route(POLL_VOTE_PATH_TEMPLATE, post(vote_poll))

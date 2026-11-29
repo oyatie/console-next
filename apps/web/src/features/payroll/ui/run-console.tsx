@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, type ReactNode } from "react";
+import { RunSettlementStatement } from "./run-settlement-statement";
 import { t, type MessageId } from "@console/i18n";
 import { fmtMonth, fmtNumber } from "@console/i18n/format";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -92,6 +93,7 @@ function RunConsoleContent({ id, baseline }: { id: string; baseline: () => React
   const stageAction = run ? resolveRunStageAction(run.status) : null;
   const showStatutoryLink = Boolean(run && ["APPROVED", "DISBURSEMENT_SCHEDULED", "PAID", "ISSUED"].includes(run.status));
   return (
+    <>
     <RegisterTotals
       q={q}
       baseline={baseline}
@@ -294,5 +296,7 @@ function RunConsoleContent({ id, baseline }: { id: string; baseline: () => React
         </>
       }
     />
+    <RunSettlementStatement summary={detailData?.source_summary} />
+    </>
   );
 }

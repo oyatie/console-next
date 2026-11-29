@@ -2,6 +2,7 @@
 //! Tenant module activation defaults; effective-dated overrides remain authoritative.
 macro_rules! modules { ([$($acc:tt)*] $($rest:tt)*) => { roster! { [$($acc)*
     ModuleBenefitsEnabled => "module.benefits.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
+    ModuleSalesEnabled => "module.sales.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModuleConsultingEnabled => "module.consulting.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModuleCalendarEnabled => "module.calendar.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModuleComplianceEnabled => "module.compliance.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);

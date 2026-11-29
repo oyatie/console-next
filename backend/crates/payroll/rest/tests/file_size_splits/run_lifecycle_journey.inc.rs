@@ -2,6 +2,8 @@
 mod pay_view;
 #[path = "../support/run_detail_assertions.rs"]
 mod run_detail_assertions;
+#[path = "../support/run_overtime_settlement.rs"]
+mod run_overtime_settlement;
 #[path = "../support/run_wage_sources.rs"]
 mod run_wage_sources;
 

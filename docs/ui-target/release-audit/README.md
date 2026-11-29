@@ -10,6 +10,18 @@ The promotion run for `d27db78437` published the preview revision. The productio
 
 On November 29, the product owner excluded the public forklift catalog and customer inquiry pages (entries 307 and 308) from this release. The internal sales workflow remains in scope. The coverage inventory below retains the original board counts.
 
+### Internal sales implementation, November 29
+
+Entry 286 opens the customer inquiry worklist at `/sales/inquiries`. It supports paging, status filters, contact details and status changes. Entry 287 opens the listing register at `/sales/listings`. Operators can draft listings, edit individual fields and withdraw a listing while retaining its record. The internal register cannot make a private record visible on the public catalog.
+
+The default build includes the six authenticated operations under `sales-internal`. Discovery and the server both check sales enrollment, the effective tenant setting and sales management authority. The production deployment status requires release and host receipts. The CSV build, source and board metadata retain the original November 28 snapshot.
+
+Local PostgreSQL tests exercised the production runtime role, tenant and role refusal, cross-tenant isolation, unavailable equipment, duplicate delivery, tenant opt-out before replay and the default profile's public-route 404. Chromium exercised both Console and Classic for create, edit and withdrawal with a refreshed listing and contact review followed by inquiry triage. [HTTP integration](../../../backend/app/tests/internal_sales.rs) · [Browser journeys](../../../apps/web/src/features/sales/ui/sales.browser.test.tsx) · [Build profiles](../../ops/mvp-build.md)
+
+### Evaluation cycle management, November 29
+
+Entry 94 opens the cycle record from the evaluation register in the default build. Organization-wide readers can inspect progress, outstanding conditions, assigned reviews and finalized grade history. Evaluation managers enroll employees, choose a linked manager, set goals and advance the cycle. Calibration requires a different person from the submitting manager. Changing the manager’s grade requires a reason. Each transition checks the current prerequisites inside the write transaction. The tenant enrollment and effective opt-out apply to every route. [Application tests](../../../backend/app/tests/evaluation_cycle_api.rs) · [Enrollment and isolation](../../../backend/app/tests/evaluation/enrollment.rs) · [Browser journeys](../../../e2e/mock/evaluation-management.spec.ts)
+
 ## Coverage
 
 The supplied local board export has SHA-256 `3e8cd3ad65f3c7d83c81b6546f213f60055ec861b5452561dc91cf4a134caceb`. Git does not track that HTML at the reviewed PR revision. Its embedded records contain 373 entries and 161 distinct board definitions. Of the 296 non-deferred entries, 12 carry the “Approved board” label, 171 “Proposed board”, 10 “Layout brief”, 6 “State proposal” and 97 “Shared view”. The other 77 are marked “Deferred”.
@@ -133,4 +145,8 @@ Entry 95 now opens the assigned employee or manager review from My evaluations. 
 
 Payroll transfer scheduling starts with the company run’s pay date and accepts a future transfer time that day. The payroll calculation uses the group run’s pay date for effective-dated deductions. A June period paid July 1 exercised the change in the pension calculation in PostgreSQL. Legacy runs with no pay date retain their existing calculation basis. The run console also pages through exceptions and payslip deliveries. Its browser regression opens the 51st employee’s overtime exception and returns to the first page.
 
-The native run-creation service currently admits regular runs only. The production import lacks an interval-level overtime payment reference, and payroll generates a confirmation exception from total overtime hours. These paths still need implementation before automatic exit or overtime settlement can be released. [Run creation](../../../backend/crates/payroll/adapter-postgres/src/pay_groups/run_preview.rs) · [Run calculation](../../../backend/crates/payroll/adapter-postgres/src/lifecycle.rs)
+Exit settlement now uses the company pay calendar and the verified outer deadline for each payable component. Payroll creates a dedicated run from the reviewed statement and receiving destination. An independent approver reviews the amount, and an operator records the bank result. Only a paid receipt updates the matching exit item. [Exit payment service](../../../backend/crates/hr/adapter-postgres/src/exits/payment_run.rs) · [Receipt verification](../../../backend/crates/payroll/adapter-postgres/src/pay_groups/exit_payment_receipts.rs)
+
+The payroll run accepts verified wage sources for named employees, checks an overtime interval against attendance evidence, and records its component, imported amount, entitlement, prior payment and amount due. A PostgreSQL journey pays ₩50,000 once, rejects a simultaneous second claim and links a later ₩5,000 correction to the original payment. Operators can download these receipts from the employee preview. [Settlement ledger](../../../backend/crates/payroll/adapter-postgres/src/lifecycle/overtime.rs) · [Runtime journey](../../../backend/crates/payroll/rest/tests/support/run_overtime_settlement.rs)
+
+Local verification uses test data. Payroll production qualification requires the signed, effective rate-table validation and release evidence.

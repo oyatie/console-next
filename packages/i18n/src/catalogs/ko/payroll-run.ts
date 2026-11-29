@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { enPayrollRun } from "../en/payroll-run";
 export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
+  "payrollRun.source.receipts": "연장근로 정산 내역 내려받기",
   "payrollRun.source.template": "현재 페이지 직원의 CSV 양식 내려받기",
   "payrollRun.source.label": "검증된 급여 원천자료",
-  "payrollRun.source.hint": "수정할 직원만 남기고 총지급액, 검증한 간이세액표 버전과 원천징수 세액, 근거 자료 번호를 입력하십시오. 제출한 행은 이번 급여 회차에서 해당 직원의 원천자료를 대체합니다.",
+  "payrollRun.source.hint": "수정할 직원만 남기고 총지급액, 검증한 간이세액표 버전과 원천징수 세액, 근거 자료 번호를 입력하십시오. 연장근로 정산 시 근무 구간마다 같은 급여 금액과 해당 구간의 근거 번호, 원천 금액, 확정 수당을 입력하십시오. 총지급액과 원천징수 세액에는 정산 결과가 반영되어야 합니다.",
   "payrollRun.source.fileError": "1MB 이하의 CSV 파일을 선택하십시오.",
-  "payrollRun.source.rowError": "양식의 {row, number}번째 행을 확인하십시오. 금액은 원 단위 정수로, 직원마다 한 행씩 입력하십시오.",
+  "payrollRun.source.rowError": "양식의 {row, number}번째 행을 확인하십시오. 금액은 원 단위 정수로 입력하십시오. 같은 직원의 행은 연장근로 구간을 추가할 때만 반복하십시오.",
   "payrollRun.source.reading": "급여 원천자료를 읽고 있습니다.",
   "payrollRun.source.ready": "직원 {count, number}명의 급여 원천자료를 검증할 수 있습니다.",
   "payrollRun.source.reference": "급여 원천자료 (버전 {revision, number})",
@@ -45,6 +46,10 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.disbursement.attestDone": "급여 지급 상태를 기록했습니다",
   "payrollRun.disbursement.failedRequiresReason": "지급 실패 사유를 입력하십시오.",
   "payrollRun.issuePayslips.done": "급여명세서를 교부했습니다",
+  "payrollRun.exceptions.workEvidence": "근태 근거",
+  "payrollRun.exceptions.entry": "근태 기록 {id}",
+  "payrollRun.exceptions.rejection": "신청 결정 {id}",
+  "payrollRun.exceptions.interval": "{start}–{end} 정산 보류",
   "payrollRun.exceptions.confirm": "확인",
   "payrollRun.exceptions.hold": "다음 급여로 보류",
   "payrollRun.exceptions.holdReason": "보류 사유",

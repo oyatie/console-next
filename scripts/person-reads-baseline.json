@@ -17,7 +17,6 @@
   "backend/crates/evaluation/adapter-postgres/src/lib.rs:employees.name:2e3118d5924fd0ec385e": 1,
   "backend/crates/evaluation/adapter-postgres/src/lib.rs:employees.name:41485516fa3f9fa011ba": 1,
   "backend/crates/evaluation/adapter-postgres/src/lib.rs:employees.name:6756dc717a542424e66b": 1,
-  "backend/crates/evaluation/adapter-postgres/src/lib.rs:employees.name:8fccc7422cdb106e4bd2": 1,
   "backend/crates/evaluation/adapter-postgres/src/lib.rs:employees.name:f409ee3d06f4e7c93af2": 1,
   "backend/crates/hr/adapter-postgres/src/certificates/facts.rs:employees.birth_date,employees.name:c23d0653abd530567359": 1,
   "backend/crates/hr/adapter-postgres/src/corrections/head.rs:employees.birth_date,employees.name:b63170090dd8e738f3ec": 1,

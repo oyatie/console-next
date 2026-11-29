@@ -33,6 +33,7 @@ pub struct WageSourceRow {
     pub expected_revision: i32,
     pub source_ref: String,
     pub payroll: WageFigures,
+    pub reconciliation: Option<super::overtime::Reconciliation>,
 }
 
 impl WageFigures {
@@ -79,7 +80,9 @@ pub async fn record_wage_sources_in_tx(
         return Err(invalid_state("verify wage sources for", &run.status));
     }
     let mut seen = HashSet::new();
-    for input in inputs {
+    let mut ordered: Vec<_> = inputs.iter().collect();
+    ordered.sort_by_key(|input| input.employee_id);
+    for input in ordered {
         let employee = input.employee_id;
         let number = input
             .employee_number
@@ -111,7 +114,10 @@ pub async fn record_wage_sources_in_tx(
                 "employee must identify one active run line".into(),
             ));
         }
-        let figures = serde_json::json!(&input.payroll);
+        let mut figures = serde_json::json!(&input.payroll);
+        if let Some(input) = &input.reconciliation {
+            figures["reconciliation"] = serde_json::json!(input);
+        }
         let previous: Option<(i32, String, serde_json::Value)> = sqlx::query_as(
             "SELECT revision,source_ref,figures FROM payroll_wage_sources WHERE run_id=$1
              AND employee_id=$2 ORDER BY revision DESC LIMIT 1",
@@ -126,6 +132,15 @@ pub async fn record_wage_sources_in_tx(
             .is_some_and(|row| row.1 == reference && row.2 == figures)
         {
             continue;
+        }
+        if input.reconciliation.is_none()
+            && previous
+                .as_ref()
+                .is_some_and(|row| row.2.get("reconciliation").is_some())
+        {
+            return Err(LifecycleError::Validation(
+                "supply the revised overtime itemization when replacing a reconciled source".into(),
+            ));
         }
         if input.expected_revision != current {
             return Err(LifecycleError::InvalidState(
@@ -145,6 +160,23 @@ pub async fn record_wage_sources_in_tx(
         .bind(verifier)
         .execute(tx.as_mut())
         .await?;
+        if let Some(reconciliation) = &input.reconciliation {
+            super::overtime::write(
+                tx,
+                run_id,
+                employee,
+                current + 1,
+                run.variable_period_end.unwrap_or(run.period_end),
+                input.payroll.monthly_gross_pay_won,
+                input.payroll.overtime_pay_won,
+                reconciliation,
+            )
+            .await?;
+        }
+        // A confirmation or hold described the old source. Reopen it for review at the new revision.
+        sqlx::query("UPDATE payroll_run_exceptions SET status='OPEN',resolved_by=NULL,resolved_at=NULL,resolved_reason=NULL,
+           updated_at=now() WHERE run_id=$1 AND employee_id=$2 AND line_id IS NOT NULL AND kind='OVERTIME_ALLOWANCE' AND status IN ('CONFIRMED','HELD')")
+          .bind(run_id).bind(employee).execute(tx.as_mut()).await?;
         sqlx::query(
             "UPDATE payroll_draft_lines SET gross_pay_source_present=true,
             nts_tax_row_status='VERIFIED_SOURCE_ROW', updated_at=now()
@@ -163,18 +195,14 @@ pub async fn confirm_calculated_in_tx(
     run_id: Uuid,
     employees: &[Uuid],
 ) -> Result<(), LifecycleError> {
-    let ready: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=ANY($2)
-         AND calculation_status='READY_FOR_REVIEW'",
-    )
-    .bind(run_id)
-    .bind(employees)
-    .fetch_one(tx.as_mut())
-    .await?;
-    if ready != employees.len() as i64 {
-        return Err(LifecycleError::Validation(
-            "one or more wage sources failed payroll calculation".into(),
-        ));
+    let blocked: Option<(Uuid,serde_json::Value)> = sqlx::query_as(
+        "SELECT employee_id,blockers FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=ANY($2)
+         AND calculation_status NOT IN ('READY_FOR_REVIEW','VOID') ORDER BY employee_id LIMIT 1"
+    ).bind(run_id).bind(employees).fetch_optional(tx.as_mut()).await?;
+    if let Some((employee, reasons)) = blocked {
+        return Err(LifecycleError::Validation(format!(
+            "payroll source refused for employee {employee}: {reasons}"
+        )));
     }
     Ok(())
 }

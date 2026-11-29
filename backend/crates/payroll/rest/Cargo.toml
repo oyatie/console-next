@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+console-attendance-application = { workspace = true }
+console-attendance-adapter-postgres = { workspace = true }
 console-contracts = { path = "../../contracts" }
 axum = { workspace = true }
 console-inbox-adapter-postgres = { workspace = true }
@@ -28,6 +30,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+console-attendance-domain = { workspace = true }
 http = { workspace = true }
 console-platform-test-support = { workspace = true }
 # Dev-only: the empty-tenant payslip GET sits on Company/OrgUnit/JobPosition/

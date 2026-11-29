@@ -27,8 +27,16 @@ const AUDIENCE: &str = "console-api";
 
 #[cfg(feature = "mvp")]
 #[test]
-fn mvp_includes_payroll_leave_and_inbox() {
-    for surface_name in ["payroll", "leave", "inbox"] {
+fn mvp_includes_the_promoted_route_surfaces() {
+    for surface_name in [
+        "payroll",
+        "leave",
+        "inbox",
+        "benefit",
+        "sales-internal",
+        "evaluation",
+        "calendar",
+    ] {
         assert!(
             CONFIGURED_ROUTE_SURFACES
                 .iter()
@@ -40,6 +48,16 @@ fn mvp_includes_payroll_leave_and_inbox() {
 
 /// (module feature, its route surface name, a GET path it serves when compiled in).
 const COMPILED_OUT: &[(&str, &str, &str)] = &[
+    #[cfg(not(feature = "workspace"))]
+    (
+        "workspace-polls",
+        "collaboration",
+        "/api/v1/collaboration/polls",
+    ),
+    #[cfg(not(feature = "sales-internal"))]
+    ("sales-internal", "sales-internal", "/api/v1/sales/listings"),
+    #[cfg(not(feature = "sales"))]
+    ("sales", "sales", "/api/v1/storefront/listings"),
     #[cfg(not(feature = "attendance"))]
     ("attendance", "attendance", "/api/v1/attendance/exceptions"),
     #[cfg(not(feature = "payroll"))]

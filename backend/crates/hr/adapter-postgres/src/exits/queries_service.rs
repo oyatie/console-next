@@ -114,6 +114,7 @@ impl HrService {
         record_hr_read("exit_case");
         let scope = exit_branch_scope(&principal);
         let reader = principal.clone();
+        let register = register.clone();
         let item = with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
                 let filters = ExitCaseFilters {
@@ -137,13 +138,13 @@ impl HrService {
                     me,
                     json!({}),
                 )?;
+                item.settlement_deadlines =
+                    Some(settlement_deadlines(&item.effective_exit_date, &register)?);
+                super::payment_plan::expose_plans(tx, &reader, &mut item).await?;
                 Ok((item, vec![event]))
             })
         })
         .await?;
-        let mut item = item.for_reader(&principal);
-        item.settlement_deadlines =
-            Some(settlement_deadlines(&item.effective_exit_date, register)?);
-        Ok(item)
+        Ok(item.for_reader(&principal))
     }
 }

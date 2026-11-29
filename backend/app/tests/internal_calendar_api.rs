@@ -19,12 +19,21 @@ async fn members_see_only_mounted_calendar_and_their_own_personal_events(pool: P
     let colleague = http::add_user(&pool, org, &["MEMBER"]).await;
     let caller = http::ctx(&pool, org, member, &["MEMBER"], None).await;
     let other = http::ctx(&pool, org, colleague, &["MEMBER"], None).await;
+    #[cfg(all(feature = "calendar", not(feature = "workspace")))]
+    for path in [
+        "/api/v1/collaboration/polls",
+        "/api/v1/collaboration/polls/00000000-0000-4000-8000-000000000001/vote",
+        "/api/v1/mobile/collaboration/polls/00000000-0000-4000-8000-000000000001/vote",
+    ] {
+        let (status, body) = caller.call("POST", path, Some(json!({}))).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
+    }
     let (status, projection) = caller.call("GET", "/api/v1/me/authz", None).await;
     assert_eq!(status, StatusCode::OK, "{projection}");
     let caps = projection["capabilities"].as_array().unwrap();
     assert_eq!(
         caps.iter().any(|cap| cap["feature"] == "served_calendar"),
-        cfg!(feature = "workspace")
+        cfg!(feature = "calendar")
     );
     assert!(
         !caps
@@ -34,7 +43,7 @@ async fn members_see_only_mounted_calendar_and_their_own_personal_events(pool: P
     let route =
         format!("{EVENTS}?from=2026-08-01T00%3A00%3A00Z&to=2026-08-30T00%3A00%3A00Z&limit=2");
     let (status, original) = caller.call("GET", &route, None).await;
-    if !cfg!(feature = "workspace") {
+    if !cfg!(feature = "calendar") {
         assert_eq!(status, StatusCode::NOT_FOUND);
         return;
     }
@@ -87,7 +96,7 @@ async fn members_see_only_mounted_calendar_and_their_own_personal_events(pool: P
     assert_eq!(counts, (4, 4, 4));
 }
 
-#[cfg(feature = "workspace")]
+#[cfg(feature = "calendar")]
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn branch_publishers_and_org_publishers_address_only_authorized_audiences(pool: PgPool) {
     let (org, admin) = http::tenant(&pool, &["ADMIN"]).await;

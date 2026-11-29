@@ -57,6 +57,10 @@ export const exitCasesPagesQuery = (status: ExitFilter | undefined, limit: numbe
   getNextPageParam: (p: CasePage) => (p.offset + p.items.length < p.total ? p.offset + p.items.length : undefined),
 });
 
+export const submitExitPaymentRun = (id: string, body: paths["/api/v1/hr/exit-cases/{id}/payment-runs"]["post"]["requestBody"]["content"]["application/json"]) =>
+  unwrap(api.POST("/api/v1/hr/exit-cases/{id}/payment-runs", { params: { path: { id } }, body }));
+export const planExitPaymentDate = (id: string, kind: components["schemas"]["ExitSettlementDeadline"]["kind"], planned_pay_date: string, expected_pay_date: string | null) =>
+  unwrap(api.PUT("/api/v1/hr/exit-cases/{id}/payment-date", { params: { path: { id } }, body: { kind, planned_pay_date, expected_pay_date } }));
 export const caseQuery = (id: string) => get("/api/v1/hr/exit-cases/{id}", { params: { path: { id } } });
 
 /** Reports an employee's exit, opening an exit case (one per user intent: `key`). */

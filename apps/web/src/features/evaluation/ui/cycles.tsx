@@ -51,13 +51,13 @@ export function EvaluationCycles() {
         { id: "stage", header: t("evaluation.stage"), card: "status", cell: row => t(`evaluation.stage.${row.stage}`) },
       ]} />}
     record={record && { id: record.id, title: record.name, label: t("evaluation.progress"), onClose: () => select(undefined),
-      children: <KeyValue items={[
+      children: <><Link to="/evaluation/cycles/$cycleId" params={{ cycleId: record.id }}>{t("evaluation.details")}</Link><KeyValue items={[
         { key: "subjects", label: t("evaluation.subjects"), value: record.subjects_total },
         { key: "self", label: t("evaluation.self"), value: record.self_submitted },
         { key: "manager", label: t("evaluation.manager"), value: record.manager_submitted },
         { key: "calibrated", label: t("evaluation.calibrated"), value: record.calibrated },
         { key: "finalized", label: t("evaluation.finalized"), value: record.finalized },
-      ]} /> }}
+      ]} /></> }}
     foot={query.data && <Pager offset={page * PAGE_SIZE} limit={PAGE_SIZE} total={query.data.total}
       onPage={offset => setPage(Math.floor(offset / PAGE_SIZE))} />} />;
 }

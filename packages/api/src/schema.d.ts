@@ -2265,6 +2265,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/people/{employee_id}/overtime-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the signed overtime decisions and reversals for one employee and work date */
+        get: operations["listAttendanceOvertimeDecisions"];
+        put?: never;
+        /** Record a signed decision on an overtime interval or reverse a specific decision */
+        post: operations["decideAttendanceOvertime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/schedule/calendar": {
         parameters: {
             query?: never;
@@ -6554,6 +6572,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evaluation/enrollment-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search tenant employees or linked active manager accounts by name or employee number */
+        get: operations["listEvaluationEnrollmentCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evaluation/my-tasks": {
         parameters: {
             query?: never;
@@ -8120,6 +8155,46 @@ export interface paths {
          * @description HR requires an exit_reason_code from the case or body (422 exit_reason_required). A body code replaces the reported reason. Involuntary reasons are refused with 409 exit_protected_period when the statutory exit date (effective_exit_date + one day) is protected. Reasons marked notice_required also require written dismissal_notice delivery facts (422 notice_evidence_missing). HQ refuses both fields (422 validation). Scheduled exits recheck protection and notice before effect; refusals become APPLY_FAILED with the stable code. HR tier (hq_confirmation=false) moves REPORTED to HR_CONFIRMED and records the TERMINATE lifecycle event that exits the employee; it requires all four signoffs (422 lifecycle_signoff_required naming the first missing one). HQ tier (hq_confirmation=true) moves HR_CONFIRMED to HQ_CONFIRMED and must be a different actor than the HR confirmer (403). With a complete settlement_input an HQ-confirmed case becomes SETTLEMENT_READY. Any other starting state is 409 invalid_transition; see EmployeeExitCaseStatus. A case whose effective_exit_date is after today (KST) is confirmed ahead: the TERMINATE event is SCHEDULED (exit_event_state) and exits the employee on that date; rejection before then withdraws it (no EXIT_REVERSAL). Like any lifecycle event, the TERMINATE must leave the employee's later SCHEDULED events valid, which an exit never does: 409 lifecycle_schedule_conflict (error.refusals names each pending event) until they are cancelled. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person). Nobody records an HR act on their own record, whatever they hold; another holder in scope, or the ops account, records it. The ops account passes only when no other active account holds the act over the employee, and that pass is audited as authz.own_record.break_glass with review_required (people-self-33).
          */
         post: operations["confirmEmployeeExitCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/exit-cases/{id}/payment-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record the company payment date for one exit settlement component
+         * @description Records a payment plan after HQ confirmation. Requires settlement management over this employee. Refuses dates before the payment window and dates after a released statutory deadline. No disbursement is made.
+         */
+        put: operations["planExitPaymentDate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/exit-cases/{id}/payment-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a single employee settlement component for independent payroll approval
+         * @description Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, verifies severance against the certified revision and uses the saved payment date.
+         */
+        post: operations["submitExitSettlementRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12091,7 +12166,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Read an employee’s current itemized overtime settlement for this run. */
+        get: operations["listPayrollOvertimeReceipts"];
         put?: never;
         /** Verify run members’ wage sources and calculate draft payroll in one transaction. */
         post: operations["verifyPayrollWageSources"];
@@ -15599,6 +15675,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workplaces/{workplaceId}/closure-filings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read workplace closure filings and their history */
+        get: operations["workplaceClosureFilings"];
+        put?: never;
+        /** Claim a filing, confirm its due date, or record its disposition */
+        post: operations["updateWorkplaceClosureFiling"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workplaces/{workplaceId}/code": {
         parameters: {
             query?: never;
@@ -17857,6 +17951,77 @@ export interface components {
             lock_id?: string | null;
             /** Format: date-time */
             relock_at?: string | null;
+        };
+        AttendanceOvertimeDecision: {
+            id: components["schemas"]["Uuid"];
+            employee_id: components["schemas"]["Uuid"];
+            recorded_by: components["schemas"]["Uuid"];
+            recorded_by_name: string;
+            /** Format: date-time */
+            recorded_at: string;
+            cancelled: boolean;
+            reason: string | null;
+            /** Format: date */
+            work_date: string;
+            from_minutes: number;
+            to_minutes: number;
+            /** @enum {string} */
+            action: "PRIOR_APPROVED" | "PRIOR_REJECTED" | "POST_APPROVED" | "NOT_WORK" | "CANCEL";
+            /** Format: uuid */
+            cancels_id: string | null;
+            non_work?: {
+                /** Format: uuid */
+                entry_id: string;
+                /** @enum {string} */
+                reason_code: "PERSONAL_PRESENCE" | "SHIFT_WAIT_NO_WORK" | "OTHER";
+                evidence_ref: string;
+                /** Format: date */
+                written_notice_on: string;
+            };
+        };
+        AttendanceOvertimeDecisionInput: {
+            reason: string;
+            /** Format: date */
+            work_date: string;
+            from_minutes: number;
+            to_minutes: number;
+            /** @enum {string} */
+            action: "PRIOR_APPROVED" | "PRIOR_REJECTED" | "POST_APPROVED" | "NOT_WORK" | "CANCEL";
+            /** Format: uuid */
+            cancels_id?: string | null;
+            non_work?: {
+                /** Format: uuid */
+                entry_id: string;
+                /** @enum {string} */
+                reason_code: "PERSONAL_PRESENCE" | "SHIFT_WAIT_NO_WORK" | "OTHER";
+                evidence_ref: string;
+                /** Format: date */
+                written_notice_on: string;
+            };
+        };
+        AttendanceOvertimeRegister: {
+            decisions: components["schemas"]["AttendanceOvertimeDecision"][];
+            sources: {
+                employee_id: components["schemas"]["Uuid"];
+                /** Format: date */
+                work_date: string;
+                entry_id: components["schemas"]["Uuid"];
+                from_minutes: number;
+                to_minutes: number;
+                attendance_category: string;
+                reason_code: string;
+                recognised: boolean;
+                /** @enum {string} */
+                settlement_state: "APPROVED" | "DISPUTED" | "EXCLUDED" | "OPEN" | "SCHEDULE_REQUIRED";
+                pay_components: ("OVERTIME" | "HOLIDAY" | "NIGHT")[];
+                /** @enum {string|null} */
+                evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION" | null;
+                /** Format: uuid */
+                evidence_id: string | null;
+                /** Format: uuid */
+                prior_rejection_id: string | null;
+                prior_rejection_reason: string | null;
+            }[];
         };
         AttendancePattern: {
             id: components["schemas"]["Uuid"];
@@ -23111,6 +23276,12 @@ export interface components {
         };
         /** @enum {string} */
         EvaluationCycleTransition: "open" | "start_calibration" | "finalize" | "archive";
+        EvaluationEnrollmentCandidate: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            employee_number: string | null;
+            org_unit: string | null;
+        };
         /** @enum {string} */
         EvaluationEvidenceKind: "ATTENDANCE" | "WORK_ORDER" | "APPROVAL" | "KPI" | "OTHER";
         EvaluationEvidenceLink: {
@@ -23557,6 +23728,31 @@ export interface components {
             instrument: string | null;
             /** @description The article the deadline rests on. */
             article: string | null;
+            /**
+             * Format: date
+             * @description Company payday for the employee's final pay period, including the pay group's business-day adjustment.
+             */
+            regular_pay_date?: string;
+            /**
+             * @description Timing for this component. An earlier off-cycle date must be chosen when the regular payday exceeds the released deadline.
+             * @enum {string}
+             */
+            payment_timing?: "REGULAR" | "OFF_CYCLE_REQUIRED" | "VERIFY_DEADLINE" | "SCHEDULE_UNAVAILABLE";
+            /**
+             * Format: date
+             * @description Date explicitly recorded by the employer for this component.
+             */
+            planned_pay_date?: string;
+            /** @description Case and component are open for payment planning and the reader can manage settlement. */
+            can_plan?: boolean;
+            payment_run_id?: components["schemas"]["Uuid"];
+            payment_run_status?: string;
+            /** @enum {string} */
+            disbursement_status?: "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
+            /** Format: date-time */
+            paid_attested_at?: string;
+            /** @description Reader can submit the planned active component to its payroll group for independent approval. */
+            can_submit_run?: boolean;
         };
         /** @description Average-wage and ordinary-wage source fields for the statutory severance calculation. */
         ExitSettlementInput: {
@@ -27643,7 +27839,24 @@ export interface components {
              */
             amount_delta_won: number | null;
             summary_ko: string;
-            detail: Record<string, never>;
+            detail: {
+                attendance_holds?: ({
+                    /** Format: date */
+                    work_date: string;
+                    from_minutes: number;
+                    to_minutes: number;
+                    /** Format: uuid */
+                    entry_id: string;
+                    /** Format: uuid */
+                    prior_rejection_id?: string | null;
+                    prior_rejection_reason?: string | null;
+                    settlement_state: string;
+                } & {
+                    [key: string]: unknown;
+                })[];
+            } & {
+                [key: string]: unknown;
+            };
             /** @description Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the only writer emits payroll_line and employee refs in this shape. */
             linked_refs: components["schemas"]["PayrollLinkedRef"][];
             /** @enum {string} */
@@ -27698,6 +27911,7 @@ export interface components {
             blockers: unknown[];
             /** @description Current verified payroll input revision. Use zero for the first input. */
             wage_source_revision?: number | null;
+            overtime_reconciled?: boolean;
             /** @description Reference to the payroll source verified for this employee and run. */
             wage_source_ref?: string | null;
             /** Format: int32 */
@@ -28115,6 +28329,32 @@ export interface components {
                     /** Format: int64 */
                     local_income_tax_won: number;
                 };
+            };
+            reconciliation?: {
+                /** Format: int64 */
+                imported_gross_won: number;
+                items: {
+                    /** @enum {string} */
+                    pay_component: "OVERTIME" | "NIGHT" | "HOLIDAY";
+                    /** Format: int64 */
+                    imported_won: number;
+                    /** Format: int64 */
+                    entitlement_won: number;
+                    work: {
+                        /** Format: uuid */
+                        employee_id: string;
+                        /** Format: date */
+                        work_date: string;
+                        from_minutes: number;
+                        to_minutes: number;
+                        /** Format: uuid */
+                        entry_id: string;
+                        /** @enum {string} */
+                        evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION";
+                        /** Format: uuid */
+                        evidence_id: string;
+                    };
+                }[];
             };
         };
         PeopleDataHealthResponse: {
@@ -33191,6 +33431,49 @@ export interface components {
             }[];
             job: components["schemas"]["WorkplaceCloseJob"] | null;
         };
+        WorkplaceClosureFilingUpdate: {
+            /** Format: uuid */
+            filing_id: string;
+            expected_version: number;
+            /** @enum {string} */
+            action: "CLAIM" | "CONFIRM_DEADLINE" | "FILED" | "NOT_REQUIRED";
+            /**
+             * Format: date
+             * @description Required only for CONFIRM_DEADLINE.
+             */
+            due_on?: string;
+            /** @description An agency receipt for FILED or a documented applicability decision for NOT_REQUIRED. */
+            evidence_reference?: string;
+        };
+        WorkplaceClosureFilings: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date */
+                closed_on: string;
+                /** @enum {string} */
+                kind: "NTS_CLOSE" | "NTS_AMEND" | "NTS_REVIEW" | "NPS" | "NHIS" | "EI" | "IACI";
+                /** Format: uuid */
+                source_record_id: string;
+                /** Format: uri */
+                source_url: string;
+                /** Format: uuid */
+                owner_user_id: string | null;
+                owner_name: string | null;
+                /** Format: date */
+                confirmed_due_on: string | null;
+                /** @enum {string|null} */
+                resolution: "FILED" | "NOT_REQUIRED" | null;
+                evidence_reference: string | null;
+                /** Format: uuid */
+                resolved_by: string | null;
+                /** Format: date-time */
+                resolved_at: string | null;
+                /** Format: date-time */
+                withdrawn_at: string | null;
+                version: number;
+            }[];
+        };
         WorkplaceInput: {
             name: string;
             /** Format: uuid */
@@ -38101,6 +38384,84 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listAttendanceOvertimeDecisions: {
+        parameters: {
+            query: {
+                work_date: string;
+            };
+            header?: never;
+            path: {
+                employee_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Most recent decision first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceOvertimeRegister"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    decideAttendanceOvertime: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                employee_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceOvertimeDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay of the same intent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uuid"];
+                };
+            };
+            /** @description Permanent decision identifier */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uuid"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Decision has changed or the interval is already covered or lacks recorded excess work */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
         };
     };
     readAttendanceScheduleCalendar: {
@@ -46847,6 +47208,36 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    listEvaluationEnrollmentCandidates: {
+        parameters: {
+            query: {
+                search: string;
+                managers?: boolean;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thirty matching candidates and one lookahead for pagination. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationEnrollmentCandidate"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     listMyEvaluationTasks: {
         parameters: {
             query?: never;
@@ -49956,6 +50347,96 @@ export interface operations {
                     "application/json": components["schemas"]["LifecycleScheduleConflictBody"];
                 };
             };
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    planExitPaymentDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "FINAL_PAY" | "SEVERANCE_PAY";
+                    /** Format: date */
+                    planned_pay_date: string;
+                    /**
+                     * Format: date
+                     * @description Previously observed plan. Omitted or null means no existing plan.
+                     */
+                    expected_pay_date?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Date saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    submitExitSettlementRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "FINAL_PAY" | "SEVERANCE_PAY";
+                    /** Format: date */
+                    planned_pay_date: string;
+                    /** Format: int64 */
+                    gross_entitlement_won: number;
+                    /** Format: int64 */
+                    prior_gross_won: number;
+                    /** Format: int64 */
+                    prior_net_won: number;
+                    /** Format: int64 */
+                    deductions_won: number;
+                    /** Format: int64 */
+                    net_won: number;
+                    statutory_ref: string;
+                    statement_evidence_id: components["schemas"]["Uuid"];
+                    destination_evidence_id: components["schemas"]["Uuid"];
+                };
+            };
+        };
+        responses: {
+            /** @description Linked payroll run. An identical retry returns the original run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run_id: components["schemas"]["Uuid"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
         };
     };
@@ -59033,6 +59514,60 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    listPayrollOvertimeReceipts: {
+        parameters: {
+            query: {
+                employee_id: components["schemas"]["Uuid"];
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settlement receipts for the current wage source revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: date */
+                        work_date: string;
+                        from_minutes: number;
+                        to_minutes: number;
+                        pay_component: string;
+                        /** Format: uuid */
+                        entry_id: string;
+                        evidence_kind: string;
+                        /** Format: uuid */
+                        evidence_id: string;
+                        /** Format: int64 */
+                        imported_won: number;
+                        /** Format: int64 */
+                        entitlement_won: number;
+                        /** Format: int64 */
+                        prior_won: number;
+                        /** Format: int64 */
+                        due_won: number;
+                        /** Format: int64 */
+                        adjustment_won: number;
+                        /** Format: uuid */
+                        prior_id: string | null;
+                        source_ref: string;
+                        source_revision: number;
+                    }[];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     verifyPayrollWageSources: {
         parameters: {
             query?: never;
@@ -66657,6 +67192,100 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+        };
+    };
+    workplaceClosureFilings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Registration-specific entries including superseded closures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkplaceClosureFilings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Requires legal entity management for this workplace. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Workplace or checklist entry unavailable within scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateWorkplaceClosureFiling: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkplaceClosureFilingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Registration-specific entries including superseded closures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkplaceClosureFilings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Requires legal entity management for this workplace. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Workplace or checklist entry unavailable within scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The entry changed, was resolved, or belongs to a withdrawn closure. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid action parameters or missing idempotency key. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -3,17 +3,14 @@
 //! and date-aware evaluation (`recorded` through `confirmed_on`, `approval` starting the day after).
 
 use crate::PgSettingsError;
-use crate::read::{db_error, load_rows_in_tx};
 use crate::tx::require_live_scope;
 use console_kernel_core::{
     AuditAction, AuditEvent, AuditRequestContext, KernelError, OrgId, Timestamp, TraceContext,
     UserId,
 };
-use console_platform_db::settings_read::resolve_loaded;
 use console_platform_db::{DbError, with_audits, with_org_conn};
-use console_settings_domain::{SettingKey, SettingValue};
 use serde::Serialize;
-use sqlx::{PgConnection, PgPool, Row};
+use sqlx::{PgPool, Row};
 use time::Date;
 use uuid::Uuid;
 
@@ -187,47 +184,7 @@ pub async fn record_attestation(
     .await
 }
 
-/// Evaluates the effective overtime recognition basis on `work_date` for `entity`:
-/// if the resolved setting is `"recorded"`, returns `"recorded"`; if `"approval"`,
-/// checks the nearest attestation in the scope chain (or tenant root): dates on or
-/// before `confirmed_on` (or with no attestation yet) evaluate as `"recorded"`,
-/// switching to `"approval"` starting the day after `confirmed_on`.
-pub async fn resolve_overtime_recognition_on_date_in_tx(
-    conn: &mut PgConnection,
-    org: OrgId,
-    entity: Option<Uuid>,
-    work_date: Date,
-    as_of: Timestamp,
-) -> Result<&'static str, KernelError> {
-    let key = SettingKey::AttendanceOvertimeRecognition;
-    let (chain, rows_map) = load_rows_in_tx(&mut *conn, org, &[key], entity).await?;
-    let rows = rows_map.get(&key).map_or(&[][..], Vec::as_slice);
-    let resolved = resolve_loaded(key, rows, &chain, as_of)
-        .map_err(|e| KernelError::internal(e.to_string()))?;
-    if resolved.value == SettingValue::Code("recorded") {
-        return Ok("recorded");
-    }
-    let chain_ids: Vec<Uuid> = chain.iter().map(|s| s.id).collect();
-    let confirmed_on: Option<Date> = sqlx::query_scalar(
-        "SELECT confirmed_on
-           FROM overtime_rule_attestations
-          WHERE org_id = $1
-            AND (scope_entity_id IS NULL OR scope_entity_id = ANY($2))
-          ORDER BY array_position($2::uuid[], scope_entity_id) NULLS LAST,
-                   confirmed_on DESC, created_at DESC
-          LIMIT 1",
-    )
-    .bind(org.as_uuid())
-    .bind(&chain_ids)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(db_error)?;
-
-    match confirmed_on {
-        Some(confirmed) if work_date > confirmed => Ok("approval"),
-        _ => Ok("recorded"),
-    }
-}
+pub use console_platform_db::settings_read::resolve_overtime_recognition_on_date_in_tx;
 
 fn map_row(row: sqlx::postgres::PgRow) -> Result<OvertimeRuleAttestation, sqlx::Error> {
     let confirmed_on: Date = row.try_get("confirmed_on")?;

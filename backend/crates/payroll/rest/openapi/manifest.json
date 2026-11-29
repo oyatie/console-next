@@ -65,6 +65,7 @@
       "post"
     ],
     "/api/v1/payroll/runs/{id}/wage-sources": [
+      "get",
       "post"
     ],
     "/api/v1/payroll/runs/{id}/withdraw": [

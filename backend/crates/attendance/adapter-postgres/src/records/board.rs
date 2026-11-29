@@ -11,13 +11,13 @@ use console_attendance_application::records_read::{
 use console_attendance_domain::records::{EntryKind, Mark};
 use console_attendance_domain::schedule::{DayKind, Level};
 use console_kernel_core::OrgId;
-use console_platform_db::with_org_conn;
+use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
 use super::day::{count, day_read, evaluate_day};
-use super::entries::current;
+use super::decisions::DayRecords;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use crate::PgAttendanceStore;
@@ -108,7 +108,7 @@ impl PgAttendanceStore {
             + 'static,
     {
         let caller = caller.clone();
-        with_org_conn::<_, _, ScheduleStoreError>(
+        with_org_snapshot::<_, _, ScheduleStoreError>(
             &self.pool,
             OrgId::from_uuid(caller.org_id),
             move |tx| {
@@ -152,7 +152,8 @@ impl PgAttendanceStore {
                         members.iter().flat_map(|m| m.setting_entities()),
                     )
                     .await?;
-                    let mut entries = current(tx, first, date, Some(&ids)).await?;
+                    let mut records =
+                        DayRecords::load(tx, caller.org_id, first, date, &ids).await?;
                     let judged = date < today;
                     let closes = Closes::load(tx).await?;
                     let mut ledger = Ledger::default();
@@ -167,13 +168,13 @@ impl PgAttendanceStore {
                         BoardGroup,
                     > = BTreeMap::new();
                     for p in &people {
-                        let entry = entries.remove(&(p.id, date));
+                        let entry = records.entries.remove(&(p.id, date));
                         let e = evaluate_day(
                             &u,
                             p,
                             date,
                             entry.as_ref(),
-                            &[],
+                            &records,
                             today,
                             settings.for_entity(p.legal_entity_id)?,
                         );
@@ -254,7 +255,7 @@ impl PgAttendanceStore {
                         &u,
                         &settings,
                         &members,
-                        &entries,
+                        &records,
                         today,
                         permitted,
                         &mut issues,

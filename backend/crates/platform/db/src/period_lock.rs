@@ -205,3 +205,17 @@ fn kernel_internal(err: DbError) -> KernelError {
 fn sqlx_internal(err: sqlx::Error) -> KernelError {
     kernel_internal(DbError::Sqlx(err))
 }
+
+/// Order payroll evidence verification, attendance decisions and edits on the same local calendar month.
+pub async fn lock_attendance_month(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org_id: uuid::Uuid,
+    month: time::Date,
+) -> Result<(), sqlx::Error> {
+    let material = format!("attendance-close-v1|{}|{}", org_id, month);
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(material)
+        .execute(tx.as_mut())
+        .await?;
+    Ok(())
+}

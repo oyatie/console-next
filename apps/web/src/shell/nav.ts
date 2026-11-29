@@ -23,6 +23,8 @@ export const TENANT_NAV: readonly NavHub[] = [
     { to: "/", label: "shell.link.todo", icon: Home, countKey: "inbox" },
     // Keep own requests reachable until the inbox page includes the requester's tab.
     REQUESTS,
+    { to: "/sales/listings", label: "sales.listings", icon: Building },
+    { to: "/sales/inquiries", label: "sales.inquiries", icon: ClipboardCheck },
   ] },
   { hub: "shell.hub.approvals", links: [
     { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },

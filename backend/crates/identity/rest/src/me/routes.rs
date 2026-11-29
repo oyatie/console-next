@@ -68,7 +68,14 @@ pub(crate) async fn get_me_authz(
     let (read_benefits, manage_benefits) = (state.benefit_access)(&principal);
     let (read_compliance, manage_compliance) = (state.compliance_access)(&principal);
     let (read_consulting, manage_consulting) = (state.consulting_access)(&principal);
+    let sales = state.sales_served
+        && console_platform_authz::authorize_capability(
+            &principal,
+            console_platform_authz::Action::new(console_platform_authz::Feature::SalesManage),
+        )
+        .is_ok();
     let requested = [
+        (TenantModule::Sales, sales),
         (
             TenantModule::Consulting,
             read_consulting || manage_consulting,
@@ -99,6 +106,7 @@ pub(crate) async fn get_me_authz(
         &principal,
         ServedModules {
             documents: state.documents_served,
+            sales: enabled.contains(&TenantModule::Sales),
             analytics_projection: (state.projection_available)(&principal),
             integrity: (state.integrity_access)(&principal),
             ledger: (state.ledger_access)(&principal),

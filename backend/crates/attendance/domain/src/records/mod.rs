@@ -193,6 +193,19 @@ pub fn evaluate(
     segments: &[Window],
     approved: &[Window],
 ) -> (Recorded, Recognition) {
+    evaluate_with_decisions(plan, kind, segments, approved, &[], &[])
+}
+
+/// Evaluate only the portions of a decision covered by the current recorded entry.
+#[must_use]
+pub fn evaluate_with_decisions(
+    plan: &DayPlan,
+    kind: Option<EntryKind>,
+    segments: &[Window],
+    prior: &[Window],
+    post: &[Window],
+    not_work: &[Window],
+) -> (Recorded, Recognition) {
     let regular_day = plan.kind == DayKind::Work;
     let shift = plan
         .shift
@@ -201,11 +214,11 @@ pub fn evaluate(
     match kind {
         None | Some(EntryKind::Void) => (
             Recorded::Nothing,
-            recognise(&[], shift, plan.kind, approved, &[], &[]),
+            recognise(&[], shift, plan.kind, prior, post, not_work),
         ),
         Some(EntryKind::Absent) => (
             Recorded::Absent,
-            recognise(&[], shift, plan.kind, approved, &[], &[]),
+            recognise(&[], shift, plan.kind, prior, post, not_work),
         ),
         Some(EntryKind::ClockInOnly) => (Recorded::ClockInOnly, Recognition::default()),
         Some(EntryKind::OutsideWork | EntryKind::BusinessTrip) => {
@@ -219,12 +232,12 @@ pub fn evaluate(
                 .unwrap_or_default();
             (
                 Recorded::Away,
-                recognise(&span, shift, plan.kind, approved, &[], &[]),
+                recognise(&span, shift, plan.kind, prior, post, not_work),
             )
         }
         Some(EntryKind::Times) => (
             Recorded::Times,
-            recognise(segments, shift, plan.kind, approved, &[], &[]),
+            recognise(segments, shift, plan.kind, prior, post, not_work),
         ),
     }
 }

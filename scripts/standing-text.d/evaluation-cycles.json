@@ -2,11 +2,41 @@
   "baseline": {
     "apps/web/src/features/evaluation/ui/cycles.tsx#EvaluationCycles": 17,
     "apps/web/src/features/evaluation/ui/create-cycle.tsx#CreateEvaluationCycle": 31,
-    "apps/web/src/features/evaluation/ui/tasks.tsx#EvaluationSubject": 29
+    "apps/web/src/features/evaluation/ui/tasks.tsx#EvaluationSubject": 29,
+    "apps/web/src/features/evaluation/ui/cycle.tsx#EvaluationCycle": 41
   },
   "newScreens": {
-    "apps/web/src/features/evaluation/ui/cycles.tsx#EvaluationCycles": { "FACT": 13, "REFUSAL": 3, "EMPTY": 1, "LEGAL": 0, "RECEIPT": 0, "EXPLANATION": 0 },
-    "apps/web/src/features/evaluation/ui/create-cycle.tsx#CreateEvaluationCycle": { "FACT": 8, "REFUSAL": 22, "EMPTY": 0, "LEGAL": 0, "RECEIPT": 1, "EXPLANATION": 0 },
-    "apps/web/src/features/evaluation/ui/tasks.tsx#EvaluationSubject": { "FACT": 15, "REFUSAL": 11, "EMPTY": 1, "LEGAL": 0, "RECEIPT": 2, "EXPLANATION": 0 }
+    "apps/web/src/features/evaluation/ui/cycles.tsx#EvaluationCycles": {
+      "FACT": 13,
+      "REFUSAL": 3,
+      "EMPTY": 1,
+      "LEGAL": 0,
+      "RECEIPT": 0,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/evaluation/ui/create-cycle.tsx#CreateEvaluationCycle": {
+      "FACT": 8,
+      "REFUSAL": 22,
+      "EMPTY": 0,
+      "LEGAL": 0,
+      "RECEIPT": 1,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/evaluation/ui/tasks.tsx#EvaluationSubject": {
+      "FACT": 15,
+      "REFUSAL": 11,
+      "EMPTY": 1,
+      "LEGAL": 0,
+      "RECEIPT": 2,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/evaluation/ui/cycle.tsx#EvaluationCycle": {
+      "FACT": 25,
+      "REFUSAL": 13,
+      "EMPTY": 3,
+      "LEGAL": 0,
+      "RECEIPT": 0,
+      "EXPLANATION": 0
+    }
   }
 }

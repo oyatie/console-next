@@ -4,8 +4,11 @@ import { t } from "@console/i18n";
 /** Action nouns and verbs are catalog data; screens describe intent, never build frame copy. */
 const ACTION_KINDS = {
   objectTransition: ["audit.lifecycle.state", "units"],
+  evaluationEnrollment: ["evaluation.subjects", "people"],
+  evaluationGrade: ["evaluation.grade", "units"],
   evaluationGoals: ["evaluation.goals", "units"],
   objectRetention: ["audit.lifecycle.hold", "units"],
+  salesListing: ["sales.listing", "units"],
   consultingEngagement: [null, "units"],
   findingReview: ["audit.findings.outcome", "units"],
   evidenceHold: ["audit.vault.hold", "units"],
@@ -59,6 +62,7 @@ const ACTION_KINDS = {
   screenStyle: ["settingsHub.key.display.experience", "units"],
   settingPolicy: ["settingsHub.policy.noun", "units"],
   attendanceClose: ["attendance.close.noun", "units"],
+  attendanceOvertimeDecision: ["attendance.overtime.decision.title", "units"],
   attendanceException: ["attendance.issues.noun", "units"],
   attendanceSubstitution: ["attendance.sub.noun", "units"],
   payrollRun: ["payrollRun.noun", "units"],

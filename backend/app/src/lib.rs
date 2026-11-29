@@ -13,7 +13,7 @@ pub mod cedar_parity;
 compile_error!("the dev-auth feature is forbidden in non-development builds");
 
 mod coldstart_guard;
-#[cfg(feature = "workspace")]
+#[cfg(feature = "calendar")]
 mod collaboration;
 #[cfg(feature = "full")]
 mod console_telemetry;

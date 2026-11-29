@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [id, employee_id, work_date, from_minutes, to_minutes, action, reason, recorded_by, recorded_by_name, recorded_at, cancels_id, cancelled]
+properties:
+  id: { $ref: '#/components/schemas/Uuid' }
+  employee_id: { $ref: '#/components/schemas/Uuid' }
+  recorded_by: { $ref: '#/components/schemas/Uuid' }
+  recorded_by_name: { type: string }
+  recorded_at: { type: string, format: date-time }
+  cancelled: { type: boolean }
+  reason: { type: [string, "null"] }
+  work_date: { type: string, format: date }
+  from_minutes: { type: integer, minimum: 0, maximum: 2879 }
+  to_minutes: { type: integer, minimum: 1, maximum: 2880 }
+  action: { type: string, enum: [PRIOR_APPROVED, PRIOR_REJECTED, POST_APPROVED, NOT_WORK, CANCEL] }
+  cancels_id: { type: [string, "null"], format: uuid }
+  non_work:
+    type: object
+    additionalProperties: false
+    required: [entry_id, reason_code, evidence_ref, written_notice_on]
+    properties:
+      entry_id: { type: string, format: uuid }
+      reason_code: { type: string, enum: [PERSONAL_PRESENCE, SHIFT_WAIT_NO_WORK, OTHER] }
+      evidence_ref: { type: string, minLength: 1, maxLength: 500 }
+      written_notice_on: { type: string, format: date }

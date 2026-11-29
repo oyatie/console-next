@@ -16,13 +16,16 @@ use console_ontology_canonical_domain::{
 };
 use console_workflow_domain::{PayrollDraftStaging, PortFuture, StagePayrollDraft};
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use std::str::FromStr;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::pay_groups::require_run_command_in_tx;
+
+#[path = "pay_run_digest.rs"]
+mod digest;
+use digest::payload_digest;
 
 #[path = "pay_run_error.rs"]
 mod error;
@@ -401,6 +404,7 @@ pub struct PayRunCommand {
 /// the contract assigns to `ObjectKey::PayRun`.
 #[derive(Debug, Clone)]
 pub struct PgPayRunPort {
+    overtime_verifier: Option<crate::lifecycle::overtime::OvertimeChecks>,
     pool: PgPool,
     runtime: tokio::runtime::Handle,
 }
@@ -408,7 +412,20 @@ pub struct PgPayRunPort {
 impl PgPayRunPort {
     #[must_use]
     pub const fn new(pool: PgPool, runtime: tokio::runtime::Handle) -> Self {
-        Self { pool, runtime }
+        Self {
+            pool,
+            runtime,
+            overtime_verifier: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_overtime_verifier(
+        mut self,
+        verify: crate::lifecycle::overtime::OvertimeChecks,
+    ) -> Self {
+        self.overtime_verifier = Some(verify);
+        self
     }
 
     async fn write(&self, command: &PayRunCommand) -> Result<CommandReceipt, PayRunError> {
@@ -498,12 +515,13 @@ impl PgPayRunPort {
                 decision, reason, ..
             } => {
                 require_run_command_in_tx(&mut tx, command.org_id, actor, run_id).await?;
-                crate::lifecycle::decide_run_in_tx(
+                crate::lifecycle::decide_with_verification_in_tx(
                     &mut tx,
                     run_id,
                     actor,
                     decision,
                     reason.as_deref(),
+                    self.overtime_verifier,
                 )
                 .await?;
                 true
@@ -698,54 +716,6 @@ fn stored_target(
         .ok_or_else(|| PayRunError::UnreadableReceipt(command_id, result.to_string()))?;
     DispatchTarget::from_str(stored)
         .map_err(|error| PayRunError::UnreadableReceipt(command_id, error.to_string()))
-}
-
-/// The 32 bytes the `payload_digest` CHECK is sized for.
-///
-/// Every field is hashed in a fixed order from TYPED values, never from a
-/// `serde_json::Value`: `serde_json` resolves with `preserve_order` in this
-/// workspace, so a `Value` serialises its object keys in INSERTION order and two
-/// payloads that compare EQUAL serialise to different bytes. The retry a client
-/// performs after a timeout must digest to the same 32 bytes, or it comes back
-/// as a [`PayRunError::DigestConflict`] instead of the documented replay.
-/// `None` and `Some("")` are separated by a tag byte, so an absent reason and a
-/// blank one are not the same command.
-fn payload_digest(command: &PayRunCommand) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(command.org_id.as_uuid().as_bytes());
-    hasher.update(command.command_id.as_uuid().as_bytes());
-    hasher.update(command.actor_id.as_uuid().as_bytes());
-    hasher.update(command.query.target().as_str().as_bytes());
-    hasher.update(command.query.run_id().as_bytes());
-    let fields: Vec<Option<String>> = match &command.query {
-        PayRunQuery::CreateRun {
-            period_start,
-            period_end,
-            connector,
-            job,
-            ..
-        } => vec![
-            Some(period_start.to_string()),
-            Some(period_end.to_string()),
-            connector.clone(),
-            job.clone(),
-        ],
-        PayRunQuery::SubmitRun { .. } => Vec::new(),
-        PayRunQuery::DecideRun {
-            decision, reason, ..
-        } => vec![Some(decision.clone()), reason.clone()],
-    };
-    for field in fields {
-        match field {
-            Some(value) => {
-                hasher.update([1_u8]);
-                hasher.update((value.len() as u64).to_be_bytes());
-                hasher.update(value.as_bytes());
-            }
-            None => hasher.update([0_u8]),
-        }
-    }
-    hasher.finalize().into()
 }
 
 #[cfg(test)]

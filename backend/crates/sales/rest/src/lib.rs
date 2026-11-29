@@ -58,11 +58,13 @@ pub const SALES_LISTINGS_PATH: &str = "/api/v1/sales/listings";
 pub const SALES_LISTING_PATH_TEMPLATE: &str = "/api/v1/sales/listings/{id}";
 pub const SALES_INQUIRIES_PATH: &str = "/api/v1/sales/inquiries";
 pub const SALES_INQUIRY_PATH_TEMPLATE: &str = "/api/v1/sales/inquiries/{id}";
-pub const SALES_ROUTE_PATHS: &[&str] = &[
+pub const STOREFRONT_ROUTE_PATHS: &[&str] = &[
     STOREFRONT_LISTINGS_PATH,
     STOREFRONT_LISTING_PATH_TEMPLATE,
     STOREFRONT_LISTING_MEDIA_PATH_TEMPLATE,
     STOREFRONT_INQUIRIES_PATH,
+];
+pub const SALES_INTERNAL_ROUTE_PATHS: &[&str] = &[
     SALES_LISTINGS_PATH,
     SALES_LISTING_PATH_TEMPLATE,
     SALES_INQUIRIES_PATH,
@@ -189,6 +191,10 @@ impl SalesRestState {
 }
 
 pub fn router(state: SalesRestState) -> Router {
+    admin_router(state.clone()).merge(storefront_router(state))
+}
+
+pub fn admin_router(state: SalesRestState) -> Router {
     let verifier = state.jwt_verifier.clone();
     let pool = state.store.pool().clone();
     // Authenticated admin routes — every handler resolves a Principal and gates
@@ -201,9 +207,13 @@ pub fn router(state: SalesRestState) -> Router {
         )
         .route(SALES_INQUIRIES_PATH, get(list_inquiries))
         .route(SALES_INQUIRY_PATH_TEMPLATE, patch(update_inquiry_status))
-        .with_state(state.clone());
-    let authed = console_platform_request_context::with_request_context(authed, verifier, pool);
+        .with_state(state);
+    console_platform_request_context::with_request_context(authed, verifier, pool).layer(Extension(
+        console_platform_request_context::tenant_module::TenantModule::Sales,
+    ))
+}
 
+pub fn storefront_router(state: SalesRestState) -> Router {
     // Public storefront routes — no JWT required, but still need a tenant
     // context for the store. The storefront tenant is resolved at app boot
     // (`STOREFRONT_ORG_ID`, default tenant #1) rather than hardcoded, so the public
@@ -228,7 +238,7 @@ pub fn router(state: SalesRestState) -> Router {
             },
         ));
 
-    authed.merge(public)
+    public
 }
 
 // ---------------------------------------------------------------------------
@@ -744,133 +754,8 @@ fn inbox_query(filter: InquiryInboxFilter) -> InquiryInboxQuery {
 // Admin listing validation (migration 0043 bounds → 422 before the write)
 // ---------------------------------------------------------------------------
 
-/// Bound an optional integer to `[min, max]`, returning a 422 when out of range
-/// so a present value never surfaces as a raw DB CHECK violation (500). Absent
-/// values pass.
-fn validate_int_range(
-    value: Option<i64>,
-    min: i64,
-    max: i64,
-    field: &str,
-) -> Result<(), RestError> {
-    if let Some(v) = value
-        && !(min..=max).contains(&v)
-    {
-        return Err(RestError::from_kernel(KernelError::validation(format!(
-            "{field} must be between {min} and {max}"
-        ))));
-    }
-    Ok(())
-}
-
-/// Validate the create-listing body against the migration 0043 CHECKs, mapping
-/// any out-of-bounds value to a 422 before the write.
-fn validate_create_listing(body: &CreateListingRequest) -> Result<(), RestError> {
-    if body.model_name.trim().chars().count() < MODEL_NAME_MIN_CHARS {
-        return Err(RestError::from_kernel(KernelError::validation(
-            "model_name is required",
-        )));
-    }
-    validate_bounded_text(&body.model_name, MODEL_NAME_MAX_CHARS, "model_name")
-        .map_err(RestError::from_kernel)?;
-    validate_listing_text_bounds(
-        body.badge.as_deref(),
-        body.usage_label.as_deref(),
-        body.condition_label.as_deref(),
-        body.availability.as_deref(),
-        body.location.as_deref(),
-        body.description.as_deref(),
-    )?;
-    validate_int_range(body.price_won, 0, i64::MAX, "price_won")?;
-    validate_int_range(body.capacity_milli, 1, i64::MAX, "capacity_milli")?;
-    validate_int_range(
-        body.model_year.map(i64::from),
-        i64::from(MODEL_YEAR_MIN),
-        i64::from(MODEL_YEAR_MAX),
-        "model_year",
-    )?;
-    validate_int_range(body.usage_hours.map(i64::from), 0, i64::MAX, "usage_hours")?;
-    Ok(())
-}
-
-/// Validate the present (`Some` / `Some(Some(_))`) fields on an update body
-/// against the same migration 0043 CHECKs. Absent or explicit-null clears are
-/// not bound (an explicit null clears a nullable column).
-fn validate_update_listing(body: &UpdateListingRequest) -> Result<(), RestError> {
-    if let Some(model_name) = &body.model_name {
-        let trimmed = model_name.trim();
-        if trimmed.chars().count() < MODEL_NAME_MIN_CHARS {
-            return Err(RestError::from_kernel(KernelError::validation(
-                "model_name is required",
-            )));
-        }
-        validate_bounded_text(model_name, MODEL_NAME_MAX_CHARS, "model_name")
-            .map_err(RestError::from_kernel)?;
-    }
-    for (change, max, field) in [
-        (&body.badge, BADGE_MAX_CHARS, "badge"),
-        (&body.usage_label, USAGE_LABEL_MAX_CHARS, "usage_label"),
-        (
-            &body.condition_label,
-            CONDITION_LABEL_MAX_CHARS,
-            "condition_label",
-        ),
-        (&body.availability, AVAILABILITY_MAX_CHARS, "availability"),
-        (&body.location, LOCATION_MAX_CHARS, "location"),
-        (&body.description, DESCRIPTION_MAX_CHARS, "description"),
-    ] {
-        if let Some(Some(text)) = change {
-            validate_bounded_text(text, max, field).map_err(RestError::from_kernel)?;
-        }
-    }
-    if let Some(Some(price)) = body.price_won {
-        validate_int_range(Some(price), 0, i64::MAX, "price_won")?;
-    }
-    if let Some(Some(capacity)) = body.capacity_milli {
-        validate_int_range(Some(capacity), 1, i64::MAX, "capacity_milli")?;
-    }
-    if let Some(Some(year)) = body.model_year {
-        validate_int_range(
-            Some(i64::from(year)),
-            i64::from(MODEL_YEAR_MIN),
-            i64::from(MODEL_YEAR_MAX),
-            "model_year",
-        )?;
-    }
-    if let Some(Some(hours)) = body.usage_hours {
-        validate_int_range(Some(i64::from(hours)), 0, i64::MAX, "usage_hours")?;
-    }
-    Ok(())
-}
-
-/// Bound the optional listing text fields shared by create/update against the
-/// migration 0043 `char_length` CHECKs. Counts the raw persisted text.
-fn validate_listing_text_bounds(
-    badge: Option<&str>,
-    usage_label: Option<&str>,
-    condition_label: Option<&str>,
-    availability: Option<&str>,
-    location: Option<&str>,
-    description: Option<&str>,
-) -> Result<(), RestError> {
-    for (value, max, field) in [
-        (badge, BADGE_MAX_CHARS, "badge"),
-        (usage_label, USAGE_LABEL_MAX_CHARS, "usage_label"),
-        (
-            condition_label,
-            CONDITION_LABEL_MAX_CHARS,
-            "condition_label",
-        ),
-        (availability, AVAILABILITY_MAX_CHARS, "availability"),
-        (location, LOCATION_MAX_CHARS, "location"),
-        (description, DESCRIPTION_MAX_CHARS, "description"),
-    ] {
-        if let Some(text) = value {
-            validate_bounded_text(text, max, field).map_err(RestError::from_kernel)?;
-        }
-    }
-    Ok(())
-}
+mod listing_validation;
+use listing_validation::{validate_create_listing, validate_update_listing};
 
 // ---------------------------------------------------------------------------
 // Rate limiter (same DB-backed fixed-window scheme as the auth/support edges)

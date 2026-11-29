@@ -26,6 +26,9 @@
     "/api/v1/evaluation/employees/{employee_id}/reviews": [
       "get"
     ],
+    "/api/v1/evaluation/enrollment-candidates": [
+      "get"
+    ],
     "/api/v1/evaluation/my-tasks": [
       "get"
     ],
@@ -58,6 +61,7 @@
     "EvaluationCycleStage",
     "EvaluationCycleSummary",
     "EvaluationCycleTransition",
+    "EvaluationEnrollmentCandidate",
     "EvaluationEvidenceKind",
     "EvaluationEvidenceLink",
     "EvaluationEvidenceLinkInput",

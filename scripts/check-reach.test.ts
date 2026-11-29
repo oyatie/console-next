@@ -6,7 +6,18 @@ import { REACH } from "../e2e/record-actions/reach";
 import { spawnSync } from "node:child_process";
 import { expect, test } from "vitest";
 // @ts-expect-error: a plain .mjs script, typed by its use here
-import { check, editableLabels, required, operationGaps, checkOperations, lowerOperations, releasePackages, operationsAtBase } from "./check-reach.mjs";
+import { check, editableLabels, required, operationGaps, checkOperations, lowerOperations, releasePackages, releasePathFilter, operationsAtBase } from "./check-reach.mjs";
+
+test("a separately mounted router follows its Cargo feature even when it shares a shipped crate", () => {
+  const metadata = { console: { "route-features": { "/api/v1/storefront/": "sales" } } };
+  const app = { metadata, features: { default: ["internal"], internal: [], sales: ["internal"] } };
+  expect(releasePathFilter(app)("/api/v1/sales/listings")).toBe(true);
+  const mountedByApp = { ...app, metadata: { console: { "route-features": { "/api/v1/collaboration/calendar/": "internal" } } } };
+  expect(releasePathFilter(mountedByApp)("/api/v1/collaboration/calendar/events", false)).toBe(true);
+  expect(releasePathFilter(mountedByApp)("/api/v1/collaboration/polls", false)).toBe(false);
+  expect(releasePathFilter(app)("/api/v1/storefront/listings")).toBe(false);
+  expect(releasePathFilter({ ...app, features: { ...app.features, default: ["sales"] } })("/api/v1/storefront/listings")).toBe(true);
+});
 
 test("a retired N-1 read stays served without requiring a product call", () => {
   const spec = { paths: { "/api/v1/employees/{id}/onboarding-checklist": { get: { deprecated: true } }, "/api/v1/lifecycle-cases/{id}": { get: {} } } };

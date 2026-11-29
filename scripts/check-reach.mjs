@@ -90,7 +90,7 @@ export function check({ lifecycle, reach, baseline, facts, untracked, labels, ca
 }
 
 /** Cargo's default feature closure owns which optional REST packages ship. */
-export function releasePackages(app) {
+function releaseFeatures(app) {
   const enabled = new Set(), pending = ["default"];
   while (pending.length) {
     const feature = pending.pop();
@@ -98,7 +98,25 @@ export function releasePackages(app) {
     enabled.add(feature);
     pending.push(...(app.features[feature] ?? []));
   }
+  return enabled;
+}
+
+export function releasePackages(app, enabled = releaseFeatures(app)) {
   return new Set(app.dependencies.filter((d) => (d.kind == null) && (!d.optional || enabled.has(`dep:${d.name}`) || enabled.has(d.name) || [...enabled].some((f) => f.startsWith(`${d.name}/`)))).map((d) => d.name));
+}
+
+/** Feature-split routers can mount only part of a compiled REST crate. */
+export function releasePathFilter(app) {
+  const enabled = releaseFeatures(app);
+  const entries = Object.entries(app.metadata?.console?.["route-features"] ?? {});
+  for (const [prefix, feature] of entries) {
+    if (!prefix.startsWith("/api/") || !prefix.endsWith("/") || !Object.hasOwn(app.features, feature))
+      throw new Error(`reach: invalid route feature ${prefix} -> ${feature}`);
+  }
+  return (pathname, packageShipped = true) => {
+    const matches = entries.filter(([prefix]) => pathname.startsWith(prefix));
+    return matches.length ? matches.every(([, feature]) => enabled.has(feature)) : packageShipped;
+  };
 }
 
 /** Only executable call expressions count; types, cache prefixes and test fixtures cannot reach an op. */
@@ -202,7 +220,9 @@ function operationTree(files, root = ROOT) {
   const metadata = spawnSync("cargo", ["metadata", "--offline", "--no-deps", "--format-version", "1"], { cwd: path.join(root, "backend"), encoding: "utf8", maxBuffer: 1 << 26 });
   if (metadata.status !== 0) throw new Error(`reach: release metadata unreadable: ${metadata.stderr}`);
   const { packages } = JSON.parse(metadata.stdout);
-  const shipped = releasePackages(packages.find((p) => p.name === "console-app"));
+  const app = packages.find((p) => p.name === "console-app");
+  const shipped = releasePackages(app);
+  const mounted = releasePathFilter(app);
   const releaseCrates = new Set(), crates = new Map();
   for (const p of packages) {
     const dir = path.dirname(p.manifest_path), relative = path.relative(realpathSync(path.join(root, "backend/crates")), dir);
@@ -221,7 +241,7 @@ function operationTree(files, root = ROOT) {
   const owners = new Map(Object.entries(spec.paths).flatMap(([p, item]) => Object.keys(item).map((m) => [`${m.toUpperCase()} ${p}`, crates.get(`${m.toUpperCase()} ${p.replace(/[{}]/g, "")}`)]).filter(([, c]) => c)));
   const uncalled = operationGaps({ spec, files, crates: owners });
   const modules = new Set(["identity", "orgchange", "attendance", "payroll"]);
-  return { uncalled, gaps: uncalled.filter((op) => !owners.has(op) || releaseCrates.has(owners.get(op))), served: new Set(owners.keys()), dispositionGaps: uncalled.filter(op => modules.has(owners.get(op))) };
+  return { uncalled, gaps: uncalled.filter((op) => mounted(op.slice(op.indexOf(" ") + 1), !owners.has(op) || releaseCrates.has(owners.get(op)))), served: new Set(owners.keys()), dispositionGaps: uncalled.filter(op => modules.has(owners.get(op))) };
 }
 
 const walk = (dir) => readdirSync(dir).flatMap((n) => { const p = path.join(dir, n); return statSync(p).isDirectory() ? walk(p) : /\.[jt]sx?$/.test(n) && !/\.(test|gallery)\./.test(n) ? [p] : []; });

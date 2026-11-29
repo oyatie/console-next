@@ -47,3 +47,36 @@ export function submitReview(subject_id: string, kind: Kind, key: string) {
     params: { path: { subject_id, kind } }, headers: { "Idempotency-Key": key },
   })));
 }
+
+export type CycleDetail = Schema["EvaluationCycleDetail"];
+export type CycleAction = Schema["EvaluationCycleTransition"];
+export type Calibration = Schema["CalibrateEvaluationSubjectRequest"];
+export type Assignment = Schema["AddEvaluationSubjectRequest"];
+export const cyclePath = "/api/v1/evaluation/cycles/{cycle_id}";
+export const preflightPath = "/api/v1/evaluation/cycles/{cycle_id}/preflight";
+export const cycleQuery = (cycle_id: string) => get(cyclePath, { params: { path: { cycle_id } } });
+export const preflightQuery = (cycle_id: string) => get(preflightPath, { params: { path: { cycle_id } } });
+export const cycleReads = ["/api/v1/evaluation/cycles", subjectPath, "/api/v1/evaluation/my-tasks", "/api/v1/evaluation/employees/{employee_id}/reviews"] as const;
+
+export function changeCycle(cycle_id: string, action: CycleAction, key: string) {
+  const options = { params: { path: { cycle_id } }, headers: { "Idempotency-Key": key } };
+  switch (action) {
+    case "open": return recorded(unwrap(api.POST("/api/v1/evaluation/cycles/{cycle_id}/open", options)));
+    case "start_calibration": return recorded(unwrap(api.POST("/api/v1/evaluation/cycles/{cycle_id}/start-calibration", options)));
+    case "finalize": return recorded(unwrap(api.POST("/api/v1/evaluation/cycles/{cycle_id}/finalize", options)));
+    case "archive": return recorded(unwrap(api.POST("/api/v1/evaluation/cycles/{cycle_id}/archive", options)));
+  }
+}
+export const candidatesQuery = (search: string, managers: boolean, offset: number) =>
+  get("/api/v1/evaluation/enrollment-candidates", { params: { query: { search, managers, offset } } });
+export function enrollSubject(body: Assignment, key: string) {
+  return recorded(unwrap(api.POST("/api/v1/evaluation/subjects", { headers: { "Idempotency-Key": key }, body })));
+}
+export function calibrateSubject(subject_id: string, body: Calibration, key: string) {
+  return recorded(unwrap(api.POST("/api/v1/evaluation/subjects/{subject_id}/calibrate", {
+    params: { path: { subject_id } }, headers: { "Idempotency-Key": key }, body,
+  })));
+}
+
+export const employeeReviews = (employee_id: string) =>
+  get("/api/v1/evaluation/employees/{employee_id}/reviews", { params: { path: { employee_id } } });

@@ -39,6 +39,7 @@ use uuid::Uuid;
 // Route paths (exported for the openapi drift test)
 // ---------------------------------------------------------------------------
 
+pub const EVALUATION_CANDIDATES_PATH: &str = "/api/v1/evaluation/enrollment-candidates";
 pub const EVALUATION_CYCLES_PATH: &str = "/api/v1/evaluation/cycles";
 pub const EVALUATION_CYCLE_PATH_TEMPLATE: &str = "/api/v1/evaluation/cycles/{cycle_id}";
 pub const EVALUATION_CYCLE_PREFLIGHT_PATH_TEMPLATE: &str =
@@ -64,6 +65,7 @@ pub const EVALUATION_MY_TASKS_PATH: &str = "/api/v1/evaluation/my-tasks";
 pub const EVALUATION_EMPLOYEE_REVIEWS_PATH_TEMPLATE: &str =
     "/api/v1/evaluation/employees/{employee_id}/reviews";
 pub const EVALUATION_ROUTE_PATHS: &[&str] = &[
+    EVALUATION_CANDIDATES_PATH,
     EVALUATION_CYCLES_PATH,
     EVALUATION_CYCLE_PATH_TEMPLATE,
     EVALUATION_CYCLE_PREFLIGHT_PATH_TEMPLATE,
@@ -115,11 +117,18 @@ pub fn router(state: EvaluationRestState) -> Router {
     let pool = state.store.pool().clone();
     let routes = Router::new()
         .route(
+            EVALUATION_CANDIDATES_PATH,
+            get(cycles::enrollment_candidates),
+        )
+        .route(
             EVALUATION_CYCLES_PATH,
             get(cycles::list_cycles).post(cycles::create_cycle),
         )
-        .route(EVALUATION_CYCLE_PATH_TEMPLATE, get(get_cycle))
-        .route(EVALUATION_CYCLE_PREFLIGHT_PATH_TEMPLATE, get(preflight))
+        .route(EVALUATION_CYCLE_PATH_TEMPLATE, get(cycles::get_cycle))
+        .route(
+            EVALUATION_CYCLE_PREFLIGHT_PATH_TEMPLATE,
+            get(cycles::preflight),
+        )
         .route(EVALUATION_CYCLE_OPEN_PATH_TEMPLATE, post(open_cycle))
         .route(
             EVALUATION_CYCLE_START_CALIBRATION_PATH_TEMPLATE,
@@ -218,38 +227,6 @@ struct ErrorPayload {
 // ---------------------------------------------------------------------------
 // Cycle handlers
 // ---------------------------------------------------------------------------
-
-async fn get_cycle(
-    State(state): State<EvaluationRestState>,
-    headers: HeaderMap,
-    Path(cycle_id): Path<Uuid>,
-) -> Result<Json<CycleDetail>, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    require_feature(&principal, Feature::EvaluationRead)?;
-    let detail = state
-        .store
-        .get_cycle(cycle_id)
-        .await
-        .map_err(RestError::from_store)?
-        .ok_or_else(not_found_cycle)?;
-    Ok(Json(detail))
-}
-
-async fn preflight(
-    State(state): State<EvaluationRestState>,
-    headers: HeaderMap,
-    Path(cycle_id): Path<Uuid>,
-) -> Result<Json<PreflightReport>, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    require_feature(&principal, Feature::EvaluationRead)?;
-    let report = state
-        .store
-        .preflight(cycle_id)
-        .await
-        .map_err(RestError::from_store)?
-        .ok_or_else(not_found_cycle)?;
-    Ok(Json(report))
-}
 
 async fn open_cycle(
     state: State<EvaluationRestState>,

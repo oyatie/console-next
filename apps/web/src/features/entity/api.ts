@@ -204,3 +204,12 @@ export type CheckPreview = { answer: CheckAnswer; command_id: string; values: { 
 
 /** Keep the current certificate as evidence without recording a reissue. */
 export const attachRegistrationOriginal = (key: string, registrationId: string, documentId: string) => unwrap(api.POST("/api/v1/business-registrations/{registrationId}/original", { params: { path: { registrationId }, header: once(key) }, body: { document_id: documentId } }));
+
+export const closureFilingsQuery = (workplaceId: string) =>
+  get("/api/v1/workplaces/{workplaceId}/closure-filings", { params: { path: { workplaceId } } });
+export type ClosureFiling = components["schemas"]["WorkplaceClosureFilings"]["items"][number];
+export type ClosureFilingUpdate = components["schemas"]["WorkplaceClosureFilingUpdate"];
+export const updateClosureFiling = (key: string, workplaceId: string, body: ClosureFilingUpdate) =>
+  unwrap(api.POST("/api/v1/workplaces/{workplaceId}/closure-filings", {
+    params: { path: { workplaceId }, header: once(key) }, body,
+  }));

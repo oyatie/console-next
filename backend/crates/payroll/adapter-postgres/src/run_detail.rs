@@ -66,6 +66,7 @@ pub struct PayrollLineSummary {
     pub calculation_version: Option<i32>,
     pub wage_source_revision: Option<i32>,
     pub wage_source_ref: Option<String>,
+    pub overtime_reconciled: bool,
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
@@ -106,7 +107,13 @@ pub async fn get_run_filtered_in_tx(
     };
     let run = run_summary_from_row(&run_row)?;
     let legal_basis: Value = run_row.try_get("legal_basis")?;
-    let source_summary: Value = run_row.try_get("source_summary")?;
+    let mut source_summary: Value = run_row.try_get("source_summary")?;
+    if run.kind.as_deref() == Some("EXIT_SETTLEMENT")
+        && let Some(statement) =
+            crate::pay_groups::exit_statement::review_statement(tx, run_id).await?
+    {
+        source_summary["exit_payment_statement"] = statement;
+    }
 
     let counts_row = sqlx::query(
         "SELECT COUNT(*)::bigint AS run_lines_total, \
@@ -124,10 +131,6 @@ pub async fn get_run_filtered_in_tx(
         SELECT COUNT(*)::bigint
         FROM payroll_draft_lines l
         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
-        LEFT JOIN LATERAL (
-            SELECT revision, source_ref FROM payroll_wage_sources w WHERE w.org_id=l.org_id
-                AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1
-        ) w ON true
         LEFT JOIN LATERAL (
             SELECT r.attributes
             FROM org_unit_revisions r
@@ -169,7 +172,7 @@ pub async fn get_run_filtered_in_tx(
                l.gross_pay_source_present, l.net_pay_source_present,
                l.bank_account_registered,
                l.nts_tax_row_status, l.calculation_status, l.blockers,
-               c.version AS calculation_version, w.revision AS wage_source_revision, w.source_ref AS wage_source_ref,
+               c.version AS calculation_version, w.revision AS wage_source_revision, w.source_ref AS wage_source_ref, COALESCE(w.reconciled,false) AS overtime_reconciled,
                c.base_pay_won,
                c.overtime_pay_won,
                c.meal_allowance_won,
@@ -182,7 +185,7 @@ pub async fn get_run_filtered_in_tx(
         FROM payroll_draft_lines l
         LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
         LEFT JOIN LATERAL (
-            SELECT revision, source_ref FROM payroll_wage_sources w WHERE w.org_id=l.org_id
+            SELECT revision, source_ref, figures ? 'reconciliation' AS reconciled FROM payroll_wage_sources w WHERE w.org_id=l.org_id
                 AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1
         ) w ON true
         LEFT JOIN LATERAL (

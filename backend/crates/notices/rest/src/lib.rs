@@ -2,7 +2,7 @@
 //!
 //! A published notice's title/body/audience is readable by any authenticated
 //! org member; drafts, draft edits, publish, progress, and the receipts drill
-//! are gated behind [`Feature::NoticeManage`] (the HQ/announcement tier).
+//! are gated behind [`console_platform_authz::Feature::NoticeManage`] (the HQ/announcement tier).
 //! Receipt acknowledgment is recipient-scoped from the
 //! authenticated principal, exactly like the notifications mark-read idiom —
 //! never from request input. Draft existence never leaks to non-managers
@@ -20,7 +20,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use console_kernel_core::{BranchId, KernelError, NoticeId, TraceContext};
+use console_kernel_core::{KernelError, NoticeId, TraceContext};
 use console_notices_adapter_postgres::PgNoticeStore;
 use console_notices_application::{
     AcknowledgeNoticeCommand, CreateDraftNoticeCommand, GetNoticeQuery, ListNoticeReceiptsQuery,
@@ -28,7 +28,7 @@ use console_notices_application::{
     UpdateDraftNoticeCommand,
 };
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Action, Feature, Principal, authorize, authorize_org_wide};
+use console_platform_authz::Principal;
 use console_platform_request_context::RequestContextError;
 use serde::Deserialize;
 
@@ -95,16 +95,7 @@ struct ReceiptsParams {
 
 /// Check notice publication against its intended audience. Only a concrete branch
 /// permits a branch-scoped publisher; a shared audience requires tenant-wide authority.
-pub fn authorize_publication(
-    principal: &Principal,
-    branch: Option<BranchId>,
-) -> Result<(), KernelError> {
-    let action = Action::new(Feature::NoticeManage);
-    match branch {
-        Some(branch) => authorize(principal, action, branch),
-        None => authorize_org_wide(principal, action),
-    }
-}
+pub use console_platform_authz::authorize_publication;
 
 /// `true` when the principal holds the publish tier (draft visibility +
 /// publish/progress/receipts + per-row progress hydration). Deny-by-default

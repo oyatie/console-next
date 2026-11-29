@@ -20,6 +20,7 @@ pub struct IdentityRestState {
     pub(crate) benefit_access: fn(&console_platform_authz::Principal) -> (bool, bool),
     pub(crate) ledger_access: fn(&console_platform_authz::Principal) -> bool,
     pub(crate) documents_served: bool,
+    pub(crate) sales_served: bool,
     pub(crate) projection_available: fn(&console_platform_authz::Principal) -> bool,
     pub(crate) store: PgOrgStore,
     pub(crate) tenant_facts: Arc<dyn TenantFactsRead>,
@@ -42,6 +43,7 @@ impl IdentityRestState {
             benefit_access: |_| (false, false),
             ledger_access: |_| false,
             documents_served: false,
+            sales_served: false,
             projection_available: |_| false,
             evidence_access: |_| (false, false, false),
             compliance_access: |_| (false, false),
@@ -56,6 +58,12 @@ impl IdentityRestState {
     #[must_use]
     pub fn with_passkey_step_up(mut self, passkey_step_up: Option<PasskeyService>) -> Self {
         self.passkey_step_up = passkey_step_up;
+        self
+    }
+
+    #[must_use]
+    pub fn with_sales_served(mut self, served: bool) -> Self {
+        self.sales_served = served;
         self
     }
 

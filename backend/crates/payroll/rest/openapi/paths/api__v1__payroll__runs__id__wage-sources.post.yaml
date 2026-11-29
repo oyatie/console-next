@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
 tags:
 - payroll

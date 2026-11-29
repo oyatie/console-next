@@ -80,3 +80,60 @@ pub(super) async fn list_cycles(
         .map_err(RestError::from_store)?;
     Ok(Json(page))
 }
+
+#[derive(Debug, Deserialize)]
+pub(super) struct CandidateSearch {
+    search: String,
+    #[serde(default)]
+    managers: bool,
+    #[serde(default)]
+    offset: u32,
+}
+
+pub(super) async fn enrollment_candidates(
+    State(state): State<EvaluationRestState>,
+    headers: HeaderMap,
+    Query(query): Query<CandidateSearch>,
+) -> Result<Json<Vec<console_evaluation_application::EnrollmentCandidate>>, RestError> {
+    let principal = principal_from_headers(&state, &headers).await?;
+    require_feature(&principal, MANAGE)?;
+    let search = bounded_required(&query.search, 1, 120, "search")?;
+    state
+        .store
+        .enrollment_candidates(search, query.managers, i64::from(query.offset))
+        .await
+        .map(Json)
+        .map_err(RestError::from_store)
+}
+
+pub(super) async fn get_cycle(
+    State(state): State<EvaluationRestState>,
+    headers: HeaderMap,
+    Path(cycle_id): Path<Uuid>,
+) -> Result<Json<CycleDetail>, RestError> {
+    let principal = principal_from_headers(&state, &headers).await?;
+    require_feature(&principal, Feature::EvaluationRead)?;
+    let detail = state
+        .store
+        .get_cycle(cycle_id)
+        .await
+        .map_err(RestError::from_store)?
+        .ok_or_else(not_found_cycle)?;
+    Ok(Json(detail))
+}
+
+pub(super) async fn preflight(
+    State(state): State<EvaluationRestState>,
+    headers: HeaderMap,
+    Path(cycle_id): Path<Uuid>,
+) -> Result<Json<PreflightReport>, RestError> {
+    let principal = principal_from_headers(&state, &headers).await?;
+    require_feature(&principal, Feature::EvaluationRead)?;
+    let report = state
+        .store
+        .preflight(cycle_id)
+        .await
+        .map_err(RestError::from_store)?
+        .ok_or_else(not_found_cycle)?;
+    Ok(Json(report))
+}

@@ -58,6 +58,8 @@ test("the screens drawn through built patterns declare them, and no other route 
     "/access/check": "form",
     "/access/policies": "list-record",
     "/access/policies/$draftId": "document-decision",
+    "/sales/inquiries": "worklist",
+    "/sales/listings": "list-record",
     "/inbox": "worklist",
     "/leave": "form",
     "/payslips": "phone-statement",

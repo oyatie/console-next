@@ -50,6 +50,23 @@ properties:
     type: string
   detail:
     type: object
+    additionalProperties: true
+    properties:
+      attendance_holds:
+        type: array
+        items:
+          type: object
+          additionalProperties: true
+          required: [work_date, from_minutes, to_minutes, entry_id, settlement_state]
+          properties:
+            work_date: { type: string, format: date }
+            from_minutes: { type: integer }
+            to_minutes: { type: integer }
+            entry_id: { type: string, format: uuid }
+            prior_rejection_id: { type: [string, 'null'], format: uuid }
+            prior_rejection_reason: { type: [string, 'null'] }
+            settlement_state: { type: string }
+
   linked_refs:
     type: array
     description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the

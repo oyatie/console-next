@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::access::require_run_in_tx;
-use crate::lifecycle::{audit_event, run_detail_in_tx};
+use crate::lifecycle::audit_event;
+use crate::run_detail::run_detail_in_tx;
 use crate::{PayrollRestState, RestError, principal_from_headers};
 use axum::Json;
 use axum::extract::{Path, State};
@@ -49,6 +50,20 @@ async fn calculate(
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
             let verified: Vec<Uuid> = if let Some(input) = body {
+                let mut claims: Vec<_> = input
+                    .wage_sources
+                    .iter()
+                    .filter_map(|row| row.reconciliation.as_ref())
+                    .flat_map(|reconciliation| &reconciliation.items)
+                    .collect();
+                if claims.len() > 1000 {
+                    return Err(RestError::from_lifecycle(
+                        lifecycle::LifecycleError::Validation(
+                            "at most 1000 overtime intervals per upload".into(),
+                        ),
+                    ));
+                }
+                claims.sort_by_key(|item| (item.work.work_date, item.work.employee_id));
                 lifecycle::wage_sources::record_wage_sources_in_tx(
                     tx,
                     run_id,
@@ -57,6 +72,18 @@ async fn calculate(
                 )
                 .await
                 .map_err(RestError::from_lifecycle)?;
+                for claim in claims {
+                    if !verify_overtime(tx, *org.as_uuid(), &claim.work, &claim.pay_component)
+                        .await
+                        .map_err(RestError::from_lifecycle)?
+                    {
+                        return Err(RestError::from_lifecycle(
+                            lifecycle::LifecycleError::InvalidState(
+                                "overtime evidence no longer covers this work interval".into(),
+                            ),
+                        ));
+                    }
+                }
                 input
                     .wage_sources
                     .iter()
@@ -66,6 +93,9 @@ async fn calculate(
                 Vec::new()
             };
             let outcome = lifecycle::calculate_run_in_tx(tx, run_id)
+                .await
+                .map_err(RestError::from_lifecycle)?;
+            refresh_holds(tx, run_id)
                 .await
                 .map_err(RestError::from_lifecycle)?;
             if !verified.is_empty() {
@@ -93,4 +123,97 @@ async fn calculate(
     })
     .await?;
     Ok(Json(detail).into_response())
+}
+
+pub const OVERTIME_CHECKS: lifecycle::overtime::OvertimeChecks =
+    lifecycle::overtime::OvertimeChecks {
+        source: verify_overtime,
+        refresh_holds,
+    };
+fn refresh_holds<'a, 'c>(
+    tx: &'a mut sqlx::Transaction<'c, sqlx::Postgres>,
+    run: Uuid,
+) -> std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<bool, lifecycle::LifecycleError>> + Send + 'a>,
+> {
+    Box::pin(async move {
+        let regular: bool = sqlx::query_scalar(
+            "SELECT kind IS DISTINCT FROM 'EXIT_SETTLEMENT' FROM payroll_draft_runs WHERE id=$1",
+        )
+        .bind(run)
+        .fetch_one(tx.as_mut())
+        .await?;
+        if !regular {
+            return Ok(false);
+        }
+        let period = lifecycle::overtime_holds::attendance_period(tx, run).await?;
+        let holds = console_attendance_adapter_postgres::payroll_overtime_holds_for_employees(
+            tx,
+            period.org,
+            &period.employees,
+            period.first,
+            period.last,
+            period.cutoff,
+        )
+        .await
+        .map_err(attendance_error)?;
+        lifecycle::overtime_holds::sync_in_tx(tx, run, &holds).await
+    })
+}
+fn attendance_error(
+    err: console_attendance_adapter_postgres::ScheduleStoreError,
+) -> lifecycle::LifecycleError {
+    tracing::error!(error=%err,"overtime evidence read failed");
+    lifecycle::LifecycleError::from(sqlx::Error::Protocol(
+        "overtime evidence read failed".into(),
+    ))
+}
+
+pub fn verify_overtime<'a, 'c>(
+    tx: &'a mut sqlx::Transaction<'c, sqlx::Postgres>,
+    org: Uuid,
+    work: &'a console_attendance_application::overtime::OvertimeWorkSource,
+    component: &'a str,
+) -> std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<bool, lifecycle::LifecycleError>> + Send + 'a>,
+> {
+    Box::pin(async move {
+        console_attendance_adapter_postgres::verify_overtime_component(tx, org, work, component)
+            .await
+            .map_err(attendance_error)
+    })
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ReceiptParams {
+    employee_id: Uuid,
+}
+pub(crate) async fn overtime_receipts(
+    State(state): State<PayrollRestState>,
+    headers: HeaderMap,
+    Path(run): Path<Uuid>,
+    axum::extract::Query(params): axum::extract::Query<ReceiptParams>,
+) -> Result<Response, RestError> {
+    let principal = principal_from_headers(&state, &headers).await?;
+    let (org, actor) = (principal.org_id, principal.user_id);
+    let rows =
+        with_audits::<_, Vec<serde_json::Value>, RestError>(state.store.pool(), org, move |tx| {
+            Box::pin(async move {
+                require_run_in_tx(tx, org, actor, Feature::PayrollRunRead, run).await?;
+                let rows = lifecycle::overtime::receipts_in_tx(tx, run, params.employee_id)
+                    .await
+                    .map_err(RestError::from_lifecycle)?;
+                let event = audit_event(
+                    actor,
+                    org,
+                    "payroll_run.overtime_receipts_read",
+                    "payroll_draft_run",
+                    run,
+                    None,
+                )?;
+                Ok((rows, vec![event]))
+            })
+        })
+        .await?;
+    Ok(Json(rows).into_response())
 }

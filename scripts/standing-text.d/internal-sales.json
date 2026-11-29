@@ -1,0 +1,24 @@
+{
+  "baseline": {
+    "apps/web/src/features/sales/ui/inquiries.tsx#SalesInquiries": 35,
+    "apps/web/src/features/sales/ui/listings.tsx#SalesListings": 35
+  },
+  "newScreens": {
+    "apps/web/src/features/sales/ui/inquiries.tsx#SalesInquiries": {
+      "FACT": 14,
+      "REFUSAL": 19,
+      "EMPTY": 1,
+      "LEGAL": 0,
+      "RECEIPT": 1,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/sales/ui/listings.tsx#SalesListings": {
+      "FACT": 14,
+      "REFUSAL": 19,
+      "EMPTY": 1,
+      "LEGAL": 0,
+      "RECEIPT": 1,
+      "EXPLANATION": 0
+    }
+  }
+}

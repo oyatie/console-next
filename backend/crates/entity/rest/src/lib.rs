@@ -19,6 +19,7 @@ mod asof;
 mod auth;
 // --- lane: UX-R2 ENDS ---
 mod close_plan;
+mod closure_filings;
 mod corrections;
 mod docs;
 // --- lane: CRUD ---
@@ -121,6 +122,7 @@ pub const ORG_STRUCTURE_UNIT_DETAILS_PATH: &str = "/api/v1/org-structure/units/{
 pub const LEGAL_ENTITY_END_OPTIONS_PATH: &str = "/api/v1/legal-entities/{entityId}/end-options";
 pub const WORKPLACE_END_OPTIONS_PATH: &str = "/api/v1/workplaces/{workplaceId}/end-options";
 // --- lane: UX-R2 ENDS ---
+pub const WORKPLACE_CLOSURE_FILINGS_PATH: &str = "/api/v1/workplaces/{workplaceId}/closure-filings";
 pub const WORKPLACE_CLOSE_PLAN_PATH: &str = "/api/v1/workplaces/{workplaceId}/close-plan";
 pub const WORKPLACE_CLOSE_PLAN_CANCEL_PATH: &str =
     "/api/v1/workplaces/{workplaceId}/close-plan/cancel";
@@ -314,6 +316,10 @@ pub fn router(state: EntityRestState) -> Router {
             get(close_plan::read).post(close_plan::plan),
         )
         .route(WORKPLACE_CLOSE_PLAN_CANCEL_PATH, post(close_plan::cancel))
+        .route(
+            WORKPLACE_CLOSURE_FILINGS_PATH,
+            get(closure_filings::read).post(closure_filings::update),
+        )
         .with_state(state);
     console_platform_request_context::with_request_context(router, verifier.clone(), pool.clone())
         .merge(

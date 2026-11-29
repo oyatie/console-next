@@ -137,6 +137,12 @@
     "/api/v1/access/grants/{grantId}/notice": [
       "post"
     ],
+    "/api/v1/access/invites": [
+      "post"
+    ],
+    "/api/v1/access/invites/preview": [
+      "post"
+    ],
     "/api/v1/access/me": [
       "get"
     ],
@@ -145,6 +151,12 @@
     ],
     "/api/v1/access/ops-usage": [
       "get"
+    ],
+    "/api/v1/access/ops/holders": [
+      "post"
+    ],
+    "/api/v1/access/ops/holders/release": [
+      "post"
     ],
     "/api/v1/access/people/{id}": [
       "get"
@@ -247,6 +259,21 @@
     "/api/v1/auth/privacy-consent/status": [
       "post"
     ],
+    "/api/v1/auth/recovery/challenge": [
+      "post"
+    ],
+    "/api/v1/auth/recovery/codes/generate": [
+      "post"
+    ],
+    "/api/v1/auth/recovery/contact": [
+      "put"
+    ],
+    "/api/v1/auth/recovery/redeem": [
+      "post"
+    ],
+    "/api/v1/auth/recovery/status": [
+      "get"
+    ],
     "/api/v1/auth/token/refresh": [
       "post"
     ],
@@ -289,6 +316,9 @@
     "/api/v1/group-admin/tenant-context/exit": [
       "post"
     ],
+    "/api/v1/me/access-log": [
+      "get"
+    ],
     "/api/v1/me/action-inbox": [
       "get"
     ],
@@ -307,9 +337,6 @@
     ],
     "/api/v1/me/action-inbox/reference/{id}/read": [
       "post"
-    ],
-    "/api/v1/me/access-log": [
-      "get"
     ],
     "/api/v1/me/authz": [
       "get"
@@ -438,6 +465,7 @@
       "post"
     ],
     "/api/v1/tenant/company-domain/request": [
+      "delete",
       "get",
       "post"
     ],
@@ -520,6 +548,7 @@
     "AccessGrantPreview",
     "AccessGrantPreviewItem",
     "AccessGranters",
+    "AccessInviteGrantLineInput",
     "AccessLevel",
     "AccessLogEvent",
     "AccessLogPage",
@@ -563,6 +592,8 @@
     "ConsoleRouteTelemetryAccepted",
     "ConsoleRouteTelemetryEventKind",
     "ConsoleRouteTelemetryRequest",
+    "CreateAccessInviteRequest",
+    "CreateAccessInviteResponse",
     "CreateAccessRequest",
     "CreateAccessRoleRequest",
     "CreateBranchRequest",
@@ -578,6 +609,7 @@
     "CurrentUser",
     "DecisionLogRow",
     "DeletePasskeyRequest",
+    "DesignateOpsHolderRequest",
     "DeviceLoginApproveRequest",
     "DeviceLoginApproveSessionRequest",
     "DeviceLoginPollRequest",
@@ -588,6 +620,8 @@
     "EmployeeView",
     "EnrollHandoffRequest",
     "EnrollHandoffResponse",
+    "GenerateRecoveryCodesRequest",
+    "GenerateRecoveryCodesResponse",
     "InvitePlatformOperatorRequest",
     "LogoutRequest",
     "MeAuthzCapability",
@@ -599,6 +633,7 @@
     "MyAccessLogPage",
     "MyWorkbenchResponse",
     "OpsAccount",
+    "OpsHolderSummary",
     "OpsRecoveryCancelRequest",
     "OpsRecoveryOpenRequest",
     "OpsRecoveryRequest",
@@ -659,11 +694,23 @@
     "PolicySimulateRequest",
     "PolicyUpdateDraftRequest",
     "PolicyVersionResponse",
+    "PreviewAccessInviteItem",
+    "PreviewAccessInviteRequest",
+    "PreviewAccessInviteResponse",
     "PrivacyConsentAcceptRequest",
     "PrivacyConsentStatusResponse",
+    "RecoveryChallengeRequest",
+    "RecoveryChallengeResponse",
+    "RecoveryChannel",
+    "RecoveryCodesSummary",
+    "RecoveryContactStatus",
+    "RecoveryRedeemRequest",
+    "RecoveryRedeemResponse",
+    "RecoveryStatusResponse",
     "RefreshTokenRequest",
     "RegionSummary",
     "ReissuePlatformOperatorInviteRequest",
+    "ReleaseOpsHolderRequest",
     "ReplacePolicyRoleAssignmentsRequest",
     "RevokePlatformOperatorRequest",
     "RouteAdoptionMetric",
@@ -700,14 +747,15 @@
     "TokenPairResponse",
     "UpdateAccessRoleRequest",
     "UpdateBranchRequest",
+    "UpdateMeProfileRequest",
     "UpdatePlatformGroupRequest",
     "UpdatePlatformOrgRequest",
     "UpdatePolicyRoleRequest",
     "UpdatePolicyRoleStatusRequest",
     "UpdateRegionRequest",
-    "UpdateMeProfileRequest",
     "UpdateSelfProfileRequest",
     "UpdateUserRequest",
+    "UpsertRecoveryContactRequest",
     "UserPage",
     "UserSummary",
     "UserTenant",

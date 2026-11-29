@@ -45,3 +45,15 @@ pub(crate) async fn principal(
             ),
         })
 }
+
+pub(crate) fn idempotency(headers: &HeaderMap) -> Result<String, RestError> {
+    headers
+        .get("Idempotency-Key")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            RestError::kernel(KernelError::validation(
+                "Idempotency-Key header is required",
+            ))
+        })
+}

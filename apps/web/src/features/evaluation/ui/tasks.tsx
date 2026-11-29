@@ -20,7 +20,7 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { TextArea } from "../../../ui/field/text-area";
 import { FormPattern } from "../../../ui/patterns/form";
 import { Receipt } from "../../../ui/receipt/receipt";
-import { evaluationTasksQuery, saveReview, subjectPath, subjectQuery, submitReview, type Kind, type Review, type Subject } from "../api";
+import { evaluationTasksQuery, saveReview, cycleReads, subjectQuery, submitReview, type Kind, type Review, type Subject } from "../api";
 import { EvidenceFields, GoalSheet } from "./subject-fields";
 
 type Task = components["schemas"]["EvaluationTaskItem"];
@@ -96,9 +96,9 @@ function ReviewForm({ q, subject, kind, onSubmitted }: {
   const dirty = edited !== undefined;
   const evidence = draft.evidence_links ?? [];
   const save = useCommand({ run: (body: Review, key) => saveReview(subject.id, kind, body, key),
-    invalidates: [subjectPath, "/api/v1/evaluation/my-tasks"], settle: true, onSuccess: () => edit(undefined) });
+    invalidates: cycleReads, settle: true, onSuccess: () => edit(undefined) });
   const send = useCommand({ run: (_: undefined, key) => submitReview(subject.id, kind, key),
-    invalidates: [subjectPath, "/api/v1/evaluation/my-tasks"], onSuccess: onSubmitted });
+    invalidates: cycleReads, onSuccess: onSubmitted });
   const busy = save.isPending || send.isPending;
   const ready = !dirty && previous?.status === "DRAFT" && !!previous.grade && (kind === "self" || previous.evidence_links.length > 0);
   const update = (patch: Partial<Review>) => { save.reset(); edit({ ...draft, ...patch }); };

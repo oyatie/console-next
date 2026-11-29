@@ -20,7 +20,7 @@ use crate::{
 };
 use console_attendance_application::CallerScope;
 use console_attendance_domain::{StrictDurationEvent, schedule::Level};
-use console_platform_db::with_org_conn;
+use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Row, Transaction};
 use time::Duration;
 
@@ -119,7 +119,7 @@ async fn load_totals(
     use crate::{
         records::{
             day::{add, evaluate_day},
-            entries::current,
+            decisions::DayRecords,
             thresholds::RecordSettings,
         },
         schedule::universe::{Universe, today_kst},
@@ -130,7 +130,7 @@ async fn load_totals(
     let last = first + time::Duration::days(6);
     let universe = Universe::load(tx, org, (first.year(), last.year())).await?;
     let people: Vec<_> = members.iter().map(|m| m.id).collect();
-    let entries = current(tx, first, last, Some(&people)).await?;
+    let records = DayRecords::load(tx, tenant, first, last, &people).await?;
     let settings = RecordSettings::load(
         tx,
         tenant,
@@ -144,7 +144,7 @@ async fn load_totals(
         let mut reported = false;
         for offset in 0..7 {
             let date = first + time::Duration::days(offset);
-            let Some(entry) = entries.get(&(member.id, date)) else {
+            let Some(entry) = records.entries.get(&(member.id, date)) else {
                 continue;
             };
             if entry.kind == EntryKind::Void {
@@ -160,7 +160,7 @@ async fn load_totals(
                 &person,
                 date,
                 Some(entry),
-                &[],
+                &records,
                 today,
                 settings.for_entity(person.legal_entity_id)?,
             );
@@ -205,7 +205,7 @@ impl PgAttendanceStore {
         let end = week_start + Duration::days(7);
         let week_start_at = week52_boundary(week_start)?;
         let week_end_at = week52_boundary(end)?;
-        with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
+        with_org_snapshot::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
             let access = load_access(tx).await?;
             let limits = load_limits(tx.as_mut(), org, week_start).await?;
             let org_model = schedule::org::load_org(tx).await?;

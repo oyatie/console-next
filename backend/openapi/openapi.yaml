@@ -4965,6 +4965,42 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/people/{employee_id}/overtime-decisions:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+      tags: [attendance]
+      security: [{ bearerAuth: [] }]
+      operationId: listAttendanceOvertimeDecisions
+      summary: List the signed overtime decisions and reversals for one employee and work date
+      parameters:
+        - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: work_date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Most recent decision first, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceOvertimeRegister' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+      tags: [attendance]
+      security: [{ bearerAuth: [] }]
+      operationId: decideAttendanceOvertime
+      summary: Record a signed decision on an overtime interval or reverse a specific decision
+      parameters:
+        - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceOvertimeDecisionInput' } } } }
+      responses:
+        '200': { description: Idempotent replay of the same intent, content: { application/json: { schema: { $ref: '#/components/schemas/Uuid' } } } }
+        '201': { description: Permanent decision identifier, content: { application/json: { schema: { $ref: '#/components/schemas/Uuid' } } } }
+        '409': { description: Decision has changed or the interval is already covered or lacks recorded excess work, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/schedule/calendar:
     get:
       tags: [attendance]
@@ -14510,6 +14546,25 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalServerError' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/evaluation/enrollment-candidates:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [evaluation]
+      operationId: listEvaluationEnrollmentCandidates
+      summary: Search tenant employees or linked active manager accounts by name or employee number
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: search, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+        - { in: query, name: managers, schema: { type: boolean, default: false } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 4294967295, default: 0 } }
+      responses:
+        '200': { description: Thirty matching candidates and one lookahead for pagination., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EvaluationEnrollmentCandidate' } } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/v1/evaluation/my-tasks:
     get:
       tags: [evaluation]
@@ -17589,6 +17644,111 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LifecycleScheduleConflictBody'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/hr/exit-cases/{id}/payment-date:
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - hr
+      operationId: planExitPaymentDate
+      summary: Record the company payment date for one exit settlement component
+      description: Records a payment plan after HQ confirmation. Requires settlement management over this employee.
+        Refuses dates before the payment window and dates after a released statutory deadline. No disbursement is made.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, planned_pay_date]
+              properties:
+                kind:
+                  type: string
+                  enum: [FINAL_PAY, SEVERANCE_PAY]
+                planned_pay_date:
+                  type: string
+                  format: date
+                expected_pay_date:
+                  type: [string, 'null']
+                  format: date
+                  description: Previously observed plan. Omitted or null means no existing plan.
+      responses:
+        '204':
+          description: Date saved.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/hr/exit-cases/{id}/payment-runs:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - hr
+      operationId: submitExitSettlementRun
+      summary: Submit a single employee settlement component for independent payroll approval
+      description: Requires the verified outstanding settlement statement and receiving destination evidence. Deducts prior reconciled gross amounts, preserves reviewed deductions, verifies severance against the certified revision and uses the saved payment date.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, planned_pay_date, gross_entitlement_won, prior_gross_won, prior_net_won, deductions_won, net_won, statutory_ref, statement_evidence_id, destination_evidence_id]
+              properties:
+                kind: { type: string, enum: [FINAL_PAY, SEVERANCE_PAY] }
+                planned_pay_date: { type: string, format: date }
+                gross_entitlement_won: { type: integer, format: int64 }
+                prior_gross_won: { type: integer, format: int64 }
+                prior_net_won: { type: integer, format: int64 }
+                deductions_won: { type: integer, format: int64 }
+                net_won: { type: integer, format: int64 }
+                statutory_ref: { type: string, minLength: 1, maxLength: 200 }
+                statement_evidence_id: { $ref: '#/components/schemas/Uuid' }
+                destination_evidence_id: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Linked payroll run. An identical retry returns the original run.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [run_id]
+                properties:
+                  run_id: { $ref: '#/components/schemas/Uuid' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
   /api/v1/hr/exit-cases/{id}/reject:
@@ -26964,7 +27124,59 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
   /api/v1/payroll/runs/{id}/wage-sources:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+      tags: [payroll]
+      operationId: listPayrollOvertimeReceipts
+      summary: Read an employee’s current itemized overtime settlement for this run.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+      - name: employee_id
+        in: query
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Settlement receipts for the current wage source revision.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 1000
+                items:
+                  type: object
+                  required: [id, work_date, from_minutes, to_minutes, pay_component, entry_id, evidence_kind, evidence_id, imported_won, entitlement_won, prior_won, due_won, adjustment_won, prior_id, source_ref, source_revision]
+                  properties:
+                    id: { type: string, format: uuid }
+                    work_date: { type: string, format: date }
+                    from_minutes: { type: integer }
+                    to_minutes: { type: integer }
+                    pay_component: { type: string }
+                    entry_id: { type: string, format: uuid }
+                    evidence_kind: { type: string }
+                    evidence_id: { type: string, format: uuid }
+                    imported_won: { type: integer, format: int64 }
+                    entitlement_won: { type: integer, format: int64 }
+                    prior_won: { type: integer, format: int64 }
+                    due_won: { type: integer, format: int64 }
+                    adjustment_won: { type: integer, format: int64 }
+                    prior_id: { type: [string, 'null'], format: uuid }
+                    source_ref: { type: string }
+                    source_revision: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
       tags:
       - payroll
@@ -35093,6 +35305,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workplaces/{workplaceId}/closure-filings:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: workplaceClosureFilings
+      summary: Read workplace closure filings and their history
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: workplaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Registration-specific entries including superseded closures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkplaceClosureFilings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Requires legal entity management for this workplace.
+        '404':
+          description: Workplace or checklist entry unavailable within scope.
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: updateWorkplaceClosureFiling
+      summary: Claim a filing, confirm its due date, or record its disposition
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: workplaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkplaceClosureFilingUpdate'
+      responses:
+        '200':
+          description: Registration-specific entries including superseded closures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkplaceClosureFilings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Requires legal entity management for this workplace.
+        '404':
+          description: Workplace or checklist entry unavailable within scope.
+        '409':
+          description: The entry changed, was resolved, or belongs to a withdrawn closure.
+        '422':
+          description: Invalid action parameters or missing idempotency key.
   /api/v1/workplaces/{workplaceId}/code:
     put:
       tags:
@@ -39824,6 +40103,79 @@ components:
       description: Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box).
       required: [state]
       properties: { state: { type: string, enum: [OPEN, CLOSED, REOPENED] }, lock_id: { type: string, format: uuid, nullable: true }, relock_at: { type: string, format: date-time, nullable: true } }
+    AttendanceOvertimeDecision:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [id, employee_id, work_date, from_minutes, to_minutes, action, reason, recorded_by, recorded_by_name, recorded_at, cancels_id, cancelled]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        employee_id: { $ref: '#/components/schemas/Uuid' }
+        recorded_by: { $ref: '#/components/schemas/Uuid' }
+        recorded_by_name: { type: string }
+        recorded_at: { type: string, format: date-time }
+        cancelled: { type: boolean }
+        reason: { type: [string, "null"] }
+        work_date: { type: string, format: date }
+        from_minutes: { type: integer, minimum: 0, maximum: 2879 }
+        to_minutes: { type: integer, minimum: 1, maximum: 2880 }
+        action: { type: string, enum: [PRIOR_APPROVED, PRIOR_REJECTED, POST_APPROVED, NOT_WORK, CANCEL] }
+        cancels_id: { type: [string, "null"], format: uuid }
+        non_work:
+          type: object
+          additionalProperties: false
+          required: [entry_id, reason_code, evidence_ref, written_notice_on]
+          properties:
+            entry_id: { type: string, format: uuid }
+            reason_code: { type: string, enum: [PERSONAL_PRESENCE, SHIFT_WAIT_NO_WORK, OTHER] }
+            evidence_ref: { type: string, minLength: 1, maxLength: 500 }
+            written_notice_on: { type: string, format: date }
+    AttendanceOvertimeDecisionInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [work_date, from_minutes, to_minutes, action, reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 2000 }
+        work_date: { type: string, format: date }
+        from_minutes: { type: integer, minimum: 0, maximum: 2879 }
+        to_minutes: { type: integer, minimum: 1, maximum: 2880 }
+        action: { type: string, enum: [PRIOR_APPROVED, PRIOR_REJECTED, POST_APPROVED, NOT_WORK, CANCEL] }
+        cancels_id: { type: [string, "null"], format: uuid }
+        non_work:
+          type: object
+          additionalProperties: false
+          required: [entry_id, reason_code, evidence_ref, written_notice_on]
+          properties:
+            entry_id: { type: string, format: uuid }
+            reason_code: { type: string, enum: [PERSONAL_PRESENCE, SHIFT_WAIT_NO_WORK, OTHER] }
+            evidence_ref: { type: string, minLength: 1, maxLength: 500 }
+            written_notice_on: { type: string, format: date }
+    AttendanceOvertimeRegister:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [decisions, sources]
+      properties:
+        decisions: { type: array, items: { $ref: '#/components/schemas/AttendanceOvertimeDecision' } }
+        sources:
+          type: array
+          items:
+            type: object
+            required: [employee_id, work_date, entry_id, from_minutes, to_minutes, attendance_category, reason_code, recognised, settlement_state, pay_components, evidence_kind, evidence_id, prior_rejection_id, prior_rejection_reason]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              work_date: { type: string, format: date }
+              entry_id: { $ref: '#/components/schemas/Uuid' }
+              from_minutes: { type: integer }
+              to_minutes: { type: integer }
+              attendance_category: { type: string }
+              reason_code: { type: string }
+              recognised: { type: boolean }
+              settlement_state: { type: string, enum: [APPROVED, DISPUTED, EXCLUDED, OPEN, SCHEDULE_REQUIRED] }
+              pay_components: { type: array, items: { type: string, enum: [OVERTIME, HOLIDAY, NIGHT] } }
+              evidence_kind: { type: [string, "null"], enum: [DECISION, EXCEPTION_RESOLUTION, null] }
+              evidence_id: { type: [string, "null"], format: uuid }
+              prior_rejection_id: { type: [string, "null"], format: uuid }
+              prior_rejection_reason: { type: [string, "null"] }
     AttendancePattern:
       type: object
       required: [id, name, kind, holiday_rule, weekly_minutes, cycle_days, night_work, status, people_today, layers_active, created_at, created_by_name]
@@ -49671,6 +50023,16 @@ components:
     EvaluationCycleTransition:
       type: string
       enum: [open, start_calibration, finalize, archive]
+    EvaluationEnrollmentCandidate:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [id, name, employee_number, org_unit]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        employee_number: { type: [string, 'null'] }
+        org_unit: { type: [string, 'null'] }
     EvaluationEvidenceKind:
       type: string
       enum: [ATTENDANCE, WORK_ORDER, APPROVAL, KPI, OTHER]
@@ -50316,6 +50678,34 @@ components:
         article:
           type: [string, 'null']
           description: The article the deadline rests on.
+        regular_pay_date:
+          type: string
+          format: date
+          description: Company payday for the employee's final pay period, including the pay group's business-day adjustment.
+        payment_timing:
+          type: string
+          enum: [REGULAR, OFF_CYCLE_REQUIRED, VERIFY_DEADLINE, SCHEDULE_UNAVAILABLE]
+          description: Timing for this component. An earlier off-cycle date must be chosen when the regular payday exceeds the released deadline.
+        planned_pay_date:
+          type: string
+          format: date
+          description: Date explicitly recorded by the employer for this component.
+        can_plan:
+          type: boolean
+          description: Case and component are open for payment planning and the reader can manage settlement.
+        payment_run_id:
+          $ref: '#/components/schemas/Uuid'
+        payment_run_status:
+          type: string
+        disbursement_status:
+          type: string
+          enum: [SCHEDULED, SUBMITTED_TO_BANK, PAID, FAILED]
+        paid_attested_at:
+          type: string
+          format: date-time
+        can_submit_run:
+          type: boolean
+          description: Reader can submit the planned active component to its payroll group for independent approval.
     ExitSettlementInput:
       type: object
       description: Average-wage and ordinary-wage source fields for the statutory severance calculation.
@@ -58877,6 +59267,23 @@ components:
           type: string
         detail:
           type: object
+          additionalProperties: true
+          properties:
+            attendance_holds:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+                required: [work_date, from_minutes, to_minutes, entry_id, settlement_state]
+                properties:
+                  work_date: { type: string, format: date }
+                  from_minutes: { type: integer }
+                  to_minutes: { type: integer }
+                  entry_id: { type: string, format: uuid }
+                  prior_rejection_id: { type: [string, 'null'], format: uuid }
+                  prior_rejection_reason: { type: [string, 'null'] }
+                  settlement_state: { type: string }
+
         linked_refs:
           type: array
           description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the
@@ -59019,6 +59426,7 @@ components:
         wage_source_revision:
           type: [integer, 'null']
           description: Current verified payroll input revision. Use zero for the first input.
+        overtime_reconciled: { type: boolean }
         wage_source_ref:
           type: [string, 'null']
           description: Reference to the payroll source verified for this employee and run.
@@ -59718,6 +60126,7 @@ components:
         url: { type: string }
         retrieved_on: { type: string, format: date }
     PayrollWageSourceInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required: [employee_id, expected_revision, source_ref, payroll]
@@ -59745,6 +60154,36 @@ components:
                 table_version: { type: string, minLength: 1, maxLength: 120 }
                 monthly_income_tax_won: { type: integer, format: int64, minimum: 0 }
                 local_income_tax_won: { type: integer, format: int64, minimum: 0 }
+
+        reconciliation:
+          type: object
+          additionalProperties: false
+          required: [imported_gross_won, items]
+          properties:
+            imported_gross_won: { type: integer, format: int64, minimum: 0 }
+            items:
+              type: array
+              maxItems: 1000
+              items:
+                type: object
+                additionalProperties: false
+                required: [work, pay_component, imported_won, entitlement_won]
+                properties:
+                  pay_component: { type: string, enum: [OVERTIME, NIGHT, HOLIDAY] }
+                  imported_won: { type: integer, format: int64, minimum: 0 }
+                  entitlement_won: { type: integer, format: int64, minimum: 0 }
+                  work:
+                    type: object
+                    additionalProperties: false
+                    required: [employee_id, work_date, from_minutes, to_minutes, entry_id, evidence_kind, evidence_id]
+                    properties:
+                      employee_id: { type: string, format: uuid }
+                      work_date: { type: string, format: date }
+                      from_minutes: { type: integer, minimum: 0, maximum: 2879 }
+                      to_minutes: { type: integer, minimum: 1, maximum: 2880 }
+                      entry_id: { type: string, format: uuid }
+                      evidence_kind: { type: string, enum: [DECISION, EXCEPTION_RESOLUTION] }
+                      evidence_id: { type: string, format: uuid }
     PeopleDataHealthResponse:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -71450,6 +71889,42 @@ components:
           oneOf:
           - $ref: '#/components/schemas/WorkplaceCloseJob'
           - type: 'null'
+    WorkplaceClosureFilingUpdate:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [filing_id, expected_version, action]
+      properties:
+        filing_id: { type: string, format: uuid }
+        expected_version: { type: integer, minimum: 1 }
+        action: { type: string, enum: [CLAIM, CONFIRM_DEADLINE, FILED, NOT_REQUIRED] }
+        due_on: { type: string, format: date, description: Required only for CONFIRM_DEADLINE. }
+        evidence_reference: { type: string, minLength: 1, maxLength: 200, description: An agency receipt for FILED or a documented applicability decision for NOT_REQUIRED. }
+    WorkplaceClosureFilings:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, closed_on, kind, source_record_id, source_url, owner_user_id, owner_name, confirmed_due_on, resolution, evidence_reference, resolved_at, resolved_by, withdrawn_at, version]
+            properties:
+              id: { type: string, format: uuid }
+              closed_on: { type: string, format: date }
+              kind: { type: string, enum: [NTS_CLOSE, NTS_AMEND, NTS_REVIEW, NPS, NHIS, EI, IACI] }
+              source_record_id: { type: string, format: uuid }
+              source_url: { type: string, format: uri }
+              owner_user_id: { type: [string, 'null'], format: uuid }
+              owner_name: { type: [string, 'null'] }
+              confirmed_due_on: { type: [string, 'null'], format: date }
+              resolution: { type: [string, 'null'], enum: [FILED, NOT_REQUIRED, null] }
+              evidence_reference: { type: [string, 'null'] }
+              resolved_by: { type: [string, 'null'], format: uuid }
+              resolved_at: { type: [string, 'null'], format: date-time }
+              withdrawn_at: { type: [string, 'null'], format: date-time }
+              version: { type: integer, minimum: 1 }
     WorkplaceInput:
       type: object
       required:

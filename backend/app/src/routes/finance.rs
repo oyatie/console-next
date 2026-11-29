@@ -19,20 +19,26 @@ pub(super) fn mount_financial(router: Router, deps: &TenantDeps<'_>) -> Router {
     ))
 }
 
-#[cfg(feature = "sales")]
+#[cfg(feature = "sales-internal")]
 pub(super) fn mount_sales(router: Router, deps: &TenantDeps<'_>) -> Router {
     let state = deps.state;
-    let mut sales_state = console_sales_rest::SalesRestState::new(
+    let sales = console_sales_rest::SalesRestState::new(
         console_sales_adapter_postgres::PgSalesStore::new(deps.pool.clone()),
         state.jwt_verifier.clone(),
     );
-    if let Some(storefront_org) = state.config.storefront_org {
-        sales_state = sales_state.with_storefront_org(storefront_org);
-    }
-    if let Some((object_store, bucket)) = state.sales_media_storage.clone() {
-        sales_state = sales_state.with_media_storage(object_store, bucket);
-    }
-    router.merge(console_sales_rest::router(sales_state))
+    let router = router.merge(console_sales_rest::admin_router(sales.clone()));
+    #[cfg(feature = "sales")]
+    let router = {
+        let mut public = sales;
+        if let Some(org) = state.config.storefront_org {
+            public = public.with_storefront_org(org);
+        }
+        if let Some((store, bucket)) = state.sales_media_storage.clone() {
+            public = public.with_media_storage(store, bucket);
+        }
+        router.merge(console_sales_rest::storefront_router(public))
+    };
+    router
 }
 
 #[cfg(feature = "reporting")]

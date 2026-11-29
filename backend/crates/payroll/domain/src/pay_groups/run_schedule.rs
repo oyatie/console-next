@@ -100,6 +100,31 @@ pub fn derive_schedule(
     })
 }
 
+/// Regular payday for the base period containing the last working day. An
+/// advance payday already past at retirement moves to the next company cycle.
+pub fn exit_regular_pay_date(
+    last_working_day: Date,
+    pay: PayDateRule,
+    base: PeriodRule,
+    mut is_business_day: impl FnMut(Date) -> Result<bool, KernelError>,
+) -> Result<Date, KernelError> {
+    base.validate("base_period")?;
+    let start_day = match base.start_day {
+        PeriodStart::First => 1,
+        PeriodStart::Day(day) => day,
+    };
+    let month = last_working_day.replace_day(1).map_err(calendar_error)?;
+    let offset = -base.month_offset - i8::from(last_working_day.day() < start_day);
+    let mut attribution = shift_month(month, offset)?;
+    loop {
+        let schedule = derive_schedule(attribution, pay, base, base, &mut is_business_day)?;
+        if schedule.pay_date > last_working_day {
+            return Ok(schedule.pay_date);
+        }
+        attribution = shift_month(attribution, 1)?;
+    }
+}
+
 pub fn derive_cutoff_date(
     month: Date,
     rule: AttendanceCutoffRule,

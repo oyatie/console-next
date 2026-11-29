@@ -2,6 +2,18 @@ use console_kernel_core::{BranchId, BranchScope, KernelError, Timestamp};
 
 use crate::{Action, Feature, PermissionLevel, Principal, ResourceBranch, Role, ServicePrincipal};
 
+/// Authorize publication to the actual branch audience or across the organization.
+pub fn authorize_publication(
+    principal: &Principal,
+    branch: Option<BranchId>,
+) -> Result<(), KernelError> {
+    let action = Action::new(Feature::NoticeManage);
+    match branch {
+        Some(branch) => authorize(principal, action, branch),
+        None => authorize_org_wide(principal, action),
+    }
+}
+
 /// Return one role's matrix cell for one feature.
 #[must_use]
 pub fn permission_for(role: Role, feature: Feature) -> PermissionLevel {

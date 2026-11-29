@@ -10,7 +10,7 @@ use console_attendance_application::{
     AttendanceExceptionRead, AttendanceObjectLink, AttendancePage, AttendanceSubstitutionRead,
     CallerScope, CancelSubstitution, CloseAmendmentRead, CloseCheckRead, CloseChecks, CloseMonth,
     ClosePreflightRead, ExceptionResolutionRead, ListExceptions, ListSubstitutions, MonthCloseRead,
-    RaiseException, ResolveException, SubstitutionCandidateFacts, SubstitutionCandidateQuery,
+    RaiseException, SubstitutionCandidateFacts, SubstitutionCandidateQuery,
     SubstitutionCandidateRead, Week52AcknowledgementRead,
 };
 use console_attendance_domain::{
@@ -31,7 +31,12 @@ mod keys;
 mod schedule;
 use keys::{event, fingerprint, idempotency_lock};
 mod records;
+mod resolve_exception;
 pub use records::{BoardQuery, BoardReadAccess, BoardReadTarget, GridQuery, RECORDS_PAGE_LIMIT};
+pub use records::{
+    payroll_overtime_holds, payroll_overtime_holds_for_employees, verify_overtime_component,
+    verify_overtime_source,
+};
 pub use schedule::{DayKind, EmployeeScheduleSpan, ScheduleDaySummary, ScheduleStoreError};
 
 const CANCEL_SUBSTITUTION_SQL: &str = "UPDATE attendance_substitutions SET status='CANCELLED', cancel_reason=$1 WHERE id=$2 AND status='ASSIGNED'";
@@ -69,6 +74,7 @@ const SUBSTITUTION_ELIGIBILITY_LOCK_SQL: &str =
 
 mod error;
 pub use error::AttendanceStoreError;
+use error::eligibility_guard_conflict;
 
 #[derive(Debug, Clone)]
 pub struct PgAttendanceStore {
@@ -231,28 +237,6 @@ impl PgAttendanceStore {
             })
         })
         .await
-    }
-
-    pub async fn resolve_exception(
-        &self,
-        caller: &CallerScope,
-        command: ResolveException,
-    ) -> Result<AttendanceExceptionRead, AttendanceStoreError> {
-        let reason = app::validate_text(&command.reason, "reason", 2000)?;
-        let org = OrgId::from_uuid(caller.org_id);
-        let caller = caller.clone();
-        let actor = caller.user_id;
-        with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
-            let row=sqlx::query("SELECT kind,branch_id,status FROM attendance_exceptions WHERE id=$1 FOR UPDATE").bind(command.exception_id).fetch_optional(tx.as_mut()).await?.ok_or(AttendanceStoreError::NotFound)?;
-            let branch=row.try_get::<Option<Uuid>,_>("branch_id")?; app::ensure_scope(&caller,branch)?; if row.try_get::<String,_>("status")? != "OPEN" { return Err(AttendanceStoreError::Conflict); }
-            let kind = ExceptionKind::parse(&row.try_get::<String,_>("kind")?).map_err(app::AttendanceApplicationError::from)?;
-            command.action.validate_for(kind, command.linked_work_ref.as_deref(), command.overtime_minutes).map_err(app::AttendanceApplicationError::from)?;
-            let overtime_hours = command.overtime_minutes.map(|m| format!("{:.2}", f64::from(m) / 60.0));
-            let inserted=sqlx::query("INSERT INTO attendance_exception_resolutions (id,org_id,exception_id,action,reason,linked_work_ref,ot_hours,actor_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7::numeric,$8) ON CONFLICT (org_id,exception_id) DO NOTHING").bind(Uuid::new_v4()).bind(caller.org_id).bind(command.exception_id).bind(command.action.as_db()).bind(&reason).bind(&command.linked_work_ref).bind(overtime_hours).bind(actor).execute(tx.as_mut()).await?;
-            if inserted.rows_affected()!=1 { return Err(AttendanceStoreError::Conflict); }
-            sqlx::query("UPDATE attendance_exceptions SET status='RESOLVED' WHERE id=$1 AND status='OPEN'").bind(command.exception_id).execute(tx.as_mut()).await?;
-            let view=exception_by_id(tx,command.exception_id).await?; Ok((view,vec![event(&caller,"attendance.exception.resolve","attendance_exception",command.exception_id,branch,Some(json!({"action":command.action})))?]))
-        })).await
     }
 
     pub async fn assign_substitute(
@@ -832,18 +816,7 @@ fn leave_coverage_window(leave_type: &str, partial_day_period: Option<&str>) -> 
     }
 }
 
-pub(crate) async fn close_month_lock(
-    tx: &mut Transaction<'_, Postgres>,
-    org_id: Uuid,
-    month: Date,
-) -> Result<(), sqlx::Error> {
-    let material = format!("attendance-close-v1|{}|{}", org_id, month);
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(material)
-        .execute(tx.as_mut())
-        .await?;
-    Ok(())
-}
+pub(crate) use console_platform_db::period_lock::lock_attendance_month as close_month_lock;
 
 /// The platform-owned employee/day lock serializes this fresh eligibility read with every
 /// cross-domain employee/day writer (leave and NO_SHOW transitions included).
@@ -864,16 +837,6 @@ async fn substitution_eligibility_lock(
 
 /// The migration-owned guard is a normal optimistic-race outcome. Other
 /// database failures retain their original error surface for observability.
-fn eligibility_guard_conflict(error: sqlx::Error) -> AttendanceStoreError {
-    if let sqlx::Error::Database(database) = &error
-        && database.code().as_deref() == Some("23514")
-        && database.message() == "attendance_substitutions_worker_eligibility_guard"
-    {
-        return AttendanceStoreError::Conflict;
-    }
-    AttendanceStoreError::Sql(error)
-}
-
 fn substitution_fingerprint(caller: &CallerScope, command: &AssignSubstitute) -> Value {
     // This is the immutable client request contract. HR-derived display and
     // compensation values are persisted snapshots, never replay inputs.

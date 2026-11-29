@@ -61,9 +61,12 @@ pub async fn calculate_run_in_tx(
             blockers.push("NTS_TAX_ROW_UNVERIFIED".to_owned());
         }
 
+        let verified: Option<Value> = row.try_get("wage_source")?;
+        let itemized = verified
+            .as_ref()
+            .is_some_and(|source| source.get("reconciliation").is_some());
         let mut amounts: Option<SourceAmounts> = None;
         if blockers.is_empty() {
-            let verified: Option<Value> = row.try_get("wage_source")?;
             let canonical_rows: Vec<Value> = if let Some(figures) = verified {
                 vec![json!({ "payroll": figures })]
             } else if import_row_ids.is_empty() {
@@ -84,6 +87,11 @@ pub async fn calculate_run_in_tx(
             }
         }
 
+        let flat_overtime = !itemized
+            && amounts
+                .as_ref()
+                .and_then(|a| a.overtime_pay_won)
+                .is_some_and(|won| won > 0);
         if let Some(amounts) = amounts {
             let breakdown = [
                 amounts.base_pay_won,
@@ -146,7 +154,7 @@ pub async fn calculate_run_in_tx(
         // mean the overtime allowance must be confirmed against the gross
         // source. The delta is NOT derivable from a verified source, so it
         // stays NULL.
-        if overtime_hours.unwrap_or(0.0) > 0.0 {
+        if overtime_hours.unwrap_or(0.0) > 0.0 || flat_overtime {
             let inserted = sqlx::query(
                 "INSERT INTO payroll_run_exceptions \
                  (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
@@ -155,14 +163,16 @@ pub async fn calculate_run_in_tx(
                         'OVERTIME_ALLOWANCE', 'warn', NULL, $2, $3, $4 \
                  FROM payroll_draft_lines l WHERE l.id = $1 \
                  ON CONFLICT (org_id, run_id, line_id, kind) WHERE line_id IS NOT NULL \
-                 DO NOTHING",
+                 DO UPDATE SET detail=payroll_run_exceptions.detail || excluded.detail,status='OPEN', \
+                 resolved_at=NULL,resolved_by=NULL,resolved_reason=NULL,updated_at=now() \
+                 WHERE payroll_run_exceptions.detail->>'requires_itemization' IS DISTINCT FROM excluded.detail->>'requires_itemization'",
             )
             .bind(line_id)
-            .bind(format!(
-                "연장 {:.1}시간 — 연장수당 반영 확인 필요",
-                overtime_hours.unwrap_or(0.0)
-            ))
-            .bind(json!({ "overtime_hours": overtime_hours }))
+            .bind(match overtime_hours.filter(|&hours| hours > 0.0) {
+                Some(hours) => format!("{} ({hours:.1} h)", overtime_holds::REVIEW_SUMMARY_KO),
+                None => overtime_holds::REVIEW_SUMMARY_KO.to_string(),
+            })
+            .bind(json!({ "overtime_hours": overtime_hours, "requires_itemization": flat_overtime }))
             .bind(json!([
                 { "kind": "payroll_line", "code": display_name, "id": line_id },
                 { "kind": "employee", "code": display_name, "id": employee_id },

@@ -39,6 +39,7 @@ mod pay_groups;
 mod payslip_draft;
 mod reference;
 mod run_calculation;
+pub use run_calculation::OVERTIME_CHECKS;
 mod run_detail;
 mod runs_query;
 mod self_service;
@@ -150,7 +151,7 @@ pub fn router(state: PayrollRestState) -> Router {
         )
         .route(
             PAYROLL_RUN_VERIFY_SOURCES_PATH_TEMPLATE,
-            post(run_calculation::calculate_with_sources),
+            get(run_calculation::overtime_receipts).post(run_calculation::calculate_with_sources),
         )
         .route(
             PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE,

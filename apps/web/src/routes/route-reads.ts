@@ -11,6 +11,7 @@ export const complianceCatalogAccess = { servedCapability: "served_compliance_ca
 export const manageComplianceAccess = { servedCapability: "served_compliance_catalog_manage" } as const;
 export const payrollOutlookAccess = { servedCapability: "analytics_projection" } as const;
 export const recordLifecycleAccess = { servedCapability: "lifecycle_manage" } as const;
+export const salesAccess = { servedCapability: "served_sales_manage" } as const;
 export const consultingEntryAccess = { servedCapability: "served_consulting_entry" } as const;
 export const consultingEngagementAccess = { servedCapability: "served_consulting" } as const;
 export const evaluationCyclesAccess = { servedCapability: "served_evaluation_cycles" } as const;
@@ -31,9 +32,12 @@ export const servedRouteReads = {
   "/compliance/new": { access: manageComplianceAccess, reads: ["/api/v1/me/authz"] },
   "/payroll/outlook": { access: payrollOutlookAccess, reads: ["/api/v1/analytics/projection"], method: "post" },
   "/audit/lifecycles/$objectType/$objectId": { access: recordLifecycleAccess, reads: ["/api/v1/lifecycles/{objectType}/{objectId}"] },
+  "/sales/listings": { access: salesAccess, reads: ["/api/v1/sales/listings"] },
+  "/sales/inquiries": { access: salesAccess, reads: ["/api/v1/sales/inquiries"] },
   "/consulting": { access: consultingEntryAccess, reads: ["/api/v1/consulting/engagements"] },
   "/consulting/engagements/$engagementId": { access: consultingEngagementAccess, reads: ["/api/v1/consulting/engagements/{engagement_id}", "/api/v1/consulting/engagements/{engagement_id}/history"] },
   "/evaluation": { access: evaluationCyclesAccess, reads: ["/api/v1/evaluation/cycles"] },
+  "/evaluation/cycles/$cycleId": { access: evaluationCyclesAccess, reads: ["/api/v1/evaluation/cycles/{cycle_id}", "/api/v1/evaluation/cycles/{cycle_id}/preflight"] },
   "/evaluation/new": { access: createEvaluationAccess, reads: ["/api/v1/me/authz"] },
   "/evaluation/subjects/$subjectId": { access: evaluationTasksAccess, reads: ["/api/v1/evaluation/my-tasks", "/api/v1/evaluation/subjects/{subject_id}"] },
   "/me/evaluations": { access: evaluationTasksAccess, reads: ["/api/v1/evaluation/my-tasks"] },

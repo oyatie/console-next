@@ -1,7 +1,9 @@
 // Korean copy for `attendance.` ids: the 근태 page, its chain strip, first run and the shared enum words.
 // Rules: the header of ../ko.ts and packages/i18n/GUIDE.md; words per docs/design/copy-conventions.md.
 import type { enAttendance } from "../en/attendance";
+import { koOvertimeDecisions } from "./attendance-overtime-decisions";
 export const koAttendance: Record<keyof typeof enAttendance, string> = {
+  ...koOvertimeDecisions,
   "attendance.period.label": "기간 이동",
   "attendance.period.thisMonth": "이번 달",
   "attendance.period.thisWeek": "이번 주",
@@ -169,9 +171,6 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.dayConsole.mode.label": "표시 방식",
   "attendance.dayConsole.print": "출근부 인쇄",
   "attendance.dayConsole.status.summary": "{people, number}명 · {date}",
-  "attendance.overtime.status.summary": "{week} 주 · {count, number}명",
-  "attendance.overtime.pane.title": "주 52시간 상세",
-  "attendance.overtime.pane.openCard": "근태 카드 열기",
   "attendance.issues.pane.title": "예외 상세",
   "attendance.issues.pane.evidence": "근거 · 첨부",
   "attendance.issues.pane.links": "관련 기록",

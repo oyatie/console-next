@@ -20,6 +20,15 @@ pub struct Window {
     pub end: u16,
 }
 
+impl Window {
+    /// Night work on the two-day attendance clock (22:00–06:00).
+    pub const NIGHT_PERIODS: [(u16, u16); 3] = [
+        (0, NIGHT_TO),
+        (NIGHT_FROM, DAY + NIGHT_TO),
+        (DAY + NIGHT_FROM, 2 * DAY),
+    ];
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shift {
     pub start: u16,
@@ -39,13 +48,8 @@ impl Shift {
     /// Work minutes between 22:00 and 06:00 (§56③), breaks excluded.
     #[must_use]
     pub fn night_minutes(&self) -> u16 {
-        let nights = [
-            (0, NIGHT_TO),
-            (NIGHT_FROM, DAY + NIGHT_TO),
-            (DAY + NIGHT_FROM, 2 * DAY),
-        ];
         let overlap = |a: u16, b: u16| -> u16 {
-            nights
+            Window::NIGHT_PERIODS
                 .iter()
                 .map(|&(s, e)| b.min(e).saturating_sub(a.max(s)))
                 .sum()

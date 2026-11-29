@@ -1,8 +1,8 @@
 # Oversize Rust files, pinned at their code-line count (see ci/gates/file-size).
 # Shrink-only: regenerate with `cargo run -p console-gate-file-size -- --write-baseline`.
 app/src/cedar_parity.rs	313
-app/src/collaboration.rs	1376
-app/src/hr.rs	2898
+app/src/collaboration.rs	1364
+app/src/hr.rs	2892
 app/src/hr/attendance_import_resolve.rs	328
 app/src/objects.rs	2007
 app/src/office.rs	885
@@ -22,7 +22,7 @@ app/tests/console_route_telemetry.rs	312
 app/tests/consulting_engagement_api.rs	925
 app/tests/current_authority.rs	729
 app/tests/equipment_3r_api.rs	1344
-app/tests/evaluation_cycle_api.rs	1290
+app/tests/evaluation_cycle_api.rs	1274
 app/tests/facilities_pilot_story.rs	652
 app/tests/field_visit_api.rs	804
 app/tests/hr_attendance_manager_scope.rs	367
@@ -38,7 +38,7 @@ app/tests/object_links_api.rs	593
 app/tests/object_ontology_api.rs	537
 app/tests/object_resolve_api.rs	908
 app/tests/office_versions.rs	313
-app/tests/openapi_drift.rs	1100
+app/tests/openapi_drift.rs	1085
 app/tests/org_change_api.rs	1669
 app/tests/org_units_api.rs	603
 app/tests/platform_onboarding_e2e.rs	544
@@ -67,11 +67,11 @@ ci/gates/pii-no-logs/src/lib.rs	399
 ci/gates/tenant-isolation/src/lib.rs	779
 ci/gates/writer-ownership/src/lib.rs	748
 ci/gates/writer-ownership/tests/gate_detects_violation.rs	2104
-crates/attendance/adapter-postgres/src/lib.rs	1014
+crates/attendance/adapter-postgres/src/lib.rs	979
 crates/attendance/adapter-postgres/tests/cancel_substitution.rs	895
 crates/attendance/adapter-postgres/tests/concurrency.rs	403
-crates/attendance/application/src/lib.rs	400
-crates/attendance/rest/src/lib.rs	1107
+crates/attendance/application/src/lib.rs	394
+crates/attendance/rest/src/lib.rs	1104
 crates/benefit/adapter-postgres/src/lib.rs	1251
 crates/benefit/domain/src/lib.rs	307
 crates/benefit/rest/src/lib.rs	471
@@ -104,8 +104,8 @@ crates/docs/rest/tests/evidence_rest_rls_surfaces_as_runtime_role.rs	780
 crates/equipment/adapter-postgres/src/lib.rs	1189
 crates/equipment/rest/src/lib.rs	524
 crates/erp/domain/src/lib.rs	686
-crates/evaluation/adapter-postgres/src/lib.rs	1428
-crates/evaluation/rest/src/lib.rs	576
+crates/evaluation/adapter-postgres/src/lib.rs	1344
+crates/evaluation/rest/src/lib.rs	555
 crates/facilities/rest/src/lib.rs	635
 crates/finance-gl/adapter-postgres/src/lib.rs	649
 crates/finance-gl/adapter-postgres/tests/voucher_rls_and_fsm_as_runtime_role.rs	551
@@ -186,12 +186,12 @@ crates/ontology/rest/tests/object_type_lifecycle_over_http.rs	652
 crates/ontology/rest/tests/ont_gaps_as_runtime_role.rs	417
 crates/ontology/rest/tests/projected_dispatch_as_runtime_role.rs	563
 crates/orgchange/adapter-postgres/tests/preflight_persists_nothing.rs	408
-crates/payroll/adapter-postgres/src/lifecycle.rs	516
-crates/payroll/adapter-postgres/src/pay_run.rs	485
+crates/payroll/adapter-postgres/src/lifecycle.rs	500
+crates/payroll/adapter-postgres/src/pay_run.rs	464
 crates/payroll/adapter-postgres/tests/pay_run_port_as_runtime_role.rs	1190
 crates/payroll/adapter-postgres/tests/payroll_lifecycle_rls_as_runtime_role.rs	417
 crates/payroll/domain/src/lib.rs	1191
-crates/payroll/rest/src/lifecycle.rs	510
+crates/payroll/rest/src/lifecycle.rs	503
 crates/payroll/rest/src/payslip_draft.rs	370
 crates/payroll/rest/tests/api.rs	759
 crates/payroll/rest/tests/payslip_draft_api.rs	1303
@@ -262,9 +262,9 @@ crates/reporting/adapter-postgres/tests/ops_summary.rs	338
 crates/reporting/application/src/lib.rs	719
 crates/reporting/domain/src/lib.rs	1030
 crates/reporting/rest/src/lib.rs	460
-crates/sales/adapter-postgres/src/lib.rs	655
+crates/sales/adapter-postgres/src/lib.rs	645
 crates/sales/adapter-postgres/tests/sales_store.rs	477
-crates/sales/rest/src/lib.rs	844
+crates/sales/rest/src/lib.rs	741
 crates/support/adapter-postgres/src/lib.rs	1764
 crates/support/adapter-postgres/tests/support_tickets.rs	729
 crates/support/application/src/lib.rs	748

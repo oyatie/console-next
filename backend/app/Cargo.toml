@@ -27,6 +27,11 @@ path = "src/bin/console_ops_config_check.rs"
 name = "console_app"
 path = "src/lib.rs"
 
+# The authenticated and public routers share a crate but ship independently.
+[package.metadata.console.route-features]
+"/api/v1/storefront/" = "sales"
+"/api/v1/collaboration/calendar/" = "calendar"
+
 [features]
 # Enables the inline PostgreSQL integration suite. This is intentionally inert
 # by default so normal unit tests need no database topology.
@@ -48,8 +53,8 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 # docs/ops/mvp-build.md. Migrations are never gated: one schema for every build.
 default = ["mvp"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
-# payroll, and inbox are enabled in the default MVP profile.
-mvp = ["attendance", "payroll", "leave", "inbox"]
+# payroll, inbox, benefits, internal sales, evaluation and calendar are compiled by default.
+mvp = ["attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",
@@ -76,7 +81,8 @@ docs = ["dep:console-docs-adapter-postgres", "dep:console-docs-rest"]
 ontology = ["dep:console-ontology-rest", "dep:console-registry-adapter-postgres", "dep:console-registry-application", "dep:console-registry-domain", "dep:console-payroll-adapter-postgres"]
 governance = ["dep:console-governance-rest"]
 financial = ["dep:console-financial-adapter-postgres", "dep:console-financial-rest"]
-sales = ["dep:console-sales-adapter-postgres", "dep:console-sales-rest"]
+sales-internal = ["dep:console-sales-adapter-postgres", "dep:console-sales-rest"]
+sales = ["sales-internal"]
 reporting = ["dep:console-reporting-adapter-postgres", "dep:console-reporting-rest"]
 consulting = ["dep:console-consulting-rest"]
 finance-gl = ["dep:console-finance-gl-adapter-postgres", "dep:console-finance-gl-rest"]
@@ -97,7 +103,8 @@ inbox = ["dep:console-inbox-rest"]
 todos = ["dep:console-todos-adapter-postgres", "dep:console-todos-rest"]
 mail = ["dep:console-comms-adapter-imap", "dep:console-comms-adapter-postgres", "dep:console-comms-application", "dep:console-comms-rest"]
 notices = ["dep:console-notices-adapter-postgres", "dep:console-notices-rest"]
-workspace = ["dep:console-notices-rest", "dep:console-workflow-domain", "dep:console-workflow-runtime", "dep:console-workflow-runtime-adapter-postgres", "dep:console-dispatch-adapter-postgres", "dep:console-support-adapter-postgres", "dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-payroll-adapter-postgres", "dep:console-todos-adapter-postgres", "dep:croner", "dep:chrono-tz"]
+calendar = []
+workspace = ["calendar", "dep:console-workflow-domain", "dep:console-workflow-runtime", "dep:console-workflow-runtime-adapter-postgres", "dep:console-dispatch-adapter-postgres", "dep:console-support-adapter-postgres", "dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-payroll-adapter-postgres", "dep:console-todos-adapter-postgres", "dep:croner", "dep:chrono-tz"]
 office = []
 
 [dependencies]

@@ -1,5 +1,11 @@
 #[path = "hr/attendance_import_apply.rs"]
 mod attendance_import_apply;
+#[path = "hr/exit_payments.rs"]
+mod exit_payments;
+use exit_payments::{
+    get_employee_exit_case, list_employee_exit_cases, plan_exit_payment_date,
+    submit_exit_payment_run,
+};
 mod self_attendance;
 use self_attendance::{create_my_attendance_record, list_my_attendance_records};
 #[path = "hr/attendance_import_batch.rs"]
@@ -135,6 +141,8 @@ pub const HR_ATTENDANCE_RECORDS_PATH: &str = "/api/v1/hr/attendance-records";
 pub const HR_ABSENCE_EXIT_DASHBOARD_PATH: &str = "/api/v1/hr/absence-exit-dashboard";
 pub const HR_EXIT_CASES_PATH: &str = "/api/v1/hr/exit-cases";
 pub const HR_EXIT_CASE_PATH_TEMPLATE: &str = "/api/v1/hr/exit-cases/{id}";
+pub const HR_EXIT_PAYMENT_DATE_PATH: &str = "/api/v1/hr/exit-cases/{id}/payment-date";
+pub const HR_EXIT_PAYMENT_RUNS_PATH: &str = "/api/v1/hr/exit-cases/{id}/payment-runs";
 pub const HR_EXIT_CASE_CONFIRM_PATH_TEMPLATE: &str = "/api/v1/hr/exit-cases/{id}/confirm";
 pub const HR_EXIT_CASE_REJECT_PATH_TEMPLATE: &str = "/api/v1/hr/exit-cases/{id}/reject";
 pub const HR_EXIT_CASE_CANCEL_PATH_TEMPLATE: &str = "/api/v1/hr/exit-cases/{id}/cancel";
@@ -171,6 +179,8 @@ pub const HR_ROUTE_PATHS: &[&str] = &[
     HR_EXIT_CASE_REJECT_PATH_TEMPLATE,
     HR_EXIT_CASE_CANCEL_PATH_TEMPLATE,
     HR_EXIT_CASE_APPROVAL_DRAFT_PATH_TEMPLATE,
+    HR_EXIT_PAYMENT_DATE_PATH,
+    HR_EXIT_PAYMENT_RUNS_PATH,
 ];
 mod attendance_access;
 mod attendance_rules;
@@ -242,6 +252,8 @@ pub fn router(state: HrState) -> Router {
             get(list_employee_exit_cases).post(report_employee_exit_case),
         )
         .route(HR_EXIT_CASE_PATH_TEMPLATE, get(get_employee_exit_case))
+        .route(HR_EXIT_PAYMENT_DATE_PATH, put(plan_exit_payment_date))
+        .route(HR_EXIT_PAYMENT_RUNS_PATH, post(submit_exit_payment_run))
         .route(
             HR_EXIT_CASE_CONFIRM_PATH_TEMPLATE,
             post(confirm_employee_exit_case),
@@ -1083,31 +1095,6 @@ async fn get_absence_exit_dashboard(
     .await?;
 
     Ok(Json(dashboard))
-}
-
-/// `GET /api/v1/hr/exit-cases?employee_id=&status=&limit=&offset=`: exit cases
-/// inside the caller's branch scope, newest activity first, with the filtered
-/// `total`. Same read gate as the absence/exit dashboard.
-async fn list_employee_exit_cases(
-    State(state): State<HrState>,
-    Extension(principal): Extension<Principal>,
-    Query(query): Query<ExitCaseListQuery>,
-) -> Result<Json<EmployeeExitCasePage>, HrApiError> {
-    Ok(Json(state.hr.list_exit_cases(principal, query).await?))
-}
-
-/// `GET /api/v1/hr/exit-cases/{id}`: one case; outside the caller's branch
-/// scope it is 404 like an absent one (deny by omission).
-async fn get_employee_exit_case(
-    State(state): State<HrState>,
-    Extension(principal): Extension<Principal>,
-    Path(case_id): Path<Uuid>,
-) -> Result<Json<EmployeeExitCaseResponse>, HrApiError> {
-    let store = console_compliance_adapter_postgres::PgComplianceStore::new(state.pool.clone());
-    let register = store.statutory_register().await;
-    let register = register.map_err(|e| HrError::internal(e.to_string()))?;
-    let case = state.hr.exit_case(principal, case_id, &register).await?;
-    Ok(Json(case))
 }
 
 async fn report_employee_exit_case(

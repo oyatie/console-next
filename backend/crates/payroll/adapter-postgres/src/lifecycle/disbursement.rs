@@ -41,6 +41,8 @@ pub async fn schedule_disbursement_in_tx(
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
+    crate::pay_groups::exit_payment_receipts::validate_release(tx, run_id, Some(scheduled_at))
+        .await?;
     if run.status != "APPROVED" {
         return Err(invalid_state("schedule disbursement for", &run.status));
     }
@@ -94,6 +96,14 @@ pub async fn attest_disbursement_in_tx(
         ));
     };
     let current = disbursement_from_row(&row)?;
+    if new_status == "SUBMITTED_TO_BANK" {
+        crate::pay_groups::exit_payment_receipts::validate_release(
+            tx,
+            run_id,
+            Some(current.scheduled_at),
+        )
+        .await?;
+    }
     let allowed = matches!(
         (current.status.as_str(), new_status),
         ("SCHEDULED", "SUBMITTED_TO_BANK")
@@ -135,6 +145,13 @@ pub async fn attest_disbursement_in_tx(
         )
         .bind(run_id)
         .execute(tx.as_mut())
+        .await?;
+        crate::pay_groups::exit_payment_receipts::observe_paid(
+            tx,
+            run_id,
+            row.try_get("id")?,
+            actor,
+        )
         .await?;
     }
     disbursement_from_row(&row)

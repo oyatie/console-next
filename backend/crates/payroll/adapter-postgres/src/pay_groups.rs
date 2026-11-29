@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Typed configuration only; scheduling consumes these explicit choices.
+mod exit_payday;
+pub use exit_payday::visible_payday_in_tx;
+pub mod exit_payment_receipts;
+pub mod exit_statement;
 mod facts;
 pub mod membership;
+mod work_calendar;
 pub(crate) use facts::require_run_command_in_tx;
 pub use facts::{RlsPayGroupFacts, manageable_pay_groups_in_tx, run_pay_group_in_tx};
 pub mod run_preview;

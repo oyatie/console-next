@@ -32,7 +32,7 @@ pub(crate) mod enrollment;
 mod field;
 #[cfg(any(
     feature = "financial",
-    feature = "sales",
+    feature = "sales-internal",
     feature = "reporting",
     feature = "consulting",
     feature = "finance-gl",
@@ -45,7 +45,7 @@ mod org;
 mod people;
 mod platform;
 pub(crate) mod surfaces;
-#[cfg(any(feature = "workspace", feature = "office"))]
+#[cfg(any(feature = "calendar", feature = "office"))]
 mod workflow;
 
 use std::sync::Arc;
@@ -208,7 +208,7 @@ pub fn build_router(state: AppState) -> Router {
             // Finance and business.
             #[cfg(feature = "financial")]
             let r = finance::mount_financial(r, &deps);
-            #[cfg(feature = "sales")]
+            #[cfg(feature = "sales-internal")]
             let r = finance::mount_sales(r, &deps);
             #[cfg(feature = "reporting")]
             let r = finance::mount_reporting(r, &deps);
@@ -268,6 +268,8 @@ pub fn build_router(state: AppState) -> Router {
                     .iter()
                     .any(|name| name == "approvals"),
             ));
+            #[cfg(feature = "calendar")]
+            let r = workflow::mount_collaboration(r, &deps);
             // Workflow studio and the workspace.
             #[cfg(feature = "workspace")]
             let r = workflow::mount_workspace(r, &deps, inbox.read_permits.clone());

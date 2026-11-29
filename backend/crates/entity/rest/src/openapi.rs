@@ -585,6 +585,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/workplaces/{workplaceId}/closure-filings",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__workplaces__workplaceId__closure-filings.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__workplaces__workplaceId__closure-filings.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/workplaces/{workplaceId}/code",
         operations: &[Operation {
             method: "put",
@@ -1166,6 +1183,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "WorkplaceClosePlanView",
         body: include_str!("../openapi/schemas/WorkplaceClosePlanView.yaml"),
+    },
+    NamedYaml {
+        name: "WorkplaceClosureFilingUpdate",
+        body: include_str!("../openapi/schemas/WorkplaceClosureFilingUpdate.yaml"),
+    },
+    NamedYaml {
+        name: "WorkplaceClosureFilings",
+        body: include_str!("../openapi/schemas/WorkplaceClosureFilings.yaml"),
     },
     NamedYaml {
         name: "WorkplaceInput",

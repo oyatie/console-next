@@ -3090,6 +3090,7 @@ dependencies = [
 name = "console-payroll-adapter-postgres"
 version = "0.1.0"
 dependencies = [
+ "console-attendance-application",
  "console-kernel-core",
  "console-ontology-canonical-adapter-postgres",
  "console-ontology-canonical-domain",
@@ -3122,6 +3123,9 @@ name = "console-payroll-rest"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "console-attendance-adapter-postgres",
+ "console-attendance-application",
+ "console-attendance-domain",
  "console-contracts",
  "console-inbox-adapter-postgres",
  "console-inbox-application",

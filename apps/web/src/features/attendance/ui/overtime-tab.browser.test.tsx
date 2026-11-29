@@ -3,13 +3,16 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as expectElement } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
 let pages: [Page, Page];
+let decisionPage: Page;
 beforeAll(async () => {
+  await loadCatalog("ko");
   server = await createServer({
     configFile: false, cacheDir: ".cache/overtime-tab-test", logLevel: "error", optimizeDeps: browserTestOptimizeDeps,
     define: { "process.env.VIRT_ON": "true" },
@@ -24,6 +27,8 @@ beforeAll(async () => {
         import {createRootRoute, createRoute, createRouter, RouterProvider, createMemoryHistory} from '@tanstack/react-router';
         import {loadCatalog} from '@console/i18n';
         import {week52Query, treeQuery} from '/apps/web/src/features/attendance/api.ts';
+        import {OvertimeDecisions} from '/apps/web/src/features/attendance/ui/overtime-decisions.tsx';
+        import {myAccessQuery} from '/apps/web/src/reference/authz/api.ts';
         import {OvertimeTab} from '/apps/web/src/features/attendance/ui/overtime-tab.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
@@ -33,14 +38,16 @@ beforeAll(async () => {
           {employee_id:'known', name:'Known', week_start:'2026-09-28', current_hours:1, projected_hours:1, recognized_hours:37.25, overtime_hours:2.25, tone:'DANGER', acked:false},
           {employee_id:'unknown', name:'Unknown', week_start:'2026-09-28', current_hours:0, projected_hours:0, recognized_hours:null, overtime_hours:null, tone:'UNKNOWN', acked:false}
         ]})});
+        await client.fetchQuery({...myAccessQuery,queryFn:async()=>({is_ops:true,entries:[]})});
+        const decisions=() => h(OvertimeDecisions,{employee:'00000000-0000-4000-8000-000000000001',initialDate:'2026-10-06'});
         const root = createRootRoute();
         const app = createRoute({getParentRoute:()=>root,id:'app'});
-        const attendance = createRoute({getParentRoute:()=>app,path:'/attendance',validateSearch:s=>s,component:OvertimeTab});
+        const attendance = createRoute({getParentRoute:()=>app,path:'/attendance',validateSearch:s=>s,component:location.search === "?decisions" ? decisions : OvertimeTab});
         const router = createRouter({routeTree:root.addChildren([app.addChildren([attendance])]),history:createMemoryHistory({initialEntries:['/attendance?tab=overtime&date=2026-10-04']})});
         createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
-        if (req.url !== "/overtime-test") return next();
+        if (req.url?.split("?")[0] !== "/overtime-test") return next();
         res.setHeader("Content-Type", "text/html");
         res.end('<html lang="ko"><title>Overtime</title><div id="root"></div><script type="module" src="/overtime-test.js"></script></html>');
       }); },
@@ -48,6 +55,7 @@ beforeAll(async () => {
   });
   await server.listen();
   browser = await chromium.launch();
+  decisionPage = await browser.newPage();
   pages = await Promise.all([browser.newPage({ viewport: { width: 1440, height: 900 } }), browser.newPage({ viewport: { width: 390, height: 900 } })]);
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
@@ -62,5 +70,60 @@ test.each([1440, 390])("week52 preserves unknown totals and the server tone at %
     await expectElement(page.getByText("위험", { exact: true })).toBeVisible();
     await expectElement(page.getByText("미제공", { exact: true })).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  } finally { await page.close(); }
+});
+
+test("an approver records an overnight interval through the decision composer with a retry key", async () => {
+  const page = decisionPage;
+  const requests: { payload: unknown; key: string | null }[] = [];
+  const disputed = { employee_id: "00000000-0000-4000-8000-000000000001", work_date: "2026-10-06",
+    from_minutes: 1410, to_minutes: 1530, entry_id: "00000000-0000-4000-8000-000000000003",
+    evidence_kind: null, evidence_id: null, pay_components: ["OVERTIME","NIGHT"], recognised: true, settlement_state: "DISPUTED",
+    attendance_category: "OVERTIME", reason_code: "OPEN_OVERTIME", prior_rejection_id: "00000000-0000-4000-8000-000000000004",
+    prior_rejection_reason: "Coverage changed" };
+  await page.route("**/api/v1/attendance/people/*/overtime-decisions**", async route => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      requests.push({ payload: req.postDataJSON(), key: await req.headerValue("idempotency-key") });
+      await route.fulfill({ status: 201, json: "00000000-0000-4000-8000-000000000002" });
+    } else await route.fulfill({ json: { decisions: [], sources: [disputed] } });
+  });
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions`);
+    await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
+    await expectElement(page.getByText(t("attendance.overtime.decision.state.DISPUTED"))).toBeVisible();
+    const file = page.waitForEvent("download");
+    await page.getByRole("button", { name: t("attendance.overtime.decision.export") }).click();
+    const stream = await (await file).createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const part of stream!) chunks.push(part);
+    const csv = Buffer.concat(chunks).toString("utf8");
+    expect(csv).toContain("prior_rejection_reason");
+    expect(csv).toContain("OVERTIME,DISPUTED");
+    expect(csv).toContain("NIGHT,DISPUTED");
+    expect(csv).toContain(disputed.prior_rejection_id);
+    await page.getByRole("button", { name: t("attendance.overtime.decision.select") }).click();
+    await expectElement(page.getByLabel(t("attendance.overtime.decision.from"))).toHaveValue("23:30");
+    await expectElement(page.getByLabel(t("attendance.overtime.decision.to"))).toHaveValue("25:30");
+    await page.getByLabel(t("attendance.overtime.decision.reason")).fill("Confirmed night shift");
+    await page.locator('button[type="submit"]').click();
+    await expect.poll(() => requests.length).toBe(1);
+    expect(requests[0]!.payload).toEqual({ action: "POST_APPROVED", work_date: "2026-10-06", from_minutes: 1410, to_minutes: 1530, reason: "Confirmed night shift", cancels_id: null });
+    expect(requests[0]!.key?.length).toBeGreaterThanOrEqual(16);
+    await expectElement(page.getByLabel(t("attendance.overtime.decision.reason"))).toHaveCount(0);
+    await page.getByRole("button", { name: t("attendance.overtime.decision.title"), exact: true }).click();
+    await page.getByRole("button", { name: t("attendance.overtime.decision.select") }).click();
+    await page.getByRole("combobox").selectOption("NOT_WORK");
+    await page.getByLabel(t("attendance.overtime.decision.reason")).fill("Reviewed signed employee statement");
+    await expectElement(page.getByLabel(t("attendance.overtime.decision.evidenceRef"))).toBeVisible();
+    expect(requests).toHaveLength(1);
+    await page.getByLabel(t("attendance.overtime.decision.evidenceRef")).fill("Attendance file 12");
+    await page.getByLabel(t("attendance.overtime.decision.writtenNotice")).fill("2026-10-07");
+    await page.locator('button[type="submit"]').click();
+    await expect.poll(() => requests.length).toBe(2);
+    expect(requests[1]!.payload).toMatchObject({action:"NOT_WORK", non_work:{
+      entry_id:disputed.entry_id, reason_code:"PERSONAL_PRESENCE", evidence_ref:"Attendance file 12", written_notice_on:"2026-10-07",
+    }});
+
   } finally { await page.close(); }
 });

@@ -1,7 +1,14 @@
 # Backend build profiles
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
-the always-on organisation and HR core plus attendance, leave, payroll and inbox.
+the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales and evaluation.
+The dedicated `calendar` feature mounts the internal calendar events route for enrolled tenants. Polls, workflow studio and workspace workers require the separate `workspace` feature.
+The benefit catalog requires an active benefits enrollment and an enabled
+tenant setting. Catalog viewing and management retain separate permissions.
+The `sales-internal` feature serves the authenticated listing and inquiry boards.
+Sales management requires an active sales enrollment, an enabled tenant setting
+and the sales management permission. The `sales` feature additionally mounts
+the existing public storefront routes in deployments that select it.
 `full` enables the other modules. A module compiled out of a profile exposes no
 routes or periodic loops.
 Migrations always apply to the shared schema, regardless of enabled features.

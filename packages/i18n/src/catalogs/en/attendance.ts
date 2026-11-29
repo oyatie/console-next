@@ -1,4 +1,6 @@
+import { enOvertimeDecisions } from "./attendance-overtime-decisions";
 export const enAttendance = {
+  ...enOvertimeDecisions,
   "attendance.period.label": "Period navigation",
   "attendance.period.thisMonth": "This month",
   "attendance.period.thisWeek": "This week",
@@ -159,9 +161,6 @@ export const enAttendance = {
   "attendance.dayConsole.mode.label": "View mode",
   "attendance.dayConsole.print": "Print sheet",
   "attendance.dayConsole.status.summary": "{people, number} people · {date}",
-  "attendance.overtime.status.summary": "Week {week} · {count, number} people",
-  "attendance.overtime.pane.title": "52-hour details",
-  "attendance.overtime.pane.openCard": "Open monthly card",
   "attendance.issues.pane.title": "Exception details",
   "attendance.issues.pane.evidence": "Evidence",
   "attendance.issues.pane.links": "Related links",

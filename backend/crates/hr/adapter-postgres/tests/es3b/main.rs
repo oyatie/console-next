@@ -13,6 +13,7 @@ mod group;
 mod initial_placement;
 #[path = "../support/lifecycle_grant.rs"]
 mod lifecycle_grant;
+mod payment_plan;
 mod placement_tree;
 mod previous_writer;
 mod settlement;

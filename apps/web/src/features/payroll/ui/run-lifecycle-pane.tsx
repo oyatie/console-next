@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -173,6 +173,15 @@ export function RunLifecyclePane({
                 >
                   <div className={s.sectionStack}>
                     <div>{exc.summary_ko}</div>
+                    {exc.detail.attendance_holds?.map(hold => <div key={`${hold.entry_id}-${hold.from_minutes}-${hold.to_minutes}`}>
+                      <time dateTime={hold.work_date}>{fmtDate(hold.work_date)}</time>{" · "}
+                      {t("payrollRun.exceptions.interval", { start: shiftTime(hold.from_minutes), end: shiftTime(hold.to_minutes) })}
+                      {hold.prior_rejection_reason && <> · {hold.prior_rejection_reason}</>}
+                      <details><summary>{t("payrollRun.exceptions.workEvidence")}</summary>
+                        <div>{t("payrollRun.exceptions.entry", { id: hold.entry_id })}</div>
+                        {hold.prior_rejection_id && <div>{t("payrollRun.exceptions.rejection", { id: hold.prior_rejection_id })}</div>}
+                      </details>
+                    </div>)}
                     {exc.amount_delta_won != null && (
                       <div className="muted">{t("payroll.employee.won", { amount: fmtNumber(exc.amount_delta_won) })}</div>
                     )}
@@ -191,7 +200,7 @@ export function RunLifecyclePane({
                             size="sm"
                             variant="primary"
                             className={s.nowrap}
-                            disabled={resolveCmd.isPending}
+                            disabled={resolveCmd.isPending || Boolean(exc.detail.attendance_holds?.length && !exc.carried_from_run_id)}
                             onClick={() => confirmException(exc)}
                           >
                             {t("payrollRun.exceptions.confirm")}
@@ -242,4 +251,8 @@ export function RunLifecyclePane({
       )}
     </div>
   );
+}
+
+function shiftTime(minutes: number) {
+  return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
 }

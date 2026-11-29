@@ -5,6 +5,7 @@ export const koDenied: Record<keyof typeof enDenied, string> = {
   "denied.capability.analytics_projection": "분석 예측 조회 권한이 필요합니다.",
   "denied.capability.lifecycle_manage": "조직 전체의 생애주기 관리 권한이 필요합니다.",
   "denied.capability.restricted_audit_stream": "제한 감사 기록 열람 권한이 필요합니다.",
+  "denied.capability.served_sales_manage": "영업 관리 권한이 필요합니다.",
   "denied.capability.served_consulting_entry": "컨설팅 수행 권한이 필요합니다.",
   "denied.capability.served_consulting": "컨설팅 조회 권한이 필요합니다.",
   "denied.capability.served_consulting_manage": "컨설팅 관리 권한이 필요합니다.",

@@ -68,6 +68,8 @@ pub struct ClosePreflight {
 mod dto;
 pub use dto::RunCalcSummary;
 mod issuance;
+pub mod overtime;
+pub mod overtime_holds;
 pub mod wage_sources;
 pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_payslip_issuance_in_tx};
 use issuance::{invalid_state, run_head};
@@ -309,6 +311,7 @@ pub async fn resolve_exception_in_tx(
         Some("OPEN") => {}
         Some(_) => return Err(LifecycleError::AlreadyResolved),
     }
+    overtime_holds::verify_resolution(tx, run_id, exception_id, action).await?;
     let row = sqlx::query(
         "UPDATE payroll_run_exceptions \
          SET status = $3, resolved_by = $4, resolved_at = now(), resolved_reason = $5, \
@@ -349,31 +352,9 @@ pub async fn exception_counts_in_tx(
 
 #[path = "decisions.rs"]
 mod decisions;
-pub use decisions::{decide_run_in_tx, submit_run_in_tx};
-
-pub async fn withdraw_run_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-) -> Result<(), LifecycleError> {
-    let Some(run) = run_head(tx, run_id, true).await? else {
-        return Err(LifecycleError::NotFound);
-    };
-    if run.status != "REJECTED" {
-        return Err(invalid_state("withdraw", &run.status));
-    }
-    // The rejection evidence lives in the audit trail; the columns reset so
-    // the SoD CHECK admits a fresh submit/decide pair.
-    sqlx::query(
-        "UPDATE payroll_draft_runs \
-         SET status = 'CALCULATED', submitted_by = NULL, submitted_at = NULL, \
-             decided_by = NULL, decided_at = NULL, decision_reason = NULL, updated_at = now() \
-         WHERE id = $1",
-    )
-    .bind(run_id)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
-}
+pub use decisions::{
+    decide_run_in_tx, decide_with_verification_in_tx, submit_run_in_tx, withdraw_run_in_tx,
+};
 
 // ---------------------------------------------------------------------------
 // Disbursement (operator-attested; no bank API exists)

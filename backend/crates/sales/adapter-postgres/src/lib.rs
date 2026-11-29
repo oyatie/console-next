@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use console_kernel_core::{CustomerInquiryId, EquipmentId, KernelError, SalesListingId};
-use console_platform_db::{DbError, with_audit, with_audits, with_org_conn, with_org_snapshot};
+use console_platform_db::{with_audit, with_audits, with_org_conn, with_org_snapshot};
 use console_platform_request_context::current_org;
 use console_sales_application::{
     CatalogQuery, CreateListingCommand, CustomerInquiryPage, CustomerInquiryView,
@@ -24,19 +24,8 @@ use console_sales_domain::{
 use sqlx::{PgPool, Postgres, QueryBuilder, Row, Transaction};
 use time::OffsetDateTime;
 
-#[derive(Debug, thiserror::Error)]
-pub enum PgSalesError {
-    #[error(transparent)]
-    Db(#[from] DbError),
-    #[error(transparent)]
-    Domain(#[from] KernelError),
-}
-
-impl From<sqlx::Error> for PgSalesError {
-    fn from(value: sqlx::Error) -> Self {
-        Self::Db(DbError::from(value))
-    }
-}
+mod error;
+pub use error::PgSalesError;
 
 #[derive(Debug, Clone)]
 pub struct PgSalesStore {

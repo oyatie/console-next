@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-#![cfg(all(feature = "workspace", feature = "benefit"))]
+#![cfg(all(feature = "calendar", feature = "benefit"))]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "support/http.rs"]
 mod http;
@@ -138,7 +138,12 @@ async fn enrolled_modules_remain_independent_and_check_current_policy_before_rep
     let (status, polls) = caller
         .call("GET", "/api/v1/collaboration/polls", None)
         .await;
-    assert_eq!(status, StatusCode::OK, "{polls}");
+    let expected_polls = if cfg!(feature = "workspace") {
+        StatusCode::OK
+    } else {
+        StatusCode::NOT_FOUND
+    };
+    assert_eq!(status, expected_polls, "{polls}");
     #[cfg(feature = "full")]
     {
         let (status, page) = caller.call("GET", "/api/v1/me/workbench", None).await;

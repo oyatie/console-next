@@ -654,7 +654,7 @@ test("Console /payroll/runs/$id keeps close-blocking attendance warning and pinn
 test("schedule an afternoon transfer on the company's pay date", async ({ page }) => {
   const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
   const payDate = "2026-11-10";
-  await page.clock.setFixedTime(new Date(payDate + "T10:30:00+09:00"));
+  await page.clock.install({ time: new Date(payDate + "T10:30:00+09:00") });
   const detail = { ...initialDetail, run: { ...initialDetail.run, status: "APPROVED" as const, pay_date: payDate } };
   const requests: string[] = [];
   const disbursement = (scheduled_at: string) => ({
@@ -682,7 +682,10 @@ test("schedule an afternoon transfer on the company's pay date", async ({ page }
     await dialog.locator('button[type="submit"]').click();
     await expect.poll(() => requests).toEqual([payDate + "T15:45:00+09:00"]);
     await expect(dialog).toBeHidden();
+    const reloadDetail = page.waitForResponse(response => new URL(response.url()).pathname === `/api/v1/payroll/runs/${runId}`
+      && response.request().method() === "GET" && response.ok());
     await page.reload();
+    expect((await (await reloadDetail).json()).run.status).toBe("DISBURSEMENT_SCHEDULED");
     await expect(page.getByRole("button", { name: t("payrollRun.cta.attestDisbursement"), exact: true })).toBeVisible();
   } finally { fixture.release(); }
 });
@@ -752,5 +755,34 @@ test("verify wage sources from the payroll run and reject an invalid sheet befor
       payroll: { monthly_gross_pay_won: 3000000, nts_tax_row: { monthly_income_tax_won: 74350 } } }] }]);
     await page.reload();
     await expect(page.getByText("PAY-JUNE-A", { exact: true })).toBeVisible();
+  } finally { fixture.release(); }
+});
+
+test("download the selected employee's overtime settlement receipts", async ({ page }) => {
+  const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", { status: 200, json: { ...initialDetail, lines: [
+    { ...initialDetail.lines[0]!, wage_source_ref: "PAY-JUNE-A", wage_source_revision: 2, overtime_reconciled: true }, ...initialDetail.lines.slice(1),
+  ] } });
+  const queries: (string | null)[] = [];
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/wage-sources", request => {
+    queries.push(new URL(request.url()).searchParams.get("employee_id"));
+    return { status: 200, json: [{ id: id(99), source_ref: "PAY-JUNE-A", source_revision: 2, due_won: 5000, prior_won: 50000,
+      work_date: "2026-06-02", from_minutes: 1080, to_minutes: 1140, pay_component: "OVERTIME",
+      entry_id: id(3), evidence_kind: "DECISION", evidence_id: id(4), imported_won: 50000,
+      entitlement_won: 55000, adjustment_won: 5000, prior_id: id(98) }] };
+  });
+  try {
+    await page.goto(`/payroll/runs/${runId}`);
+    const result = page.waitForEvent("download");
+    await page.getByRole("button", { name: t("payrollRun.source.receipts") }).click();
+    const download = await result;
+    expect(download.suggestedFilename()).toBe("overtime-settlements.csv");
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream!) chunks.push(chunk);
+    const csv = Buffer.concat(chunks).toString("utf8");
+    expect(csv).toContain("prior_won,adjustment_won,due_won");
+    expect(csv).toContain("PAY-JUNE-A,2");
+    expect(queries).toEqual([initialDetail.lines[0]!.employee_id]);
   } finally { fixture.release(); }
 });

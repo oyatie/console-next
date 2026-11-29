@@ -7,9 +7,17 @@ mod http;
 async fn catalog_availability_matches_the_installed_module(pool: sqlx::PgPool) {
     use ::http::StatusCode;
     let (org, admin) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
+    let ctx = http::ctx(&pool, org, admin, &["SUPER_ADMIN"], None).await;
+    #[cfg(feature = "benefit")]
+    assert!(
+        ctx.call("GET", "/api/v1/benefit-catalog/items", None)
+            .await
+            .0
+            == StatusCode::FORBIDDEN,
+        "installing the catalog must not activate tenants"
+    );
     sqlx::query("INSERT INTO tenant_module_enrollments (org_id,module_key,enabled,change_ref) VALUES ($1,'benefits',true,'test-enrollment') ON CONFLICT DO NOTHING")
         .bind(org).execute(&pool).await.unwrap();
-    let ctx = http::ctx(&pool, org, admin, &["SUPER_ADMIN"], None).await;
     let (status, projection) = ctx.call("GET", "/api/v1/me/authz", None).await;
     assert_eq!(status, StatusCode::OK, "{projection}");
     for cap in ["served_benefit_catalog", "served_benefit_catalog_manage"] {
@@ -27,6 +35,38 @@ async fn catalog_availability_matches_the_installed_module(pool: sqlx::PgPool) {
         StatusCode::NOT_FOUND
     };
     assert_eq!(status, expected, "{body}");
+    #[cfg(feature = "benefit")]
+    {
+        sqlx::query("INSERT INTO tenant_setting_overrides(org_id,key,value,effective_from,set_by,reason_code) VALUES ($1,'module.benefits.enabled','false',clock_timestamp(),$2,'operator_option')")
+            .bind(org).bind(admin.as_uuid()).execute(&pool).await.unwrap();
+        let (status, projection) = ctx.call("GET", "/api/v1/me/authz", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            !projection["capabilities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["feature"]
+                    .as_str()
+                    .is_some_and(|v| v.starts_with("served_benefit_catalog")))
+        );
+        assert_eq!(
+            ctx.call("GET", "/api/v1/benefit-catalog/items", None)
+                .await
+                .0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            ctx.call(
+                "POST",
+                "/api/v1/benefit-catalog/items",
+                Some(serde_json::json!({}))
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
+    }
 }
 
 #[cfg(feature = "benefit")]

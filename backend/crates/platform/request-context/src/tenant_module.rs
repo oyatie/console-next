@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TenantModule {
+    Sales,
     Consulting,
     Benefits,
     Calendar,
@@ -36,6 +37,7 @@ enum PolicyReadError {
 impl TenantModule {
     fn policy(self) -> (&'static str, SettingKey) {
         match self {
+            Self::Sales => ("sales", SettingKey::ModuleSalesEnabled),
             Self::Consulting => ("consulting", SettingKey::ModuleConsultingEnabled),
             Self::Benefits => ("benefits", SettingKey::ModuleBenefitsEnabled),
             Self::Calendar => ("calendar", SettingKey::ModuleCalendarEnabled),

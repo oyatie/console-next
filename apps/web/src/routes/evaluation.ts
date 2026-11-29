@@ -31,4 +31,11 @@ const subject = createRoute({
   component: lazyRouteComponent(screen(() => import("../features/evaluation/ui/tasks")), "EvaluationSubject"),
 });
 
-export const evaluationRoutes = [register, create, subject] as const;
+const cycle = createRoute({
+  getParentRoute: () => app,
+  path: "/evaluation/cycles/$cycleId",
+  staticData: { access: evaluationCyclesAccess, floorplan: "P-02", pattern: "record" },
+  component: lazyRouteComponent(screen(() => import("../features/evaluation/ui/cycle")), "EvaluationCycle"),
+});
+
+export const evaluationRoutes = [register, create, cycle, subject] as const;

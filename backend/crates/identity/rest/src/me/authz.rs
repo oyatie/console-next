@@ -164,6 +164,7 @@ pub(crate) struct ServedModules {
     pub(crate) consulting: (bool, bool),
     pub(crate) benefits: (bool, bool),
     pub(crate) calendar: bool,
+    pub(crate) sales: bool,
     pub(crate) evaluation_tasks: bool,
     pub(crate) evaluation_cycles: (bool, bool),
 }
@@ -175,6 +176,7 @@ pub(crate) fn served_authz_projection(
 ) -> MeAuthzResponse {
     let ServedModules {
         documents,
+        sales,
         analytics_projection,
         integrity: (read_findings, triage_findings),
         ledger,
@@ -225,6 +227,7 @@ pub(crate) fn served_authz_projection(
             analytics_projection,
         ),
         (Feature::Login, "served_calendar", calendar),
+        (Feature::SalesManage, "served_sales_manage", sales),
         (
             Feature::ComplianceDomainRead,
             "served_compliance_evidence",

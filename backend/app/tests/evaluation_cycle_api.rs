@@ -33,27 +33,8 @@ const CYCLES: &str = "/api/v1/evaluation/cycles";
 const SUBJECTS: &str = "/api/v1/evaluation/subjects";
 const ORG_B: Uuid = Uuid::from_u128(0xeb00_0000_0000_0000_0000_0000_0000_00b2);
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn evaluation_routes_are_mounted_by_the_authenticated_app_router(pool: PgPool) {
-    let fixture = Fixture::new(&pool).await;
-    let router = build_router(
-        app_state(runtime_role_pool(&pool).await, fixture.public_pem.clone()).unwrap(),
-    );
-
-    let (status, body) = send(&router, "GET", CYCLES, None, None).await;
-    assert_eq!(
-        status,
-        StatusCode::UNAUTHORIZED,
-        "app router must authenticate evaluation routes: {body}"
-    );
-    // A plain-text rejection leaves as the JSON error envelope (R23).
-    assert_eq!(body["error"]["code"], "unauthorized");
-
-    let (status, page) = send(&router, "GET", CYCLES, Some(&fixture.admin), None).await;
-    assert_eq!(status, StatusCode::OK, "authorized evaluation read: {page}");
-    assert_eq!(page["items"], json!([]));
-    assert_eq!(page["total"], 0);
-}
+#[path = "evaluation/enrollment.rs"]
+mod enrollment;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool) {

@@ -49,3 +49,11 @@ pub struct Week52Read {
     pub tone: Week52Tone,
     pub acknowledged_at: Option<OffsetDateTime>,
 }
+
+pub fn validate_week52_start(week_start: Date) -> Result<Date, crate::AttendanceApplicationError> {
+    if week_start.weekday() == time::Weekday::Monday {
+        Ok(week_start)
+    } else {
+        Err(crate::AttendanceApplicationError::InvalidWeekStart)
+    }
+}

@@ -37,6 +37,8 @@ const paths = [
   "/audit",
   "/audit/access-log",
   "/audit/evidence",
+  "/sales/inquiries",
+  "/sales/listings",
   "/consulting",
   "/consulting/engagements/$engagementId",
   "/calendar",

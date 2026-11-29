@@ -20,6 +20,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
         PgOnboardingStore::new(pool.clone()),
     )
     .with_passkey_step_up(state.policy_step_up.clone())
+    .with_sales_served(cfg!(feature = "sales-internal"))
     .with_documents_served(cfg!(feature = "docs"));
     #[cfg(feature = "analytics-quant")]
     let identity = identity
@@ -36,7 +37,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
     let identity = identity
         .with_evaluation_tasks(console_evaluation_rest::my_tasks_available)
         .with_evaluation_cycles(console_evaluation_rest::cycle_access);
-    #[cfg(feature = "workspace")]
+    #[cfg(feature = "calendar")]
     let identity = identity.with_calendar_access(crate::collaboration::calendar_access);
     #[cfg(feature = "consulting")]
     let identity = identity.with_consulting_access(console_consulting_rest::consulting_access);

@@ -56,7 +56,7 @@ pub(super) async fn list_calendar_events(
             .filter(|_| snapshot.items.len() < snapshot.total)
             .map(|last| {
                 serde_json::to_string(&CalendarCursor {
-                    as_of,
+                    as_of: snapshot.as_of,
                     starts_at: last.starts_at,
                     created_at: last.created_at,
                     id: last.id,
@@ -158,6 +158,7 @@ pub(super) async fn collect_calendar_events(
 /// authenticated collaboration visibility predicate, applies the aggregate's
 /// exact half-open range and one request ceiling, and never persists a second
 /// calendar projection.
+#[cfg(feature = "workspace")]
 pub(crate) async fn read_workbench_calendar(
     pool: &PgPool,
     principal: &Principal,

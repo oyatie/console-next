@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
@@ -230,7 +231,8 @@ export function RunPayslipPreview({
                   ...(line.wage_source_ref ? [{
                     key: "source",
                     label: t("payrollRun.source.reference", { revision: line.wage_source_revision ?? 0 }),
-                    value: line.wage_source_ref,
+                    value: <>{line.wage_source_ref}{line.overtime_reconciled && line.employee_id &&
+                      <OvertimeReceiptDownload run={detail.run.id} employee={line.employee_id} />}</>,
                   }] : []),
                   {
                     key: "bank",

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::{CollaborationError, ScopeType, authorize_collaboration_member};
 use console_kernel_core::BranchId;
-use console_notices_rest::authorize_publication;
-use console_platform_authz::Principal;
+use console_platform_authz::{Principal, authorize_publication};
 use uuid::Uuid;
 
 /// Calendar publication uses the announcement permission against the audience actually addressed.

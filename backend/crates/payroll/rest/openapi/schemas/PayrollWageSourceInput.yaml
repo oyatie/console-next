@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 additionalProperties: false
 required: [employee_id, expected_revision, source_ref, payroll]
@@ -25,3 +26,33 @@ properties:
           table_version: { type: string, minLength: 1, maxLength: 120 }
           monthly_income_tax_won: { type: integer, format: int64, minimum: 0 }
           local_income_tax_won: { type: integer, format: int64, minimum: 0 }
+
+  reconciliation:
+    type: object
+    additionalProperties: false
+    required: [imported_gross_won, items]
+    properties:
+      imported_gross_won: { type: integer, format: int64, minimum: 0 }
+      items:
+        type: array
+        maxItems: 1000
+        items:
+          type: object
+          additionalProperties: false
+          required: [work, pay_component, imported_won, entitlement_won]
+          properties:
+            pay_component: { type: string, enum: [OVERTIME, NIGHT, HOLIDAY] }
+            imported_won: { type: integer, format: int64, minimum: 0 }
+            entitlement_won: { type: integer, format: int64, minimum: 0 }
+            work:
+              type: object
+              additionalProperties: false
+              required: [employee_id, work_date, from_minutes, to_minutes, entry_id, evidence_kind, evidence_id]
+              properties:
+                employee_id: { type: string, format: uuid }
+                work_date: { type: string, format: date }
+                from_minutes: { type: integer, minimum: 0, maximum: 2879 }
+                to_minutes: { type: integer, minimum: 1, maximum: 2880 }
+                entry_id: { type: string, format: uuid }
+                evidence_kind: { type: string, enum: [DECISION, EXCEPTION_RESOLUTION] }
+                evidence_id: { type: string, format: uuid }

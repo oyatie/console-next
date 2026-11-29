@@ -63,6 +63,9 @@ export const calculatePayrollRun = (id: string, rows: components["schemas"]["Pay
     ? unwrap(api.POST("/api/v1/payroll/runs/{id}/wage-sources", { params: { path: { id } }, headers: { "idempotency-key": key }, body: { wage_sources: rows } }))
     : unwrap(api.POST("/api/v1/payroll/runs/{id}/calculate", { params: { path: { id } }, headers: { "idempotency-key": key } }));
 
+export const payrollOvertimeReceiptsQuery = (id: string, employee_id: string) =>
+  get("/api/v1/payroll/runs/{id}/wage-sources", { params: { path: { id }, query: { employee_id } } });
+
 export const payrollExceptionsQuery = (id: string, query?: { limit?: number; offset?: number }) =>
   ({ ...get("/api/v1/payroll/runs/{id}/exceptions", { params: { path: { id }, query } }), retry: false });
 
