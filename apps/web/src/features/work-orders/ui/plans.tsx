@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { Field, TextInput } from "../../../ui/field/field";
+import { Field } from "../../../ui/field/field";
+import { DateInput } from "../../../ui/date/date-input";
 import { Button } from "../../../ui/button/button";
 import { Pager } from "../../../ui/pager";
 import { Receipt } from "../../../ui/receipt/receipt";
@@ -38,12 +39,12 @@ export function WorkPlans() {
       filters={
         <Field label={t("workOps.planDate")} required={false}>
           {(p) => (
-            <TextInput
+            <DateInput
               {...p}
-              type="date"
+              label={t("workOps.planDate")}
               value={date}
-              onChange={(e) => {
-                filter(e.target.value);
+              onChange={(value) => {
+                filter(value);
                 select("");
                 page(0);
               }}

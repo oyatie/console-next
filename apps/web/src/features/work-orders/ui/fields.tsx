@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
+import { DateInput } from "../../../ui/date/date-input";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { code } from "../present";
@@ -28,6 +29,9 @@ export function SimpleFields({
                   </option>
                 ))}
               </SelectInput>
+            ) : f.type === "date" ? (
+              <DateInput {...p} label={t(`workOps.${f.key}`)} value={d[f.key] ?? ""}
+                onChange={value => change(f.key, value)} onDraftChange={value => change(f.key, value)} />
             ) : (
               <TextInput
                 {...p}

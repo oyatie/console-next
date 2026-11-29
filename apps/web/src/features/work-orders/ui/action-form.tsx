@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { isDate } from "../../../ui/date/days";
 import { useState } from "react";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
@@ -109,7 +110,10 @@ export function ActionForm({
     lon = val(d, "longitude");
   const invalid =
     (kind === "reviewSettlement" && d.decision === "RETURNED" && !val(d, "comment")) ||
-    fields(kind).some((f) => !f.optional && !val(d, f.key)) ||
+    fields(kind).some((f) => {
+      const value = val(d, f.key);
+      return value ? f.type === "date" && !isDate(value) : !f.optional;
+    }) ||
     (kind === "create" && (!d.branch || !d.asset)) ||
     (kind === "assign" && (!d.primary || secondary.some((x) => x.id === d.primary))) ||
     (kind === "reviewTarget" && !d.chooseTarget) ||
