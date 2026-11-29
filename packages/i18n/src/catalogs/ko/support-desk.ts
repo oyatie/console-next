@@ -80,4 +80,13 @@ export const koSupportDesk = {
   "desk.note": "메모",
   "desk.reload": "요청 다시 불러오기",
   "desk.system": "시스템",
+  "desk.revise.class": "요청 분류 정정",
+  "desk.revise.comment": "댓글 정정",
+  "desk.revise.text": "정정한 댓글",
+  "desk.revise.reason": "정정 사유",
+  "desk.revise.history": "변경 이력",
+  "desk.revise.empty": "변경 이력이 없습니다",
+  "desk.revise.previous": "이전 댓글",
+  "desk.revise.saved": "정정 내용을 기록했습니다.",
+  "desk.revise.change": "{before} → {after}",
 } as const;

@@ -11,6 +11,9 @@ pub const ROUTES: &[&str] = &[
     SUPPORT_TICKET_COMMENTS_PATH_TEMPLATE,
     SUPPORT_TICKET_LINK_PATH_TEMPLATE,
     SUPPORT_TICKET_ACCEPTANCE_PATH_TEMPLATE,
+    revisions::CLASSIFICATION,
+    revisions::CORRECTION,
+    revisions::HISTORY,
     CUSTOMER_INTAKE,
     OPTIONS,
 ];
@@ -109,7 +112,7 @@ async fn intake(
 }
 
 pub(super) fn routes() -> Router<SupportRestState> {
-    Router::new()
+    revisions::routes()
         .route(CUSTOMER_INTAKE, post(intake))
         .route(OPTIONS, get(options))
 }

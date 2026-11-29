@@ -650,19 +650,9 @@ pub struct ListFieldSitesQuery {
     pub cursor: Option<SiteId>,
 }
 
+pub mod revision;
 mod ticket;
-pub use ticket::{CommentView, TicketDetail, TicketRouting, TicketSummary};
-
-/// One keyset page of tickets plus the unpaged `total` matching the same
-/// filters, so the console can show an honest count while still paging via the
-/// cursor. `next_cursor` is the id to pass as `cursor` for the next page, or
-/// `None` when this is the last page. Mirrors `MessagePage`, with `total` added.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TicketPage {
-    pub items: Vec<TicketSummary>,
-    pub next_cursor: Option<SupportTicketId>,
-    pub total: i64,
-}
+pub use ticket::{CommentView, TicketDetail, TicketPage, TicketRouting, TicketSummary};
 
 // ---------------------------------------------------------------------------
 // Field read models (customer-site overview / detail — `/console/field`)

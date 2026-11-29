@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [support]
+operationId: getSupportTicketRevisions
+summary: Read the authorized staff history of ticket and comment corrections
+security:
+- bearerAuth: []
+parameters:
+- {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+- {name: offset, in: query, schema: {type: integer, format: int64, minimum: 0}}
+responses:
+  '200':
+    description: Current authorized record.
+    content:
+      application/json:
+        schema: {$ref: '#/components/schemas/SupportTicketRevisionPage'}
+  '401': {$ref: '#/components/responses/Unauthorized'}
+  '403': {$ref: '#/components/responses/Forbidden'}
+  '404': {$ref: '#/components/responses/NotFound'}
+  '409': {$ref: '#/components/responses/Conflict'}
+  '422': {$ref: '#/components/responses/ValidationError'}

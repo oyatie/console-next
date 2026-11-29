@@ -14,6 +14,7 @@
 
 mod delivery;
 pub mod desk;
+mod revisions;
 use delivery::deliver_notifications;
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
@@ -66,6 +67,9 @@ pub const SUPPORT_TICKET_ACCEPTANCE_PATH_TEMPLATE: &str = "/api/v1/support/ticke
 pub const FIELD_SITES_PATH: &str = "/api/v1/field/sites";
 pub const FIELD_SITE_PATH_TEMPLATE: &str = "/api/v1/field/sites/{id}";
 pub const SUPPORT_ROUTE_PATHS: &[&str] = &[
+    revisions::CLASSIFICATION,
+    revisions::CORRECTION,
+    revisions::HISTORY,
     desk::CUSTOMER_INTAKE,
     desk::OPTIONS,
     SUPPORT_TICKETS_PATH,
@@ -386,16 +390,7 @@ async fn get_ticket(
     let principal = principal_from_headers(&state, &headers).await?;
     let ticket_id = SupportTicketId::from_uuid(id);
     authorize_on_ticket(&state, &principal, ticket_id, Feature::AssigneeManage).await?;
-    let detail = state
-        .store
-        .get_ticket(
-            ticket_id,
-            &principal.branch_scope,
-            CommentAudience::Internal,
-        )
-        .await
-        .map_err(RestError::from_store)?;
-    Ok(Json(detail))
+    revisions::staff_detail(&state, &principal, ticket_id).await
 }
 
 async fn assign_ticket(

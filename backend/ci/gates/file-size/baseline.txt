@@ -265,11 +265,11 @@ crates/reporting/rest/src/lib.rs	455
 crates/sales/adapter-postgres/src/lib.rs	645
 crates/sales/adapter-postgres/tests/sales_store.rs	477
 crates/sales/rest/src/lib.rs	740
-crates/support/adapter-postgres/src/lib.rs	1752
+crates/support/adapter-postgres/src/lib.rs	1742
 crates/support/adapter-postgres/tests/support_tickets.rs	729
-crates/support/application/src/lib.rs	724
+crates/support/application/src/lib.rs	719
 crates/support/domain/src/lib.rs	708
-crates/support/rest/src/lib.rs	718
+crates/support/rest/src/lib.rs	713
 crates/support/rest/tests/intake.rs	347
 crates/workflow/adapter-postgres/src/lib.rs	2191
 crates/workflow/domain/src/lib.rs	375

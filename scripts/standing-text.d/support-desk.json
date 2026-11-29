@@ -1,10 +1,33 @@
 {
   "baseline": {
     "apps/web/src/features/support-desk/ui/board.tsx#SupportDesk": 46,
-    "apps/web/src/features/support-desk/ui/intake.tsx#CustomerRequest": 37
+    "apps/web/src/features/support-desk/ui/intake.tsx#CustomerRequest": 37,
+    "apps/web/src/features/support-desk/ui/revisions.tsx#TicketRevisions": 29
   },
   "newScreens": {
-    "apps/web/src/features/support-desk/ui/board.tsx#SupportDesk": { "FACT": 23, "REFUSAL": 15, "EMPTY": 5, "LEGAL": 0, "RECEIPT": 3, "EXPLANATION": 0 },
-    "apps/web/src/features/support-desk/ui/intake.tsx#CustomerRequest": { "FACT": 16, "REFUSAL": 17, "EMPTY": 1, "LEGAL": 0, "RECEIPT": 3, "EXPLANATION": 0 }
+    "apps/web/src/features/support-desk/ui/board.tsx#SupportDesk": {
+      "FACT": 23,
+      "REFUSAL": 15,
+      "EMPTY": 5,
+      "LEGAL": 0,
+      "RECEIPT": 3,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/support-desk/ui/intake.tsx#CustomerRequest": {
+      "FACT": 16,
+      "REFUSAL": 17,
+      "EMPTY": 1,
+      "LEGAL": 0,
+      "RECEIPT": 3,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/support-desk/ui/revisions.tsx#TicketRevisions": {
+      "FACT": 15,
+      "REFUSAL": 10,
+      "EMPTY": 2,
+      "LEGAL": 0,
+      "RECEIPT": 2,
+      "EXPLANATION": 0
+    }
   }
 }

@@ -15,6 +15,7 @@ import { Worklist } from "../../../ui/patterns/worklist";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { routing, queue, ticketQuery, transitions, type Ticket, type TicketDetail } from "../api";
+import { TicketRevisions } from "./revisions";
 import { DeskAction, type Action } from "./action";
 
 export function SupportDesk() {
@@ -179,19 +180,13 @@ export function SupportDesk() {
                       {t(`desk.action.${kind}`)}
                     </Button>
                   ))}
-                  <h3>{t("desk.comments")}</h3>
-                  <KeyValue
-                    empty={t("desk.noComments")}
-                    items={row.comments.map((c) => ({
-                      key: c.id,
-                      label: (c.author_name ?? t("desk.system")) + " · " + fmtDateTime(c.created_at),
-                      value: (
-                        <>
-                          {c.is_internal_note && <strong>{t("desk.internalNote")} · </strong>}
-                          {c.body}
-                        </>
-                      ),
-                    }))}
+                  <TicketRevisions
+                    key={ticket.id}
+                    detail={row}
+                    receipt={received}
+                    reload={async () => {
+                      await detail.refetch({ throwOnError: true });
+                    }}
                   />
                   <h3>{t("desk.acceptances")}</h3>
                   <KeyValue

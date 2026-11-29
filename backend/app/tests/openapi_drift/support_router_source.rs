@@ -7,7 +7,9 @@ pub(super) const SUPPORT_ROUTER: RouteSource = RouteSource {
     source: concat!(
         include_str!("../../../crates/support/rest/src/lib.rs"),
         "\n",
-        include_str!("../../../crates/support/rest/src/desk.rs")
+        include_str!("../../../crates/support/rest/src/desk.rs"),
+        "\n",
+        include_str!("../../../crates/support/rest/src/revisions.rs")
     ),
     ignored_route_refs: &[],
 };

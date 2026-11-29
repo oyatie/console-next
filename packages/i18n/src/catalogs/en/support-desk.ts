@@ -80,4 +80,13 @@ export const enSupportDesk = {
   "desk.note": "Note",
   "desk.reload": "Reload request",
   "desk.system": "System",
+  "desk.revise.class": "Reclassify request",
+  "desk.revise.comment": "Correct comment",
+  "desk.revise.text": "Corrected comment",
+  "desk.revise.reason": "Reason for change",
+  "desk.revise.history": "Revision history",
+  "desk.revise.empty": "No revisions",
+  "desk.revise.previous": "Previous comment",
+  "desk.revise.saved": "Revision recorded.",
+  "desk.revise.change": "{before} → {after}",
 } as const;

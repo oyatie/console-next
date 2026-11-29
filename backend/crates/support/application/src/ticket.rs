@@ -50,6 +50,12 @@ pub struct TicketSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommentView {
+    #[serde(default)]
+    pub revision: i64,
+    #[serde(default)]
+    pub can_correct: bool,
+    #[serde(skip)]
+    pub staff_authored: bool,
     pub id: SupportTicketCommentId,
     pub ticket_id: SupportTicketId,
     pub author_user_id: Option<UserId>,
@@ -73,4 +79,15 @@ pub struct TicketDetail {
     pub acceptances: Vec<TicketAcceptanceView>,
     pub ticket: TicketSummary,
     pub comments: Vec<CommentView>,
+}
+
+/// One keyset page of tickets plus the unpaged `total` matching the same
+/// filters, so the console can show an honest count while still paging via the
+/// cursor. `next_cursor` is the id to pass as `cursor` for the next page, or
+/// `None` when this is the last page. Mirrors `MessagePage`, with `total` added.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TicketPage {
+    pub items: Vec<TicketSummary>,
+    pub next_cursor: Option<SupportTicketId>,
+    pub total: i64,
 }

@@ -32793,6 +32793,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/support/tickets/{id}/classification:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [support]
+      operationId: reclassifySupportTicket
+      summary: Reclassify an open ticket and record the original and revised service deadline
+      security:
+      - bearerAuth: []
+      parameters:
+      - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SupportTicketClassificationRequest'}
+      responses:
+        '200':
+          description: Current authorized record.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupportTicketDetail'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
   /api/v1/support/tickets/{id}/comments:
     post:
       tags:
@@ -32834,6 +32860,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/support/tickets/{id}/comments/{comment_id}/corrections:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [support]
+      operationId: correctSupportTicketComment
+      summary: Append an audited correction to the caller’s own staff comment
+      security:
+      - bearerAuth: []
+      parameters:
+      - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+      - {name: comment_id, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SupportCommentCorrectionRequest'}
+      responses:
+        '200':
+          description: Current authorized record.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupportTicketDetail'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
   /api/v1/support/tickets/{id}/link:
     post:
       tags:
@@ -32881,6 +32934,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/support/tickets/{id}/revision-history:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [support]
+      operationId: getSupportTicketRevisions
+      summary: Read the authorized staff history of ticket and comment corrections
+      security:
+      - bearerAuth: []
+      parameters:
+      - {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+      - {name: offset, in: query, schema: {type: integer, format: int64, minimum: 0}}
+      responses:
+        '200':
+          description: Current authorized record.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupportTicketRevisionPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
   /api/v1/support/tickets/{id}/transition:
     post:
       tags:
@@ -68600,6 +68675,15 @@ components:
         - method
         - path
         - at
+    SupportCommentCorrectionRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [expected_revision, body, reason]
+      properties:
+        expected_revision: {type: integer, format: int64, minimum: 0}
+        body: {type: string, minLength: 1, maxLength: 8000}
+        reason: {type: string, minLength: 1, maxLength: 1000}
     SupportDeskOptions:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -68968,6 +69052,16 @@ components:
       - EQUIPMENT_INQUIRY
       - COMPLAINT
       - OTHER
+    SupportTicketClassificationRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [expected_updated_at, category, priority, reason]
+      properties:
+        expected_updated_at: {$ref: '#/components/schemas/Timestamp'}
+        category: {$ref: '#/components/schemas/SupportTicketCategory'}
+        priority: {$ref: '#/components/schemas/SupportTicketPriority'}
+        reason: {type: string, minLength: 1, maxLength: 1000}
     SupportTicketComment:
       type: object
       required:
@@ -68979,6 +69073,8 @@ components:
       - is_internal_note
       - created_at
       properties:
+        can_correct: {type: boolean, description: True for the authorized original staff author.}
+        revision: {type: integer, format: int64, minimum: 0}
         id:
           $ref: '#/components/schemas/Uuid'
         ticket_id:
@@ -69054,6 +69150,31 @@ components:
       - MEDIUM
       - HIGH
       - URGENT
+    SupportTicketRevisionPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [items, next_offset]
+      properties:
+        next_offset: {type: [integer, 'null'], format: int64}
+        items:
+          type: array
+          items:
+            type: object
+            required: [kind, revision, actor_name, reason, occurred_at]
+            properties:
+              kind: {type: string, enum: [classification, comment]}
+              revision: {type: integer, format: int64, minimum: 1}
+              actor_name: {type: [string, 'null']}
+              reason: {type: string}
+              occurred_at: {$ref: '#/components/schemas/Timestamp'}
+              old_category: {$ref: '#/components/schemas/SupportTicketCategory'}
+              new_category: {$ref: '#/components/schemas/SupportTicketCategory'}
+              old_priority: {$ref: '#/components/schemas/SupportTicketPriority'}
+              new_priority: {$ref: '#/components/schemas/SupportTicketPriority'}
+              old_due_at: {$ref: '#/components/schemas/Timestamp'}
+              new_due_at: {$ref: '#/components/schemas/Timestamp'}
+              original_body: {type: string, description: 'Prior staff comment text, visible only to authorized staff.'}
+              corrected_body: {type: string}
     SupportTicketStatus:
       type: string
       enum:

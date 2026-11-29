@@ -14699,6 +14699,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support/tickets/{id}/classification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reclassify an open ticket and record the original and revised service deadline */
+        post: operations["reclassifySupportTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/support/tickets/{id}/comments": {
         parameters: {
             query?: never;
@@ -14710,6 +14727,23 @@ export interface paths {
         put?: never;
         /** Append a comment or internal note to a support ticket */
         post: operations["addSupportTicketComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support/tickets/{id}/comments/{comment_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append an audited correction to the caller’s own staff comment */
+        post: operations["correctSupportTicketComment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14730,6 +14764,23 @@ export interface paths {
          * @description Requires assignee_manage on the ticket branch (untriaged tickets require cross-branch authority). Linking a site to an untriaged CUSTOMER ticket also sets its branch, and customer_id is denormalized from the site. A linked work order must be dispatched to the ticket's linked site. Each body field distinguishes an absent field (leave the link untouched) from an explicit null (clear the link).
          */
         post: operations["linkSupportTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support/tickets/{id}/revision-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the authorized staff history of ticket and comment corrections */
+        get: operations["getSupportTicketRevisions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -32154,6 +32205,12 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        SupportCommentCorrectionRequest: {
+            /** Format: int64 */
+            expected_revision: number;
+            body: string;
+            reason: string;
+        };
         SupportDeskOptions: {
             items: {
                 id: components["schemas"]["Uuid"];
@@ -32281,7 +32338,17 @@ export interface components {
         SupportTicketAcceptanceKind: "CUSTOMER_ACCEPTED" | "CUSTOMER_DECLINED";
         /** @enum {string} */
         SupportTicketCategory: "SYSTEM_BUG" | "ACCESS_REQUEST" | "OPERATIONAL" | "EQUIPMENT_INQUIRY" | "COMPLAINT" | "OTHER";
+        SupportTicketClassificationRequest: {
+            expected_updated_at: components["schemas"]["Timestamp"];
+            category: components["schemas"]["SupportTicketCategory"];
+            priority: components["schemas"]["SupportTicketPriority"];
+            reason: string;
+        };
         SupportTicketComment: {
+            /** @description True for the authorized original staff author. */
+            can_correct?: boolean;
+            /** Format: int64 */
+            revision?: number;
             id: components["schemas"]["Uuid"];
             ticket_id: components["schemas"]["Uuid"];
             author_user_id: components["schemas"]["Uuid"];
@@ -32315,6 +32382,28 @@ export interface components {
         };
         /** @enum {string} */
         SupportTicketPriority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+        SupportTicketRevisionPage: {
+            /** Format: int64 */
+            next_offset: number | null;
+            items: {
+                /** @enum {string} */
+                kind: "classification" | "comment";
+                /** Format: int64 */
+                revision: number;
+                actor_name: string | null;
+                reason: string;
+                occurred_at: components["schemas"]["Timestamp"];
+                old_category?: components["schemas"]["SupportTicketCategory"];
+                new_category?: components["schemas"]["SupportTicketCategory"];
+                old_priority?: components["schemas"]["SupportTicketPriority"];
+                new_priority?: components["schemas"]["SupportTicketPriority"];
+                old_due_at?: components["schemas"]["Timestamp"];
+                new_due_at?: components["schemas"]["Timestamp"];
+                /** @description Prior staff comment text, visible only to authorized staff. */
+                original_body?: string;
+                corrected_body?: string;
+            }[];
+        };
         /** @enum {string} */
         SupportTicketStatus: "OPEN" | "IN_PROGRESS" | "ON_HOLD" | "RESOLVED" | "CLOSED";
         SupportTicketSummary: {
@@ -65534,6 +65623,37 @@ export interface operations {
             };
         };
     };
+    reclassifySupportTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportTicketClassificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Current authorized record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     addSupportTicketComment: {
         parameters: {
             query?: never;
@@ -65571,6 +65691,38 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    correctSupportTicketComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+                comment_id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportCommentCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Current authorized record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     linkSupportTicket: {
@@ -65611,6 +65763,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    getSupportTicketRevisions: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current authorized record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketRevisionPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     transitionSupportTicket: {

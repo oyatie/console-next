@@ -10,6 +10,8 @@ use uuid::Uuid;
 mod go_live;
 #[path = "emp_ui_routes/harness.rs"]
 mod harness;
+#[path = "support_desk_admission/revisions.rs"]
+mod revisions;
 
 async fn call(
     c: &Caller,
@@ -230,6 +232,19 @@ async fn intake_stays_in_the_authenticated_tenant_and_staff_control_the_record(p
             .iter()
             .any(|c| c["body"] == "Hardware under warranty" && c["is_internal_note"] == true)
     );
+    let colleague = user(&pool, org, "SUPER_ADMIN").await;
+    sqlx::query("INSERT INTO user_branches(org_id,branch_id,user_id) VALUES($1,$2,$3)")
+        .bind(org)
+        .bind(local)
+        .bind(colleague.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let coworker = Caller {
+        service: service.clone(),
+        token: Some(token(&pool, &key, org, colleague, "SUPER_ADMIN").await),
+    };
+    revisions::verify(&pool, manager, member, outsider, &coworker, &path).await;
     enroll(&pool, org, false).await;
     call(manager, "GET", &path, None, denied).await;
     call(member, "POST", intake, Some(body), denied).await;

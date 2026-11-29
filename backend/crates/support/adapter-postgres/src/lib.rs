@@ -7,6 +7,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod options;
+mod revision;
 use console_kernel_core::{
     BranchId, BranchScope, CustomerId, ErrorKind, KernelError, SiteId, SupportTicketCommentId,
     SupportTicketId, UserId, WorkOrderId,
@@ -725,23 +726,14 @@ impl PgSupportStore {
         ticket_id: SupportTicketId,
         audience: CommentAudience,
     ) -> Result<Vec<CommentView>, PgSupportError> {
-        let mut builder = QueryBuilder::<Postgres>::new(
-            r#"
-            SELECT id, ticket_id, author_user_id, body, is_internal_note, created_at,
-                -- Same-org correlated lookup (RLS-scoped to app.current_org):
-                -- the comment author's display name, NULL when authorless/deleted.
-                (SELECT u.display_name FROM users u
-                  WHERE u.id = support_ticket_comments.author_user_id) AS author_name
-            FROM support_ticket_comments
-            WHERE ticket_id =
-            "#,
-        );
+        let mut builder = QueryBuilder::<Postgres>::new(revision::COMMENT_SELECT);
+        builder.push(" WHERE c.ticket_id = ");
         builder.push_bind(*ticket_id.as_uuid());
         if !audience.shows_internal_notes() {
             // Customer-visible path never returns internal staff notes.
-            builder.push(" AND is_internal_note = FALSE");
+            builder.push(" AND c.is_internal_note = FALSE");
         }
-        builder.push(" ORDER BY created_at, id");
+        builder.push(" ORDER BY c.created_at, c.id");
         let org = current_org().map_err(KernelError::from)?;
         let rows = with_org_conn::<_, _, PgSupportError>(&self.pool, org, move |tx| {
             Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
@@ -1620,15 +1612,10 @@ async fn fetch_comment_tx(
     tx: &mut Transaction<'_, Postgres>,
     comment_id: SupportTicketCommentId,
 ) -> Result<CommentView, PgSupportError> {
-    let row = sqlx::query(
-        r#"
-        SELECT id, ticket_id, author_user_id, body, is_internal_note, created_at,
-            (SELECT u.display_name FROM users u
-              WHERE u.id = support_ticket_comments.author_user_id) AS author_name
-        FROM support_ticket_comments
-        WHERE id = $1
-        "#,
-    )
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{} WHERE c.id=$1",
+        revision::COMMENT_SELECT
+    )))
     .bind(*comment_id.as_uuid())
     .fetch_one(tx.as_mut())
     .await?;
@@ -2048,6 +2035,9 @@ use ticket_summary::summary_from_row;
 
 fn comment_from_row(row: &sqlx::postgres::PgRow) -> Result<CommentView, PgSupportError> {
     Ok(CommentView {
+        revision: row.try_get("revision")?,
+        staff_authored: row.try_get("staff_authored")?,
+        can_correct: false,
         id: SupportTicketCommentId::from_uuid(row.try_get("id")?),
         ticket_id: SupportTicketId::from_uuid(row.try_get("ticket_id")?),
         author_user_id: row

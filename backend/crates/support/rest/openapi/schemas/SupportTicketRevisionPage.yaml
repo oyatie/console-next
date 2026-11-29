@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [items, next_offset]
+properties:
+  next_offset: {type: [integer, 'null'], format: int64}
+  items:
+    type: array
+    items:
+      type: object
+      required: [kind, revision, actor_name, reason, occurred_at]
+      properties:
+        kind: {type: string, enum: [classification, comment]}
+        revision: {type: integer, format: int64, minimum: 1}
+        actor_name: {type: [string, 'null']}
+        reason: {type: string}
+        occurred_at: {$ref: '#/components/schemas/Timestamp'}
+        old_category: {$ref: '#/components/schemas/SupportTicketCategory'}
+        new_category: {$ref: '#/components/schemas/SupportTicketCategory'}
+        old_priority: {$ref: '#/components/schemas/SupportTicketPriority'}
+        new_priority: {$ref: '#/components/schemas/SupportTicketPriority'}
+        old_due_at: {$ref: '#/components/schemas/Timestamp'}
+        new_due_at: {$ref: '#/components/schemas/Timestamp'}
+        original_body: {type: string, description: 'Prior staff comment text, visible only to authorized staff.'}
+        corrected_body: {type: string}

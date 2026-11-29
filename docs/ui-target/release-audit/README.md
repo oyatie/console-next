@@ -14,7 +14,11 @@ On November 29, the product owner excluded the public forklift catalog and custo
 
 Entries 309 and 310 run in the default `support-desk` build for enrolled tenants. Staff can open, triage, assign, link and transition requests, distinguish internal notes, and record a customer's acceptance or decline. Authenticated customer intake uses the session tenant and returns a receipt without exposing queue records.
 
-The real PostgreSQL and HTTP suites exercise session binding, cross-tenant and branch isolation, named choices, customer response history and opt-out. The two browser experiences exercise form validation and receipt clearing, the staff workflow, explicit link removal, failed-read recovery and access refusal. Request reclassification, comment redaction and retention policy remain separate lifecycle items in the [record inventory](../../product/record-lifecycle.json).
+The real PostgreSQL and HTTP suites exercise session binding, cross-tenant and branch isolation, named choices, customer response history and opt-out. The two browser experiences exercise form validation and receipt clearing, the staff workflow, explicit link removal, failed-read recovery and access refusal.
+
+Staff can revise an open ticket’s category or priority with a reason. A priority change uses the configured service window measured from the original receipt time. The staff history records the previous and revised classification and deadline. A comment’s original author can append a reasoned correction in its original audience. Customer acceptance evidence and original comment text are retained. A stale revision requires a fresh read. PostgreSQL tests cover concurrent edits, author and tenant refusal, confidentiality of audit snapshots and append-only permissions. Changes and history were exercised in both browser experiences.
+
+The settings registry has no retention duration for customer support contact data or support revisions. The policy owner must specify which contact fields, ticket text and revisions fall in scope, the retention start event and duration, applicable holds, and whether disposition anonymizes or erases each class. The existing support request expiry and maximum duration settings govern operator support sessions. See the [record inventory](../../product/record-lifecycle.json).
 
 ### Internal sales implementation, November 29
 

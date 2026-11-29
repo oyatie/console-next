@@ -1,36 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { components } from "@console/api";
 import { t } from "@console/i18n";
 import { test } from "../locale-fixture";
 import { installFaultClock } from "../states/fault-clock";
-import { screens } from "../states/registry";
-import { AT, authz, failure, id } from "./fixtures";
+
+import { AT, failure, id } from "./fixtures";
 import { mockRoute } from "./route";
-import { mockScreen } from "./screen";
+import { mount, list, detail, branch, operator, ticketFixture } from "./support-desk-fixtures";
 
 type S = components["schemas"];
-const list = "/api/v1/support/tickets",
-  detail = "/api/v1/support/tickets/{id}";
-const branch = { id: id(901), branch_id: id(901), label: "Harbor branch" };
-const operator = { id: id(902), branch_id: branch.id, label: "Min Kim" };
-async function mount(page: Page, caps: string[]) {
-  const screen = await mockScreen(page, screens[0], "empty");
-  await mockRoute(page, "get", "/api/v1/me/authz", {
-    status: 200,
-    json: {
-      ...authz,
-      capabilities: caps.map((feature) => ({
-        feature,
-        org_wide: true,
-        scoped: true,
-        permission: "allow" as const,
-        branch_scope: { kind: "all" as const },
-      })),
-    },
-  });
-  return screen;
-}
 test("a signed-in member submits a customer request and the receipt clears personal details", async ({ page }) => {
   const screen = await mount(page, ["served_support_intake"]);
   let posts = 0;
@@ -75,30 +54,7 @@ test("staff create a branch request, assign an operator, record a customer respo
   page,
 }) => {
   const screen = await mount(page, ["served_support_desk", "served_support_intake", "served_support_comment"]);
-  const row: S["SupportTicketSummary"] = {
-    id: id(903),
-    origin: "INTERNAL",
-    category: "OPERATIONAL",
-    priority: "MEDIUM",
-    status: "OPEN",
-    title: "Door alarm",
-    requester_name: "Team lead",
-    requester_user_id: operator.id,
-    branch_id: branch.id,
-    assignee_user_id: operator.id,
-    assignee_name: null,
-    due_at: null,
-    created_at: AT,
-    updated_at: AT,
-    resolved_at: null,
-    closed_at: null,
-    site_id: null,
-    site_name: null,
-    customer_id: null,
-    customer_name: null,
-    work_order_id: null,
-    routing: { branch_id: branch.id, requester_user_id: operator.id, assignee_user_id: null },
-  };
+  const row = ticketFixture();
   const record: S["SupportTicketDetail"] = {
     ticket: row,
     body: "Alarm repeats",
