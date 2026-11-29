@@ -17,6 +17,11 @@ mod decision;
 mod document;
 mod org_change;
 
+pub const APPROVALS_PATH: &str = "/api/v1/approvals";
+pub const APPROVAL_PATH: &str = "/api/v1/approvals/{id}";
+pub const DECISION_PATH: &str = "/api/v1/approvals/{id}/decision";
+pub const ROUTE_PATHS: &[&str] = &[APPROVALS_PATH, APPROVAL_PATH, DECISION_PATH];
+
 #[derive(Clone)]
 struct Approvals {
     pool: sqlx::PgPool,
@@ -42,9 +47,9 @@ pub fn router(
 ) -> Router {
     console_platform_request_context::with_request_context(
         Router::new()
-            .route("/api/v1/approvals", get(list))
-            .route("/api/v1/approvals/{id}", get(document::get))
-            .route("/api/v1/approvals/{id}/decision", post(decision::post))
+            .route(APPROVALS_PATH, get(list))
+            .route(APPROVAL_PATH, get(document::get))
+            .route(DECISION_PATH, post(decision::post))
             .route_layer(axum::middleware::from_fn(
                 move |request: axum::extract::Request, next: axum::middleware::Next| async move {
                     if !released {

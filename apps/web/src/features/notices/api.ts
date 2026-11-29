@@ -26,9 +26,9 @@ export async function apply(command: Command, key: string): Promise<Notice | nul
   try {
     if (command.kind === "create") return await unwrap(api.POST(notices, { headers, body: command.draft }));
     const params = { path: { id: command.row.id } };
-    if (command.kind === "ack") { await unwrap(api.POST("/api/v1/notices/{id}/ack", { headers, params })); return null; }
     return await pinned(`notices/${command.row.id}`, command.row.updated_at, ["publication"], async expected_updated_at => {
       switch (command.kind) {
+        case "ack": await unwrap(api.POST("/api/v1/notices/{id}/ack", { headers, params })); return null;
         case "edit": return await unwrap(api.PATCH("/api/v1/notices/{id}", { headers, params, body: { ...command.draft, expected_updated_at } }));
         case "publish": return await unwrap(api.POST("/api/v1/notices/{id}/publish", { headers, params: { ...params, query: { expected_updated_at } } }));
         case "correct": return await unwrap(api.POST("/api/v1/notices/{id}/correct", { headers, params, body: { expected_updated_at, title: command.title, body: command.body, reason: command.reason } }));

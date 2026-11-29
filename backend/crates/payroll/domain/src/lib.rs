@@ -16,7 +16,9 @@ mod statutory_rates;
 mod withholding_annex;
 pub use premium_bands::{health_premium_band_on, health_premium_bands};
 pub use statutory_rates::{reference_value, statutory_contribution_rates};
-pub use withholding_annex::simplified_withholding_table_instruments;
+pub use withholding_annex::{
+    simplified_withholding_table_instruments, withholding_table_instrument_on,
+};
 mod severance;
 pub use severance::SeverancePayInput;
 pub mod severance_window;
@@ -997,16 +999,6 @@ pub fn national_pension_limit_on(day: Date) -> Result<MonthlyBaseLimit, KernelEr
         .into_iter()
         .find(|limit| limit.period.contains(day))
         .ok_or_else(|| KernelError::validation(format!("missing pension base limit for {day}")))
-}
-
-pub fn withholding_table_instrument_on(day: Date) -> Result<Instrument, KernelError> {
-    simplified_withholding_table_instruments()
-        .into_iter()
-        .find(|(period, _)| period.contains(day))
-        .map(|(_, instrument)| instrument)
-        .ok_or_else(|| {
-            KernelError::validation(format!("missing 간이세액표 별표 version for {day}"))
-        })
 }
 
 pub fn build_employee_payroll_draft(input: PayrollDraftInput) -> Result<PayrollDraft, KernelError> {

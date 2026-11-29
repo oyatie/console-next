@@ -35,7 +35,7 @@ impl PgSupportStore {
                 "SELECT id,id AS branch_id,name AS label FROM branches WHERE deactivated_at IS NULL"
             }
             OptionKind::Assignee => {
-                "SELECT u.id,ub.branch_id,u.display_name AS label FROM users u JOIN user_branches ub ON ub.org_id=u.org_id AND ub.user_id=u.id WHERE u.is_active"
+                "SELECT u.id,ub.branch_id,u.display_name AS label FROM person_accounts_current u JOIN user_branches ub ON ub.org_id=u.org_id AND ub.user_id=u.id WHERE u.is_active"
             }
             OptionKind::Site => {
                 "SELECT s.id,s.branch_id,concat_ws(' · ',c.name,s.name) AS label FROM registry_sites s JOIN registry_customers c ON c.id=s.customer_id AND c.org_id=s.org_id"

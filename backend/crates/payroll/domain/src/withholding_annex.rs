@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-use console_kernel_core::EffectivePeriod;
-use time::macros::date;
+use console_kernel_core::{EffectivePeriod, KernelError};
+use time::{Date, macros::date};
 
 use crate::{Instrument, statutory_instruments_retrieved_on};
 
@@ -85,4 +85,14 @@ pub fn simplified_withholding_table_instruments() -> Vec<(EffectivePeriod, Instr
             },
         ),
     ]
+}
+
+pub fn withholding_table_instrument_on(day: Date) -> Result<Instrument, KernelError> {
+    simplified_withholding_table_instruments()
+        .into_iter()
+        .find(|(period, _)| period.contains(day))
+        .map(|(_, instrument)| instrument)
+        .ok_or_else(|| {
+            KernelError::validation(format!("missing 간이세액표 별표 version for {day}"))
+        })
 }
