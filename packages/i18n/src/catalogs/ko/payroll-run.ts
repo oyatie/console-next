@@ -25,7 +25,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.source.receipts": "연장근로 정산 내역 내려받기",
   "payrollRun.source.template": "현재 페이지 직원의 CSV 양식 내려받기",
   "payrollRun.source.label": "검증된 급여 원천자료",
-  "payrollRun.source.hint": "수정할 직원만 남기고 총지급액, 검증한 간이세액표 버전과 원천징수 세액, 근거 자료 번호를 입력하십시오. 연장근로 정산 시 근무 구간마다 같은 급여 금액과 해당 구간의 근거 번호, 원천 금액, 확정 수당을 입력하십시오. 총지급액과 원천징수 세액에는 정산 결과가 반영되어야 합니다.",
+  "payrollRun.source.hint": "거주자의 일반 월급여는 검증된 세액 또는 간이세액표 열 6개를 입력하십시오. 본인을 포함한 공제대상가족 수, 8~20세 공제대상 자녀 수, 원천징수 비율(80·100·120), 종된 근무지 여부 및 지방소득세 10원 미만 절사 여부(true/false)를 입력하고 근거 자료를 기재하십시오. 연장근로 구간마다 동일한 임금, 증빙, 기반영액과 확인한 지급액을 입력하고 조정 후 지급액을 총급여와 원천징수액에 반영하십시오.",
   "payrollRun.source.fileError": "1MB 이하의 CSV 파일을 선택하십시오.",
   "payrollRun.source.rowError": "양식의 {row, number}번째 행을 확인하십시오. 금액은 원 단위 정수로 입력하십시오. 같은 직원의 행은 연장근로 구간을 추가할 때만 반복하십시오.",
   "payrollRun.source.reading": "급여 원천자료를 읽고 있습니다.",

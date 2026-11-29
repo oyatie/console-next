@@ -166,7 +166,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.employee.pick": "급여 기간과 지급일을 선택하십시오",
   "payroll.employee.pickReason": "지급일을 기준으로 계약 임금과 법정 기준을 조회합니다.",
   "payroll.employee.attendanceIncomplete": "근태 기록이 충분하지 않습니다.",
-  "payroll.employee.withholdingMissing": "원천징수를 계산하지 않았습니다.",
+  "payroll.employee.withholdingMissing": "급여 실행에서 월별 신고 자료 또는 검증된 세액을 입력하여 원천징수액을 계산하십시오.",
   "payroll.employee.hourlyUnsupported": "시급제 계약의 초안 계산을 지원하지 않습니다.",
   "payroll.employee.wage": "계약 임금",
   "payroll.employee.earnings": "지급 초안과 근거",

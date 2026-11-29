@@ -24,7 +24,7 @@ export const enPayrollRun = {
   "payrollRun.source.receipts": "Download overtime settlement details",
   "payrollRun.source.template": "Download CSV for the employees on this page",
   "payrollRun.source.label": "Verified wage sources",
-  "payrollRun.source.hint": "Keep the employees you are updating. Enter gross pay, the verified withholding table version and tax amounts, and a source reference for each employee. For overtime reconciliation, repeat the same wage figures for each worked interval, with its evidence ID, imported amount, and verified entitlement. The gross and withholding must reflect the reconciled payment.",
+  "payrollRun.source.hint": "Use verified tax amounts or complete the six Annex columns for ordinary resident monthly wages. Enter eligible family members including the employee, eligible children aged 8–20, the 80/100/120 election and true/false for secondary workplace and local ten-won truncation. Cite the declarations in the source reference. Keep the gross pay and withholding consistent with the reconciled payment, and repeat the wage figures for each overtime interval with its evidence, imported amount and verified entitlement.",
   "payrollRun.source.fileError": "Choose a readable CSV file up to 1 MB.",
   "payrollRun.source.rowError": "Check row {row, number} against the template. Use whole won. Repeat an employee only for additional overtime intervals.",
   "payrollRun.source.reading": "Reading payroll sources…",

@@ -60936,7 +60936,10 @@ components:
         payroll:
           type: object
           additionalProperties: false
-          required: [monthly_gross_pay_won, nts_tax_row]
+          required: [monthly_gross_pay_won]
+          oneOf:
+            - required: [nts_tax_row]
+            - required: [resident_monthly_annex]
           properties:
             monthly_gross_pay_won: { type: integer, format: int64, minimum: 0 }
             base_pay_won: { type: [integer, 'null'], format: int64, minimum: 0 }
@@ -60944,6 +60947,18 @@ components:
             meal_allowance_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
             pension_standard_monthly_income_won: { type: [integer, 'null'], format: int64, minimum: 0 }
+            resident_monthly_annex:
+              description: Verified declarations for resident regular monthly wages subject to Annex 2, with applicable exclusions reflected in withholding_wage_won. Use verified tax amounts for other income, special tax treatment or bonus periods.
+              type: object
+              additionalProperties: false
+              required: [withholding_wage_won, family_count, children_8_to_20, election_percent, secondary_workplace, local_discard_sub_ten_won]
+              properties:
+                withholding_wage_won: { type: integer, format: int64, minimum: 0 }
+                family_count: { type: integer, minimum: 1, maximum: 4294967295 }
+                children_8_to_20: { type: integer, minimum: 0, maximum: 4294967295 }
+                election_percent: { type: integer, enum: [80, 100, 120] }
+                secondary_workplace: { type: boolean }
+                local_discard_sub_ten_won: { type: boolean }
             nts_tax_row:
               type: object
               additionalProperties: false

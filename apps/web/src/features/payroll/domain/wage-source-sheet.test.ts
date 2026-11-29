@@ -34,3 +34,18 @@ test("multiple work intervals share a wage row only when its source and pay figu
   expect(parseWageSheet(sheet(first, item("2026-06-03", revised)))).toEqual({ invalidRow: 3 });
   expect(parseWageSheet(sheet(first, [...row, "3000000"]))).toEqual({ invalidRow: 3 });
 });
+
+test("resident monthly declarations and verified amounts are distinct source methods", () => {
+  const data: Record<string, string> = {
+    employee_id: row[0]!, expected_revision: "0", source_ref: "DECLARATION-1", monthly_gross_pay_won: "3000000",
+    withholding_wage_won: "3000000", family_count: "3", children_8_to_20: "1", election_percent: "100",
+    secondary_workplace: "false", local_discard_sub_ten_won: "true",
+  };
+  const parsed = (changes: Record<string, string>) => parseWageSheet(sheet(sourceHeaders.map(k => ({ ...data, ...changes })[k] ?? "")));
+  expect(parsed({})).toMatchObject({ rows: [{ payroll: { resident_monthly_annex: { family_count: 3, children_8_to_20: 1, secondary_workplace: false } } }] });
+  const invalid: Record<string, string>[] = [{ family_count: "0" }, { children_8_to_20: "3" }, { secondary_workplace: "" },
+    { monthly_income_tax_won: "0" }, { taxable_won: "2999999" }, { election_percent: "99" }];
+  for (const changes of invalid) {
+    expect(parsed(changes)).toEqual({ invalidRow: 2 });
+  }
+});

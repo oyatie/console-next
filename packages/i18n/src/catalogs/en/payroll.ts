@@ -165,7 +165,7 @@ export const enPayroll = {
   "payroll.employee.pick": "Choose the payroll period and pay date",
   "payroll.employee.pickReason": "The pay date determines the applicable contract wage and statutory sources.",
   "payroll.employee.attendanceIncomplete": "Attendance records are incomplete.",
-  "payroll.employee.withholdingMissing": "Withholding has not been computed.",
+  "payroll.employee.withholdingMissing": "Calculate withholding in the payroll run using the employee’s monthly declaration or verified tax amounts.",
   "payroll.employee.hourlyUnsupported": "Draft calculation is unavailable for hourly contracts.",
   "payroll.employee.wage": "Contract wage",
   "payroll.employee.earnings": "Draft earnings and source",

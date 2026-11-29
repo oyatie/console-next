@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::{LifecycleError, invalid_state, run_head};
+use console_payroll_domain::earned_withholding::{MonthlyWithholdingFacts, earned_withholding};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use std::collections::HashSet;
@@ -14,7 +15,10 @@ pub struct WageFigures {
     pub meal_allowance_won: Option<i64>,
     pub taxable_won: Option<i64>,
     pub pension_standard_monthly_income_won: Option<i64>,
-    pub nts_tax_row: Withholding,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nts_tax_row: Option<Withholding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resident_monthly_annex: Option<MonthlyWithholdingFacts>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -55,9 +59,17 @@ impl WageFigures {
             && self
                 .pension_standard_monthly_income_won
                 .is_none_or(|n| n >= 0)
-            && (1..=120).contains(&self.nts_tax_row.table_version.trim().chars().count())
-            && self.nts_tax_row.monthly_income_tax_won >= 0
-            && self.nts_tax_row.local_income_tax_won >= 0
+            && match (&self.nts_tax_row, self.resident_monthly_annex) {
+                (Some(row), None) => {
+                    (1..=120).contains(&row.table_version.trim().chars().count())
+                        && row.monthly_income_tax_won >= 0
+                        && row.local_income_tax_won >= 0
+                }
+                (None, Some(facts)) => {
+                    (0..=self.taxable_won.unwrap_or(gross)).contains(&facts.withholding_wage_won)
+                }
+                _ => false,
+            }
     }
 }
 
@@ -115,6 +127,20 @@ pub async fn record_wage_sources_in_tx(
             ));
         }
         let mut figures = serde_json::json!(&input.payroll);
+        if let Some(facts) = input.payroll.resident_monthly_annex {
+            let date = run.pay_date.unwrap_or(run.period_end);
+            let tax = earned_withholding(date, facts)
+                .map_err(|e| LifecycleError::Validation(e.to_string()))?;
+            let annex = console_payroll_domain::withholding_table_instrument_on(date)
+                .map_err(|e| LifecycleError::Validation(e.to_string()))?;
+            figures["annex_source_url"] = serde_json::json!(annex.url);
+            figures["annex_pay_date"] = serde_json::json!(date.to_string());
+            figures["nts_tax_row"] = serde_json::json!(Withholding {
+                table_version: tax.table_version,
+                monthly_income_tax_won: tax.monthly_income_tax_won,
+                local_income_tax_won: tax.local_income_tax_won,
+            });
+        }
         if let Some(input) = &input.reconciliation {
             figures["reconciliation"] = serde_json::json!(input);
         }

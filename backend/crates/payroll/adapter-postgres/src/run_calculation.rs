@@ -62,6 +62,19 @@ pub async fn calculate_run_in_tx(
         }
 
         let verified: Option<Value> = row.try_get("wage_source")?;
+        if verified
+            .as_ref()
+            .and_then(|source| source.get("annex_pay_date"))
+            .and_then(Value::as_str)
+            .is_some_and(|day| day != run.pay_date.unwrap_or(run.period_end).to_string())
+        {
+            blockers.push("ANNEX_PAY_DATE_CHANGED".to_owned());
+        }
+        let annex_url = verified
+            .as_ref()
+            .and_then(|source| source.get("annex_source_url"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         let itemized = verified
             .as_ref()
             .is_some_and(|source| source.get("reconciliation").is_some());
@@ -118,7 +131,11 @@ pub async fn calculate_run_in_tx(
                                 "code": deduction_code_str(line.code),
                                 "label_ko": line.label_ko,
                                 "amount_won": line.amount_won,
-                                "source_url": line.source_url,
+                                "source_url": match (line.code, annex_url.as_deref()) {
+                                    (DeductionCode::IncomeTax, Some(url)) => url,
+                                    (DeductionCode::LocalIncomeTax, Some(_)) => console_payroll_domain::local_income_tax_instrument().url,
+                                    _ => line.source_url,
+                                },
                             })
                         })
                         .collect();

@@ -29,6 +29,13 @@
       "source": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=283631&efYd=20260301"
     },
     {
+      "name": "official-kr-withholding-provenance",
+      "path": "backend/crates/platform/db/migrations/20261129233500000_withholding_annex_register_provenance.sql",
+      "pattern": "'[^'\\r\\n]*\\p{Script=Hangul}[^'\\r\\n]*'",
+      "reason": "Published Korean legal titles, provision identifiers and reference record text for the cited effective-date amendment.",
+      "source": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=283631&efYd=20260301"
+    },
+    {
       "name": "synthetic-import-header-input",
       "path": "backend/crates/hr/domain/src/import/detect_tests.rs",
       "pattern": "\"[^\"\\r\\n]*\"",

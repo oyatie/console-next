@@ -109,6 +109,53 @@ async fn verified_sources_are_run_scoped_revisioned_and_atomic(pool: PgPool) {
             .unwrap(),
         0
     );
+    let mut declared = row.clone();
+    declared["expected_revision"] = json!(2);
+    declared["source_ref"] = json!("MONTHLY-DECLARATION");
+    declared["payroll"]["resident_monthly_annex"] = json!({
+        "withholding_wage_won":3000000,"family_count":3,"children_8_to_20":1,
+        "election_percent":100,"secondary_workplace":false,"local_discard_sub_ten_won":true
+    });
+    assert_eq!(
+        post(batch(vec![declared.clone()])).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    declared["payroll"]
+        .as_object_mut()
+        .unwrap()
+        .remove("nts_tax_row");
+    let mut invalid_family = declared.clone();
+    invalid_family["payroll"]["resident_monthly_annex"]["family_count"] = json!(0);
+    assert_eq!(
+        post(batch(vec![invalid_family])).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    for _ in 0..2 {
+        let (status, detail) = post(batch(vec![declared.clone()])).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["lines"][0]["wage_source_revision"], 3);
+    }
+    let figures: Value = sqlx::query_scalar(
+        "SELECT figures FROM payroll_wage_sources WHERE run_id=$1 AND revision=3",
+    )
+    .bind(run)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(figures["nts_tax_row"]["monthly_income_tax_won"], 11110);
+    assert_eq!(figures["nts_tax_row"]["local_income_tax_won"], 1110);
+    assert_eq!(figures["resident_monthly_annex"]["children_8_to_20"], 1);
+    let (paid_tax, version, source_url): (i64, String, String) = sqlx::query_as(
+        "SELECT (d->>'amount_won')::bigint, c.tax_table_version, d->>'source_url' FROM payroll_line_calculations c
+         CROSS JOIN LATERAL jsonb_array_elements(c.deductions) d WHERE c.run_id=$1 AND d->>'code'='INCOME_TAX'
+         ORDER BY c.version DESC LIMIT 1"
+    ).bind(run).fetch_one(&pool).await.unwrap();
+    assert_eq!(paid_tax, 11110);
+    assert_eq!(source_url, figures["annex_source_url"].as_str().unwrap());
+    assert_eq!(
+        version,
+        figures["nts_tax_row"]["table_version"].as_str().unwrap()
+    );
     let (status, detail) = send(
         &rt,
         &keys,
@@ -120,5 +167,5 @@ async fn verified_sources_are_run_scoped_revisioned_and_atomic(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(post(batch(vec![row])).await.0, StatusCode::CONFLICT);
-    assert_eq!(count().await.unwrap(), 2);
+    assert_eq!(count().await.unwrap(), 3);
 }

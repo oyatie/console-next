@@ -723,7 +723,8 @@ test("review payroll exceptions beyond the first fifty employees", async ({ page
   } finally { fixture.release(); }
 });
 
-test("verify wage sources from the payroll run and reject an invalid sheet before writing", async ({ page }) => {
+for (const method of ["verified amounts", "monthly declarations"] as const) {
+  test(`verify wage sources from the payroll run using ${method}`, async ({ page }) => {
   const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);
   const line = initialDetail.lines[0]!;
   const initial = { ...initialDetail, run: { ...initialDetail.run, status: "ATTENDANCE_CLOSED" as const } };
@@ -748,17 +749,25 @@ test("verify wage sources from the payroll run and reject an invalid sheet befor
     const parts = [];
     for await (const part of template!) parts.push(part);
     const [header] = Buffer.concat(parts).toString("utf8").split("\r\n");
-    const row = [line.employee_id, line.employee_number, "0", "PAY-JUNE-A", "3000000", "NTS-V1", "74350", "7430", "3000000", "", "", "", ""];
+    const tax = method === "verified amounts"
+      ? { table_version: "NTS-V1", monthly_income_tax_won: "74350", local_income_tax_won: "7430" }
+      : { withholding_wage_won: "3000000", family_count: "3", children_8_to_20: "1",
+          election_percent: "100", secondary_workplace: "false", local_discard_sub_ten_won: "true" };
+    const fields: Record<string, string | undefined | null> = { employee_id: line.employee_id, employee_number: line.employee_number,
+      source_ref: "PAY-JUNE-A", expected_revision: "0", monthly_gross_pay_won: "3000000", base_pay_won: "3000000", ...tax };
+    const row = header!.replace(/^\uFEFF/, "").split(",").map(key => fields[key] ?? "");
     await input.setInputFiles({ name: "wages.csv", mimeType: "text/csv", buffer: Buffer.from(header + "\r\n" + row.join(",")) });
     await expect(dialog.getByText(t("payrollRun.source.ready", { count: 1 }))).toBeVisible();
     await dialog.locator('button[type="submit"]').click();
     await expect(dialog).toBeHidden();
     expect(receipts).toMatchObject([{ wage_sources: [{ employee_id: line.employee_id, expected_revision: 0, source_ref: "PAY-JUNE-A",
-      payroll: { monthly_gross_pay_won: 3000000, nts_tax_row: { monthly_income_tax_won: 74350 } } }] }]);
+      payroll: method === "verified amounts" ? { nts_tax_row: { monthly_income_tax_won: 74350 } } :
+        { resident_monthly_annex: { withholding_wage_won: 3000000, family_count: 3, children_8_to_20: 1, secondary_workplace: false } } }] }]);
     await page.reload();
     await expect(page.getByText("PAY-JUNE-A", { exact: true })).toBeVisible();
   } finally { fixture.release(); }
 });
+}
 
 test("download the selected employee's overtime settlement receipts", async ({ page }) => {
   const { fixture, runId, initialDetail } = await setupSaeonPayrollRun(page);

@@ -5,6 +5,7 @@
 //! silently estimate tax-table values. Production payroll release remains gated
 //! by licensed labor attorney / tax accountant validation artifacts.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+pub mod earned_withholding;
 pub mod minimum_wage;
 pub mod pay_groups;
 mod premium_bands;
@@ -1334,7 +1335,7 @@ pub fn build_statutory_insurance_draft_for_assessment(
         NotComputed {
             code: DeductionCode::IncomeTax,
             label_ko: "근로소득세",
-            reason_ko: "간이세액표(별표 2) 미탑재 — 이 커널은 세액을 추정하지 않는다",
+            reason_ko: "계약 기본급만으로 원천징수 세액을 산출할 수 없다. 급여 실행에 해당 월급여와 근로자의 간이세액표 신고 자료 또는 검증된 세액을 입력한다.",
             instrument: withholding_table_instrument_on(input.pay_date)?,
         },
         NotComputed {

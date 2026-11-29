@@ -3121,6 +3121,7 @@ name = "console-payroll-domain"
 version = "0.1.0"
 dependencies = [
  "console-kernel-core",
+ "serde",
  "time",
 ]
 

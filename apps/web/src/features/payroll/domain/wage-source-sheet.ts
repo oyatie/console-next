@@ -2,17 +2,19 @@
 import type { components } from "@console/api/schema";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 
+import { annexHeaders, readTaxSource } from "./annex-source-sheet";
 import { overtimeHeaders, readReconciliation, uuidPattern } from "./overtime-source-sheet";
 
 export type WageSource = components["schemas"]["PayrollWageSourceInput"];
 const optionalAmounts = ["base_pay_won", "overtime_pay_won", "meal_allowance_won", "taxable_won", "pension_standard_monthly_income_won"] as const;
 const wageHeaders = ["employee_id", "employee_number", "expected_revision", "source_ref", "monthly_gross_pay_won",
   "table_version", "monthly_income_tax_won", "local_income_tax_won", ...optionalAmounts] as const;
-export const sourceHeaders = [...wageHeaders, ...overtimeHeaders] as const;
+const priorHeaders = [...wageHeaders, ...overtimeHeaders] as const;
+export const sourceHeaders = [...priorHeaders, ...annexHeaders] as const;
 
 export function parseWageSheet(raw: string): { rows: WageSource[] } | { invalidRow: number } {
   const [header, ...records] = readDelimited(raw.replace(/^\uFEFF/, ""), { delimiter: "," });
-  if (!header || ![wageHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
+  if (!header || ![wageHeaders, priorHeaders, sourceHeaders].some(keys => header.length === keys.length && keys.every(key => header.includes(key)))) return { invalidRow: 1 };
   const rows: WageSource[] = [];
   const employees = new Map<string, WageSource>();
   let count = 0;
@@ -22,22 +24,20 @@ export function parseWageSheet(raw: string): { rows: WageSource[] } | { invalidR
     const integer = (key: typeof sourceHeaders[number]) => /^\d+$/.test(field(key)) ? Number(field(key)) : NaN;
     const employee_id = field("employee_id").toLowerCase();
     const source_ref = field("source_ref");
-    const table_version = field("table_version");
     const expected_revision = integer("expected_revision");
     const gross = integer("monthly_gross_pay_won");
-    const income = integer("monthly_income_tax_won");
-    const local = integer("local_income_tax_won");
     const optional = Object.fromEntries(optionalAmounts.filter(key => field(key)).map(key => [key, integer(key)]));
+    const tax = readTaxSource(field, gross, optional.taxable_won);
     const reconciliation = readReconciliation(employee_id, field);
     if (cells.length < wageHeaders.length || cells.length > header.length || ++count > 1000 || reconciliation === false
       || !uuidPattern.test(employee_id)
-      || !source_ref || [...source_ref].length > 200 || !table_version || [...table_version].length > 120
-      || expected_revision > 2147483647 || ![expected_revision, gross, income, local, ...Object.values(optional)].every(Number.isSafeInteger)
+      || !source_ref || [...source_ref].length > 200 || !tax
+      || expected_revision > 2147483647 || ![expected_revision, gross, ...Object.values(optional)].every(Number.isSafeInteger)
       || (optional.base_pay_won ?? 0) + (optional.overtime_pay_won ?? 0) + (optional.meal_allowance_won ?? 0) > gross
       || (optional.taxable_won ?? 0) > gross) return { invalidRow: index + 2 };
     const source: WageSource = { employee_id, employee_number: field("employee_number") || null, expected_revision, source_ref, payroll: {
       monthly_gross_pay_won: gross, ...optional,
-      nts_tax_row: { table_version, monthly_income_tax_won: income, local_income_tax_won: local },
+      ...tax,
     }, ...(reconciliation ? { reconciliation } : {}) };
     const prior = employees.get(employee_id);
     if (!prior) {

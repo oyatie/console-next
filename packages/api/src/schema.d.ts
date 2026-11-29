@@ -28724,14 +28724,25 @@ export interface components {
                 taxable_won?: number | null;
                 /** Format: int64 */
                 pension_standard_monthly_income_won?: number | null;
-                nts_tax_row: {
+                /** @description Verified declarations for resident regular monthly wages subject to Annex 2, with applicable exclusions reflected in withholding_wage_won. Use verified tax amounts for other income, special tax treatment or bonus periods. */
+                resident_monthly_annex?: {
+                    /** Format: int64 */
+                    withholding_wage_won: number;
+                    family_count: number;
+                    children_8_to_20: number;
+                    /** @enum {integer} */
+                    election_percent: 80 | 100 | 120;
+                    secondary_workplace: boolean;
+                    local_discard_sub_ten_won: boolean;
+                };
+                nts_tax_row?: {
                     table_version: string;
                     /** Format: int64 */
                     monthly_income_tax_won: number;
                     /** Format: int64 */
                     local_income_tax_won: number;
                 };
-            };
+            } & (unknown | unknown);
             reconciliation?: {
                 /** Format: int64 */
                 imported_gross_won: number;
