@@ -1,22 +1,37 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 set -eu
-verifier=$1
+target=$1
 issuer=$(command -v openssl)
-fixtures=$(mktemp -d)
+# Native image runners share their checkout with the Docker daemon.
+fixtures=$(mktemp -d "$PWD/.timestamp-fixtures.XXXXXXXX")
+if [ "$target" = --image ]; then
+    image=$2
+fi
 trap 'rm -rf "$fixtures"' EXIT
+verify() {
+    if [ "$target" = --image ]; then
+        docker run --rm -i --pull=never --read-only --network=none --cap-drop=ALL \
+            --security-opt=no-new-privileges --mount "type=bind,src=$1,dst=/tsa.pem,readonly" \
+            --entrypoint /app/console-verify-timestamp "$image" /tsa.pem "$2"
+    else
+        "$target" "$1" "$2"
+    fi
+}
 for authority in trusted other; do
     mkdir "$fixtures/$authority"
     sh "$(dirname "$0")/generate_ts.sh" "$fixtures/$authority" "$issuer"
 done
 cd "$fixtures/trusted"
 digest=$("$issuer" dgst -sha256 -r original | cut -d' ' -f1)
-"$verifier" "$PWD/root.pem" "$digest" < token.der > verified
+verify "$PWD/root.pem" "$digest" < token.der > verified
 grep -Fx 'Hash Algorithm: sha256' verified
 grep -Fx 'Serial number: 0x02' verified
 grep '^Time stamp: .* GMT$' verified
 reject() {
-    if "$verifier" "$1" "$2" < "$3"; then
-        echo "unexpected timestamp verification success" >&2
+    status=0
+    verify "$1" "$2" < "$3" || status=$?
+    if [ "$status" -ne 1 ]; then
+        echo "expected timestamp refusal, got exit $status" >&2
         exit 1
     fi
 }
