@@ -22,19 +22,19 @@ vi.mock("../../../ui/patterns/list-record", () => ({ ListRecord: ({ views }: Lis
 
 beforeAll(() => loadCatalog("ko"));
 
-const chips = (counts?: Record<string, number>) => {
+const chips = async (counts?: Record<string, number>) => {
   const client = new QueryClient();
-  if (counts) client.setQueryData(exitCaseCountsQuery("").queryKey, counts);
+  if (counts) await client.fetchQuery({ ...exitCaseCountsQuery(""), queryFn: async () => counts as never });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><ExitCaseListContent onStatus={() => {}} /></QueryClientProvider>);
   return [...html.matchAll(/<button[^>]*aria-pressed[^>]*>(.*?)<\/button>/g)].map(([, inner]) => inner!);
 };
 
 // Each status chip keeps its count's room while the counts read is pending (on arrival and after each search), so
 // the chips beside it never slide when the counts land.
-test("the exit status chips hold their count slots until the counts answer", () => {
-  const pending = chips();
+test("the exit status chips hold their count slots until the counts answer", async () => {
+  const pending = await chips();
   expect(pending.length).toBeGreaterThan(1);
   for (const chip of pending) expect(chip).toContain('<span class="btn__count"></span>');
   const zero = { all: 0, open: 0, closed: 0, reported: 0, hr_confirmed: 0, hq_confirmed: 0, settlement_ready: 0, approval_drafted: 0 };
-  for (const chip of chips(zero)) expect(chip).toContain('<span class="btn__count">0</span>');
+  for (const chip of await chips(zero)) expect(chip).toContain('<span class="btn__count">0</span>');
 });
