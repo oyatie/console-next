@@ -147,7 +147,6 @@ export function ImportConsole() {
           <Link to="/people" search={{}} className={buttonClass("primary")}>{t("import.viewEmployees")}</Link>
         </>
       ),
-      stickyActions: false,
     });
   }
 
