@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMonth } from "@console/i18n/format";
 import { apiOf } from "./api";
 import { draftWeekly, openSchedule, type AttendanceEntry } from "./attendance";
 import { chooseRadio, kstDate } from "../flows";
@@ -42,9 +43,16 @@ export async function openMonth(admin: Page, month: string) {
   await loadCatalog("ko");
   await admin.getByRole("navigation", { name: t("attendance.tabs"), exact: true }).getByRole("link", { name: t("attendance.tab.month"), exact: true }).click();
   const grid = admin.getByRole("grid", { name: "월간 근무표" });
-  while (!(await admin.getByText(new RegExp(`${Number(month.slice(0, 4))}년 ${Number(month.slice(5))}월`)).first().isVisible())) {
-    await admin.getByRole("button", { name: "이전 달" }).click();
+  const period = admin.getByRole("group", { name: t("attendance.period.label"), exact: true });
+  const target = fmtMonth(month);
+  // Each step waits for the month it moved to before reading it again: a read right after the press still sees the
+  // month it left, and the press after that skips past the target.
+  for (let step = 0; step < 24 && !(await period.innerText()).includes(target); step++) {
+    const shown = await period.innerText();
+    await period.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true }).click();
+    await expect(period).not.toHaveText(shown);
   }
+  await expect(period).toContainText(target);
   await expect(grid).toBeVisible();
   return grid;
 }
