@@ -205,6 +205,11 @@
 }
 
 @media (--phone) {
+  /* The desktop bar meets a phone width only in passing, until the phone bar replaces it: no floor to overflow it. */
+  .accountName {
+    min-inline-size: 0;
+  }
+
   /* A column, not a grid: a grid item sticks only within its own row. The page itself still scrolls, so phone browsers can fold their bars. */
   .shell {
     display: flex;

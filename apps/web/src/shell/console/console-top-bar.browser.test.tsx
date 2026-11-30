@@ -162,6 +162,36 @@ test("a short name keeps the account's box, and the search its place, as the acc
   }
 });
 
+test("narrowed to a phone, the bar still drawn until the phone bar replaces it never scrolls the page sideways", async () => {
+  const { page } = late;
+  const sideways = async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(() => document.scrollingElement!.scrollWidth - innerWidth);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    return overflow;
+  };
+  let release = () => {};
+  const held = new Promise<void>(done => { release = done; });
+  await page.route(/\/console-account-menu\.tsx/, async route => { await held; await route.continue(); });
+  try {
+    await page.reload();
+    await page.waitForFunction(() => "setBar" in window);
+    // A cold route whose module read failed: the bar keeps only what it can draw without it, first with the account's
+    // own fallback link, then with the account menu.
+    await page.evaluate(() => (window as unknown as { setBar: (p: unknown) => void }).setBar({ profilePending: false, navigationState: "ready",
+      menu: false, tenantName: "화면 검증 회사", tenantPhase: "OPERATING", displayName: "김담당" }));
+    await element(page.locator('header[data-surface="chrome"] a[href="/account"]')).toBeVisible();
+    expect(await sideways()).toBe(0);
+    release();
+    await element(page.locator("#console-top-account")).toBeVisible();
+    expect(await sideways()).toBe(0);
+  } finally {
+    release();
+    await page.unroute(/\/console-account-menu\.tsx/);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+});
+
 test("the brand is an 18px mark drawn on the bar itself, its strokes in the bar's ink and its square in amber", async () => {
   const { page } = mounted;
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
