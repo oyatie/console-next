@@ -128,11 +128,13 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expect(admin).toHaveURL(/\/people$/);
   await go(admin, "/");
   const queue = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
-  const filings = queue.locator("[data-id]").filter({ has: admin.getByRole("link", { name: "4대보험 신고 열기", exact: true }) });
+  // The Console worklist names a filing's task in its row's selection, and the row's 열기 opens it.
+  const filings = queue.getByRole("row").filter({ has: admin.getByRole("checkbox", { name: "4대보험 신고 김신고 선택", exact: true }) });
+  const open = t("home.inbox.open");
   await expect(filings).toHaveCount(1);
   const fold = queue.getByRole("button", { name: "4대보험 신고 · 3건", exact: true });
   await expect(fold).toHaveAttribute("aria-expanded", "false");
-  await expect(fold.locator("xpath=ancestor::tr").getByRole("link", { name: "4대보험 신고 열기", exact: true })).toHaveCount(0);
+  await expect(fold.locator("xpath=ancestor::tr").getByRole("link", { name: open, exact: true })).toHaveCount(0);
   await fold.click();
   await expect(fold).toHaveAttribute("aria-expanded", "true");
   await expect(filings).toHaveCount(4);
@@ -140,9 +142,9 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
     const filing = filings.filter({ hasText: insurer });
     await expect(filing).toContainText("김신고");
     await expect(filing).toContainText("취득 신고");
-    await expect(filing.getByRole("link", { name: "4대보험 신고 열기", exact: true })).toBeVisible();
+    await expect(filing.getByRole("link", { name: open, exact: true })).toBeVisible();
   }
-  await filings.first().getByRole("link", { name: "4대보험 신고 열기", exact: true }).click();
+  await filings.first().getByRole("link", { name: open, exact: true }).click();
   await statutorySection(admin, "register").click();
   await admin.getByRole("textbox", { name: /^기준일/ }).waitFor({ state: "visible" });
   await admin.getByRole("button", { name: `${t("statutory.pickWorkplace")} ${t("statutory.workplace")}`, exact: true }).click();
