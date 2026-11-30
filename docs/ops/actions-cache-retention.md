@@ -21,9 +21,12 @@ copies. Old lockfile hashes do not each reserve an archive. Rust first restores
 its current manifest prefix, then the runner prefix, so the previous manifest's
 archive can warm the first build after a manifest change. Concurrent saves may
 require extra protected entries; the summary reports their actual byte cost.
-Before merging deltas from a different manifest/toolchain prefix, the collector
-discards restored targets so obsolete metadata-hashed outputs do not accumulate
-across compatibility changes. Downloaded crates remain reusable.
+The merge queue's deltas are relative to the target it restored, so the collector
+keeps that target across a manifest/toolchain change. Discarding it would save
+only the changed outputs, and every later build would start nearly cold. Obsolete
+metadata-hashed outputs are dropped only once a restored target from another
+prefix passes `TARGET_DISCARD_MB`. That costs one cold build, which the unit-test
+budget holds. Downloaded crates remain reusable.
 Caches contain rebuildable inputs and targets, not release rollback evidence.
 
 Legacy image indexes have no reader and are removed. BuildKit's `blobBuilds`

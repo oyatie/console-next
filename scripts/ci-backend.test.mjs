@@ -207,8 +207,8 @@ test("Rust cache maintenance is non-fatal and bounded within job budgets", () =>
     const cacheMinutes = maintenance.reduce((sum, s) => sum + s["timeout-minutes"], 0);
     assert.ok(cacheMinutes < job["timeout-minutes"], `${name}: cache must fit inside job timeout`);
     if (name === "backend-tests") {
-      // Measured tests take 25 minutes; leave setup and teardown headroom too.
-      assert.ok(job["timeout-minutes"] >= 25 + cacheMinutes + 5);
+      // A cold build takes 37 minutes and the tests 2; a cache can be evicted, so the budget holds a cold build.
+      assert.ok(job["timeout-minutes"] >= 39 + cacheMinutes + 5);
     }
   }
 });
