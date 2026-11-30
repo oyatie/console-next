@@ -14,10 +14,11 @@ import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
 import { HeldNotice } from "../../../ui/live/held-notice";
+import { ExperienceSwitch } from "../../../ui/patterns/experience-switch";
 import { Worklist } from "../../../ui/patterns/worklist";
 import { WorklistMoreBar, WorklistSearchField, WorklistSegmentBar } from "../../../ui/patterns/worklist-parts";
 import { SortControl } from "../../../ui/sort-control/sort-control";
-import { isAttentionFilter, SNOOZED, type AttentionInboxItem, type AttentionInboxResponse, type InboxView } from "../domain/inbox-filter";
+import { inboxReadFilter, isAttentionFilter, SNOOZED, type AttentionInboxItem, type AttentionInboxResponse, type InboxView } from "../domain/inbox-filter";
 import { ALL_OPTIONAL_WORKLIST_COLUMNS, hasDistinctTaskLead, isStatutoryDeadline, sortWorklistItems, worklistItemHref, type OptionalWorklistColumn, type WorklistSortField } from "../domain/inline-decide";
 import { reasonLines, taskTitleKey, type RowAction } from "./grouped-queue";
 import { DoneList, ReferenceList } from "./inbox-finished";
@@ -30,6 +31,7 @@ import { isInboxRow, useInboxRead } from "./use-inbox-read";
 import { useWorklistDecisionFocus } from "./use-worklist-decision-focus";
 import { WorklistColumnsDialog } from "./worklist-columns-dialog";
 import s from "./worklist-console.module.css";
+import { useLowerPaneItems, useWorklistLowerReads } from "./use-worklist-lower";
 import { WorklistLower } from "./worklist-lower";
 import { WorklistSchedule } from "./worklist-schedule";
 import { ConsoleWorklistTable } from "./worklist-table";
@@ -61,7 +63,12 @@ export type WorklistConsoleProps = {
 };
 
 /** Unified Worklist (`P1`) arrangement for `/` and `/inbox`, falling back to `baseline()` in Classic mode. */
-export function WorklistConsole({
+export function WorklistConsole(props: WorklistConsoleProps) {
+  // Classic draws its own queue: the Console arrangement's reads start only when it is the one shown.
+  return <ExperienceSwitch baseline={props.baseline}>{() => <ConsoleArrangement {...props} />}</ExperienceSwitch>;
+}
+
+function ConsoleArrangement({
   mode, title, titleId, baseline, view = "turn", meRead, setup, setupPhase = false, setupPending = false,
   receipt, action, inlineRowAction, recordBody, recordFooter, orgNeed, canOrgStructure,
 }: WorklistConsoleProps) {
@@ -82,7 +89,6 @@ export function WorklistConsole({
   const [colsOpen, setColsOpen] = useState(false);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
   const [homeRowLimit, setHomeRowLimit] = useState(HOME_CONSOLE_ROWS);
-  const [unfilteredCache, setUnfilteredCache] = useState<{ updatedAt: number; items: AttentionInboxItem[] }>();
 
   const applying = useSyncExternalStore(liveApplying.subscribe, liveApplying.get, liveApplying.get);
   const rereading = !caughtUp && inbox.isFetching && inbox.dataUpdatedAt < opened;
@@ -101,16 +107,9 @@ export function WorklistConsole({
     .filter(item => isInboxRow(item.kind, Boolean(checklist)))
     .filter(item => !(mode === "inbox" && inSetup) || item.kind === "privacy_request");
 
-  if (
-    mode === "home" &&
-    attention === "all" &&
-    inbox.isSuccess &&
-    !inbox.isPlaceholderData &&
-    unfilteredCache?.updatedAt !== inbox.dataUpdatedAt
-  ) {
-    setUnfilteredCache({ updatedAt: inbox.dataUpdatedAt, items: allItems });
-  }
-  const unfilteredItems = mode === "home" && attention !== "all" && unfilteredCache ? unfilteredCache.items : allItems;
+  const bandsWanted = !isNonQueueView && !loading && !meError && !inbox.error && !inSetup && Boolean(first?.has_work);
+  const lower = useWorklistLowerReads({ enabled: bandsWanted, orgNeed, canOrgStructure });
+  const paneItems = useLowerPaneItems(mode === "home" ? attention === "all" : inboxReadFilter(view) === "turn", inbox, allItems, lower.held);
 
   const selectedItem = allItems.find(item => item.id === sel);
   if (selectedItem && foundSelection !== sel) setFoundSelection(sel);
@@ -169,7 +168,12 @@ export function WorklistConsole({
   // Home's only way to the other lanes, the done list and rows it does not load: a steady way in once home has settled,
   // whatever the list holds.
   const inboxLink = mode === "home" && !loading && !inSetup && !meError && !inbox.error ? <Link to="/inbox">{t("home.inbox.viewInbox")}</Link> : undefined;
-  const selectItem = (id: string) => { if (allItems.some(item => item.id === id)) select(id); };
+  // The strip draws the unfiltered list: a deadline the open filter leaves out opens there, in its live row.
+  const selectItem = (id: string) => {
+    if (allItems.some(item => item.id === id)) return select(id);
+    if (!paneItems?.some(item => item.id === id)) return; // a folded group's row, reached while a record is open
+    if (mode === "home") { setAttention("all"); select(id); } else void navigate({ to: "/inbox", search: { sel: id }, replace: true, resetScroll: false });
+  };
   const focusRecord = () =>
     surfaceRef.current
       ?.closest("[data-pane-grid]")
@@ -182,7 +186,7 @@ export function WorklistConsole({
     ((selectedItem.links?.[0]?.kind === "org_change" && selectedItem.context?.command === "approve") ||
       (selectedItem.kind === "approval" && selectedItem.links?.[0]?.kind === "approval_run"));
   const openHref = selectedItem ? worklistItemHref(selectedItem) : null;
-  const scheduleItems = mode === "home" ? sortWorklistItems(unfilteredItems, "due", "asc").slice(0, homeRowLimit) : unfilteredItems;
+  const scheduleItems = !paneItems ? [] : mode === "home" ? sortWorklistItems(paneItems, "due", "asc").slice(0, homeRowLimit) : paneItems;
   const checkedRows = visibleRows.filter(row => activeCheckedIds.has(row.id));
   const statusSelectedItem =
     checkedRows.length === 1
@@ -282,7 +286,7 @@ export function WorklistConsole({
         );
       }}
       schedule={!loading && !meError && !inbox.error && !inSetup && scheduleItems.length > 0 ? () => <WorklistSchedule items={scheduleItems} asOf={first?.as_of} selectedId={columnsEnabled ? sel : undefined} onSelect={columnsEnabled ? selectItem : undefined} /> : undefined}
-      bands={!loading && !meError && !inbox.error && !inSetup && first?.has_work ? () => <WorklistLower items={unfilteredItems} asOf={first?.as_of} action={action} focusAfter={titleId} orgNeed={orgNeed} canOrgStructure={canOrgStructure} /> : undefined}
+      bands={bandsWanted && paneItems ? () => <WorklistLower items={paneItems} asOf={first?.as_of} action={action} focusAfter={titleId} reads={lower} /> : undefined}
       onSelect={columnsEnabled ? selectItem : undefined}
       onOpen={columnsEnabled ? focusRecord : undefined}
       record={columnsEnabled && recordVisible && !removed && sel ? {
