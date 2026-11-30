@@ -743,7 +743,10 @@ for (const [reason, change, environment] of [
   ['a release predicate carrying suite runs', value => ({...value, gates:value.gates.slice(0, 5)}), undefined],
   ['a production predicate without its suite gates', value => ({...value, gates:value.gates.slice(0, 5)}), 'production'],
   ['a production predicate without its suite runs', value => ({...value, suites:undefined}), 'production'],
-  ['a failed suite gate', value => ({...value, gates:value.gates.map(gate => gate.name === 'e2e-live' ? {...gate, result:'fail'} : gate)}), 'production'],
+  ...['db-tests', 'e2e-live', 'route-load'].flatMap(name => [
+    [`a production predicate without the ${name} gate`, value => ({...value, gates:value.gates.filter(gate => gate.name !== name)}), 'production'],
+    [`a failed ${name} gate`, value => ({...value, gates:value.gates.map(gate => gate.name === name ? {...gate, result:'fail'} : gate)}), 'production'],
+  ]),
   ['an unknown suite gate', value => ({...value, gates:value.gates.map(gate => gate.name === 'e2e-live' ? {...gate, name:'e2e-partial'} : gate)}), 'production'],
   ['a suite without its run', value => ({...value, suites:value.suites.filter(run => run.workflow !== 'route-load.yml')}), 'production'],
   ['a suite run from another workflow', value => ({...value, suites:[...value.suites, {workflow:'other.yml', id:9, run_attempt:1}]}), 'production'],
