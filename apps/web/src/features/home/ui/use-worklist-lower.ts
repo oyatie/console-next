@@ -30,7 +30,8 @@ export function useWorklistLowerReads({ enabled, orgNeed, canOrgStructure }: {
 
 /**
  * The rows the lower pane draws: the unfiltered list's, kept through a filter's read and its placeholder. The pane sits
- * on the page's foot, so a filter that changed its rows would move it.
+ * on the page's foot, so a filter that changed its rows would move it. `undefined` until the unfiltered list has
+ * answered: a link straight to a filter draws no pane that the unfiltered list would then redraw.
  */
 export function useUnfilteredItems(
   unfiltered: boolean,
@@ -41,5 +42,5 @@ export function useUnfilteredItems(
   if (unfiltered && inbox.isSuccess && !inbox.isPlaceholderData && cache?.updatedAt !== inbox.dataUpdatedAt) {
     setCache({ updatedAt: inbox.dataUpdatedAt, items });
   }
-  return (!unfiltered || inbox.isPlaceholderData) && cache ? cache.items : items;
+  return unfiltered && !inbox.isPlaceholderData ? items : cache?.items;
 }

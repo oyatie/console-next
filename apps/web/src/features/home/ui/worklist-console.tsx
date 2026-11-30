@@ -110,6 +110,7 @@ function ConsoleArrangement({
   const unfilteredItems = useUnfilteredItems(mode === "home" ? attention === "all" : inboxReadFilter(view) === "turn", inbox, allItems);
   const bandsWanted = !isNonQueueView && !loading && !meError && !inbox.error && !inSetup && Boolean(first?.has_work);
   const lower = useWorklistLowerReads({ enabled: bandsWanted, orgNeed, canOrgStructure });
+  const paneItems = lower.held ? undefined : unfilteredItems;
 
   const selectedItem = allItems.find(item => item.id === sel);
   if (selectedItem && foundSelection !== sel) setFoundSelection(sel);
@@ -181,7 +182,7 @@ function ConsoleArrangement({
     ((selectedItem.links?.[0]?.kind === "org_change" && selectedItem.context?.command === "approve") ||
       (selectedItem.kind === "approval" && selectedItem.links?.[0]?.kind === "approval_run"));
   const openHref = selectedItem ? worklistItemHref(selectedItem) : null;
-  const scheduleItems = mode === "home" ? sortWorklistItems(unfilteredItems, "due", "asc").slice(0, homeRowLimit) : unfilteredItems;
+  const scheduleItems = !paneItems ? [] : mode === "home" ? sortWorklistItems(paneItems, "due", "asc").slice(0, homeRowLimit) : paneItems;
   const checkedRows = visibleRows.filter(row => activeCheckedIds.has(row.id));
   const statusSelectedItem =
     checkedRows.length === 1
@@ -280,8 +281,8 @@ function ConsoleArrangement({
           </div>
         );
       }}
-      schedule={!loading && !meError && !inbox.error && !inSetup && !lower.held && scheduleItems.length > 0 ? () => <WorklistSchedule items={scheduleItems} asOf={first?.as_of} selectedId={columnsEnabled ? sel : undefined} onSelect={columnsEnabled ? selectItem : undefined} /> : undefined}
-      bands={bandsWanted && !lower.held ? () => <WorklistLower items={unfilteredItems} asOf={first?.as_of} action={action} focusAfter={titleId} reads={lower} /> : undefined}
+      schedule={!loading && !meError && !inbox.error && !inSetup && scheduleItems.length > 0 ? () => <WorklistSchedule items={scheduleItems} asOf={first?.as_of} selectedId={columnsEnabled ? sel : undefined} onSelect={columnsEnabled ? selectItem : undefined} /> : undefined}
+      bands={bandsWanted && paneItems ? () => <WorklistLower items={paneItems} asOf={first?.as_of} action={action} focusAfter={titleId} reads={lower} /> : undefined}
       onSelect={columnsEnabled ? selectItem : undefined}
       onOpen={columnsEnabled ? focusRecord : undefined}
       record={columnsEnabled && recordVisible && !removed && sel ? {

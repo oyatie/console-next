@@ -20,18 +20,20 @@ beforeAll(async () => {
       import { InboxPage } from '/apps/web/src/features/home/ui/inbox-page.tsx';
       import '/apps/web/src/app.css';
 
-      const mode = location.hash.slice(1);
+      // #home, #inbox, or #inbox?tab=… for a link straight to one of the inbox's views.
+      const [mode, query] = location.hash.slice(1).split('?');
       if (mode === 'home' || mode === 'inbox') {
         await loadCatalog('en');
         i18n.set('en');
         document.documentElement.lang = 'en';
         document.documentElement.dataset.experience = 'console';
-        // Every frame, the deadline strip's place and the first row's place, each time either changes.
+        // Every frame, the deadline strip's place, the first row's place and the lower pane's place, each time one changes.
         window.__frames = [];
         let last = '';
         const place = el => el ? [Math.round(el.getBoundingClientRect().top), Math.round(el.getBoundingClientRect().height)].join(':') : '';
+        const lowerPane = () => document.querySelector('[data-pane-grid] > div:has(> div + div)')?.lastElementChild;
         const tick = () => {
-          const key = place(document.querySelector('[data-deadline-strip]')) + '|' + place(document.querySelector('[role="grid"] tbody tr'));
+          const key = place(document.querySelector('[data-deadline-strip]')) + '|' + place(document.querySelector('[role="grid"] tbody tr')) + '|' + place(lowerPane());
           if (key !== last) window.__frames.push({ at: performance.now(), key });
           last = key;
           requestAnimationFrame(tick);
@@ -52,7 +54,7 @@ beforeAll(async () => {
             createRoute({ getParentRoute: () => root, path: '/', component: () => React.createElement(Home, { canOrgStructure: true }) }),
             createRoute({ getParentRoute: () => root, path: '/inbox', component: () => React.createElement(InboxPage, { canOrgStructure: true }) }),
           ]),
-          history: createMemoryHistory({ initialEntries: [mode === 'home' ? '/' : '/inbox'] }),
+          history: createMemoryHistory({ initialEntries: [mode === 'home' ? '/' : query ? '/inbox?' + query : '/inbox'] }),
         });
         // The shell's frame: a viewport-high column with no bars around it, so the lower pane sits on its foot.
         createRoot(document.getElementById('root')).render(React.createElement('div', { style: { display: 'flex', flexDirection: 'column', height: '100vh', '--frame-top': '0px', '--frame-bottom': '0px' } },
@@ -157,6 +159,38 @@ test("the inbox keeps its lower pane through a chip's empty read and the way bac
     const strips = await page.evaluate(() => (window as unknown as { __frames: { key: string }[] }).__frames.map(frame => frame.key.split("|")[0]));
     expect(new Set(strips.filter(Boolean)).size).toBe(1);
     expect(strips.slice(strips.findIndex(Boolean)).filter(place => !place)).toEqual([]);
+  } finally {
+    await page.unroute("**/api/v1/**");
+  }
+}, 60_000);
+
+test("a link straight to a chip draws the lower pane once, when the to-do list first answers", async () => {
+  const { page } = mounted;
+  const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/api/v1/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("filter") === "turn") await new Promise(resolve => setTimeout(resolve, 400));
+    const body = { "/api/v1/me/action-inbox": url.searchParams.get("filter") === "scheduled" ? scheduled : inbox, "/api/v1/access/me": access,
+      "/api/v1/employees/facets": facets, "/api/v1/org-structure": structure,
+      "/api/v1/users/me": { display_name: "Tester", tenant: { name: "Saeon", phase: "OPERATING", go_live_at: "2026-01-01T00:00:00Z" } } }[url.pathname];
+    await route.fulfill(reply(body ?? { items: [], next_cursor: null }));
+  });
+  try {
+    await page.goto("about:blank");
+    await page.goto(`${baseUrl}#inbox?tab=scheduled`);
+    await page.locator("#inbox-chip-scheduled[aria-pressed='true']").waitFor();
+    await page.waitForTimeout(400);
+    await page.locator("#inbox-chip-scheduled").click();
+    await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(2);
+    await page.getByText("Saeon Precision").waitFor();
+    await page.waitForTimeout(300);
+    const frames = await page.evaluate(() => (window as unknown as { __frames: { key: string }[] }).__frames.map(frame => frame.key.split("|")));
+    const placesOf = (i: number) => frames.map(frame => frame[i]!);
+    // The pane and its strip each take one place, and neither leaves once drawn.
+    for (const places of [placesOf(0), placesOf(2)]) {
+      expect(new Set(places.filter(Boolean)).size).toBe(1);
+      expect(places.slice(places.findIndex(Boolean)).filter(place => !place)).toEqual([]);
+    }
   } finally {
     await page.unroute("**/api/v1/**");
   }
