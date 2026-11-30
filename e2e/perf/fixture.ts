@@ -224,9 +224,9 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
 
   await go(admin, "/payroll/setup");
   // Console sets a pay group up inline on the page, not in a sheet.
-  const setup = admin.getByRole("main");
+  const setup = admin.getByRole("main"), payGroup = "가상 성능 급여";
   await setup.getByRole("combobox", { name: t("payroll.entity") }).selectOption(urls["/org/entities/$id"]!.split("/").at(-1)!);
-  await setup.getByLabel(t("payroll.setup.name"), { exact: false }).fill("가상 성능 급여");
+  await setup.getByLabel(t("payroll.setup.name"), { exact: false }).fill(payGroup);
   const pay = setup.getByRole("group", { name: t("payroll.payDateRule"), exact: false });
   await pay.getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
   await pay.getByLabel(t("payroll.setup.day"), { exact: false }).selectOption("LAST_DAY");
@@ -243,10 +243,10 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
   const groupSaved = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/payroll/pay-groups");
   await setup.getByRole("button", { name: commitLabel({ kind: "payGroup", mode: "save" }), exact: true }).click();
   expect((await groupSaved).status()).toBe(201);
-  await expect(setup.getByText(t("payroll.setup.saved", { name: "가상 성능 급여" }), { exact: true })).toBeVisible();
+  await expect(setup.getByText(t("payroll.setup.saved", { name: payGroup }), { exact: true })).toBeVisible();
 
   await go(admin, "/payroll/runs/new");
-  await chooseRadio(admin.getByRole("main"), /^가상 성능 급여/);
+  await chooseRadio(admin.getByRole("main"), new RegExp(`^${payGroup}`));
   await chooseRadio(admin.getByRole("main"), new RegExp(`^${t("payroll.create.kind.REGULAR")}$`));
   const runSaved = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/payroll/runs");
   await admin.getByRole("button", { name: t("payroll.create.submit"), exact: true }).click();

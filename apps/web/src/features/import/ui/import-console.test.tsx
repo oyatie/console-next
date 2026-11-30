@@ -11,7 +11,7 @@ beforeAll(() => loadCatalog("ko"));
 
 const appliedRun: ImportRun = {
   id: "r1", source_filename: "synthetic-roster.xlsx", status: "APPLIED", apply_job_state: "done",
-  created_at: "2026-10-01T02:00:00Z", applied_at: "2026-10-01T02:00:00Z", applied_by: { id: "operator", name: "담당테스트" },
+  created_at: "2026-10-01T02:00:00Z", applied_at: "2026-10-01T02:00:00Z", applied_by: { id: "operator", name: "Synthetic operator" },
   apply_summary: { input_rows: 3, inserted: 3, updated: 0, skipped: 0, companies: [] },
   rolled_back_at: null, rolled_back_by: null, rollback_reason_code: null, rollback_note: null,
   rollback: { job: null, refusal_code: null, mode: "GOVERNED", window_until: null, window_days: 14, pending_request: null }, allowed: [],
