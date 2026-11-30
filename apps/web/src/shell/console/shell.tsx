@@ -202,7 +202,9 @@ function ConsoleLayout({
   // My profile alone would span the bottom bar until the menu lands, then jump to its own slot. It stays reachable while
   // the menu is away, in the last of the bar's five places, and keeps that place if the menu's read fails.
   const menuAway = !platform && navigationState !== "ready" && phoneHeader?.phoneNav !== "self-service";
-  const profilePending = Boolean(session.token) && !platform && !profileRead.data && (profileRead.isPending || profileRead.isFetching);
+  // Only its first answer: once failed, the read is asked again on every navigation, and the bar must not drop its
+  // controls (and the focus on one) each time.
+  const profilePending = Boolean(session.token) && !platform && profileRead.isPending;
   const holding = useDesktopChromeHeld(restoring, profilePending && !pending);
 
   return (

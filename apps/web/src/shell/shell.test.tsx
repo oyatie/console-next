@@ -318,3 +318,29 @@ test("ConsoleShell trims whitespace-only profile fields before composing display
     client.clear();
   }
 });
+
+test("the Console bar keeps its search while the reader's failed read is asked again", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
+  const origDocument = globalThis.document;
+  try {
+    session.set(token());
+    await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: true, entries: [] }) });
+    await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
+    await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: false }) });
+    const unavailable = async () => { throw new ApiError(503, "unavailable", "", []); };
+    for (const read of [meQuery, navigationRead(meQuery)]) await client.fetchQuery({ ...read, queryFn: unavailable }).catch(() => undefined);
+    vi.stubGlobal("document", { documentElement: { dataset: { experience: "console" } } });
+    const ConsolePack = (await loadPack()).default;
+    vi.unstubAllGlobals();
+    const bar = () => renderToStaticMarkup(<QueryClientProvider client={client}><ConsolePack><h1>{t("app.name")}</h1></ConsolePack></QueryClientProvider>)
+      .match(/<header[^>]*data-surface="chrome"[\s\S]*?<\/header>/)![0];
+    expect(bar()).toContain(t("shell.jumpLabel"));
+    // Every navigation asks the shell's reads again: a control in use, and the focus on it, stays while that is out.
+    client.getQueryCache().find({ queryKey: meQuery.queryKey, exact: true })!.setState({ fetchStatus: "fetching" });
+    expect(bar()).toContain(t("shell.jumpLabel"));
+  } finally {
+    vi.stubGlobal("document", origDocument);
+    session.set(null);
+    client.clear();
+  }
+});
