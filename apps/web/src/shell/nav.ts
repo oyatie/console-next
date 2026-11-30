@@ -102,13 +102,15 @@ export function tenantNav(access: AccessEffective | undefined, routes: Routes, s
   return TENANT_NAV.map(g => ({ ...g, links: g.links.flatMap(expand) })).filter(g => g.links.length);
 }
 
-type RailAnswer = { access: AccessEffective; supportApproval: boolean; context: NavContext };
+/** The tenant's name and the reader's link draw the bar beside the menu (its brand, My desk), so a fault draws both. */
+type RailAnswer = { access: AccessEffective; supportApproval: boolean; context: NavContext; tenantName?: string; linkStatus?: "LINKED" | "UNLINKED" };
 
 /** Only presentation is remembered: RouteGuard always reads the current server decision. */
 export function rememberedRail(key: string | null): RailAnswer | undefined {
   try {
     const data: RailAnswer | null = JSON.parse(key ? localStorage.getItem(key) ?? "null" : "null");
     return data && typeof data.access?.is_ops === "boolean" && Array.isArray(data.access.entries) &&
+      (data.tenantName === undefined || typeof data.tenantName === "string") && (data.linkStatus === undefined || data.linkStatus === "LINKED" || data.linkStatus === "UNLINKED") &&
       data.access.entries.every(e => e && typeof e.domain === "string" && typeof e.level === "string" && typeof e.scope?.kind === "string") &&
       typeof data.supportApproval === "boolean" && data.context && typeof data.context.pathname === "string" &&
       (data.context.setupTargets === undefined || Array.isArray(data.context.setupTargets) && data.context.setupTargets.every(to => typeof to === "string")) &&

@@ -149,3 +149,36 @@ for (const status of [403, 429]) test.each(["access/me", "users/me"])(`a refused
     await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toHaveCount(0);
   } finally { await browser.close(); await server.close(); }
 }, 60_000);
+
+// A cold fault draws the menu it remembers; the bar beside it must be the one it had, or the menu folds in other room.
+for (const engine of [browserEngine()]) test.each([["UNLINKED", "OPERATING"], ["LINKED", "OPERATING"], ["UNLINKED", "SETUP"]] as const)(`a cold users/me fault keeps the Console bar it had, %s and %s, in ${engine.name()}`, async (link, phase) => {
+  await loadCatalog("ko");
+  const { server, browser, page, errors } = await navFixture(engine, "console");
+  await page.route("**/api/v1/users/me", route => route.fulfill({ json: { ...user, employee_link_status: link, tenant: { ...user.tenant!, phase } } }));
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Whether a load draws the optional catalog face is timing, not the bar: both loads draw the face behind it.
+    await page.route("**/catalog.woff2", route => route.abort());
+    await page.goto(server.resolvedUrls!.local[0]!);
+    const rail = page.getByRole("banner").getByRole("navigation", { name: t("shell.nav"), exact: true });
+    await element(rail.getByRole("link").first()).toBeVisible();
+    // The brand's words, the menu's room, and every entry, inline or folded, by href, once the faces it asked for are in.
+    const bar = async () => {
+      await page.evaluate(async () => { await document.fonts.ready; });
+      return page.getByRole("banner").evaluate(header => ({
+        brand: header.firstElementChild!.textContent,
+        room: header.querySelector("nav")!.clientWidth,
+        inline: [...header.querySelectorAll("nav a")].filter(a => a.getClientRects().length > 0).map(a => a.getAttribute("href")),
+        menu: [...header.querySelectorAll("nav a")].map(a => a.getAttribute("href")),
+      }));
+    };
+    const before = await bar();
+    expect(before.brand).toBe(user.tenant!.name + (phase === "SETUP" ? t("shell.phase.setup") : ""));
+    expect(before.menu.includes("/me/desk")).toBe(link === "LINKED");
+    await page.route("**/api/v1/users/me", route => route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }));
+    await page.reload();
+    await element(rail.getByRole("link").first()).toBeVisible();
+    expect(await bar()).toEqual(before);
+    expect(errors).toEqual([]);
+  } finally { await browser.close(); await server.close(); }
+}, 60_000);
