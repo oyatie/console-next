@@ -23,11 +23,16 @@ vi.mock("../../../ui/patterns/list-record", () => ({
   ListRecord: ({ head, find, tools, rail, list }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><section>{list}</section></>,
 }));
 vi.mock("./roster-table", () => ({ RosterTable: () => <div role="grid" /> }));
+const searchField = vi.hoisted(() => ({ props: {} as { onChange?: (value: string) => void; onKeyDown?: (event: unknown) => void } }));
+vi.mock("../../../ui/patterns/worklist-parts", async original => ({
+  ...await original<object>(),
+  WorklistSearchField: (props: typeof searchField.props) => { searchField.props = props; return <input type="search" />; },
+}));
 
 beforeAll(() => loadCatalog("ko"));
 
 const noop = () => {};
-function screen(listFailed: boolean) {
+function screen(listFailed: boolean, find: (text: string, open?: boolean) => void = noop) {
   const list = { data: listFailed ? undefined : { pages: [{ offset: 0 }] }, error: listFailed ? new Error("unavailable") : null, isError: listFailed,
     hasNextPage: false, isFetchingNextPage: false, fetchNextPage: noop, refetch: noop };
   return {
@@ -36,16 +41,16 @@ function screen(listFailed: boolean) {
     unitItems: [], selectedUnit: undefined, sort: "name", q: "", exitView: "kept", setExitView: noop, sel: NO_SELECTION, setSel: noop, recorded: undefined,
     batch: null, setBatch: noop, rescinding: false, setRescinding: noop, setRecorded: noop, rescindReady: false,
     r: { total: listFailed ? undefined : 0, loading: false, list, rows: [], status: { totals: { all: 3 } }, review: { totals: {} }, facets: undefined, changed: false, query: {} },
-    view: { shown: [], set: noop }, setFilter: noop, find: noop, reset: noop, viewFilters: {}, applyView: noop, closePaste: noop, bulkDone: noop, openRecord: noop,
+    view: { shown: [], set: noop }, setFilter: noop, find, reset: noop, viewFilters: {}, applyView: noop, closePaste: noop, bulkDone: noop, openRecord: noop,
     scroller: { current: null }, scrollRef: noop, onRowFocus: noop, filtered: false, customFilters: false, sameName: 0, onRowAction: noop,
   } as unknown as ReturnType<typeof useRosterScreen>;
 }
 
-async function render(listFailed: boolean, viewsRead: boolean, entities?: unknown[]) {
+async function render(listFailed: boolean, viewsRead: boolean, entities?: unknown[], find?: (text: string, open?: boolean) => void) {
   const client = new QueryClient();
   if (viewsRead) await client.fetchQuery({ ...employeeViewsQuery, queryFn: async () => ({ items: [] }) });
   if (entities) await client.fetchQuery({ ...entitiesRef, queryFn: async () => ({ items: entities }) });
-  return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsole manage screen={screen(listFailed)} /></QueryClientProvider>);
+  return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsole manage screen={screen(listFailed, find)} /></QueryClientProvider>);
 }
 
 // Saved views are the same control in both styles: one button in the roster's head, kept in place while its read is
@@ -70,4 +75,18 @@ test("the filter rail draws its sections together once the entities read answers
   const read = await render(false, true, [entity]);
   expect(sections(read)).toBe(4);
   expect(read.split("<aside>")[1]).toContain(t("people.rail.org"));
+});
+
+// Typing filters; only Enter (outside an IME composition) asks to open the person whose employee number it is.
+test("the roster search filters as typed and opens a person only on Enter", async () => {
+  const find = vi.fn();
+  await render(false, true, undefined, find);
+  searchField.props.onChange!("E-12");
+  expect(find).toHaveBeenLastCalledWith("E-12", false);
+  const key = (key: string, isComposing = false) => searchField.props.onKeyDown!({ key, currentTarget: { value: "E-12" }, nativeEvent: { isComposing } });
+  key("a");
+  key("Enter", true);
+  expect(find).toHaveBeenCalledTimes(1);
+  key("Enter");
+  expect(find).toHaveBeenLastCalledWith("E-12");
 });

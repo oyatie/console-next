@@ -146,8 +146,9 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await admin.keyboard.press("/");
   await expect(find).toBeFocused();
 
-  // A search that is exactly one employee number opens that person; Back returns to the same search.
+  // Enter on an exact employee number opens that person; Back returns to the same search.
   await find.fill("e-1234");
+  await find.press("Enter");
   await expect(admin.getByRole("heading", { level: 1 }).locator("..")).toContainText("E-1234");
   await admin.goBack();
   await expect(find).toHaveValue("e-1234");

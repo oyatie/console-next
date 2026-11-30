@@ -28,7 +28,9 @@ test("identifiers: masked 주민등록번호 revealed with a reason, 사번 변�
 
   // 1. One person's identifiers: the masked number, revealed once with a reason; a 사번 변경 with its history.
   await go(admin, "/people");
-  await rosterFind(admin).fill("HJ-0103");
+  const find = rosterFind(admin);
+  await find.fill("HJ-0103");
+  await find.press("Enter");
   await expect(admin.getByRole("heading", { name: /이서연/, level: 1 })).toBeVisible();
   await admin.getByRole("link", { name: "사번·주민등록번호" }).click();
   const rrnCard = admin.getByRole("region", { name: "주민등록번호", exact: true });

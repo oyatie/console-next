@@ -38,7 +38,7 @@ export async function registerAt(admin: Page, entity: string, name: string, numb
   return { id: new URL(admin.url()).pathname.split("/").pop()!, receipt };
 }
 
-/** Ticks one person by 사번 on the roster and opens 일괄 발령 (searching an exact 사번 would open that person instead). */
+/** Ticks one person by 사번 on the roster and opens 일괄 발령. */
 export async function pickBulk(admin: Page, number: string) {
   await loadCatalog("ko");
   await go(admin, "/people");
