@@ -1016,6 +1016,19 @@ fn resolve_requested_branch(
     }
 }
 
+/// A branch the caller names must be in their scope and authorized there.
+fn named_branch(principal: &Principal, requested: BranchId) -> Result<BranchId, RestError> {
+    let branch_id = resolve_requested_branch(principal, Some(requested))?;
+    authorize(principal, Action::new(Feature::Login), branch_id).map_err(RestError::from_kernel)?;
+    Ok(branch_id)
+}
+
+/// One's own consent record is the caller's capability, not a branch's.
+fn authorize_own_consent(principal: &Principal) -> Result<(), RestError> {
+    console_platform_authz::authorize_capability(principal, Action::new(Feature::Login))
+        .map_err(RestError::from_kernel)
+}
+
 async fn principal_from_headers(
     state: &ComplianceRestState,
     headers: &HeaderMap,

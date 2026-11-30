@@ -136,37 +136,29 @@ async fn transition_consent(
     Ok(Json(status_response(consent)))
 }
 
-/// A branch the caller names must be in their scope and authorized there.
-fn named_branch(principal: &Principal, requested: BranchId) -> Result<BranchId, RestError> {
-    let branch_id = resolve_requested_branch(principal, Some(requested))?;
-    authorize(principal, Action::new(Feature::Login), branch_id).map_err(RestError::from_kernel)?;
-    Ok(branch_id)
-}
-
 /// The caller's own consent, and the branch it is recorded in when the request names
 /// none: the record's, else the caller's only branch, else the linked employee's home
-/// branch. The record is the caller's own, so the check is their capability, not a branch.
+/// branch.
 async fn own_consent(
     state: &ComplianceRestState,
     principal: &Principal,
 ) -> Result<(Option<LocationConsent>, Option<BranchId>), RestError> {
-    console_platform_authz::authorize_capability(principal, Action::new(Feature::Login))
-        .map_err(RestError::from_kernel)?;
+    authorize_own_consent(principal)?;
     let consent = state
         .store
         .own_consent(principal.user_id)
         .await
         .map_err(RestError::from_store)?;
-    let branch_id = match (&consent, &principal.branch_scope) {
-        (Some(consent), _) => Some(consent.branch_id()),
-        (None, BranchScope::Branches(branches)) if branches.len() == 1 => {
-            branches.iter().copied().next()
-        }
-        (None, _) => state
-            .store
-            .linked_home_branch(principal.user_id)
-            .await
-            .map_err(RestError::from_store)?,
+    let branch_id = match &consent {
+        Some(consent) => Some(consent.branch_id()),
+        None => match resolve_requested_branch(principal, None).ok() {
+            Some(only) => Some(only),
+            None => state
+                .store
+                .linked_home_branch(principal.user_id)
+                .await
+                .map_err(RestError::from_store)?,
+        },
     };
     Ok((consent, branch_id))
 }
