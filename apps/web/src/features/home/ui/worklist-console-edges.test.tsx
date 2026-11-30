@@ -275,7 +275,7 @@ test.each([
   ["a failed structure read", hrView, ["/api/v1/org-structure"], undefined],
   ["a reader without directory or structure grants", { is_ops: false, entries: [] }, [], undefined],
 ] as const)("Home still draws its deadline strip after %s", (_, access, failed, canOrgStructure) => {
-  edgeState.access = access;
+  edgeState.access = { ...access, entries: [...access.entries] };
   edgeState.failed = [...failed];
   expect(lowerPane(canOrgStructure).strip).toBe(true);
 });
