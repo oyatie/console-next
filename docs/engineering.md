@@ -42,8 +42,8 @@ The nightly production run starts at 00:07 KST, often hours late, and tests the 
 calls a suite only when all of these hold: the tip's platform runs, from every event, are green on their first
 attempt (it waits up to 100 minutes for unfinished ones); no release-gate run at the tip was re-run; no earlier
 nightly or suite run refused the tip; and the suite has no green run there yet. It leaves the database suite to a
-`dev` push run still in progress. So a quiet `dev` runs no suite, and a tip refused once is not tested again until
-`dev` moves. When you add or change a database test or a journey spec, run it locally before pushing (see the
+`dev` push run still in progress. So a quiet `dev` runs no suite, and a tip refused for a red or re-run result is not
+tested again until `dev` moves; one still waiting on an unfinished run is planned again the next night. When you add or change a database test or a journey spec, run it locally before pushing (see the
 table), or its first failure shows on `dev` after the merge.
 
 A check that keeps a baseline (bundle size, standing text, design-system usage and others) lets the baseline
