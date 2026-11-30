@@ -123,13 +123,14 @@ test("a read the previous document starts during the next navigation is outside 
   let lateRead = () => {};
   const late = new Promise<void>(resolve => { lateRead = resolve; });
   const server = createServer((request, response) => {
-    // The old page reads again once the next document is requested; that document is held until the read arrives.
+    // The old page starts two identical reads once the next document is requested; that document is held until both arrive.
+    // They skip the HTTP cache, whose lock would hold the second read until the first answers.
     if (request.url === "/api/v1/signal") { signal = response; return; }
-    if (request.url === "/api/v1/item" && ++reads === 1) { lateRead(); return; }
+    if (request.url === "/api/v1/item" && ++reads <= 2) { if (reads === 2) lateRead(); return; }
     if (request.url === "/api/v1/item" || request.url === "/api/v1/pair") { setTimeout(() => response.end("{}"), 50); return; }
     const ready = `<main><h1>Directory</h1></main><span hidden data-route-ready="" data-route-key="sample"></span>`;
     response.setHeader("content-type", "text/html");
-    if (request.url === "/old") { response.end(`<!doctype html>${ready}<script>history.replaceState({__TSR_key:'sample'},'');fetch('/api/v1/signal').then(() => fetch('/api/v1/item'));</script>`); return; }
+    if (request.url === "/old") { response.end(`<!doctype html>${ready}<script>history.replaceState({__TSR_key:'sample'},'');fetch('/api/v1/signal').then(() => { fetch('/api/v1/item',{cache:'no-store'}); fetch('/api/v1/item',{cache:'no-store'}); });</script>`); return; }
     if (request.url !== "/next") { response.writeHead(404).end(); return; }
     signal?.end("{}");
     // The page's own forward (a same-document navigation) falls between two overlapping reads, which still count.
@@ -144,7 +145,7 @@ test("a read the previous document starts during the next navigation is outside 
     await page.goto(`${origin}/old`);
     await expect.poll(() => signal).toBeDefined();
     const sample = await measure(page, `${origin}/next`);
-    expect(reads).toBe(2);
+    expect(reads).toBe(3);
     expect(sample.errors).toEqual([]);
     expect(sample.final_path).toBe("/next");
     expect(sample.requests).toEqual({ "GET /api/v1/pair": 2, "GET /api/v1/item": 1 });

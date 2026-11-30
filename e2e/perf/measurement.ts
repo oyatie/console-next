@@ -55,6 +55,8 @@ export async function measure(page: Page, url: string, expectedProtocol?: string
   const response = (r: import("@playwright/test").Response) => { const key = observed.get(r.request()); if (key && r.status() >= 400) errors.push(`${key} ${r.status()}`); };
   // The previous document can start a read during this navigation that then never finishes: the load starts at the
   // new document's commit, the first main-frame navigation (the page's own forwards after it are same-document ones).
+  // shortcut: a same-document navigation the previous document makes before the commit is taken for it, so its late reads
+  // count again (a false duplicate, never a hidden one); key reads on their document if that is ever seen.
   let committed = false;
   const commit = (frame: Frame) => {
     if (committed || frame !== page.mainFrame()) return;
