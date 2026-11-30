@@ -272,12 +272,18 @@ for (const [reason, change, refused] of [
   ['a skipped suite job', fixture => {
     fixture.callerJobs(fixture.caller, 'e2e-live.yml').at(-1).conclusion = 'skipped';
   }, ['e2e-live.yml (job Nightly browser journeys / Firefox UI states · shard 8: skipped)']],
-  ['a suite whose caller job was skipped', fixture => {
+  ['a suite whose caller job was skipped, without other evidence', fixture => {
     const name = fixture.callerName('route-load.yml');
     const jobs = fixture.jobs.get(fixture.caller.id).filter(job => !job.name.startsWith(`${name} / `));
     jobs.push({name, run_id:fixture.caller.id, head_sha:tip, run_attempt:1, status:'completed', conclusion:'skipped'});
     fixture.jobs.set(fixture.caller.id, jobs);
-  }, ['route-load.yml (job Nightly route load: skipped)']],
+  }, ['route-load.yml (missing candidate run)']],
+  ['a suite whose caller job failed before calling it', fixture => {
+    const name = fixture.callerName('route-load.yml');
+    const jobs = fixture.jobs.get(fixture.caller.id).filter(job => !job.name.startsWith(`${name} / `));
+    jobs.push({name, run_id:fixture.caller.id, head_sha:tip, run_attempt:1, status:'completed', conclusion:'failure'});
+    fixture.jobs.set(fixture.caller.id, jobs);
+  }, ['route-load.yml (job Nightly route load: failure)']],
   ['an unfinished suite job', fixture => {
     Object.assign(fixture.callerJobs(fixture.caller, 'route-load.yml')[1], {status:'in_progress', conclusion:null});
   }, ['route-load.yml (job Nightly route load / Route load performance budgets: in_progress)']],
@@ -326,16 +332,24 @@ for (const [direct, called, refused] of [
   ['red', 'green', ['db-tests.yml (failure)']],
   ['green', 'red', ['db-tests.yml (job Nightly database tests / Database tests · shard 1: failure)']],
   ['missing', 'green', []],
+  // The nightly run skips a suite already green at the candidate; the skipped calling job is no evidence either way.
+  ['green', 'skipped', []],
+  ['missing', 'skipped', ['db-tests.yml (missing candidate run)']],
 ]) test(`direct ${direct} and caller ${called} evidence ${refused.length ? 'refuses' : 'qualifies'} production`, async () => {
   const fixture = suiteRunsFixture(sha, candidate.repository);
   const caller = fixture.addCaller({tip});
   if (direct === 'red') fixture.database.conclusion = 'failure';
   if (direct === 'missing') fixture.runs['db-tests.yml'] = [];
   if (called === 'red') fixture.callerJobs(caller, 'db-tests.yml')[1].conclusion = 'failure';
+  if (called === 'skipped') {
+    const name = fixture.callerName('db-tests.yml');
+    fixture.jobs.set(caller.id, [...fixture.jobs.get(caller.id).filter(job => !job.name.startsWith(`${name} / `)),
+      {name, run_id:caller.id, head_sha:tip, run_attempt:1, status:'completed', conclusion:'skipped', steps:[]}]);
+  }
   const {runs, refusals} = await suiteGate(fixture);
   assert.deepEqual(refusals, refused);
   if (!refused.length) assert.deepEqual(runs.filter(run => run.workflow === 'db-tests.yml').map(run => run.id),
-    direct === 'missing' ? [caller.id] : [fixture.database.id, caller.id]);
+    direct === 'missing' ? [caller.id] : called === 'skipped' ? [fixture.database.id] : [fixture.database.id, caller.id]);
 });
 
 test('the suite gate needs the candidate platform run to bound caller evidence', async () => {

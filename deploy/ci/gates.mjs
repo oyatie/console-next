@@ -215,6 +215,10 @@ function callerEvidence({run, jobs, refusal}, workflow, caller, sha) {
   if (refusal) return {refusal};
   if (run.run_attempt !== 1) return {refusal:'expected first attempt'};
   const suite = jobs.filter(({name}) => typeof name === 'string' && (name === caller || name.startsWith(`${caller} / `)));
+  // The run skips a suite already green at its candidate, so a skipped calling job tested nothing there.
+  if (suite.length === 1 && suite[0].name === caller && suite[0].status === 'completed' && suite[0].conclusion === 'skipped') {
+    return {refusal:missingRun};
+  }
   if (!suite.length) return {refusal:'missing suite jobs'};
   for (const job of suite) {
     if (job.run_id !== run.id || job.run_attempt !== 1) return {refusal:'job identity mismatch'};

@@ -90,8 +90,8 @@ export function nightlyCut(now) {
 
 // The newest dev push before the cut whose platform proof holds and whose suite evidence is green or not yet
 // recorded. A red suite run disqualifies that SHA for good, so testing it again would only retry it; an unfinished one
-// could still turn red before tonight's promotion reads it. A SHA whose every suite is already green is `proven`: it is
-// promoted from that evidence without running its suites again, which would be a retry.
+// could still turn red before tonight's promotion reads it. Only `suites` without evidence run tonight: running a green
+// one again would be a retry. A SHA with none left is `proven` and is promoted from the evidence it has.
 export async function selectNightlyCandidate(github, repository, now, root = '.') {
   const [owner, repo] = repository.split('/');
   const cut = nightlyCut(now);
@@ -108,12 +108,15 @@ export async function selectNightlyCandidate(github, repository, now, root = '.'
       skipped.push(`${run.head_sha} (${error.message})`);
       continue;
     }
-    const {refusals} = await collectSuiteRuns(github, 'production', proof);
+    const {runs, refusals} = await collectSuiteRuns(github, 'production', proof);
     const disqualified = refusals.filter(refusal => !refusal.endsWith(` (${missingRun})`));
-    if (!disqualified.length) return {sha:proof.sha, runId:proof.run.id, proven:!refusals.length, skipped};
+    if (!disqualified.length) {
+      const suites = gatesPolicy.environmentSuites.production.filter(suite => !runs.some(({workflow}) => workflow === suite));
+      return {sha:proof.sha, runId:proof.run.id, proven:!suites.length, suites, skipped};
+    }
     skipped.push(`${proof.sha} (${disqualified.join(', ')})`);
   }
-  return {sha:null, runId:null, proven:false, skipped};
+  return {sha:null, runId:null, proven:false, suites:[], skipped};
 }
 
 const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {

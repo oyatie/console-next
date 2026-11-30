@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# Once a night, prove one dev commit with the database, live browser and route load suites, then promote it to
-# production. The candidate is the newest qualifying commit pushed before 00:00 KST; cron starts hours late, so the
-# channel moves when this run completes and the host decides when to install it.
+# Once a night, prove one dev commit with the database, live browser and route load suites, running only those not
+# already green at that commit, then promote it to production. The candidate is the newest qualifying commit pushed
+# before 00:00 KST; cron starts hours late, so the channel moves when this run completes and the host decides when to
+# install it.
 name: Nightly production candidate
 on:
   schedule:
@@ -23,6 +24,7 @@ jobs:
       sha: ${{ steps.select.outputs.sha }}
       platform_run_id: ${{ steps.select.outputs.platform_run_id }}
       proven: ${{ steps.select.outputs.proven }}
+      suites: ${{ steps.select.outputs.suites }}
     steps:
       - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a
         with: {egress-policy: audit}
@@ -36,12 +38,13 @@ jobs:
         with:
           script: |
             const {selectNightlyCandidate} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/promote.mjs`);
-            const {sha, runId, proven, skipped} = await selectNightlyCandidate(github, process.env.GITHUB_REPOSITORY, new Date());
+            const {sha, runId, proven, suites, skipped} = await selectNightlyCandidate(github, process.env.GITHUB_REPOSITORY, new Date());
             core.setOutput('sha', sha ?? '');
             core.setOutput('platform_run_id', sha ? String(runId) : '');
             core.setOutput('proven', String(proven));
+            core.setOutput('suites', JSON.stringify(suites));
             const outcome = !sha ? 'production not published: no nightly candidate'
-              : proven ? `Nightly candidate: ${sha} (suites already green; not run again)` : `Nightly candidate: ${sha}`;
+              : proven ? `Nightly candidate: ${sha} (suites already green; not run again)` : `Nightly candidate: ${sha} (runs ${suites.join(', ')})`;
             if (!sha) core.notice(outcome);
             await core.summary.addRaw([outcome, ...skipped.map(entry => `- skipped ${entry}`)].join('\n')).write();
       # The production gate reads this rendered step name to bind the run's suites to their candidate.
@@ -55,7 +58,7 @@ jobs:
   db-tests:
     name: Nightly database tests
     needs: candidate
-    if: needs.candidate.outputs.sha != '' && needs.candidate.outputs.proven != 'true'
+    if: contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'db-tests.yml')
     permissions: {actions: read, contents: read}
     uses: ./.github/workflows/db-tests.yml
     with:
@@ -64,7 +67,7 @@ jobs:
   e2e-live:
     name: Nightly browser journeys
     needs: candidate
-    if: needs.candidate.outputs.sha != '' && needs.candidate.outputs.proven != 'true'
+    if: contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'e2e-live.yml')
     permissions: {contents: read}
     uses: ./.github/workflows/e2e-live.yml
     with:
@@ -73,7 +76,7 @@ jobs:
   route-load:
     name: Nightly route load
     needs: candidate
-    if: needs.candidate.outputs.sha != '' && needs.candidate.outputs.proven != 'true'
+    if: contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'route-load.yml')
     permissions: {contents: read}
     uses: ./.github/workflows/route-load.yml
     with:
