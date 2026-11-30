@@ -7,6 +7,7 @@ import { firstSignIn, go, kstDate, routeReady } from "./flows";
 import { answer, SETUP_DEPARTMENT, setupCompany, startOperations } from "./setup-flows";
 import { apiOf, bearerOf, stepUpAssertion } from "./helpers/api";
 import { openTenant } from "./helpers/tenant";
+import { worklist } from "./helpers/worklist";
 import { leaveScreen, revealUnit } from "./structure-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -179,8 +180,10 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   // My rejected change waits for my redraft: Home's turn leads to the reason, and the default view still lists it.
   await admin.bringToFront();
   await go(admin, "/");
-  await expect(admin.getByRole("region", { name: t("home.inbox.title"), exact: true })).toContainText("영남권");
-  await expect(admin.getByRole("link", { name: "반려 사유 보기" })).toHaveCount(1);
+  const homeRow = worklist(admin).rows.filter({ hasText: "영남권" });
+  await expect(homeRow).toHaveCount(1);
+  await expect(homeRow.getByRole("link", { name: t("home.inbox.open"), exact: true })).toHaveAttribute("href", new URL(changeUrl).pathname);
+  await expect(homeRow).toContainText(t("home.inbox.reason.org_change_rejected"));
   await go(admin, "/org/changes");
   await expect(admin.getByRole("button", { name: "진행 중 1" })).toHaveAttribute("aria-pressed", "true");
   await expect(admin.getByRole("row", { name: /영남권 신설/ })).toContainText("반려됨");
@@ -213,7 +216,8 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   // In the inbox the redraft waits on others; the rejection it settles leaves my turn.
   await go(admin, "/inbox?tab=waiting");
   await expect(admin.getByRole("link", { name: "요청한 일 1" })).toHaveAttribute("aria-current", "page");
-  await expect(admin.getByRole("link", { name: "반려 사유 보기" })).toHaveCount(0);
+  // The rejected original is no longer listed among my requests.
+  await expect(admin.locator(`a[href="${new URL(changeUrl).pathname}"]`)).toHaveCount(0);
 
   // IN_APPROVAL projections (661f066a32) include the pending redraft; neither proposal created a unit.
   const currentUnits = await api("/org-units");

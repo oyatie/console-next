@@ -6,6 +6,7 @@ import { go, koDate, kstDate, registerEmployee } from "./flows";
 import { staffedTenant } from "./setup-flows";
 import { reasonBox, sheet } from "./sheet";
 import { holdRead } from "./helpers/read";
+import { worklistRow } from "./helpers/worklist";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -18,13 +19,13 @@ test("J3 contract renewal from Home's queue, then the next one", { tag: "@hr" },
   const nextEmployee = new URL(admin.url()).pathname.replace("/people/", "/api/v1/employees/");
   const nextContracts = `**${nextEmployee}/contracts`;
   await registerEmployee(admin, { name: "갑계약", number: "J3-0001", contractEnd: kstDate(1) });
-  await expect(admin.getByRole("region", { name: "재직·배치" }).getByText("D-1")).toBeVisible();
+  await expect(admin.getByRole("region", { name: "재직·배치" }).getByText("D-1", { exact: true })).toBeVisible();
 
   await go(admin, "/");
-  const queue = admin.getByRole("region", { name: t("home.inbox.title"), exact: true }).getByRole("row").filter({ hasText: "갑계약" }).filter({ has: admin.getByRole("link", { name: "계약 조건 확인", exact: true }) });
+  const queue = worklistRow(admin, t("people.lifecycle.action.CONTRACT_RENEWAL"), "갑계약");
   await expect(queue).toContainText("갑계약");
   await expectAccessible(admin, "J3: Home renewal queue");
-  await c.click(queue.getByRole("link", { name: "계약 조건 확인", exact: true }));
+  await c.click(queue.getByRole("link", { name: t("home.inbox.open"), exact: true }));
   const renewal = sheet(admin, "갑계약 계약 갱신");
   await expect(renewal).toBeVisible();
   await expectAccessible(admin, "J3: renewal sheet opened from Home");

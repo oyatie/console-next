@@ -6,6 +6,7 @@ import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go,
 import { REGISTRATION_FIXTURES, acceptSetupTerms, setupCompany, setupRail, brnDisplay } from "./setup-flows";
 import { signOff } from "./sheet";
 import { apiOf, bearerOf } from "./helpers/api";
+import { worklist } from "./helpers/worklist";
 import { clearShifts } from "./stability";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -53,11 +54,11 @@ test("a solo ops account registers a person and closes their exit alone, with no
   await expect(admin).toHaveURL(/\/$/);
   await routeReady(admin);
   await expect(setupRail(admin)).toBeHidden();
-  const inbox = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
-  await expect(inbox.locator("tbody tr")).toHaveCount(1);
+  const { main: inbox, rows } = worklist(admin);
+  await expect(rows).toHaveCount(1);
   await expect(inbox.getByRole("button", { name: "패스키 등록", exact: true })).toBeVisible();
   await expect(inbox.getByRole("button", { name: t("home.worklist.strip.approval") + " 0", exact: true })).toBeVisible();
-  await expect(inbox.locator("tbody")).not.toContainText(/결재|기안/);
+  await expect(rows).not.toContainText(/결재|기안/);
 
   // Register, report the exit, and confirm it for HR: the employee leaves at once.
   await registerEmployee(admin, { name: "홀로퇴직", number: "D26-0001", hired: "2024-03-04", unit: "본사" });
@@ -104,10 +105,10 @@ test("a solo ops account registers a person and closes their exit alone, with no
   const deadlines = detail.settlement_deadlines!.flatMap(deadline => deadline.due_date ? [deadline.due_date] : []).sort();
   expect(deadlines).not.toHaveLength(0);
   expect(settlement?.due?.slice(0, 10)).toBe(deadlines[0]);
-  const queue = inbox.getByRole("row").filter({ has: admin.locator(`a[href="${caseHref}?act=prepare_settlement"]`) });
+  // Each row opens its work; the verb is on the record it opens.
+  const queue = rows.filter({ has: admin.getByRole("link", { name: t("home.inbox.open"), exact: true }).and(admin.locator(`[href="${caseHref}?act=prepare_settlement"]`)) });
   await expect(queue).toContainText("홀로퇴직");
-  await expect(queue.getByRole("link", { name: "퇴직 정산 결재 준비", exact: true })).toBeVisible();
-  await expect(inbox.getByRole("link", { name: "본사 퇴직 확인", exact: true })).toHaveCount(0);
+  await expect(inbox.locator(`a[href="${caseHref}?act=confirm_exit_hq"]`)).toHaveCount(0);
 
   // decisions #26 item d: after go-live the ops account corrects a 사업자등록번호 itself, with its passkey.
   await go(admin, "/org/entities");

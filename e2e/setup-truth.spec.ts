@@ -5,6 +5,7 @@ import { onSecondDevice } from "./auth";
 import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, kstDate, option, takeCode, unique, vendorPage } from "./flows";
 import { pickKind, setupCompany, setupRail, startOperations, tenantInSetup, typeAddress, workplaceSheet } from "./setup-flows";
 import { fillRegister, openRegistered, pressRegister, registerSheet } from "./helpers/register";
+import { worklist, worklistRow } from "./helpers/worklist";
 import { addDepartments, revealUnit } from "./structure-flows";
 
 // UX-R2 SETUP, from an empty DB through the UI. regression: on the r2 preview the go-live preview counted
@@ -173,17 +174,20 @@ test("after go-live the only ops holder is asked for a second passkey on Home an
   expect(Math.abs((await governed.boundingBox())!.y - before)).toBeLessThan(2); // was 96.5 px
   await startOperations(admin);
 
-  // The single queue names account work; recovery guidance lives on its resolving record.
-  const home = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
-  const security = home.getByRole("row").filter({ hasText: "다른 기기에 패스키 하나 더" });
+  // The single queue names the account work with the only ops holder's reason; My account's passkey card resolves it.
+  const home = worklist(admin).main;
+  const security = worklistRow(admin, t("account.second.title"), "운영 계정");
   await expect(security).toHaveCount(1);
-  await expect(security.getByRole("button", { name: "패스키 등록", exact: true })).toBeVisible();
-  await expect(home.getByRole("link", { name: "내 계정", exact: true })).toHaveAttribute("href", "/account");
+  // The row names its task in its 할 일 column.
+  await expect.soft(security, "the second-passkey row shows its task").toContainText(t("account.second.title"));
+  await expect(security).toContainText(t("account.second.whyOps"));
+  await expect(security.getByRole("button", { name: t("account.passkey.add"), exact: true })).toBeVisible();
+  await expect(security.getByRole("link", { name: t("shell.account"), exact: true })).toHaveAttribute("href", "/account");
   await expectAccessible(admin, "Home after go-live: second passkey");
   await shot(admin, "after-home-operating-second-passkey");
 
   await go(admin, "/account");
-  await expect(admin.getByRole("heading", { name: "내 계정", level: 1 })).toBeVisible();
+  await expect(admin.getByRole("heading", { name: t("shell.profile"), level: 1 })).toBeVisible();
   const keys = admin.getByRole("region", { name: "패스키", exact: true });
   const warning = keys.getByText(/공급사에 본인 확인 후 운영 계정 복구를 요청하고 대기 기간을 거쳐야 합니다/);
   await expect(warning).toHaveCount(1);
@@ -203,6 +207,7 @@ test("after go-live the only ops holder is asked for a second passkey on Home an
   await expect(admin.locator("#acct-passkey-receipt")).toBeFocused();
   await go(admin, "/");
   await expect(admin.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(home).toBeVisible();
+  // The queue has settled (its way to the inbox shows only then) before the row is checked gone.
+  await expect(home.getByRole("link", { name: t("home.inbox.viewInbox"), exact: true })).toBeVisible();
   await expect(security).toHaveCount(0);
 });
