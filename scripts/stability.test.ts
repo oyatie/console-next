@@ -141,7 +141,7 @@ test.each([
   await page.goto("https://stability.test/");
   await page.evaluate(() => {
     const content = document.getElementById("content")!;
-    content.innerHTML = '<input type="checkbox" aria-label="Agree"><button>Continue</button>';
+    content.innerHTML = '<input type="checkbox" aria-label="Agree"><button>Continue</button><p>Recorded</p>';
     content.style.cssText = "display:flex;flex-direction:column;align-items:start;padding-top:400px";
   });
   await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -159,8 +159,12 @@ test.each([
   // The recorder decides an input-adjacent shift 300 ms after it.
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 600)));
   const shifts = await page.evaluate(() => window.__shifts ?? []);
+  const nodes = shifts.flatMap(shift => shift.nodes);
+  // The line below the button moves in every case, so each records a shift: what it names decides.
+  expect(nodes).toContainEqual(expect.stringContaining("「Recorded」"));
+  expect(nodes.some(node => node.includes("「Continue」"))).toBe(push > 0);
   expect(shifts.some(shift => shift.control)).toBe(control);
-  if (source) expect(shifts.flatMap(shift => shift.nodes)).toContainEqual(expect.stringMatching(source));
+  if (source) expect(nodes).toContainEqual(expect.stringMatching(source));
 });
 
 test.each([0, 450])("a read chain spaced %i ms apart cannot hide a control moving 4 s after the write", async spacing => {
