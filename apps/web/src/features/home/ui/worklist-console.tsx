@@ -111,9 +111,7 @@ function ConsoleArrangement({
   const bandsWanted = !isNonQueueView && !loading && !meError && !inbox.error && !inSetup && Boolean(first?.has_work);
   const lower = useWorklistLowerReads({ enabled: bandsWanted, orgNeed, canOrgStructure });
 
-  // A deadline drawn from the unfiltered list may be outside the filtered one.
-  const selectedOf = (id?: string) => allItems.find(item => item.id === id) ?? unfilteredItems.find(item => item.id === id);
-  const selectedItem = selectedOf(sel);
+  const selectedItem = allItems.find(item => item.id === sel);
   if (selectedItem && foundSelection !== sel) setFoundSelection(sel);
   else if (foundSelection && foundSelection !== sel) setFoundSelection(undefined);
   const removed = Boolean(sel) && foundSelection === sel && inbox.isSuccess && !inbox.isPlaceholderData && !selectedItem;
@@ -170,7 +168,7 @@ function ConsoleArrangement({
   // Home's only way to the other lanes, the done list and rows it does not load: a steady way in once home has settled,
   // whatever the list holds.
   const inboxLink = mode === "home" && !loading && !inSetup && !meError && !inbox.error ? <Link to="/inbox">{t("home.inbox.viewInbox")}</Link> : undefined;
-  const selectItem = (id: string) => { if (selectedOf(id)) select(id); };
+  const selectItem = (id: string) => { if (allItems.some(item => item.id === id)) select(id); };
   const focusRecord = () =>
     surfaceRef.current
       ?.closest("[data-pane-grid]")

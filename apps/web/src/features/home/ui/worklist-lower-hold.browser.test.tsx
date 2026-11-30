@@ -133,7 +133,7 @@ test("the worklist's lower pane does not move or resize when the band reads land
   }
 }, 60_000);
 
-test("the inbox keeps its lower pane through a chip's empty read and the way back, and opens a deadline from it", async () => {
+test("the inbox keeps its lower pane through a chip's empty read and the way back", async () => {
   const { page } = mounted;
   const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   let turnReads = 0;
@@ -152,8 +152,6 @@ test("the inbox keeps its lower pane through a chip's empty read and the way bac
     await page.getByText("Saeon Precision").waitFor();
     await page.locator("#inbox-chip-scheduled").click();
     await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(0);
-    await page.locator("[data-deadline-strip] button").first().click();
-    await expect.poll(() => page.locator('[data-pane="record"]').textContent()).toContain("Filing INS-1");
     await page.locator("#inbox-chip-scheduled").click();
     await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(2);
     const strips = await page.evaluate(() => (window as unknown as { __frames: { key: string }[] }).__frames.map(frame => frame.key.split("|")[0]));
