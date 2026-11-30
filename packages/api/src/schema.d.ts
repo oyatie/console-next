@@ -9324,7 +9324,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Grant GPS location collection consent */
+        /**
+         * Grant GPS location collection consent
+         * @description Consent is one record per person, and a grant to an existing record keeps its branch. Without branch_id, a first grant is recorded at the account's only branch, else at the open home branch of its linked active employee; an account with neither is refused with 422 `location_consent_workplace_required`.
+         */
         post: operations["grantLocationConsent"];
         delete?: never;
         options?: never;
