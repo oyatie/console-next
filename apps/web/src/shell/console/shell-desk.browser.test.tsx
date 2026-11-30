@@ -53,10 +53,10 @@ for (const [what, hold] of desktopHolds) test(`on a desktop neither the page nor
     const [before, frame] = [await chromePlaces(), await pageFrame(page)];
 
     answered.resolve();
-    // Settled once the tabs, the brand and the menu draw: the brand is the tenant's name, or the product's when the
+    // Settled once the tabs, the brand and the menu draw: the brand is the tenant's name, the remembered one when the
     // reader's own read is refused.
     await page.locator("[data-workspace-tab]").first().waitFor();
-    await page.getByRole("link", { name: options.refused === "/api/v1/users/me" ? t("app.name") : "Saeon", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Saeon", exact: true }).waitFor();
     await page.getByRole("navigation", { name: t("shell.nav"), exact: true }).getByRole("link").first().waitFor();
     await frames(page);
     const after = await chromePlaces();
