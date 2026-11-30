@@ -6,6 +6,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { loadCatalog, t } from "@console/i18n";
 import { configure } from "@console/api";
 import { get, read } from "../query";
+import { authzQuery } from "../../reference/authz/api";
 import { PageReadGate } from "../../reference/authz/ui/access-gate";
 import { QueryState } from "./query-state";
 import { Button } from "../../ui/button/button";
@@ -15,6 +16,11 @@ import { Field } from "../../ui/field/field";
 await loadCatalog("ko");
 configure({ baseUrl: location.origin, refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const policyFixture = new URL(location.href).searchParams.has("row-authority");
+function RefreshAuthority() {
+  const policy = useQuery(authzQuery);
+  return <Button data-testid="refresh-authority" disabled={!policy.isSuccess} onClick={() => void policy.refetch()}>{t("common.retry")}</Button>;
+}
 function Draft({ reason }: { reason: string }) {
   const [draft, setDraft] = useState(reason);
   return <Field label={t("orgChange.reason")} required={null}>{p => <TextArea {...p} value={draft} onChange={e => setDraft(e.target.value)} />}</Field>;
@@ -22,16 +28,17 @@ function Draft({ reason }: { reason: string }) {
 export default function Record() {
   const [filter, setFilter] = useState(0);
   const record = get("/api/v1/org-changes/{id}", { params: { path: { id: "record" } } });
-  const q = useQuery({ ...read("/api/v1/org-changes/record", record.queryFn, filter), placeholderData: keepPreviousData });
+  const q = useQuery({ ...read("/api/v1/org-changes/record", record.queryFn, filter), meta: { servedReadGrants: ["served_record"] }, placeholderData: keepPreviousData });
   if (new URL(location.href).searchParams.has("page-gate")) return <>
-    <Button onClick={() => setFilter(n => n + 1)}>{t("common.back")}</Button>
+    <Button data-testid="change-filter" onClick={() => setFilter(n => n + 1)}>{t("common.back")}</Button>
     <PageReadGate q={q}>
       <Button onClick={() => void q.refetch()}>{t("common.retry")}</Button>
       <QueryState q={q}>{d => <Draft reason={d.reason} />}</QueryState>
     </PageReadGate>
   </>;
   return <>
-    <Button onClick={() => setFilter(n => n + 1)}>{t("common.back")}</Button>
+    {policyFixture && <RefreshAuthority />}
+    <Button data-testid="change-filter" onClick={() => setFilter(n => n + 1)}>{t("common.back")}</Button>
     <Button onClick={() => void q.refetch()}>{t("common.retry")}</Button>
     <QueryState q={q} keepOnLoss>{d => <Draft reason={d.reason} />}</QueryState>
   </>;

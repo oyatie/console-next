@@ -25,7 +25,7 @@ export function WorkPlans() {
   const detail = useQuery({ ...planQuery(id), enabled: !!id });
   const access = useWorkAccess();
   const rows = q.data?.items ?? [];
-  const row = detail.data;
+  const row = detail.isSuccess && !detail.isPlaceholderData ? detail.data : undefined;
   return (
     <ListRecord
       q={q}

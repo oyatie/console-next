@@ -8,38 +8,41 @@ export interface CachedRecordSpec {
   match: (params: unknown) => boolean;
 }
 
-/** Selects the most recently updated cached query matching `spec` without issuing network reads. */
-function selectCachedRecordData<T>(qc: QueryClient, spec: CachedRecordSpec): T | undefined {
-  let best: Query | undefined;
+/** A completed read without usable data supersedes a previously returned record. */
+export const unavailableRecord = Symbol("unavailable record");
+
+function cachedRecord(qc: QueryClient, spec: CachedRecordSpec): unknown {
+  let latest: Query | undefined;
+  let lastAnswer = -1;
   for (const query of cachedQueriesWithPrefix(qc, spec.path)) {
-    if (query.state.data === undefined) continue;
     if (!spec.match(queryParams(query))) continue;
-    if (!best || query.state.dataUpdatedAt > best.state.dataUpdatedAt) {
-      best = query;
+    const state = query.state;
+    if (state.status === "pending") continue;
+    const answered = state.status === "error" ? state.errorUpdatedAt : state.dataUpdatedAt;
+    if (answered > lastAnswer || (answered === lastAnswer && state.status === "error")) {
+      latest = query;
+      lastAnswer = answered;
     }
   }
-  return best?.state.data as T | undefined;
+  return latest?.state.status === "error" ? unavailableRecord : latest?.state.data;
 }
 
-/** Passively observes cached record data for `spec` via `QueryClient` without triggering fetches. */
-export function useCachedRecordData<T>(spec: CachedRecordSpec | null): T | undefined {
+/** Subscribe to relevant cache answers without issuing reads. Project to a stable snapshot for React. */
+export function useCachedRecordSnapshot<T>(
+  specs: readonly (CachedRecordSpec | null)[],
+  select: (read: (spec: CachedRecordSpec) => unknown) => T,
+): T {
   const qc = useQueryClient();
-  const path = spec?.path ?? "";
-  const getSnapshot = () => {
-    if (!spec) return "";
-    return cachedQueriesWithPrefix(qc, spec.path)
-      .filter(query => query.state.data !== undefined && spec.match(queryParams(query)))
-      .map(query => `${query.queryHash}:${query.state.dataUpdatedAt}`)
-      .join("|");
-  };
-  const version = useSyncExternalStore(
-    cb =>
-      qc.getQueryCache().subscribe(event => {
-        if (path && isQueryForPrefix(event.query, path)) cb();
-      }),
-    getSnapshot,
-    getSnapshot,
+  const snapshot = () => select(spec => cachedRecord(qc, spec));
+  return useSyncExternalStore(
+    cb => qc.getQueryCache().subscribe(event => {
+      if (specs.some(spec => spec && isQueryForPrefix(event.query, spec.path))) cb();
+    }),
+    snapshot,
+    snapshot,
   );
-  if (!spec || !version) return undefined;
-  return selectCachedRecordData<T>(qc, spec);
+}
+
+export function useCachedRecordData(spec: CachedRecordSpec | null): unknown {
+  return useCachedRecordSnapshot([spec], read => spec ? read(spec) : undefined);
 }
