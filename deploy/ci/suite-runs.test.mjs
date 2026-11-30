@@ -296,6 +296,17 @@ for (const [reason, change, refused] of [
     fixture.callerJobs(fixture.caller, 'e2e-live.yml')[1].conclusion = 'failure';
     fixture.addCaller({tip, event:'workflow_dispatch'});
   }, ['e2e-live.yml (job Nightly browser journeys / Chromium journeys · 1: failure)']],
+  ['a caller rerun whose later attempt chose the candidate', fixture => {
+    // Re-running the candidate job selects again; that attempt's suites exercised this SHA.
+    const first = structuredClone(fixture.jobs.get(fixture.caller.id));
+    first[0].steps[0].name = `Nightly candidate ${'b'.repeat(40)}`;
+    fixture.caller.run_attempt = 2;
+    const {paginate} = fixture.github;
+    fixture.github.paginate = async (route, params) =>
+      params.run_id === fixture.caller.id && params.attempt_number === 1 ? first : paginate(route, params);
+  }, suiteFiles.map(workflow => `${workflow} (expected first attempt)`)],
+  ['a caller run without a known attempt', fixture => { delete fixture.caller.run_attempt; },
+    suiteFiles.map(workflow => `${workflow} (invalid run attempt)`)],
 ]) test(`production suite gate refuses ${reason}`, async () => {
   const fixture = callerFixture();
   change(fixture);

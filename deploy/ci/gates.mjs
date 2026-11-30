@@ -194,14 +194,18 @@ async function callerRuns(github, params, sha, since, candidateJob) {
   for (const run of history) {
     if (run?.head_branch !== 'dev' || run.path !== `.github/workflows/${gatesPolicy.suiteCaller}` ||
       run.head_repository?.full_name !== `${params.owner}/${params.repo}` || !suiteEvents.includes(run.event)) continue;
-    if (!Number.isSafeInteger(run.id) || run.id < 1) {
-      bound.push({refusal:'invalid run ID'});
+    const invalid = !Number.isSafeInteger(run.id) || run.id < 1 ? 'invalid run ID'
+      : !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1 ? 'invalid run attempt' : null;
+    if (invalid) {
+      bound.push({refusal:invalid});
       continue;
     }
-    const jobs = await attemptJobs(github, params, run.id, 1);
-    if (jobs.some(job => job.name === candidateJob &&
-      job.steps?.some(step => step.name === `Nightly candidate ${sha}` && !unsuccessful(step)))) {
-      bound.push({run, jobs});
+    // A rerun selects again, so a later attempt can bind a different candidate; any attempt binds the run.
+    const attempts = [];
+    for (let attempt = 1; attempt <= run.run_attempt; attempt++) attempts.push(await attemptJobs(github, params, run.id, attempt));
+    if (attempts.some(jobs => jobs.some(job => job.name === candidateJob &&
+      job.steps?.some(step => step.name === `Nightly candidate ${sha}` && !unsuccessful(step))))) {
+      bound.push({run, jobs:attempts[0]});
     }
   }
   return bound;
