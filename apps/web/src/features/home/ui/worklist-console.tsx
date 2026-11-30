@@ -170,6 +170,12 @@ function ConsoleArrangement({
   // whatever the list holds.
   const inboxLink = mode === "home" && !loading && !inSetup && !meError && !inbox.error ? <Link to="/inbox">{t("home.inbox.viewInbox")}</Link> : undefined;
   const selectItem = (id: string) => { if (allItems.some(item => item.id === id)) select(id); };
+  // The strip draws the unfiltered list: a deadline the open filter leaves out opens there, in its live row.
+  const selectScheduled = (id: string) => {
+    if (allItems.some(item => item.id === id)) select(id);
+    else if (mode === "home") { setAttention("all"); select(id); }
+    else void navigate({ to: "/inbox", search: { sel: id }, replace: true, resetScroll: false });
+  };
   const focusRecord = () =>
     surfaceRef.current
       ?.closest("[data-pane-grid]")
@@ -281,7 +287,7 @@ function ConsoleArrangement({
           </div>
         );
       }}
-      schedule={!loading && !meError && !inbox.error && !inSetup && scheduleItems.length > 0 ? () => <WorklistSchedule items={scheduleItems} asOf={first?.as_of} selectedId={columnsEnabled ? sel : undefined} onSelect={columnsEnabled ? selectItem : undefined} /> : undefined}
+      schedule={!loading && !meError && !inbox.error && !inSetup && scheduleItems.length > 0 ? () => <WorklistSchedule items={scheduleItems} asOf={first?.as_of} selectedId={columnsEnabled ? sel : undefined} onSelect={columnsEnabled ? selectScheduled : undefined} /> : undefined}
       bands={bandsWanted && paneItems ? () => <WorklistLower items={paneItems} asOf={first?.as_of} action={action} focusAfter={titleId} reads={lower} /> : undefined}
       onSelect={columnsEnabled ? selectItem : undefined}
       onOpen={columnsEnabled ? focusRecord : undefined}

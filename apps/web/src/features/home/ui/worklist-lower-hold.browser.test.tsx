@@ -164,6 +164,59 @@ test("the inbox keeps its lower pane through a chip's empty read and the way bac
   }
 }, 60_000);
 
+test("a deadline the open chip leaves out opens in the to-do list", async () => {
+  const { page } = mounted;
+  const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/api/v1/**", async route => {
+    const url = new URL(route.request().url());
+    const body = { "/api/v1/me/action-inbox": url.searchParams.get("filter") === "scheduled" ? scheduled : inbox, "/api/v1/access/me": access,
+      "/api/v1/employees/facets": facets, "/api/v1/org-structure": structure,
+      "/api/v1/users/me": { display_name: "Tester", tenant: { name: "Saeon", phase: "OPERATING", go_live_at: "2026-01-01T00:00:00Z" } } }[url.pathname];
+    await route.fulfill(reply(body ?? { items: [], next_cursor: null }));
+  });
+  try {
+    await page.goto("about:blank");
+    await page.goto(`${baseUrl}#inbox`);
+    await page.getByText("Saeon Precision").waitFor();
+    await page.locator("#inbox-chip-scheduled").click();
+    await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(0);
+    // The strip still draws the to-do list's deadlines: pressing one opens it there, not nothing.
+    await page.locator("[data-deadline-strip] button[aria-label*='Filing INS-2']").click();
+    await page.locator('[role="grid"] tbody tr[data-id="INS-2"][aria-selected="true"]').waitFor();
+    await page.locator('[data-pane="record"]').waitFor();
+    expect(await page.locator("#inbox-chip-scheduled").getAttribute("aria-pressed")).toBe("false");
+  } finally {
+    await page.unroute("**/api/v1/**");
+  }
+}, 60_000);
+
+test("on Home, a deadline the open segment leaves out opens under all", async () => {
+  const { page } = mounted;
+  const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const all = { ...inbox, attention_filters: [{ key: "all", total: 2, total_is_exact: true }, { key: "today", total: 1, total_is_exact: true }] };
+  const today = { ...all, items: inbox.items.slice(0, 1), total: 1 };
+  await page.route("**/api/v1/**", async route => {
+    const url = new URL(route.request().url());
+    const body = { "/api/v1/me/action-inbox": url.searchParams.get("attention") === "today" ? today : all, "/api/v1/access/me": access,
+      "/api/v1/employees/facets": facets, "/api/v1/org-structure": structure,
+      "/api/v1/users/me": { display_name: "Tester", tenant: { name: "Saeon", phase: "OPERATING", go_live_at: "2026-01-01T00:00:00Z" } } }[url.pathname];
+    await route.fulfill(reply(body ?? { items: [], next_cursor: null }));
+  });
+  try {
+    await page.goto("about:blank");
+    await page.goto(`${baseUrl}#home`);
+    await page.getByText("Saeon Precision").waitFor();
+    const segments = page.getByRole("group", { name: "Needs attention" });
+    await segments.getByRole("button", { name: /^Today/ }).click();
+    await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(1);
+    await page.locator("[data-deadline-strip] button[aria-label*='Filing INS-2']").click();
+    await page.locator('[role="grid"] tbody tr[data-id="INS-2"][aria-selected="true"]').waitFor();
+    expect(await segments.getByRole("button", { name: /^All/ }).getAttribute("aria-pressed")).toBe("true");
+  } finally {
+    await page.unroute("**/api/v1/**");
+  }
+}, 60_000);
+
 test("a link straight to a chip draws the lower pane once, when the to-do list first answers", async () => {
   const { page } = mounted;
   const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
