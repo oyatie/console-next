@@ -25,6 +25,7 @@ beforeAll(async () => {
       // The frame in miniature: #main between the bars and a receipt in the dock. `bar` places a sticky commit bar:
       // `pane` in a workspace pane above a long list (the assignment tab's embedded bulk editor), `page` at the end of a
       // page taller than #main (a full-page wizard), `foot` at the viewport foot outside #main; `none` has no bar.
+      // `flow` is a page that scrolls as a document (the phone frame): a form ending in the bar, and more below it.
       load: id => id === "\0dock-test" ? `
         import React from 'react';
         import { createRoot } from 'react-dom/client';
@@ -40,8 +41,11 @@ beforeAll(async () => {
               h('div', { style: { flex: '1 1 0%', minHeight: 0, overflow: 'auto' } },
                 h('div', { style: { display: 'flex', flexDirection: 'column' } }, h('div', { style: { height: '160px' } }, 'Editor'), bar === 'pane' && commit()),
                 h('div', { style: { height: '900px' } }, 'Notices')));
+        const flow = h('main', { id: 'main' },
+          h('section', { style: { display: 'flex', flexDirection: 'column' } }, h('div', { style: { height: '1400px' } }, 'Form'), commit()),
+          h('div', { style: { height: '900px' } }, 'Below'));
         createRoot(document.getElementById('root')).render(h(React.Fragment, null,
-          h('div', { style: { position: 'fixed', inset: 0, display: 'grid', gridTemplateRows: '72px minmax(0, 1fr) 24px' } },
+          bar === 'flow' ? flow : h('div', { style: { position: 'fixed', inset: 0, display: 'grid', gridTemplateRows: '72px minmax(0, 1fr) 24px' } },
             h('header'),
             h('main', { id: 'main', style: { display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' } }, workspace),
             h('footer')),
@@ -71,7 +75,7 @@ async function settled(bar: string): Promise<Layout> {
     if (JSON.stringify(next) === JSON.stringify(last)) return next;
     last = next;
   }
-  return last;
+  throw new Error(`the dock never came to rest with bar=${bar}`);
 }
 
 test("a commit bar inside a pane or a page leaves the dock where it rests and the workspace its height", async () => {
@@ -90,4 +94,38 @@ test("a commit bar at the viewport foot lifts the dock above it", async () => {
   const layout = await settled("foot");
   expect(layout.dockBottom).toBeLessThan(rest.dockBottom);
   expect(layout.dockBottom).toBeLessThanOrEqual(layout.barTop);
+});
+
+// On a phone the page scrolls as a document. Scrolled on past the form, the bar leaves the viewport foot and rises
+// with the page; the dock goes back to where it rests rather than following the bar up and off the top while the page
+// grows under it.
+test("a commit bar scrolled up off the viewport foot lets the dock come back to rest", async () => {
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await openBrowserTestPage(phone, `${server.resolvedUrls!.local[0]}dock-test?bar=flow`, phone.locator("[data-receipt]"));
+  const frames = () => phone.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // The scroll offset that puts the released bar's top 200 px below the viewport top.
+  const away = await phone.evaluate(() => {
+    const form = document.querySelector("section")!;
+    return form.offsetTop + form.offsetHeight - document.querySelector("[data-sticky]")!.getBoundingClientRect().height - 200;
+  });
+  const read = () => phone.evaluate(() => ({ dock: document.querySelector("[data-status-dock]")!.getBoundingClientRect().bottom, page: document.documentElement.scrollHeight }));
+  const bar = () => phone.evaluate(() => document.querySelector("[data-sticky]")!.getBoundingClientRect().bottom);
+  await phone.evaluate(y => scrollTo(0, y), away);
+  await frames();
+  const rest = await read();
+  await phone.evaluate(() => scrollTo(0, 0));
+  await frames();
+  expect((await read()).dock, "pinned at the foot").toBeLessThan(rest.dock);
+  // A finger's scroll: many small steps. Once the bar is above the dock's foot the dock is back where it rests.
+  const lifted: number[] = [];
+  for (let y = 10; y <= away; y += 10) {
+    await phone.evaluate(top => scrollTo(0, top), y);
+    await frames();
+    if (await bar() < rest.dock && (await read()).dock !== rest.dock) lifted.push(y);
+  }
+  expect(lifted).toEqual([]);
+  await phone.evaluate(y => scrollTo(0, y), away);
+  await frames();
+  expect(await read()).toEqual(rest);
+  await phone.close();
 });

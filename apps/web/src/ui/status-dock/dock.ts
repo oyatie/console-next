@@ -14,8 +14,10 @@ function reserveSpace() {
 function clearActions() {
   if (!host) return;
   // Only a bar reaching down past the dock's foot lifts it. A bar higher up is pinned in #main, whose padding already
-  // keeps it above the dock; lifting for it grew that padding, which raised the bar, which lifted the dock again.
-  const foot = host.getBoundingClientRect().bottom;
+  // keeps it above the dock; lifting for it grew that padding, which raised the bar, which lifted the dock again. The
+  // foot is where the dock rests, not where a lift has put it: measured lifted, a bar leaving a page that scrolls as a
+  // document dragged the dock (and its receipt) after it off the top while the page grew under it.
+  const foot = host.getBoundingClientRect().bottom + (parseFloat(host.style.getPropertyValue("--dock-clearance")) || 0);
   const clearance = Math.max(0, ...Array.from(bars, bar => {
     const rect = bar.getBoundingClientRect();
     return rect.bottom >= foot && rect.top < innerHeight ? innerHeight - rect.top : 0;
