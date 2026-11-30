@@ -34,7 +34,7 @@ export const koDenied: Record<keyof typeof enDenied, string> = {
   "denied.capability.served_compliance_catalog": "준법 카탈로그 조회 권한이 필요합니다.",
   "denied.capability.served_compliance_catalog_manage": "준법 기록 관리 권한이 필요합니다.",
   "denied.capability.served_evaluation_cycle_create": "평가 주기 생성 권한이 필요합니다.",
-  "denied.capability.served_evaluation_tasks": "이 조직은 평가를 사용하지 않습니다.",
+  "denied.capability.served_evaluation_tasks": "진행 중인 평가가 없습니다.",
   "denied.capability.served_calendar": "내부 일정 조회 권한이 필요합니다.",
   "denied.capability.documents": "조직 전체 증거 접근 권한이 필요합니다.",
   "denied.capability.served_integrity_findings": "무결성 검토 항목 조회 권한이 필요합니다.",

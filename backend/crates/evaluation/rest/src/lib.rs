@@ -309,7 +309,7 @@ async fn get_subject(
     let detail = if holds_feature(&principal, Feature::EvaluationRead) {
         state
             .store
-            .get_subject(subject_id)
+            .get_subject(principal.user_id, subject_id)
             .await
             .map_err(RestError::from_store)?
             .ok_or_else(not_found_subject)?

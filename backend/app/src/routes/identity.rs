@@ -49,7 +49,10 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
     });
     #[cfg(feature = "evaluation")]
     let identity = identity
-        .with_evaluation_tasks(console_evaluation_rest::my_tasks_available)
+        .with_evaluation_tasks(
+            console_evaluation_rest::my_tasks_available,
+            console_evaluation_adapter_postgres::has_open_enrollment,
+        )
         .with_evaluation_cycles(console_evaluation_rest::cycle_access);
     #[cfg(feature = "calendar")]
     let identity = identity.with_calendar_access(crate::collaboration::calendar_access);

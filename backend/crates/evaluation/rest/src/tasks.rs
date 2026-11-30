@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
-/// The register and its navigation entry use the same current reviewer decision.
+/// The register's door. Every caller it admits reads a list, empty when no
+/// enrollment names them; the navigation entry also waits for an enrollment.
 pub fn my_tasks_available(principal: &Principal) -> bool {
     require_reviewer(principal).is_ok()
 }
