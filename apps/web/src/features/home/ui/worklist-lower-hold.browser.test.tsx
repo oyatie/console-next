@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { mountBrowserModule, type MountedGallery } from "../../../lib/gallery-browser-test";
+
+let mounted: MountedGallery;
+let baseUrl: string;
+
+beforeAll(async () => {
+  mounted = await mountBrowserModule({
+    slug: "worklist-lower-hold-browser-test",
+    viewport: { width: 1440, height: 900 },
+    readySelector: "#root",
+    moduleCode: `
+      import React from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+      import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+      import { i18n, loadCatalog } from '@console/i18n';
+      import { Home } from '/apps/web/src/features/home/Home.tsx';
+      import '/apps/web/src/app.css';
+
+      if (location.hash === '#home') {
+        await loadCatalog('en');
+        i18n.set('en');
+        document.documentElement.lang = 'en';
+        document.documentElement.dataset.experience = 'console';
+        // Every frame, the deadline strip's place and the first row's place, each time either changes.
+        window.__frames = [];
+        let last = '';
+        const place = el => el ? [Math.round(el.getBoundingClientRect().top), Math.round(el.getBoundingClientRect().height)].join(':') : '';
+        const tick = () => {
+          const key = place(document.querySelector('[data-deadline-strip]')) + '|' + place(document.querySelector('[role="grid"] tbody tr'));
+          if (key !== last) window.__frames.push({ at: performance.now(), key });
+          last = key;
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        window.__shifts = [];
+        if (PerformanceObserver.supportedEntryTypes.includes('layout-shift')) {
+          new PerformanceObserver(list => {
+            for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.__shifts.push({ at: entry.startTime, value: entry.value });
+          }).observe({ type: 'layout-shift', buffered: true });
+        }
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const root = createRootRoute();
+        const router = createRouter({
+          routeTree: root.addChildren([createRoute({ getParentRoute: () => root, path: '/', component: () => React.createElement(Home, { canOrgStructure: true }) })]),
+          history: createMemoryHistory({ initialEntries: ['/'] }),
+        });
+        // The shell's frame: a viewport-high column, so the lower pane sits on its foot.
+        createRoot(document.getElementById('root')).render(React.createElement('div', { style: { display: 'flex', flexDirection: 'column', height: '100vh' } },
+          React.createElement(QueryClientProvider, { client }, React.createElement(RouterProvider, { router }))));
+      }
+    `,
+  });
+  baseUrl = mounted.page.url().split("#")[0]!;
+}, 60_000);
+
+afterAll(async () => {
+  await mounted?.close();
+});
+
+const item = (id: string, due: string, days: number) => ({
+  id, kind: "insurance_filing", lane: "turn", title: `Filing ${id}`, ref: id, urg: "wait", due, due_basis: "statutory", dueTone: "neutral",
+  done: false, days_remaining: days, links: [{ kind: "statutory", id }],
+});
+const inbox = {
+  items: [item("INS-1", "2026-11-12T09:00:00+09:00", 2), item("INS-2", "2026-11-20T09:00:00+09:00", 10)],
+  total: 2, total_is_exact: true, next_cursor: null, unavailable: [], available_filters: ["turn"],
+  attention_filters: [{ key: "all", total: 2, total_is_exact: true }], counts: { turn: { total: 2, total_is_exact: true } },
+  upcoming: [], has_work: true, quick_starts: [], as_of: "2026-11-10T09:00:00+09:00",
+};
+const access = {
+  is_ops: false, decisions: {},
+  entries: [{ domain: "hr_basic", level: "view", enforcement: "ENFORCED", scope: { kind: "TENANT", include_descendants: true }, grant_id: "g-1", role_id: "r-1", role_name_ko: "HR", valid_from: "2026-01-01T00:00:00Z", caveats: [] }],
+};
+const facets = {
+  total: 2054, status: [{ value: "ACTIVE", count: 2054 }, { value: "LEAVE", count: 37 }], employment_type: [], legal_entity: [], workplace: [],
+  review: { identity_review_required: 0, register_review_required: 546, home_branch_review_required: 0, lifecycle_apply_failed: 0, contract_ended: 0, contract_ending_before: 42 },
+};
+const structure = {
+  tenant_name: "Saeon", phase: "OPERATING", unplaced: [],
+  entities: [{ id: "ent-1", kind: "LEGAL_ENTITY", name: "Saeon Precision", version: 1, headcount: 757, direct_headcount: 0, dispatched_headcount: 0, chips: [], children: [] }],
+};
+
+test("the worklist's lower pane does not move or resize when the band reads land after the list", async () => {
+  const { page } = mounted;
+  const held = Promise.withResolvers<void>();
+  const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/employees/facets" || path === "/api/v1/org-structure") await held.promise;
+    const body = { "/api/v1/me/action-inbox": inbox, "/api/v1/access/me": access, "/api/v1/employees/facets": facets, "/api/v1/org-structure": structure,
+      "/api/v1/users/me": { display_name: "Tester", tenant: { name: "Saeon", phase: "OPERATING", go_live_at: "2026-01-01T00:00:00Z" } } }[path];
+    await route.fulfill(reply(body ?? { items: [], next_cursor: null }));
+  });
+  try {
+    await page.goto("about:blank");
+    await page.goto(`${baseUrl}#home`);
+    await page.locator('[role="grid"] tbody tr').first().waitFor();
+    await page.waitForTimeout(400);
+    const releasedAt = await page.evaluate(() => performance.now());
+    held.resolve();
+    await page.getByText("Saeon Precision").waitFor();
+    await page.waitForTimeout(300);
+    const result = await page.evaluate(releasedAt => {
+      const w = window as unknown as { __frames: { at: number; key: string }[]; __shifts: { at: number; value: number }[] };
+      const strip = document.querySelector("[data-deadline-strip]")!;
+      const pane = strip.closest("[data-pane-grid] > div > div")!;
+      return {
+        paneOnFoot: Math.abs(pane.getBoundingClientRect().bottom - innerHeight) <= 1,
+        stripPlaces: [...new Set(w.__frames.map(frame => frame.key.split("|")[0]).filter(Boolean))],
+        rowPlaces: [...new Set(w.__frames.map(frame => frame.key.split("|")[1]).filter(Boolean))],
+        shiftAfterRelease: w.__shifts.filter(shift => shift.at > releasedAt).reduce((sum, shift) => sum + shift.value, 0),
+      };
+    }, releasedAt);
+    expect(result.paneOnFoot).toBe(true);
+    expect(result.stripPlaces).toHaveLength(1);
+    expect(result.rowPlaces).toHaveLength(1);
+    expect(result.shiftAfterRelease).toBe(0);
+  } finally {
+    held.resolve();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+}, 60_000);
