@@ -20,6 +20,7 @@ for (const [reason, change, refused] of [
   ['a missing run', fixture => fixture.runs['db-tests.yml'].pop(), 'db-tests.yml (missing candidate run)'],
   ['another SHA', fixture => { fixture.database.head_sha = 'b'.repeat(40); }, 'db-tests.yml (missing candidate run)'],
   ['another branch', fixture => { fixture.database.head_branch = 'main'; }, 'db-tests.yml (missing candidate run)'],
+  ['a branch whose name contains dev', fixture => { fixture.database.head_branch = 'dev-hotfix'; }, 'db-tests.yml (missing candidate run)'],
   ['a green partial live browser push without a nightly run', fixture => {
     fixture.runs['nightly.yml'] = [];
     Object.assign(fixture.liveBrowser, {event:'push', path:'.github/workflows/e2e-live-partial.yml'});
@@ -272,6 +273,7 @@ for (const [reason, change] of [
   ['a dispatched nightly run', fixture => { fixture.caller.event = 'workflow_dispatch'; }],
   ['a pushed nightly run', fixture => { fixture.caller.event = 'push'; }],
   ['a nightly run off dev', fixture => { fixture.caller.head_branch = 'feature'; }],
+  ['a nightly run on a branch whose name contains dev', fixture => { fixture.caller.head_branch = 'dev-hotfix'; }],
   ['a nightly run in a fork', fixture => { fixture.caller.head_repository.full_name = 'other/console'; }],
   ['a nightly run at another commit', fixture => { fixture.caller.head_sha = 'b'.repeat(40); }],
   ...['.github/workflows/e2e-live-partial.yml', 'other/.github/workflows/nightly.yml', '.github/workflows/nightly.yaml'].map(path =>
@@ -297,6 +299,8 @@ for (const [reason, change, refused] of [
     'route-load.yml (job identity mismatch)'],
   ['a suite job from another attempt', fixture => { fixture.callerJobs(fixture.caller, 'route-load.yml')[0].run_attempt = 2; },
     'route-load.yml (job identity mismatch)'],
+  ...[0, undefined].map(attempt => [`a suite job with attempt ${attempt}`,
+    fixture => { fixture.callerJobs(fixture.caller, 'route-load.yml')[0].run_attempt = attempt; }, 'route-load.yml (job identity mismatch)']),
   ['a missing suite job', fixture => {
     const jobs = fixture.jobs.get(fixture.caller.id);
     jobs.splice(jobs.indexOf(fixture.callerJobs(fixture.caller, 'route-load.yml')[1]), 1);

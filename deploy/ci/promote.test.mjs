@@ -122,6 +122,11 @@ test('proof runs on dev for a dispatch, a green platform push or a green nightly
     const proof = {result:'success', outputs:{sha}};
     assert.equal(jobIf('gates', {proof}), Boolean(sha));
     assert.equal(jobIf('refused', {proof, gates:{result:'skipped', outputs:{}}}), Boolean(sha), 'a proof that named no commit is not a gate refusal');
+    // With no status function in its condition, the signing job also needs proof and gates to have succeeded.
+    for (const result of ['pass', 'fail', '', undefined]) {
+      const gates = sha ? {result:'success', outputs:{result}} : {result:'skipped', outputs:{}};
+      assert.equal(jobIf('publish', {proof, gates}), Boolean(sha) && result === 'pass', `publish for ${JSON.stringify({sha, result})}`);
+    }
   }
   const upload = workflow.jobs.proof.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
   assert.equal(upload.if, "steps.proof.outputs.sha != ''");
@@ -637,8 +642,9 @@ test('publisher moves preview without reading production suites', async () => {
 });
 
 test('a re-run production promotion publishes nothing; a re-run preview promotion still publishes', async () => {
-  for (const environment of ['production', 'preview']) {
-    const fixture = await publishingFixture({environment, runAttempt:2});
+  // The URL of attempt 10 contains the URL of the first attempt.
+  for (const environment of ['production', 'preview']) for (const runAttempt of [2, 10]) {
+    const fixture = await publishingFixture({environment, runAttempt});
     try {
       const result = await fixture.publish();
       if (environment === 'production') {
@@ -736,6 +742,17 @@ test('production attests its suite gates and runs; preview attests the release g
       assert.deepEqual(attested, {...predicate(), runner:attested.runner, gates:gates.map(name => ({name, result:'pass'})), ...(suites && {suites})});
     } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
   }
+});
+
+test('production attests every accepted run, including two for a suite proven by a push run and a nightly run', async () => {
+  const suites = candidateEvidence();
+  const nightly = suites.addCaller();
+  const fixture = await publishingFixture({github:suites.github});
+  try {
+    assert.equal((await fixture.publish()).published, true);
+    assert.deepEqual(fixture.attested().suites, [['db-tests.yml', 1], ['db-tests.yml', nightly.id], ['e2e-live.yml', nightly.id],
+      ['e2e-live.yml', 4], ['route-load.yml', nightly.id], ['route-load.yml', 4]].map(([workflow, id]) => ({workflow, id, run_attempt:1})));
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 
 for (const [reason, change, environment] of [
@@ -1083,7 +1100,6 @@ test('promotion workflow binds reusable gates, proof, permissions and channel se
   assert.equal(workflow.jobs.gates.uses, './.github/workflows/gates.yml');
   assert.equal(workflow.jobs.gates.with.sha, '${{ needs.proof.outputs.sha }}');
   assert.deepEqual(workflow.jobs.publish.needs, ['proof', 'gates']);
-  assert.match(workflow.jobs.publish.if, /needs.gates.outputs.result == 'pass'/);
   const gates = load(readFileSync(join(root, '.github/workflows/gates.yml'), 'utf8')).jobs.predicate;
   assert.equal(gates.outputs.result, '${{ steps.predicate.outputs.verdict }}', 'github-script owns its own result output');
   const baseline = gates.steps.find(step => step.run?.includes('GATES_BASE'));

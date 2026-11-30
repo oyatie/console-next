@@ -31,8 +31,11 @@ test('the nightly run tests its own commit: the suites take no commit input and 
     assert.equal(job.needs, 'candidate');
     assert.equal(read(suite).on.workflow_call, null, `${suite}: callable without inputs`);
     assert.equal(read(suite).on.schedule, undefined, `${suite}: only the nightly run schedules it`);
-    // A called suite builds the caller's commit only when no checkout names another ref or repository.
-    for (const [id, called] of Object.entries(read(suite).jobs)) for (const step of called.steps ?? []) {
+    // A called suite builds the caller's commit only when no checkout names another ref or repository and no step
+    // switches the tree. Every step is read here, so no job may hide steps in a nested workflow or a local action.
+    for (const [id, called] of Object.entries(read(suite).jobs)) for (const step of called.steps ?? assert.fail(`${suite} ${id}: nested workflow`)) {
+      assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);
+      assert.doesNotMatch(step.run ?? '', /\bgit\b.*\b(checkout|switch|reset|fetch|pull|worktree)\b/, `${suite} ${id}: a step switches the tree`);
       if (!step.uses?.startsWith('actions/checkout@')) continue;
       assert.equal(Object.hasOwn(step.with ?? {}, 'ref'), false, `${suite} ${id}: checkout ref`);
       assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: checkout repository`);
@@ -278,6 +281,9 @@ for (const [reason, change, expected] of [
   // Production reads the release gates only from first attempts, so a flaky gate re-run to green refuses the commit.
   ...['ci.yml', 'api-compat.yml'].map(workflow => [`its ${workflow} push run was re-run to green`,
     fixture => fixture.gateRun(workflow, {run_attempt:2}), `${workflow} run 50 at ${sha} is a re-run`]),
+  // Only a known first attempt counts.
+  ...[0, undefined].map(attempt => [`its ci.yml push run reports attempt ${attempt}`,
+    fixture => fixture.gateRun('ci.yml', {run_attempt:attempt}), `ci.yml run 50 at ${sha} is a re-run`]),
   ['an earlier night refused it', fixture => {
     fixture.suiteRuns.callerJobs(fixture.suiteRuns.caller, 'route-load.yml')[1].conclusion = 'failure';
   }, `nightly.yml (run 103: job ${callerName('route-load.yml')} / Route load performance budgets: failure)`],
@@ -303,6 +309,14 @@ test('evidence that does not refuse: a fork run, a run cancelled before its jobs
   const {paginate} = fixture.github;
   fixture.github.paginate = async (route, params) => params.run_id === 48 ? [] : paginate(route, params);
   assert.deepEqual(await plan(fixture), {suites:[]});
+});
+
+test('a newer green platform run that is not a dev push neither refuses nor stands in as the proof', async () => {
+  for (const change of [{event:'workflow_dispatch'}, {head_branch:'feature'}]) {
+    const fixture = night();
+    fixture.platformRuns.unshift({...fixture.platform, id:49, ...change});
+    assert.deepEqual(await plan(fixture), {suites:[]}, JSON.stringify(change));
+  }
 });
 
 // An unfinished cause is asked again: the planning step waits for it, and the next night plans once it has finished.
@@ -336,6 +350,8 @@ test('a re-run nightly run tests nothing', async () => {
   const fixture = night();
   fixture.suiteRuns.runs['nightly.yml'] = [];
   assert.deepEqual(await plan(fixture, {id:9999, attempt:2}), {suites:[], reason:'nightly run 9999 is a re-run'});
+  // Only a known first attempt plans; an unset attempt reaches the script as NaN.
+  for (const attempt of [0, NaN]) assert.deepEqual(await plan(fixture, {id:9999, attempt}), {suites:[], reason:'nightly run 9999 is a re-run'});
 });
 
 test('the planning run does not refuse its own commit while it runs', async () => {
@@ -361,12 +377,18 @@ test('production promotion follows only a green first-attempt scheduled nightly 
   assert.deepEqual([proof.sha, proof.run.id], [sha, 42]);
   for (const [change, expected] of [
     [{path:'.github/workflows/platform.yml'}, 'run 77 is not a nightly production run'],
+    [{path:'.github/workflows/pre-nightly.yml'}, 'run 77 is not a nightly production run'],
     [{event:'workflow_dispatch'}, 'run 77 is not a nightly production run'],
     [{head_branch:'feature'}, 'run 77 is not a nightly production run'],
+    [{head_branch:'dev-hotfix'}, 'run 77 is not a nightly production run'],
     [{head_repository:{full_name:'other/console'}}, 'run 77 is not a nightly production run'],
     [{id:78}, 'run 77 is not a nightly production run'],
     [{run_attempt:2}, 'nightly run 77 is a re-run'],
+    [{run_attempt:0}, 'nightly run 77 is a re-run'],
+    [{run_attempt:undefined}, 'nightly run 77 is a re-run'],
     [{conclusion:'failure'}, 'nightly run 77 is not green'],
+    [{conclusion:'cancelled'}, 'nightly run 77 is not green'],
+    [{status:'in_progress', conclusion:null}, 'nightly run 77 is not green'],
   ]) {
     const changed = night();
     Object.assign(changed.nightlyRun, change);
