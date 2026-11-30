@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { go, koDate, kstDate } from "./flows";
+import { go, kstDate, shownDate } from "./flows";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "./helpers/import";
 import { many, plain, workbook } from "./helpers/import-layouts";
 import { addDepts, openUnit, sheet } from "./helpers/structure";
@@ -59,7 +59,7 @@ test("dated chart and comparison retain 2,000 imported people through a projecte
   await expect(picker.getByRole("group", { name: "변경일" }).locator(`[data-change-date="${due}"]`)).toBeVisible();
   await picker.getByRole("button", { name: "다음 변경일" }).focus();
   await admin.keyboard.press("Enter");
-  await expect(control.getByRole("button", { name: /^기준일 · / })).toContainText(koDate(due));
+  await expect(control.getByRole("button", { name: /^기준일 · / })).toContainText(shownDate(due));
   await findBox(admin, "대량미래팀");
   await expect(box(admin, "대량미래팀")).toHaveAttribute("aria-label", /2,?000명/);
   await expect(box(admin, "대량미래팀")).toHaveAttribute("data-scheduled", "true");

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
-import { go, koDate, kstDate, registerEmployee, registerSheet, routeReady, submitRegistration } from "./flows";
+import { go, koDate, kstDate, registerEmployee, registerSheet, routeReady, shownDate, submitRegistration } from "./flows";
 import { todayPreset } from "./sheet";
 import { staffedTenant } from "./setup-flows";
 
@@ -53,14 +53,14 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   // Optional phone, title and pay are also recorded without another click.
   await registerEmployee(admin, { name: "정입사", number: "J1-0001", hired: "2025-03-03" }, c);
   expect(c.done("J1 register a placed person")).toBeLessThanOrEqual(7);
-  await expect(admin.getByRole("group", { name: "소속" })).toContainText("2025. 03. 03.");
+  await expect(admin.getByRole("group", { name: "소속" })).toContainText(shownDate("2025-03-03"));
 
   await registerEmployee(admin, { name: "한계약", number: "J1-0002", hired: "2026-03-02", contractEnd: "2027-03-01" }, c);
   c.done("J1 register contract employee");
   const profile = admin.getByRole("region", { name: "재직·배치" });
-  await expect(profile).toContainText("2026. 03. 02.");
+  await expect(profile).toContainText(shownDate("2026-03-02"));
   await expect(profile).toContainText("계약 종료일");
-  await expect(profile).toContainText("2027. 03. 01.");
+  await expect(profile).toContainText(shownDate("2027-03-01"));
 
   // Left automatic, the server assigns the next number and the receipt names it.
   await registerEmployee(admin, { name: "무번호", hired: "2026-04-01" }, c);
@@ -88,6 +88,6 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   const find = admin.getByRole("searchbox", { name: "이름 또는 사번" });
   await find.fill("");
   await find.press("Enter");
-  await expect(admin.getByRole("row", { name: /J1-0001/ })).toContainText("2025. 03. 03.");
+  await expect(admin.getByRole("row", { name: /J1-0001/ })).toContainText(shownDate("2025-03-03"));
   await expect(admin.getByRole("row", { name: /E-000002/ })).toContainText("정입사");
 });

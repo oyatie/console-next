@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
 import { atPhoneWidth, expectAccessible } from "./a11y";
-import { go, koDate, kstDate, registerEmployee } from "./flows";
+import { go, kstDate, registerEmployee, shownDate } from "./flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { reasonChip } from "./helpers/lifecycle";
 import { fillDate, reasonBox, sheet, signOff, todayPreset } from "./sheet";
@@ -45,7 +45,7 @@ test("a notice starts from its list, excludes announced events and refuses a sta
   await admin.getByRole("link", { name: "공고 작성", exact: true }).click();
   await expect(admin.getByRole("heading", { name: "발령 공고", level: 1 })).toBeVisible();
   const first = admin.getByRole("checkbox", { name: /^표진우 · 전보/ });
-  await expect(admin.getByRole("region", { name: koDate(date), exact: true }).getByRole("checkbox", { name: /^표진우 · 전보/ })).toBeVisible();
+  await expect(admin.getByRole("region", { name: shownDate(date), exact: true }).getByRole("checkbox", { name: /^표진우 · 전보/ })).toBeVisible();
   await expect(admin.getByRole("button", { name: /^공고 작성/ })).toHaveCount(0);
   await first.check();
   await expect(admin.getByRole("table", { name: "공고 미리보기" }).getByRole("row", { name: /표진우/ })).toContainText("채용팀");

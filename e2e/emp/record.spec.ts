@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "../a11y";
 import { clickCounter } from "../clicks";
-import { go } from "../flows";
+import { go, shownDate } from "../flows";
 import { reasonChip } from "../helpers/lifecycle";
 import { startOperations } from "../setup-flows";
 import { clearShifts } from "../stability";
@@ -44,7 +44,7 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   await dark(a, false);
   await status.getByRole("button", { name: /^퇴직 · 3년 보관 3$/ }).click();
   await expect(a.getByRole("note").filter({ hasText: "근로기준법 제42조" })).toHaveCount(0);
-  await expect(a.getByRole("row", { name: /최도현/ })).toContainText("2028. 11. 17.");
+  await expect(a.getByRole("row", { name: /최도현/ })).toContainText(shownDate("2028-11-17"));
   // E9-exited: the read-only peek of an exit (retention, what follows past it, the other ways on).
   await a.getByRole("rowheader", { name: "최도현" }).click();
   await expect(a.getByRole("complementary").getByText("보존 기한", { exact: true })).toBeVisible();
@@ -149,13 +149,13 @@ test("record card: a hire date corrected within budget, a taken number refused, 
   await c.click(a.getByRole("button", { name: "입사일 수정", exact: true }));
   const fix = sheet(a);
   await fix.getByRole("textbox", { name: "입사일" }).fill("2019-03-04");
-  await expect(fix).toContainText("2019. 03. 04.");
+  await expect(fix).toContainText(shownDate("2019-03-04"));
   await c.click(pick(fix, /왜 정정합니까/, "원본 서류와 다름"));
   await expectAccessible(a, "E4 hire-date correction");
   await c.click(fix.getByRole("button", { name: "인사 정보 1명 정정", exact: true }));
   await expect(a.getByRole("status").filter({ hasText: "검토 표시" })).toBeVisible();
   expect(c.done("E4 correct a mistyped hire date")).toBeLessThanOrEqual(7);
-  await expect(a.getByRole("group", { name: "소속" })).toContainText("2019. 03. 04.");
+  await expect(a.getByRole("group", { name: "소속" })).toContainText(shownDate("2019-03-04"));
 
   // E4-empno-change (refusal): a number someone holds is named with its holder; pressing goes back to it, nothing changes.
   await a.getByRole("group", { name: "인사카드 동작" }).getByRole("button", { name: "더 보기" }).click();

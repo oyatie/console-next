@@ -1,7 +1,7 @@
 import { ko } from "../../packages/i18n/src/catalogs/ko";
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "../a11y";
-import { go, koDate } from "../flows";
+import { go, shownDate } from "../flows";
 import { tenantInSetup } from "../setup-flows";
 import { addDepartments } from "../structure-flows";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "../helpers/import";
@@ -119,7 +119,7 @@ test("any layout from an empty company: map the sheet no catalog reads, skip the
 
   // The rows: 휴직 people with their leave, crew numbered by the rule.
   await button(admin, /^휴직 3$/).click();
-  await expect(await openRow(admin, "이서연")).toContainText(`육아휴직 휴직으로 들어옵니다: ${koDate("2026-03-01")}부터, 복직 예정 ${koDate("2027-02-28")}`);
+  await expect(await openRow(admin, "이서연")).toContainText(`육아휴직 휴직으로 들어옵니다: ${shownDate("2026-03-01")}부터, 복직 예정 ${shownDate("2027-02-28")}`);
   await button(admin, /^전체 8$/).click();
   await expect(await gridRow(rowsGrid(admin), "강시우")).toContainText("규칙으로 부여");
   await expect(await gridRow(rowsGrid(admin), "강시우")).toContainText("HJ-");

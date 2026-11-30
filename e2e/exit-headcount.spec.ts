@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { withLifecycleDate } from "./clock";
-import { go, koDate, kstDate, registerEmployee, routeReady } from "./flows";
+import { go, kstDate, registerEmployee, routeReady, shownDate } from "./flows";
 import { SETUP_DEPARTMENT, startOperations, tenantInSetup } from "./setup-flows";
 import { signOff } from "./sheet";
 import { shot } from "./shots";
@@ -51,8 +51,8 @@ test("the reported last working day counts in live, compare, list and exports un
   const report = admin.getByRole("dialog");
   await report.getByRole("textbox", { name: /^마지막 근무일/ }).fill(lastDay);
   await report.getByRole("textbox", { name: /^마지막 근무일/ }).press("Tab");
-  await expect(report).toContainText(`퇴직일(근로기준법·퇴직금) ${koDate(exitDay)}`);
-  await expect(report).toContainText(`4대보험 상실일 ${koDate(exitDay)}`);
+  await expect(report).toContainText(`퇴직일(근로기준법·퇴직금) ${shownDate(exitDay)}`);
+  await expect(report).toContainText(`4대보험 상실일 ${shownDate(exitDay)}`);
   await shot(admin, "exit-last-working-day-report");
   await report.getByLabel("퇴직 경위").fill("개인 사정");
   await report.getByRole("radiogroup", { name: /^퇴직 사유/ }).getByText("개인 사정", { exact: true }).click();
@@ -60,14 +60,14 @@ test("the reported last working day counts in live, compare, list and exports un
   const exit = admin.getByRole("region", { name: "퇴직", exact: true });
   await exit.getByRole("button", { name: "인사 확인하고 퇴직 처리" }).click();
   const confirm = admin.getByRole("dialog");
-  await expect(confirm).toContainText(`${koDate(exitDay)}자로 퇴직 처리하도록 예약합니다`);
+  await expect(confirm).toContainText(`${shownDate(exitDay)}자로 퇴직 처리하도록 예약합니다`);
   await signOff(confirm.getByRole("group", { name: "확인 사항" }));
   await confirm.getByRole("button", { name: "퇴직 1명 예약" }).click();
   await expect(confirm).toBeHidden();
   await expect(exit).toContainText("효력 예정");
-  await expect(exit).toContainText(`${koDate(exitDay)}에 퇴직 처리가 반영됩니다`);
+  await expect(exit).toContainText(`${shownDate(exitDay)}에 퇴직 처리가 반영됩니다`);
   await exit.getByRole("link", { name: "퇴직 건 열기" }).click();
-  await expect(admin.getByRole("main")).toContainText(`퇴직을 ${koDate(exitDay)}자로 예약했습니다`);
+  await expect(admin.getByRole("main")).toContainText(`퇴직을 ${shownDate(exitDay)}자로 예약했습니다`);
   await go(admin, record);
   await expectAccessible(admin, "exit on the last working day stays scheduled");
   await shot(admin, "exit-last-working-day-record");

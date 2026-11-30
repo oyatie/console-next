@@ -4,13 +4,13 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { todayPreset } from "./sheet";
 import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
-import { go, koDate, kstDate, registerEmployee } from "./flows";
+import { go, kstDate, registerEmployee, shownDate } from "./flows";
 import { openHistory } from "./record";
 import { staffedTenant } from "./setup-flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 
 type Clicks = ReturnType<typeof clickCounter>;
-const today = koDate(kstDate());
+const today = shownDate(kstDate());
 
 /** Type, date, reason code and reason: nothing is preselected, so each is one click (typing is free); no statement to tick (BW-11 A13). */
 async function fillCommon(sheet: Locator, admin: Page, c: Clicks) {
