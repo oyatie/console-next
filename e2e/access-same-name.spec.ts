@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { go, stepUp, takeCode } from "./flows";
 import { tenantInSetup } from "./setup-flows";
+import { barControl } from "./shell";
 
 async function inviteNamesake(admin: Page, login: string) {
   await go(admin, "/people?view=accounts");
@@ -31,7 +32,8 @@ async function expectDistinctRows(rows: Locator) {
       const detail = element.getBoundingClientRect();
       const name = element.previousElementSibling!.getBoundingClientRect();
       const cell = element.closest('[role="rowheader"], [role="gridcell"]')!.getBoundingClientRect();
-      return { suffixFits: range.getBoundingClientRect().right <= detail.right, noOverlap: name.bottom <= detail.top,
+      // The ID sits under the name (a stacked label) or after it on the same line (Console's bulk list): never on it.
+      return { suffixFits: range.getBoundingClientRect().right <= detail.right, noOverlap: name.bottom <= detail.top || name.right <= detail.left,
         nameFits: name.top >= cell.top, detailFits: detail.bottom <= cell.bottom };
     }, suffix);
     expect(fits, "the distinguishing suffix fits and does not overlap the name or chip").toEqual({
@@ -94,7 +96,8 @@ test("account-only namesakes are distinguishable before bulk selection and each 
   await expect(admin.getByRole("listbox")).toHaveCount(0);
   await expect(admin.getByRole("dialog", { name: "권한 부여할 사람", exact: true })).toBeVisible();
   await admin.getByRole("dialog", { name: "권한 부여할 사람", exact: true }).getByRole("button", { name: "취소", exact: true }).click();
-  await admin.getByRole("button", { name: "어두운 화면으로 전환", includeHidden: true }).click();
+  // Classic's bar shows the theme switch; Console keeps it in the account menu.
+  await (await barControl(admin, bar => bar.getByRole("button", { name: "어두운 화면으로 전환" }))).click();
   await expect(admin.locator("html")).toHaveAttribute("data-theme", "dark");
   await admin.getByRole("button", { name: "권한 부여", exact: true }).click();
   await admin.getByRole("combobox", { name: "권한을 부여할 사람 (이름 또는 사번)" }).fill("권한없음테스트");
