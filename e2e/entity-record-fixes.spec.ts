@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
-import { go, kstDate, koDate, option } from "./flows";
+import { go, kstDate, koDate, option, shownDate } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { expectFieldChange, revisionItems } from "./helpers/entity";
 import { registerEntity, registerWorkplace } from "./setup-flows";
@@ -91,7 +91,7 @@ test("sequential edits on a 법인 with a 등록증 and a 사업장 save one aft
   await a.unroute(/\/api\/v1\/business-registrations\/[0-9a-f-]{36}$/);
   await opened.getByRole("button", { name: "정정 기록" }).click();
   await expect(opened).toBeHidden();
-  await expect(a.getByText("2020. 03. 03.").first()).toBeVisible();
+  await expect(a.getByText(shownDate("2020-03-03")).first()).toBeVisible();
 
   // (4) W20: the VAT unit the 등록증 set is not the admin's 변경; (3) the rail dates by the Korean day.
   const rail = a.getByRole("region", { name: "이력" }).first();

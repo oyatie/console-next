@@ -5,7 +5,7 @@ import { loadCatalog, t } from "@console/i18n";
 import type { CheckAvailability, CheckHistory } from "../apps/web/src/features/entity/api";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { apiAs } from "./chaos";
-import { go, kstDate, option } from "./flows";
+import { go, kstDate, option, shownDate } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { registerEntity, REGISTRATION_FIXTURES } from "./setup-flows";
 import { fillDate } from "./sheet";
@@ -76,7 +76,7 @@ test("a solo administrator checks NTS explicitly and a scheduled closed answer r
     await page.reload();
     await expect(card(page).getByText(t("enum.verification.T2"), { exact: true })).toBeVisible();
     await expect(card(page)).toContainText(t("nts.mismatch"));
-    await expect(card(page)).toContainText("2026. 10. 01.");
+    await expect(card(page)).toContainText(shownDate("2026-10-01"));
     await expect(card(page).getByRole("link", { name: t("nts.inbox"), exact: true })).toHaveAttribute("href", `/#nts-${checked.inbox_item_id}`);
     const repeated = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === path);
     await card(page).getByRole("button", { name: t("nts.action.status"), exact: true }).click();

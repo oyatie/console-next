@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
-import { go, koDate, kstDate, registerEmployee } from "./flows";
+import { koDay } from "./dates";
+import { go, kstDate, registerEmployee, shownDate } from "./flows";
 import { hrAct, hrItem, hrMenu, openHistory } from "./record";
 import { staffedTenant } from "./setup-flows";
 import { reasonBox, sheet, todayPreset, fillDate } from "./sheet";
@@ -23,13 +24,13 @@ test("J4 leave of absence with a leave type, then return", { tag: "@hr" }, async
   await leave.getByRole("button", { name: "휴직 1명 적용", exact: true }).click(); // a check, not part of the journey
   await expect(leave).toContainText("육아휴직·출산전후휴가는 복직 예정일을 정해야 합니다");
   await fillDate(leave, "2027-09-30", "복직 예정일");
-  await expect(leave).toContainText(`복직 예정일은 ${koDate("2027-09-30")} (목)입니다`);
+  await expect(leave).toContainText(`복직 예정일은 ${koDay("2027-09-30")}입니다`);
   await reasonBox(leave).fill("육아 휴직 신청");
   await expect(leave.getByRole("checkbox")).toHaveCount(0); // BW-11 A13: no statement to tick
   await expectAccessible(admin, "J4: leave sheet with leave type");
   await c.click(leave.getByRole("button", { name: "휴직 1명 적용", exact: true }));
   const history = admin.getByRole("region", { name: "인사 이력" });
-  await expect(history).toContainText("복직 예정일은 2027. 09. 30.입니다");
+  await expect(history).toContainText(`복직 예정일은 ${shownDate("2027-09-30")}입니다`);
   await expect(history).toContainText("육아휴직");
   // 전보 and 승진 stay in place, focusable but unavailable, with one shared reason and its remedy beside them.
   // Base 3 (발령, 휴직 처리, commit) + 1 type + 1 date; no statement to tick (BW-11 A13; spec §5 counts 발령 → act as two).
@@ -59,7 +60,7 @@ test("J4 leave of absence with a leave type, then return", { tag: "@hr" }, async
   await expect(panel.getByRole("navigation", { name: "인사 조치" }).getByRole("link")).toHaveText(["복직 처리"]); // only what the server offers
   await c.click(panel.getByRole("link", { name: "복직 처리" }));
   const ret = sheet(admin, "육아빠 복직 처리");
-  await expect(ret).toContainText(`휴직 ${koDate(leaveStart)} ~ ${koDate("2027-09-30")} · 육아휴직 · 휴직 전 부서 인사부`);
+  await expect(ret).toContainText(`휴직 ${shownDate(leaveStart)} ~ ${shownDate("2027-09-30")} · 육아휴직 · 휴직 전 부서 인사부`);
   // The planned return is offered as a date of its own.
   await expect(ret.getByRole("button", { name: /^예정대로/ })).toBeVisible();
   await c.click(todayPreset(ret));

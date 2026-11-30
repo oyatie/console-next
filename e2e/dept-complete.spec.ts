@@ -2,9 +2,8 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible, fits } from "./a11y";
 import { clearShifts, forgetResize } from "./stability";
-import { go, kstDate, registerEmployee } from "./flows";
+import { go, kstDate, registerEmployee, shownDate } from "./flows";
 import { SETUP_DEPARTMENT, setupCompany, setupRail, tenantBeforeSetup } from "./setup-flows";
-import { fmtDate } from "@console/i18n/format";
 import { addDepts, openUnit, sheet } from "./helpers/structure";
 
 test("staffed people at 사업장 직속 block go-live even when a department exists", { tag: "@org" }, async ({ browser }) => {
@@ -88,7 +87,7 @@ test("department vacancy count appoints a head directly from the list and panel"
   const staffed = await openUnit(admin, SETUP_DEPARTMENT);
   const head = staffed.locator("#dept-members").getByRole("listitem").filter({ hasText: "김부서장" });
   await expect(head.getByText("부서장", { exact: true })).toBeVisible();
-  await expect(head).toContainText(`${fmtDate(kstDate())}부터`);
+  await expect(head).toContainText(`${shownDate(kstDate())}부터`);
   const panel = await openUnit(admin, "품질팀");
   await panel.getByRole("button", { name: "부서장 지정", exact: true }).click();
   await expect(appoint.getByRole("combobox", { name: "부서장", exact: true })).toBeFocused();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
-import { go, koDate } from "./flows";
+import { go, shownDate } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { setupCompany } from "./setup-flows";
 import { openAsOf } from "./dates";
@@ -52,7 +52,7 @@ test("typing an as-of date commits one navigation on blur or Enter", { tag: ["@o
     await expect(picker.getByText("날짜가 올바르지 않습니다", { exact: false })).toHaveCount(0);
     if (commit === "blur") await input.blur();
     else await input.press(commit);
-    await expect(asOf.getByRole("button", { name: /^기준일 · / })).toContainText(koDate(iso));
+    await expect(asOf.getByRole("button", { name: /^기준일 · / })).toContainText(shownDate(iso));
     await expect(page).toHaveURL(new RegExp(`as_of=${iso}`));
     await expect.poll(() => navigations.length).toBe(count + 1);
   }

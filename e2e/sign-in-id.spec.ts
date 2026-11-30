@@ -3,7 +3,7 @@ import { josa } from "@console/i18n";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { OTP_LENGTH } from "@console/api";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
-import { tenantNameField, tenantOnboardSubmit, koDate, kstDate, acceptConsent, tenantSlugField, firstSignIn, go, newContext, option, stepUp, takeCode, unique, vendorPage, vendorStepUp } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, kstDate, acceptConsent, tenantSlugField, firstSignIn, go, newContext, option, shownDate, stepUp, takeCode, unique, vendorPage, vendorStepUp } from "./flows";
 import { forgetResize } from "./stability";
 import { expectSignedIn, signOut as signOutOfShell } from "./shell";
 
@@ -126,7 +126,7 @@ test("sign-in ID: a rename keeps the old ID signing in, the history shows both, 
   const history = panel.getByRole("table", { name: "아이디 이력" });
   const current = history.getByRole("row", { name: new RegExp(`lee.new@${domain}.*현재`) });
   await expect(current).toBeVisible();
-  await expect(current).toContainText(koDate(kstDate()));
+  await expect(current).toContainText(shownDate(kstDate()));
   await expect(history.getByRole("row", { name: new RegExp(`lee.old@${domain}.*까지 로그인 가능`) })).toBeVisible();
   await expectAccessible(admin, "sign-in ID history");
 

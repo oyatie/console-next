@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { koDate } from "./flows";
+import { shownDate } from "./flows";
 import { koDay } from "./dates";
 
 /**
@@ -28,7 +28,7 @@ export async function fillDate(s: Locator | Page, value: string, label?: string)
 export const todayPreset = (s: Locator | Page) => s.getByRole("button", { name: /^오늘 (· 바로 반영|\d{4}[.-])/ });
 
 /** A business date without the weekday, as sheet buttons and facts show it. */
-export const koMonthDay = koDate;
+export const koMonthDay = shownDate;
 /** A sheet sentence with `{day}` replaced by its business date and weekday. */
 export const said = (sentence: string, ymd: string) =>
   new RegExp(sentence.replace("{day}", koDay(ymd)).replace(/[.*+?^$()|[\]\\{}]/g, "\\$&"));

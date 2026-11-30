@@ -15,6 +15,7 @@ import { bootKo } from "../packages/i18n/src/catalogs/boot";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { redirectTargets } from "./helpers/route-list";
 import { accountControl, expectSignedIn } from "./shell";
+import { seededDateStyle } from "./experience";
 
 const loginFinish = (request: Request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/auth/passkey/login/finish";
 const verifying = new WeakMap<Page, Request>();
@@ -379,9 +380,15 @@ export async function submitRegistration(admin: Page, e: NewEmployee, c: Pick<Cl
   await pressRegister(admin, false, c);
 }
 
-/** How the app shows a YYYY-MM-DD business date in Korean ("2026. 10. 06."). */
+/** A YYYY-MM-DD business date in the Korean keyboard form ("2026. 10. 06."): a date field's value, and the day of a timestamp, in every style. */
 export const koDate = (ymd: string) =>
   new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(`${ymd}T00:00:00+09:00`));
+
+/**
+ * How a screen shows a YYYY-MM-DD business date in the style the page paints: live pages seed none, so the shipped
+ * default's (Console: "2026-10-06"; Classic: koDate's form). Date field values and timestamps keep koDate.
+ */
+export const shownDate = (ymd: string) => (seededDateStyle(undefined) === "iso" ? ymd : koDate(ymd));
 
 /** A calendar date in Korea `days` from today, as YYYY-MM-DD. */
 export const kstDate = (days = 0) =>

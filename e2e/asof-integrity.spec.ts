@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { atPhoneWidth, expectAccessible } from "./a11y";
-import { go, koDate, kstDate, registerEmployee, submitRegistration } from "./flows";
+import { go, koDate, kstDate, registerEmployee, shownDate, submitRegistration } from "./flows";
 import { openUnit, panel, sheet } from "./helpers/structure";
 import { openTenant } from "./helpers/tenant";
 import { SETUP_DEPARTMENT, setupCompany, startOperations } from "./setup-flows";
@@ -13,14 +13,14 @@ async function datedLabels(page: Page, date: string, mode: "과거" | "예정", 
   await expect(main).not.toContainText(/오늘\(|지금 상태|지금 재직/);
   const control = main.getByRole("region", { name: "기준일", exact: true });
   const band = control.locator('[data-placement="page"]');
-  await expect(band.locator("strong")).toHaveText(`${koDate(date)} 기준 · ${mode}${entity && mode === "과거" ? " · 그날 등록증 기준" : ""}`);
+  await expect(band.locator("strong")).toHaveText(`${shownDate(date)} 기준 · ${mode}${entity && mode === "과거" ? " · 그날 등록증 기준" : ""}`);
   await expect(band).not.toContainText("읽기 전용");
   await expect(band.getByRole("button", { name: "오늘로", exact: true })).toBeVisible();
 }
 
 async function readOnlyPanel(selected: Locator, date: string) {
   await expect(selected).toBeVisible();
-  await expect(selected).toContainText(`${koDate(date)} 기준`);
+  await expect(selected).toContainText(`${shownDate(date)} 기준`);
   await expect(selected.getByRole("button", { name: /부서 추가|이름 변경|부서장 지정|사업장 종료|부서 폐지|수정/ })).toHaveCount(0);
   await expect(selected.getByRole("heading", { name: "이력", exact: true })).toBeVisible();
 }
@@ -57,8 +57,8 @@ test("past and future views keep dated labels and readable inspectors; future ch
 
   await go(admin, `${entityRecord}?as_of=${past}`);
   await datedLabels(admin, past, "과거", true);
-  await expect(admin.getByRole("heading", { name: `${koDate(past)} 기준 상태`, exact: true })).toBeVisible();
-  await expect(admin.getByRole("main").getByText(`${koDate(past)} 재직 1명`, { exact: false }).first()).toBeVisible();
+  await expect(admin.getByRole("heading", { name: `${shownDate(past)} 기준 상태`, exact: true })).toBeVisible();
+  await expect(admin.getByRole("main").getByText(`${shownDate(past)} 재직 1명`, { exact: false }).first()).toBeVisible();
   await accessibleAtBothWidths(admin, "past entity record");
 
   const members = admin.waitForResponse((r) => r.request().method() === "GET"
@@ -98,7 +98,7 @@ test("a hire before opening keeps the hire date and points to roster import at t
   await expect(hire).toHaveValue(koDate("2019-01-02"));
   const errorId = (await hire.getAttribute("aria-describedby"))!.split(" ").find((id) => id.endsWith("-error"))!;
   const error = admin.locator(`[id="${errorId}"]`);
-  await expect(error).toContainText(`본사 개설일(${koDate("2020-03-02")}) 전 입사자는 입사일을 그대로 두고 명부 가져오기로 등록합니다`);
+  await expect(error).toContainText(`본사 개설일(${shownDate("2020-03-02")}) 전 입사자는 입사일을 그대로 두고 명부 가져오기로 등록합니다`);
   await expect(error.getByRole("link", { name: "직원 명부 가져오기" })).toHaveAttribute("href", "/people/import");
   await expect(form).not.toContainText("배치일");
   await expect(form).not.toContainText("명부에 들어갑니다");

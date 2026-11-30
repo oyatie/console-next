@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { openTenant } from "./helpers/tenant";
-import { koDate, kstDate } from "./flows";
+import { koDate, kstDate, shownDate } from "./flows";
 import { setupCompany } from "./setup-flows";
 import { openAsOf } from "./dates";
 
@@ -121,7 +121,7 @@ test("an invalid as-of date can be corrected or returned to today", { tag: ["@or
       }
       await expect(page).not.toHaveURL(/as_of=/);
       await expect(page.getByRole("tree", { name: /조직도$/ })).toBeVisible();
-      await expect(page.getByRole("button", { name: /^기준일 · / })).toContainText(koDate(kstDate()));
+      await expect(page.getByRole("button", { name: /^기준일 · / })).toContainText(shownDate(kstDate()));
       await expect((await openAsOf(page)).getByRole("textbox", { name: /^기준일/ })).toHaveValue(koDate(kstDate()));
       await page.keyboard.press("Escape");
     }

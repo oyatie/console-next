@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
 import { withLifecycleDate } from "./clock";
-import { go, kstDate, koDate, registerEmployee } from "./flows";
+import { go, kstDate, registerEmployee, shownDate } from "./flows";
 import { expectHrActs, expectNoHrActs, hrAct, openHistory } from "./record";
 import { staffedTenant } from "./setup-flows";
 import { ko } from "../packages/i18n/src/catalogs/ko";
@@ -94,9 +94,9 @@ test("J2 appointment: transfer and promotion from the server's allowed events; a
   await expect(schedule).toHaveClass(/btn--primary/);
   await c.click(schedule);
   await expect(history.getByText(/오발령을 인사부로 전보하도록 예약했습니다/)).toBeVisible();
-  await expect(history.getByRole("listitem").filter({ hasText: "전보하도록 예약했습니다" })).toContainText(`${koDate(later)} 시행 예정`);
+  await expect(history.getByRole("listitem").filter({ hasText: "전보하도록 예약했습니다" })).toContainText(`${shownDate(later)} 시행 예정`);
   await expect(head.getByText("효력 예정")).toBeVisible();
-  await expect(next).toContainText(`${koDate(later)} 전보 예정`);
+  await expect(next).toContainText(`${shownDate(later)} 전보 예정`);
   await expect(profile).toContainText("채용팀"); // still in the current unit until the date
   await expectAccessible(admin, "J2: employee with a scheduled transfer");
   expect(c.done("J2 schedule a transfer")).toBeLessThanOrEqual(6);
@@ -120,10 +120,10 @@ test("J2 appointment: transfer and promotion from the server's allowed events; a
     const grid = admin.getByRole("grid", { name: "직원" });
     await expect(grid.getByRole("rowheader", { name: "오발령", exact: true })).toBeVisible();
     await grid.evaluate((el) => (el.scrollLeft = el.scrollWidth));
-    await expect(admin.getByRole("row", { name: /오발령/ })).toContainText(`전보 · ${koDate(later)}`);
+    await expect(admin.getByRole("row", { name: /오발령/ })).toContainText(`전보 · ${shownDate(later)}`);
   });
   const row = admin.getByRole("row", { name: /오발령/ });
-  await expect(row).toContainText(`전보 · ${koDate(later)} · D-`);
+  await expect(row).toContainText(`전보 · ${shownDate(later)} · D-`);
   await expectAccessible(admin, "J2: people list with a scheduled change");
 
   // An executive reads the record but changes nothing: no HR actions, no cancel, pay not shown.
@@ -134,7 +134,7 @@ test("J2 appointment: transfer and promotion from the server's allowed events; a
   await expect(exec.getByRole("heading", { name: /오발령/, level: 1 })).toBeVisible();
   const execProfile = exec.getByRole("region", { name: "재직·배치" });
   await expect(execProfile).toContainText("열람 권한 없음");
-  await expect(exec.getByRole("group", { name: "다음 일정" })).toContainText(`${koDate(later)} 전보 예정`);
+  await expect(exec.getByRole("group", { name: "다음 일정" })).toContainText(`${shownDate(later)} 전보 예정`);
   await expect(exec.getByRole("region", { name: "다음 기록" })).toContainText(`전보 · ${koDay(later)}`);
   // BW-17: a reader who cannot change the record asks HR instead.
   await expect(exec.getByText("이 기록은 인사팀이 수정합니다")).toBeVisible();
@@ -182,7 +182,7 @@ test("J2 appointment: transfer and promotion from the server's allowed events; a
   await expect(scheduled).toContainText("인사부로 전보하도록 예약했습니다");
   await expect(scheduled).toContainText("효력 예정");
   await expect(scheduled.getByRole("button", { name: "전보 예약 취소" })).toBeVisible();
-  await expect(next).toContainText(`${koDate(moveOn)} 전보 예정`);
+  await expect(next).toContainText(`${shownDate(moveOn)} 전보 예정`);
   expect(c.done("J2 schedule another transfer")).toBeLessThanOrEqual(5);
 
   await withLifecycleDate(moveOn, async () => {
@@ -198,12 +198,12 @@ test("J2 appointment: transfer and promotion from the server's allowed events; a
   });
   // It took effect on its date, by the scheduler: the history says so, credits who scheduled it, and lists it
   // by when it applied (above the promotion recorded before it).
-  await expect(scheduled).toContainText(`오발령이 ${koDate(moveOn)}자로 채용팀에서 인사부로 전보되었습니다 (예약: `);
+  await expect(scheduled).toContainText(`오발령이 ${shownDate(moveOn)}자로 채용팀에서 인사부로 전보되었습니다 (예약: `);
   await expect(history.getByRole("listitem").first()).toContainText("하반기 인사부 복귀");
   await expect(scheduled).not.toContainText("효력 예정");
   await expect(scheduled.getByRole("button", { name: "전보 예약 취소" })).toHaveCount(0);
   await expect(head.getByText("효력 예정")).toHaveCount(0);
-  await expect(next).not.toContainText(`${koDate(moveOn)} 전보 예정`);
+  await expect(next).not.toContainText(`${shownDate(moveOn)} 전보 예정`);
   await expect(profile).toContainText("인사부");
   await expect(profile).not.toContainText("채용팀");
   await leaveScreen(admin);

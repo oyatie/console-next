@@ -3,7 +3,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
 import { withLifecycleDate } from "./clock";
-import { go, kstDate, koDate, newContext, passkeyLogin, registerEmployee, routeReady } from "./flows";
+import { go, kstDate, newContext, passkeyLogin, registerEmployee, routeReady, shownDate } from "./flows";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { cardVerbs, expectNoHrActs, openCard, openHistory } from "./record";
 import { staffedTenant } from "./setup-flows";
@@ -96,7 +96,7 @@ test("J5 exit case: two-person confirmation, settlement submission, and a reject
   await expectAccessible(admin, "J5: HR-confirmed exit");
   await openCard(admin);
 
-  await expect(admin.getByRole("main")).toContainText(`${koDate(kstDate(0))} 퇴직 · 보존 기한`);
+  await expect(admin.getByRole("main")).toContainText(`${shownDate(kstDate(0))} 퇴직 · 보존 기한`);
   await expect(admin.getByRole("button", { name: "퇴직 건 보기" }).first()).toBeVisible();
   await expectAccessible(admin, "J5: exited card");
 
@@ -233,7 +233,7 @@ test("J5 exit case: two-person confirmation, settlement submission, and a reject
   const staleCancel = otherHr.getByRole("dialog", { name: "퇴직 취소" });
   await staleCancel.getByLabel("취소 사유").fill("담당자 확인 중");
   await c.click(exitPanel(admin).getByRole("button", { name: "인사 확인하고 퇴직 처리" }));
-  await expect(admin.getByRole("dialog")).toContainText(`${koDate(kstDate(11))}자로 퇴직 처리하도록 예약합니다`);
+  await expect(admin.getByRole("dialog")).toContainText(`${shownDate(kstDate(11))}자로 퇴직 처리하도록 예약합니다`);
   // A scheduled exit can still be withdrawn, so its button is blue and names the date.
   await expect(admin.getByRole("dialog").getByRole("button", { name: "퇴직 1명 예약" })).toHaveClass(/btn--primary/);
   await expectAccessible(admin, "J5: HR confirmation of a future exit");
@@ -246,10 +246,10 @@ test("J5 exit case: two-person confirmation, settlement submission, and a reject
   await staleCancel.getByRole("button", { name: "닫기", exact: true }).click();
   await otherHr.context().close();
   await expect(exitPanel(admin)).toContainText("효력 예정");
-  await expect(exitPanel(admin)).toContainText(`${koDate(kstDate(11))}에 퇴직 처리가 반영됩니다`);
+  await expect(exitPanel(admin)).toContainText(`${shownDate(kstDate(11))}에 퇴직 처리가 반영됩니다`);
   await expect(head(admin, "예정퇴직").getByText("재직", { exact: true })).toBeVisible();
   await expect(head(admin, "예정퇴직").getByText("효력 예정")).toBeVisible();
-  await expect(admin.getByRole("group", { name: "다음 일정" })).toContainText(`${koDate(kstDate(11))} 퇴직 예정`);
+  await expect(admin.getByRole("group", { name: "다음 일정" })).toContainText(`${shownDate(kstDate(11))} 퇴직 예정`);
   await expect(admin.getByRole("region", { name: "다음 기록" })).toContainText(`퇴직 · ${koDay(kstDate(11))}`);
   await expectAccessible(admin, "J5: scheduled exit");
   expect(c.done("J5 report + confirm a future exit")).toBeLessThanOrEqual(8);
@@ -266,7 +266,7 @@ test("J5 exit case: two-person confirmation, settlement submission, and a reject
   await expect(exitPanel(admin).getByRole("button", { name: "퇴직 취소" })).toBeVisible();
   await c.click(exitPanel(admin).getByRole("button", { name: "퇴직 취소" }));
   const withdraw = admin.getByRole("dialog", { name: "퇴직 취소" });
-  await expect(withdraw).toContainText(`${koDate(kstDate(11))}자 퇴직 예약을 거둡니다`);
+  await expect(withdraw).toContainText(`${shownDate(kstDate(11))}자 퇴직 예약을 거둡니다`);
   await withdraw.getByRole("button", { name: "퇴직 1명 취소" }).click();
   await expect(withdraw.getByRole("textbox", { name: /^취소 사유/ })).toBeFocused();
   await withdraw.getByLabel("취소 사유").fill("계약 연장 합의");
@@ -318,7 +318,7 @@ test("J5 exit case: two-person confirmation, settlement submission, and a reject
     expect(await (await read).json()).toMatchObject({ exit_event_state: "APPLIED" });
     await go(p, scheduledRecord);
     await openHistory(p);
-    await expect(p.getByRole("region", { name: "인사 이력" })).toContainText(`날짜퇴직이 ${koDate(kstDate(5))}자로 퇴직했습니다 (예약: `);
+    await expect(p.getByRole("region", { name: "인사 이력" })).toContainText(`날짜퇴직이 ${shownDate(kstDate(5))}자로 퇴직했습니다 (예약: `);
     await p.close();
   });
 

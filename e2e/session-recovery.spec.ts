@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { commitLabel } from "../apps/web/src/ui/composer/actions";
 import { apiAs, soloTenant } from "./chaos";
 import { acceptConsent, firstSignIn, go, kstDate, option, passkeyLogin, registerEmployee, routeReady, stepUp, takeCode } from "./flows";
 import { setupCompany, startOperations, tenantInSetup } from "./setup-flows";
@@ -10,6 +9,7 @@ import { inviteAccount } from "./access-flows";
 import { clearShifts, forgetResize } from "./stability";
 import { authenticatorOf } from "./auth";
 import { apiOf, bearerOf } from "./helpers/api";
+import { fillPayGroup } from "./helpers/payroll";
 import { cellOf, officeSchedule, openMonth, pastWorkDay } from "./helpers/attendance-records";
 import { signOut } from "./shell";
 
@@ -380,25 +380,7 @@ test("a refused pay group retries the edited explicit input under its original k
   const page = await soloTenant(browser, "renewalpaygroup", "급여복구상사");
   const api = apiAs(page);
   await setupCompany(page, "급여복구상사");
-  await go(page, "/payroll/setup");
-  await page.getByRole("main").getByRole("button", { name: t("payroll.setup.add"), exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: t("payroll.setup.add"), exact: true });
-  await sheet.getByLabel(t("payroll.entity"), { exact: false }).selectOption({ label: "주식회사 급여복구상사" });
-  const name = sheet.getByLabel(t("payroll.setup.name"), { exact: false });
-  await name.fill("원래 그룹");
-  const pay = sheet.getByRole("group", { name: t("payroll.payDateRule"), exact: false });
-  await pay.getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
-  await pay.getByLabel(t("payroll.setup.day"), { exact: false }).selectOption("LAST_DAY");
-  await pay.getByLabel(t("payroll.setup.holiday"), { exact: false }).selectOption("PREVIOUS");
-  for (const period of ["basePeriod", "variablePeriod"] as const) {
-    const group = sheet.getByRole("group", { name: t(`payroll.${period}`), exact: false });
-    await group.getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
-    await group.getByLabel(t("payroll.setup.startDay"), { exact: false }).selectOption("FIRST");
-  }
-  await sheet.getByLabel(t("payroll.proration"), { exact: false }).selectOption("CALENDAR_DAYS");
-  await sheet.getByLabel(t("payroll.channel"), { exact: false }).selectOption("ATTESTATION_ONLY");
-  await sheet.getByLabel(t("payroll.sensitive"), { exact: false }).selectOption("false");
-  await sheet.getByRole("checkbox", { name: t("payroll.rule.MONTHLY"), exact: true }).press("Space");
+  const { setup, name, save: submit } = await fillPayGroup(page, "주식회사 급여복구상사", "원래 그룹");
   const keys: string[] = [];
   const bodies: unknown[] = [];
   let refused = true;
@@ -409,11 +391,10 @@ test("a refused pay group retries the edited explicit input under its original k
     return refused ? route.fulfill({ status: 401, json: { error: { code: "unauthorized" } } }) : route.continue();
   });
   await page.route(REFRESH, route => route.abort());
-  const submit = sheet.getByRole("button", { name: commitLabel({ kind: "payGroup", mode: "save" }), exact: true });
   await submit.click();
-  await expect(sheet).toContainText("연결되지 않아 저장하지 않았습니다");
-  await expect(sheet.getByRole("button", { name: "기록됐는지 확인" })).toHaveCount(0);
-  await expect(sheet.getByRole("button", { name: "다시 시도", exact: true })).toHaveCount(0);
+  await expect(setup).toContainText("연결되지 않아 저장하지 않았습니다");
+  await expect(setup.getByRole("button", { name: "기록됐는지 확인" })).toHaveCount(0);
+  await expect(setup.getByRole("button", { name: "다시 시도", exact: true })).toHaveCount(0);
   await expect(submit).toBeEnabled();
   await name.fill("고친 그룹");
   await recoveryScreenProof(page, "pay-group-not-saved");
@@ -424,7 +405,7 @@ test("a refused pay group retries the edited explicit input under its original k
   const saved = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/payroll/pay-groups");
   await submit.click();
   expect((await saved).status()).toBe(201);
-  await expect(sheet).toBeHidden();
+  await expect(setup.getByText(t("payroll.setup.saved", { name: "고친 그룹" }), { exact: true })).toBeVisible();
   expect(keys[0]).toBeTruthy();
   expect(keys).toEqual([keys[0], keys[0]]);
   expect(bodies).toEqual([expect.objectContaining({ name: "원래 그룹" }), expect.objectContaining({ name: "고친 그룹" })]);

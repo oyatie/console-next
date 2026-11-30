@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
-import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, koDate, kstDate, option, takeCode, unique, vendorPage } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, kstDate, option, shownDate, takeCode, unique, vendorPage } from "./flows";
 import { registerEntity } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -68,7 +68,7 @@ test("capture: the district comes from the bundled list, other lists say they ar
   const headcount = a.getByRole("group", { name: "상시근로자수" });
   await expect(headcount).toContainText("산정 보류");
   await expect(headcount).toContainText("노무사 확인 전");
-  await expect(headcount).toContainText(`${koDate(kstDate())} 재직 0명`);
+  await expect(headcount).toContainText(`${shownDate(kstDate())} 재직 0명`);
 
   // Its workplace asks the NHIS branch office from its list, which has no verified source yet.
   await a.getByRole("link", { name: "사업장 추가" }).first().click();
