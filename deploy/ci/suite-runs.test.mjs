@@ -289,6 +289,14 @@ for (const [reason, change, refused] of [
     const job = fixture.callerJobs(fixture.caller, 'route-load.yml')[0];
     job.steps = job.steps.filter(step => !step.name.startsWith('Check out '));
   }, ['route-load.yml (job Nightly route load / Build route performance application: not checked out at the candidate)']],
+  ['a suite job whose candidate checkout was skipped', fixture => {
+    const job = fixture.callerJobs(fixture.caller, 'db-tests.yml')[1];
+    job.steps.find(step => step.name === `Check out ${sha}`).conclusion = 'skipped';
+  }, ['db-tests.yml (job Nightly database tests / Database tests · shard 1: not checked out at the candidate)']],
+  ['a suite job with two candidate checkouts', fixture => {
+    const job = fixture.callerJobs(fixture.caller, 'route-load.yml')[1];
+    job.steps.push({name:`Check out ${sha}`, status:'completed', conclusion:'success'});
+  }, ['route-load.yml (job Nightly route load / Route load performance budgets: not checked out at the candidate)']],
   ['a suite job from another attempt', fixture => {
     fixture.callerJobs(fixture.caller, 'db-tests.yml')[0].run_attempt = 2;
   }, ['db-tests.yml (job identity mismatch)']],
