@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Locator, type Page } from "@playwright/test";
 import { ko } from "../../packages/i18n/src/catalogs/ko";
 import type { ScreenMessageId } from "../../packages/i18n/src/catalogs/en";
