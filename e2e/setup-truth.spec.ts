@@ -178,6 +178,8 @@ test("after go-live the only ops holder is asked for a second passkey on Home an
   const home = worklist(admin).main;
   const security = worklistRow(admin, t("account.second.title"), "운영 계정");
   await expect(security).toHaveCount(1);
+  // The row names its task in its 할 일 column.
+  await expect.soft(security, "the second-passkey row shows its task").toContainText(t("account.second.title"));
   await expect(security).toContainText(t("account.second.whyOps"));
   await expect(security.getByRole("button", { name: t("account.passkey.add"), exact: true })).toBeVisible();
   await expect(security.getByRole("link", { name: t("shell.account"), exact: true })).toHaveAttribute("href", "/account");
@@ -205,6 +207,7 @@ test("after go-live the only ops holder is asked for a second passkey on Home an
   await expect(admin.locator("#acct-passkey-receipt")).toBeFocused();
   await go(admin, "/");
   await expect(admin.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(home).toBeVisible();
+  // The queue has settled (its way to the inbox shows only then) before the row is checked gone.
+  await expect(home.getByRole("link", { name: t("home.inbox.viewInbox"), exact: true })).toBeVisible();
   await expect(security).toHaveCount(0);
 });

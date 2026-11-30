@@ -67,7 +67,7 @@ for (const explicit of [false, true]) {
     const followUp = (kind: "home.review.register" | "home.review.unplaced") =>
       worklistRow(page, t(kind), "최최소").getByRole("link", { name: t("home.inbox.open"), exact: true });
     await followUp("home.review.register").click();
-    await expect(page).toHaveURL(new RegExp(`/people/${detail.employee.id}#`));
+    await expect(page).toHaveURL(new RegExp(`/people/${detail.employee.id}#[\\w-]+$`));
     await expect(page.getByRole("heading", { name: "최최소", exact: true })).toBeVisible();
     await go(page, "/");
     await followUp("home.review.unplaced").click();
