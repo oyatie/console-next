@@ -26,6 +26,8 @@ test('one nightly candidate SHA reaches all three production suites and their ev
   assert.equal(candidate.outputs.sha, '${{ steps.select.outputs.sha }}');
   const binding = candidate.steps.filter(step => step.name?.startsWith('Nightly candidate '));
   assert.deepEqual(binding.map(step => step.name), ['Nightly candidate ${{ steps.select.outputs.sha }}']);
+  // A proven candidate's run is not bound to it, so its skipped suites are never evidence.
+  assert.equal(binding[0].if, "steps.select.outputs.sha != '' && steps.select.outputs.proven != 'true'");
   for (const suite of suites) {
     assert.equal(callers[suite].length, 1, `${suite}: one caller job`);
     const [[, job]] = callers[suite];
@@ -82,10 +84,12 @@ test('nightly guards the repository and dev, and every later job needs the candi
     {needs:{candidate:{outputs}}, cancelled:() => cancelled});
   for (const suite of suites) {
     const [[, job]] = callers[suite];
-    assert.equal(evaluate(job.if, {sha:'a'.repeat(40)}), true);
+    assert.equal(evaluate(job.if, {sha:'a'.repeat(40), proven:'false'}), true);
+    assert.equal(evaluate(job.if, {sha:'a'.repeat(40), proven:'true'}), false, `${suite}: a proven candidate is not tested again`);
     assert.equal(evaluate(job.if, {sha:''}), false);
   }
-  assert.equal(evaluate(rest.promote.if, {sha:'a'.repeat(40)}), true, 'red suites still reach the gate');
+  assert.equal(evaluate(rest.promote.if, {sha:'a'.repeat(40), proven:'false'}), true, 'red suites still reach the gate');
+  assert.equal(evaluate(rest.promote.if, {sha:'a'.repeat(40), proven:'true'}), true, 'a proven candidate is promoted from its evidence');
   assert.equal(evaluate(rest.promote.if, {sha:''}), false);
   assert.equal(evaluate(rest.promote.if, {sha:'a'.repeat(40)}, true), false);
 });
@@ -132,7 +136,8 @@ test('the candidate step publishes the chosen SHA or reports that no candidate q
   mkdirSync(join(workspace, 'deploy/ci'), {recursive:true});
   writeFileSync(join(workspace, 'deploy/ci/promote.mjs'),
     'export const selectNightlyCandidate = async (github, repository, now) => github.select(repository, now);');
-  for (const chosen of [{sha:'a'.repeat(40), runId:42, skipped:[`${'b'.repeat(40)} (db-tests.yml (failure))`]}, {sha:null, runId:null, skipped:[]}]) {
+  for (const chosen of [{sha:'a'.repeat(40), runId:42, proven:false, skipped:[`${'b'.repeat(40)} (db-tests.yml (failure))`]},
+    {sha:'a'.repeat(40), runId:42, proven:true, skipped:[]}, {sha:null, runId:null, proven:false, skipped:[]}]) {
     const outputs = {}, notices = [], summaries = [];
     const core = {setOutput:(key, value) => { outputs[key] = value; }, notice:message => notices.push(message),
       summary:{addRaw:text => ({write:async () => { summaries.push(text); }})}};
@@ -141,12 +146,15 @@ test('the candidate step publishes the chosen SHA or reports that no candidate q
       assert.ok(now instanceof Date);
       return chosen;
     }}, core, {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:'example/console'}});
-    if (chosen.sha) {
-      assert.deepEqual(outputs, {sha:chosen.sha, platform_run_id:'42'});
+    if (chosen.proven) {
+      assert.deepEqual(outputs, {sha:chosen.sha, platform_run_id:'42', proven:'true'});
+      assert.deepEqual(summaries, [`Nightly candidate: ${chosen.sha} (suites already green; not run again)`]);
+    } else if (chosen.sha) {
+      assert.deepEqual(outputs, {sha:chosen.sha, platform_run_id:'42', proven:'false'});
       assert.deepEqual(notices, []);
       assert.deepEqual(summaries, [`Nightly candidate: ${chosen.sha}\n- skipped ${chosen.skipped[0]}`]);
     } else {
-      assert.deepEqual(outputs, {sha:'', platform_run_id:''});
+      assert.deepEqual(outputs, {sha:'', platform_run_id:'', proven:'false'});
       assert.deepEqual(notices, ['production not published: no nightly candidate']);
       assert.deepEqual(summaries, ['production not published: no nightly candidate']);
     }
@@ -190,7 +198,7 @@ const select = fixture => selectNightlyCandidate(fixture.github, repository, new
 
 test('selection picks the newest SHA with a proven platform run and no red suite evidence', async () => {
   const fixture = history(newer, older);
-  assert.deepEqual(await select(fixture), {sha:newer, runId:9000, skipped:[]});
+  assert.deepEqual(await select(fixture), {sha:newer, runId:9000, proven:true, skipped:[]});
   assert.deepEqual(fixture.listings, [{owner:'example', repo:'console', workflow_id:'platform.yml', branch:'dev',
     event:'push', status:'success', created:'<2026-11-30T15:00:00Z', per_page:100}]);
 });
@@ -198,7 +206,7 @@ test('selection picks the newest SHA with a proven platform run and no red suite
 test('selection passes over a newer SHA with red suites for an older green one', async () => {
   const fixture = history(newer, older);
   fixture.suiteRuns.get(newer).routeLoad.conclusion = 'failure';
-  assert.deepEqual(await select(fixture), {sha:older, runId:9001, skipped:[`${newer} (route-load.yml (failure))`]});
+  assert.deepEqual(await select(fixture), {sha:older, runId:9001, proven:true, skipped:[`${newer} (route-load.yml (failure))`]});
 });
 
 test('selection passes over a SHA refused by an earlier nightly run', async () => {
@@ -214,13 +222,29 @@ test('selection passes over a SHA refused by an earlier nightly run', async () =
 test('selection waits for a SHA whose own suite runs are still running', async () => {
   const fixture = history(newer, older);
   Object.assign(fixture.suiteRuns.get(newer).database, {status:'in_progress', conclusion:null});
-  assert.deepEqual(await select(fixture), {sha:older, runId:9001, skipped:[`${newer} (db-tests.yml (in_progress))`]});
+  assert.deepEqual(await select(fixture), {sha:older, runId:9001, proven:true, skipped:[`${newer} (db-tests.yml (in_progress))`]});
 });
 
-test('selection accepts SHAs whose suites have not run yet', async () => {
-  const fixture = history(newer);
-  for (const workflow of suites) fixture.suiteRuns.get(newer).runs[workflow] = [];
-  assert.deepEqual(await select(fixture), {sha:newer, runId:9000, skipped:[]});
+test('selection accepts SHAs whose suites have not all run yet, and tests them tonight', async () => {
+  for (const missing of [suites, ['e2e-live.yml', 'route-load.yml']]) {
+    const fixture = history(newer);
+    for (const workflow of missing) fixture.suiteRuns.get(newer).runs[workflow] = [];
+    assert.deepEqual(await select(fixture), {sha:newer, runId:9000, proven:false, skipped:[]});
+  }
+});
+
+test('a proven SHA stays the candidate after a night that promoted it without running its suites', async () => {
+  const fixture = history(newer, older);
+  // That night's run skipped its binding step and suites; only its promotion ran.
+  const caller = fixture.suiteRuns.get(newer).addCaller({tip:newer});
+  const jobs = fixture.suiteRuns.get(newer).jobs.get(caller.id);
+  jobs[0].steps[0].conclusion = 'skipped';
+  for (const suite of suites) {
+    const name = fixture.suiteRuns.get(newer).callerName(suite);
+    jobs.splice(0, jobs.length, ...jobs.filter(job => !job.name.startsWith(`${name} / `)),
+      {name, run_id:caller.id, head_sha:newer, run_attempt:1, status:'completed', conclusion:'skipped'});
+  }
+  assert.deepEqual(await select(fixture), {sha:newer, runId:9000, proven:true, skipped:[]});
 });
 
 test('selection keeps the platform recovery rehearsal on the path and reports when nothing qualifies', async () => {
@@ -228,8 +252,8 @@ test('selection keeps the platform recovery rehearsal on the path and reports wh
   const jobs = fixture.platform.get(9000).jobs;
   jobs.splice(jobs.findIndex(job => job.name === 'Platform recovery · ubuntu-24.04-arm · repetition 2'), 1);
   fixture.suiteRuns.get(older).database.conclusion = 'failure';
-  const {sha, runId, skipped} = await select(fixture);
-  assert.deepEqual([sha, runId], [null, null]);
+  const {sha, runId, proven, skipped} = await select(fixture);
+  assert.deepEqual([sha, runId, proven], [null, null, false]);
   assert.equal(skipped.length, 2);
   assert.match(skipped[0], new RegExp(`^${newer} \\(PROMOTE_NOT_GREEN: require every Platform recovery`));
   assert.equal(skipped[1], `${older} (db-tests.yml (failure))`);
@@ -251,7 +275,7 @@ test('the 00:00 KST cut closes each night: later pushes wait for the next night'
   ]) assert.equal(nightlyCut(new Date(now)).toISOString(), cut, now);
   const fixture = history(newer, older);
   fixture.platform.get(9000).run.created_at = '2026-11-30T15:00:00Z';
-  assert.deepEqual(await select(fixture), {sha:older, runId:9001, skipped:[]});
+  assert.deepEqual(await select(fixture), {sha:older, runId:9001, proven:true, skipped:[]});
   // Cron is hours late, so it is set just after the cut; a late start still selects the same night's commit.
   const [{cron}] = nightly.on.schedule;
   const [minute, hour, ...days] = cron.split(' ');

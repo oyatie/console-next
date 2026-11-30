@@ -90,7 +90,8 @@ export function nightlyCut(now) {
 
 // The newest dev push before the cut whose platform proof holds and whose suite evidence is green or not yet
 // recorded. A red suite run disqualifies that SHA for good, so testing it again would only retry it; an unfinished one
-// could still turn red before tonight's promotion reads it.
+// could still turn red before tonight's promotion reads it. A SHA whose every suite is already green is `proven`: it is
+// promoted from that evidence without running its suites again, which would be a retry.
 export async function selectNightlyCandidate(github, repository, now, root = '.') {
   const [owner, repo] = repository.split('/');
   const cut = nightlyCut(now);
@@ -109,10 +110,10 @@ export async function selectNightlyCandidate(github, repository, now, root = '.'
     }
     const {refusals} = await collectSuiteRuns(github, 'production', proof);
     const disqualified = refusals.filter(refusal => !refusal.endsWith(` (${missingRun})`));
-    if (!disqualified.length) return {sha:proof.sha, runId:proof.run.id, skipped};
+    if (!disqualified.length) return {sha:proof.sha, runId:proof.run.id, proven:!refusals.length, skipped};
     skipped.push(`${proof.sha} (${disqualified.join(', ')})`);
   }
-  return {sha:null, runId:null, skipped};
+  return {sha:null, runId:null, proven:false, skipped};
 }
 
 const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {

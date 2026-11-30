@@ -199,7 +199,8 @@ async function callerRuns(github, params, sha, since, candidateJob) {
       continue;
     }
     const jobs = await attemptJobs(github, params, run.id, 1);
-    if (jobs.some(job => job.name === candidateJob && job.steps?.some(step => step.name === `Nightly candidate ${sha}`))) {
+    if (jobs.some(job => job.name === candidateJob &&
+      job.steps?.some(step => step.name === `Nightly candidate ${sha}` && !unsuccessful(step)))) {
       bound.push({run, jobs});
     }
   }

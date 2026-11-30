@@ -22,6 +22,7 @@ jobs:
     outputs:
       sha: ${{ steps.select.outputs.sha }}
       platform_run_id: ${{ steps.select.outputs.platform_run_id }}
+      proven: ${{ steps.select.outputs.proven }}
     steps:
       - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a
         with: {egress-policy: audit}
@@ -35,15 +36,17 @@ jobs:
         with:
           script: |
             const {selectNightlyCandidate} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/promote.mjs`);
-            const {sha, runId, skipped} = await selectNightlyCandidate(github, process.env.GITHUB_REPOSITORY, new Date());
+            const {sha, runId, proven, skipped} = await selectNightlyCandidate(github, process.env.GITHUB_REPOSITORY, new Date());
             core.setOutput('sha', sha ?? '');
             core.setOutput('platform_run_id', sha ? String(runId) : '');
-            const outcome = sha ? `Nightly candidate: ${sha}` : 'production not published: no nightly candidate';
+            core.setOutput('proven', String(proven));
+            const outcome = !sha ? 'production not published: no nightly candidate'
+              : proven ? `Nightly candidate: ${sha} (suites already green; not run again)` : `Nightly candidate: ${sha}`;
             if (!sha) core.notice(outcome);
             await core.summary.addRaw([outcome, ...skipped.map(entry => `- skipped ${entry}`)].join('\n')).write();
       # The production gate reads this rendered step name to bind the run's suites to their candidate.
       - name: Nightly candidate ${{ steps.select.outputs.sha }}
-        if: steps.select.outputs.sha != ''
+        if: steps.select.outputs.sha != '' && steps.select.outputs.proven != 'true'
         env:
           CANDIDATE_SHA: ${{ steps.select.outputs.sha }}
           PLATFORM_RUN_ID: ${{ steps.select.outputs.platform_run_id }}
@@ -52,7 +55,7 @@ jobs:
   db-tests:
     name: Nightly database tests
     needs: candidate
-    if: needs.candidate.outputs.sha != ''
+    if: needs.candidate.outputs.sha != '' && needs.candidate.outputs.proven != 'true'
     permissions: {actions: read, contents: read}
     uses: ./.github/workflows/db-tests.yml
     with:
@@ -61,7 +64,7 @@ jobs:
   e2e-live:
     name: Nightly browser journeys
     needs: candidate
-    if: needs.candidate.outputs.sha != ''
+    if: needs.candidate.outputs.sha != '' && needs.candidate.outputs.proven != 'true'
     permissions: {contents: read}
     uses: ./.github/workflows/e2e-live.yml
     with:
@@ -70,13 +73,13 @@ jobs:
   route-load:
     name: Nightly route load
     needs: candidate
-    if: needs.candidate.outputs.sha != ''
+    if: needs.candidate.outputs.sha != '' && needs.candidate.outputs.proven != 'true'
     permissions: {contents: read}
     uses: ./.github/workflows/route-load.yml
     with:
       sha: ${{ needs.candidate.outputs.sha }}
 
-  # Runs after red suites too, so the gate reports why production was not published.
+  # Runs after red or skipped suites too: the gate reads the candidate's evidence and reports why it did not publish.
   promote:
     name: Nightly production promotion
     needs: [candidate, db-tests, e2e-live, route-load]

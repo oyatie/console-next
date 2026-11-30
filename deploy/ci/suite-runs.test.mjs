@@ -245,6 +245,9 @@ for (const [reason, change, refused] of [
   ['a partial live browser dispatcher posing as the caller', fixture => {
     fixture.caller.path = '.github/workflows/e2e-live-partial.yml';
   }, suiteFiles.map(workflow => `${workflow} (missing candidate run)`)],
+  ['a caller run that skipped its binding step', fixture => {
+    fixture.jobs.get(fixture.caller.id)[0].steps[0].conclusion = 'skipped';
+  }, suiteFiles.map(workflow => `${workflow} (missing candidate run)`)],
   ['an invalid caller run ID', fixture => { fixture.caller.id = 0; },
     suiteFiles.map(workflow => `${workflow} (invalid run ID)`)],
   ['a missing suite', fixture => {
