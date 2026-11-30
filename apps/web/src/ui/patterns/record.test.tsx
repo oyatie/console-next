@@ -37,3 +37,22 @@ test("RecordPattern satisfies placement, refusal, loading, and failure contracts
   expect(minimal).toContain('data-contract-region="sections"');
   expect(minimal).not.toContain('data-has-spine');
 });
+
+test("a placeholder read keeps the head's read controls and withholds the record's identity and commands", async () => {
+  const head = {
+    ...makeHead("record-placeholder-title", { filters: mark("filters"), tools: mark("tools") }),
+    title: "Public title",
+    recordTitle: "Private record",
+    crumbs: mark("crumbs"),
+    meta: mark("meta"),
+    tabs: mark("headTabs"),
+  };
+  const html = await renderPatternMarkup(<RecordPattern q={{ ...readyRead, isPlaceholderData: true }} head={head} sections={mark("sections")} />);
+  for (const name of ["asOf", "filters", "headTabs"]) expect(html, name).toContain(`data-contract-region="${name}"`);
+  for (const name of ["crumbs", "meta", "tools"]) expect(html, name).not.toContain(`data-contract-region="${name}"`);
+  for (const label of ["Private record", "New item", "Action link", "Columns"]) expect(html, label).not.toContain(label);
+  expect(html).toContain("Public title");
+  const answered = await renderPatternMarkup(<RecordPattern q={readyRead} head={head} sections={mark("sections")} />);
+  for (const name of ["asOf", "filters", "headTabs", "crumbs", "meta", "tools"]) expect(answered, name).toContain(`data-contract-region="${name}"`);
+  expect(answered).toContain("Private record");
+});

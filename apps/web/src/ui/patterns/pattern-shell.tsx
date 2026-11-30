@@ -147,21 +147,15 @@ export function PatternShell({
           own={own}
           removed={removed}
           head={readAvailable => {
-            const available = readAvailable && !withheld && !q.isPlaceholderData;
+            // The controls that start a read (as-of date, filters, view tabs) stay through it with their focus, as the
+            // toolbar does; the record's identity and commands wait for its answer, since a placeholder is the last key's.
+            const controls = readAvailable && !withheld;
+            const available = controls && !q.isPlaceholderData;
             const hasExtra =
-              available &&
-              Boolean(
-                head.crumbs ||
-                  head.meta ||
-                  head.filters ||
-                  head.tools ||
-                  head.asOf ||
-                  head.primary ||
-                  head.actions ||
-                  head.commands,
-              );
+              (controls && Boolean(head.filters || head.asOf)) ||
+              (available && Boolean(head.crumbs || head.meta || head.tools || head.primary || head.actions || head.commands));
             if (phoneHeadAware && shellOwnsH1 && !hasExtra) return null;
-            if (!available && secondary) return null;
+            if (!controls && secondary) return null;
             const headingLevel = phoneHeadAware && shellOwnsH1 ? 2 : secondary ? 2 : 1;
             return (
               <Band className={s.head}>
@@ -172,8 +166,8 @@ export function PatternShell({
                     titleId={head.titleId}
                     crumbs={available ? head.crumbs : undefined}
                     meta={available ? head.meta : undefined}
-                    asOf={available ? head.asOf : undefined}
-                    filters={available && shown(head.filters) ? <div className={s.inlineFilters}>{head.filters}</div> : undefined}
+                    asOf={controls ? head.asOf : undefined}
+                    filters={controls && shown(head.filters) ? <div className={s.inlineFilters}>{head.filters}</div> : undefined}
                     tools={available && shown(head.tools) ? head.tools : undefined}
                     primary={
                       available &&
@@ -192,7 +186,7 @@ export function PatternShell({
                         </>
                       ) : undefined
                     }
-                    tabs={available ? head.tabs : undefined}
+                    tabs={controls ? head.tabs : undefined}
                   />
                 </PageHeadingLevel>
               </Band>
