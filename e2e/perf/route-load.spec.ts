@@ -8,7 +8,7 @@ import { vendorPage } from "../flows";
 import { routeList } from "../helpers/route-list";
 import { test } from "./transport";
 import { budget } from "./budget";
-import { buildTenant } from "./fixture";
+import { buildTenant, colleagueRoutes } from "./fixture";
 import { assertBudget, measure, observePaint, reportActivity, summarize, type Sample } from "./measurement";
 
 test("native collector rejects a held read; unsupported LCP stays unknown", { tag: "@perf" }, async ({ page }) => {
@@ -138,14 +138,15 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
   const save = () => writeFile(path.join(dir, "route-load.json"), JSON.stringify(report, null, 2) + "\n");
   let context: BrowserContext | undefined;
   try {
-    const { admin, urls } = await test.step("Build the synthetic tenant through product controls", () => buildTenant(browser), { timeout: 1_200_000 });
+    const { admin, urls, colleague } = await test.step("Build the synthetic tenant through product controls", () => buildTenant(browser), { timeout: 1_200_000 });
     test.setTimeout(budget.run_ms);
     const vendor = await vendorPage(browser);
-    const states = { tenant: await admin.context().storageState(), vendor: await vendor.context().storageState() };
+    const states = { tenant: await admin.context().storageState(), vendor: await vendor.context().storageState(), colleague: await colleague.context().storageState() };
     const origin = new URL(admin.url()).origin;
     // A setup tab must not later rotate the cookie copied into the measured context.
     await admin.context().close();
     await vendor.context().close();
+    await colleague.context().close();
     const fresh = async (realm: keyof typeof states, engine = browser) => {
       context = await engine.newContext({ storageState: states[realm], baseURL: origin, ignoreHTTPSErrors: true, locale: "ko-KR", timezoneId: "Asia/Seoul", viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
       context.setDefaultTimeout(30_000);
@@ -172,9 +173,10 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
     context = undefined;
     const failures: string[] = [];
     let lastNavigation = 0;
-    // Visit the unused operator session before its idle cutoff.
-    for (const { path: route } of [...routeList].sort((a, b) => Number(b.path === "/platform") - Number(a.path === "/platform"))) {
-      const realm = route === "/platform" ? "vendor" : "tenant";
+    const realmOf = (route: string) => route === "/platform" ? "vendor" : colleagueRoutes.includes(route) ? "colleague" : "tenant";
+    // Visit the sessions the tenant routes leave unused before their idle cutoff.
+    for (const { path: route } of [...routeList].sort((a, b) => Number(realmOf(b.path) !== "tenant") - Number(realmOf(a.path) !== "tenant"))) {
+      const realm = realmOf(route);
       const url = urls[route] ?? route;
       for (const transport of transports) {
         const samples = { cold: [] as Awaited<ReturnType<typeof measure>>[], warm: [] as Awaited<ReturnType<typeof measure>>[] };
@@ -187,7 +189,7 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
               lastNavigation = Date.now();
               samples[cache].push(await measure(page, url, cache === "cold" ? transport.protocol : undefined));
             }
-            if (realm === "tenant") {
+            if (realm !== "vendor") {
               // Input ends native LCP observation: report real activity only after both samples are captured.
               samples.warm.at(-1)!.errors.push(...await reportActivity(page));
             }
