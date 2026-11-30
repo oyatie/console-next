@@ -190,9 +190,12 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const hasDeskLinks = menu.some(hub =>
     hub.links.some(link => link.to !== "/" && link.to !== "/people/requests" && link.to !== "/approvals"),
   );
+  // A fault draws the remembered menu and, from the same answer, the tenant and the reader's link beside it: other words
+  // in the bar would fold that menu in other room, and another link would swap the phone's self-service bar.
+  const profile = identity.data ?? (displayed && { employee_link_status: displayed.linkStatus });
   const isSelfService =
     !platform &&
-    identity.data?.employee_link_status === "LINKED" &&
+    profile?.employee_link_status === "LINKED" &&
     Boolean(displayed) &&
     !displayed?.access.is_ops &&
     !displayed?.supportApproval &&
@@ -215,12 +218,10 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
             : isSelfService
               ? { phoneNav: "self-service" as const }
               : undefined;
-  // A fault draws the remembered menu and, from the same answer, the tenant and the reader's link beside it: other words
-  // in the bar would fold that menu in other room.
   return (<>
     <a className="skip" href="#main">{t("shell.skip")}</a>
     <Layout platform={platform} restoring={restoring} pending={pending} tenantName={identity.data?.tenant?.name ?? displayed?.tenantName}
-      tenantPhase={identity.data?.tenant?.phase ?? phase ?? displayed?.context.phase} userProfile={identity.data ?? (displayed && { employee_link_status: displayed.linkStatus })} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
+      tenantPhase={identity.data?.tenant?.phase ?? phase ?? displayed?.context.phase} userProfile={profile} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
       navigationState={menuShown ? "ready" : !displayed && (supportOwnsFailure || railError) ? "failed" : "loading"} onSearch={() => setJump(true)}
       navigationNotice={!platform && !displayed ? (supportOwnsFailure
         ? <p role="status" className="muted">{t("shell.nav.failed")}</p>
