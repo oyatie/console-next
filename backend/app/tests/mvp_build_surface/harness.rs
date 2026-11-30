@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The HTTP harness of `mvp_build_surface`: a router built from configuration
 //! pairs, an administrator holding a real session token, and an authenticated GET.
 

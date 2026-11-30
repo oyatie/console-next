@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The compile's validation memo: a role line validated once is not validated
 //! again, and a level the domain does not offer is still refused.
 

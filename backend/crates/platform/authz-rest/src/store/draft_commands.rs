@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The draft verbs' commands, and the draft table's CHECKs answered as the
 //! author's input to correct: a CHECK violation itself reads as a policy
 //! refusal (`forbidden`).
