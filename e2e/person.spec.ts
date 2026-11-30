@@ -126,7 +126,9 @@ test("employee page: effective-date history, change a reservation, statutory pla
   await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible();
   await go(admin, "/people");
   await admin.getByRole("rowheader", { name: "정미배치", exact: true }).click();
-  await admin.getByRole("complementary", { name: "직원 상세" }).getByRole("link", { name: "인사카드 열기", exact: true }).click();
+  // Console's roster shows a summary in its 직원 상세 pane; the 인사카드 opens from there as a tab.
+  await admin.getByRole("complementary", { name: "직원 상세" }).getByRole("button", { name: "탭으로 열기", exact: true }).click();
+  await expect(admin).toHaveURL(/\/people\/[0-9a-f-]{36}$/);
   const job = admin.getByRole("region", { name: "재직·배치" });
   await expect(job).toContainText("미배치");
   await expect(admin.getByRole("region", { name: "소속 지점" })).toHaveCount(0);
