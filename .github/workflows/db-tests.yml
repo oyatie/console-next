@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# Long PostgreSQL tests run on dev, nightly and gate-changing pull requests.
+# Long PostgreSQL tests run on dev pushes and gate-changing pull requests; the nightly production run calls them only
+# for a commit whose dev push run left no result.
 # Run the full suite on a branch with `gh workflow run db-tests.yml --ref <branch>`. The result proves only the selected ref at the tested commit.
 # merge_group stays disabled until the database suite provides reliable proof before merge.
 name: Database tests
@@ -13,12 +14,13 @@ on:
       - .config/nextest.toml
   push:
     branches: [dev]
-  schedule:
-    - cron: '47 17 * * *'
+  # The nightly production run calls this suite at its own commit.
+  workflow_call:
   workflow_dispatch:
 permissions: {}
 concurrency:
-  # Separate queues keep dispatches, pushes and nightly runs from replacing each other's pending proof.
+  # Separate queues keep dispatches, pushes and nightly runs from replacing each other's pending proof. A called run
+  # sees its caller's schedule event, which this workflow never has on its own.
   group: >-
     db-tests-${{ github.event_name == 'pull_request' && github.ref ||
     github.event_name == 'schedule' && 'nightly' ||

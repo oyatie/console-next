@@ -315,6 +315,7 @@ test("database runs keep separate queues for pull requests, dev pushes, nightly 
   for (const [event_name, ref, expected] of [
     ["pull_request", "refs/pull/7/merge", "db-tests-refs/pull/7/merge"],
     ["push", "refs/heads/dev", "db-tests-trunk"],
+    // Only the nightly production run calls this workflow with a schedule event.
     ["schedule", "refs/heads/dev", "db-tests-nightly"],
     ["workflow_dispatch", "refs/heads/dev", "db-tests-dispatch-refs/heads/dev"],
     ["workflow_dispatch", "refs/heads/feature", "db-tests-dispatch-refs/heads/feature"],
@@ -348,13 +349,13 @@ test("an input-free branch dispatch runs the same three database jobs as automat
 });
 
 test("the database workflow is tiered, pinned and limited to four duration shards", () => {
-  assert.deepEqual(Object.keys(dbWorkflow.on).sort(), ["pull_request", "push", "schedule", "workflow_dispatch"]);
+  assert.deepEqual(Object.keys(dbWorkflow.on).sort(), ["pull_request", "push", "workflow_call", "workflow_dispatch"]);
   assert.doesNotMatch(dbWorkflowFile, /^\s*merge_group:/m);
   assert.match(dbWorkflowFile, /merge_group.*database.*proof/);
   assert.doesNotMatch(dbWorkflowFile, /60-minute queue/);
   assert.doesNotMatch(dbWorkflowFile, /CI-[A-Z]+/);
   assert.match(dbWorkflowFile, /push:\s*\n\s*branches: \[dev\]/);
-  assert.match(dbWorkflowFile, /schedule:\s*\n\s*- cron:/);
+  assert.equal(dbWorkflow.on.workflow_call, null, "the nightly production run calls it at its own commit, with no inputs");
   assert.equal(dbWorkflow.concurrency["cancel-in-progress"], false);
   assert.deepEqual(dbWorkflow.on.pull_request.paths, [
     ".github/workflows/db-tests.yml",

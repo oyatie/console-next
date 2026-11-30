@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { readEnvironment } from './environment.mjs';
-import { attemptJobs, collectSuiteRuns } from './gates.mjs';
+import { attemptJobs, candidateRuns, collectSuiteRuns, jobNames, missingRun, rerunGate } from './gates.mjs';
 import gatesPolicy from '../gates.json' with {type:'json'};
 
 export function discoverEnvironments(root = '.', environment) {
@@ -38,35 +38,13 @@ export function assertPromotion({sha, repository, run, jobs, gatesResult, curren
     const name = job.name;
     assert.ok(typeof name === 'string' && name.trim().length > 0,
       `PROMOTE_NOT_GREEN: missing display name for ${id}`);
-    const matrix = job.strategy?.matrix;
-    if (!matrix) {
-      assert.ok(!name.includes('${{'), 'PROMOTE_NOT_GREEN: unsupported job name expression');
+    const expected = jobNames(job, run.event).sort();
+    if (!job.strategy?.matrix) {
       assert.equal(jobs.filter(actual => actual.name === name ||
         (job.uses && actual.name.startsWith(`${name} / `))).length, 1,
         `PROMOTE_NOT_GREEN: missing ${name}`);
       continue;
     }
-    // Render only named matrix fields; never evaluate workflow expressions as code.
-    assert.ok(!matrix.exclude && (!matrix.include || Object.keys(matrix).length === 1),
-      'PROMOTE_NOT_GREEN: unsupported matrix; update proof inventory before changing the workflow');
-    const rows = matrix.include ?? Object.entries(matrix)
-      .reduce((combinations, [axis, values]) => {
-        if (typeof values === 'string') {
-          // Resolve only the event-conditioned JSON axis used by scheduled repetitions; never evaluate workflow code.
-          const expression = values.match(/^\$\{\{ fromJSON\(github\.event_name == '([a-z_]+)' && '(\[[\d, ]+\])' \|\| '(\[[\d, ]+\])'\) \}\}$/);
-          assert.ok(expression, 'PROMOTE_NOT_GREEN: unsupported matrix expression');
-          values = JSON.parse(expression[run.event === expression[1] ? 2 : 3]);
-        }
-        assert.ok(Array.isArray(values) && values.length > 0, 'PROMOTE_NOT_GREEN: empty or invalid matrix axis');
-        return combinations.flatMap(row => values.map(value => ({...row, [axis]:value})));
-      }, [{}]);
-    const expected = rows.map(row => name.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression) => {
-      const field = expression.trim().match(/^matrix\.([a-zA-Z_][a-zA-Z_0-9]*)$/)?.[1];
-      assert.ok(field && Object.hasOwn(row, field) && ['string', 'number'].includes(typeof row[field]),
-        'PROMOTE_NOT_GREEN: unsupported job name expression');
-      return row[field];
-    })).sort();
-    assert.equal(new Set(expected).size, rows.length, 'PROMOTE_NOT_GREEN: ambiguous matrix display names');
     const actual = jobs.filter(actualJob => expected.includes(actualJob.name)).map(actualJob => actualJob.name).sort();
     assert.deepEqual(actual, expected, `PROMOTE_NOT_GREEN: require every ${name} matrix job exactly once`);
   }
@@ -80,16 +58,34 @@ export function assertPromotion({sha, repository, run, jobs, gatesResult, curren
   'PROMOTE_NOT_DESCENDANT: channel history must be known and an ancestor of the candidate');
 }
 
-export function validatePredicate(predicate, sha, runUrl) {
+const suiteGate = workflow => workflow.replace(/\.yml$/, '');
+
+// The gates workflow's predicate carries the release gates; an environment's attested predicate adds a passing gate
+// per suite in its policy and the first-attempt suite runs it was published from.
+export function validatePredicate(predicate, sha, runUrl, environment) {
+  const suites = environment ? gatesPolicy.environmentSuites[environment] : [];
+  const names = [...Object.keys(gatesPolicy.checks), ...suites.map(suiteGate)];
   assert.ok(predicate?.inputs?.backend === sha && predicate.inputs.web === sha &&
     predicate.runner?.kind === 'gha' && typeof runUrl === 'string' &&
     /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/[1-9][0-9]*\/attempts\/[1-9][0-9]*$/.test(runUrl) &&
     predicate.runner.url === runUrl &&
     ['normal', 'long'].includes(predicate.bake) && predicate.approver === null &&
-    Array.isArray(predicate.gates) && predicate.gates.length === Object.keys(gatesPolicy.checks).length &&
+    Array.isArray(predicate.gates) && predicate.gates.length === names.length &&
     new Set(predicate.gates.map(gate => gate?.name)).size === predicate.gates.length &&
-    predicate.gates.every(gate => Object.hasOwn(gatesPolicy.checks, gate?.name) && gate.result === 'pass'),
+    predicate.gates.every(gate => names.includes(gate?.name) && gate.result === 'pass') &&
+    (suites.length ? Array.isArray(predicate.suites) && suites.every(workflow => predicate.suites.some(run => run?.workflow === workflow)) &&
+      predicate.suites.every(run => suites.includes(run?.workflow) && Number.isSafeInteger(run.id) && run.id > 0 && run.run_attempt === 1)
+      : predicate.suites === undefined),
   'PROMOTE_GATES: require the complete passing predicate for this SHA and promotion run');
+}
+
+// What an environment attests: the release-gate predicate, plus its suite gates and runs when its policy has suites.
+export function environmentPredicate(predicate, environment, suiteRuns) {
+  const suites = gatesPolicy.environmentSuites[environment];
+  // A suite passes only with an accepted run; validation refuses the failed gate rather than this function assuming one.
+  const passed = workflow => suiteRuns.some(run => run.workflow === workflow);
+  return suites.length ? {...predicate, gates:[...predicate.gates, ...suites.map(workflow => ({name:suiteGate(workflow), result:passed(workflow) ? 'pass' : 'fail'}))],
+    suites:suiteRuns.map(({workflow, id, run_attempt}) => ({workflow, id, run_attempt}))} : predicate;
 }
 
 export async function collectPlatformProof(github, repository, runId, root = '.') {
@@ -104,6 +100,56 @@ export async function collectPlatformProof(github, repository, runId, root = '.'
   return proof;
 }
 
+// The green first-attempt dev push platform run at a nightly commit, or why the night ships nothing. As for the suites, a
+// re-run or red platform run at the commit from any event refuses it, recovery rehearsal included, because re-running
+// one would let a person choose what production gets. An unfinished one leaves the commit `pending`.
+async function headPlatformProof(github, repository, sha, root = '.') {
+  const [owner, repo] = repository.split('/');
+  const {refusal, run:refused, green, unfinished} = await candidateRuns(github, {owner, repo, per_page:100}, 'platform.yml', sha);
+  if (refusal) return {reason:`platform run ${refused.id} at ${sha} is ${refused.run_attempt === 1 ? refusal : 'a re-run'}`};
+  if (unfinished.length) return {reason:`platform run ${unfinished[0].id} at ${sha} is ${unfinished[0].status}`, pending:true};
+  const run = green.find(run => run.event === 'push' && run.head_branch === 'dev');
+  if (!run) return {reason:`${sha} has no dev push platform run`};
+  const rerun = await rerunGate(github, repository, sha);
+  if (rerun) return {reason:rerun};
+  try {
+    return {proof:await collectPlatformProof(github, repository, run.id, root)};
+  } catch (error) {
+    if (!(error instanceof assert.AssertionError)) throw error;
+    return {reason:error.message};
+  }
+}
+
+// The nightly run tests its own commit: nothing when that commit's platform run is not green or it was refused before,
+// and otherwise only the suites still without green evidence there. A suite already green is not run again, because
+// that would be a retry; with none left, promotion publishes the commit from the evidence it has. A suite whose dev
+// push run is still in progress is left to that run (`waiting`), which publishing then requires green.
+export async function planNightly(github, repository, sha, run, root = '.') {
+  // Re-running the nightly run would test its commit again; the rerun itself refuses that commit for good.
+  if (run.attempt !== 1) return {suites:[], reason:`nightly run ${run.id} is a re-run`};
+  const {proof, reason, pending} = await headPlatformProof(github, repository, sha, root);
+  if (reason) return {suites:[], reason, ...(pending && {pending})};
+  const {runs, refusals, pending:waiting} = await collectSuiteRuns(github, 'production', proof, {root, ownRun:run.id});
+  const refused = refusals.filter(refusal => !refusal.endsWith(` (${missingRun})`));
+  if (refused.length) return {suites:[], reason:refused.join(', ')};
+  const covered = [...runs, ...waiting].map(({workflow}) => workflow);
+  return {suites:gatesPolicy.environmentSuites.production.filter(suite => !covered.includes(suite)),
+    ...(waiting.length && {waiting:waiting.map(({workflow, id}) => `${workflow} (dev push run ${id})`)})};
+}
+
+// Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit.
+export async function nightlyProof(github, repository, runId, root = '.') {
+  const [owner, repo] = repository.split('/');
+  const {data:run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id:runId});
+  if (run.id !== runId || run.event !== 'schedule' || run.head_branch !== 'dev' || run.head_repository?.full_name !== repository ||
+    !gatesPolicy.suiteCallers.some(file => run.path === `.github/workflows/${file}`)) {
+    return {reason:`run ${runId} is not a nightly production run`};
+  }
+  if (run.run_attempt !== 1) return {reason:`nightly run ${runId} is a re-run`};
+  if (run.status !== 'completed' || run.conclusion !== 'success') return {reason:`nightly run ${runId} is not green`};
+  return headPlatformProof(github, repository, run.head_sha, root);
+}
+
 const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {
   encoding:'utf8', maxBuffer:64 * 1024 * 1024, ...options,
 });
@@ -115,10 +161,21 @@ export async function publishEnvironment({github, proof, environment, predicate,
   assertPromotion(proof, root);
   const {channel} = readEnvironment(environment, root);
   assert.ok(channel, 'PROMOTE_ENVIRONMENT: select a configured channel');
-  const {runs:suiteRuns, refusals} = await collectSuiteRuns(github, environment, proof);
-  if (refusals.length) {
-    return {published:false, code:'PROMOTE_SUITES', summary:`${environment} not published: ${refusals.join(', ')}`};
+  // Re-running a production promotion would let a person choose when production moves; the next night publishes instead.
+  if (environment === 'production' && !runUrl.endsWith('/attempts/1')) {
+    return {published:false, code:'PROMOTE_ATTEMPT', summary:'production not published: a re-run promotion attempt'};
   }
+  const {runs:suiteRuns, refusals, pending} = await collectSuiteRuns(github, environment, proof, {root:candidateRoot});
+  const unfinished = pending.map(({workflow, id}) => `${workflow} (run ${id} unfinished)`);
+  if (refusals.length || unfinished.length) {
+    return {published:false, code:'PROMOTE_SUITES', summary:`${environment} not published: ${[...refusals, ...unfinished].join(', ')}`};
+  }
+  // What will be attested is checked before any registry read or write, so no artifact is signed for a predicate it would refuse.
+  const attested = environmentPredicate(predicate, environment, suiteRuns);
+  validatePredicate(attested, proof.sha, runUrl, environment);
+  // A platform run or a release-gate re-run at the commit since the nightly proof refuses it here too, before signing.
+  const {reason} = environment === 'production' ? await headPlatformProof(github, proof.repository, proof.sha, root) : {};
+  if (reason) return {published:false, code:'PROMOTE_NOT_GREEN', summary:`production not published: ${reason}`};
   const deploy = `ghcr.io/${proof.repository.toLowerCase()}/console-deploy`;
   const issuer = '--certificate-oidc-issuer=https://token.actions.githubusercontent.com';
   const identity = workflow => `--certificate-identity=https://github.com/${proof.repository}/.github/workflows/${workflow}.yml@refs/heads/dev`;
@@ -144,12 +201,20 @@ export async function publishEnvironment({github, proof, environment, predicate,
     execute('flux', ['pull', 'artifact', `oci://${ref}`, `--output=${output}`]);
     return {output, revision:JSON.parse(readFileSync(join(output, 'revision.json'), 'utf8'))};
   };
+  // A manual rollback tags the commit it left, so the next night does not publish it again; a newer dev commit is tested
+  // and published as usual. The tag is only read here.
+  if (environment === 'production' && resolve(`${channel}-rolled-back-${proof.sha}`, true)) {
+    return {published:false, code:'PROMOTE_ROLLED_BACK', summary:`production not published: ${proof.sha} was rolled back`};
+  }
   const current = resolve(channel, true);
   let currentRevision = null;
   if (current) {
     const {revision} = pull(current, 'current', 'promote');
     assert.equal(revision.environment, environment, 'PROMOTE_ENVIRONMENT: channel environment mismatch');
     currentRevision = revision.revision;
+    if (currentRevision === proof.sha) {
+      return {published:false, code:'PROMOTE_CURRENT', summary:`${environment} already carries ${proof.sha}`};
+    }
   }
   assertPromotion({...proof, currentRevision}, root);
   const immutableTag = `${channel}-${proof.sha}`;
@@ -189,6 +254,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
       'PROMOTE_ARTIFACT: unsigned negative control unexpectedly verified');
   }
   execute('cosign', ['sign', '--yes', artifact]);
+  writeFileSync(join(directory, 'console-gates.json'), JSON.stringify(attested, null, 2) + '\n');
   execute('cosign', ['attest', '--yes', '--type', type, '--predicate', join(directory, 'console-gates.json'), artifact]);
   execute('cosign', ['verify', issuer, identity('promote'), artifact]);
   assert.throws(() => execute('cosign', ['verify', issuer, identity('platform'), artifact]), signatureRefusal,
@@ -204,7 +270,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
     assert.ok(statement.predicateType === type && statement.subject?.some(subject =>
       subject.digest?.sha256 === artifact.split(':').at(-1)), 'PROMOTE_GATES: attestation subject mismatch');
     // An immutable artifact may have been attested by an earlier successful promotion attempt.
-    validatePredicate(statement.predicate, proof.sha, statement.predicate?.runner?.url);
+    validatePredicate(statement.predicate, proof.sha, statement.predicate?.runner?.url, environment);
     assert.ok(statement.predicate.runner.url.startsWith(`https://github.com/${proof.repository}/actions/runs/`),
       'PROMOTE_GATES: attestation must belong to this repository');
   }
