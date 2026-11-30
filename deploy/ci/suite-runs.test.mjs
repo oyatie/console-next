@@ -249,6 +249,11 @@ for (const [reason, change] of [
   ...['.github/workflows/e2e-live-partial.yml', 'other/.github/workflows/nightly.yml', '.github/workflows/nightly.yaml'].map(path =>
     [`a run of ${path}`, fixture => { fixture.caller.path = path; }]),
   ['a night that ran no suite', fixture => { fixture.jobs.set(fixture.caller.id, fixture.jobs.get(fixture.caller.id).slice(0, 1)); }],
+  // A run that ended before any job started tested nothing, so it neither proves nor refuses.
+  ...['startup_failure', 'cancelled'].map(conclusion => [`a nightly run that ended ${conclusion} before any job`, fixture => {
+    fixture.caller.conclusion = conclusion;
+    fixture.jobs.set(fixture.caller.id, []);
+  }]),
 ]) test(`production suite gate takes no evidence from ${reason}`, async () => {
   const fixture = suiteRunsFixture(sha, candidate.repository);
   change(fixture);
