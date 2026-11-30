@@ -75,7 +75,7 @@ for (const [reason, change, refused] of [
   ['an unnamed job', fixture => { databaseJob(fixture).name = ''; }, 'db-tests.yml (job identity mismatch)'],
   ['a nonstring job name', fixture => { databaseJob(fixture).name = 1; }, 'db-tests.yml (job identity mismatch)'],
   ['a run without status', fixture => { delete fixture.database.status; }, 'db-tests.yml (unfinished)'],
-  ['a job without status', fixture => { delete databaseJob(fixture).status; }, 'db-tests.yml (job tests: unfinished)'],
+  ['a job without status', fixture => { delete databaseJob(fixture).status; }, 'db-tests.yml (job Database tests · shard 1: unfinished)'],
   ['an unfinished push reporting cancellation beside a green push', fixture => {
     Object.assign(fixture.database, {status:'in_progress', conclusion:'cancelled'});
     fixture.jobs.set(fixture.database.id, []);
@@ -120,9 +120,9 @@ for (const [reason, change, refused] of [
     fixture.database.conclusion = 'failure';
     for (let run = 0; run < 100; run++) fixture.addRun('db-tests.yml', 'push');
   }, 'db-tests.yml (failure)'],
-  ['an unfinished job', fixture => { databaseJob(fixture).status = 'in_progress'; }, 'db-tests.yml (job tests: in_progress)'],
+  ['an unfinished job', fixture => { databaseJob(fixture).status = 'in_progress'; }, 'db-tests.yml (job Database tests · shard 1: in_progress)'],
   ...['failure', 'skipped', 'cancelled', null].map(conclusion => [`a job with conclusion ${conclusion}`,
-    fixture => { databaseJob(fixture).conclusion = conclusion; }, `db-tests.yml (job tests: ${conclusion ?? 'missing conclusion'})`]),
+    fixture => { databaseJob(fixture).conclusion = conclusion; }, `db-tests.yml (job Database tests · shard 1: ${conclusion ?? 'missing conclusion'})`]),
   ['missing and red suites together', fixture => {
     fixture.runs['db-tests.yml'].pop();
     fixture.testsJob(fixture.liveBrowser).conclusion = 'cancelled';
@@ -165,6 +165,34 @@ test('the database push run and the nightly run at the candidate prove productio
       assert.equal(params.attempt_number, 1);
     }
   }
+});
+
+// A green dev push run proves its suite only with the complete inventory a nightly run must show.
+for (const [reason, change, refused] of [
+  ['live browser push missing a planned shard', fixture => {
+    fixture.liveBrowser.event = 'push';
+    const jobs = fixture.jobs.get(fixture.liveBrowser.id);
+    jobs.splice(jobs.findIndex(job => job.name === 'Firefox UI states · shard 8'), 1);
+  }, 'e2e-live.yml (expected one job Firefox UI states · shard 8, found 0)'],
+  ['database push missing a shard', fixture => {
+    const jobs = fixture.jobs.get(fixture.database.id);
+    jobs.splice(jobs.findIndex(job => job.name === 'Database tests · shard 4'), 1);
+  }, 'db-tests.yml (expected one job Database tests · shard 4, found 0)'],
+  ['database push with an added job', fixture => {
+    fixture.jobs.get(fixture.database.id).push({...databaseJob(fixture), name:'Extra database probe'});
+  }, 'db-tests.yml (unexpected job Extra database probe)'],
+]) test(`production suite gate refuses a green ${reason}`, async () => {
+  const fixture = suiteRunsFixture(sha, candidate.repository);
+  change(fixture);
+  assert.deepEqual((await suiteGate(fixture)).refusals, [refused]);
+});
+
+test('a green dev push with its complete inventory proves its suite', async () => {
+  const fixture = suiteRunsFixture(sha, candidate.repository);
+  fixture.runs['nightly.yml'] = [];
+  fixture.liveBrowser.event = 'push';
+  assert.deepEqual(await suiteGate(fixture), {refusals:['route-load.yml (missing candidate run)'], pending:[],
+    runs:[accepted('db-tests.yml', fixture.database), accepted('e2e-live.yml', fixture.liveBrowser)]});
 });
 
 for (const status of [401, 403, 404, 429, 500]) {
