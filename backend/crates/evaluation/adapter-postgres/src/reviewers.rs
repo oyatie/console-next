@@ -93,7 +93,8 @@ pub(crate) async fn require_review_relationship(
 /// Hold the caller's account row in share mode, which conflicts with the
 /// `UPDATE users SET employee_id = ...` that links or unlinks it: the review
 /// decision and the work it guards see one link, without trusting a JWT claim.
-/// Share mode lets the caller's own review requests hold it side by side.
+/// Share mode conflicts with that update whether or not a unique index covers
+/// the link, and lets concurrent reviews by one caller hold it together.
 pub(crate) async fn lock_actor_employee_id(
     tx: &mut Transaction<'_, Postgres>,
     actor: UserId,
