@@ -19,6 +19,10 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const expression = value => value.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
 const callers = Object.fromEntries(suites.map(suite =>
   [suite, Object.entries(nightly.jobs).filter(([, job]) => job.uses === `./.github/workflows/${suite}`)]));
+// The remote actions the called suites run, as the workflows pin them.
+const suiteActions = ['step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a',
+  'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
+  'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'];
 
 test('the nightly run tests its own commit: the suites take no commit input and check out no other ref', () => {
   assert.deepEqual(gatesPolicy.suiteCallers, ['nightly.yml']);
@@ -31,18 +35,30 @@ test('the nightly run tests its own commit: the suites take no commit input and 
     assert.equal(job.needs, 'candidate');
     assert.equal(read(suite).on.workflow_call, null, `${suite}: callable without inputs`);
     assert.equal(read(suite).on.schedule, undefined, `${suite}: only the nightly run schedules it`);
-    // A called suite builds the caller's commit only when no checkout names another ref or repository, no step runs git
-    // or gh, which could switch the tree, and no build comes from another run; only the database timings do. Every
-    // step is read here, so no job may hide steps in a nested workflow or a local action.
-    for (const [id, called] of Object.entries(read(suite).jobs)) for (const step of called.steps ?? assert.fail(`${suite} ${id}: nested workflow`)) {
-      assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);
-      assert.doesNotMatch(step.run ?? '', /\b(git|gh)\b/, `${suite} ${id}: a step runs git or gh`);
-      if (step.uses?.startsWith('actions/download-artifact@') && !(suite === 'db-tests.yml' && step.with?.name === 'db-test-timings')) {
-        assert.equal(Object.hasOwn(step.with ?? {}, 'run-id') || Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: artifact from another run`);
+    // A called suite should build the caller's commit. Every step is read here, so no job may hide steps in a nested
+    // workflow or a local action. Pinned: each remote action is one the suites run today, by name and commit, so a new
+    // one or a bump is reviewed here; each shell, step or default, is bash; no checkout names another ref or repository;
+    // no artifact comes from another repository, nor from another run except the database timings; no run step names
+    // git or gh. Not pinned: a command reached through env or quoting indirection, or a download such as curl unpacked
+    // over the tree.
+    const workflow = read(suite);
+    assert.ok([undefined, 'bash'].includes(workflow.defaults?.run?.shell), `${suite}: default shell`);
+    for (const [id, called] of Object.entries(workflow.jobs)) {
+      assert.ok([undefined, 'bash'].includes(called.defaults?.run?.shell), `${suite} ${id}: default shell`);
+      for (const step of called.steps ?? assert.fail(`${suite} ${id}: nested workflow`)) {
+        assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);
+        if (step.uses) assert.ok(suiteActions.includes(step.uses), `${suite} ${id}: action ${step.uses}`);
+        assert.ok([undefined, 'bash'].includes(step.shell), `${suite} ${id}: shell ${step.shell}`);
+        assert.doesNotMatch(step.run ?? '', /\b(git|gh)\b/, `${suite} ${id}: a step runs git or gh`);
+        if (step.uses?.startsWith('actions/download-artifact@')) {
+          assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: artifact from another repository`);
+          if (!(suite === 'db-tests.yml' && step.with?.name === 'db-test-timings'))
+            assert.equal(Object.hasOwn(step.with ?? {}, 'run-id'), false, `${suite} ${id}: artifact from another run`);
+        }
+        if (!step.uses?.startsWith('actions/checkout@')) continue;
+        assert.equal(Object.hasOwn(step.with ?? {}, 'ref'), false, `${suite} ${id}: checkout ref`);
+        assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: checkout repository`);
       }
-      if (!step.uses?.startsWith('actions/checkout@')) continue;
-      assert.equal(Object.hasOwn(step.with ?? {}, 'ref'), false, `${suite} ${id}: checkout ref`);
-      assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: checkout repository`);
     }
   }
   // Code scanning treats a checkout of a ref taken from inputs or the event payload as cache poisoning.
