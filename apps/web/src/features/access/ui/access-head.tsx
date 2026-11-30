@@ -20,8 +20,10 @@ export function AccessNavTabs({ failed = false }: { failed?: boolean }) {
   const path = useRouterState({ select: (r) => r.location.pathname });
   const phase = !me.error ? me.data?.phase : undefined;
   const isFailed = failed || !!(me.error || roles.error || grants.error);
+  const opsKnown = !(ops.isPending && ops.failureCount === 0);
   const opsAccount = !ops.error ? ops.data?.account_id : undefined;
-  const canEditPolicy = Boolean(
+  // The policy tabs follow the ops tab, so they wait for its first answer: it never lands in front of them.
+  const canEditPolicy = opsKnown && Boolean(
     me.data &&
       (me.data.is_ops ||
         me.data.entries?.some(
@@ -36,7 +38,7 @@ export function AccessNavTabs({ failed = false }: { failed?: boolean }) {
     <TabNav label={t("access.nav")} overflow="scroll">
       {/* Held empty until the count lands, so the tabs never move under a pointer. */}
       <Link to="/access/roles" className={tabClass}>{t("access.nav.roles")}<TabCount>{isFailed ? undefined : roles.data?.items.length}</TabCount></Link>
-      <Link to="/access/grants" className={tabClass} aria-current={!(ops.isPending && ops.failureCount === 0) && path.startsWith("/access/people/") && path !== `/access/people/${ops.data?.account_id}` ? "page" : undefined}>{t("access.nav.grants")}<TabCount>{isFailed ? undefined : grants.data?.items.length}</TabCount></Link>
+      <Link to="/access/grants" className={tabClass} aria-current={opsKnown && path.startsWith("/access/people/") && path !== `/access/people/${ops.data?.account_id}` ? "page" : undefined}>{t("access.nav.grants")}<TabCount>{isFailed ? undefined : grants.data?.items.length}</TabCount></Link>
       <Link to={phase === "OPERATING" ? "/access/review" : "/access/ready"} className={tabClass}>{t(phase === "OPERATING" ? "access.nav.review" : "access.nav.ready")}</Link>
       {opsAccount && <Link to="/access/people/$accountId" params={{ accountId: opsAccount }} className={tabClass}>{t("access.nav.ops")}</Link>}
       {canEditPolicy && <Link to="/access/policies" className={tabClass}>{t("access.nav.policies")}</Link>}
