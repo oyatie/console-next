@@ -133,3 +133,16 @@ test("the recovery card moves no setup control when its status lands after the t
     await page.unroute("**/api/v1/auth/recovery/status");
   }
 });
+
+test("a failed recovery status still opens the setup screen, without the card", async () => {
+  await loadCatalog("ko");
+  await page.route("**/api/v1/onboarding/terms", route => route.fulfill({ json: { version: "terms", sha256: "hash", body: "Terms", privacy: { version: "privacy", sha256: "hash", body: "Privacy", policy_url: "https://example.com/privacy", review_pending: false } } }));
+  await page.route("**/api/v1/auth/recovery/status", route => route.fulfill({ status: 500, json: { code: "internal" } }));
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}reauth-test?view=setup`);
+    await page.getByRole("button", { name: t("auth.setup.register") }).waitFor();
+    expect(await page.getByText(tr("auth.setup.recovery.title")).count()).toBe(0);
+  } finally {
+    await page.unroute("**/api/v1/auth/recovery/status");
+  }
+});

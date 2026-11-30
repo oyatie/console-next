@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useId, useState } from "react";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { KeyRound, LogOut } from "lucide-react";
 import {
@@ -27,12 +27,13 @@ import { Skeleton } from "../ui/skeleton/skeleton";
 import { pauseAutofill, rememberDomain } from "./sign-in-id";
 
 // An operator's recovery card sits above the commit buttons: its chunk and its status are in before the card shows,
-// or their late arrival pushes the buttons from under a press. A failed status read stays hidden, as it did.
-const recoveryCard = (client: QueryClient) =>
-  Promise.all([chunk(import("./SetupPasskeyRecovery")), chunk(import("./recovery-status"))]).then(async ([card, { recoveryStatusRead }]) => {
-    await client.prefetchQuery({ ...recoveryStatusRead, retry: false });
-    return card;
-  });
+// or their late arrival pushes the buttons from under a press.
+const recoveryCard = () =>
+  Promise.all([chunk(import("./SetupPasskeyRecovery")), chunk(import("@console/api/recovery"))]).then(async ([card, { recoveryStatus }]) => ({
+    Card: card.SetupPasskeyRecovery,
+    // A failed read leaves the card hidden, as it did.
+    status: await recoveryStatus().catch(() => undefined),
+  }));
 
 export function SetupPasskey() {
   const nav = useNavigate();
@@ -51,8 +52,9 @@ export function SetupPasskey() {
   const ready = documents.data && !failed && !loading;
   const accepted = session.consentAccepted;
   const confirmed = accepted || (signoffs.includes("privacy") && signoffs.includes("terms"));
-  const recovery = useQuery({ queryKey: ["setup-passkey", "recovery"], queryFn: ({ client }) => recoveryCard(client), enabled: !isAppSession, retry: false, throwOnError: true });
-  const Recovery = recovery.data?.SetupPasskeyRecovery;
+  // Kept under the status it carries: invalidating that status reloads the card with it.
+  const recovery = useQuery({ ...read("/api/v1/auth/recovery/status", recoveryCard, "card"), enabled: !isAppSession, retry: false, throwOnError: true });
+  const Recovery = recovery.data?.Card;
   const held = (loading && !documents.data) || (!isAppSession && recovery.isPending);
 
   const enroll = async () => {
@@ -119,7 +121,7 @@ export function SetupPasskey() {
           </details>
         </>}
       </div>
-      {Recovery && <Recovery busy={busy} setBusy={setBusy} onError={setError} />}
+      {Recovery && <Recovery status={recovery.data?.status} busy={busy} setBusy={setBusy} onError={setError} />}
       <Button variant="primary" disabled={busy || !ready || !confirmed} aria-describedby={!confirmed ? disabledDescription : undefined} onClick={enroll}>
         {!isAppSession && <KeyRound size={16} aria-hidden />} {t(isAppSession ? "auth.setup.consent.continue" : "auth.setup.register")}
       </Button>

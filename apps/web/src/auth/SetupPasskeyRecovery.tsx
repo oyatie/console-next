@@ -5,11 +5,13 @@ import {
   cancelledRecoveryNotice,
   dismissCancelledRecoveryNotice,
   generateRecoveryCodes,
+  recoveryStatus,
   subscribeCancelledRecovery,
   upsertRecoveryContact,
 } from "@console/api/recovery";
 import { t } from "@console/i18n";
 import { tr } from "@console/i18n/auth-recovery";
+import { read } from "../lib/query";
 import { announce } from "../lib/react/announce";
 import { signInError } from "../lib/refusal";
 import { Banner } from "../ui/banner/banner";
@@ -19,13 +21,15 @@ import { Checks } from "../ui/choice/checks";
 import { Chip } from "../ui/chip";
 import { Dialog } from "../ui/dialog";
 import { Field, TextInput } from "../ui/field/field";
-import { recoveryStatusRead } from "./recovery-status";
 
 export function SetupPasskeyRecovery({
+  status,
   busy,
   setBusy,
   onError,
 }: {
+  /** Read with this card's chunk, so the card renders with the screen; undefined when that read failed. */
+  status: Awaited<ReturnType<typeof recoveryStatus>> | undefined;
   busy: boolean;
   setBusy: (busy: boolean) => void;
   onError: (msg: string | null) => void;
@@ -36,9 +40,10 @@ export function SetupPasskeyRecovery({
   const [issuedCodes, setIssuedCodes] = useState<string[] | null>(null);
   const autoCancelled = useSyncExternalStore(subscribeCancelledRecovery, cancelledRecoveryNotice, () => false);
   const recStatus = useQuery({
-    ...recoveryStatusRead,
+    ...read("/api/v1/auth/recovery/status", recoveryStatus),
+    initialData: status,
+    enabled: status !== undefined,
     retry: false,
-    retryOnMount: false,
     refetchOnWindowFocus: false,
   });
 
