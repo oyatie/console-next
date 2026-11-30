@@ -53,7 +53,7 @@ function Publication({ id }: { id: string }) {
   const [intent, setIntent] = useState<{ kind: Action; row: Notice; generation: number }>();
   const [receipt, received] = useState("");
   const choices = row ? actions(row,manage) : [];
-  return <RecordPattern q={query} head={{ title: row?.title ?? t("bulletin.noun"), titleId: "notice-record" }}
+  return <RecordPattern q={query} head={{ title: t("bulletin.noun"), recordTitle: row?.title, titleId: "notice-record" }}
     back={{ to: "/notices", label: t("bulletin.title") }}
     sections={row && <>
       <RecordPaneSection title={t("bulletin.body")}><p className={styles.body}>{row.body}</p></RecordPaneSection>

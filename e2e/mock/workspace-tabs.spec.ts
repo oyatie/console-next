@@ -32,6 +32,15 @@ for (const width of [1440, 390] as const) {
       const orgChange = saeonApprovalOrgChange();
       const admin = saeonAdminUser();
       const principalKey = `console.tabs.${JSON.stringify(["00000000-0000-4000-8000-000000000002", admin.id])}`;
+      const personNames = [saeonUniverse.hero.name, ...saeonUniverse.rosterWindow.map(row => row.name)];
+      // Record names live only in the query cache: the saved tabs and active tab must never carry one.
+      const namesInStoredTabs = async () => {
+        const [tabs, active] = await page.evaluate(
+          key => [localStorage.getItem(key), localStorage.getItem(`${key}.active`)],
+          principalKey,
+        );
+        return tabs === null ? null : personNames.filter(name => `${tabs}${active ?? ""}`.includes(name));
+      };
       const seededTabs = [
         { id: "pinned-home", href: "/", label: t("shell.link.todo"), pinned: true },
         { id: "tab-roster", href: "/people", label: t("shellRoutes.peopleRoster") },
@@ -106,6 +115,9 @@ for (const width of [1440, 390] as const) {
         if (width === 1440) {
           const tabsNav = page.getByRole("navigation", { name: t("shell.tabs.label"), exact: true });
           await expect(tabsNav).toBeVisible();
+          // The active tab names its record once read; the saved state is checked only after that title is written.
+          await expect(tabsNav.locator('[aria-current="page"]')).toContainText(heroPairLabel);
+          await expect.poll(namesInStoredTabs).toEqual([]);
 
           const tabLinks = tabsNav.locator("[data-workspace-tab]");
           const labels = (await tabLinks.allInnerTexts()).map(text => text.trim());
@@ -113,7 +125,9 @@ for (const width of [1440, 390] as const) {
           expect(labels).toContain(t("shellRoutes.peopleRoster"));
           expect(labels).toContain(heroPairLabel);
           expect(labels).toContain(t("shellRoutes.peopleExits"));
-          expect(labels).toContain(exitTabLabel);
+          // An unopened record tab reads its route title, not the name a past session saved.
+          expect(labels).toContain(t("shellRoutes.peopleExitDetail"));
+          expect(labels).not.toContain(exitTabLabel);
           expect(labels).toContain(t("shellRoutes.peopleCertificates"));
           expect(labels).toContain(t("shellRoutes.peopleGrid"));
           expect(new Set(labels).size).toBe(labels.length);
@@ -125,6 +139,9 @@ for (const width of [1440, 390] as const) {
 
           await page.goto(`/people/exits/${exitId}`);
           await expect(tabsNav.locator('[aria-current="page"]')).toContainText(exitTabLabel);
+          await expect.poll(namesInStoredTabs).toEqual([]);
+          const afterCaseLabels = (await tabLinks.allInnerTexts()).map(text => text.trim());
+          expect(new Set(afterCaseLabels).size).toBe(afterCaseLabels.length);
         }
 
         if (SHOTS_DIR) {

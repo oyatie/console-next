@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import { load } from 'js-yaml';
+import { callerName, platformJobNames, suiteRunsFixture } from './fixtures/suite-runs.mjs';
+
+const root = resolve(process.env.PLATFORM_REPO_ROOT ?? '.');
+const read = file => load(readFileSync(join(root, '.github/workflows', file), 'utf8'));
+const {nightlyProof, planNightly} = await import(pathToFileURL(join(root, 'deploy/ci/promote.mjs')));
+const gatesPolicy = JSON.parse(readFileSync(join(root, 'deploy/gates.json'), 'utf8'));
+const nightly = read('nightly.yml');
+const suites = gatesPolicy.environmentSuites.production;
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const expression = value => value.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+const callers = Object.fromEntries(suites.map(suite =>
+  [suite, Object.entries(nightly.jobs).filter(([, job]) => job.uses === `./.github/workflows/${suite}`)]));
+
+test('the nightly run tests its own commit: the suites take no commit input and check out no other ref', () => {
+  assert.deepEqual(gatesPolicy.suiteCallers, ['nightly.yml']);
+  // Only the schedule starts it, so the dev tip it starts at is the commit it tests and promotes: 00:07 KST.
+  assert.deepEqual(nightly.on, {schedule:[{cron:'7 15 * * *'}]});
+  for (const suite of suites) {
+    assert.equal(callers[suite].length, 1, `${suite}: one calling job`);
+    const [[, job]] = callers[suite];
+    assert.equal(job.with, undefined, `${suite}: no inputs`);
+    assert.equal(job.needs, 'candidate');
+    assert.equal(read(suite).on.workflow_call, null, `${suite}: callable without inputs`);
+    assert.equal(read(suite).on.schedule, undefined, `${suite}: only the nightly run schedules it`);
+    // A called suite builds the caller's commit only when no checkout names another ref or repository.
+    for (const [id, called] of Object.entries(read(suite).jobs)) for (const step of called.steps ?? []) {
+      if (!step.uses?.startsWith('actions/checkout@')) continue;
+      assert.equal(Object.hasOwn(step.with ?? {}, 'ref'), false, `${suite} ${id}: checkout ref`);
+      assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: checkout repository`);
+    }
+  }
+  // Code scanning treats a checkout of a ref taken from inputs or the event payload as cache poisoning.
+  for (const file of readdirSync(join(root, '.github/workflows')).filter(file => file.endsWith('.yml'))) {
+    const workflow = read(file);
+    if (!workflow.on || !Object.hasOwn(workflow.on, 'workflow_call')) continue;
+    for (const [id, job] of Object.entries(workflow.jobs)) for (const step of job.steps ?? []) {
+      if (step.uses?.startsWith('actions/checkout@')) assert.doesNotMatch(String(step.with?.ref ?? ''), /inputs\.|github\.event/, `${file} ${id}`);
+    }
+  }
+  const {candidate} = nightly.jobs;
+  const checkout = candidate.steps.find(step => step.uses?.startsWith('actions/checkout@'));
+  assert.deepEqual(checkout.with, {'persist-credentials':false});
+  assert.equal(Object.values(nightly.jobs).some(job => job.uses === './.github/workflows/promote.yml'), false,
+    'promotion runs on its own after this run completes, so a failed publish never refuses the commit');
+});
+
+test('called suites queue apart from every direct run and from the caller', () => {
+  assert.equal(nightly.concurrency['cancel-in-progress'], false);
+  const groups = new Set([nightly.concurrency.group]);
+  const format = (template, ...args) => template.replace(/\{(\d+)\}/g, (_, index) => args[index]);
+  const group = (suite, github) => read(suite).concurrency.group.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, value) =>
+    runInNewContext(value, {github, format}));
+  for (const suite of suites) {
+    // A called workflow sees its caller's event and ref.
+    const called = group(suite, {event_name:'schedule', ref:'refs/heads/dev'});
+    assert.equal(called, `${suite.replace('.yml', '')}-nightly`);
+    for (const [event_name, ref] of [['push', 'refs/heads/dev'], ['workflow_dispatch', 'refs/heads/dev'], ['pull_request', 'refs/pull/7/merge']])
+      assert.notEqual(group(suite, {event_name, ref}), called, `${suite}: a ${event_name} cannot replace it`);
+    groups.add(called);
+    assert.equal(read(suite).concurrency['cancel-in-progress'], false);
+  }
+  assert.equal(groups.size, suites.length + 1, 'called groups never share the caller group');
+});
+
+test('nightly guards the repository and dev, and runs each suite only when the plan names it', () => {
+  const {candidate, ...rest} = nightly.jobs;
+  assert.deepEqual(nightly.permissions, {});
+  // Planning only reads: a write scope here could change the evidence it judges.
+  assert.deepEqual(candidate.permissions, {contents:'read', actions:'read'});
+  assert.equal(candidate.if, "github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev'");
+  const {repository} = JSON.parse(readFileSync(join(root, '.github/release-admission-policy.json'), 'utf8'));
+  assert.ok(candidate.if.includes(`'${repository}'`));
+  assert.deepEqual(Object.keys(rest).sort(), suites.map(suite => callers[suite][0][0]).sort());
+  // The github context holds the attempt as a string, which the expression compares as a number.
+  const evaluate = (condition, outputs, run_attempt = '1') => runInNewContext(expression(condition),
+    {github:{run_attempt}, needs:{candidate:{outputs}}, fromJSON:JSON.parse, contains:(list, item) => list.includes(item)});
+  for (const suite of suites) {
+    const [[, job]] = callers[suite];
+    assert.equal(evaluate(job.if, {suites:JSON.stringify(suites)}), true);
+    // Re-running failed jobs keeps the first plan; the re-run tests nothing, since the floor already refuses its commit.
+    assert.equal(evaluate(job.if, {suites:JSON.stringify(suites)}, '2'), false, `${suite}: a re-run attempt runs no suite`);
+    assert.equal(evaluate(job.if, {suites:JSON.stringify(suites.filter(other => other !== suite))}), false,
+      `${suite}: a suite already green at the commit is not run again`);
+    assert.equal(evaluate(job.if, {suites:'[]'}), false, `${suite}: a refused or proven commit runs nothing`);
+    assert.equal(evaluate(job.if, {suites:''}), false, `${suite}: a skipped plan has no outputs`);
+  }
+});
+
+test('caller job names are fixed, unique and never prefix one another', () => {
+  const names = Object.values(nightly.jobs).map(job => job.name);
+  for (const name of names) {
+    assert.doesNotMatch(name, /\$\{\{|\//);
+    assert.equal(names.filter(other => other === name || other.startsWith(`${name} / `)).length, 1, name);
+  }
+});
+
+const levels = {none:0, read:1, write:2};
+function requested(file) {
+  const permissions = {};
+  for (const job of Object.values(read(file).jobs)) {
+    const own = job.uses ? requested(job.uses.replace('./.github/workflows/', '')) : job.permissions ?? {};
+    for (const [scope, level] of Object.entries(own)) if ((levels[level] ?? 0) > (levels[permissions[scope]] ?? 0)) permissions[scope] = level;
+  }
+  return permissions;
+}
+
+test('each caller job grants exactly what its called workflow requests, and passes no secrets', () => {
+  for (const job of Object.values(nightly.jobs).filter(job => job.uses)) {
+    assert.deepEqual(job.permissions, requested(job.uses.replace('./.github/workflows/', '')), job.name);
+    assert.equal(job.secrets, undefined, `${job.name}: no secrets`);
+  }
+});
+
+test('one caller run never uploads two artifacts under the same name', () => {
+  const uploads = file => Object.values(read(file).jobs).flatMap(job => job.uses
+    ? uploads(job.uses.replace('./.github/workflows/', ''))
+    : job.steps.filter(step => step.uses?.startsWith('actions/upload-artifact@')).map(step => step.with.name));
+  const names = uploads('nightly.yml');
+  assert.ok(names.includes('route-load-runtime') && names.includes('e2e-live-runtime'));
+  assert.deepEqual(names.filter((name, index) => names.indexOf(name) !== index), []);
+});
+
+test('the planning step names the suites it runs, or writes why the night ships nothing', async t => {
+  const {candidate} = nightly.jobs;
+  const step = candidate.steps.find(step => step.id === 'plan');
+  // The clock and timer are parameters, so the wait is exercised without waiting.
+  const run = new AsyncFunction('github', 'core', 'process', 'Date', 'setTimeout', step.with.script);
+  const workspace = mkdtempSync(join(tmpdir(), 'nightly-plan-'));
+  t.after(() => rmSync(workspace, {recursive:true, force:true}));
+  mkdirSync(join(workspace, 'deploy/ci'), {recursive:true});
+  writeFileSync(join(workspace, 'deploy/ci/promote.mjs'),
+    'export const planNightly = async (github, repository, sha, run) => github.plan(repository, sha, run);');
+  const sha = 'a'.repeat(40);
+  const minute = 60 * 1000;
+  const pending = {suites:[], reason:'platform run 9 at x is in_progress', pending:true};
+  for (const [plans, outputs, summary, waited] of [
+    [[{suites:['e2e-live.yml', 'route-load.yml']}], '["e2e-live.yml","route-load.yml"]', `Nightly candidate ${sha}: runs e2e-live.yml, route-load.yml`, 0],
+    [[{suites:[]}], '[]', `Nightly candidate ${sha}: every suite is already green; promotion publishes it`, 0],
+    [[{suites:[], reason:'platform run 9 at x is failure'}], '[]', 'production not published: platform run 9 at x is failure', 0],
+    [[{suites:['e2e-live.yml'], waiting:['db-tests.yml (dev push run 5)']}], '["e2e-live.yml"]',
+      `Nightly candidate ${sha}: runs e2e-live.yml; db-tests.yml (dev push run 5) still running, and promotion requires it green`, 0],
+    [[{suites:[], waiting:['db-tests.yml (dev push run 5)']}], '[]',
+      `Nightly candidate ${sha}: runs no suite; db-tests.yml (dev push run 5) still running, and promotion requires it green`, 0],
+    // An unfinished platform run is waited for, reading only, and the plan made once it finishes is the night's plan.
+    [[pending, pending, {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 4],
+    [[pending, {suites:[], reason:'platform run 9 at x is failure'}], '[]', 'production not published: platform run 9 at x is failure', 2],
+    // The wait is bounded; the night then says so, and the next night plans again.
+    [Array(60).fill(pending), '[]', 'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
+    // A poll that fails waits on, because a red planning job would refuse the commit for good.
+    [[pending, new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 4],
+    [[pending, ...Array(60).fill(new Error('actions unavailable'))], '[]',
+      'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
+  ]) {
+    const values = {}, notices = [], warnings = [], summaries = [];
+    const core = {setOutput:(key, value) => { values[key] = value; }, notice:message => notices.push(message), warning:message => warnings.push(message),
+      summary:{addRaw:text => ({write:async () => { summaries.push(text); }})}};
+    let now = 0, calls = 0;
+    await run({plan:async (repository, head, own) => {
+      assert.deepEqual([repository, head, own], ['example/console', sha, {id:7, attempt:1}]);
+      const plan = plans[calls++];
+      if (plan instanceof Error) throw plan;
+      return plan;
+    }}, core, {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:'example/console', GITHUB_SHA:sha, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
+    {now:() => now}, (resolve, delay) => { now += delay; resolve(); });
+    assert.deepEqual(values, {suites:outputs});
+    assert.deepEqual(summaries, [summary]);
+    assert.deepEqual(notices, summary.startsWith('production not published') ? [summary] : []);
+    assert.equal(now, waited * minute, summary);
+    assert.equal(warnings.length, plans.slice(0, calls).filter(plan => plan instanceof Error).length);
+  }
+  // The first plan is not a poll: its errors fail the job.
+  const error = new Error('actions unavailable');
+  await assert.rejects(run({plan:async () => { throw error; }}, {}, {env:{GITHUB_WORKSPACE:workspace, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
+    {now:() => 0}, resolve => resolve()), actual => actual === error);
+  assert.ok(candidate['timeout-minutes'] >= 100 + 15, 'the job outlasts the wait and the plan after it');
+});
+
+// Planning and promotion read the head's platform proof and the same suite gate.
+const repository = 'example/console';
+const sha = 'a'.repeat(40);
+function night({suiteRuns = suiteRunsFixture(sha, repository, 100)} = {}) {
+  const platform = {id:42, path:'.github/workflows/platform.yml', event:'push', head_branch:'dev', head_repository:{full_name:repository},
+    head_sha:sha, status:'completed', conclusion:'success', run_attempt:1};
+  const platformJobs = platformJobNames.map((name, job) => ({id:4200 + job, name, run_id:42, head_sha:sha, status:'completed', conclusion:'success'}));
+  const nightlyRun = {id:77, path:'.github/workflows/nightly.yml', event:'schedule', head_branch:'dev', head_repository:{full_name:repository},
+    head_sha:sha, status:'completed', conclusion:'success', run_attempt:1};
+  // Every dev commit also carries the green merge group platform run that admitted it.
+  const merged = {...platform, id:41, event:'merge_group', head_branch:`gh-readonly-queue/dev/pr-7-${'b'.repeat(40)}`};
+  // Workflow listings, platform and release gates included, apply the event and branch filters as the server does.
+  const platformRuns = suiteRuns.runs['platform.yml'] = [platform, merged];
+  const github = {
+    rest:{actions:{
+      // Run 77 is the nightly run, even when a test changes the ID the API reports for it.
+      getWorkflowRun:async ({run_id}) => ({data:run_id === 77 ? nightlyRun : platformRuns.find(run => run.id === run_id)}),
+    }},
+    paginate:async (route, params) => params.run_id === platform.id ? platformJobs
+      : params.run_id === merged.id ? [platformJobs[0]] : suiteRuns.github.paginate(route, params),
+  };
+  const gateRun = (workflow, change = {}) => (suiteRuns.runs[workflow] ??= []).unshift({...platform, id:50 + suiteRuns.runs[workflow].length,
+    path:`.github/workflows/${workflow}`, ...change});
+  return {github, platform, platformRuns, platformJobs, nightlyRun, suiteRuns, gateRun};
+}
+const plan = (fixture, own = {id:9999, attempt:1}) => planNightly(fixture.github, repository, sha, own, root);
+
+test('a fresh commit runs the suites without green evidence; the database push run stands in for its suite', async () => {
+  const fixture = night();
+  fixture.suiteRuns.runs['nightly.yml'] = [];
+  assert.deepEqual(await plan(fixture), {suites:['e2e-live.yml', 'route-load.yml']});
+  // Platform runs are listed from every event and branch; release gate runs from dev pushes.
+  const listings = fixture.suiteRuns.requests.filter(({route}) => route.endsWith('/workflows/{workflow_id}/runs')).map(({params}) => params);
+  assert.deepEqual(listings.find(params => params.workflow_id === 'platform.yml'),
+    {owner:'example', repo:'console', per_page:100, workflow_id:'platform.yml', head_sha:sha});
+  assert.deepEqual(listings.find(params => params.workflow_id === 'ci.yml'),
+    {owner:'example', repo:'console', per_page:100, workflow_id:'ci.yml', head_sha:sha, branch:'dev', event:'push'});
+  fixture.suiteRuns.runs['db-tests.yml'] = [];
+  assert.deepEqual(await plan(fixture), {suites});
+});
+
+test('a commit an earlier night proved runs nothing, so a failed publish goes out the next night', async () => {
+  const fixture = night();
+  assert.deepEqual(await plan(fixture), {suites:[]});
+  // That proven night skipped every suite; its skipped calling jobs neither prove nor refuse.
+  fixture.suiteRuns.addCaller({skip:suites});
+  assert.deepEqual(await plan(fixture), {suites:[]});
+});
+
+// A red or re-run cause refuses the commit until dev moves: the next night reaches the same answer.
+for (const [reason, change, expected] of [
+  ['its platform run failed', fixture => { fixture.platform.conclusion = 'failure'; }, 'platform run 42 at ' + sha + ' is failure'],
+  // A person re-running a red platform run, recovery rehearsal included, must not choose which commit production gets.
+  ['its platform run was re-run to green', fixture => { fixture.platform.run_attempt = 2; }, `platform run 42 at ${sha} is a re-run`],
+  ['its platform run is being re-run', fixture => Object.assign(fixture.platform, {run_attempt:2, status:'in_progress', conclusion:null}),
+    `platform run 42 at ${sha} is a re-run`],
+  ['it has no platform push run', fixture => { fixture.platform.head_sha = 'b'.repeat(40); }, `${sha} has no dev push platform run`],
+  ['its platform run lacks the recovery rehearsal', fixture => {
+    fixture.platformJobs.splice(fixture.platformJobs.findIndex(job => job.name === 'Platform recovery · ubuntu-24.04-arm · repetition 2'), 1);
+  }, /^PROMOTE_NOT_GREEN: require every Platform recovery/],
+  // As for the suites, a red platform run from any event refuses the commit, beside a newer green push too.
+  ...[['an older push', {event:'push', id:40}], ['the weekly schedule', {event:'schedule', id:43}],
+    ['a dispatch on another branch', {event:'workflow_dispatch', head_branch:'feature', id:44}],
+    ['a merge group', {event:'merge_group', head_branch:'gh-readonly-queue/dev/pr-8-c', id:45}],
+    ['a pull request', {event:'pull_request', head_branch:'feature', id:46}]].map(([source, change]) => [`a red platform run from ${source}`,
+    fixture => fixture.platformRuns.push({...fixture.platform, ...change, conclusion:'failure'}),
+    `platform run ${change.id} at ${sha} is failure`]),
+  ['a dispatched platform run was re-run', fixture => fixture.platformRuns.push({...fixture.platform, id:44, event:'workflow_dispatch', run_attempt:2}),
+    `platform run 44 at ${sha} is a re-run`],
+  // Production reads the release gates only from first attempts, so a flaky gate re-run to green refuses the commit.
+  ...['ci.yml', 'api-compat.yml'].map(workflow => [`its ${workflow} push run was re-run to green`,
+    fixture => fixture.gateRun(workflow, {run_attempt:2}), `${workflow} run 50 at ${sha} is a re-run`]),
+  ['an earlier night refused it', fixture => {
+    fixture.suiteRuns.callerJobs(fixture.suiteRuns.caller, 'route-load.yml')[1].conclusion = 'failure';
+  }, `nightly.yml (run 103: job ${callerName('route-load.yml')} / Route load performance budgets: failure)`],
+  ['a dispatched suite run at it failed', fixture => { fixture.suiteRuns.liveBrowser.conclusion = 'failure'; }, 'e2e-live.yml (failure)'],
+]) test(`a night ships nothing when ${reason}, and says why`, async () => {
+  const fixture = night();
+  change(fixture);
+  const result = await plan(fixture);
+  assert.deepEqual(result.suites, []);
+  assert.equal(result.pending, undefined, 'not a cause the wait can clear');
+  if (expected instanceof RegExp) assert.match(result.reason, expected);
+  else assert.equal(result.reason, expected);
+  assert.deepEqual(await plan(fixture), result);
+});
+
+test('evidence that does not refuse: a fork run, a run cancelled before its jobs, and gate runs off dev pushes', async () => {
+  const fixture = night();
+  fixture.platformRuns.push({...fixture.platform, id:47, head_repository:{full_name:'other/console'}, conclusion:'failure'});
+  fixture.platformRuns.push({...fixture.platform, id:48, event:'workflow_dispatch', conclusion:'cancelled'});
+  fixture.gateRun('ci.yml', {event:'pull_request', head_branch:'feature', run_attempt:2});
+  fixture.gateRun('ci.yml', {event:'merge_group', head_branch:'gh-readonly-queue/dev/pr-7-b', run_attempt:2});
+  fixture.gateRun('ci.yml');
+  const {paginate} = fixture.github;
+  fixture.github.paginate = async (route, params) => params.run_id === 48 ? [] : paginate(route, params);
+  assert.deepEqual(await plan(fixture), {suites:[]});
+});
+
+// An unfinished cause is asked again: the planning step waits for it, and the next night plans once it has finished.
+for (const [reason, change, finish] of [
+  ['its platform push run is unfinished', fixture => Object.assign(fixture.platform, {status:'in_progress', conclusion:null}),
+    fixture => Object.assign(fixture.platform, {status:'completed', conclusion:'success'})],
+  ['a dispatched platform run is queued', fixture => fixture.platformRuns.push({...fixture.platform, id:44, event:'workflow_dispatch', status:'queued', conclusion:null}),
+    fixture => fixture.platformRuns.pop()],
+]) test(`a night waits when ${reason}`, async () => {
+  const fixture = night();
+  change(fixture);
+  const run = fixture.platformRuns.find(run => run.status !== 'completed');
+  assert.deepEqual(await plan(fixture), {suites:[], reason:`platform run ${run.id} at ${sha} is ${run.status}`, pending:true});
+  finish(fixture);
+  assert.deepEqual(await plan(fixture), {suites:[]});
+});
+
+test('a database push run in progress is left to finish; the night runs the other suites', async () => {
+  const fixture = night();
+  fixture.suiteRuns.runs['nightly.yml'] = [];
+  Object.assign(fixture.suiteRuns.database, {status:'in_progress', conclusion:null});
+  assert.deepEqual(await plan(fixture), {suites:['e2e-live.yml', 'route-load.yml'], waiting:['db-tests.yml (dev push run 100)']});
+  // A queued push run can still be replaced by a newer push, and an unfinished dispatch never stands in: run the suite.
+  fixture.suiteRuns.database.status = 'queued';
+  assert.deepEqual(await plan(fixture), {suites});
+  Object.assign(fixture.suiteRuns.database, {status:'in_progress', event:'workflow_dispatch'});
+  assert.deepEqual(await plan(fixture), {suites});
+});
+
+test('a re-run nightly run tests nothing', async () => {
+  const fixture = night();
+  fixture.suiteRuns.runs['nightly.yml'] = [];
+  assert.deepEqual(await plan(fixture, {id:9999, attempt:2}), {suites:[], reason:'nightly run 9999 is a re-run'});
+});
+
+test('the planning run does not refuse its own commit while it runs', async () => {
+  const fixture = night();
+  fixture.suiteRuns.runs['nightly.yml'] = [];
+  const own = fixture.suiteRuns.addCaller();
+  Object.assign(own, {status:'in_progress', conclusion:null});
+  for (const job of fixture.suiteRuns.jobs.get(own.id)) Object.assign(job, {status:'queued', conclusion:null});
+  assert.deepEqual(await plan(fixture, {id:own.id, attempt:1}), {suites:['e2e-live.yml', 'route-load.yml']});
+});
+
+test('planning propagates API errors unchanged', async () => {
+  const fixture = night();
+  const error = Object.assign(new Error('actions unavailable'), {status:502});
+  fixture.github.paginate = async () => { throw error; };
+  await assert.rejects(plan(fixture), actual => actual === error);
+});
+
+test('production promotion follows only a green first-attempt scheduled nightly run, at its own commit', async () => {
+  const fixture = night();
+  const {proof, reason} = await nightlyProof(fixture.github, repository, 77, root);
+  assert.equal(reason, undefined);
+  assert.deepEqual([proof.sha, proof.run.id], [sha, 42]);
+  for (const [change, expected] of [
+    [{path:'.github/workflows/platform.yml'}, 'run 77 is not a nightly production run'],
+    [{event:'workflow_dispatch'}, 'run 77 is not a nightly production run'],
+    [{head_branch:'feature'}, 'run 77 is not a nightly production run'],
+    [{head_repository:{full_name:'other/console'}}, 'run 77 is not a nightly production run'],
+    [{id:78}, 'run 77 is not a nightly production run'],
+    [{run_attempt:2}, 'nightly run 77 is a re-run'],
+    [{conclusion:'failure'}, 'nightly run 77 is not green'],
+  ]) {
+    const changed = night();
+    Object.assign(changed.nightlyRun, change);
+    assert.deepEqual(await nightlyProof(changed.github, repository, 77, root), {reason:expected}, JSON.stringify(change));
+  }
+  const red = night();
+  red.platform.conclusion = 'failure';
+  assert.deepEqual(await nightlyProof(red.github, repository, 77, root), {reason:`platform run 42 at ${sha} is failure`});
+  const rerun = night();
+  rerun.platform.run_attempt = 2;
+  assert.deepEqual(await nightlyProof(rerun.github, repository, 77, root), {reason:`platform run 42 at ${sha} is a re-run`});
+  const gate = night();
+  gate.gateRun('ci.yml', {run_attempt:2});
+  assert.deepEqual(await nightlyProof(gate.github, repository, 77, root), {reason:`ci.yml run 50 at ${sha} is a re-run`});
+  const schedule = night();
+  schedule.platformRuns.push({...schedule.platform, id:43, event:'schedule', conclusion:'failure'});
+  assert.deepEqual(await nightlyProof(schedule.github, repository, 77, root), {reason:`platform run 43 at ${sha} is failure`});
+});

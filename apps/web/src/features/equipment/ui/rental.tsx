@@ -31,7 +31,7 @@ function Case({ id }: { id: string }) {
   return (
     <DocumentDecision
       q={query}
-      head={{ title: row?.customerName ?? t("equipment.rental") }}
+      head={{ title: t("equipment.rental"), recordTitle: row?.customerName }}
       decisionLabel={t("equipment.actions")}
       notes={receipt && <Receipt state="recorded" message={receipt} />}
       document={

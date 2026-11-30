@@ -115,7 +115,7 @@ export function RegisterRunConsole({
       q={q}
       back={{ to: "/people", label: t("people.title") }}
       head={{
-        title,
+        title: t("register.run.title"), recordTitle: title,
         crumbs: <Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("register.run.crumb")} />,
         meta: <PhaseLine phase={setup ? "setup" : "operating"}>{t(setup ? "register.run.phaseSetup" : "register.run.phaseOp")}</PhaseLine>,
         tools: (

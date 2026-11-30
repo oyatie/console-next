@@ -48,7 +48,7 @@ export function OrgChangeConsole({
       keepOnLoss
       back={{ to: "/org/changes", label: t("structure.tab.changes") }}
       head={{
-        title: d ? st.title : t("structure.tab.changes"),
+        title: t("structure.tab.changes"), recordTitle: d ? st.title : undefined,
         titleId: "change-title",
         meta: d && statusChip ? (
           <>

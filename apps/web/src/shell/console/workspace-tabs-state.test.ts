@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { t as translate } from "@console/i18n";
 import { resolveAppHref } from "../../ui/workspace-tabs/open-tab";
 import {
   canonicalHref,
@@ -8,7 +9,7 @@ import {
   sameCanonicalHref,
   sameTabTarget,
 } from "./tab-href";
-import { MAX_WORKSPACE_TABS, readStoredActiveWorkspaceTab, readStoredWorkspaceTabs } from "./tab-storage";
+import { MAX_WORKSPACE_TABS, readStoredActiveWorkspaceTab, readStoredWorkspaceTabs, writeStoredWorkspaceTabs } from "./tab-storage";
 import {
   appendExplicitWorkspaceTab,
   closeWorkspaceTab,
@@ -137,6 +138,36 @@ test("resolveAppHref resolves query/hash against current pathname and rejects ex
   expect(resolveAppHref("/\\evil.example/phish", "/inbox")).toBeNull();
   expect(resolveAppHref("javascript:alert(1)", "/inbox")).toBeNull();
   expect(resolveAppHref("   ", "/inbox")).toBeNull();
+});
+
+test("stored record tabs discard legacy private labels and persist only the public title", () => {
+  const key = "console.tabs.user";
+  const create = { id: "create", href: "/people/new", label: "New employee" };
+  const legacy = [
+    { id: "person", href: "/people/emp-1?tab=events", label: "Private name", pinned: true },
+    { id: "intake", href: "/account/privacy/intake/request-1", label: "Sensitive subject" },
+    { id: "deadline", href: "/statutory?event=event-1", label: "Sensitive event" },
+    create,
+  ];
+  const safe = [
+    { ...legacy[0], label: translate("shellRoutes.peopleCard") },
+    { ...legacy[1], label: translate("shellRoutes.privacyIntake") },
+    { ...legacy[2], label: translate("shell.link.statutory") },
+    create,
+  ];
+  const storage = new Map([[key, JSON.stringify(legacy)]]);
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => storage.set(k, v),
+  });
+  try {
+    expect(readStoredWorkspaceTabs(key)).toEqual(safe);
+    expect(writeStoredWorkspaceTabs(key, legacy, "person")).toBe(true);
+    expect(JSON.parse(storage.get(key)!)).toEqual(safe);
+    expect(readStoredActiveWorkspaceTab(key)).toBe("person");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test("readStoredWorkspaceTabs filters out protocol-relative hrefs", () => {

@@ -102,7 +102,7 @@ function ReviewForm({ q, subject, kind, onSubmitted }: {
   const busy = save.isPending || send.isPending;
   const ready = !dirty && previous?.status === "DRAFT" && !!previous.grade && (kind === "self" || previous.evidence_links.length > 0);
   const update = (patch: Partial<Review>) => { save.reset(); edit({ ...draft, ...patch }); };
-  return <FormPattern q={q} back={back()} head={{ title: subject.employee_name, titleId: "evaluation-review",
+  return <FormPattern q={q} back={back()} head={{ title: t("evaluation.reviewTitle"), recordTitle: subject.employee_name, titleId: "evaluation-review",
     meta: t(kind === "manager" ? "me.evaluation.manager" : "me.evaluation.self") }}
     sections={<>
       <FieldSet required={null} label={t("evaluation.goals")} disabled={busy}>

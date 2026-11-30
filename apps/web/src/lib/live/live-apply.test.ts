@@ -158,3 +158,21 @@ test.each(["reset", "change"] as const)("a held view refreshes module access on 
     release();
   }
 });
+
+test.each(["user", "role"])("a held form refreshes grants once for a burst of %s changes and holds its other reads", async topic => {
+  const release = holdLive(true);
+  const grants = vi.fn(async () => ({ capabilities: [] }));
+  const staff = vi.fn(async () => []);
+  const stopGrants = new QueryObserver(qc, { ...get("/api/v1/me/authz"), queryFn: grants }).subscribe(() => {});
+  const stopStaff = new QueryObserver(qc, { ...get("/api/v1/users"), queryFn: staff }).subscribe(() => {});
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    grants.mockClear();
+    staff.mockClear();
+    frame("change", { type: topic });
+    frame("change", { type: topic });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(grants).toHaveBeenCalledOnce();
+    expect(staff).not.toHaveBeenCalled();
+  } finally { stopStaff(); stopGrants(); release(); }
+});

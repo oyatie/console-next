@@ -30,10 +30,10 @@ export function SupportDesk() {
     [selected, select] = useState<string>();
   const list = useQuery(queue(pages.at(-1), !!manage?.org_wide && untriaged, status));
   const detail = useQuery({ ...ticketQuery(selected ?? ""), enabled: !!selected });
-  const row = selected ? detail.data : undefined;
+  const row = selected && detail.isSuccess && !detail.isPlaceholderData ? detail.data : undefined;
   const [intent, setIntent] = useState<{ kind: Action; detail?: TicketDetail; generation: number }>();
   const [receipt, received] = useState("");
-  const captured = (kind: Action) => setIntent({ kind, detail: row, generation: 0 });
+  const captured = (kind: Action) => setIntent({ kind, detail: kind === "create" ? undefined : row, generation: 0 });
   const changeFilter = () => {
     setPages([]);
     select(undefined);
@@ -234,7 +234,7 @@ export function SupportDesk() {
         </>
       }
       overlays={
-        intent && (
+        intent && (intent.kind === "create" || (row && row.ticket.id === intent.detail?.ticket.id)) && (
           <DeskAction
             key={intent.kind + intent.generation}
             kind={intent.kind}

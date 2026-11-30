@@ -16,8 +16,10 @@ export type Command =
   | { kind: "publish" | "ack"; row: Notice };
 export const notices = "/api/v1/notices";
 export const pageSize = 25;
-export const board = (offset: number, history: boolean) => get(notices, { params: { query: { limit: pageSize + 1, offset, include_history: history } } });
-export const detail = (id: string) => get("/api/v1/notices/{id}", { params: { path: { id } } });
+// Notice reads may include unpublished history for managers. Either permission can change the answer.
+const noticeGrants = { servedReadGrants: ["served_notices", "served_notice_manage"] };
+export const board = (offset: number, history: boolean) => ({ ...get(notices, { params: { query: { limit: pageSize + 1, offset, include_history: history } } }), meta: noticeGrants });
+export const detail = (id: string) => ({ ...get("/api/v1/notices/{id}", { params: { path: { id } } }), meta: noticeGrants });
 export const progress = (id: string) => get("/api/v1/notices/{id}/progress", { params: { path: { id } } });
 export const receipts = (id: string, offset: number, acknowledged?: boolean) => get("/api/v1/notices/{id}/receipts", { params: { path: { id }, query: { acknowledged, limit: pageSize, offset } } });
 

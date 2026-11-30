@@ -2,6 +2,7 @@
 // path prefix, so a read is refreshed by every write under its path, and two screens asking the
 // same path with the same params share one cache entry.
 import { hashKey, isCancelledError, type Query, type QueryClient } from "@tanstack/react-query";
+export type { QueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@console/api";
 import type { AllPaths as paths } from "@console/api/pending";
 
@@ -158,6 +159,9 @@ export const readIdentity = (q: { queryKey: readonly unknown[] }) => hashKey(q.q
 /** Cached queries whose derived path matches `prefix` without issuing network reads. */
 export const cachedQueriesWithPrefix = (qc: QueryClient, prefix: string) =>
   qc.getQueryCache().findAll({ predicate: (q) => q.queryKey[0] === prefix });
+
+/** The derived API path of a cache entry; unrelated non-path keys have no row authority. */
+export const cachedQueryPath = (q: Query) => typeof q.queryKey[0] === "string" ? q.queryKey[0] : undefined;
 
 /** True when a cached query belongs to `prefix`. */
 export const isQueryForPrefix = (q: Query, prefix: string) => q.queryKey[0] === prefix;

@@ -85,6 +85,7 @@ jobs:
         run: &native-image-smoke |
           docker load --input "${RUNNER_TEMP}/console-${ARCH}.tar"
           bash deploy/ci/image-smoke.sh "console-platform:${ARCH}"
+          sh backend/crates/docs/rest/tests/support/check-timestamp-verifier.sh --image "console-platform:${ARCH}"
 
   npm-signatures:
     name: Verify npm registry signatures and provenance

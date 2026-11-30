@@ -139,6 +139,15 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
   applyHeld = () => qc.refetchQueries({ type: "active", predicate: (q) => q.state.isInvalidated });
   retryQueries = () => qc.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" || q.state.isInvalidated });
 
+  let policyQueued = false;
+  const refreshGrants = () => {
+    if (policyQueued) return;
+    policyQueued = true;
+    later(() => {
+      policyQueued = false;
+      void invalidateWhere(qc, path => path === "/api/v1/me/authz", true);
+    }, INVALIDATE_DEBOUNCE_MS);
+  };
   const onFrame = ({ event, data }: StreamFrame) => {
     if (event === "privacy_consent") {
       if ((data as { accepted?: unknown } | null)?.accepted === false) session.setConsentAccepted(false);
@@ -157,6 +166,8 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
       void invalidateWhere(qc, matchChange(d.type, str(d.id)), true);
       return;
     }
+    const policyChange = d.type === "role" || d.type === "user";
+    if (policyChange) refreshGrants();
     // Imports keep running and recovery has other actors: a recent write cannot suppress their next step.
     if (d.type !== "import_run" && d.type !== "ops_recovery" && d.type !== "identifier_correction" && ownWrite(qc)) {
       const changed = matchChange(d.type, str(d.id));
@@ -171,7 +182,8 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
       const c = { type: d.type, id, at: str(d.at) ?? new Date().toISOString() };
       changeListeners.forEach((l) => l(c));
     }
-    const m = matchChange(d.type, id);
+    const changed = matchChange(d.type, id);
+    const m: Match = policyChange ? (path, params) => path !== "/api/v1/me/authz" && changed(path, params) : changed;
     if (d.wide === true) later(() => queue(m), jitter(RESET_JITTER_MAX_MS));
     else queue(m);
   };

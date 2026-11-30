@@ -405,9 +405,10 @@ test('newer untrusted branch caches cannot consume dev count slots', async () =>
   assert.deepEqual(planCaches(entries, config(), {family: 'backend'}).keep, entries);
 });
 
-test('merge discards incompatible restored targets before unpacking fresh deltas, preserving compatible ones', () => {
+test('merge keeps the restored target the deltas build on, dropping it only past the size cap of a lockfile change', () => {
   const step = ci.jobs['backend-cache'].steps.find(s => s.id === 'rust-cache-merge');
-  for (const hash of ['a', 'b']) {
+  // [matched hash, cap in MB, old output kept]: the queue's deltas assume this base, even across a lockfile change.
+  for (const [hash, cap, kept] of [['a', step.env.TARGET_DISCARD_MB, true], ['b', step.env.TARGET_DISCARD_MB, true], ['a', '0', true], ['b', '0', false]]) {
     const dir = mkdtempSync(join(tmpdir(), 'cache-merge-'));
     try {
       mkdirSync(join(dir, 'backend/target'), {recursive: true});
@@ -417,12 +418,13 @@ test('merge discards incompatible restored targets before unpacking fresh deltas
       rmSync(join(dir, 'backend/target/fresh'));
       writeFileSync(join(dir, 'backend/target/old'), 'old');
       const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', step.run], {cwd: dir, encoding: 'utf8',
-        env: {...process.env, GITHUB_WORKSPACE: dir, RUNNER_TEMP: dir, HOME: dir, CACHE_PRIMARY: key(4), CACHE_MATCHED: key(3, hash)}});
+        env: {...process.env, GITHUB_WORKSPACE: dir, RUNNER_TEMP: dir, HOME: dir, CACHE_PRIMARY: key(4), CACHE_MATCHED: key(3, hash), TARGET_DISCARD_MB: cap}});
       assert.equal(result.status, 0, result.stderr);
       assert.equal(readFileSync(join(dir, 'backend/target/fresh'), 'utf8'), 'fresh');
-      assert.equal(readdirSync(join(dir, 'backend/target')).includes('old'), hash === 'a');
+      assert.equal(readdirSync(join(dir, 'backend/target')).includes('old'), kept, `hash ${hash}, cap ${cap}`);
     } finally { rmSync(dir, {recursive: true, force: true}); }
   }
+  assert.equal(step.env.TARGET_DISCARD_MB, '3072');
   assert.equal(step.env.CACHE_PRIMARY, '${{ steps.rust-cache.outputs.cache-primary-key }}');
   assert.equal(step.env.CACHE_MATCHED, '${{ steps.rust-cache.outputs.cache-matched-key }}');
 });

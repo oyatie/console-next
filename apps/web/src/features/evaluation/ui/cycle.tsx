@@ -50,7 +50,7 @@ function CycleRecord({ cycleId }: { cycleId: string }) {
   const actionable = !!action && !report?.blockers.length && canManage && !transition.isPending && !flight.isFetching && !detail.isFetching && !flight.error && !detail.error;
   return <RecordPattern q={readGroup([detail, flight, auth])}
     back={{ to: "/evaluation", label: t("evaluation.title") }}
-    head={{ title: cycle?.name ?? t("evaluation.details"), titleId: "evaluation-cycle-title" }}
+    head={{ title: t("evaluation.details"), recordTitle: cycle?.name, titleId: "evaluation-cycle-title" }}
     sections={cycle && report && <>
       <KeyValue items={[
         { key: "stage", label: t("evaluation.stage"), value: t(`evaluation.stage.${cycle.stage}`) },

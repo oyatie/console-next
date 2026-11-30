@@ -121,7 +121,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
       q={q}
       back={{ to: "/access/policies", label: t("accessPolicies.title") }}
       head={{
-        title: draft?.title ?? t("accessPolicies.title"),
+        title: t("accessPolicies.title"), recordTitle: draft?.title,
         meta: draft ? <Chip tone="info">{draft.status}</Chip> : undefined,
       }}
       notes={<CommandError error={err} />}

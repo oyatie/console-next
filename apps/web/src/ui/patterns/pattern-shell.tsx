@@ -23,6 +23,8 @@ export type PatternHead = Pick<
   PageHeadProps,
   "title" | "titleId" | "crumbs" | "meta" | "filters" | "tools" | "asOf" | "actions" | "tabs"
 > & {
+  /** Record identity shown only while the governing read is authorized. `title` is the public fallback. */
+  recordTitle?: ReactNode;
   primary?: MenuAction & { disabled?: boolean; icon?: ReactNode };
   commands?: { label: string; items: readonly MenuAction[] };
 };
@@ -105,7 +107,6 @@ export function PatternShell({
 }) {
   const experience = useActiveExperienceId();
   const useBaselineFallback = Boolean(baseline && experience === "baseline");
-  useScreenStatusBar(useBaselineFallback ? null : statusSegments);
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);
   const { shellOwnsH1 } = useContext(PagePhoneHeader);
@@ -114,6 +115,9 @@ export function PatternShell({
   const refused = view === "denied" || view === "not-found";
   if (refused && latchedRefusal !== q.error) setLatchedRefusal(q.error);
   if (view === "ready" && !q.isPlaceholderData && latchedRefusal) setLatchedRefusal(null);
+  const verified = view === "ready" && !q.isPlaceholderData;
+  const withheld = refused || Boolean(latchedRefusal && !verified);
+  useScreenStatusBar(useBaselineFallback || withheld || q.isPlaceholderData ? null : statusSegments);
   // A read started after a failure is "loading" again; the toolbar that started it (and its focus) stays.
   const [answered, setAnswered] = useState(false);
   if (view !== "loading" && !answered) setAnswered(true);
@@ -142,7 +146,8 @@ export function PatternShell({
           back={back}
           own={own}
           removed={removed}
-          head={available => {
+          head={readAvailable => {
+            const available = readAvailable && !withheld && !q.isPlaceholderData;
             const hasExtra =
               available &&
               Boolean(
@@ -163,7 +168,7 @@ export function PatternShell({
                 <PageHeadingLevel value={headingLevel}>
                   <PageHead
                     band
-                    title={head.title}
+                    title={available && q.data !== undefined ? head.recordTitle ?? head.title : head.title}
                     titleId={head.titleId}
                     crumbs={available ? head.crumbs : undefined}
                     meta={available ? head.meta : undefined}

@@ -19,7 +19,7 @@ import { activeLink, PLATFORM_NAV, TENANT_NAV, type NavLink } from "../nav";
 import { ConsoleStatusBar } from "./console-status-bar";
 import { ConsoleTopBar } from "./console-top-bar";
 import { tabIconForHref } from "./tab-icon";
-import { useResolvedTabTitle } from "./tab-titles";
+import { useResolvedTabTitle, useLabeledWorkspaceTabs } from "./tab-titles";
 import { useConsoleCounts } from "./use-console-counts";
 import { useDesktopChromeHeld } from "./use-desktop-chrome-held";
 import { useWorkspaceTabs } from "./workspace-tabs-state";
@@ -136,9 +136,8 @@ function ConsoleLayout({
   // A record tab shows a stand-in title until the record's own lands with the screen's first answer. It is settled once
   // the screen stops reading (a refused record never names it), and stays settled for that tab while background reads
   // come and go.
-  const reads = useIsFetching({ type: "active" });
   const routing = useRouterState({ select: state => state.status === "pending" });
-  const screenReading = reads > 0 || routing;
+  const screenReading = useIsFetching({ type: "active" }) > 0 || routing;
   const [titleSettled, setTitleSettled] = useState<string>();
   if (!isFallback && titleSettled !== tabTarget) setTitleSettled(tabTarget);
   // Checked a frame after the screen's own reads have started, which happens after this render.
@@ -150,14 +149,15 @@ function ConsoleLayout({
   const titlePending = isFallback && titleSettled !== tabTarget;
 
   // A tab's icon comes from the nav table, not the reader's menu, so the tab keeps its width when the menu lands.
+  const labeledTabs = useLabeledWorkspaceTabs(workspaceTabs.tabs);
   const tabsWithIcons = useMemo(() => {
     const iconLinks = (platform ? PLATFORM_NAV : TENANT_NAV).flatMap(group => group.links);
-    return workspaceTabs.tabs.map(tab => ({
+    return labeledTabs.map(tab => ({
       ...tab,
       icon: tabIconForHref(tab.href, iconLinks),
       pending: titlePending && tab.id === workspaceTabs.activeId && tab.label === currentTitle,
     }));
-  }, [workspaceTabs.tabs, workspaceTabs.activeId, platform, titlePending, currentTitle]);
+  }, [labeledTabs, workspaceTabs.activeId, platform, titlePending, currentTitle]);
 
   useKeys(
     platform

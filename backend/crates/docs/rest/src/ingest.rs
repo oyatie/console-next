@@ -25,7 +25,7 @@ const MAX_TOKEN: usize = 128 * 1024;
 pub(crate) struct Intake {
     storage: SeaweedS3Storage,
     anchors: PathBuf,
-    openssl: PathBuf,
+    verifier: timestamp::Verifier,
     attestor: PgPool,
     retention_days: i64,
     concurrency: Semaphore,
@@ -41,10 +41,8 @@ impl Intake {
         if !anchors.is_absolute() || !(1..=36525).contains(&retention_days) {
             return None;
         }
-        let openssl = std::env::var_os("CONSOLE_EVIDENCE_OPENSSL_BIN")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/usr/bin/openssl"));
-        if !openssl.is_absolute() || !openssl.is_file() || !anchors.is_file() {
+        let verifier = timestamp::Verifier::configured()?;
+        if !anchors.is_file() {
             return None;
         }
         let connection = match std::env::var_os("CONSOLE_EVIDENCE_ATTESTOR_DATABASE_URL_FILE") {
@@ -58,7 +56,7 @@ impl Intake {
         Some(Arc::new(Self {
             storage,
             anchors,
-            openssl,
+            verifier,
             attestor,
             retention_days,
             concurrency: Semaphore::new(2),
@@ -165,7 +163,7 @@ async fn receive(
         }
         row
     } else {
-        let stamp = timestamp::verify(&intake.openssl, &intake.anchors, &token, &original_hash)
+        let stamp = timestamp::verify(&intake.verifier, &intake.anchors, &token, &original_hash)
             .await
             .map_err(|e| match e {
                 timestamp::TimestampError::Invalid => RestError {

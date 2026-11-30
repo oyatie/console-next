@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
 use tokio::{io::AsyncWriteExt, process::Command};
 
 #[derive(Debug)]
@@ -14,10 +18,28 @@ pub(super) struct VerifiedTimestamp {
     pub anchors_sha256: String,
 }
 
+const BUNDLED: &str = "/app/console-verify-timestamp";
+
+pub(super) enum Verifier {
+    Bundled,
+    OpenSsl(PathBuf),
+}
+
+impl Verifier {
+    pub(super) fn configured() -> Option<Self> {
+        let path = match std::env::var_os("CONSOLE_EVIDENCE_OPENSSL_BIN") {
+            Some(override_path) => PathBuf::from(override_path),
+            None if Path::new(BUNDLED).is_file() => return Some(Self::Bundled),
+            None => PathBuf::from("/usr/bin/openssl"),
+        };
+        (path.is_absolute() && path.is_file()).then_some(Self::OpenSsl(path))
+    }
+}
+
 /// Verify the signed RFC 3161 token using only the deployment's TSA anchors.
 /// The client supplies DER token bytes and the service hashes the original.
 pub(super) async fn verify(
-    openssl: &Path,
+    verifier: &Verifier,
     anchors: &Path,
     token: &[u8],
     sha256: &str,
@@ -26,28 +48,14 @@ pub(super) async fn verify(
         return Err(TimestampError::Unavailable);
     }
     let roots = std::fs::read(anchors).map_err(|_| TimestampError::Unavailable)?;
-    let mut signature = Command::new(openssl);
-    signature
-        .args([
-            "ts",
-            "-verify",
-            "-token_in",
-            "-in",
-            "/dev/stdin",
-            "-digest",
-            sha256,
-            "-auth_level",
-            "2",
-            "-CAfile",
-        ])
-        .arg(anchors);
-    run(signature, token).await?;
-
-    // OpenSSL's -digest accepts a precomputed imprint. Verify its algorithm as
-    // well, since multiple hash algorithms produce 32-byte outputs.
-    let mut inspect = Command::new(openssl);
-    inspect.args(["ts", "-reply", "-token_in", "-in", "/dev/stdin", "-text"]);
-    let text = run(inspect, token).await?;
+    let text = match verifier {
+        Verifier::Bundled => {
+            let mut cmd = Command::new(BUNDLED);
+            cmd.arg(anchors).arg(sha256);
+            run(cmd, token).await?
+        }
+        Verifier::OpenSsl(path) => verify_with_cli(path, anchors, token, sha256).await?,
+    };
     let text = std::str::from_utf8(&text).map_err(|_| TimestampError::Invalid)?;
     let field = |name: &str| {
         text.lines()
@@ -87,11 +95,40 @@ pub(super) async fn verify(
     })
 }
 
+async fn verify_with_cli(
+    openssl: &Path,
+    anchors: &Path,
+    token: &[u8],
+    sha256: &str,
+) -> Result<Vec<u8>, TimestampError> {
+    let mut signature = Command::new(openssl);
+    signature
+        .args([
+            "ts",
+            "-verify",
+            "-token_in",
+            "-in",
+            "/dev/stdin",
+            "-digest",
+            sha256,
+            "-auth_level",
+            "2",
+            "-CAfile",
+        ])
+        .arg(anchors);
+    run(signature, token).await?;
+
+    // OpenSSL's -digest accepts a precomputed imprint. Verify its algorithm as
+    // well, since multiple hash algorithms produce 32-byte outputs.
+    let mut inspect = Command::new(openssl);
+    inspect.args(["ts", "-reply", "-token_in", "-in", "/dev/stdin", "-text"]);
+    run(inspect, token).await
+}
+
 async fn run(mut cmd: Command, token: &[u8]) -> Result<Vec<u8>, TimestampError> {
     let mut child = cmd
         .env_clear()
         .env("LC_ALL", "C")
-        .env("LD_LIBRARY_PATH", "/app/tsa-openssl")
         .env("OPENSSL_CONF", "/dev/null")
         .env("SSL_CERT_FILE", "/dev/null")
         .env("SSL_CERT_DIR", "/dev/null")

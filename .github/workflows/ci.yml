@@ -512,8 +512,9 @@ jobs:
     needs: [affected]
     if: *backend-affected
     runs-on: ubuntu-24.04-arm
-    # Measured tests take 25m; reserve setup, result upload and bounded cache maintenance.
-    timeout-minutes: 40
+    # A cold build takes 37m and the tests 2m. Caches can be evicted at any time, so the budget holds a cold build,
+    # plus setup, result upload and bounded cache maintenance.
+    timeout-minutes: 50
     permissions: {contents: read}
     defaults: *backend-defaults
     env:
@@ -582,9 +583,16 @@ jobs:
         env:
           CACHE_PRIMARY: ${{ steps.rust-cache.outputs.cache-primary-key }}
           CACHE_MATCHED: ${{ steps.rust-cache.outputs.cache-matched-key }}
+          # A complete target is about 1.3 GB, and two retained copies at this cap fit the 10 GB repository cache.
+          # Beyond it, outputs left by earlier lockfiles are dropped.
+          TARGET_DISCARD_MB: "3072"
         run: |
-          if [[ -n "$CACHE_MATCHED" && "${CACHE_MATCHED%-*}" != "${CACHE_PRIMARY%-*}" ]]; then
-            rm -rf "$GITHUB_WORKSPACE/backend/target"
+          # The queue's deltas are relative to the target it restored, which is this one even across a lockfile
+          # change. Dropping it would save only the changed outputs and leave every later build cold.
+          target="$GITHUB_WORKSPACE/backend/target"
+          if [[ -n "$CACHE_MATCHED" && "${CACHE_MATCHED%-*}" != "${CACHE_PRIMARY%-*}" && -d "$target" ]] &&
+            (( $(du -sm "$target" | cut -f1) > TARGET_DISCARD_MB )); then
+            rm -rf "$target"
           fi
           shopt -s nullglob
           for archive in "$RUNNER_TEMP"/rust-cache/registry-*.tgz; do tar -xzf "$archive" -C "$HOME"; done

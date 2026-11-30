@@ -31,10 +31,10 @@ COPY docs/specs/cedar-pbac-coexistence-map.json /src/docs/specs/
 ENV SQLX_OFFLINE=true
 RUN cargo fetch --locked
 RUN --network=none cargo build --locked --release -p console-app --bin console-app --offline
-# Preserve the pinned build image's matching OpenSSL CLI and shared libraries.
-RUN mkdir -p /tmp/tsa-openssl && \
-    ldd /usr/bin/openssl | awk '/lib(ssl|crypto)\.so/{print $3}' | xargs -r -I '{}' cp -L '{}' /tmp/tsa-openssl/ && \
-    test -s /tmp/tsa-openssl/libcrypto.so.3
+RUN --network=none cc -std=c11 -DOPENSSL_API_COMPAT=30000 -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+    -fPIE -pie -Wl,-z,relro,-z,now -o /tmp/console-verify-timestamp \
+    crates/docs/rest/native/verify-timestamp.c -lcrypto && \
+    sh crates/docs/rest/tests/support/check-timestamp-verifier.sh /tmp/console-verify-timestamp
 
 FROM ${RUNTIME_IMAGE}
 ARG SOURCE_REVISION
@@ -44,8 +44,7 @@ LABEL org.opencontainers.image.revision="${SOURCE_REVISION}" \
       com.cosskorea.console.web.revision="${SOURCE_REVISION}"
 WORKDIR /app
 COPY --from=backend /src/backend/target/release/console-app /app/console-app
-COPY --from=backend /usr/bin/openssl /usr/bin/openssl
-COPY --from=backend /tmp/tsa-openssl /app/tsa-openssl
+COPY --from=backend /tmp/console-verify-timestamp /app/console-verify-timestamp
 COPY --from=web /src/apps/web/dist /app/web
 COPY --from=web /src/apps/ops/dist /app/ops
 COPY --from=web /src/api-probe.json /app/api-probe.json

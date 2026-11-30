@@ -74,7 +74,7 @@ export function GridConsole({
       q={q}
       back={{ to: "/people", label: t("people.title") }}
       head={{
-        title: t("bulkGrid.title", { scope }),
+        title: t("bulkGrid.crumb"), recordTitle: t("bulkGrid.title", { scope }),
         crumbs: <Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("bulkGrid.crumb")} />,
         actions: (
           <IconButton label={t("bulk.page.close")} onClick={onClose}>

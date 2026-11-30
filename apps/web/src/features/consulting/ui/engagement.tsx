@@ -31,7 +31,7 @@ export function ConsultingEngagement() {
   const canManage = useServedCapability("served_consulting_manage");
   const [kind, edit] = useState<Change["kind"]>();
   const actions = row && canManage ? availableChanges(row) : [];
-  return <RecordPattern q={readGroup([query, history])} head={{ title: row?.title ?? t("consulting.detail"), titleId: "consulting-record" }}
+  return <RecordPattern q={readGroup([query, history])} head={{ title: t("consulting.detail"), recordTitle: row?.title, titleId: "consulting-record" }}
     back={{ to: "/consulting", label: t("consulting.title") }}
     sections={row && <>
       <RecordPaneSection title={t("consulting.detail")}><KeyValue items={facts(row)} />
