@@ -228,6 +228,9 @@ impl HrService {
         } else {
             created
         };
+        if !replayed {
+            crate::import::statistics::refresh_when_stale(&self.pool, org).await;
+        }
         // Only the registration transaction checked which namesakes the creator may see.
         detail.warnings = warnings;
         detail

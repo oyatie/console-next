@@ -9,6 +9,8 @@ mod inbox_pool;
 mod period_support;
 #[path = "inbox_journey/place_followups.rs"]
 mod place_followups;
+#[path = "inbox_journey/statistics_refresh.rs"]
+mod statistics_refresh;
 
 use ::http::StatusCode;
 use serde_json::{Value, json};
@@ -218,6 +220,22 @@ async fn two_thousand_product_created_people_keep_first_page_under_budget_and_cu
     let (ctx, probe) = inbox_pool::context(&pool, org, user).await;
     inbox(&ctx).await;
     let (_, _, branch, unit) = http::structure(&ctx).await;
+    // Autovacuum analyzes at no fixed time: the employee tables keep only what the product refreshes.
+    for table in [
+        "employees",
+        "employee_employment_profiles",
+        "employment_source_bindings",
+        "employment_revisions",
+        "employment_assignments",
+        "employee_lifecycle_events",
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "ALTER TABLE {table} SET (autovacuum_enabled = false); ANALYZE {table}"
+        )))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
     let mut expected = BTreeSet::new();
     for index in 0..2_000 {
         let body = http::employee_body(&format!("INBOX-{index:04}"), &branch, &unit);
