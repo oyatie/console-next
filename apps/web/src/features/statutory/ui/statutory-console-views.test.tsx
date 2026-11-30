@@ -21,7 +21,7 @@ vi.mock("../../../ui/patterns/list-record", () => ({ ListRecord: ({ views }: Lis
 
 beforeAll(() => loadCatalog("ko"));
 
-// The 해야 함 view keeps its count's room while the filings read is pending (on arrival, a linked filing included), so the
+// The pending view keeps its count's room while the filings read is pending (on arrival, a linked filing included), so the
 // filters beside it never slide when the count lands.
 test("the pending view holds its count slot until the filings answer", () => {
   const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><StatutoryConsole baseline={() => null} /></QueryClientProvider>);

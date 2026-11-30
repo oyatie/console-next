@@ -18,9 +18,9 @@ beforeAll(() => loadCatalog("ko"));
 type Detail = components["schemas"]["OrgChangeDetail"];
 const written: Detail = {
   id: "applied-change", code: "OC-2026-0001", kind: "REORG", status: "APPLIED",
-  target: { kind: "ORG_UNIT", ref: "unit", label: "개발팀" },
-  effectiveDate: "2026-12-01", reason: "조직 정비", headcount: 1, siteCount: 0, teamCount: 1,
-  draftedBy: "drafter", draftedByName: "김인사", createdAt: "2026-12-01T00:10:00Z", updatedAt: "2026-12-01T00:10:00Z",
+  target: { kind: "ORG_UNIT", ref: "unit", label: "Platform team" },
+  effectiveDate: "2026-12-01", reason: "Team restructure", headcount: 1, siteCount: 0, teamCount: 1,
+  draftedBy: "drafter", draftedByName: "Synthetic HR", createdAt: "2026-12-01T00:10:00Z", updatedAt: "2026-12-01T00:10:00Z",
   proposal: [], approvalSteps: [], settlementItems: [], events: [],
 };
 const routed: Detail = {
@@ -42,16 +42,16 @@ async function render(record: Detail) {
   return html;
 }
 
-// A change that is not routed (the default) is written and applied, never drafted for a 결재: its record names who wrote it.
-test("an unrouted change's Console record says who wrote it, and nothing of 기안, 상신 or 결재", async () => {
+// A change that is not routed (the default) is written and applied, never drafted for approval: its record names who wrote it.
+test("an unrouted change's Console record says who wrote it, and nothing of an approval document", async () => {
   const html = await render(written);
   expect(html).toContain(written.reason);
   expect(html).toContain(t("orgChange.field.author"));
   expect(html).toContain(t("orgChange.field.writtenOn"));
-  expect(html).not.toMatch(/기안|상신|결재/);
+  for (const term of [t("approvals.title"), t("approvals.field.requester"), t("approvals.field.requestedAt")]) expect(html, term).not.toContain(term);
 });
 
-test("a routed change's Console record keeps the approval document's 기안자 and 기안일", async () => {
+test("a routed change's Console record keeps the approval document's drafter and drafting date", async () => {
   const html = await render(routed);
   expect(html).toContain(t("approvals.field.requester"));
   expect(html).toContain(t("approvals.field.requestedAt"));

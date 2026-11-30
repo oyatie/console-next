@@ -11,18 +11,20 @@ beforeAll(() => loadCatalog("ko"));
 const pane = (task: FilingTask) =>
   renderToStaticMarkup(<>{buildFilingSidePane({ task, onClose: vi.fn(), onRecord: vi.fn(), onRequest: vi.fn(), onUndo: vi.fn(), undoing: false }).children}</>);
 const term = (label: string) => `>${label}</dt>`;
+const EVIDENCE = "Insurer confirmed; evidence kept";
+const LOSS_REASON = "Contract term ended";
 
 // A filing's free text is the loss's specific reason on a loss, and the evidence for the reason on a not-applicable record.
 test("a not-applicable filing's pane names its free text as the evidence for the reason, not a loss reason", () => {
-  const html = pane({ ...filingTask, state: "NOT_APPLICABLE", record_action: "NOT_APPLICABLE", not_applicable_reason: "OTHER_LEGAL_GROUND", detail: "공단 확인 · 근거 보관" } as FilingTask);
+  const html = pane({ ...filingTask, state: "NOT_APPLICABLE", record_action: "NOT_APPLICABLE", not_applicable_reason: "OTHER_LEGAL_GROUND", detail: EVIDENCE } as FilingTask);
   expect(html).toContain(term(t("statutory.reasonEvidence")));
-  expect(html).toContain("공단 확인 · 근거 보관");
+  expect(html).toContain(EVIDENCE);
   expect(html).not.toContain(term(t("statutory.detail")));
 });
 
 test("a recorded loss keeps its specific loss reason", () => {
-  const html = pane({ ...filingTask, kind: "LOSE", state: "DONE", record_action: "COMPLETE", completed_on: "2026-09-10", detail: "계약 기간 만료" } as FilingTask);
+  const html = pane({ ...filingTask, kind: "LOSE", state: "DONE", record_action: "COMPLETE", completed_on: "2026-09-10", detail: LOSS_REASON } as FilingTask);
   expect(html).toContain(term(t("statutory.detail")));
-  expect(html).toContain("계약 기간 만료");
+  expect(html).toContain(LOSS_REASON);
   expect(html).not.toContain(term(t("statutory.reasonEvidence")));
 });

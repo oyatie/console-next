@@ -25,7 +25,7 @@ const dry = {
   run_id: 'run-1', input_rows: 2, candidate_rows: 2, preserved_rows: 0,
   insert_candidates: 2, update_candidates: 0, unchanged_rows: 0, excluded_rows: 0, unsettled_rows: 0,
   companies: [], org_unit_bound_rows: 2, org_unit_unbound_rows: 0, unresolved_org_units: [],
-  dry_run_digest: 'a'.repeat(64), decisions: {}, remembered: [], auto_mapped: [{ value: '정규직', code: 'REGULAR', rows: 2 }],
+  dry_run_digest: 'a'.repeat(64), decisions: {}, remembered: [], auto_mapped: [{ value: 'Full-time', code: 'REGULAR', rows: 2 }],
   employment_type_empty_rows: 0, unplaced: { rows: 0, by_reason: {} }, phone_unstored_rows: 0,
   review: { count: 0, blocking: 0, items: [], groups: [] },
   rows: [{ source_key: 'S1:2', sheet: 'S1', row: 2, name: 'RowA', outcome: 'insert' }, { source_key: 'S1:3', sheet: 'S1', row: 3, name: 'RowB', outcome: 'insert' }],
@@ -82,6 +82,6 @@ test("choosing a catalog-matched value opens its answer in the Console inspector
   await openBrowserTestPage(page, server.resolvedUrls!.local[0]!, values);
   const inspector = page.locator("section").filter({ has: page.locator("#import-inspector") });
   await expect(inspector.locator("#import-resolve")).toHaveCount(0);
-  await values.getByRole("row").filter({ hasText: "정규직" }).click();
-  await expect(inspector.locator("section[aria-labelledby='import-resolve']")).toContainText("정규직");
+  await values.getByRole("row").filter({ hasText: "Full-time" }).click();
+  await expect(inspector.locator("section[aria-labelledby='import-resolve']")).toContainText("Full-time");
 }, 60_000);

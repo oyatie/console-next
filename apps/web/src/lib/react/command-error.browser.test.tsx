@@ -38,12 +38,12 @@ beforeAll(async () => {
       import { CommandError } from '/apps/web/src/lib/react/command-error.tsx';
       await loadCatalog('ko');
       const h = React.createElement;
-      const lastChange = { actor_name: '김정정', actor_kind: 'USER', recorded_at: '2026-10-09T05:06:00Z', fields: ['main_phone'], audit_id: 'audit-1', redacted: false };
+      const lastChange = { actor_name: 'Synthetic Editor', actor_kind: 'USER', recorded_at: '2026-10-09T05:06:00Z', fields: ['main_phone'], audit_id: 'audit-1', redacted: false };
       const stale = new ApiError(409, 'stale_revision', 'record changed', [], 'operation-1', true, [], { lastChange });
       const invalid = new ApiError(422, 'validation_failed', 'invalid', [], 'operation-2', true, [], { errors: [{ field: 'main_phone', code: 'invalid' }] });
       const root = createRootRoute({ component: () => h('main', null,
-        h('section', { 'data-case': 'stale', style: { width: 560 } }, h(CommandError, { error: stale, historyHref: '/history', fieldLabel: () => '대표전화' })),
-        h('section', { 'data-case': 'invalid', style: { width: 560 } }, h(CommandError, { error: invalid, fieldLabel: () => '대표전화' }))) });
+        h('section', { 'data-case': 'stale', style: { width: 560 } }, h(CommandError, { error: stale, historyHref: '/history', fieldLabel: () => 'Main phone' })),
+        h('section', { 'data-case': 'invalid', style: { width: 560 } }, h(CommandError, { error: invalid, fieldLabel: () => 'Main phone' }))) });
       const routeTree = root.addChildren([createRoute({ getParentRoute: () => root, path: '/requests/$id' }), createRoute({ getParentRoute: () => root, path: '/history' })]);
       const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) });
       createRoot(document.getElementById('root')).render(h(RouterProvider, { router }));

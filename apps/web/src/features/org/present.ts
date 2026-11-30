@@ -88,7 +88,7 @@ const CHAIN = 4;
 export const isRouted = (d: Pick<Detail, "approvalSteps" | "status">) =>
   d.approvalSteps.length > 0 || d.status === "IN_APPROVAL" || d.status === "REJECTED";
 
-/** Who wrote the change and when: an approval document's 기안자 and 기안일 only for a routed change, never on the default path. */
+/** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
 export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
   isRouted(d)
     ? { by: t("approvals.field.requester"), on: t("approvals.field.requestedAt") }
