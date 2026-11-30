@@ -26,7 +26,9 @@
   color: var(--ink);
 }
 
+/* As the bar's own fallback link: a reserved minimum, so a short name keeps its box in any face. */
 .accountName {
+  min-inline-size: calc(var(--space-6) * 2);
   max-inline-size: calc(var(--space-6) * 10);
   overflow: hidden;
   text-overflow: ellipsis;

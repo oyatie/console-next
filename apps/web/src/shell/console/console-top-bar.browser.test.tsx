@@ -7,9 +7,41 @@ import { mountBrowserModule, type MountedGallery } from "../../lib/gallery-brows
 import { SINGLE_KEYS_KEY } from "../../lib/prefs";
 
 let mounted: MountedGallery;
+let late: MountedGallery;
 
 beforeAll(async () => {
   await loadCatalog("ko");
+  // The bar as a cold route draws it: the reader's own read (tenant, person) and the menu answer after it is drawn.
+  late = await mountBrowserModule({
+    slug: "console-top-bar-late-inputs",
+    readySelector: "#console-top-account",
+    viewport: { width: 1280, height: 800 },
+    moduleCode: `
+      import { createElement as h, useEffect, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+      import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+      import { loadCatalog, t } from '@console/i18n';
+      import { ConsoleTopBar } from '/apps/web/src/shell/console/console-top-bar.tsx';
+      import '/apps/web/src/app.css';
+      await loadCatalog('ko');
+      document.documentElement.dataset.experience = 'console';
+      const links = [['/', 'shell.link.todo', true], ['/people/requests', 'shell.link.requests'], ['/approvals', 'shell.link.approvals', true],
+        ['/org', 'shell.link.org'], ['/team', 'shell.link.team'], ['/people', 'shell.link.people'], ['/attendance', 'shell.link.attendance'],
+        ['/payroll', 'shell.link.payroll'], ['/statutory', 'shell.link.statutory'], ['/access', 'shell.link.access'], ['/audit', 'shell.link.audit'],
+        ['/settings/mail', 'mailSettings.title'], ['/settings', 'shell.link.settings']];
+      const menu = links.map(([href, label, reserveCount]) => ({ id: href, href, label: t(label), reserveCount }));
+      function Bar() {
+        const [props, setProps] = useState({ profilePending: true, navigationState: 'loading', menu: false, displayName: '김인사', currentModuleTo: '/people' });
+        useEffect(() => { window.setBar = next => setProps(prev => ({ ...prev, ...next })); }, []);
+        return h(ConsoleTopBar, { platform: false, restoring: false, defaultHref: '/', navigationNotice: null, onNavigate: () => {}, onSearch: () => {},
+          ...props, navItems: props.menu ? menu : [] });
+      }
+      const rootRoute = createRootRoute({ component: Bar });
+      const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/people'] }) });
+      createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h(RouterProvider, { router })));
+    `,
+  });
   mounted = await mountBrowserModule({
     slug: "console-top-bar-single-keys",
     readySelector: 'header[data-surface="chrome"] button[aria-keyshortcuts]',
@@ -38,6 +70,70 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await mounted?.close();
+  await late?.close();
+});
+
+type Edges = [left: number, top: number, right: number, bottom: number];
+
+/**
+ * Applies a late input to the bar and samples every bar control each frame until it settles. A control is keyed by
+ * what it is, not where it is: the brand, the search, the account, and each module link (or the overflow) by its href.
+ */
+async function landing(change: Record<string, unknown>, nameFaceLands = false) {
+  return late.page.evaluate(async ([next, face]) => {
+    const bar = document.querySelector('header[data-surface="chrome"]')!;
+    const key = (el: Element) => el.closest("nav") ? `nav ${el.getAttribute("href") ?? "more"}`
+      : el.matches("[aria-keyshortcuts]") ? "search" : el.id === "console-top-account" || el.getAttribute("href") === "/account" ? "account" : "brand";
+    const measure = () => Object.fromEntries([...bar.querySelectorAll("a[href], button")].filter(el => el.getClientRects().length > 0).map(el => {
+      const r = el.getBoundingClientRect();
+      return [key(el), [r.left, r.top, r.right, r.bottom].map(Math.round)];
+    }));
+    const frames = [measure()];
+    (window as unknown as { setBar: (p: unknown) => void }).setBar(next);
+    if (face) document.querySelector<HTMLElement>("#console-top-account > bdi")!.style.removeProperty("font-family");
+    const end = performance.now() + 600;
+    while (performance.now() < end) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      frames.push(measure());
+    }
+    return frames as Record<string, Edges>[];
+  }, [change, nameFaceLands] as const);
+}
+
+/**
+ * Each control's moves across the frames, every edge compared. A control named in `grows` had its own text land and
+ * is held only to the edges it grows from: the brand to its start, the account to its end.
+ */
+function moves(frames: Record<string, Edges>[], grows: readonly ("brand" | "account")[] = []) {
+  const held: Record<string, (e: Edges) => number[]> = { brand: ([left, top]) => [left, top], account: ([, top, right]) => [top, right] };
+  const first: Record<string, number[]> = {};
+  const moved = new Set<string>();
+  for (const frame of frames) {
+    for (const [name, edges] of Object.entries(frame)) {
+      const at = grows.includes(name as "brand") ? held[name]!(edges) : edges;
+      first[name] ??= at;
+      if (at.join() !== first[name]!.join()) moved.add(`${name}: ${first[name]!.join()} → ${at.join()}`);
+    }
+  }
+  return [...moved];
+}
+
+test("no bar control moves as the tenant, the person, the menu and a name's font land after the bar is drawn", async () => {
+  const { page } = late;
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  // The reader's own read answers: the tenant's name and phase and the person's unit and position, together.
+  expect(moves(await landing({ profilePending: false, tenantName: "새온그룹 주식회사", tenantPhase: "SETUP", displayName: "김인사 · 인사부 사원" }), ["brand", "account"])).toEqual([]);
+  // The menu answers: thirteen modules, more than fit at 1280px, so some fold into the overflow.
+  expect(moves(await landing({ navigationState: "ready", menu: true }))).toEqual([]);
+  await element(page.getByRole("button", { name: t("shell.nav.more") })).toBeVisible();
+  // A short name drawn first in a fallback face, then in the UI face: every control keeps its box, the account's too.
+  await landing({ displayName: "Dana Kim" });
+  await page.evaluate(() => { document.querySelector<HTMLElement>("#console-top-account > bdi")!.style.fontFamily = "sans-serif"; });
+  expect(moves(await landing({}, true))).toEqual([]);
+  // A module in the overflow becomes current: it joins the bar in place of others, and the overflow stays where it was.
+  const frames = await landing({ currentModuleTo: "/settings" });
+  expect(moves(frames.map(frame => Object.fromEntries(Object.entries(frame).filter(([name]) => !name.startsWith("nav /")))))).toEqual([]);
+  expect(frames.at(-1)!["nav /settings"]).toBeDefined();
 });
 
 test("the brand is an 18px mark drawn on the bar itself, its strokes in the bar's ink and its square in amber", async () => {

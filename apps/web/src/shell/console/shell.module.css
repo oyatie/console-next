@@ -87,10 +87,11 @@
   color: var(--primary);
 }
 
+/* Its width is what the bar leaves, never its own items': the menu landing or folding cannot squeeze the search. */
 .navHost {
   display: flex;
   align-items: stretch;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -164,7 +165,9 @@
   cursor: pointer;
 }
 
+/* A reserved minimum, never a cap: a short name keeps the same box in any face, so a late glyph moves nothing. */
 .accountName {
+  min-inline-size: calc(var(--space-6) * 2);
   max-inline-size: calc(var(--space-6) * 10);
 }
 

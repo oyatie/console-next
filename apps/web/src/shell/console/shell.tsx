@@ -202,8 +202,8 @@ function ConsoleLayout({
   // My profile alone would span the bottom bar until the menu lands, then jump to its own slot. It stays reachable while
   // the menu is away, in the last of the bar's five places, and keeps that place if the menu's read fails.
   const menuAway = !platform && navigationState !== "ready" && phoneHeader?.phoneNav !== "self-service";
-  const awaitingProfile = Boolean(session.token) && !platform && !pending && profileRead.isPending;
-  const holding = useDesktopChromeHeld(restoring, awaitingProfile);
+  const profilePending = Boolean(session.token) && !platform && profileRead.isPending;
+  const holding = useDesktopChromeHeld(restoring, profilePending && !pending);
 
   return (
     <PagePhoneHeader value={phoneHeaderValue}>
@@ -216,6 +216,7 @@ function ConsoleLayout({
               defaultHref={defaultHref}
               tenantName={effectiveTenantName}
               tenantPhase={effectiveTenantPhase}
+              profilePending={profilePending}
               navigationState={navigationState}
               navigationNotice={navigationNotice}
               navItems={navItems}
@@ -243,9 +244,7 @@ function ConsoleLayout({
                       data-workspace-tab=""
                       onKeyDown={props.onKeyDown}
                       onClick={event => {
-                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-                          return;
-                        }
+                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                         event.preventDefault();
                         workspaceTabs.selectTab(tab);
                       }}
