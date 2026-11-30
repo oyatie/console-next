@@ -13,15 +13,12 @@ function reserveSpace() {
 
 function clearActions() {
   if (!host) return;
-  // Only a bar the dock would cover where it rests lifts it. A bar pinned in #main sits above that place once #main's
-  // padding holds the dock as it is now (so that comes first); lifting for it grew the padding, raised the bar and
-  // lifted the dock again. The resting place leaves out the current lift, so no verdict depends on the one before it.
-  reserveSpace();
-  const foot = host.getBoundingClientRect().bottom + (parseFloat(host.style.getPropertyValue("--dock-clearance")) || 0);
-  const top = foot - host.scrollHeight;
+  // Only a bar reaching down past the dock's foot lifts it. A bar higher up is pinned in #main, whose padding already
+  // keeps it above the dock; lifting for it grew that padding, which raised the bar, which lifted the dock again.
+  const foot = host.getBoundingClientRect().bottom;
   const clearance = Math.max(0, ...Array.from(bars, bar => {
     const rect = bar.getBoundingClientRect();
-    return rect.bottom > top && rect.top < foot ? innerHeight - rect.top : 0;
+    return rect.bottom >= foot && rect.top < innerHeight ? innerHeight - rect.top : 0;
   }));
   host.style.setProperty("--dock-clearance", `${clearance}px`);
   reserveSpace();
@@ -33,8 +30,7 @@ export function mountDock(target: HTMLDivElement) {
     host.className = s.dock!;
     host.dataset.statusDock = "";
     document.body.append(host);
-    // A receipt arriving or leaving changes what the dock covers.
-    observer = new ResizeObserver(clearActions);
+    observer = new ResizeObserver(reserveSpace);
     observer.observe(host);
     window.addEventListener("resize", clearActions);
     document.addEventListener("scroll", clearActions, true);
