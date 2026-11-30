@@ -119,7 +119,7 @@ test("the recovery card moves no setup control when its status lands after the t
   await page.route("**/api/v1/onboarding/terms", route => route.fulfill({ json: { version: "terms", sha256: "hash", body: "서비스 이용약관", privacy: { version: "privacy", sha256: "hash", body: "개인정보 수집·이용", policy_url: "https://example.com/privacy", review_pending: false } } }));
   // A tenant's first operator is eligible; its status answers after the terms, as a cold read can.
   await page.route("**/api/v1/auth/recovery/status", async route => {
-    await new Promise(resolve => setTimeout(resolve, 400));
+    await new Promise(done => setTimeout(done, 400));
     await route.fulfill({ json: { eligible: true, is_tenant_ops: true, holder_count: 1, max_holders: 3, contact: null, codes: { remaining: 0, total: 10 } } });
   });
   try {

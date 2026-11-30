@@ -5,13 +5,11 @@ import {
   cancelledRecoveryNotice,
   dismissCancelledRecoveryNotice,
   generateRecoveryCodes,
-  recoveryStatus,
   subscribeCancelledRecovery,
   upsertRecoveryContact,
 } from "@console/api/recovery";
 import { t } from "@console/i18n";
 import { tr } from "@console/i18n/auth-recovery";
-import { read } from "../lib/query";
 import { announce } from "../lib/react/announce";
 import { signInError } from "../lib/refusal";
 import { Banner } from "../ui/banner/banner";
@@ -21,9 +19,7 @@ import { Checks } from "../ui/choice/checks";
 import { Chip } from "../ui/chip";
 import { Dialog } from "../ui/dialog";
 import { Field, TextInput } from "../ui/field/field";
-
-/** Read by the setup screen before it shows this card, so the card lands with the screen. */
-export const recoveryStatusRead = read("/api/v1/auth/recovery/status", recoveryStatus);
+import { recoveryStatusRead } from "./recovery-status";
 
 export function SetupPasskeyRecovery({
   busy,

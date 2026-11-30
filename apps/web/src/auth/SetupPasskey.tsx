@@ -29,9 +29,9 @@ import { pauseAutofill, rememberDomain } from "./sign-in-id";
 // An operator's recovery card sits above the commit buttons: its chunk and its status are in before the card shows,
 // or their late arrival pushes the buttons from under a press. A failed status read stays hidden, as it did.
 const recoveryCard = (client: QueryClient) =>
-  chunk(import("./SetupPasskeyRecovery")).then(async (m) => {
-    await client.prefetchQuery({ ...m.recoveryStatusRead, retry: false });
-    return m;
+  Promise.all([chunk(import("./SetupPasskeyRecovery")), chunk(import("./recovery-status"))]).then(async ([card, { recoveryStatusRead }]) => {
+    await client.prefetchQuery({ ...recoveryStatusRead, retry: false });
+    return card;
   });
 
 export function SetupPasskey() {
