@@ -77,7 +77,7 @@ export function WorklistSegmentBar<T extends string>({
         {items.map(item => (
           <option key={item.id} value={item.id}>
             {item.optionLabel ?? (typeof item.label === "string" ? item.label : item.id)}
-            {item.count !== undefined ? ` (${item.count})` : ""}
+            {item.count !== undefined && item.count !== "" ? ` (${item.count})` : ""}
           </option>
         ))}
       </SelectInput>
