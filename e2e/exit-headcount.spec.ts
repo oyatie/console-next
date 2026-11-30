@@ -8,6 +8,7 @@ import { signOff } from "./sheet";
 import { shot } from "./shots";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { box } from "./structure-flows";
+import { openPaneRecord } from "./helpers/roster";
 
 async function counts(page: Page, path: string, date: string, expected: number) {
   await go(page, path);
@@ -44,7 +45,7 @@ test("the reported last working day counts in live, compare, list and exports un
   await startOperations(admin);
   await go(admin, "/people");
   await admin.getByRole("row", { name: /경계직원/ }).getByRole("rowheader", { name: "경계직원", exact: true }).click();
-  await admin.getByRole("complementary", { name: "직원 상세" }).getByRole("link", { name: "인사카드 열기" }).click();
+  await openPaneRecord(admin);
   const record = new URL(admin.url()).pathname;
   const lastDay = kstDate(0), exitDay = kstDate(1), before = kstDate(-1);
   await admin.getByRole("button", { name: "퇴직 보고" }).click();

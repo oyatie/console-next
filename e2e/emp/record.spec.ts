@@ -8,14 +8,17 @@ import { clearShifts } from "../stability";
 import { cardHeading, cutRecordUpdates, openByNumber, pick, restoreRecordUpdates, sheet } from "./steps";
 import { HERO, ROWS, saeonInSetup, staffSaeon } from "./universe";
 import { expectGovernedBirthReveal } from "../helpers/privacy";
+import { expectStat, rosterStat } from "../helpers/roster";
+import { ko } from "../../packages/i18n/src/catalogs/ko";
+import { loadCatalog, t } from "@console/i18n";
+import { setTheme } from "../shell";
+
+test.beforeAll(() => loadCatalog("ko"));
 
 // The employee record (spec employee-ux/final E1 E2 E4 E9 E10 E12) as a solo HR administrator, from an empty database
 // through the product: the click budgets of spec §5 and the refusals each screen must show (owner rule 2026-10-07).
 
-const dark = async (page: Page, on: boolean) => {
-  await page.getByRole("button", { name: on ? "어두운 화면으로 전환" : "밝은 화면으로 전환" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", on ? "dark" : "light");
-};
+const dark = (page: Page, on: boolean) => setTheme(page, on ? "dark" : "light");
 
 test("roster: first run, counts that add up, 3-year retention, a void in setup and one refused", { tag: "@hr" }, async ({ browser }) => {
   test.setTimeout(600_000); // a tenant from nothing, 34 people imported, then the journey
@@ -32,17 +35,19 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   // The import went through the API behind this page's back: a fresh load reads it (the app's own import invalidates).
   await a.goto("/people");
 
-  // E1: 재직 + 휴직 = 인원, 입사 예정 apart, the exited behind their own chip with the retention the law sets.
-  const status = a.getByRole("group", { name: "상태" });
-  await expect(status.getByRole("button", { name: /^재직 29$/ })).toBeVisible({ timeout: 15_000 });
-  await expect(status.getByRole("button", { name: /^휴직 1$/ })).toBeVisible();
-  await expect(status).toContainText("= 인원 30");
-  await expect(status.getByRole("button", { name: /^입사 예정 · 따로 1$/ })).toBeVisible();
+  // E1: 재직 and 휴직 counted apart, 입사 예정 apart, the exited behind their own status with the retention the law sets.
+  await expect(rosterStat(a, ko["people.stat.activeViewing"]).button).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+  await expectStat(a, ko["people.stat.activeViewing"], "29");
+  await expectStat(a, ko["roster.status.ON_LEAVE"], "1");
+  await expectStat(a, ko["people.stat.preHire"], "1");
+  // The list counts what the pressed status says it shows (soft: the journey goes on to prove the rest).
+  await expect.soft(a.getByText(t("people.index.range", { start: 1, end: 29, total: 29 }), { exact: true })).toBeVisible();
   await expectAccessible(a, "E1 roster");
   await dark(a, true);
   await expectAccessible(a, "E1 roster (dark)");
   await dark(a, false);
-  await status.getByRole("button", { name: /^퇴직 · 3년 보관 3$/ }).click();
+  await expectStat(a, ko["people.stat.exited"], "3");
+  await rosterStat(a, ko["people.stat.exited"]).button.click();
   await expect(a.getByRole("note").filter({ hasText: "근로기준법 제42조" })).toHaveCount(0);
   await expect(a.getByRole("row", { name: /최도현/ })).toContainText("2028. 11. 17.");
   // E9-exited: the read-only peek of an exit (retention, what follows past it, the other ways on).
@@ -79,9 +84,9 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   await expect(voiding).toBeHidden();
   expect(c.done("E9 void a mistaken registration")).toBeLessThanOrEqual(6);
   await go(a, "/people");
-  await expect(a.getByRole("group", { name: "상태" }).getByRole("button", { name: /^입사 예정 · 따로 0$/ })).toBeVisible();
+  await expectStat(a, ko["people.stat.preHire"], "0");
   // The voided registration is kept apart from the exited: listed with its number (never reused) and the reason.
-  await a.getByRole("group", { name: "상태" }).getByRole("button", { name: /^퇴직 · 3년 보관/ }).click();
+  await rosterStat(a, ko["people.stat.exited"]).button.click();
   await a.getByRole("group", { name: "퇴직자 목록" }).getByRole("button", { name: /^취소된 등록 1$/ }).click();
   // A void in setup destroys the personal data at once (the name reads as destroyed), the reason stays.
   await expect(a.getByRole("table", { name: "취소된 등록" }).getByRole("row").filter({ hasText: /입사/ })).toBeVisible();

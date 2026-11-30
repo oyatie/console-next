@@ -1,4 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { go, kstDate } from "../flows";
 import { registerBranch, registerEntity, registerWorkplace, SECOND, setupCompany } from "../setup-flows";
 import { addDepartments } from "../structure-flows";
@@ -37,9 +38,10 @@ export async function registerAt(admin: Page, entity: string, name: string, numb
   return { id: new URL(admin.url()).pathname.split("/").pop()!, receipt };
 }
 
-export async function pickBulk(admin: Page, name: string) {
+/** Ticks one person by 사번 on the roster and opens 일괄 발령 (searching an exact 사번 would open that person instead). */
+export async function pickBulk(admin: Page, number: string) {
+  await loadCatalog("ko");
   await go(admin, "/people");
-  await admin.getByRole("searchbox", { name: "이름 또는 사번" }).fill(name);
-  await admin.getByRole("row", { name: new RegExp(name) }).locator("label", { has: admin.getByRole("checkbox") }).click();
-  await admin.getByRole("button", { name: "선택한 1명 일괄 발령" }).click();
+  await admin.getByRole("row", { name: new RegExp(number) }).locator("label", { has: admin.getByRole("checkbox") }).click();
+  await admin.getByRole("button", { name: t("people.bulk.open", { count: 1 }) }).click();
 }

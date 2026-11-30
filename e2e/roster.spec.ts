@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
+import { ko } from "../packages/i18n/src/catalogs/ko";
 import { go } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { rosterXlsx } from "./workbook";
+import { expectStat, recordPane, rosterFind, rosterStat } from "./helpers/roster";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -52,16 +54,17 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await importRoster(admin);
   const total = N + 2;
   const fmt = (n: number) => n.toLocaleString("ko-KR");
+  // The index bar's range: the rows drawn so far, of the server's total for the list.
+  const range = (end: number, of = total) => admin.getByText(t("people.index.range", { start: 1, end, total: of }), { exact: true });
 
   // A fresh load, as the admin opening the app after the import: the roster this page showed before it is cached
   // as empty, and in-app the change would surface only as the "list changed" banner.
   await admin.goto("/people");
   const table = admin.getByRole("grid", { name: "직원" });
-  await expect(admin.getByText(`100 / ${fmt(total)}줄`)).toBeVisible();
-  // The chips are the filter, each with the server's total; the pressed one equals the list's count.
-  const status = admin.getByRole("group", { name: "상태" });
-  await expect(status.getByRole("button", { name: `재직 ${fmt(total)}` })).toBeVisible();
-  await expect(status).toContainText(`인원 ${fmt(total)}`); // 재직 + 휴직 = 인원, the list's count
+  await expect(range(100)).toBeVisible();
+  // The strip is the filter, each status with the server's total; the pressed one equals the list's count.
+  await expect(rosterStat(admin, ko["people.stat.activeViewing"]).button).toHaveAttribute("aria-pressed", "true");
+  await expectStat(admin, ko["people.stat.activeViewing"], fmt(total));
   await expectAccessible(admin, "roster: 3,000 people");
 
   // Select-all: more than one bulk command takes (500) is offered disabled, with why and the fix beside it.
@@ -78,12 +81,12 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   // Scroll to the end: every page loads, while the DOM keeps only the rows in view.
   const grid = table.elementHandle();
   const toEnd = async () => {
-    for (let i = 0; i < 80 && !(await admin.getByText(`${fmt(total)} / ${fmt(total)}줄`, { exact: true }).isVisible()); i++) {
+    for (let i = 0; i < 80 && !(await range(total).isVisible()); i++) {
       await (await grid)!.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await admin.waitForTimeout(150);
     }
     await (await grid)!.evaluate((el) => (el.scrollTop = el.scrollHeight));
-    await expect(admin.getByText(`${fmt(total)} / ${fmt(total)}줄`, { exact: true })).toBeVisible();
+    await expect(range(total)).toBeVisible();
   };
   await toEnd();
   await expect(table.getByRole("rowheader", { name: "E-3000", exact: true })).toBeVisible();
@@ -98,29 +101,33 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await (await grid)!.evaluate((el) => (el.scrollTop = 0));
 
   // A search narrows it to ≤ 500: select-all is offered, and a filter change drops that saved query.
-  const find = admin.getByRole("searchbox", { name: "이름 또는 사번" });
+  const find = rosterFind(admin);
   await find.fill("김");
-  await find.press("Enter");
   const kims = Math.ceil(N / FAMILIES.length);
-  await expect(admin.getByText(`100 / ${fmt(kims)}줄`)).toBeVisible();
+  await expect(range(100, kims)).toBeVisible();
   await pageBox.click();
   await admin.getByRole("button", { name: `필터와 일치하는 ${fmt(kims)}명 모두 선택` }).click();
   await expect(admin.getByRole("status").filter({ hasText: `필터와 일치하는 ${fmt(kims)}명 선택됨` })).toBeVisible();
-  await admin.getByRole("group", { name: "상태", exact: true }).getByRole("button", { name: /^입사 예정/ }).click();
+  await rosterStat(admin, ko["people.stat.preHire"]).button.click();
   await expect(admin.getByRole("status").filter({ hasText: "선택됨" })).toHaveCount(0);
-  await admin.getByRole("group", { name: "상태", exact: true }).getByRole("button", { name: /^입사 예정/ }).click();
+  await rosterStat(admin, ko["people.stat.preHire"]).button.click();
 
-  // Single-key shortcuts work only inside the table's region, and J/K beat type-to-select ("k" is not a jump to Kim).
+  // J/K work only inside the table's region and beat type-to-select ("k" is not a jump to Kim).
   await find.fill("");
-  await find.press("Enter");
-  await expect(admin.getByText(new RegExp(` / ${fmt(total)}줄$`))).toBeVisible(); // the pages scrolled through earlier are still cached
-  await admin.getByRole("heading", { name: t("roster.head.title"), level: 1 }).focus();
+  const ofTotal = t("people.index.range", { start: 1, end: 1, total }).replace(/^.*?(?= \/ )/, "");
+  await expect(admin.getByText(new RegExp(`${ofTotal}$`))).toBeVisible(); // the pages scrolled through earlier are still cached
+  // Outside the table J/K move nothing; "/" reaches the roster's search from its heading too (the whole roster
+  // workspace takes it, not only the table).
+  const heading = admin.getByRole("heading", { name: t("roster.head.title"), level: 1 });
+  await heading.focus();
+  await admin.keyboard.press("j");
+  await expect(heading).toBeFocused();
   await admin.keyboard.press("/");
-  await expect(find).not.toBeFocused();
+  await expect(find).toBeFocused();
   await toEnd(); // the Latin names are the last rows
   await table.getByRole("rowheader", { name: "E-3000", exact: true }).click(); // opens the panel
-  const panel = admin.getByRole("complementary", { name: "직원 상세" });
-  await expect(panel.getByRole("heading", { level: 2 })).toContainText("E-3000");
+  const panel = recordPane(admin);
+  await expect(panel.getByRole("heading", { level: 2 })).toContainText("최3000"); // E-3000's name
   await admin.keyboard.press("j");
   await admin.keyboard.press("j");
   await expect(table.locator("[role=row]:focus-within")).toContainText("Kim Bora");
@@ -133,9 +140,8 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await admin.keyboard.press("/");
   await expect(find).toBeFocused();
 
-  // Enter on an exact employee number opens that person; Back returns to the same search.
+  // A search that is exactly one employee number opens that person; Back returns to the same search.
   await find.fill("e-1234");
-  await find.press("Enter");
   await expect(admin.getByRole("heading", { level: 1 }).locator("..")).toContainText("E-1234");
   await admin.goBack();
   await expect(find).toHaveValue("e-1234");

@@ -57,8 +57,9 @@ test("placement follows confirmed workplace or physical-site bindings, with reme
   expect(empty.count).toBe(0);
   await go(admin, "/people");
   await expect(admin.getByText(/지점 미지정|소속 지점/)).toHaveCount(0);
-  await expect(admin.getByRole("row").filter({ hasText: "배치직원0" })).toContainText("본사 · 사업장 직속");
-  await expect(admin.getByRole("row").filter({ hasText: "배치직원1" }).first()).toContainText("판교지점 · 사업장 직속");
+  // The 소속 column (사업장 › 부서) names the 사업장 alone: placed straight under it, with no 부서.
+  await expect(admin.getByRole("row").filter({ hasText: "배치직원0" }).getByRole("gridcell", { name: "본사", exact: true })).toBeVisible();
+  await expect(admin.getByRole("row").filter({ hasText: "배치직원1" }).first().getByRole("gridcell", { name: "판교지점", exact: true })).toBeVisible();
   const placedRows = admin.getByRole("row").filter({ hasText: "배치직원" });
   for (const row of await placedRows.all()) await expect(row).not.toContainText("미배치");
   await accessibleAtBothWidths(admin, "placed roster");

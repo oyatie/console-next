@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { sent, soloTenant } from "./chaos";
 import { go, kstDate } from "./flows";
-import { fillRegister, pressRegister, receiptOf, registerSheet } from "./helpers/register";
+import { fillRegister, pressRegister, receiptOf, registerCommit, registerSheet } from "./helpers/register";
+import { ko } from "../packages/i18n/src/catalogs/ko";
 import { setupCompany } from "./setup-flows";
 import { forgetResize } from "./stability";
 import { box } from "./structure-flows";
@@ -46,8 +47,8 @@ for (const width of [1280, 390]) {
     await expectAccessible(admin, "registration after a delayed placement read");
     expect(creates.count()).toBe(0);
     await expect(sheet.getByRole("textbox", { name: /^이름/ })).toHaveValue("김검증");
-    for (const name of [/^직원 등록 1명 적용(?: ⌘|$)/, /^직원 등록 1명 적용 · 다음 직원/]) {
-      const action = sheet.getByRole("button", { name });
+    // The commit and the switch that keeps the sheet open for the next person.
+    for (const action of [await registerCommit(admin), sheet.getByRole("switch", { name: ko["register.createMore"], exact: true })]) {
       const bounds = await action.boundingBox();
       expect(bounds).not.toBeNull();
       expect(bounds!.x).toBeGreaterThanOrEqual(0);

@@ -117,10 +117,9 @@ test("any layout from an empty company: map the sheet no catalog reads, skip the
   await settled(admin);
   await expect(button(admin, "명부 반영: 신규 8명 · 갱신 0명")).toBeEnabled();
 
-  // The rows: 휴직 people with their leave, crew numbered by the rule.
-  await button(admin, /^휴직 3$/).click();
+  // The rows: 휴직 people with their leave (each row's status column names it), crew numbered by the rule.
+  await expect(rowsGrid(admin).getByRole("row").filter({ has: admin.getByRole("gridcell", { name: new RegExp(`^${ko["enum.employeeStatus.ON_LEAVE"]}( · |$)`) }) })).toHaveCount(3);
   await expect(await openRow(admin, "이서연")).toContainText(`육아휴직 휴직으로 들어옵니다: ${koDate("2026-03-01")}부터, 복직 예정 ${koDate("2027-02-28")}`);
-  await button(admin, /^전체 8$/).click();
   await expect(await gridRow(rowsGrid(admin), "강시우")).toContainText("규칙으로 부여");
   await expect(await gridRow(rowsGrid(admin), "강시우")).toContainText("HJ-");
   await expectAccessible(admin, "import: settled dry run");

@@ -4,6 +4,11 @@ import { expectAccessible, fits } from "./a11y";
 import { tenantWithExecutive } from "./setup-flows";
 import { COMPANY, importPeople } from "./people-directory.fixture";
 import { forgetResize } from "./stability";
+import { openPaneRecord } from "./helpers/roster";
+import { loadCatalog, t } from "@console/i18n";
+import { ko } from "../packages/i18n/src/catalogs/ko";
+
+test.beforeAll(() => loadCatalog("ko"));
 
 test("directory headers sort server pages, survive reload, and fit the roster and personnel card", { tag: "@hr" }, async ({ browser }, info) => {
   test.setTimeout(600_000);
@@ -16,7 +21,8 @@ test("directory headers sort server pages, survive reload, and fit the roster an
   await expect(grid.getByRole("rowheader", { name: "D-0001", exact: true })).toBeVisible();
   expect(await grid.getByRole("row").count()).toBeLessThan(60);
   await expect(grid.getByRole("columnheader", { name: "이름", exact: true })).toHaveAttribute("aria-sort", "ascending");
-  await expect(admin.getByRole("combobox", { name: "정렬", exact: true })).toHaveCount(0);
+  // The head's sort readout names the order the header sorts by.
+  await expect(admin.getByRole("combobox", { name: ko["uiLongTable.sort"], exact: true })).toHaveValue("name");
 
   const hired = grid.getByRole("columnheader", { name: "입사일", exact: true });
   const sorted = admin.waitForResponse(r => {
@@ -55,7 +61,7 @@ test("directory headers sort server pages, survive reload, and fit the roster an
   await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
   const nextUrl = new URL((await next).url());
   expect(nextUrl.searchParams.has("offset")).toBeFalsy();
-  await expect(admin.getByText("200 / 2,000줄", { exact: true })).toBeVisible();
+  await expect(admin.getByText(t("people.index.range", { start: 1, end: 200, total: 2000 }), { exact: true })).toBeVisible();
 
   for (const width of [1440, 390]) {
     await admin.setViewportSize({ width, height: 900 });
@@ -70,8 +76,7 @@ test("directory headers sort server pages, survive reload, and fit the roster an
     }
   }
   await grid.getByText("D-2000", { exact: true }).click();
-  await admin.getByRole("complementary", { name: "직원 상세" }).getByRole("link", { name: "인사카드 열기" }).click();
-  await expect(admin).toHaveURL(/\/people\/[a-f0-9-]+/);
+  await openPaneRecord(admin);
   for (const width of [1440, 390]) {
     await admin.setViewportSize({ width, height: 900 });
     await forgetResize(admin);

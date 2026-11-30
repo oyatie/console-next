@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { go, kstDate, registerEmployee } from "./flows";
 import { staffedTenant } from "./setup-flows";
+import { expectStat, filterRail, openPaneRecord } from "./helpers/roster";
 
 // The directory reads (PEOPLE-B): the roster's employment-type column and chip counts from the facets read, a
 // download that asks its purpose first and holds no personal identifiers, and the exit list's name search.
@@ -12,15 +13,17 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   await registerEmployee(admin, { name: "나계약", number: "RD-0002", position: "사원", contractEnd: kstDate(30) });
 
   await go(admin, "/people");
-  await expect(admin.getByRole("button", { name: /^재직 2/ })).toBeVisible();
+  await expectStat(admin, ko["people.stat.activeViewing"], "2");
   await expect(admin.getByRole("row", { name: /고정규/ })).toContainText("정규직");
   await expect(admin.getByRole("row", { name: /나계약/ })).toContainText("계약직");
   // The ending-contract view returns the one person inside its displayed window.
-  await admin.getByRole("button", { name: /^계약 종료 \d+일 이내$/ }).click();
+  const ending = filterRail(admin).getByRole("checkbox", { name: `${ko["people.rail.contractEnding"]} 1`, exact: true });
+  await ending.click();
   const filtered = admin.getByRole("grid");
   await expect(filtered.locator("[data-row-id]")).toHaveCount(1);
   await expect(filtered.getByRole("rowheader", { name: "나계약", exact: true })).toBeVisible();
-  await admin.getByRole("button", { name: ko["roster.view.current"], exact: true }).click();
+  await ending.click();
+  await expect(filtered.locator("[data-row-id]")).toHaveCount(2);
   await expectAccessible(admin, "roster with the employment column");
 
   // The download asks why first, says it is logged, and carries no resident number or pay.
@@ -53,7 +56,7 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   // An exit case is found by the person's name or number, and the chips count the search.
   await go(admin, "/people");
   await admin.getByRole("rowheader", { name: "나계약", exact: true }).click();
-  await admin.getByRole("complementary", { name: "직원 상세" }).getByRole("link", { name: "인사카드 열기" }).click();
+  await openPaneRecord(admin);
   await admin.getByRole("button", { name: "퇴직 보고" }).click();
   const sheet = admin.getByRole("dialog");
   await expect(sheet).toContainText("RD-0002");

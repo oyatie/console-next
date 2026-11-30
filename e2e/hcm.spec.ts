@@ -13,6 +13,8 @@ import { box, revealUnit } from "./structure-flows";
 import { reasonBox, sheet, signOff, todayPreset, fillDate } from "./sheet";
 import { rosterXlsx } from "./workbook";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "./helpers/import";
+import { openPaneRecord, rosterStat } from "./helpers/roster";
+import { ko } from "../packages/i18n/src/catalogs/ko";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -82,7 +84,7 @@ test("HCM journey: org structure → staffing → transfer → promotion → lea
 
   await go(admin, "/people");
   await c.click(admin.getByRole("rowheader", { name: "정하늘", exact: true }));
-  await c.click(admin.getByRole("complementary", { name: "직원 상세" }).getByRole("link", { name: "인사카드 열기" }));
+  await openPaneRecord(admin, c.click);
   await hrAct(admin, "전보", c.click);
   const transfer = sheet(admin, "정하늘 전보");
   await expectAccessible(admin, "employee page + transfer sheet");
@@ -123,7 +125,7 @@ test("HCM journey: org structure → staffing → transfer → promotion → lea
   await expect(leave.getByRole("checkbox")).toHaveCount(0); // BW-11 A13: no statement to tick
   await expectAccessible(admin, "leave sheet");
   await c.click(leave.getByRole("button", { name: "휴직 1명 적용", exact: true }));
-  await expect(admin.getByRole("region", { name: "인사 이력" }).getByRole("listitem").filter({ hasText: /정하늘을 휴직 처리했습니다\. 복직 예정일은/ })).toBeVisible();
+  await expect(admin.getByRole("region", { name: "인사 이력" }).getByRole("listitem").filter({ hasText: /정하늘을 휴직 처리했습니다\. 복직 예정일은 2027-03-31입니다/ })).toBeVisible();
   await expect(head.getByText("휴직", { exact: true })).toBeVisible();
   expect(c.done("place on leave")).toBeLessThanOrEqual(5);
   const onLeave = await hrMenu(admin);
@@ -135,8 +137,9 @@ test("HCM journey: org structure → staffing → transfer → promotion → lea
   await expect(admin.getByRole("button", { name: "퇴직 보고", exact: true })).toBeVisible();
 
   await go(admin, "/people");
-  await expect(admin.getByRole("row", { name: /정하늘/ })).toContainText("휴직");
-  await expect(admin.getByRole("row", { name: /정하늘/ })).toContainText(/복귀 예정 · 2027\. 0?3\. 31\./); // the row's next item: the leave's expected return
+  // The roster's 휴직 count lists her (its rows carry no status or next-item column; the history above holds the expected return).
+  await rosterStat(admin, ko["roster.status.ON_LEAVE"]).button.click();
+  await expect(admin.getByRole("grid").getByRole("rowheader", { name: "정하늘", exact: true })).toBeVisible();
   await expectAccessible(admin, "people list");
   await admin.goBack();
   await hrAct(admin, "복직 처리", c.click);
@@ -191,7 +194,7 @@ test("HCM journey: org structure → staffing → transfer → promotion → lea
   // Imported employee opens (no employment profile yet → shown as 미등록, not an error).
   await c.click(admin.getByRole("link", { name: "직원 보기" }));
   await c.click(admin.getByRole("rowheader", { name: "윤바다", exact: true }));
-  await c.click(admin.getByRole("complementary", { name: "직원 상세" }).getByRole("link", { name: "인사카드 열기" }));
+  await openPaneRecord(admin, c.click);
   await expect(admin.getByRole("region", { name: "재직·배치" }).getByText("정보 미입력")).toBeVisible();
   await expectAccessible(admin, "imported employee page");
   c.done("open imported employee");
