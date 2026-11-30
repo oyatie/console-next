@@ -127,7 +127,8 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await admin.getByRole("button", { name: "닫고 직원 목록으로", exact: true }).click();
   await expect(admin).toHaveURL(/\/people$/);
   await go(admin, "/");
-  const queue = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
+  // The Console home's worklist is one grid, named 할 일 by its caption.
+  const queue = admin.getByRole("grid", { name: t("home.inbox.title"), exact: true });
   // The Console worklist names a filing's task in its row's selection, and the row's 열기 opens it.
   const filings = queue.getByRole("row").filter({ has: admin.getByRole("checkbox", { name: "4대보험 신고 김신고 선택", exact: true }) });
   const open = t("home.inbox.open");
