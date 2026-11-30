@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
-import { session } from "@console/api";
+import { ApiError, session } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { loadPack } from "../../experience/pack";
 import { authzQuery, myAccessQuery } from "../../reference/authz/api";
@@ -185,6 +185,37 @@ test("ConsoleShell renders distinct sub-route tab titles for /people/exits while
     expect(baselineHtml).not.toContain("data-workspace-tab");
   } finally {
     locationState.pathname = "/account";
+    vi.stubGlobal("document", origDocument);
+    session.set(null);
+    client.clear();
+  }
+});
+
+test("the Console bar holds its search for the reader's first answer only, not while a failed read is asked again", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
+  const origDocument = globalThis.document;
+  try {
+    session.set(token());
+    await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: true, entries: [] }) });
+    await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
+    await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: false }) });
+    vi.stubGlobal("document", { documentElement: { dataset: { experience: "console" } } });
+    const ConsolePack = (await loadPack()).default;
+    vi.unstubAllGlobals();
+    const bar = () => renderToStaticMarkup(<QueryClientProvider client={client}><ConsolePack><h1>{t("app.name")}</h1></ConsolePack></QueryClientProvider>)
+      .match(/<header[^>]*data-surface="chrome"[\s\S]*?<\/header>/)![0];
+    const ask = (queryFn: () => Promise<never>) => client.fetchQuery({ ...meQuery, staleTime: 0, queryFn });
+    // The first answer is out: the bar holds what its arrival would push.
+    void ask(() => new Promise(() => {})).catch(() => undefined);
+    expect(bar()).not.toContain(t("shell.jumpLabel"));
+    // It failed, and every navigation asks again: the bar keeps its search, and the focus on it, while that is out.
+    await client.cancelQueries({ queryKey: meQuery.queryKey });
+    await ask(async () => { throw new ApiError(503, "unavailable", "", []); }).catch(() => undefined);
+    expect(bar()).toContain(t("shell.jumpLabel"));
+    void ask(() => new Promise(() => {})).catch(() => undefined);
+    expect(client.getQueryState(meQuery.queryKey)).toMatchObject({ status: "pending", fetchStatus: "fetching" });
+    expect(bar()).toContain(t("shell.jumpLabel"));
+  } finally {
     vi.stubGlobal("document", origDocument);
     session.set(null);
     client.clear();
