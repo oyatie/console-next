@@ -253,7 +253,7 @@ test("openWorkspaceTab preserves hash fragments on view-query routes when reconc
 });
 
 test("ConsoleAccountMenu's sign-out keeps the domains this browser signed into, as Classic's bar sign-out does", async () => {
-  // Only My profile's "sign out on this device" forgets them; a bare 아이디 still completes on the next sign-in.
+  // Only My profile's "sign out on this device" forgets them; a bare sign-in id still completes on the next sign-in.
   await page.evaluate(() => localStorage.setItem("console.signIn.domains", JSON.stringify(["acme"])));
   await page.getByRole("button", { name: "Console Operator", exact: true }).click();
   await page.getByRole("group", { name: t("shell.account"), exact: true }).getByRole("button", { name: t("shell.logout"), exact: true }).click();
