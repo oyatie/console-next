@@ -6,7 +6,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { session } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { loadPack } from "../../experience/pack";
-import { myAccessQuery } from "../../reference/authz/api";
+import { authzQuery, myAccessQuery } from "../../reference/authz/api";
 import { activeSupportQuery } from "../../reference/support-access/api";
 import { meQuery } from "../../features/account/api";
 import { checklistQuery, modulesQuery } from "../../features/onboarding/api";
@@ -36,6 +36,7 @@ vi.mock("@tanstack/react-router", () => ({
         ["/people", { domain: "hr_basic", level: "view" }],
         ["/people/exits", { domain: "hr_basic", level: "view" }],
         ["/org", { domain: "org", level: "view" }],
+        ["/notifications", { servedCapability: "served_notification_center" }],
       ].map(([path, access]) => [path, { options: { staticData: { access } } }]),
     ),
   }),
@@ -107,6 +108,36 @@ test("ShellFrame sets self-service phoneNav only for linked non-admin employees 
       );
     }
     expect(seenPhoneNav.slice(-2)).toEqual([undefined, undefined]);
+  } finally {
+    locationState.pathname = "/account";
+    session.set(null);
+    client.clear();
+  }
+});
+
+test("the menu waits for the served destinations' first answer and draws once, with them among the others", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const seen: { state: ShellLayoutProps["navigationState"]; links: string[] }[] = [];
+  function CaptureLayout({ navigationState, menu }: ShellLayoutProps) {
+    seen.push({ state: navigationState, links: menu?.flatMap(hub => hub.links.map(link => link.to)) ?? [] });
+    return null;
+  }
+  const render = () => renderToStaticMarkup(<QueryClientProvider client={client}><ShellFrame layout={CaptureLayout} /></QueryClientProvider>);
+  try {
+    session.set(token());
+    locationState.pathname = "/people";
+    await client.fetchQuery({ ...myAccessQuery, queryFn: async () => screenAccess("/people") });
+    await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
+    await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: false }) });
+    for (const read of [navigationRead(meQuery), meQuery]) {
+      await client.fetchQuery({ ...read, queryFn: async () => ({ display_name: "Seoyeon Moon", tenant: { name: "Saeon Group", phase: "OPERATING" } }) });
+    }
+    // Operating, so the evaluation entry asks which served destinations this build mounts; that answer is out.
+    render();
+    expect(seen.at(-1)).toEqual({ state: "loading", links: [] });
+    await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "served_notification_center", permission: "full" }] }) });
+    render();
+    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/people/requests", "/notifications", "/approvals", "/people"] });
   } finally {
     locationState.pathname = "/account";
     session.set(null);
