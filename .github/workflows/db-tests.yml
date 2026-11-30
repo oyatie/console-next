@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 # Long PostgreSQL tests run on dev pushes and gate-changing pull requests; the nightly production run calls them only
-# for a commit whose dev push run left no result.
+# for a commit whose dev push run is still queued, never ran or was cancelled before any job started.
 # Run the full suite on a branch with `gh workflow run db-tests.yml --ref <branch>`. The result proves only the selected ref at the tested commit.
 # merge_group stays disabled until the database suite provides reliable proof before merge.
 name: Database tests
