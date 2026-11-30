@@ -127,7 +127,7 @@ test("a previous document's event stream is outside the next load", { tag: "@per
   }
 });
 
-test("cold and warm route LCP at the synthetic tenant size, with a held-read control", { tag: "@perf" }, async ({ browser, baseURL, transports }, info) => {
+test("cold and warm route LCP at the synthetic tenant size, with a held-read control", { tag: "@perf" }, async ({ browser, baseURL, storageState, transports }, info) => {
   test.setTimeout(1_200_000);
   expect(process.env.E2E_SERVED, "lab evidence requires the built application").toBe("1");
   const dir = path.resolve(process.env.PERF_EVIDENCE_DIR ?? "");
@@ -149,7 +149,7 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
   const save = () => writeFile(path.join(dir, "route-load.json"), JSON.stringify(report, null, 2) + "\n");
   let context: BrowserContext | undefined;
   try {
-    const { admin, urls, colleague } = await test.step("Build the synthetic tenant through product controls", () => buildTenant(browser), { timeout: 1_200_000 });
+    const { admin, urls, colleague } = await test.step("Build the synthetic tenant through product controls", () => buildTenant(browser, storageState), { timeout: 1_200_000 });
     test.setTimeout(budget.run_ms);
     const vendor = await vendorPage(browser);
     const states = { tenant: await admin.context().storageState(), vendor: await vendor.context().storageState(), colleague: await colleague.context().storageState() };

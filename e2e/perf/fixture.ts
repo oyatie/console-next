@@ -4,7 +4,7 @@ import { inlineUnitDetails } from "../structure-flows";
 import { readDevSecrets } from "../../scripts/dev-secrets";
 import { inviteAccount } from "../access-flows";
 import { PORTS } from "../slot";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page, type PlaywrightTestOptions } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { bizRegNoChecksumOk, corpRegNoChecksumOk } from "../../apps/web/src/lib/pure/formats";
@@ -19,6 +19,7 @@ import { REGISTRATION_FIXTURES, registerEntity, SETUP_DEPARTMENT, setupCompany, 
 import { fillDate, reasonBox, signOff, todayPreset } from "../sheet";
 import { reasonChip } from "../helpers/lifecycle";
 import { hrAct } from "../record";
+import { seededExperience } from "../experience";
 import { budget } from "./budget";
 
 /** Keep the unallocated prefix and use the product's checksum validators for additional fictional corporations. */
@@ -32,8 +33,14 @@ export function registration(index: number) {
   return { brn: next(REGISTRATION_FIXTURES.primary.brn, bizRegNoChecksumOk), crn: next(REGISTRATION_FIXTURES.primary.crn, corpRegNoChecksumOk) };
 }
 
+type Seed = PlaywrightTestOptions["storageState"];
+/** The record journey drives Console's inline pay group setup; under another style it stops here with that reason, not on a locator timeout. */
+const consoleOnly = (storageState: Seed) =>
+  expect(seededExperience(storageState), "the record journey sets its pay group up inline, as Console draws it; Classic uses a sheet").toBe("console");
+
 /** Records use product controls. GET probes verify the saved shape and supply concrete route ids. */
-export async function buildTenant(browser: Browser) {
+export async function buildTenant(browser: Browser, storageState: Seed) {
+  consoleOnly(storageState);
   const admin = await openTenant(browser, "route-load", "가상성능그룹");
   admin.setDefaultTimeout(300_000);
   await admin.setViewportSize({ width: 1440, height: 900 });
@@ -121,7 +128,7 @@ export async function buildTenant(browser: Browser) {
     "/people/$id/identifiers": `/people/${person.id}/identifiers`,
     "/access/people/$accountId": `/access/people/${me.id}`,
   };
-  await recordRoutes(admin, urls, depts, units.find(u => u.name === depts.at(-1))!.id);
+  await recordRoutes(admin, urls, depts, units.find(u => u.name === depts.at(-1))!.id, storageState);
   const colleague = await moduleRecords(admin, urls, (await get("/employees?limit=1&search=000-1-0002")).items[0].id);
   expect(await headcount(api)).toBe(budget.shape.employees);
   return { admin, urls, colleague };
@@ -179,7 +186,8 @@ COMMIT;`,
   return colleague;
 }
 
-export async function recordRoutes(admin: Page, urls: Record<string, string>, depts: string[], departmentId: string) {
+export async function recordRoutes(admin: Page, urls: Record<string, string>, depts: string[], departmentId: string, storageState: Seed) {
+  consoleOnly(storageState);
   await loadCatalog("ko");
   const api = apiOf(admin, bearerOf(admin));
   await go(admin, "/access/roles/new");
