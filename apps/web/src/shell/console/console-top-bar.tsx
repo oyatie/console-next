@@ -84,7 +84,8 @@ export function ConsoleTopBar({
   tenantPhase?: string;
   /**
    * The reader's own read (tenant name, person) has not answered while the bar is drawn, as on a cold route. The brand
-   * and the account still draw, each growing from its own edge; what sits beside them waits, so nothing moves.
+   * and the account draw and grow from their own edges when it lands; the module links stay a skeleton and the search
+   * and date wait, so no control sits where that growth would push it. The navigation landmark stays.
    */
   profilePending?: boolean;
   navigationState: "loading" | "failed" | "ready";
@@ -110,10 +111,10 @@ export function ConsoleTopBar({
             ) : null}
           </Link>
 
-          {!platform && !held ? <div className={s.scopeChip}>{t("shell.scope.allEntities")}</div> : null}
+          {!platform ? <div className={s.scopeChip}>{t("shell.scope.allEntities")}</div> : null}
 
           <div className={s.navHost}>
-            {held ? null : !platform && navigationState === "loading" ? (
+            {!platform && (held || navigationState === "loading") ? (
               <nav aria-label={t("shell.nav")} className={s.navSkeleton}>
                 <div className={s.navSkeleton} role="status" aria-busy="true" aria-label={t("common.loading")}>
                   {TENANT_NAV.slice(0, 3).map(group => (
@@ -145,7 +146,7 @@ export function ConsoleTopBar({
             ) : (
               <nav aria-label={t("shell.nav")} />
             )}
-            {held ? null : navigationNotice}
+            {navigationNotice}
           </div>
 
           {!platform && !held ? (

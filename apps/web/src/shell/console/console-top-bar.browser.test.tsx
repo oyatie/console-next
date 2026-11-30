@@ -121,10 +121,12 @@ function moves(frames: Record<string, Edges>[], grows: readonly ("brand" | "acco
 test("no bar control moves as the tenant, the person, the menu and a name's font land after the bar is drawn", async () => {
   const { page } = late;
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
-  // The reader's own read answers: the tenant's name and phase and the person's unit and position, together.
-  expect(moves(await landing({ profilePending: false, tenantName: "새온그룹 주식회사", tenantPhase: "SETUP", displayName: "김인사 · 인사부 사원" }), ["brand", "account"])).toEqual([]);
-  // The menu answers: thirteen modules, more than fit at 1280px, so some fold into the overflow.
+  // The menu answers first: thirteen modules, more than fit at 1280px. The landmark stays for a cold route's reader.
   expect(moves(await landing({ navigationState: "ready", menu: true }))).toEqual([]);
+  await element(page.getByRole("navigation", { name: t("shell.nav"), exact: true })).toBeVisible();
+  // The reader's own read answers: the tenant's name and phase and the person's unit and position, together. The
+  // links, the overflow and the search then draw where they stay.
+  expect(moves(await landing({ profilePending: false, tenantName: "새온그룹 주식회사", tenantPhase: "SETUP", displayName: "김인사 · 인사부 사원" }), ["brand", "account"])).toEqual([]);
   await element(page.getByRole("button", { name: t("shell.nav.more") })).toBeVisible();
   // A short name drawn first in a fallback face, then in the UI face: every control keeps its box, the account's too.
   await landing({ displayName: "Dana Kim" });
