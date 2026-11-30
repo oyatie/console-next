@@ -19,7 +19,7 @@ test("J3 contract renewal from Home's queue, then the next one", { tag: "@hr" },
   const nextEmployee = new URL(admin.url()).pathname.replace("/people/", "/api/v1/employees/");
   const nextContracts = `**${nextEmployee}/contracts`;
   await registerEmployee(admin, { name: "갑계약", number: "J3-0001", contractEnd: kstDate(1) });
-  await expect(admin.getByRole("region", { name: "재직·배치" }).getByText("D-1")).toBeVisible();
+  await expect(admin.getByRole("region", { name: "재직·배치" }).getByText("D-1", { exact: true })).toBeVisible();
 
   await go(admin, "/");
   const queue = worklistRow(admin, t("people.lifecycle.action.CONTRACT_RENEWAL"), "갑계약");

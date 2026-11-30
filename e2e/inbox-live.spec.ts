@@ -72,9 +72,10 @@ test("one server queue supplies Home and every inbox filter and holds remote res
   await inbox(reader).getByRole("link", { name: t("home.inbox.viewInbox"), exact: true }).click();
   await expect(reader).toHaveURL(/\/inbox$/);
   await expect(row).toHaveCount(1);
-  await expect(row.getByRole("link", { name: t("home.inbox.open"), exact: true })).toHaveAttribute("href", new RegExp(draft.id));
+  await expect(row.getByRole("link", { name: t("home.inbox.open"), exact: true })).toHaveAttribute("href", `/org/changes/${draft.id}`);
+  // Every item of Home's read is a row here, not only an entry in the schedule or bands below the list.
   for (const item of body.items.filter((item) => !item.kind.startsWith("setup_")))
-    await expect(inbox(reader).getByText(item.title, { exact: false }).first()).toBeVisible();
+    await expect(worklist(reader).rows.getByText(item.title, { exact: false }).first()).toBeVisible();
 
   // 예정 and 실패 are chips under 해야 할 일 (기한 임박 leads it as a bucket); 요청한 일 is a tab of its own.
   for (const [filter, control] of [
