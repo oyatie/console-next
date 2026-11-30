@@ -20588,6 +20588,7 @@ paths:
         - location-consent
       operationId: grantLocationConsent
       summary: Grant GPS location collection consent
+      description: Consent is one record per person, and a grant to an existing record keeps its branch. Without branch_id, a first grant is recorded at the account's only branch, else at the open home branch of its linked active employee; an account with neither is refused with 422 `location_consent_workplace_required`.
       security:
       - bearerAuth: []
       requestBody:
