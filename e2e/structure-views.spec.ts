@@ -25,8 +25,8 @@ test("jump, outline, paste, list and export work on one structure", { tag: "@org
 
   // ⌘K: find the 사업장 by name, Enter lands on the chart with it selected (no single-key badges in the palette).
   await go(admin, "/");
-  // The bar's search entry; Console's name extends the shared label with its hint.
-  await expect(admin.getByRole("banner").getByRole("button", { name: bootKo["shell.jumpLabel"] })).toBeVisible();
+  // The bar's search entry, named by its label and the hint it shows.
+  await expect(admin.getByRole("banner").getByRole("button", { name: `${bootKo["shell.jumpLabel"]} ${bootKo["shell.searchHint"]}`, exact: true })).toBeVisible();
   await admin.keyboard.press("Control+k");
   const palette = admin.getByRole("dialog", { name: bootKo["shell.jumpLabel"] });
   await expect(palette.getByRole("searchbox")).toHaveAttribute("placeholder", bootKo["shell.jump"]);
