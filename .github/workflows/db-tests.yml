@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# Long PostgreSQL tests run on dev pushes, the nightly production candidate and gate-changing pull requests.
+# Long PostgreSQL tests run on dev pushes, gate-changing pull requests and a nightly candidate that lacks their evidence.
 # Run the full suite on a branch with `gh workflow run db-tests.yml --ref <branch>`. The result proves only the selected ref at the tested commit.
 # merge_group stays disabled until the database suite provides reliable proof before merge.
 name: Database tests
