@@ -8,6 +8,7 @@ import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Brows
 let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
+let phone: Page;
 beforeAll(async () => {
   server = await createServer({
     configFile: false, cacheDir: ".cache/dock-test", logLevel: "error",
@@ -56,6 +57,7 @@ beforeAll(async () => {
   await server.listen();
   browser = await browserEngine().launch();
   page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
@@ -100,7 +102,6 @@ test("a commit bar at the viewport foot lifts the dock above it", async () => {
 // with the page; the dock goes back to where it rests rather than following the bar up and off the top while the page
 // grows under it.
 test("a commit bar scrolled up off the viewport foot lets the dock come back to rest", async () => {
-  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await openBrowserTestPage(phone, `${server.resolvedUrls!.local[0]}dock-test?bar=flow`, phone.locator("[data-receipt]"));
   const frames = () => phone.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   // The scroll offset that puts the released bar's top 200 px below the viewport top.
@@ -127,5 +128,4 @@ test("a commit bar scrolled up off the viewport foot lets the dock come back to 
   await phone.evaluate(y => scrollTo(0, y), away);
   await frames();
   expect(await read()).toEqual(rest);
-  await phone.close();
 }, 90_000);
