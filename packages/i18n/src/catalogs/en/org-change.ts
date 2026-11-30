@@ -171,6 +171,8 @@ export const enOrgChange = {
   "orgChange.list.col.status": "Status",
   "orgChange.list.col.effective": "Effective",
   "orgChange.list.col.drafter": "Written by",
+  "orgChange.field.author": "Written by",
+  "orgChange.field.writtenOn": "Written on",
   "orgChange.list.col.updated": "Updated",
   "orgChange.list.empty.open": "No open org changes",
   "orgChange.list.empty.mine": "You have not written an org change",
