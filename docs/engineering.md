@@ -28,9 +28,10 @@ test tiers in [testing/README.md](testing/README.md) and the browser-test strate
    it was checked, in plain words.
 5. Required checks run on the pull request and again in the merge queue.
 
-Green checks leave two kinds of test unrun. Database-backed backend tests run on pushes to `dev` and
-nightly; `.github/workflows/db-tests.yml` runs on a pull request only when the pull request changes that
-workflow or the test tooling it names. After merging `dev` into your branch, run the full database suite with
+Green checks leave two kinds of test unrun. Database-backed backend tests run on pushes to `dev`, and
+nightly for a production candidate without that evidence; `.github/workflows/db-tests.yml` runs on a
+pull request only when the pull request changes that workflow or the test tooling it names. After merging
+`dev` into your branch, run the full database suite with
 `gh workflow run db-tests.yml --ref <branch>`. The result proves only that ref at the tested commit; it never
 counts for a release. Production promotion requires first-attempt success for the database, live browser and
 route-load workflows on `dev` at the candidate SHA. Of the journey specs, a pull request runs one
