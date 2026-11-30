@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import { AxeBuilder } from "@axe-core/playwright";
+import { loadCatalog, t } from "@console/i18n";
+import { tr } from "@console/i18n/auth-recovery";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../lib/browser-test";
 
 let server: ViteDevServer;
@@ -108,5 +110,26 @@ test.each(["reset", "login", "setup"])("%s recovery screen fits phone and deskto
       expect(violations.filter(v => v.impact === "serious" || v.impact === "critical")).toEqual([]);
       await page.screenshot({ path: resolve(`.cache/reauth-test/${view}-${width}-${theme}.png`) });
     }
+  }
+});
+
+test("the recovery card moves no setup control when its status lands after the terms", async () => {
+  await loadCatalog("ko");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/v1/onboarding/terms", route => route.fulfill({ json: { version: "terms", sha256: "hash", body: "서비스 이용약관", privacy: { version: "privacy", sha256: "hash", body: "개인정보 수집·이용", policy_url: "https://example.com/privacy", review_pending: false } } }));
+  // A tenant's first operator is eligible; its status answers after the terms, as a cold read can.
+  await page.route("**/api/v1/auth/recovery/status", async route => {
+    await new Promise(resolve => setTimeout(resolve, 400));
+    await route.fulfill({ json: { eligible: true, is_tenant_ops: true, holder_count: 1, max_holders: 3, contact: null, codes: { remaining: 0, total: 10 } } });
+  });
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}reauth-test?view=setup`);
+    const controls = [page.getByRole("button", { name: t("auth.setup.register") }), page.getByRole("button", { name: t("auth.setup.cancel") })];
+    await controls[0]!.waitFor();
+    const shown = await Promise.all(controls.map(control => control.boundingBox()));
+    await page.getByText(tr("auth.setup.recovery.title")).first().waitFor();
+    expect(await Promise.all(controls.map(control => control.boundingBox()))).toEqual(shown);
+  } finally {
+    await page.unroute("**/api/v1/auth/recovery/status");
   }
 });

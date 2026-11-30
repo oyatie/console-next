@@ -22,6 +22,9 @@ import { Chip } from "../ui/chip";
 import { Dialog } from "../ui/dialog";
 import { Field, TextInput } from "../ui/field/field";
 
+/** Read by the setup screen before it shows this card, so the card lands with the screen. */
+export const recoveryStatusRead = read("/api/v1/auth/recovery/status", recoveryStatus);
+
 export function SetupPasskeyRecovery({
   busy,
   setBusy,
@@ -37,8 +40,9 @@ export function SetupPasskeyRecovery({
   const [issuedCodes, setIssuedCodes] = useState<string[] | null>(null);
   const autoCancelled = useSyncExternalStore(subscribeCancelledRecovery, cancelledRecoveryNotice, () => false);
   const recStatus = useQuery({
-    ...read("/api/v1/auth/recovery/status", recoveryStatus),
+    ...recoveryStatusRead,
     retry: false,
+    retryOnMount: false,
     refetchOnWindowFocus: false,
   });
 

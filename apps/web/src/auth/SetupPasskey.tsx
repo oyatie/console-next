@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useId, useState } from "react";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { KeyRound, LogOut } from "lucide-react";
 import {
@@ -26,7 +26,13 @@ import { SignInPattern } from "../ui/patterns/sign-in";
 import { Skeleton } from "../ui/skeleton/skeleton";
 import { pauseAutofill, rememberDomain } from "./sign-in-id";
 
-const SetupPasskeyRecovery = lazy(() => chunk(import("./SetupPasskeyRecovery")).then((m) => ({ default: m.SetupPasskeyRecovery })));
+// An operator's recovery card sits above the commit buttons: its chunk and its status are in before the card shows,
+// or their late arrival pushes the buttons from under a press. A failed status read stays hidden, as it did.
+const recoveryCard = (client: QueryClient) =>
+  chunk(import("./SetupPasskeyRecovery")).then(async (m) => {
+    await client.prefetchQuery({ ...m.recoveryStatusRead, retry: false });
+    return m;
+  });
 
 export function SetupPasskey() {
   const nav = useNavigate();
@@ -45,6 +51,9 @@ export function SetupPasskey() {
   const ready = documents.data && !failed && !loading;
   const accepted = session.consentAccepted;
   const confirmed = accepted || (signoffs.includes("privacy") && signoffs.includes("terms"));
+  const recovery = useQuery({ queryKey: ["setup-passkey", "recovery"], queryFn: ({ client }) => recoveryCard(client), enabled: !isAppSession, retry: false, throwOnError: true });
+  const Recovery = recovery.data?.SetupPasskeyRecovery;
+  const held = (loading && !documents.data) || (!isAppSession && recovery.isPending);
 
   const enroll = async () => {
     if (!ready || !confirmed || busy) return;
@@ -110,11 +119,7 @@ export function SetupPasskey() {
           </details>
         </>}
       </div>
-      {!isAppSession && (
-        <Suspense fallback={null}>
-          <SetupPasskeyRecovery busy={busy} setBusy={setBusy} onError={setError} />
-        </Suspense>
-      )}
+      {Recovery && <Recovery busy={busy} setBusy={setBusy} onError={setError} />}
       <Button variant="primary" disabled={busy || !ready || !confirmed} aria-describedby={!confirmed ? disabledDescription : undefined} onClick={enroll}>
         {!isAppSession && <KeyRound size={16} aria-hidden />} {t(isAppSession ? "auth.setup.consent.continue" : "auth.setup.register")}
       </Button>
@@ -132,13 +137,13 @@ export function SetupPasskey() {
       title={title}
       context={t("app.name")}
       busy={busy}
-      loading={loading && !documents.data ? loadingSkeleton : undefined}
+      loading={held ? loadingSkeleton : undefined}
       notices={notices}
       body={consentBody}
       foot={foot}
       baseline={() => (
         <main className="auth">
-          {loading && !documents.data ? loadingSkeleton : <div className="auth__frame"><Card flush><div className="auth__content" aria-busy={busy || undefined}>
+          {held ? loadingSkeleton : <div className="auth__frame"><Card flush><div className="auth__content" aria-busy={busy || undefined}>
             <PageHead title={title} />
             {notices}
             {consentBody}
