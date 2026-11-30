@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
-import { firstSignIn, go, koDate, kstDate, option, registerEmployee, stepUp, takeCode, unique } from "./flows";
+import { firstSignIn, go, koDate, kstDate, option, registerEmployee, shownDate, stepUp, takeCode, unique } from "./flows";
 import { confirmGrantNotice, grantAccess } from "./access-flows";
 import { letGrantsAge } from "./second-person-fixture";
 import { SETUP_DEPARTMENT, startOperations, tenantInSetup } from "./setup-flows";
@@ -61,7 +61,7 @@ test("period locks: month lock, overlap blocked with fixes, unlock with a reason
   // A month lock: the window is derived from the month.
   await c.click(option(admin, "업무 영역", "급여"));
   await c.select(admin.getByRole("combobox", { name: /^월/ }), lastMonth);
-  await expect(admin.getByRole("group", { name: "기간" })).toContainText(`${lastMonth.slice(0, 4)}. ${lastMonth.slice(5, 7)}. 01.`);
+  await expect(admin.getByRole("group", { name: "기간" })).toContainText(shownDate(`${lastMonth}-01`));
   await c.click(option(admin, "잠금 사유", "월 급여 마감"));
   await c.click(admin.getByRole("button", { name: `급여 ${monthName(lastMonth)} 잠금` }));
   await expect(admin.getByRole("status").filter({ hasText: `급여 ${monthName(lastMonth)} 기간을 잠갔습니다` })).toBeVisible();
