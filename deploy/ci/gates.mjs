@@ -139,25 +139,37 @@ function inventoryRefusal(jobs, workflow, event, root) {
   if (extra) return `unexpected job ${extra.name}`;
 }
 
-// A red or rerun suite run at the candidate refuses it, whatever started the run and on whichever branch; a green one
-// stands in for the nightly run only after a dev push, which only the database suite has. A dispatched green never
-// reaches production.
-async function suiteEvidence(github, params, workflow, sha) {
+// Every same-repository run of a workflow at the candidate, whatever started it and on whichever branch. A rerun or red
+// run refuses the candidate, wherever it sits in the listing; a run cancelled before any job started is no evidence.
+// Otherwise the completed green runs and the unfinished ones come back for the caller to judge.
+export async function candidateRuns(github, params, workflow, sha) {
   const history = await github.paginate('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs',
     {...params, workflow_id:workflow, head_sha:sha});
-  const candidates = history.filter(run => run?.head_sha === sha && run.path === `.github/workflows/${workflow}` &&
-    run.head_repository?.full_name === `${params.owner}/${params.repo}`);
-  const runs = [];
-  for (const run of candidates) {
-    if (!Number.isSafeInteger(run.id) || run.id < 1) return {refusal:'invalid run ID'};
-    if (run.run_attempt !== 1) return {refusal:'expected first attempt'};
-    const reason = unsuccessful(run);
-    if (reason) {
-      // A queued run can lose its concurrency slot before it exercises the candidate.
-      if (run.status === 'completed' && run.conclusion === 'cancelled' &&
-        !(await attemptJobs(github, params, run.id, 1)).length) continue;
-      return {refusal:reason};
+  const green = [], unfinished = [];
+  for (const run of history) {
+    if (run?.head_sha !== sha || run.path !== `.github/workflows/${workflow}` ||
+      run.head_repository?.full_name !== `${params.owner}/${params.repo}`) continue;
+    if (!Number.isSafeInteger(run.id) || run.id < 1) return {refusal:'invalid run ID', run};
+    if (run.run_attempt !== 1) return {refusal:'expected first attempt', run};
+    if (run.status !== 'completed') unfinished.push(run);
+    else if (run.conclusion === 'success') green.push(run);
+    // A queued run can lose its concurrency slot before it exercises the candidate.
+    else if (run.conclusion !== 'cancelled' || (await attemptJobs(github, params, run.id, 1)).length) {
+      return {refusal:unsuccessful(run), run};
     }
+  }
+  return {green, unfinished};
+}
+
+// A red or rerun suite run at the candidate refuses it; a green one stands in for the nightly run only after a dev push,
+// which only the database suite has. A dispatched green never reaches production. An unfinished run refuses publishing.
+// While the nightly run plans, a dev push run in progress is that suite's evidence still being made, so the night leaves
+// the suite to it; a queued one can still lose its slot to a newer push, and no other unfinished run stands in.
+async function suiteEvidence(github, params, workflow, sha, planning) {
+  const {refusal, green, unfinished} = await candidateRuns(github, params, workflow, sha);
+  if (refusal) return {refusal};
+  const runs = [];
+  for (const run of green) {
     const jobs = await attemptJobs(github, params, run.id, 1);
     if (!jobs.length) return {refusal:'missing jobs'};
     for (const job of jobs) {
@@ -169,7 +181,9 @@ async function suiteEvidence(github, params, workflow, sha) {
     const {id, run_attempt, html_url} = run;
     if (run.event === 'push' && run.head_branch === 'dev') runs.push({workflow, id, run_attempt, html_url});
   }
-  return runs.length ? {runs} : {refusal:missingRun};
+  if (unfinished.length && !planning) return {refusal:unsuccessful(unfinished[0])};
+  const pending = planning ? unfinished.filter(run => run.status === 'in_progress' && run.event === 'push' && run.head_branch === 'dev') : [];
+  return runs.length ? {runs} : pending.length ? {pending:pending.map(({id}) => ({workflow, id}))} : {refusal:missingRun};
 }
 
 // Every nightly caller run at the candidate except `ownRun`. Any rerun, or any job in it that neither succeeded nor was
@@ -215,7 +229,8 @@ function callerEvidence({run, jobs}, workflow, sha, root) {
   return {runs:[{workflow, id:run.id, run_attempt:run.run_attempt, html_url:run.html_url}]};
 }
 
-// `root` holds the candidate's tree; `ownRun` is a caller run reading its own commit's evidence before its suites run.
+// `root` holds the candidate's tree; `ownRun` is a caller run planning its own commit before its suites run. A suite
+// whose only evidence is a dev push run still in progress is `pending` while planning.
 export async function collectSuiteRuns(github, environment, {sha, repository}, {root = '.', ownRun} = {}) {
   const suites = gatesPolicy.environmentSuites?.[environment];
   assert.ok(Array.isArray(suites), `PROMOTE_ENVIRONMENT: ${environment} has no suite policy`);
@@ -223,18 +238,45 @@ export async function collectSuiteRuns(github, environment, {sha, repository}, {
   const params = {owner, repo, per_page:100};
   const runs = [];
   const refusals = [];
-  if (!suites.length) return {runs, refusals};
+  const pending = [];
+  if (!suites.length) return {runs, refusals, pending};
   const called = await callerRuns(github, params, sha, ownRun);
-  if (called.refusal) return {runs, refusals:[called.refusal]};
+  if (called.refusal) return {runs, refusals:[called.refusal], pending};
   for (const workflow of suites) {
-    const evidence = [await suiteEvidence(github, params, workflow, sha),
+    const evidence = [await suiteEvidence(github, params, workflow, sha, ownRun !== undefined),
       ...called.runs.map(entry => callerEvidence(entry, workflow, sha, root))];
     const refusal = evidence.find(entry => entry.refusal && entry.refusal !== missingRun)?.refusal;
     const accepted = evidence.flatMap(entry => entry.runs ?? []);
-    if (refusal || !accepted.length) refusals.push(`${workflow} (${refusal ?? missingRun})`);
-    else runs.push(...accepted);
+    const waiting = evidence.flatMap(entry => entry.pending ?? []);
+    if (refusal) refusals.push(`${workflow} (${refusal})`);
+    else if (accepted.length) runs.push(...accepted);
+    else if (waiting.length) pending.push(...waiting);
+    else refusals.push(`${workflow} (${missingRun})`);
   }
-  return {runs, refusals};
+  return {runs, refusals, pending};
+}
+
+// The newest dev push run at the candidate of each workflow the release gates read.
+async function gateRuns(github, params, sha) {
+  const workflows = new Map();
+  for (const {workflow} of Object.values(gatesPolicy.checks).flat()) {
+    if (workflows.has(workflow)) continue;
+    const runs = await devRuns(github, params, workflow, sha, 'push').catch(error => {
+      if (error.status === 404) return [];
+      throw error;
+    });
+    workflows.set(workflow, runs.sort((a, b) => b.id - a.id)[0]);
+  }
+  return workflows;
+}
+
+// Production reads every release gate from a first attempt, so re-running a red gate run cannot choose what it gets;
+// preview follows the latest attempt. Returns why the candidate is refused, if it is.
+export async function rerunGate(github, repository, sha) {
+  const [owner, repo] = repository.split('/');
+  for (const [workflow, run] of await gateRuns(github, {owner, repo, per_page:100}, sha)) {
+    if (isCandidateRun(run, workflow, sha) && run.run_attempt !== 1) return `${workflow} run ${run.id} at ${sha} is a re-run`;
+  }
 }
 
 export async function collectChecks(github, sha) {
@@ -243,13 +285,7 @@ export async function collectChecks(github, sha) {
   const params = {owner, repo, per_page:100};
   const checks = await admission.readCheckRuns(github, sha);
   const workflows = new Map();
-  for (const {workflow} of Object.values(gatesPolicy.checks).flat()) {
-    if (workflows.has(workflow)) continue;
-    const runs = await devRuns(github, params, workflow, sha, 'push').catch(error => {
-      if (error.status === 404) return [];
-      throw error;
-    });
-    const run = runs.sort((a, b) => b.id - a.id)[0];
+  for (const [workflow, run] of await gateRuns(github, params, sha)) {
     const jobs = isCandidateRun(run, workflow, sha) && run.event === 'push'
       ? await attemptJobs(github, params, run.id, run.run_attempt) : [];
     workflows.set(workflow, {run, jobs});

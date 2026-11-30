@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import yaml from 'js-yaml';
 import { buildPredicate, classifyBake } from './gates.mjs';
-import { discoverEnvironments } from './promote.mjs';
+import { discoverEnvironments, environmentPredicate } from './promote.mjs';
 import admission from '../../.github/release-admission.cjs';
 const collector = await import(pathToFileURL(resolve(process.env.PLATFORM_REPO_ROOT ?? '.', 'deploy/ci/gates.mjs')));
 const root = resolve(process.env.PLATFORM_REPO_ROOT ?? '.');
@@ -69,13 +69,13 @@ function fixture() {
   };
 }
 
-function hostAccepts(predicate, overrides = {}) {
+function hostAccepts(predicate, overrides = {}, gates = required) {
   const statement = {
     _type:'https://in-toto.io/Statement/v1', predicateType,
     subject:[{name:'fixture/console-deploy', digest:{sha256:digest}}], predicate,
     ...overrides,
   };
-  // Fixture copy of console-infra host/agent/oci.sh's OCI_GATES rule.
+  // Fixture copy of console-infra host/agent/oci.sh's OCI_GATES rule; a production host also requires the suite gates.
   const rule = `
     [ .[] | (if type == "array" then .[] else . end) | .payload | @base64d | fromjson
       | select(.predicateType == $t and any(.subject[]; .digest.sha256 == $d)) ]
@@ -85,7 +85,7 @@ function hostAccepts(predicate, overrides = {}) {
         and (.predicate.gates | map(.name) as $names | all($required | split(" ")[]; IN($names[])))))
     | last`;
   const result = spawnSync('jq', ['-es', '--arg', 'd', digest, '--arg', 't', predicateType,
-    '--arg', 'required', required.join(' '), rule], {
+    '--arg', 'required', gates.join(' '), rule], {
     encoding:'utf8', input:JSON.stringify({payload:Buffer.from(JSON.stringify(statement)).toString('base64')}),
   });
   assert.notEqual(result.status, null, result.error?.message);
@@ -104,6 +104,20 @@ test('all green produces the host predicate shape and passes the actual jq rule'
   assert.ok(hostAccepts(predicate));
   assert.equal(hostAccepts(predicate, {predicateType:'https://example.invalid/other'}), false);
   assert.equal(hostAccepts(predicate, {subject:[{digest:{sha256:'c'.repeat(64)}}]}), false);
+});
+
+test('the production predicate carries the suite gates a production host requires', () => {
+  const release = buildPredicate(fixture()).predicate;
+  const runs = gatesPolicy.environmentSuites.production.map((workflow, index) => ({workflow, id:index + 1, run_attempt:1, html_url:'https://example.invalid'}));
+  const production = environmentPredicate(release, 'production', runs);
+  const suiteGates = ['db-tests', 'e2e-live', 'route-load'];
+  assert.deepEqual(production.gates, [...required, ...suiteGates].map(name => ({name, result:'pass'})));
+  assert.deepEqual(production.suites, runs.map(({workflow, id, run_attempt}) => ({workflow, id, run_attempt})));
+  assert.ok(hostAccepts(production, {}, [...required, ...suiteGates]));
+  assert.equal(hostAccepts(release, {}, [...required, ...suiteGates]), false, 'a release-only predicate never satisfies production');
+  // A host still requiring only the release gates accepts it too, so the host can adopt the suite gates afterwards.
+  assert.ok(hostAccepts(production));
+  assert.equal(environmentPredicate(release, 'preview', []), release);
 });
 
 for (const name of required) {

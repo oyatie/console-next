@@ -148,7 +148,7 @@ for (const event of ['push', 'schedule', 'workflow_dispatch']) test(`a green pus
 test('the database push run and the nightly run at the candidate prove production; a red fork run is ignored', async () => {
   const fixture = suiteRunsFixture(sha, candidate.repository);
   Object.assign(fixture.addRun('db-tests.yml', 'pull_request'), {head_branch:'feature', head_repository:{full_name:'other/console'}, conclusion:'failure'});
-  assert.deepEqual(await suiteGate(fixture), {refusals:[], runs:[accepted('db-tests.yml', fixture.database),
+  assert.deepEqual(await suiteGate(fixture), {refusals:[], pending:[], runs:[accepted('db-tests.yml', fixture.database),
     accepted('e2e-live.yml', fixture.caller), accepted('route-load.yml', fixture.caller)]});
   for (const {route, params} of fixture.requests) {
     assert.equal(params.owner + '/' + params.repo, candidate.repository);
@@ -318,7 +318,7 @@ test('production requires every shard from the live build plan of the nightly ru
 test('skipped calling jobs neither prove nor refuse: a later night with nothing left to run keeps the commit proven', async () => {
   const fixture = suiteRunsFixture(sha, candidate.repository);
   const quiet = fixture.addCaller({skip:['db-tests.yml', 'e2e-live.yml', 'route-load.yml']});
-  assert.deepEqual(await suiteGate(fixture), {refusals:[], runs:[accepted('db-tests.yml', fixture.database),
+  assert.deepEqual(await suiteGate(fixture), {refusals:[], pending:[], runs:[accepted('db-tests.yml', fixture.database),
     accepted('e2e-live.yml', fixture.caller), accepted('route-load.yml', fixture.caller)]});
   fixture.runs['nightly.yml'] = [quiet];
   assert.deepEqual((await suiteGate(fixture)).refusals, ['e2e-live.yml (missing candidate run)', 'route-load.yml (missing candidate run)']);
@@ -332,6 +332,33 @@ test('a planning run ignores only its own unfinished run', async () => {
     ['e2e-live.yml (missing candidate run)', 'route-load.yml (missing candidate run)']);
   assert.deepEqual((await suiteGate(fixture, {ownRun:fixture.caller.id + 1})).refusals,
     [floor(fixture, 'job Plan the nightly production candidate: queued')]);
+});
+
+// Publishing refuses any unfinished run at the candidate. While the nightly run plans, only a dev push run in progress
+// leaves its suite pending; a queued one can still be replaced by a newer push, and no other unfinished run stands in.
+const planning = fixture => suiteGate(fixture, {ownRun:9999});
+for (const [reason, change, planned, published] of [
+  ['a dev push in progress', fixture => {}, {pending:[{workflow:'db-tests.yml', id:1}], refusals:[]}, ['db-tests.yml (in_progress)']],
+  ['a queued dev push', fixture => { fixture.database.status = 'queued'; },
+    {pending:[], refusals:['db-tests.yml (missing candidate run)']}, ['db-tests.yml (queued)']],
+  ...['workflow_dispatch', 'pull_request', 'schedule'].map(event => [`a ${event} in progress`, fixture => { fixture.database.event = event; },
+    {pending:[], refusals:['db-tests.yml (missing candidate run)']}, ['db-tests.yml (in_progress)']]),
+  ['a push in progress off dev', fixture => { fixture.database.head_branch = 'feature'; },
+    {pending:[], refusals:['db-tests.yml (missing candidate run)']}, ['db-tests.yml (in_progress)']],
+  // A red run decides, wherever it sits in the listing.
+  ...[false, true].map(newer => [`a dev push in progress ${newer ? 'before' : 'after'} a red dispatch`, fixture => {
+    const red = fixture.addRun('db-tests.yml', 'workflow_dispatch');
+    red.conclusion = 'failure';
+    if (!newer) fixture.runs['db-tests.yml'].reverse();
+  }, {pending:[], refusals:['db-tests.yml (failure)']}, ['db-tests.yml (failure)']]),
+]) test(`an unfinished database run: ${reason}`, async () => {
+  const fixture = suiteRunsFixture(sha, candidate.repository);
+  for (const workflow of ['nightly.yml', 'e2e-live.yml', 'route-load.yml']) fixture.runs[workflow] = [];
+  Object.assign(fixture.database, {status:'in_progress', conclusion:null});
+  change(fixture);
+  const plan = await planning(fixture);
+  assert.deepEqual({pending:plan.pending, refusals:plan.refusals.filter(refusal => refusal.startsWith('db-tests.yml'))}, planned);
+  assert.deepEqual((await suiteGate(fixture)).refusals.filter(refusal => refusal.startsWith('db-tests.yml')), published);
 });
 
 for (const [direct, called, refused] of [

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { readEnvironment } from './environment.mjs';
-import { attemptJobs, collectSuiteRuns, jobNames, missingRun } from './gates.mjs';
+import { attemptJobs, candidateRuns, collectSuiteRuns, jobNames, missingRun, rerunGate } from './gates.mjs';
 import gatesPolicy from '../gates.json' with {type:'json'};
 
 export function discoverEnvironments(root = '.', environment) {
@@ -58,16 +58,32 @@ export function assertPromotion({sha, repository, run, jobs, gatesResult, curren
   'PROMOTE_NOT_DESCENDANT: channel history must be known and an ancestor of the candidate');
 }
 
-export function validatePredicate(predicate, sha, runUrl) {
+const suiteGate = workflow => workflow.replace(/\.yml$/, '');
+
+// The gates workflow's predicate carries the release gates; an environment's attested predicate adds a passing gate
+// per suite in its policy and the first-attempt suite runs it was published from.
+export function validatePredicate(predicate, sha, runUrl, environment) {
+  const suites = environment ? gatesPolicy.environmentSuites[environment] : [];
+  const names = [...Object.keys(gatesPolicy.checks), ...suites.map(suiteGate)];
   assert.ok(predicate?.inputs?.backend === sha && predicate.inputs.web === sha &&
     predicate.runner?.kind === 'gha' && typeof runUrl === 'string' &&
     /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/[1-9][0-9]*\/attempts\/[1-9][0-9]*$/.test(runUrl) &&
     predicate.runner.url === runUrl &&
     ['normal', 'long'].includes(predicate.bake) && predicate.approver === null &&
-    Array.isArray(predicate.gates) && predicate.gates.length === Object.keys(gatesPolicy.checks).length &&
+    Array.isArray(predicate.gates) && predicate.gates.length === names.length &&
     new Set(predicate.gates.map(gate => gate?.name)).size === predicate.gates.length &&
-    predicate.gates.every(gate => Object.hasOwn(gatesPolicy.checks, gate?.name) && gate.result === 'pass'),
+    predicate.gates.every(gate => names.includes(gate?.name) && gate.result === 'pass') &&
+    (suites.length ? Array.isArray(predicate.suites) && suites.every(workflow => predicate.suites.some(run => run?.workflow === workflow)) &&
+      predicate.suites.every(run => suites.includes(run?.workflow) && Number.isSafeInteger(run.id) && run.id > 0 && run.run_attempt === 1)
+      : predicate.suites === undefined),
   'PROMOTE_GATES: require the complete passing predicate for this SHA and promotion run');
+}
+
+// What an environment attests: the release-gate predicate, plus its suite gates and runs when its policy has suites.
+export function environmentPredicate(predicate, environment, suiteRuns) {
+  const suites = gatesPolicy.environmentSuites[environment];
+  return suites.length ? {...predicate, gates:[...predicate.gates, ...suites.map(workflow => ({name:suiteGate(workflow), result:'pass'}))],
+    suites:suiteRuns.map(({workflow, id, run_attempt}) => ({workflow, id, run_attempt}))} : predicate;
 }
 
 export async function collectPlatformProof(github, repository, runId, root = '.') {
@@ -82,18 +98,18 @@ export async function collectPlatformProof(github, repository, runId, root = '.'
   return proof;
 }
 
-// The green dev push platform run at a nightly commit, or why the night ships nothing.
+// The green first-attempt dev push platform run at a nightly commit, or why the night ships nothing. As for the suites, a
+// re-run or red platform run at the commit from any event refuses it, recovery rehearsal included, because re-running
+// one would let a person choose what production gets. An unfinished one leaves the commit `pending`.
 async function headPlatformProof(github, repository, sha, root = '.') {
   const [owner, repo] = repository.split('/');
-  const {data} = await github.rest.actions.listWorkflowRuns({owner, repo, workflow_id:'platform.yml', branch:'dev',
-    event:'push', head_sha:sha, per_page:100});
-  const [run] = data.workflow_runs.filter(run => run.head_sha === sha).sort((a, b) => b.id - a.id);
+  const {refusal, run:refused, green, unfinished} = await candidateRuns(github, {owner, repo, per_page:100}, 'platform.yml', sha);
+  if (refusal) return {reason:`platform run ${refused.id} at ${sha} is ${refused.run_attempt === 1 ? refusal : 'a re-run'}`};
+  if (unfinished.length) return {reason:`platform run ${unfinished[0].id} at ${sha} is ${unfinished[0].status}`, pending:true};
+  const [run] = green.filter(run => run.event === 'push' && run.head_branch === 'dev').sort((a, b) => b.id - a.id);
   if (!run) return {reason:`${sha} has no dev push platform run`};
-  // Re-running a red platform run, recovery rehearsal included, would let a person choose what production gets.
-  if (run.run_attempt !== 1) return {reason:`platform run ${run.id} at ${sha} is a re-run`};
-  if (run.status !== 'completed' || run.conclusion !== 'success') {
-    return {reason:`platform run ${run.id} at ${sha} is ${run.status === 'completed' ? run.conclusion : run.status}`};
-  }
+  const rerun = await rerunGate(github, repository, sha);
+  if (rerun) return {reason:rerun};
   try {
     return {proof:await collectPlatformProof(github, repository, run.id, root)};
   } catch (error) {
@@ -104,16 +120,19 @@ async function headPlatformProof(github, repository, sha, root = '.') {
 
 // The nightly run tests its own commit: nothing when that commit's platform run is not green or it was refused before,
 // and otherwise only the suites still without green evidence there. A suite already green is not run again, because
-// that would be a retry; with none left, promotion publishes the commit from the evidence it has.
+// that would be a retry; with none left, promotion publishes the commit from the evidence it has. A suite whose dev
+// push run is still in progress is left to that run (`waiting`), which publishing then requires green.
 export async function planNightly(github, repository, sha, run, root = '.') {
   // Re-running the nightly run would test its commit again; the rerun itself refuses that commit for good.
   if (run.attempt !== 1) return {suites:[], reason:`nightly run ${run.id} is a re-run`};
-  const {proof, reason} = await headPlatformProof(github, repository, sha, root);
-  if (reason) return {suites:[], reason};
-  const {runs, refusals} = await collectSuiteRuns(github, 'production', proof, {root, ownRun:run.id});
+  const {proof, reason, pending} = await headPlatformProof(github, repository, sha, root);
+  if (reason) return {suites:[], reason, ...(pending && {pending})};
+  const {runs, refusals, pending:waiting} = await collectSuiteRuns(github, 'production', proof, {root, ownRun:run.id});
   const refused = refusals.filter(refusal => !refusal.endsWith(` (${missingRun})`));
   if (refused.length) return {suites:[], reason:refused.join(', ')};
-  return {suites:gatesPolicy.environmentSuites.production.filter(suite => !runs.some(({workflow}) => workflow === suite))};
+  const covered = [...runs, ...waiting].map(({workflow}) => workflow);
+  return {suites:gatesPolicy.environmentSuites.production.filter(suite => !covered.includes(suite)),
+    ...(waiting.length && {waiting:waiting.map(({workflow, id}) => `${workflow} (dev push run ${id})`)})};
 }
 
 // Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit.
@@ -148,6 +167,9 @@ export async function publishEnvironment({github, proof, environment, predicate,
   if (refusals.length) {
     return {published:false, code:'PROMOTE_SUITES', summary:`${environment} not published: ${refusals.join(', ')}`};
   }
+  // The gates read before this job may have followed a re-run that happened after the nightly proof.
+  const rerun = environment === 'production' && await rerunGate(github, proof.repository, proof.sha);
+  if (rerun) return {published:false, code:'PROMOTE_GATES', summary:`production not published: ${rerun}`};
   const deploy = `ghcr.io/${proof.repository.toLowerCase()}/console-deploy`;
   const issuer = '--certificate-oidc-issuer=https://token.actions.githubusercontent.com';
   const identity = workflow => `--certificate-identity=https://github.com/${proof.repository}/.github/workflows/${workflow}.yml@refs/heads/dev`;
@@ -173,6 +195,11 @@ export async function publishEnvironment({github, proof, environment, predicate,
     execute('flux', ['pull', 'artifact', `oci://${ref}`, `--output=${output}`]);
     return {output, revision:JSON.parse(readFileSync(join(output, 'revision.json'), 'utf8'))};
   };
+  // A manual rollback tags the commit it left, so the next night does not publish it again; a newer dev commit is tested
+  // and published as usual. The tag is only read here.
+  if (environment === 'production' && resolve(`${channel}-rolled-back-${proof.sha}`, true)) {
+    return {published:false, code:'PROMOTE_ROLLED_BACK', summary:`production not published: ${proof.sha} was rolled back`};
+  }
   const current = resolve(channel, true);
   let currentRevision = null;
   if (current) {
@@ -221,6 +248,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
       'PROMOTE_ARTIFACT: unsigned negative control unexpectedly verified');
   }
   execute('cosign', ['sign', '--yes', artifact]);
+  writeFileSync(join(directory, 'console-gates.json'), JSON.stringify(environmentPredicate(predicate, environment, suiteRuns), null, 2) + '\n');
   execute('cosign', ['attest', '--yes', '--type', type, '--predicate', join(directory, 'console-gates.json'), artifact]);
   execute('cosign', ['verify', issuer, identity('promote'), artifact]);
   assert.throws(() => execute('cosign', ['verify', issuer, identity('platform'), artifact]), signatureRefusal,
@@ -236,7 +264,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
     assert.ok(statement.predicateType === type && statement.subject?.some(subject =>
       subject.digest?.sha256 === artifact.split(':').at(-1)), 'PROMOTE_GATES: attestation subject mismatch');
     // An immutable artifact may have been attested by an earlier successful promotion attempt.
-    validatePredicate(statement.predicate, proof.sha, statement.predicate?.runner?.url);
+    validatePredicate(statement.predicate, proof.sha, statement.predicate?.runner?.url, environment);
     assert.ok(statement.predicate.runner.url.startsWith(`https://github.com/${proof.repository}/actions/runs/`),
       'PROMOTE_GATES: attestation must belong to this repository');
   }

@@ -79,8 +79,9 @@ export function suiteRunsFixture(sha, repository, firstId = 1) {
     requests.push({route, params});
     // Like the workflow listing, the repository listing leaves the commit check to the gate.
     if (route === 'GET /repos/{owner}/{repo}/actions/runs') return Object.values(runs).flat();
-    // A branch filter drops runs on the server, as the workflow listing does.
-    return params.workflow_id ? (runs[params.workflow_id] ?? []).filter(run => !params.branch || run.head_branch === params.branch)
+    // Branch and event filters drop runs on the server, as the workflow listing does.
+    return params.workflow_id ? (runs[params.workflow_id] ?? []).filter(run =>
+      (!params.branch || run.head_branch === params.branch) && (!params.event || run.event === params.event))
       : jobs.get(params.run_id);
   }};
   const testsJob = run => jobs.get(run.id).find(job => job.name === (run === liveBrowser ? 'Chromium journeys · 1' : 'tests'));

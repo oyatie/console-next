@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 # Once a night, prove this run's own commit, the dev tip when the schedule fires, with the database, live browser and
 # route load suites. Promotion starts when this run completes green and publishes production only from the evidence.
+# Planning waits, reading only, for an unfinished platform run at the commit rather than ship nothing that night.
 name: Nightly production candidate
 on:
   schedule:
@@ -15,7 +16,7 @@ jobs:
     name: Plan the nightly production candidate
     if: github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 120
     permissions: {contents: read, actions: read}
     outputs:
       suites: ${{ steps.plan.outputs.suites }}
@@ -32,11 +33,19 @@ jobs:
         with:
           script: |
             const {planNightly} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/promote.mjs`);
-            const {suites, reason} = await planNightly(github, process.env.GITHUB_REPOSITORY, process.env.GITHUB_SHA,
+            const plan = () => planNightly(github, process.env.GITHUB_REPOSITORY, process.env.GITHUB_SHA,
               {id:Number(process.env.GITHUB_RUN_ID), attempt:Number(process.env.GITHUB_RUN_ATTEMPT)});
+            const deadline = Date.now() + 100 * 60 * 1000;
+            let {suites, reason, pending, waiting} = await plan();
+            while (pending && Date.now() < deadline) {
+              await new Promise(resolve => setTimeout(resolve, 2 * 60 * 1000));
+              ({suites, reason, pending, waiting} = await plan());
+            }
             core.setOutput('suites', JSON.stringify(suites));
-            const outcome = reason ? `production not published: ${reason}`
-              : suites.length ? `Nightly candidate ${process.env.GITHUB_SHA}: runs ${suites.join(', ')}`
+            const left = waiting ? `; ${waiting.join(', ')} still running, and promotion requires it green` : '';
+            const outcome = reason ? `production not published: ${reason}${pending ? ' after waiting 100 minutes; the next night plans again' : ''}`
+              : suites.length ? `Nightly candidate ${process.env.GITHUB_SHA}: runs ${suites.join(', ')}${left}`
+              : left ? `Nightly candidate ${process.env.GITHUB_SHA}: runs no suite${left}`
               : `Nightly candidate ${process.env.GITHUB_SHA}: every suite is already green; promotion publishes it`;
             if (reason) core.notice(outcome);
             await core.summary.addRaw(outcome).write();

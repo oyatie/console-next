@@ -51,8 +51,7 @@ test('proof promotes preview for a dev push or a dispatch, and production only f
     head_sha:sha, status:'completed', conclusion:'success', run_attempt:1};
   const github = {rest:{actions:{
     getWorkflowRun:async ({run_id}) => ({data:run_id === nightly.id ? nightly : input.run}),
-    listWorkflowRuns:async () => ({data:{workflow_runs:[input.run]}}),
-  }}, paginate:async () => input.jobs};
+  }}, paginate:async (route, params) => route.endsWith('/runs') ? params.workflow_id === 'platform.yml' ? [input.run] : [] : input.jobs};
   const rows = ['preview', 'production'].map(environment => ({environment, target:'host', channel:`release-${environment}`}));
   const workspace = mkdtempSync(join(tmpdir(), 'promotion-proof-'));
   t.after(() => rmSync(workspace, {recursive:true, force:true}));
@@ -97,20 +96,22 @@ test('proof promotes preview for a dev push or a dispatch, and production only f
   } finally { process.chdir(cwd); }
   // No dispatch input can select production.
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), ['platform_run_id']);
-  assert.equal(workflow.on.workflow_call, undefined);
   const nightlyName = load(readFileSync(join(root, '.github/workflows/nightly.yml'), 'utf8')).name;
   assert.deepEqual(workflow.on.workflow_run.workflows, ['Platform validation and images', nightlyName]);
 });
 
-test('proof runs on dev for a dispatch or a green dev workflow run in this repository', () => {
+test('proof runs on dev for a dispatch, a green platform push or a green nightly run in this repository', () => {
   // GitHub expressions read a missing property as null.
   const condition = workflow.jobs.proof.if.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replace(/\.(?=[a-z_])/g, '?.');
-  const push = {conclusion:'success', event:'push', head_branch:'dev', head_repository:{full_name:repository}};
+  const [platform, nightly] = workflow.on.workflow_run.workflows;
+  const push = {conclusion:'success', event:'push', name:platform, head_branch:'dev', head_repository:{full_name:repository}};
   const evaluate = github => Boolean(runInNewContext(condition, {github:{repository, ref:'refs/heads/dev', event:{}, ...github}}));
   assert.equal(evaluate({event_name:'workflow_dispatch'}), true);
   assert.equal(evaluate({event_name:'workflow_dispatch', ref:'refs/heads/feature'}), false);
-  for (const event of ['push', 'schedule']) assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, event}}}), true, event);
-  for (const change of [{conclusion:'failure'}, {event:'pull_request'}, {event:'workflow_dispatch'}, {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}])
+  for (const run of [{}, {event:'schedule', name:nightly}]) assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...run}}}), true, JSON.stringify(run));
+  // The weekly platform schedule wakes nothing.
+  for (const change of [{conclusion:'failure'}, {event:'pull_request'}, {event:'workflow_dispatch'}, {event:'schedule'}, {name:nightly},
+    {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}])
     assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...change}}}), false, JSON.stringify(change));
   // Every other job, including the signing one, waits for a proof that named a commit.
   assert.doesNotMatch(workflow.jobs.publish.if, /always\(\)|cancelled\(\)|failure\(\)/);
@@ -124,6 +125,10 @@ test('proof runs on dev for a dispatch or a green dev workflow run in this repos
   }
   const upload = workflow.jobs.proof.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
   assert.equal(upload.if, "steps.proof.outputs.sha != ''");
+});
+
+test('promotion is never callable, so its signing identity belongs to this repository alone', () => {
+  assert.equal(Object.hasOwn(workflow.on, 'workflow_call'), false);
 });
 
 test('discovers channel and target from environment configuration, without promoting templates', async () => {
@@ -456,8 +461,11 @@ test('platform collector paginates only the selected run attempt and refuses a r
   await assert.rejects(() => collectPlatformProof(github, repository, 42, historyRoot), /PROMOTE_NOT_GREEN/);
 });
 
+const acceptedRuns = [{workflow:'db-tests.yml', id:1, run_attempt:1}, {workflow:'e2e-live.yml', id:4, run_attempt:1},
+  {workflow:'route-load.yml', id:4, run_attempt:1}];
+
 async function publishingFixture(options = {}) {
-  const {publishEnvironment} = await api();
+  const {environmentPredicate, publishEnvironment} = await api();
   assert.equal(typeof publishEnvironment, 'function', 'publisher must be available');
   const directory = mkdtempSync(join(tmpdir(), 'promotion-publish-'));
   const calls = [];
@@ -471,10 +479,16 @@ async function publishingFixture(options = {}) {
   const envConfig = join(historyRoot, 'deploy/clusters', environment);
   mkdirSync(envConfig, {recursive:true});
   writeFileSync(join(envConfig, 'platform.json'), JSON.stringify({target:'host', channel:environment}));
+  let attestedPredicate;
   const execute = (bin, args, toolOptions) => {
     calls.push([bin, ...args]);
     if (bin === 'buildx') {
       const tag = args[2].split(':').at(-1);
+      if (tag.startsWith(`${environment}-rolled-back-`)) {
+        if (options.markerError) throw Object.assign(new Error('registry unavailable'), {stderr:'UNAUTHORIZED'});
+        if (tag === `${environment}-rolled-back-${options.rolledBack}`) return JSON.stringify({digest:digests.current});
+        throw Object.assign(new Error('absent'), {stderr:'MANIFEST_UNKNOWN'});
+      }
       const kind = tag === `shadow-${sha}` || tag === 'shadow' ? 'shadow' : tag === environment ? 'current' : 'artifact';
       if (tag === 'shadow' && options.shadowMoved) throw new Error('mutable shadow moved to a newer build');
       if ((options.registryError || options.unrelated404) && kind === 'current') throw Object.assign(new Error('registry unavailable'), {stderr:options.unrelated404 ? '404 route not found' : 'UNAUTHORIZED'});
@@ -491,7 +505,10 @@ async function publishingFixture(options = {}) {
       if (options.signFailure && args[0] === 'sign') throw new Error('OIDC unavailable');
       if (options.attestFailure && args[0] === 'attest') throw new Error('attestation upload failed');
       if (args[0] === 'sign') signed = true;
-      if (args[0] === 'attest') attested = true;
+      if (args[0] === 'attest') {
+        attested = true;
+        attestedPredicate = JSON.parse(readFileSync(args[args.indexOf('--predicate') + 1], 'utf8'));
+      }
       if (options.postSignIdentity && signed && args[0] === 'verify' &&
         ref.endsWith(digests.artifact) && args.some(a => a.includes('promote.yml'))) {
         throw new Error('certificate identity mismatch');
@@ -504,7 +521,8 @@ async function publishingFixture(options = {}) {
         if (options.missingAttestation || !attested) throw new Error('no attestations found');
         if (options.emptyAttestation) return '[]';
         if (options.malformedAttestation) return '{}';
-        const value = predicate();
+        // What this attempt attested, or what an earlier attempt attested for the environment.
+        const value = structuredClone(attestedPredicate ?? environmentPredicate(predicate(), environment, acceptedRuns));
         if (options.failedAttestation) value.gates[0].result = 'fail';
         if (options.wrongAttestationRepo) value.runner.url = value.runner.url.replace('/example/console/', '/other/console/');
         return JSON.stringify({payload:Buffer.from(JSON.stringify({
@@ -561,7 +579,7 @@ async function publishingFixture(options = {}) {
     mkdirSync(input.directory);
     return publishEnvironment(input, execute);
   };
-  return {publish, calls, directory, deploy, digests};
+  return {publish, calls, directory, deploy, digests, attested:() => attestedPredicate};
 }
 
 test('publisher reports PROMOTE_SUITES before reading or writing artifacts when a suite is missing', async () => {
@@ -635,6 +653,88 @@ test('the suite gate reads calling jobs and inventories from the candidate tree'
         summary:'production not published: e2e-live.yml (missing candidate run), route-load.yml (missing candidate run)'});
     } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
   } finally { rmSync(candidateRoot, {recursive:true, force:true}); }
+});
+
+test('publisher refuses a database push run still running at publish, before reading or writing artifacts', async () => {
+  const suites = suiteRunsFixture(sha, repository);
+  Object.assign(suites.database, {status:'in_progress', conclusion:null});
+  const fixture = await publishingFixture({github:suites.github});
+  try {
+    assert.deepEqual(await fixture.publish(), {published:false, code:'PROMOTE_SUITES',
+      summary:'production not published: db-tests.yml (in_progress)'});
+    assert.deepEqual(fixture.calls, []);
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+test('a release gate run re-run after the nightly proof refuses production at publish; preview follows the re-run', async () => {
+  for (const environment of ['production', 'preview']) {
+    const suites = suiteRunsFixture(sha, repository);
+    suites.runs['ci.yml'] = [{id:60, event:'push', head_branch:'dev', head_sha:sha, path:'.github/workflows/ci.yml', run_attempt:2,
+      status:'completed', conclusion:'success', head_repository:{full_name:repository}}];
+    const fixture = await publishingFixture({environment, github:suites.github});
+    try {
+      const result = await fixture.publish();
+      if (environment === 'production') {
+        assert.deepEqual(result, {published:false, code:'PROMOTE_GATES', summary:`production not published: ci.yml run 60 at ${sha} is a re-run`});
+        assert.deepEqual(fixture.calls, []);
+      } else assert.equal(result.published, true);
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
+});
+
+test('production refuses a commit an operator rolled back, until dev moves past it', async () => {
+  for (const [environment, rolledBack, published] of [['production', sha, false], ['production', previous, true], ['preview', sha, true]]) {
+    const fixture = await publishingFixture({environment, rolledBack});
+    try {
+      const result = await fixture.publish();
+      assert.equal(result.published, published, `${environment} ${rolledBack}`);
+      if (!published) {
+        assert.deepEqual(result, {published:false, code:'PROMOTE_ROLLED_BACK', summary:`production not published: ${sha} was rolled back`});
+        // The marker is only read, and nothing is pushed, signed, attested or tagged.
+        assert.deepEqual(fixture.calls.map(call => call.slice(0, 3)), [['buildx', 'imagetools', 'inspect']]);
+        assert.equal(fixture.calls[0][3], `${fixture.deploy}:production-rolled-back-${sha}`);
+      }
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
+  // A registry that cannot answer stops publishing rather than reading the marker as absent.
+  const fixture = await publishingFixture({markerError:true});
+  try {
+    await assert.rejects(fixture.publish, /registry unavailable/);
+    assert.equal(fixture.calls.some(call => ['push', 'sign', 'tag'].includes(call[1])), false);
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+test('production attests its suite gates and runs; preview attests the release gates alone', async () => {
+  const release = ['code-gates', 'api-compat', 'sbom', 'scan', 'smoke'];
+  for (const [environment, gates, suites] of [
+    ['production', [...release, 'db-tests', 'e2e-live', 'route-load'], acceptedRuns], ['preview', release, undefined],
+  ]) {
+    const fixture = await publishingFixture({environment});
+    try {
+      assert.equal((await fixture.publish()).published, true);
+      const attested = fixture.attested();
+      assert.deepEqual(attested, {...predicate(), runner:attested.runner, gates:gates.map(name => ({name, result:'pass'})), ...(suites && {suites})});
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
+});
+
+for (const [reason, change, environment] of [
+  ['a release predicate carrying suite gates', value => value, undefined],
+  ['a release predicate carrying suite runs', value => ({...value, gates:value.gates.slice(0, 5)}), undefined],
+  ['a production predicate without its suite gates', value => ({...value, gates:value.gates.slice(0, 5)}), 'production'],
+  ['a production predicate without its suite runs', value => ({...value, suites:undefined}), 'production'],
+  ['a failed suite gate', value => ({...value, gates:value.gates.map(gate => gate.name === 'e2e-live' ? {...gate, result:'fail'} : gate)}), 'production'],
+  ['an unknown suite gate', value => ({...value, gates:value.gates.map(gate => gate.name === 'e2e-live' ? {...gate, name:'e2e-partial'} : gate)}), 'production'],
+  ['a suite without its run', value => ({...value, suites:value.suites.filter(run => run.workflow !== 'route-load.yml')}), 'production'],
+  ['a suite run from another workflow', value => ({...value, suites:[...value.suites, {workflow:'other.yml', id:9, run_attempt:1}]}), 'production'],
+  ['a re-run suite run', value => ({...value, suites:value.suites.map(run => ({...run, run_attempt:2}))}), 'production'],
+  ['an invalid suite run ID', value => ({...value, suites:value.suites.map(run => ({...run, id:0}))}), 'production'],
+  ['a preview predicate carrying suite gates', value => value, 'preview'],
+]) test(`PROMOTE_GATES: refuses ${reason}`, async () => {
+  const {environmentPredicate, validatePredicate} = await api();
+  const production = environmentPredicate(predicate(), 'production', acceptedRuns);
+  validatePredicate(production, sha, runUrl, 'production');
+  assert.throws(() => validatePredicate(change(production), sha, runUrl, environment), /PROMOTE_GATES/);
 });
 
 test('republishing the SHA the channel already carries is a no-op', async () => {

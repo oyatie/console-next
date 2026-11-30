@@ -16,12 +16,14 @@ permissions: {}
 jobs:
   proof:
     name: Verify platform promotion proof
-    # A scheduled run is read back from the API, which names its workflow file, before it can select production.
+    # Only a platform push or a nightly run wakes it, not the weekly platform schedule. A nightly run is read back from the
+    # API, which names its workflow file, before it can select production.
     if: >-
       github.ref == 'refs/heads/dev' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule') &&
+      ((github.event.workflow_run.event == 'push' && github.event.workflow_run.name == 'Platform validation and images') ||
+      (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.name == 'Nightly production candidate')) &&
       github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
