@@ -988,7 +988,7 @@ async fn review_identity_relationships_fail_closed_by_kind(pool: PgPool) {
         "PUT",
         &format!("{SUBJECTS}/{subject_id}/goals"),
         Some(&f.subject),
-        Some(json!({"goals": [{"title": "스스로 정한 목표", "metric_kind": "KPI", "target_label": "완료", "weight_pct": 100}]})),
+        Some(json!({"goals": [{"title": "Own goal", "metric_kind": "KPI", "target_label": "Done", "weight_pct": 100}]})),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");

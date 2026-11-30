@@ -90,7 +90,7 @@ async fn invited_employees_review_by_enrollment_alone(pool: PgPool) {
     let (bystander, _) = invited_employee(&pool, org, 3).await;
     let admin = http::ctx(&pool, org, admin, &["SUPER_ADMIN"], None).await;
     let (status, cycle) = admin
-        .call("POST", "/api/v1/evaluation/cycles", Some(json!({"name": "2026 정기평가", "kind": "REGULAR", "period_label": "2026", "due_date": "2026-12-31"})))
+        .call("POST", "/api/v1/evaluation/cycles", Some(json!({"name": "2026 regular review", "kind": "REGULAR", "period_label": "2026", "due_date": "2026-12-31"})))
         .await;
     assert_eq!(status, StatusCode::CREATED, "{cycle}");
     let (status, subject) = admin
@@ -102,7 +102,7 @@ async fn invited_employees_review_by_enrollment_alone(pool: PgPool) {
         subject["id"].as_str().unwrap()
     );
     let manager = http::ctx(&pool, org, manager, &[], None).await;
-    let goals = json!({"goals": [{"title": "품질", "metric_kind": "KPI", "target_label": "불량 0.5% 이하", "weight_pct": 100}]});
+    let goals = json!({"goals": [{"title": "Quality", "metric_kind": "KPI", "target_label": "Defects at most 0.5%", "weight_pct": 100}]});
     let (status, body) = manager
         .call("PUT", &format!("{path}/goals"), Some(goals))
         .await;
@@ -138,7 +138,7 @@ async fn invited_employees_review_by_enrollment_alone(pool: PgPool) {
         let (status, body) = ctx.call("GET", &path, None).await;
         assert_eq!(status, StatusCode::OK, "{kind}: {body}");
         let review = format!("{path}/reviews/{}", kind.to_lowercase());
-        let draft = json!({"grade": "B", "note": "근거", "evidence_links": [{"object_kind": "KPI", "object_ref": "KPI-1", "label": "분기 KPI"}]});
+        let draft = json!({"grade": "B", "note": "Basis", "evidence_links": [{"object_kind": "KPI", "object_ref": "KPI-1", "label": "Quarter KPI"}]});
         let (status, body) = ctx.call("PUT", &review, Some(draft)).await;
         assert_eq!(status, StatusCode::OK, "{kind}: {body}");
         let (status, body) = ctx.call("POST", &format!("{review}/submit"), None).await;
@@ -172,10 +172,10 @@ async fn invited_employee(
 ) -> (console_kernel_core::UserId, uuid::Uuid) {
     let employee: uuid::Uuid = sqlx::query_scalar(
         "INSERT INTO employees (org_id, company, name, org_unit, source_filename, source_sheet, source_row, source_key) \
-         VALUES ($1, 'SAE', $2, '품질팀', 'evaluation-test.xlsx', 'Sheet1', $3, $2) RETURNING id",
+         VALUES ($1, 'SAE', $2, 'Quality', 'evaluation-test.xlsx', 'Sheet1', $3, $2) RETURNING id",
     )
     .bind(org)
-    .bind(format!("평가-{row}"))
+    .bind(format!("Reviewer {row}"))
     .bind(row)
     .fetch_one(pool)
     .await
