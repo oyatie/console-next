@@ -28,17 +28,23 @@ test tiers in [testing/README.md](testing/README.md) and the browser-test strate
    it was checked, in plain words.
 5. Required checks run on the pull request and again in the merge queue.
 
-Green checks leave two kinds of test unrun. Database-backed backend tests run on pushes to `dev`, and in
-the nightly production run for a `dev` commit without that evidence; `.github/workflows/db-tests.yml` runs on a
-pull request only when the pull request changes that workflow or the test tooling it names. After merging
-`dev` into your branch, run the full database suite with
+Green checks leave two kinds of test unrun. Database-backed backend tests run on pushes to `dev`;
+`.github/workflows/db-tests.yml` runs on a pull request only when the pull request changes that workflow or the
+test tooling it names. After merging `dev` into your branch, run the full database suite with
 `gh workflow run db-tests.yml --ref <branch>`. The result proves only that ref at the tested commit; it never
-counts as a release green, and a red one refuses that commit for production. Production promotion requires first-attempt success for the database, live browser and
-route-load workflows on `dev` at the candidate SHA. Of the journey specs, a pull request runs one
-(`e2e/performance/home-inbox.spec.ts`) and the merge queue adds three (`e2e/first-run-solo.spec.ts`,
-`e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in the nightly production run
-(`.github/workflows/e2e-live.yml`) when `dev` has a new commit. When you add or change a database test or a journey spec, run it
-locally before pushing (see the table), or its first failure shows on `dev` after the merge.
+counts as a release green, and a red one refuses that commit for production. Production promotion requires
+first-attempt success for the database, live browser and route-load workflows on `dev` at the candidate SHA. Of
+the journey specs, a pull request runs one (`e2e/performance/home-inbox.spec.ts`) and the merge queue adds three
+(`e2e/first-run-solo.spec.ts`, `e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in
+the nightly production run (`.github/workflows/e2e-live.yml`).
+
+The nightly production run starts at 00:07 KST, often hours late, and tests the `dev` tip at that moment. It
+calls a suite only when all of these hold: the tip's platform runs, from every event, are green on their first
+attempt (it waits up to 100 minutes for unfinished ones); no release-gate run at the tip was re-run; no earlier
+nightly or suite run refused the tip; and the suite has no green run there yet. It leaves the database suite to a
+`dev` push run still in progress. So a quiet `dev` runs no suite, and a tip refused once is not tested again until
+`dev` moves. When you add or change a database test or a journey spec, run it locally before pushing (see the
+table), or its first failure shows on `dev` after the merge.
 
 A check that keeps a baseline (bundle size, standing text, design-system usage and others) lets the baseline
 only go down. When `dev` lowers one, a branch cut earlier fails that check until it merges `dev`.
@@ -59,7 +65,7 @@ When renaming a check, inspect the active repository rulesets read-only and upda
 | `deploy/gates.json` and `deploy/ci/gates.mjs` | Release evidence matches exact job display names and step names; native smoke checks use `Native image smoke test · amd64` and `Native image smoke test · arm64` |
 | `deploy/gates.json` environment suites | Production selects suite runs by exact workflow filename |
 | `scripts/pull-measured-evidence.sh` and `scripts/pull_measured_evidence_test.py` | Evidence ingestion matches **Collect release test evidence** and reports its job ID in diagnostics |
-| `.github/workflows/promote.yml` | `workflow_run.workflows` matches `Platform validation and images` and `Nightly production candidate` |
+| `.github/workflows/promote.yml` | `workflow_run.workflows` and the proof job's `workflow_run.name` conditions match `Platform validation and images` and `Nightly production candidate` |
 | `deploy/gates.json` `suiteCallers` and `.github/workflows/nightly.yml` | Production reads suite jobs under the calling job whose `uses:` names the suite, by its exact display name plus ` / `. Caller files are only added to `suiteCallers`, never removed |
 | `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The production signer binds dev pushes to the workflow name `ci` and path `.github/workflows/ci.yml`. Admission also checks the required job contexts |
 | `deploy/ci/promote.test.mjs`, `deploy/ci/gates.test.mjs`, `scripts/ci-backend.test.mjs` and `scripts/workflow-names.test.ts` | Fixtures and contract checks use the same display names, including reusable-workflow prefixes; dependency wiring still uses job IDs |
