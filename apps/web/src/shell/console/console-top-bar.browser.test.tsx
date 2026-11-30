@@ -162,7 +162,7 @@ test("a short name keeps the account's box, and the search its place, as the acc
   }
 });
 
-test("narrowed to a phone, the bar still drawn until the phone bar replaces it never scrolls the page sideways", async () => {
+test("narrowed to a phone, the bar still drawn until the phone bar replaces it reserves no box for the person's name, so a short one never pushes it past the page", async () => {
   const { page } = late;
   const sideways = async () => {
     await page.setViewportSize({ width: 390, height: 844 });
