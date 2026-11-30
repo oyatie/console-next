@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createServer, type ViteDevServer } from "vite";
+import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Browser, type Page } from "../../lib/browser-test";
+
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+beforeAll(async () => {
+  server = await createServer({
+    configFile: false, cacheDir: ".cache/dock-test", logLevel: "error",
+    optimizeDeps: browserTestOptimizeDeps, resolve: { dedupe: ["react", "react-dom"] },
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
+    plugins: [{ name: "dock-test",
+      configureServer(vite) {
+        vite.middlewares.use((req, res, next) => {
+          if (!req.url?.startsWith("/dock-test?")) return next();
+          res.setHeader("Content-Type", "text/html");
+          res.end('<!doctype html><html lang="ko"><title>Dock</title><div id="root"></div><script type="module" src="/dock-test.js"></script></html>');
+        });
+      },
+      resolveId: id => id === "/dock-test.js" ? "\0dock-test" : undefined,
+      // The frame in miniature: #main between the bars and a receipt in the dock. `bar` places a sticky commit bar:
+      // `pane` in a workspace pane above a long list (the 발령 tab's embedded bulk editor), `page` at the end of a
+      // page taller than #main (a full-page wizard), `foot` at the viewport foot outside #main; `none` has no bar.
+      load: id => id === "\0dock-test" ? `
+        import React from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { ActionBar } from '/apps/web/src/ui/action-bar/action-bar.tsx';
+        import { StatusDock } from '/apps/web/src/ui/status-dock/status-dock.tsx';
+        import '/apps/web/src/app.css';
+        const bar = new URLSearchParams(location.search).get('bar');
+        const h = React.createElement;
+        const commit = () => h(ActionBar, { sticky: true, actions: h('button', null, 'Apply') });
+        const workspace = bar === 'page'
+          ? h('div', { 'data-workspace': '' }, h('div', { style: { height: '1200px' } }, 'Editor'), commit())
+          : h('div', { 'data-workspace': '', style: { flex: '1 1 0%', minHeight: 0, display: 'flex', flexDirection: 'column' } },
+              h('div', { style: { flex: '1 1 0%', minHeight: 0, overflow: 'auto' } },
+                h('div', { style: { display: 'flex', flexDirection: 'column' } }, h('div', { style: { height: '160px' } }, 'Editor'), bar === 'pane' && commit()),
+                h('div', { style: { height: '900px' } }, 'Notices')));
+        createRoot(document.getElementById('root')).render(h(React.Fragment, null,
+          h('div', { style: { position: 'fixed', inset: 0, display: 'grid', gridTemplateRows: '72px minmax(0, 1fr) 24px' } },
+            h('header'),
+            h('main', { id: 'main', style: { display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' } }, workspace),
+            h('footer')),
+          bar === 'foot' && h('div', { style: { position: 'fixed', insetInline: 0, bottom: 0 } }, commit()),
+          h(StatusDock, null, h('div', { 'data-receipt': '', style: { height: '126px', width: '400px' } }, 'Recorded'))));
+      ` : undefined }],
+  });
+  await server.listen();
+  browser = await browserEngine().launch();
+  page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+}, 60_000);
+afterAll(async () => { await browser?.close(); await server?.close(); });
+
+type Layout = { workspace: number; barTop: number; barBottom: number; dockTop: number; dockBottom: number };
+/** The layout once the dock has stopped moving (its clearance and #main's padding answer each other a frame apart). */
+async function settled(bar: string): Promise<Layout> {
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}dock-test?bar=${bar}`, page.locator("[data-receipt]"));
+  const read = () => page.evaluate(() => new Promise<Layout>(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+    const dock = rect("[data-status-dock]")!;
+    const commit = rect("[data-sticky]");
+    done({ workspace: rect("[data-workspace]")!.height, barTop: commit?.top ?? NaN, barBottom: commit?.bottom ?? NaN, dockTop: dock.top, dockBottom: dock.bottom });
+  }))));
+  let last = await read();
+  for (let i = 0; i < 20; i++) {
+    const next = await read();
+    if (JSON.stringify(next) === JSON.stringify(last)) return next;
+    last = next;
+  }
+  return last;
+}
+
+test("a commit bar inside a pane or a page leaves the dock where it rests and the workspace its height", async () => {
+  const rest = await settled("none");
+  for (const bar of ["pane", "page"]) {
+    const layout = await settled(bar);
+    expect(layout.dockBottom, bar).toBe(rest.dockBottom);
+    // #main's padding already keeps the bar clear of the dock: it is pinned above it, not under it.
+    expect(layout.barBottom, bar).toBeLessThanOrEqual(layout.dockTop);
+    if (bar === "pane") expect(layout.workspace).toBe(rest.workspace);
+  }
+});
+
+test("a commit bar at the viewport foot lifts the dock above it", async () => {
+  const rest = await settled("none");
+  const layout = await settled("foot");
+  expect(layout.dockBottom).toBeLessThan(rest.dockBottom);
+  expect(layout.dockBottom).toBeLessThanOrEqual(layout.barTop);
+});
