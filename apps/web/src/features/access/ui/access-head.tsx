@@ -22,8 +22,8 @@ export function AccessNavTabs({ failed = false }: { failed?: boolean }) {
   const isFailed = failed || !!(me.error || roles.error || grants.error);
   const opsKnown = !(ops.isPending && ops.failureCount === 0);
   const opsAccount = !ops.error ? ops.data?.account_id : undefined;
-  // The policy tabs follow the ops tab, so they wait for its first answer: it never lands in front of them.
-  const canEditPolicy = opsKnown && Boolean(
+  // The policy tabs follow the ops tab, so they wait until its read settles, retries included: it never lands in front of them.
+  const canEditPolicy = !ops.isPending && Boolean(
     me.data &&
       (me.data.is_ops ||
         me.data.entries?.some(

@@ -64,8 +64,8 @@ test.each(["loading", "loaded", "failed", "refused"])("grants tab does not claim
   expect(renderToStaticMarkup(<AccessHead />)).not.toMatch(/href="\/access\/grants" aria-current="page"/);
 });
 
-test("the policy tabs wait for the first ops answer, so the ops tab never lands in front of them", () => {
-  state.ops = "loading";
+test.each(["loading", "retrying"])("the policy tabs wait while the ops read is %s, so the ops tab never lands in front of them", status => {
+  state.ops = status;
   const pending = renderToStaticMarkup(<AccessHead />);
   for (const label of [t("access.nav.policies"), t("access.nav.check")]) expect(pending).not.toContain(label);
   state.ops = "loaded";
@@ -73,6 +73,8 @@ test("the policy tabs wait for the first ops answer, so the ops tab never lands 
   expect(answered.indexOf(t("access.nav.ops"))).toBeGreaterThan(0);
   expect(answered.indexOf(t("access.nav.ops"))).toBeLessThan(answered.indexOf(t("access.nav.policies")));
   expect(answered).toContain(t("access.nav.check"));
+  state.ops = "failed";
+  expect(renderToStaticMarkup(<AccessHead />)).toContain(t("access.nav.policies"));
 });
 
 test.each(["loaded", "retrying", "failed", "refused", "first-failed", "first-refused"])("grants tab marks an ordinary person's access as current while ops is %s", status => {
