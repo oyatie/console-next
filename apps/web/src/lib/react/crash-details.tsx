@@ -24,10 +24,9 @@ export function CrashDetails({ error }: { error: unknown }) {
     void requestSupportReference().then((ref) => { if (current) setReference(ref); }, () => undefined);
     return () => { current = false; };
   }, [error]);
-  return (
-    <>
-      <SupportReference reference={issued ?? reference?.support_ref} at={error instanceof ApiError ? error.supportRefAt : reference?.support_ref_at} />
-      {experience !== "baseline" ? <Suspense fallback={null}><CrashConsoleExtras /></Suspense> : null}
-    </>
-  );
+  const support = <SupportReference reference={issued ?? reference?.support_ref} at={error instanceof ApiError ? error.supportRefAt : reference?.support_ref_at} />;
+  if (experience === "baseline") return support;
+  // One boundary, the reference last: a reference that lands late adds the last line, and one that lands first waits
+  // for the status link, so neither pushes the other under a pointer.
+  return <Suspense fallback={null}><CrashConsoleExtras />{support}</Suspense>;
 }
