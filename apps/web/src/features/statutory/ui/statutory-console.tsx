@@ -42,6 +42,23 @@ function selectedTasksFrom(rows: FilingTask[], sel: Selection): FilingTask[] {
   return rows.filter((r) => sel.ids.has(taskKey(r)));
 }
 
+/**
+ * The screen's two sections, as links. The router would mark the insurance link (no tab) current on the register view
+ * too, its search being part of the register's: exact matching leaves only the open section current.
+ */
+export function StatutorySections({ tab, site, date }: { tab: "insurance" | "register"; site?: string; date?: string }) {
+  return (
+    <TabNav label={t("statutory.title")} overflow="scroll">
+      <Link className={tabClass} to="/statutory" search={{ site, date }} activeOptions={{ exact: true, includeSearch: true }} aria-current={tab === "insurance" ? "page" : undefined}>
+        {t("statutory.insurance")}
+      </Link>
+      <Link className={tabClass} to="/statutory" search={{ tab: "register", site, date }} activeOptions={{ exact: true, includeSearch: true }} aria-current={tab === "register" ? "page" : undefined}>
+        {t("statutory.register")}
+      </Link>
+    </TabNav>
+  );
+}
+
 export function StatutoryConsole({ baseline }: { baseline: () => ReactNode }) {
   return (
     <ExperienceSwitch baseline={baseline}>
@@ -188,14 +205,7 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
       q={mainQuery}
       tabs={
         <div className={s.tabStrip}>
-          <TabNav label={t("statutory.title")} overflow="scroll">
-            <Link className={tabClass} to="/statutory" search={{ site: search.site, date: search.date }} aria-current={tab === "insurance" ? "page" : undefined}>
-              {t("statutory.insurance")}
-            </Link>
-            <Link className={tabClass} to="/statutory" search={{ tab: "register", site: search.site, date: search.date }} aria-current={tab === "register" ? "page" : undefined}>
-              {t("statutory.register")}
-            </Link>
-          </TabNav>
+          <StatutorySections tab={tab} site={search.site} date={search.date} />
         </div>
       }
       head={{

@@ -71,6 +71,12 @@ export async function expectSignedIn(page: Page, options?: { timeout?: number })
   await expect(page.getByRole("dialog", { name: whole("idle.reauth.title") })).toBeHidden();
 }
 
+/** Signed in as this person: the bar's entry to My profile is named after them. */
+export async function expectSignedInAs(page: Page, name: string) {
+  await expect(accountEntry(page)).toHaveAccessibleName(name);
+  await expectSignedIn(page);
+}
+
 /** A control of the bar in either style: Classic's bar shows it, Console's keeps it in the account menu, opened when it is not shown. */
 export async function barControl(page: Page, control: (bar: Locator) => Locator) {
   const target = control(page.getByRole("banner"));
@@ -91,8 +97,15 @@ export async function signOut(page: Page) {
 async function chrome(page: Page) {
   await expect(page.locator(shellSelectors().banner)).toBeVisible();
   const html = page.locator("html");
-  return { console: (await html.getAttribute("data-experience")) === "console", words: (await html.getAttribute("lang")) === "en" ? bootEn : bootKo };
+  const console = (await html.getAttribute("data-experience")) === "console";
+  // Console draws its desk or phone bar from the width's media query, which a resize changes a frame later: the
+  // other width's account control must be gone before this width's bar is the one queried.
+  if (console) await expect(page.locator(await phone(page) ? "#console-top-account" : "#console-phone-account")).toHaveCount(0);
+  return { console, words: (await html.getAttribute("lang")) === "en" ? bootEn : bootKo };
 }
+
+/** Console's phone layout (PHONE_QUERY in apps/web/src/shell/console/shell.tsx). */
+const phone = (page: Page) => page.evaluate(() => matchMedia("(max-width: 767px)").matches);
 
 /**
  * Shows the module navigation and returns it with every module link in it: Classic's phone menu is opened; Console's
@@ -124,6 +137,9 @@ export async function openNav(page: Page) {
 export async function setTheme(page: Page, theme: "light" | "dark") {
   const html = page.locator("html");
   const { words } = await chrome(page);
+  // Console's account menu loads on its own and, with no theme chosen, applies the system's when it mounts: the theme
+  // in force is read once it has.
+  await expectSignedIn(page);
   if ((await html.getAttribute("data-theme")) !== theme) {
     const name = words[theme === "dark" ? "shell.theme.toDark" : "shell.theme.toLight"];
     await (await barControl(page, bar => bar.getByRole("button", { name, exact: true }))).click();
@@ -151,10 +167,10 @@ export function needsMe(page: Page) {
 }
 
 /**
- * The element that scrolls the page's content: #main, except in Console's phone layout (PHONE_QUERY in
- * shell/console/shell.tsx), where the page itself scrolls so the browser can fold its bars.
+ * The element that scrolls the page's content: #main, except in Console's phone layout, where the page itself scrolls
+ * so the browser can fold its bars.
  */
 export async function scroller(page: Page) {
   const { console } = await chrome(page);
-  return console && await page.evaluate(() => matchMedia("(max-width: 767px)").matches) ? page.locator("html") : page.locator("#main");
+  return console && await phone(page) ? page.locator("html") : page.locator("#main");
 }

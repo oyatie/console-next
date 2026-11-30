@@ -9,6 +9,7 @@ import { addWorkplaceFromEntity, openUnit } from "./helpers/structure";
 import { addDepartments } from "./structure-flows";
 import { pickKind, setupCompany, startOperations, typeAddress } from "./setup-flows";
 import { atPhoneWidth, fits } from "./a11y";
+import { setTheme } from "./shell";
 
 test("draft refusals distinguish invalid input and missing authority without creating records", async ({ browser }) => {
   test.setTimeout(300_000);
@@ -118,8 +119,7 @@ test("the move screen offers scoped destinations and keeps a real refused draft 
   expect(await (await adminApi("/org-changes")).json()).toEqual(listBefore);
   await expect(worker.getByRole("alert")).toContainText("조직 변경에 필요한 권한이 없거나 만료되어 처리하지 않았습니다");
   await expect(worker).toHaveURL(/\/org\/move\?/);
-  await worker.getByRole("button", { name: "어두운 화면으로 전환" }).click();
-  await expect(worker.locator("html")).toHaveAttribute("data-theme", "dark");
+  await setTheme(worker, "dark");
   await atPhoneWidth(worker, async () => {
     await expect(worker.getByRole("alert")).toBeVisible();
     await fits(worker, "org move refusal");

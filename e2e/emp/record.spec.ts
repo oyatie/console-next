@@ -8,14 +8,12 @@ import { clearShifts } from "../stability";
 import { cardHeading, cutRecordUpdates, openByNumber, pick, restoreRecordUpdates, sheet } from "./steps";
 import { HERO, ROWS, saeonInSetup, staffSaeon } from "./universe";
 import { expectGovernedBirthReveal } from "../helpers/privacy";
+import { setTheme } from "../shell";
 
 // The employee record (spec employee-ux/final E1 E2 E4 E9 E10 E12) as a solo HR administrator, from an empty database
 // through the product: the click budgets of spec §5 and the refusals each screen must show (owner rule 2026-10-07).
 
-const dark = async (page: Page, on: boolean) => {
-  await page.getByRole("button", { name: on ? "어두운 화면으로 전환" : "밝은 화면으로 전환" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", on ? "dark" : "light");
-};
+const dark = (page: Page, on: boolean) => setTheme(page, on ? "dark" : "light");
 
 test("roster: first run, counts that add up, 3-year retention, a void in setup and one refused", { tag: "@hr" }, async ({ browser }) => {
   test.setTimeout(600_000); // a tenant from nothing, 34 people imported, then the journey

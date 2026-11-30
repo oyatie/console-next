@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { logout } from "@console/api";
 import { t } from "@console/i18n";
-import { signOutHere } from "../../features/account/api";
 import { isImeKey } from "../../lib/pure/ime";
 import { Avatar } from "../../ui/avatar/avatar";
 import { LocaleSelect } from "../frame/locale-select";
@@ -51,9 +51,11 @@ export function ConsoleAccountMenu({
     };
   }, [open]);
 
+  // The bar's sign-out, as in Classic: the domains this browser signed into stay for the next sign-in. Only My
+  // profile's "sign out on this device" forgets them.
   const onLogout = async () => {
     setOpen(false);
-    await signOutHere();
+    await logout();
     void navigate({ to: "/login" });
   };
 

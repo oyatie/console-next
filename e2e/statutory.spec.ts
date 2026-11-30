@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { go, kstDate, registerEmployee } from "./flows";
-import { prepareFilingCompletion, selectFilingFact } from "./helpers/statutory";
+import { prepareFilingCompletion, selectFilingFact, statutorySection, statutorySections } from "./helpers/statutory";
 import { staffedTenant } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -13,7 +13,7 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expect(admin.getByText("신고할 항목이 없습니다", { exact: true })).toBeVisible();
   await expect(admin.getByText(t("statutory.emptyReason"), { exact: true })).toBeVisible();
   await expect(admin.getByRole("link", { name: t("statutory.openPeople"), exact: true })).toHaveAttribute("href", "/people");
-  await admin.getByRole("tab", { name: "근로자 명부" }).click();
+  await statutorySection(admin, "register").click();
   await expect(admin.getByText("사업장을 선택하거나 조직 구조에서 사업장을 등록하십시오.", { exact: true })).toBeVisible();
   await expect(admin.getByRole("link", { name: "조직 구조 열기" })).toHaveAttribute("href", "/org");
   await expect(admin.getByRole("main")).not.toContainText("사업장별 근로자 명부를 조회합니다");
@@ -26,12 +26,13 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await registerEmployee(admin, { name: "김신고", number: "S-1", hired: hiredOn });
   await go(admin, "/statutory");
   await expect(admin.getByRole("heading", { name: t("statutory.title"), exact: true, level: 1 })).toBeVisible();
-  await expect(admin.getByRole("tab")).toHaveCount(2);
+  await expect(statutorySections(admin).getByRole("link")).toHaveCount(2);
   const row = admin.getByRole("row").filter({ hasText: "김신고" }).filter({ hasText: "국민연금" });
   await expect(row).toContainText("취득 신고");
   await expect(admin.getByRole("columnheader", { name: "사업장", exact: true })).toBeVisible();
   await expect(row).toContainText("S-1");
-  await expect(row).toContainText("노무사 검토 전");
+  // The row flags a deadline held for review; its detail says what is held.
+  await expect(row).toContainText(t("statutory.codeHold"));
   await expectAccessible(admin, "insurance filings");
   await atPhoneWidth(admin, () => fits(admin, "insurance filings"));
   const latestRead = (url: URL) => url.pathname.endsWith("/insurance-filings") && url.searchParams.has("event_id");
@@ -140,7 +141,7 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
     await expect(filing.getByRole("link", { name: "4대보험 신고 열기", exact: true })).toBeVisible();
   }
   await filings.first().getByRole("link", { name: "4대보험 신고 열기", exact: true }).click();
-  await admin.getByRole("tab", { name: "근로자 명부" }).click();
+  await statutorySection(admin, "register").click();
   await admin.getByRole("textbox", { name: /^기준일/ }).waitFor({ state: "visible" });
   await admin.getByRole("button", { name: `${t("statutory.pickWorkplace")} ${t("statutory.workplace")}`, exact: true }).click();
   await admin.getByRole("option", { name: /본사/ }).click();
