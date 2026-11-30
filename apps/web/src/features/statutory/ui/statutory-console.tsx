@@ -221,7 +221,8 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
             value={state}
             onChange={(next) => { setState(next); setAfter(undefined); setSelection(NO_SELECTION); }}
             items={[
-              { id: "PENDING", label: t("statutory.pending"), count: tasks.data?.pending },
+              // A pending read keeps the count's slot, so the filters beside it never slide when it lands.
+              { id: "PENDING", label: t("statutory.pending"), count: tasks.data?.pending ?? "" },
               { id: "DONE", label: t("statutory.done") },
             ]}
           />
