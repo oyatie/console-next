@@ -135,6 +135,7 @@ function ConsoleCardShell({
         q={q}
         baseline={baseline}
         head={{ title: t("empCard.denied.crumb"), titleId: "person" }}
+        back={{ to: "/people", label: t("peopleJump.keys.group.roster") }}
         sections={null}
       />
     );
