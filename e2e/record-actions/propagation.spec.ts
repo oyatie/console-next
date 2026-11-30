@@ -1,13 +1,29 @@
 import { expect, test, type Page } from "@playwright/test";
 import { go, kstDate, option } from "../flows";
 import { box } from "../structure-flows";
-import { setName } from "../helpers/entity";
+import { registerAt, setName } from "../helpers/entity";
 import { FACTS, type Fact, type Surface } from "./facts";
 import { NAMES, control, openCard, pageUrl, soloWorld } from "./world";
 
 
 type World = Awaited<ReturnType<typeof soloWorld>>;
-type Edit = { old: (w: World) => string; next: string; run: (w: World) => Promise<void> };
+/** `before` sets the old value where the world has none; `place` is the workplace's name once the edit is made. */
+type Edit = { old: (w: World) => string; next: string; run: (w: World) => Promise<void>; before?: (w: World) => Promise<void>; place?: string };
+
+/** Two people in a department under the workplace: neither is listed among its direct members, so only the head row names them. */
+const HEADS = { before: "박선임", after: "이후임" } as const;
+
+/** Appoints `name` the workplace's 사업장장 from the org chart's side panel. */
+async function appointHead(w: World, name: string) {
+  await go(w.admin, "/org");
+  await box(w.admin, NAMES.workplace).click();
+  await w.admin.getByRole("complementary").getByRole("button", { name: /^사업장장 (입력|수정)$/ }).click();
+  const sheet = w.admin.getByRole("dialog", { name: "사업장장 지정" });
+  await sheet.getByRole("combobox", { name: "사업장장" }).fill(name);
+  await w.admin.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+  await sheet.getByRole("button", { name: "사업장장 지정", exact: true }).click();
+  await expect(sheet).toBeHidden({ timeout: 15_000 });
+}
 
 const EDITS: Record<string, Edit> = {
   "legal_entity.name": {
@@ -40,6 +56,7 @@ const EDITS: Record<string, Edit> = {
   "workplace.name": {
     old: () => NAMES.workplace,
     next: "가람허브",
+    place: "가람허브",
     run: async (w) => {
       await go(w.admin, "/org");
       await box(w.admin, NAMES.workplace).click();
@@ -51,6 +68,16 @@ const EDITS: Record<string, Edit> = {
       await sheet.getByRole("button", { name: "변경 저장" }).click();
       await expect(sheet).toBeHidden({ timeout: 15_000 });
     },
+  },
+  "workplace.head": {
+    old: () => HEADS.before,
+    next: HEADS.after,
+    before: async (w) => {
+      await registerAt(w.admin, HEADS.before, w.company, NAMES.dept, "010-2222-0101");
+      await registerAt(w.admin, HEADS.after, w.company, NAMES.dept, "010-2222-0102");
+      await appointHead(w, HEADS.before);
+    },
+    run: (w) => appointHead(w, HEADS.after),
   },
   "employee.emergency_contact": {
     old: () => NAMES.contact,
@@ -103,7 +130,7 @@ async function verify(w: World, fact: Fact, e: Edit, reload: boolean) {
     await w.admin.keyboard.press("Escape");
     if (reload) await w.admin.goto(pageUrl(w, s.page));
     else await go(w.admin, pageUrl(w, s.page));
-    for (const step of s.via ?? []) await control(w.admin, { ...step, name: step.name.replace("{workplace}", e.next) }).click();
+    for (const step of s.via ?? []) await control(w.admin, { ...step, name: step.name.replace("{workplace}", e.place ?? NAMES.workplace) }).click();
     if (s.type) await w.admin.getByRole("combobox", { name: s.type.combobox }).fill(s.type.text);
     // The page is on screen first (a cold load under a busy host takes its own time); then the new value arrives within
     // 10 s (in place, or from the read the visit makes), and the old one must be gone.
@@ -120,7 +147,7 @@ for (const live of [false, true]) {
     test(`every surface of ${fact.id} shows the new value and never the old: ${live ? "live tenant" : "setup phase"}`, { tag: "@record-actions" }, async ({ browser }) => {
       test.setTimeout(180_000 + fact.surfaces.length * 80_000);
       const slug = `ra-prop-${fact.id.replace(/[._]/g, "-")}${live ? "-live" : ""}`;
-      const w = await soloWorld(browser, slug, live ? "한결상사" : "가온상사", live, { seed: fact.id.startsWith("employee.") });
+      const w = await soloWorld(browser, slug, live ? "한결상사" : "가온상사", live, { seed: fact.id.startsWith("employee."), dept: fact.id === "workplace.head" });
       try {
         const e = EDITS[fact.id];
         expect(e, `facts.ts ${fact.id} has no edit in this harness`).toBeDefined();
@@ -129,6 +156,7 @@ for (const live of [false, true]) {
           await control(w.admin, { role: "tab", name: "개요", exact: true }).click();
           await setName(w.admin, fact.label, e!.old(w));
         }
+        await e!.before?.(w);
         await e!.run(w);
         expect([...(await verify(w, fact, e!, false)), ...(await verify(w, fact, e!, true))]).toEqual([]);
       } finally {

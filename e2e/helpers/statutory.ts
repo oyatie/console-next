@@ -19,11 +19,30 @@ export async function filingRow(page: Page, insurer: string, kind: string, emplo
     await search.press("Enter");
     await filtered;
   }
-  const grid = page.getByRole("table", { name: t("statutory.insurance"), exact: true });
-  const row = grid.getByRole("row").filter({ has: page.getByRole("cell", { name: `${insurer} · ${kind}`, exact: true }) });
+  const grid = page.getByRole("grid", { name: t("statutory.insurance"), exact: true });
+  const row = grid.getByRole("row").filter({ has: page.getByRole("gridcell", { name: `${insurer} · ${kind}`, exact: true }) });
   await row.scrollIntoViewIfNeeded();
   await expect(row).toBeInViewport();
   return row;
+}
+
+/** The filing pane (신고 상세): a row's dates, facts and its commands. Needs the ko catalog. */
+export const filingPane = (page: Page) => page.getByRole("complementary", { name: t("statutory.detailTitle"), exact: true });
+
+/** Opens `row`'s filing in the pane with the row's own 열기 and returns the pane. */
+export async function openFiling(row: Locator) {
+  await loadCatalog("ko");
+  await row.getByRole("button", { name: new RegExp(`${t("statutory.openCol")}$`) }).click();
+  const pane = filingPane(row.page());
+  await expect(pane).toBeVisible();
+  return pane;
+}
+
+/** Opens `row`'s filing and presses `command` in the pane (처리 기록, 되돌리기, 신고 요청·근로월 기록); returns the pane. */
+export async function filingCommand(row: Locator, command: string) {
+  const pane = await openFiling(row);
+  await pane.getByRole("button", { name: command, exact: true }).click();
+  return pane;
 }
 
 export async function selectFilingFact(page: Page, dialog: Locator, label: string, option: string) {
@@ -45,14 +64,10 @@ export async function prepareFilingCompletion(page: Page, dialog: Locator) {
 
 export async function resolveFilingNotApplicable(page: Page, row: Locator) {
   await loadCatalog("ko");
-  const paneRecord = page.getByRole("complementary", { name: t("statutory.detailTitle"), exact: true }).getByRole("button", { name: t("statutory.record"), exact: true });
   const direct = row.getByRole("button", { name: t("statutory.record"), exact: true });
+  // A pane left open shows the filing last opened, not necessarily this row's: open this row's own.
   if (await direct.count()) await direct.click();
-  else if (await paneRecord.isVisible()) await paneRecord.click();
-  else {
-    await row.getByRole("button", { name: new RegExp(t("statutory.openCol")) }).click();
-    await paneRecord.click();
-  }
+  else await filingCommand(row, t("statutory.record"));
   const dialog=page.getByRole("dialog");
   await selectFilingFact(page,dialog,"처리 방법","미해당");
   await selectFilingFact(page,dialog,"미해당 사유","그 밖의 법정 미해당 사유");

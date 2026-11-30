@@ -73,11 +73,14 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1920, height: 108
       expect(r.x + r.width).toBeLessThanOrEqual(visible.x + visible.width);
       expect(r.y + r.height).toBeLessThanOrEqual(visible.y + visible.height);
     }
-    // A root action partly under the floating header must not leave a tiny exposed pointer target.
+    // A root action partly under the chart's top edge must not leave a tiny exposed pointer target. The edge is the
+    // floating crumbs' bar where the chart draws it; the Console chart draws none for the whole company, so it is the
+    // canvas's own top.
     const actions = canvas.locator('[role="group"]:has(> a[href="/org/entities/new"])');
     await expect(actions).toBeVisible();
     const row = (await actions.boundingBox())!;
-    const chrome = (await canvas.locator("nav").locator("..").boundingBox())!;
+    const crumbs = canvas.getByRole("navigation", { name: "보고 있는 위치", exact: true });
+    const chrome = await crumbs.isVisible() ? (await crumbs.locator("..").boundingBox())! : { ...visible, height: 0 };
     await pan(admin, tree.locator(".."), 0, chrome.y + chrome.height - row.y - 6);
     await expect(actions).toHaveCount(0);
     await fit.click();

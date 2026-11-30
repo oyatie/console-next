@@ -196,7 +196,7 @@ test("setup phase: contacts, photo, entries and careers are added, edited, trace
   await expect(admin.getByRole("region", { name: "문서" }).getByRole("button")).toHaveCount(0);
   await expectAccessible(admin, "personnel card, record actions");
 
-  // A refused photo URL names the missing photo in both the card head and the personal-facts row.
+  // A refused photo URL names the missing photo in the personal-facts row, the one place the Console record draws a photo.
   const personalUrl = `**/api/v1/employees/${w.personId}/personal-facts`;
   await admin.route(personalUrl, async (route) => {
     const response = await route.fetch();
@@ -204,7 +204,8 @@ test("setup phase: contacts, photo, entries and careers are added, edited, trace
     await route.fulfill({ response, json: { ...facts, photo: { ...facts.photo, url: "javascript:alert(1)" } } });
   });
   await admin.reload();
-  await expect(admin.getByRole("img", { name: "사진 없음", exact: true })).toHaveCount(2);
+  await expect(personal.getByRole("img", { name: "사진 없음", exact: true })).toBeVisible();
+  await expect(admin.getByRole("img", { name: "사진 없음", exact: true })).toHaveCount(1);
   await expect(admin.locator(`img[alt="${w.person} 사진"]`)).toHaveCount(0);
   await admin.unroute(personalUrl);
 });

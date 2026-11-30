@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { go, kstDate, registerEmployee } from "./flows";
-import { prepareFilingCompletion, selectFilingFact, statutorySection, statutorySections } from "./helpers/statutory";
+import { filingCommand, openFiling, prepareFilingCompletion, selectFilingFact, statutorySection, statutorySections } from "./helpers/statutory";
 import { staffedTenant } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -37,7 +37,8 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await atPhoneWidth(admin, () => fits(admin, "insurance filings"));
   const latestRead = (url: URL) => url.pathname.endsWith("/insurance-filings") && url.searchParams.has("event_id");
   await admin.route(latestRead, (route) => route.abort("failed"));
-  await row.getByRole("button", { name: "처리 기록" }).click();
+  // A filing's commands are in the pane its row opens.
+  await filingCommand(row, "처리 기록");
   const dialog = admin.getByRole("dialog");
   await dialog.getByRole("button", { name: "다시 불러오기", exact: true }).waitFor({ state: "visible", timeout: 15_000 });
   await expect(dialog).toContainText("불러오지 못했습니다");
@@ -69,19 +70,20 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expect(dialog).toBeHidden();
   await expect(admin.getByRole("status").filter({ hasText: "완료를 기록했습니다" })).toBeVisible();
   await admin.getByRole("button", { name: "처리 내역", exact: true }).first().click();
-  await expect(row).toContainText("batch-101");
-  await row.getByRole("button", { name: "되돌리기" }).click();
+  const done = await openFiling(row);
+  await expect(done).toContainText("batch-101");
+  await done.getByRole("button", { name: "되돌리기" }).click();
   await expect(admin.getByRole("status").filter({ hasText: "완료 기록을 되돌렸습니다" })).toBeVisible();
   await admin.getByRole("button", { name: "해야 함", exact: true }).click();
   await expect(row).toContainText("해야 함");
-  await row.getByRole("button", { name: "처리 기록" }).click();
+  await filingCommand(row, "처리 기록");
   await prepareFilingCompletion(admin, dialog);
   await dialog.getByRole("textbox", { name: /^신고일/ }).fill(kstDate());
   await dialog.getByRole("button", { name: "미리보기" }).click();
   const peer = await admin.context().newPage();
   await go(peer, "/statutory");
   const peerRow = peer.getByRole("row").filter({ hasText: "김신고" }).filter({ hasText: "국민연금" });
-  await peerRow.getByRole("button", { name: "처리 기록" }).click();
+  await filingCommand(peerRow, "처리 기록");
   const peerDialog = peer.getByRole("dialog");
   await prepareFilingCompletion(peer, peerDialog);
   await peerDialog.getByRole("textbox", { name: /^신고일/ }).fill(kstDate());
@@ -95,7 +97,7 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expect(dialog.getByRole("button", { name: "신고 완료", exact: true })).toBeDisabled();
   await dialog.getByRole("button", { name: "최신 목록 확인" }).click();
   await admin.getByRole("button", { name: "처리 내역", exact: true }).first().click();
-  await row.getByRole("button", { name: "되돌리기" }).click();
+  await filingCommand(row, "되돌리기");
   await admin.getByRole("button", { name: "해야 함", exact: true }).click();
   await expect(row).toContainText("해야 함");
   await peer.close();
