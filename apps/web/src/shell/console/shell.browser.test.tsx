@@ -256,7 +256,10 @@ test("ConsoleAccountMenu's sign-out keeps the domains this browser signed into, 
   // Only My profile's "sign out on this device" forgets them; a bare sign-in id still completes on the next sign-in.
   await page.evaluate(() => localStorage.setItem("console.signIn.domains", JSON.stringify(["acme"])));
   await page.getByRole("button", { name: "Console Operator", exact: true }).click();
+  // It still signs out: the server is asked to revoke this session.
+  const revoked = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/auth/logout");
   await page.getByRole("group", { name: t("shell.account"), exact: true }).getByRole("button", { name: t("shell.logout"), exact: true }).click();
+  await revoked;
   await expect.poll(async () => await page.locator("[data-href]").textContent()).toBe("/login");
   expect(await page.evaluate(() => localStorage.getItem("console.signIn.domains"))).toBe(JSON.stringify(["acme"]));
 });
