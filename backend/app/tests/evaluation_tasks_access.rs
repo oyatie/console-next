@@ -7,7 +7,7 @@ use ::http::StatusCode;
 use sqlx::PgPool;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn personal_task_navigation_agrees_with_the_mounted_handler(pool: PgPool) {
+async fn the_review_list_answers_every_account_and_the_entry_waits_for_an_enrollment(pool: PgPool) {
     let (org, admin) = http::tenant(&pool, &["ADMIN"]).await;
     enroll(&pool, org).await;
     let member = http::add_user(&pool, org, &["MEMBER"]).await;
@@ -23,28 +23,24 @@ async fn personal_task_navigation_agrees_with_the_mounted_handler(pool: PgPool) 
             .await
             .unwrap();
     }
-    // Personal reviews need no grant and no workplace: every account acting as itself has the list, the enrollment decides what is on it.
-    for (user, role, permitted) in [
-        (admin, "ADMIN", true),
-        (branchless, "ADMIN", true),
-        (member, "MEMBER", true),
-    ] {
+    // Personal reviews need no grant and no workplace: every account acting as itself
+    // reads its list, empty until an enrollment names it, and the entry waits for one.
+    for (user, role) in [(admin, "ADMIN"), (branchless, "ADMIN"), (member, "MEMBER")] {
         let ctx = http::ctx(&pool, org, user, &[role], None).await;
-        let (status, projection) = ctx.call("GET", "/api/v1/me/authz", None).await;
-        assert_eq!(status, StatusCode::OK, "{projection}");
-        let advertised = projection["capabilities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|cap| cap["feature"] == "served_evaluation_tasks");
+        assert!(
+            !advertised(&ctx).await,
+            "{role}: no enrollment names this account"
+        );
         let (status, page) = ctx.call("GET", "/api/v1/evaluation/my-tasks", None).await;
-        let expected = match (cfg!(feature = "evaluation"), permitted) {
-            (false, _) => StatusCode::NOT_FOUND,
-            (true, false) => StatusCode::FORBIDDEN,
-            (true, true) => StatusCode::OK,
+        let expected = if cfg!(feature = "evaluation") {
+            StatusCode::OK
+        } else {
+            StatusCode::NOT_FOUND
         };
         assert_eq!(status, expected, "{page}");
-        assert_eq!(advertised, status == StatusCode::OK);
+        if status == StatusCode::OK {
+            assert_eq!(page["items"], serde_json::json!([]), "{page}");
+        }
         // Every review door is the same door: past it, a subject the caller is not enrolled with does not exist.
         let nil = uuid::Uuid::nil();
         for (method, uri, body) in [
@@ -66,12 +62,11 @@ async fn personal_task_navigation_agrees_with_the_mounted_handler(pool: PgPool) 
             ),
         ] {
             let (status, refused) = ctx.call(method, &uri, body).await;
-            let expected = if expected == StatusCode::FORBIDDEN {
-                StatusCode::FORBIDDEN
-            } else {
-                StatusCode::NOT_FOUND
-            };
-            assert_eq!(status, expected, "{role} {method} {uri}: {refused}");
+            assert_eq!(
+                status,
+                StatusCode::NOT_FOUND,
+                "{role} {method} {uri}: {refused}"
+            );
         }
     }
 }
@@ -101,7 +96,9 @@ async fn invited_employees_review_by_enrollment_alone(pool: PgPool) {
         "/api/v1/evaluation/subjects/{}",
         subject["id"].as_str().unwrap()
     );
+    let manager_id = manager;
     let manager = http::ctx(&pool, org, manager, &[], None).await;
+    assert!(advertised(&manager).await, "a draft cycle is not closed");
     let goals = json!({"goals": [{"title": "Quality", "metric_kind": "KPI", "target_label": "Defects at most 0.5%", "weight_pct": 100}]});
     let (status, body) = manager
         .call("PUT", &format!("{path}/goals"), Some(goals))
@@ -116,15 +113,7 @@ async fn invited_employees_review_by_enrollment_alone(pool: PgPool) {
 
     let subject_user = http::ctx(&pool, org, subject_user, &[], None).await;
     for (ctx, kind) in [(&manager, "MANAGER"), (&subject_user, "SELF")] {
-        let (status, projection) = ctx.call("GET", "/api/v1/me/authz", None).await;
-        assert_eq!(status, StatusCode::OK, "{projection}");
-        let advertised = projection["capabilities"].as_array().unwrap().iter();
-        assert!(
-            advertised
-                .clone()
-                .any(|cap| cap["feature"] == "served_evaluation_tasks"),
-            "{kind}: {projection}"
-        );
+        assert!(advertised(ctx).await, "{kind}");
         let (status, tasks) = ctx.call("GET", "/api/v1/evaluation/my-tasks", None).await;
         assert_eq!(status, StatusCode::OK, "{kind}: {tasks}");
         assert_eq!(tasks["items"].as_array().unwrap().len(), 1, "{tasks}");
@@ -146,6 +135,7 @@ async fn invited_employees_review_by_enrollment_alone(pool: PgPool) {
     }
 
     let bystander = http::ctx(&pool, org, bystander, &[], None).await;
+    assert!(!advertised(&bystander).await);
     let (status, tasks) = bystander
         .call("GET", "/api/v1/evaluation/my-tasks", None)
         .await;
@@ -161,6 +151,40 @@ async fn invited_employees_review_by_enrollment_alone(pool: PgPool) {
         let (status, body) = bystander.call(method, &uri, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {body}");
     }
+
+    // A manager without an employee link reviews nobody, so the entry leaves with the link.
+    sqlx::query("UPDATE users SET employee_id = NULL WHERE id = $1")
+        .bind(manager_id.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(!advertised(&manager).await, "an unlinked manager");
+    assert!(advertised(&subject_user).await);
+    // Once the cycle closes the entry leaves, and a direct visit still reads an empty list.
+    sqlx::query("UPDATE evaluation_cycles SET stage = 'ARCHIVED' WHERE id = $1")
+        .bind(uuid::Uuid::parse_str(cycle["id"].as_str().unwrap()).unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(!advertised(&subject_user).await, "a closed cycle");
+    let (status, tasks) = subject_user
+        .call("GET", "/api/v1/evaluation/my-tasks", None)
+        .await;
+    assert_eq!(
+        (status, &tasks["items"]),
+        (StatusCode::OK, &json!([])),
+        "{tasks}"
+    );
+}
+
+/// Whether `/me/authz` offers this account the review list's navigation entry.
+async fn advertised(ctx: &http::Ctx) -> bool {
+    let (status, projection) = ctx.call("GET", "/api/v1/me/authz", None).await;
+    assert_eq!(status, StatusCode::OK, "{projection}");
+    let capabilities = projection["capabilities"].as_array().unwrap();
+    capabilities
+        .iter()
+        .any(|cap| cap["feature"] == "served_evaluation_tasks")
 }
 
 /// An account as an invite makes it: no role, no workplace membership, linked to its own employee.
