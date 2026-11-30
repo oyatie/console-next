@@ -6687,7 +6687,7 @@ export interface paths {
         };
         /**
          * List the caller's evaluation review tasks
-         * @description Any account acting as itself may read the list. It holds the self and manager reviews that enrollments in open cycles name the caller for, and is empty when none do.
+         * @description Any account acting as itself may read the list. It holds the self and manager reviews, not yet submitted, that enrollments in open cycles name the caller for, and is empty when there are none.
          */
         get: operations["listMyEvaluationTasks"];
         put?: never;
