@@ -9356,7 +9356,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the authenticated user's location consent status */
+        /**
+         * Read the authenticated user's location consent status
+         * @description Consent is one record per person. Without branch_id the record is read whichever branch it was given in.
+         */
         get: operations["getLocationConsentStatus"];
         put?: never;
         post?: never;
@@ -26293,7 +26296,8 @@ export interface components {
         LocationConsentStatus: {
             consent_id: components["schemas"]["Uuid"];
             user_id: components["schemas"]["Uuid"];
-            branch_id: components["schemas"]["Uuid"];
+            /** @description The workplace branch the consent is recorded in. Absent only when there is no record and the account has no workplace to record a first consent in. */
+            branch_id?: components["schemas"]["Uuid"];
             state: components["schemas"]["LocationConsentState"];
             may_collect: boolean;
             /** Format: date-time */

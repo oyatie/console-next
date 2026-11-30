@@ -288,6 +288,7 @@ export const enAccount = {
   "account.location.suspend": "Turn off collection now",
   "account.location.resume": "Resume collection",
   "account.location.withdraw": "Withdraw consent & destroy data",
+  "account.location.noWorkplace": "This account has no workplace, so it cannot consent to location collection here. It can once it is linked to an employee record.",
   "account.location.done": "Updated location consent status.",
   "account.opsSecurity.groupInvites": "Group invitations",
   "account.opsSecurity.groupInviteMeta": "{group} ({slug}) · expires {at}",
