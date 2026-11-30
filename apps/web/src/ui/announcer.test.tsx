@@ -164,6 +164,26 @@ test("a destination heading that loads after a command preserves its receipt", a
   expect(render()).toContain("Access · Console");
 });
 
+test("a destination that retitles while it loads keeps its receipt through every heading read", async () => {
+  const { router, render, frame } = harness("/access");
+  await router.load();
+  render();
+  await router.navigate({ to: "/org" });
+  announce("Registered Nuri");
+  // The record's loading heading first, then its own name: two reads of one page, both after the receipt.
+  announce("Entities · Console", "route");
+  frame();
+  announce("Nuri · Console", "route");
+  frame();
+  expect(render()).toContain("Registered Nuri");
+  // Leaving the receipt's page ends its hold, even before another page is named: coming back, the page is named again.
+  await router.navigate({ to: "/access" });
+  await router.navigate({ to: "/org" });
+  announce("Org · Console", "route");
+  frame();
+  expect(render()).toContain("Org · Console");
+});
+
 test("does not clear a fresh announcement on a search-param-only change on the same pathname", async () => {
   const { router, render, frame } = harness("/org?sel=a");
   await router.load();
