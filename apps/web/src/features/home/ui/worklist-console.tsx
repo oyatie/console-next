@@ -171,7 +171,7 @@ function ConsoleArrangement({
   // The strip draws the unfiltered list: a deadline the open filter leaves out opens there, in its live row.
   const selectItem = (id: string) => {
     if (allItems.some(item => item.id === id)) return select(id);
-    if (!paneItems?.some(item => item.id === id)) return; // a folded group's row or a band's own row
+    if (!paneItems?.some(item => item.id === id)) return; // a folded group's row, reached while a record is open
     if (mode === "home") { setAttention("all"); select(id); } else void navigate({ to: "/inbox", search: { sel: id }, replace: true, resetScroll: false });
   };
   const focusRecord = () =>
