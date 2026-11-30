@@ -127,6 +127,46 @@ test("a previous document's event stream is outside the next load", { tag: "@per
   }
 });
 
+test("a read the previous document starts during the next navigation is outside that load", { tag: "@perf" }, async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "This engine starts no read from the previous page while the next document is pending");
+  let signal: import("node:http").ServerResponse | undefined;
+  let reads = 0;
+  let lateRead = () => {};
+  const late = new Promise<void>(resolve => { lateRead = resolve; });
+  const server = createServer((request, response) => {
+    // The old page starts two identical reads once the next document is requested; that document is held until both arrive.
+    // They skip the HTTP cache, whose lock would hold the second read until the first answers.
+    if (request.url === "/api/v1/signal") { signal = response; return; }
+    if (request.url === "/api/v1/item" && ++reads <= 2) { if (reads === 2) lateRead(); return; }
+    if (request.url === "/api/v1/item" || request.url === "/api/v1/pair") { setTimeout(() => response.end("{}"), 50); return; }
+    const ready = `<main><h1>Directory</h1></main><span hidden data-route-ready="" data-route-key="sample"></span>`;
+    response.setHeader("content-type", "text/html");
+    if (request.url === "/old") { response.end(`<!doctype html>${ready}<script>history.replaceState({__TSR_key:'sample'},'');fetch('/api/v1/signal').then(() => { fetch('/api/v1/item',{cache:'no-store'}); fetch('/api/v1/item',{cache:'no-store'}); });</script>`); return; }
+    if (request.url !== "/next") { response.writeHead(404).end(); return; }
+    signal?.end("{}");
+    // The page's own forward (a same-document navigation) falls between two overlapping reads, which still count.
+    void late.then(() => response.end(`<!doctype html>${ready}<script>history.replaceState({__TSR_key:'sample'},'');const first=fetch('/api/v1/pair');
+      history.replaceState({__TSR_key:'sample'},'','/next?forwarded');
+      Promise.all([fetch('/api/v1/item'),first,fetch('/api/v1/pair')]).then(() => document.querySelector('[data-route-ready]').dataset.routeReady='/next?forwarded');</script>`));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+    await page.addInitScript(observePaint);
+    await page.goto(`${origin}/old`);
+    await expect.poll(() => signal).toBeDefined();
+    const sample = await measure(page, `${origin}/next`);
+    expect(reads).toBe(3);
+    expect(sample.errors).toEqual([]);
+    expect(sample.final_path).toBe("/next");
+    expect(sample.requests).toEqual({ "GET /api/v1/pair": 2, "GET /api/v1/item": 1 });
+    expect(sample.repeated_requests).toEqual(["GET /api/v1/pair"]);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
 test("cold and warm route LCP at the synthetic tenant size, with a held-read control", { tag: "@perf" }, async ({ browser, baseURL, storageState, transports }, info) => {
   test.setTimeout(1_200_000);
   expect(process.env.E2E_SERVED, "lab evidence requires the built application").toBe("1");
