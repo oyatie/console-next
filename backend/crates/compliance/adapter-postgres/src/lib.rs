@@ -6,6 +6,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod evidence_review;
+mod own_consent;
 pub mod rights;
 mod store;
 pub use store::PgComplianceStore;
@@ -1292,43 +1293,10 @@ impl PgComplianceStore {
         user_id: UserId,
         branch_id: BranchId,
     ) -> Result<LocationConsent, PgComplianceError> {
-        let user_uuid = *user_id.as_uuid();
-        let org = current_org().map_err(KernelError::from)?;
-        let row = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(sqlx::query!(
-                    r#"
-            SELECT id, user_id, branch_id, status,
-                   granted_at, suspended_at, resumed_at, withdrawn_at, updated_at
-            FROM location_consents
-            WHERE user_id = $1
-            "#,
-                    user_uuid,
-                )
-                .fetch_optional(tx.as_mut())
-                .await?)
-            })
-        })
-        .await?;
-
-        let Some(row) = row else {
-            return Ok(LocationConsent::unrecorded(user_id, branch_id));
-        };
-
-        // Consent is per-user (UNIQUE (user_id)); the stored branch is the branch
-        // the user consented in and is preserved as-is. A multi-branch user is not
-        // rejected when the queried branch differs from the consent's branch.
-        Ok(LocationConsent::from_persisted(PersistedLocationConsent {
-            id: ConsentId::from_uuid(row.id),
-            user_id: UserId::from_uuid(row.user_id),
-            branch_id: BranchId::from_uuid(row.branch_id),
-            state: LocationConsentState::from_db_str(&row.status)?,
-            granted_at: row.granted_at,
-            suspended_at: row.suspended_at,
-            resumed_at: row.resumed_at,
-            withdrawn_at: row.withdrawn_at,
-            updated_at: row.updated_at,
-        }))
+        Ok(self
+            .own_consent(user_id)
+            .await?
+            .unwrap_or_else(|| LocationConsent::unrecorded(user_id, branch_id)))
     }
 }
 

@@ -2,7 +2,6 @@ type: object
 required:
 - consent_id
 - user_id
-- branch_id
 - state
 - may_collect
 properties:
@@ -12,6 +11,7 @@ properties:
     $ref: '#/components/schemas/Uuid'
   branch_id:
     $ref: '#/components/schemas/Uuid'
+    description: The workplace branch the consent is recorded in. Absent only when there is no record and the account has no workplace to record a first consent in.
   state:
     $ref: '#/components/schemas/LocationConsentState'
   may_collect:
