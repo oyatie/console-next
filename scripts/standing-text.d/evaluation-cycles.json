@@ -1,9 +1,9 @@
 {
   "baseline": {
     "apps/web/src/features/evaluation/ui/cycles.tsx#EvaluationCycles": 17,
-    "apps/web/src/features/evaluation/ui/create-cycle.tsx#CreateEvaluationCycle": 31,
-    "apps/web/src/features/evaluation/ui/tasks.tsx#EvaluationSubject": 29,
-    "apps/web/src/features/evaluation/ui/cycle.tsx#EvaluationCycle": 41
+    "apps/web/src/features/evaluation/ui/create-cycle.tsx#CreateEvaluationCycle": 29,
+    "apps/web/src/features/evaluation/ui/tasks.tsx#EvaluationSubject": 27,
+    "apps/web/src/features/evaluation/ui/cycle.tsx#EvaluationCycle": 39
   },
   "newScreens": {
     "apps/web/src/features/evaluation/ui/cycles.tsx#EvaluationCycles": {

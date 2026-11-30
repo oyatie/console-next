@@ -1,7 +1,7 @@
 {
   "baseline": {
     "apps/web/src/features/account/ui/privacy-page.tsx#PrivacyRequests": 14,
-    "apps/web/src/features/account/ui/privacy-request.tsx#PrivacyRequest": 29,
+    "apps/web/src/features/account/ui/privacy-request.tsx#PrivacyRequest": 27,
     "apps/web/src/features/account/ui/privacy-page.tsx#PrivacyIntake": 11
   },
   "newScreens": {

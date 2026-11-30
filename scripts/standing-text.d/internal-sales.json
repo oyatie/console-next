@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "apps/web/src/features/sales/ui/inquiries.tsx#SalesInquiries": 35,
-    "apps/web/src/features/sales/ui/listings.tsx#SalesListings": 35
+    "apps/web/src/features/sales/ui/inquiries.tsx#SalesInquiries": 33,
+    "apps/web/src/features/sales/ui/listings.tsx#SalesListings": 33
   },
   "newScreens": {
     "apps/web/src/features/sales/ui/inquiries.tsx#SalesInquiries": {

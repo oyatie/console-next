@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/payroll/ui/pay-group-members-page.tsx#PayGroupMembersPage": 37
+    "apps/web/src/features/payroll/ui/pay-group-members-page.tsx#PayGroupMembersPage": 35
   },
   "newScreens": {
     "apps/web/src/features/payroll/ui/pay-group-members-page.tsx#PayGroupMembersPage": {

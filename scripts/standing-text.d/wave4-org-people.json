@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/people/ui/records-import-page.tsx#RecordsImportPage": 39
+    "apps/web/src/features/people/ui/records-import-page.tsx#RecordsImportPage": 37
   },
   "newScreens": {
     "apps/web/src/features/people/ui/records-import-page.tsx#RecordsImportPage": {

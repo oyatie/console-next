@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/entity/ui/void-registration.tsx#VoidRegistration": 39
+    "apps/web/src/features/entity/ui/void-registration.tsx#VoidRegistration": 37
   },
   "newScreens": {
     "apps/web/src/features/entity/ui/void-registration.tsx#VoidRegistration": {

@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/benefits/ui/benefits-page.tsx#BenefitsPage": 32
+    "apps/web/src/features/benefits/ui/benefits-page.tsx#BenefitsPage": 30
   },
   "newScreens": {
     "apps/web/src/features/benefits/ui/benefits-page.tsx#BenefitsPage": {

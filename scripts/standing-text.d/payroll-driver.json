@@ -2,9 +2,9 @@
   "baseline": {
     "apps/web/src/features/payroll/ui/payroll-home.tsx#PayrollHome": 15,
     "apps/web/src/features/payroll/ui/reference-page.tsx#PayrollReference": 12,
-    "apps/web/src/features/payroll/ui/payroll-setup.tsx#PayrollSetup": 24,
+    "apps/web/src/features/payroll/ui/payroll-setup.tsx#PayrollSetup": 22,
     "apps/web/src/features/payroll/ui/run-page.tsx#PayrollRunPage": 3,
-    "apps/web/src/features/payroll/ui/run-create-page.tsx#PayrollRunCreatePage": 23
+    "apps/web/src/features/payroll/ui/run-create-page.tsx#PayrollRunCreatePage": 21
   },
   "newScreens": {
     "apps/web/src/features/payroll/ui/payroll-home.tsx#PayrollHome": {

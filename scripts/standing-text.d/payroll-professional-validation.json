@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/payroll/ui/professional-validation-sheet.tsx#ProfessionalValidationSheet": 23
+    "apps/web/src/features/payroll/ui/professional-validation-sheet.tsx#ProfessionalValidationSheet": 21
   },
   "newScreens": {
     "apps/web/src/features/payroll/ui/professional-validation-sheet.tsx#ProfessionalValidationSheet": {

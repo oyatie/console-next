@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/mail/ui/settings.tsx#MailSettings": 20
+    "apps/web/src/features/mail/ui/settings.tsx#MailSettings": 18
   },
   "newScreens": {
     "apps/web/src/features/mail/ui/settings.tsx#MailSettings": {

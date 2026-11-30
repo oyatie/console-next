@@ -1,9 +1,9 @@
 {
   "baseline": {
-    "apps/web/src/features/access/ui/access-check-page.tsx#AccessCheckPage": 21,
-    "apps/web/src/features/access/ui/access-review-cycle.tsx#AccessReviewCyclePanel": 39,
-    "apps/web/src/features/access/ui/policies-page.tsx#PoliciesPage": 26,
-    "apps/web/src/features/access/ui/policy-draft-page.tsx#PolicyDraftPage": 24
+    "apps/web/src/features/access/ui/access-check-page.tsx#AccessCheckPage": 19,
+    "apps/web/src/features/access/ui/access-review-cycle.tsx#AccessReviewCyclePanel": 37,
+    "apps/web/src/features/access/ui/policies-page.tsx#PoliciesPage": 24,
+    "apps/web/src/features/access/ui/policy-draft-page.tsx#PolicyDraftPage": 22
   },
   "newScreens": {
     "apps/web/src/features/access/ui/access-check-page.tsx#AccessCheckPage": {
