@@ -10,7 +10,7 @@ import { Chip } from "../../../ui/chip";
 import { DueCell } from "../../../ui/due-cell/due-cell";
 import { WorklistMoreBar, WorklistReason } from "../../../ui/patterns/worklist-parts";
 import { Table, type Column } from "../../../ui/table";
-import { ntsAnchor, type AttentionInboxItem } from "../domain/inbox-filter";
+import type { AttentionInboxItem } from "../domain/inbox-filter";
 import {
   hasDistinctTaskLead,
   inlineDecisionClass,
@@ -19,7 +19,7 @@ import {
   shortMonthDay,
   type OptionalWorklistColumn,
 } from "../domain/inline-decide";
-import { reasonLines, recordAction, taskTitleKey, type RowAction } from "./grouped-queue";
+import { ntsAnchor, reasonLines, recordAction, taskTitleKey, type RowAction } from "./grouped-queue";
 import s from "./worklist-console.module.css";
 import { CompactSubject } from "./worklist-subject";
 

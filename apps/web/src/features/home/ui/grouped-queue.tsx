@@ -16,7 +16,7 @@ import { Table, type Column } from "../../../ui/table";
 import { useCardLayout } from "../../../ui/long-table/use-card-layout";
 import { rowStep } from "../../../ui/long-table/row-keys";
 import { DEADLINE_BUCKETS, deadlineBucket } from "../domain/deadline-bucket";
-import { ntsAnchor, type AttentionInboxItem } from "../domain/inbox-filter";
+import type { AttentionInboxItem } from "../domain/inbox-filter";
 import { GrantNotice } from "./grant-notices";
 import css from "./grouped-queue.module.css";
 
@@ -63,6 +63,10 @@ const RECORD_SOURCE: Record<string, MessageId> = {
   access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
   identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title",
 };
+
+/** The anchor an entity's NTS card links its mismatch to (`/#nts-<check>`): the row's task carries it. */
+// oxlint-disable-next-line react/only-export-components -- Both worklist tables give the row this anchor; the entry chunk stays without it.
+export const ntsAnchor = (item: InboxItem) => item.kind === "registration_check" ? `nts-${item.id.split(":")[1]}` : undefined;
 
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export function taskTitleKey(item: InboxItem): MessageId {

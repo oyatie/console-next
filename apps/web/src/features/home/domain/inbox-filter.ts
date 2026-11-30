@@ -24,9 +24,6 @@ export const inboxReadFilter = (view: InboxView): InboxFilter => view === "refer
 const ATTENTION_FILTERS = ["all", "approvals", "today", "overdue"] as const;
 export type AttentionFilter = typeof ATTENTION_FILTERS[number];
 export type AttentionInboxItem = components["schemas"]["ActionInboxItem"] & { age_days?: number | null };
-
-/** The anchor an entity's NTS card links its mismatch to (`/#nts-<check>`): the row's task carries it. */
-export const ntsAnchor = (item: AttentionInboxItem) => item.kind === "registration_check" ? `nts-${item.id.split(":")[1]}` : undefined;
 export type AttentionInboxResponse = Omit<components["schemas"]["ActionInboxResponse"], "items"> & {
   items: AttentionInboxItem[];
   attention_filters?: { key: AttentionFilter; total: number; total_is_exact: boolean }[];
