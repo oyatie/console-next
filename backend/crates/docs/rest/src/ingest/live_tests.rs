@@ -93,7 +93,7 @@ async fn register_verified_timestamp_and_versioned_original_on_seaweed(pool: PgP
     state.version_store = Some(storage.clone());
     state.intake = Some(Arc::new(Intake {
         storage: storage.clone(),
-        openssl,
+        verifier: timestamp::Verifier::OpenSsl(openssl),
         anchors: valid.0.join("root.pem"),
         attestor,
         retention_days: 10,

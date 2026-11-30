@@ -12,6 +12,7 @@ let browser: Browser;
 let page: Page;
 let refetchPage: Page;
 let gatePage: Page;
+let authorityPage: Page;
 let responseStatus = 200;
 beforeAll(async () => {
   server = await createServer({
@@ -24,6 +25,7 @@ beforeAll(async () => {
   page = await browser.newPage();
   refetchPage = await browser.newPage();
   gatePage = await browser.newPage();
+  authorityPage = await browser.newPage();
   await page.route("**/query-loss-test", route => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
   await page.route("**/api/v1/org-changes/record", route => route.fulfill({
     status: responseStatus,
@@ -36,6 +38,7 @@ afterAll(async () => {
   await page?.close();
   await refetchPage?.close();
   await gatePage?.close();
+  await authorityPage?.close();
   await browser?.close();
   await server?.close();
 }, 60_000);
@@ -141,4 +144,39 @@ test.each([403, 404])("page gate %s suppresses cached facts and controls through
     await change.click();
     await browserExpect(p.getByLabel("사유")).toHaveValue("saved record");
   } finally { release(); await p.unrouteAll({ behavior: "wait" }); }
+}, 30_000);
+
+test("a narrower grant drops a held previous page; another surface's withdrawal keeps its unsent draft", async () => {
+  const p = authorityPage;
+  let rows: string[] = ["North"], other = true, hold = false;
+  const pending = Promise.withResolvers<void>();
+  const cap = (feature: string) => ({ feature, permission: "allow", scoped: true, org_wide: false,
+    branch_scope: { kind: "branches", branches: rows } });
+  await p.route("**/query-loss-test?row-authority", route => route.fulfill({ contentType: "text/html",
+    body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
+  await p.route("**/api/v1/me/authz", route => route.fulfill({ json: { org_id: "test-tenant", user_id: "test-user",
+    roles: ["reader"], branch_scope: { kind: "all" }, capabilities: [cap("served_record"), ...(other ? [cap("served_other")] : [])] } }));
+  await p.route("**/api/v1/org-changes/record", async route => {
+    if (hold) await pending.promise;
+    await route.fulfill({ json: { reason: hold ? "West" : "North" } });
+  });
+  try {
+    await p.goto(`${server.resolvedUrls!.local[0]}query-loss-test?row-authority`);
+    const draft = p.getByRole("textbox");
+    await draft.fill("unsent correction");
+    const refresh = async () => {
+      const answer = p.waitForResponse(response => response.url().endsWith("/api/v1/me/authz"));
+      await p.getByTestId("refresh-authority").click();
+      await answer;
+    };
+    other = false; await refresh();
+    await browserExpect(draft).toHaveValue("unsent correction");
+    hold = true;
+    await p.getByTestId("change-filter").click();
+    await browserExpect(draft).toHaveValue("unsent correction");
+    rows = ["West"]; await refresh();
+    await browserExpect(draft).toHaveCount(0);
+    pending.resolve();
+    await browserExpect(draft).toHaveValue("West");
+  } finally { pending.resolve(); await p.unrouteAll({ behavior: "wait" }); }
 }, 30_000);

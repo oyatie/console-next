@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { resolveAppHref } from "../../ui/workspace-tabs/open-tab";
+import { recordTabMeta } from "./tab-titles";
 import { hrefPath } from "./tab-href";
 
 export const MAX_WORKSPACE_TABS = 8;
@@ -10,6 +11,11 @@ export type StoredTab = {
   label: string;
   pinned?: boolean;
 };
+
+function publicTab(tab: StoredTab): StoredTab {
+  const meta = recordTabMeta(tab.href);
+  return meta ? { ...tab, label: meta.title } : tab;
+}
 
 export function readStoredWorkspaceTabs(storageKey: string | null): StoredTab[] | null {
   if (!storageKey || typeof localStorage === "undefined") return null;
@@ -27,7 +33,7 @@ export function readStoredWorkspaceTabs(storageKey: string | null): StoredTab[] 
         resolveAppHref((item as StoredTab).href) !== null &&
         typeof (item as StoredTab).label === "string",
     );
-    return valid.length > 0 ? valid.slice(0, MAX_WORKSPACE_TABS) : null;
+    return valid.length > 0 ? valid.slice(0, MAX_WORKSPACE_TABS).map(publicTab) : null;
   } catch {
     return null;
   }
@@ -38,7 +44,7 @@ export function writeStoredWorkspaceTabs(storageKey: string | null, tabs: readon
   try {
     localStorage.setItem(
       storageKey,
-      JSON.stringify(tabs.map(({ id, href, label, pinned }) => ({ id, href, label, ...(pinned ? { pinned: true } : {}) }))),
+      JSON.stringify(tabs.map(publicTab).map(({ id, href, label, pinned }) => ({ id, href, label, ...(pinned ? { pinned: true } : {}) }))),
     );
     if (activeId) localStorage.setItem(`${storageKey}.active`, activeId);
     return true;

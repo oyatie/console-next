@@ -8,7 +8,7 @@ export function normalizeAppPath(path: string): string {
   return collapsed || "/";
 }
 
-const splitHref = (href: string): { path: string; search: string; hash: string } => {
+export const splitHref = (href: string): { path: string; search: string; hash: string } => {
   const hashIdx = href.indexOf("#");
   const hash = hashIdx === -1 ? "" : href.slice(hashIdx);
   const beforeHash = hashIdx === -1 ? href : href.slice(0, hashIdx);

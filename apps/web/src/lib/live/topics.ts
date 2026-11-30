@@ -42,7 +42,7 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   console_rollout: { paths: ["/api/v1/console/rollout", "/api/v1/me/workspace"] },
   workspace: { paths: ["/api/v1/me/workspace"] },
   tenant_settings: { paths: ["/api/v1/settings", "/api/v1/me/authz"] },
-  user: { detail: "/api/v1/users", paths: ["/api/v1/users", "/api/v1/directory", "/api/v1/access", "/api/v1/onboarding", "/api/v1/me/action-inbox"] },
+  user: { detail: "/api/v1/users", paths: ["/api/v1/me/authz", "/api/v1/users", "/api/v1/directory", "/api/v1/access", "/api/v1/onboarding", "/api/v1/me/action-inbox"] },
   // A role or its assignment changes who may do what, this user's own grants included.
   role: { paths: ["/api/v1/policy", "/api/v1/access", "/api/v1/me/authz", "/api/v1/users", "/api/v1/directory", "/api/v1/onboarding", "/api/v1/me/action-inbox"] },
   // A lock, its unlock request or the second person's decision: the lock page, Home's unlock queue, and whether a closed

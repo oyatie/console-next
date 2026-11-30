@@ -24,6 +24,10 @@ export function RegisterTotals({
   overlays,
   statusSegments,
   baseline,
+  back,
+  keepOnLoss,
+  own,
+  removed,
   ...panes
 }: RegisterTotalsProps) {
   return (
@@ -40,6 +44,10 @@ export function RegisterTotals({
       detailActive={Boolean(panes.record)}
       statusSegments={statusSegments}
       baseline={baseline}
+      back={back}
+      keepOnLoss={keepOnLoss}
+      own={own}
+      removed={removed}
     >
       {() => (
         <>
