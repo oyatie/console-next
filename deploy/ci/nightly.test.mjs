@@ -35,7 +35,7 @@ test('one nightly candidate SHA reaches all three production suites and their ev
     assert.equal(job.needs, 'candidate');
     const called = read(suite);
     assert.deepEqual(called.on.workflow_call.inputs.sha, {description:'Dev commit to check out and test', required:true, type:'string'});
-    // Direct runs stay bound to their own head SHA, which slice 1 evidence relies on.
+    // Direct runs stay bound to their own head SHA, which the gate's direct-run evidence relies on.
     assert.equal(called.on.workflow_dispatch?.inputs?.sha, undefined, `${suite}: dispatch takes no SHA`);
     for (const [id, calledJob] of Object.entries(called.jobs)) {
       const checkouts = calledJob.steps.filter(step => step.uses?.startsWith('actions/checkout@'));
