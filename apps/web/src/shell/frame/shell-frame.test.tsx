@@ -209,11 +209,11 @@ test("the Console bar holds its search for the reader's first answer only, not w
     void ask(() => new Promise(() => {})).catch(() => undefined);
     expect(bar()).not.toContain(t("shell.jumpLabel"));
     // It failed, and every navigation asks again: the bar keeps its search, and the focus on it, while that is out.
-    await client.cancelQueries({ queryKey: meQuery.queryKey });
+    await client.cancelQueries({ ...meQuery, exact: true });
     await ask(async () => { throw new ApiError(503, "unavailable", "", []); }).catch(() => undefined);
     expect(bar()).toContain(t("shell.jumpLabel"));
     void ask(() => new Promise(() => {})).catch(() => undefined);
-    expect(client.getQueryState(meQuery.queryKey)).toMatchObject({ status: "pending", fetchStatus: "fetching" });
+    expect(client.getQueryCache().find({ ...meQuery, exact: true })!.state).toMatchObject({ status: "pending", fetchStatus: "fetching" });
     expect(bar()).toContain(t("shell.jumpLabel"));
   } finally {
     vi.stubGlobal("document", origDocument);

@@ -11,6 +11,8 @@ let server: ViteDevServer;
 let browser: Browser;
 let context: BrowserContext;
 let page: Page;
+// English, where a stronger weight widens a label (Hangul keeps its advance in every weight).
+let en: Page;
 
 beforeAll(async () => {
   await loadCatalog("ko");
@@ -50,6 +52,7 @@ beforeAll(async () => {
     body: `<html lang="${route.request().url().slice(-2)}"><title>ModuleNavBar</title><div id="root"></div><script type="module" src="/module-nav-test.js"></script></html>`,
   }));
   page = await open("ko");
+  en = await open("en");
 }, 60_000);
 
 async function open(lang: "ko" | "en") {
@@ -61,6 +64,7 @@ async function open(lang: "ko" | "en") {
 }
 
 afterAll(async () => {
+  await en?.close();
   await page?.close();
   await context?.close();
   await browser?.close();
@@ -112,40 +116,36 @@ test("ModuleNavBar passes WCAG 2.2 AA axe checks and keeps the active module inl
 });
 
 test("the inline modules never run under the overflow or past the bar, the current one measured in its stronger weight", async () => {
-  // English, where a stronger weight widens a label (Hangul keeps its advance in every weight).
-  const en = await open("en");
-  try {
-    await en.setViewportSize({ width: 1440, height: 900 });
-    // Every bar width just short of a fold point, where two or more modules stay inline: a current module measured
-    // in the lighter weight runs over there. Half a pixel is the bar's width rounded to whole pixels.
-    const overruns = await en.evaluate(async () => {
-      document.documentElement.dataset.experience = "console";
-      document.documentElement.dataset.theme = "light";
-      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const nav = document.querySelector<HTMLElement>("[data-module-nav-demo='full'] nav")!;
-      const inline = () => [...nav.querySelectorAll<HTMLElement>(":scope > ul a")];
-      nav.style.flex = "none";
-      nav.style.width = "4000px";
-      await frame();
-      const widths = inline().map(link => link.getBoundingClientRect().width);
-      const active = inline().findIndex(link => link.getAttribute("aria-current") === "page");
-      const reserve = nav.querySelector("[inert]")!.lastElementChild!.getBoundingClientRect().width;
-      const folds = widths.flatMap((_, k) => [widths.slice(0, k + 1), [...widths.slice(0, k).filter((_, i) => i !== active), widths[active]!]])
-        .filter(shown => shown.length > 1).map(shown => shown.reduce((total, width) => total + width, 0) + reserve);
-      const found: string[] = [];
-      for (const fold of folds) {
-        for (let width = fold - 2; width <= fold + 0.5; width += 0.25) {
-          nav.style.width = `${width}px`;
-          await frame();
-          const bar = nav.getBoundingClientRect();
-          const more = nav.querySelector(":scope > div:not([inert])")?.getBoundingClientRect();
-          const end = Math.max(...inline().map(link => link.getBoundingClientRect().right));
-          const room = more ? more.left : bar.right;
-          if (end > room + 0.5 || (more && more.right > bar.right + 0.5)) found.push(`${width}px: links end at ${end}, room ends at ${room}`);
-        }
+  await en.setViewportSize({ width: 1440, height: 900 });
+  // Every bar width just short of a fold point, where two or more modules stay inline: a current module measured
+  // in the lighter weight runs over there. Half a pixel is the bar's width rounded to whole pixels.
+  const overruns = await en.evaluate(async () => {
+    document.documentElement.dataset.experience = "console";
+    document.documentElement.dataset.theme = "light";
+    const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const nav = document.querySelector<HTMLElement>("[data-module-nav-demo='full'] nav")!;
+    const inline = () => [...nav.querySelectorAll<HTMLElement>(":scope > ul a")];
+    nav.style.flex = "none";
+    nav.style.width = "4000px";
+    await frame();
+    const widths = inline().map(link => link.getBoundingClientRect().width);
+    const active = inline().findIndex(link => link.getAttribute("aria-current") === "page");
+    const reserve = nav.querySelector("[inert]")!.lastElementChild!.getBoundingClientRect().width;
+    const folds = widths.flatMap((_, k) => [widths.slice(0, k + 1), [...widths.slice(0, k).filter((_, i) => i !== active), widths[active]!]])
+      .filter(shown => shown.length > 1).map(shown => shown.reduce((total, width) => total + width, 0) + reserve);
+    const found: string[] = [];
+    for (const fold of folds) {
+      for (let width = fold - 2; width <= fold + 0.5; width += 0.25) {
+        nav.style.width = `${width}px`;
+        await frame();
+        const bar = nav.getBoundingClientRect();
+        const more = nav.querySelector(":scope > div:not([inert])")?.getBoundingClientRect();
+        const end = Math.max(...inline().map(link => link.getBoundingClientRect().right));
+        const room = more ? more.left : bar.right;
+        if (end > room + 0.5 || (more && more.right > bar.right + 0.5)) found.push(`${width}px: links end at ${end}, room ends at ${room}`);
       }
-      return found;
-    });
-    expect(overruns).toEqual([]);
-  } finally { await en.close(); }
+    }
+    return found;
+  });
+  expect(overruns).toEqual([]);
 });
