@@ -6,24 +6,18 @@
 
 use std::sync::Arc;
 
-use axum::body::{Body, to_bytes};
-use console_app::{
-    AppConfig, AppRole, AppState, CONFIGURED_ROUTE_SURFACES, DatabaseDependency, build_router,
-};
-use console_kernel_core::OrgId;
-use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
-use http::{Request, StatusCode, header};
+use console_app::CONFIGURED_ROUTE_SURFACES;
+use http::StatusCode;
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use sqlx::PgPool;
-use time::{Duration, OffsetDateTime};
-use tower::ServiceExt;
+
+#[path = "mvp_build_surface/harness.rs"]
+mod harness;
+use harness::{admin_token, get, router};
 
 type TestError = Box<dyn std::error::Error + Send + Sync>;
-
-const ISSUER: &str = "console-platform-auth";
-const AUDIENCE: &str = "console-api";
 
 #[cfg(feature = "mvp")]
 #[test]
@@ -111,92 +105,6 @@ const COMPILED_OUT: &[(&str, &str, &str)] = &[
         "/api/v1/workflow-studio/catalog",
     ),
 ];
-
-fn router(
-    pool: PgPool,
-    public_pem: String,
-    web_dist: Option<&std::path::Path>,
-    approvals: bool,
-) -> Result<axum::Router, TestError> {
-    let mut pairs = vec![
-        ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
-        ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
-        (
-            "CONSOLE_RELEASE_TOGGLES",
-            if approvals { "approvals" } else { "" }.to_owned(),
-        ),
-        ("CONSOLE_JWT_ISSUER", ISSUER.to_owned()),
-        ("CONSOLE_JWT_AUDIENCE", AUDIENCE.to_owned()),
-        ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_pem),
-    ];
-    if let Some(dist) = web_dist {
-        pairs.push(("CONSOLE_WEB_DIST", dist.display().to_string()));
-    }
-    let config = AppConfig::from_pairs(pairs)?;
-    Ok(build_router(AppState::new(
-        config,
-        DatabaseDependency::Postgres(pool),
-    )?))
-}
-
-async fn admin_token(
-    pool: &PgPool,
-    private_pem: &str,
-    public_pem: &str,
-) -> Result<String, TestError> {
-    let branch = console_platform_test_support::seed_branch(pool, "MVP region", "MVP branch").await;
-    let user = console_platform_test_support::seed_user(pool, "MVP admin", "ADMIN", branch).await;
-    let issuer = JwtIssuer::from_es256_pem(
-        JwtSettings {
-            issuer: ISSUER.to_owned(),
-            audience: AUDIENCE.to_owned(),
-            access_token_ttl: Duration::minutes(15),
-        },
-        private_pem.as_bytes(),
-        public_pem.as_bytes(),
-    )?;
-    Ok(console_platform_test_support::issue_session_token(
-        pool,
-        &issuer,
-        AccessTokenInput {
-            subject: user,
-            org_id: OrgId::one(),
-            roles: vec!["ADMIN".to_owned()],
-            branches: vec![branch],
-            platform: false,
-            support: None,
-            read_only: false,
-            display_name: None,
-            feature_grants: Vec::new(),
-            authz_subject_version: 0,
-            authz_policy_version: 0,
-            session_generation: 0,
-            issued_at: OffsetDateTime::now_utc(),
-        },
-        None,
-        vec![],
-    )
-    .await)
-}
-
-async fn get(
-    router: &axum::Router,
-    uri: &str,
-    token: &str,
-) -> Result<(StatusCode, String), TestError> {
-    let response = router
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(uri)
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .body(Body::empty())?,
-        )
-        .await?;
-    let status = response.status();
-    let body = to_bytes(response.into_body(), usize::MAX).await?;
-    Ok((status, String::from_utf8_lossy(&body).into_owned()))
-}
 
 // Two names on purpose: the database runner runs a test under the default
 // features the release image ships only when the `full` build lacks it.
