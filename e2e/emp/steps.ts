@@ -7,10 +7,12 @@ import { HERO } from "./universe";
 
 export const cardHeading = (page: Page, name = HERO.name) => page.getByRole("heading", { name, level: 1 });
 
-/** Opens a person's 인사카드 from the roster by an exact 사번 (the roster opens a person as soon as its search is exactly their number). */
+/** Opens a person's 인사카드 from the roster by an exact 사번 (Enter on an exact number opens that person). */
 export async function openByNumber(page: Page, no: string, name: string, status?: "EXITED") {
   await go(page, status ? `/people?status=${status}` : "/people");
-  await rosterFind(page).fill(no);
+  const find = rosterFind(page);
+  await find.fill(no);
+  await find.press("Enter");
   await expect(cardHeading(page, name)).toBeVisible();
 }
 

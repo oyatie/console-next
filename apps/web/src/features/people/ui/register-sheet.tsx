@@ -133,19 +133,15 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire, consoleMode }: 
       onSubmit={() => submit(defaultNext)}
       incomplete={incomplete}
       recovery={consoleMode ? (
-        <Suspense fallback={null}>
-          <RegisterConsoleFooter
-            createMore={createMore}
-            onCreateMore={setCreateMore}
-            disabled={reg.isSending || reg.isChecking}
-            incomplete={incomplete}
-            onSubmit={() => submit(createMore)}
-          />
-        </Suspense>
+        <RegisterConsoleFooter
+          createMore={createMore}
+          onCreateMore={setCreateMore}
+          disabled={reg.isSending || reg.isChecking}
+          incomplete={incomplete}
+          onSubmit={() => submit(createMore)}
+        />
       ) : undefined}
-      secondary={consoleMode ? undefined : (
-        <Suspense fallback={null}><RegisterClassicFooter disabled={reg.isPending} onSubmit={() => submit(false)} /></Suspense>
-      )}
+      secondary={consoleMode ? undefined : <RegisterClassicFooter disabled={reg.isPending} onSubmit={() => submit(false)} />}
     >
       <div ref={body} className={s.form}>
         <RegisterPerson consoleMode={consoleMode} d={d} set={set} shown={shown} />
@@ -171,9 +167,12 @@ function RegisterSheetInner({ preset, onClose, onOpen, onRehire, consoleMode }: 
  * what registering does, and the primary is never dead (it moves to the first gap).
  */
 export function RegisterSheet(props: RegisterSheetProps) {
+  // The foot's actions load on opening; the sheet is drawn once they are in, so its foot never grows under the form.
   return (
-    <ExperienceSwitch baseline={() => <RegisterSheetInner {...props} consoleMode={false} />}>
-      {() => <RegisterSheetInner {...props} consoleMode />}
-    </ExperienceSwitch>
+    <Suspense fallback={null}>
+      <ExperienceSwitch baseline={() => <RegisterSheetInner {...props} consoleMode={false} />}>
+        {() => <RegisterSheetInner {...props} consoleMode />}
+      </ExperienceSwitch>
+    </Suspense>
   );
 }

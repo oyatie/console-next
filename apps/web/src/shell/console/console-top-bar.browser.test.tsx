@@ -79,8 +79,8 @@ type Edges = [left: number, top: number, right: number, bottom: number];
  * Applies a late input to the bar and samples every bar control each frame until it settles. A control is keyed by
  * what it is, not where it is: the brand, the search, the account, and each module link (or the overflow) by its href.
  */
-async function landing(change: Record<string, unknown>, nameFaceLands = false) {
-  return late.page.evaluate(async ([next, face]) => {
+async function landing(change: Record<string, unknown>) {
+  return late.page.evaluate(async next => {
     const bar = document.querySelector('header[data-surface="chrome"]')!;
     const key = (el: Element) => el.closest("nav") ? `nav ${el.getAttribute("href") ?? "more"}`
       : el.matches("[aria-keyshortcuts]") ? "search" : el.id === "console-top-account" || el.getAttribute("href") === "/account" ? "account" : "brand";
@@ -90,14 +90,13 @@ async function landing(change: Record<string, unknown>, nameFaceLands = false) {
     }));
     const frames = [measure()];
     (window as unknown as { setBar: (p: unknown) => void }).setBar(next);
-    if (face) document.querySelector<HTMLElement>("#console-top-account > bdi")!.style.removeProperty("font-family");
     const end = performance.now() + 600;
     while (performance.now() < end) {
       await new Promise(resolve => requestAnimationFrame(resolve));
       frames.push(measure());
     }
     return frames as Record<string, Edges>[];
-  }, [change, nameFaceLands] as const);
+  }, change);
 }
 
 /**
@@ -118,7 +117,7 @@ function moves(frames: Record<string, Edges>[], grows: readonly ("brand" | "acco
   return [...moved];
 }
 
-test("no bar control moves as the tenant, the person, the menu and a name's font land after the bar is drawn", async () => {
+test("no bar control moves as the tenant, the person and the menu land after the bar is drawn", async () => {
   const { page } = late;
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
   // The menu answers first: thirteen modules, more than fit at 1280px. The landmark stays for a cold route's reader.
@@ -128,10 +127,14 @@ test("no bar control moves as the tenant, the person, the menu and a name's font
   // links, the overflow and the search then draw where they stay.
   expect(moves(await landing({ profilePending: false, tenantName: "Saeon Group Co., Ltd.", tenantPhase: "SETUP", displayName: "Dana · People Ops associate" }), ["brand", "account"])).toEqual([]);
   await element(page.getByRole("button", { name: t("shell.nav.more") })).toBeVisible();
-  // A short name drawn first in a fallback face, then in the UI face: every control keeps its box, the account's too.
+  // A short name takes its own width and no more: the room a floor would hold is the menu's, which the boards draw
+  // whole at 1440. Optional faces never change a drawn name's face, so the box needs no reserve for one.
   await landing({ displayName: "Dana Kim" });
-  await page.evaluate(() => { document.querySelector<HTMLElement>("#console-top-account > bdi")!.style.fontFamily = "sans-serif"; });
-  expect(moves(await landing({}, true))).toEqual([]);
+  expect(await page.locator("#console-top-account > bdi").evaluate(name => {
+    const text = document.createRange();
+    text.selectNodeContents(name);
+    return Math.abs(name.getBoundingClientRect().width - text.getBoundingClientRect().width);
+  })).toBeLessThan(1);
   // A module in the overflow becomes current: it joins the bar in place of others, and the overflow stays where it was.
   const frames = await landing({ currentModuleTo: "/settings" });
   expect(moves(frames.map(frame => Object.fromEntries(Object.entries(frame).filter(([name]) => !name.startsWith("nav /")))))).toEqual([]);

@@ -26,10 +26,9 @@ import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { SearchField } from "../../../ui/search/search-field";
 import { SelectField } from "../../../ui/select/select-field";
 import { Table } from "../../../ui/table";
-import { TabCount, TabNav } from "../../../ui/tabs/tabs";
-import { tabClass } from "../../../ui/tabs/tab-class";
 import { approvalDocumentQuery, approvalPages, type ApprovalItem } from "../api";
-import { APPROVAL_BOXES, type ApprovalBox } from "../domain/inbox";
+import type { ApprovalBox } from "../domain/inbox";
+import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel, ApprovalDocumentView } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
 import { SourceViewerLink } from "./source-viewer-link";
@@ -126,10 +125,7 @@ function useApprovalsSearch() {
   const pages = inbox.data?.pages;
   const first = pages?.[0];
   const items = pages?.flatMap(page => page.items) ?? [];
-  const tabs = <TabNav label={t("approvals.tabs")} overflow="scroll">{APPROVAL_BOXES.map(id => <Link
-    key={id} to="/approvals" search={{ box: id === "pending" ? undefined : id, q: urlQuery || undefined, source }}
-    className={tabClass} aria-current={box === id ? "page" : undefined} resetScroll={false}
-  >{t(`approvals.box.${id}`)}<TabCount>{first?.counts[id]}</TabCount></Link>)}</TabNav>;
+  const tabs = <ApprovalBoxTabs box={box} q={urlQuery || undefined} source={source} counts={first?.counts} />;
   const sourceOptions = [{ id: ALL_SOURCES, label: t("approvals.filters.allSources") }, ...(first?.sources ?? []).map(item => ({ id: item.key, label: t("approvals.source.count", { label: item.label, count: item.count }) }))];
   return { box, urlQuery, source, selection, filters, set, query, setQuery, inbox, first, items, tabs, sourceOptions };
 }

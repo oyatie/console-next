@@ -93,6 +93,7 @@ function makeCard(contacts: unknown[] = []): Card {
     register: {} as Card["register"],
     facts: {} as Card["facts"],
     records: {} as Card["records"],
+    settled: true,
     planned: undefined,
     title: () => undefined,
     setup: false,

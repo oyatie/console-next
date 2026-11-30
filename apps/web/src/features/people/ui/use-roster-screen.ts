@@ -84,11 +84,13 @@ export function useRosterScreen() {
       replace: true,
     });
   };
-  const find = (text: string) => {
+  // Typing filters (`go` false); Enter, and the Classic table's find (run on Enter), also opens the one person whose
+  // employee number the text is exactly. Opening as it is typed would open E-12 on the way to E-123.
+  const find = (text: string, go = true) => {
     const v = text.trim();
     if (sel.kind === "all" && v !== q) setSel(NO_SELECTION);
     setQ(v);
-    setJump(v || null);
+    setJump(go ? v || null : null);
     remember(key, q, { q: v, top: 0 });
     void navigate({ search: (prev) => ({ ...prev, sel: undefined, sel2: undefined }), replace: true });
   };

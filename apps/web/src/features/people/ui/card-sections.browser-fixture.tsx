@@ -24,7 +24,7 @@ const card = createRoute({
 const pay = createRoute({ getParentRoute: () => app, path: "/payroll/employees/$employeeId" });
 const router = createRouter({
   routeTree: root.addChildren([app.addChildren([card, pay])]),
-  history: createMemoryHistory({ initialEntries: [`/people/${new URLSearchParams(location.search).get("person")}`] }),
+  history: createMemoryHistory({ initialEntries: [`/people/${new URLSearchParams(location.search).get("person")}${new URLSearchParams(location.search).has("act") ? `?act=${new URLSearchParams(location.search).get("act")}` : ""}`] }),
 });
 // The style is read from the page root, where the app's boot script puts the stored one.
 if (new URLSearchParams(location.search).get("look") === "console") document.documentElement.dataset.experience = "console";
