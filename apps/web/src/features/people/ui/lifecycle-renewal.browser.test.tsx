@@ -41,7 +41,7 @@ beforeAll(async () => {
         client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
         client.setQueryData(fixedTermQuery('person').queryKey, facts);
         // The read a past-the-limit end makes, with one registered exception.
-        client.setQueryData(fixedTermQuery('person', '2028-10-28').queryKey, { ...facts, available_exceptions: [{ id: 'x', ground_code: 'OLDER_WORKER', basis: '기간제법 제4조제1항제4호', note: '합성 근거' }] });
+        client.setQueryData(fixedTermQuery('person', '2028-10-28').queryKey, { ...facts, available_exceptions: [{ id: 'x', ground_code: 'OLDER_WORKER', basis: 'Fixed-Term Act art. 4(1)(4)', note: 'synthetic basis' }] });
         render();
       });
       window.setDates = (next) => flushSync(() => { dates = { ...dates, ...next }; render(); });

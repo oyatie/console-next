@@ -17,7 +17,7 @@ beforeAll(() => loadCatalog("ko"));
 test("the exit case holds its facts rail beside the document while its other reads settle", async () => {
   // Only the case is read; access and the trail are still pending.
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
-  client.setQueryData(caseQuery("case").queryKey, { id: "case", employee_id: "person", employee_name: "한기록", status: "REPORTED", effective_exit_date: "2026-10-25", next_actions: [] });
+  client.setQueryData(caseQuery("case").queryKey, { id: "case", employee_id: "person", employee_name: "Test Person", status: "REPORTED", effective_exit_date: "2026-10-25", next_actions: [] });
   const router = createRouter({ routeTree: createRootRoute({ component: ExitCasePage }), history: createMemoryHistory() });
   await router.load();
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
