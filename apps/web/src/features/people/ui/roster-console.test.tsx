@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ListRecordProps } from "../../../ui/patterns/list-record-contract";
+import { entitiesRef } from "../../../reference/entity/api";
 import { employeeViewsQuery } from "../api/roster";
 import { NO_SELECTION } from "../../../ui/long-table/selection";
 import { RosterConsole } from "./roster-console";
@@ -19,7 +20,7 @@ vi.mock("@tanstack/react-router", async original => ({
 // Only the head's slots: the list's own read state never gates what is drawn here (the page's read failure is told once,
 // while the head keeps its controls and their reads).
 vi.mock("../../../ui/patterns/list-record", () => ({
-  ListRecord: ({ head, find, tools, list }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><section>{list}</section></>,
+  ListRecord: ({ head, find, tools, rail, list }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><section>{list}</section></>,
 }));
 vi.mock("./roster-table", () => ({ RosterTable: () => <div role="grid" /> }));
 
@@ -40,9 +41,10 @@ function screen(listFailed: boolean) {
   } as unknown as ReturnType<typeof useRosterScreen>;
 }
 
-async function render(listFailed: boolean, viewsRead: boolean) {
+async function render(listFailed: boolean, viewsRead: boolean, entities?: unknown[]) {
   const client = new QueryClient();
   if (viewsRead) await client.fetchQuery({ ...employeeViewsQuery, queryFn: async () => ({ items: [] }) });
+  if (entities) await client.fetchQuery({ ...entitiesRef, queryFn: async () => ({ items: entities }) });
   return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsole manage screen={screen(listFailed)} /></QueryClientProvider>);
 }
 
@@ -57,4 +59,15 @@ test.each([
   const views = (await render(listFailed, viewsRead)).match(new RegExp(`<button[^>]*>${t("directoryViews.open")}</button>`, "g")) ?? [];
   expect(views).toHaveLength(1);
   expect(views[0]!.includes("disabled")).toBe(!offered);
+});
+
+// The 소속 tree heads the filter rail: its sections wait for the entities read, so the tree never lands above
+// sections already drawn and pushes their checkboxes down under the pointer.
+test("the filter rail draws its sections together once the entities read answers", async () => {
+  const sections = (html: string) => html.split("<aside>")[1]!.split("</aside>")[0]!.match(/<section\b/g)?.length ?? 0;
+  expect(sections(await render(false, true))).toBe(0);
+  const entity = { id: "e1", name: "주식회사 하나", workplaces: [] };
+  const read = await render(false, true, [entity]);
+  expect(sections(read)).toBe(4);
+  expect(read.split("<aside>")[1]).toContain(t("people.rail.org"));
 });
