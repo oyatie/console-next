@@ -17,34 +17,25 @@ test("Inbox ranks deadline rows before undated work and explains a failed read",
     days_remaining: null, done: false, links: [], ...extra,
   });
   const items = [
+    ...Array.from({ length: 16 }, (_, i) => item(`명부 확인 ${i + 1}`)),
     item("첫 신고", { kind: "insurance_filing", fold_key: "insurance:person:case", links: [{ kind: "statutory", id: "event" }], context: { insurance: { insurer: "EI", kind: "ACQUIRE", effective_date: "2026-10-26" } } }),
     item("둘째 신고", { kind: "insurance_filing", fold_key: "insurance:person:case", links: [{ kind: "statutory", id: "event" }], context: { insurance: { insurer: "NPS", kind: "ACQUIRE", effective_date: "2026-10-26" } } }),
-    ...Array.from({ length: 16 }, (_, i) => item(`명부 확인 ${i + 1}`)),
     item("이후 업무", { due: "2026-11-03T00:00:00Z", days_remaining: 8 }),
     item("이번 주 업무", { due: "2026-10-29T00:00:00Z", days_remaining: 3, dueTone: "warn" }),
     item("오늘 퇴직", { kind: "hr_exit_confirm", due: "2026-10-26T00:00:00Z", days_remaining: 0, dueTone: "danger", links: [{ kind: "exit_case", id: "exit" }] }),
     item("지난 기한 업무", { due: "2026-10-25T00:00:00Z", days_remaining: -1, dueTone: "danger" }),
   ];
-  // The 확인 필요 segments carry the server's counts for these items.
-  const attention = { all: items.length, approvals: 0, today: 1, overdue: 1 };
   await admin.route(/\/api\/v1\/me\/action-inbox(\?|$)/, async route => {
     const response = await route.fetch();
     expect(response.status()).toBe(200);
     const body = await response.json() as components["schemas"]["ActionInboxResponse"];
-    await route.fulfill({ response, json: {
-      ...body, items, setup: undefined, has_work: true, next_cursor: null, total: items.length, total_is_exact: true,
-      counts: { turn: { total: items.length, total_is_exact: true } },
-      attention_filters: Object.entries(attention).map(([key, total]) => ({ key, total, total_is_exact: true })),
-    } });
+    await route.fulfill({ response, json: { ...body, items, setup: undefined, has_work: true, next_cursor: null, total: items.length, total_is_exact: true, counts: { turn: { total: items.length, total_is_exact: true } } } });
   });
   await admin.setViewportSize({ width: 1440, height: 900 });
-  await admin.goto("/");
+  await admin.goto("/inbox");
   const { main: queue, rows } = worklist(admin);
-  // One table holds the work under the segments: the dated rows by deadline, then the undated ones.
+  // One table holds the work: the dated rows by deadline, then the undated ones.
   await expect(queue.getByRole("grid")).toHaveCount(1);
-  const segments = queue.getByRole("group", { name: t("home.attention.label"), exact: true });
-  for (const [key, total] of Object.entries(attention))
-    await expect(segments.getByRole("button", { name: `${t(`home.attention.${key as keyof typeof attention}`)} ${total}`, exact: true })).toBeVisible();
   const dated = [
     ["지난 기한 업무", t("uiDeadlineChip.over", { days: 1 })],
     ["오늘 퇴직", t("uiWorklist.today")],
@@ -60,10 +51,14 @@ test("Inbox ranks deadline rows before undated work and explains a failed read",
   const fold = rows.getByRole("button", { name: new RegExp(`^${t("home.part.insurance")}`) });
   await expect(fold).toHaveAccessibleName(t("home.inbox.foldCount", { kind: t("home.part.insurance"), count: 2 }));
   await expect(fold).toHaveAttribute("aria-expanded", "false");
+  const filings = rows.getByRole("link", { name: t("home.inbox.open"), exact: true }).and(admin.locator('[href="/statutory?event=event"]'));
+  await expect(filings).toHaveCount(0);
   const folded = await rows.count();
   await fold.click();
   await expect(fold).toHaveAttribute("aria-expanded", "true");
   await expect(rows).toHaveCount(folded + 1);
+  // Each filing in the fold opens its 4대보험 신고.
+  await expect(filings).toHaveCount(2);
   await fold.click();
   await expect(rows).toHaveCount(folded);
   await admin.locator("main").evaluate(el => { el.scrollTop = 0; });
@@ -72,7 +67,7 @@ test("Inbox ranks deadline rows before undated work and explains a failed read",
     await expect(rows.filter({ hasText: "오늘 퇴직" })).toHaveCount(1);
     // A row offers its one action in place; the fold is the only button among the rows.
     await expect(rows.getByRole("button")).toHaveCount(1);
-    await expectAccessible(admin, `Home deadline order at ${width}px`);
+    await expectAccessible(admin, `Inbox deadline order at ${width}px`);
     for (const theme of ["light", "dark"]) {
       await admin.locator("html").evaluate((el, value) => el.dataset.theme = value, theme);
       expect(await rows.evaluateAll(elements => elements.flatMap(row => {
@@ -90,7 +85,10 @@ test("Inbox ranks deadline rows before undated work and explains a failed read",
   await atPhoneWidth(admin, async () => {
     await fits(admin, "업무함 기한 그룹");
     await walk(390);
-    await expect(rows.filter({ hasText: "오늘 퇴직" }).getByRole("link", { name: t("home.inbox.open"), exact: true })).toBeVisible();
+    // The exit due today opens its HR confirmation.
+    const exit = rows.filter({ hasText: "오늘 퇴직" }).getByRole("link", { name: t("home.inbox.open"), exact: true });
+    await expect(exit).toBeVisible();
+    await expect(exit).toHaveAttribute("href", "/people/exits/exit?act=confirm_exit");
   });
   await admin.unroute(/\/api\/v1\/me\/action-inbox(\?|$)/);
   await admin.route(/\/api\/v1\/me\/action-inbox(\?|$)/, route => route.fulfill({
