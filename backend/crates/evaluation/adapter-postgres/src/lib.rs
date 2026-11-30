@@ -289,23 +289,13 @@ impl PgEvaluationStore {
                     return Ok(None);
                 };
                 let actor_employee_id = lock_actor_employee_id(tx, actor).await?;
-                let allowed = review_relationship_allows(
-                    actor,
-                    actor_employee_id,
-                    subject.employee_id,
-                    subject.manager_user_id,
-                    ReviewKind::SelfReview,
-                ) || review_relationship_allows(
-                    actor,
-                    actor_employee_id,
-                    subject.employee_id,
-                    subject.manager_user_id,
-                    ReviewKind::Manager,
-                );
-                if !allowed {
+                let kinds = reviewer_kinds(actor, actor_employee_id, &subject);
+                if kinds.is_empty() {
                     return Ok(None);
                 }
-                load_subject_detail(tx, subject_id).await
+                Ok(load_subject_detail(tx, subject_id)
+                    .await?
+                    .map(|detail| reviewer_view(detail, &kinds)))
             })
         })
         .await
@@ -327,9 +317,11 @@ impl PgEvaluationStore {
                 let locked = lock_subject(tx, subject_id)
                     .await?
                     .ok_or_else(|| KernelError::not_found("evaluation subject was not found"))?;
-                if as_reviewer {
-                    require_review_relationship(tx, actor, &locked, ReviewKind::Manager).await?;
-                }
+                let reviewer = if as_reviewer {
+                    Some(require_review_relationship(tx, actor, &locked, ReviewKind::Manager).await?)
+                } else {
+                    None
+                };
                 if !matches!(locked.cycle_stage, CycleStage::Draft | CycleStage::Open) {
                     return Err(KernelError::conflict(
                         "goals are editable only while the cycle is draft or open",
@@ -377,6 +369,12 @@ impl PgEvaluationStore {
                     Some(json!({ "goals": before })),
                     Some(json!({ "goals": detail.goals })),
                 )?;
+                let detail = match reviewer {
+                    Some(employee) => {
+                        reviewer_view(detail, &reviewer_kinds(actor, employee, &locked))
+                    }
+                    None => detail,
+                };
                 Ok((detail, vec![event]))
             })
         })
@@ -821,14 +819,14 @@ async fn lock_subject(
 }
 
 /// Resolve the canonical `users.employee_id` relation in the same RLS-armed
-/// transaction as the protected review write. A missing link is never
-/// inferred from names, roles, or client-provided identity.
+/// transaction as the protected review write, and return it. A missing link is
+/// never inferred from names, roles, or client-provided identity.
 async fn require_review_relationship(
     tx: &mut Transaction<'_, Postgres>,
     actor: UserId,
     subject: &LockedSubject,
     kind: ReviewKind,
-) -> Result<(), PgEvaluationError> {
+) -> Result<Option<Uuid>, PgEvaluationError> {
     let actor_employee_id = lock_actor_employee_id(tx, actor).await?;
     let permitted = review_relationship_allows(
         actor,
@@ -838,7 +836,7 @@ async fn require_review_relationship(
         kind,
     );
     if permitted {
-        Ok(())
+        Ok(actor_employee_id)
     } else {
         // Keep relationship denials indistinguishable from an RLS-hidden
         // subject; a submit-capable caller must not enumerate review
@@ -874,6 +872,39 @@ fn review_relationship_allows(
         ReviewKind::SelfReview => actor_employee_id == Some(subject_employee_id),
         ReviewKind::Manager => actor_employee_id.is_some() && manager_user_id == actor,
     }
+}
+
+/// The review kinds the enrollment gives this actor on this subject.
+fn reviewer_kinds(
+    actor: UserId,
+    actor_employee_id: Option<Uuid>,
+    subject: &LockedSubject,
+) -> Vec<ReviewKind> {
+    [ReviewKind::SelfReview, ReviewKind::Manager]
+        .into_iter()
+        .filter(|kind| {
+            review_relationship_allows(
+                actor,
+                actor_employee_id,
+                subject.employee_id,
+                subject.manager_user_id,
+                *kind,
+            )
+        })
+        .collect()
+}
+
+/// What a reviewer reads of a subject: the goals and their own review. The
+/// other reviewer's review, the calibration and the final grade stay with
+/// cycle readers, since no step releases them to the reviewers yet.
+fn reviewer_view(mut detail: SubjectDetail, kinds: &[ReviewKind]) -> SubjectDetail {
+    detail.reviews.retain(|review| kinds.contains(&review.kind));
+    detail.final_grade = None;
+    detail.calibrated_grade = None;
+    detail.calibration_reason = None;
+    detail.calibrated_by = None;
+    detail.calibrated_at = None;
+    detail
 }
 
 async fn cycle_stage(

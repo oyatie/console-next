@@ -150,7 +150,7 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
         "PUT",
         &format!("{SUBJECTS}/{s2}/goals"),
         Some(&f.admin),
-        Some(goals),
+        Some(goals.clone()),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -227,6 +227,17 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
         subject["reviews"][0]["note"], "초안 메모",
         "draft survives refresh: {subject}"
     );
+    // The subject opens their own review, never the manager's draft.
+    let (status, own) = send(
+        &router,
+        "GET",
+        &format!("{SUBJECTS}/{s1}"),
+        Some(&f.subject),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    assert_eq!(review_kinds(&own), Vec::<&str>::new(), "{own}");
 
     // Submit gates: grade required; a MANAGER review needs ≥1 evidence link.
     let submit_path = format!("{review_path}/submit");
@@ -305,6 +316,28 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    // Each reviewer reads only their own review: the manager's goal edit does
+    // not hand back the subject's, nor the subject's read the manager's.
+    let (status, edited) = send(
+        &router,
+        "PUT",
+        &format!("{SUBJECTS}/{s1}/goals"),
+        Some(&f.manager),
+        Some(goals.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(review_kinds(&edited), ["MANAGER"], "{edited}");
+    let (status, own) = send(
+        &router,
+        "GET",
+        &format!("{SUBJECTS}/{s1}"),
+        Some(&f.subject),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    assert_eq!(review_kinds(&own), ["SELF"], "{own}");
     let (status, tasks) = send(
         &router,
         "GET",
@@ -479,6 +512,29 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
     assert_eq!(by_id(&s1)["state"], "FINALIZED");
     assert_eq!(by_id(&s2)["rv_code"], "RV-2501");
     assert_eq!(by_id(&s2)["final_grade"], "A");
+    // The calibration and the final grade stay with cycle readers: neither
+    // reviewer reads them back from the subject.
+    for (token, kind) in [(&f.subject, "SELF"), (&f.manager, "MANAGER")] {
+        let (status, view) = send(
+            &router,
+            "GET",
+            &format!("{SUBJECTS}/{s1}"),
+            Some(token),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(review_kinds(&view), [kind], "{view}");
+        for field in [
+            "final_grade",
+            "calibrated_grade",
+            "calibration_reason",
+            "calibrated_by",
+            "calibrated_at",
+        ] {
+            assert!(view[field].is_null(), "{kind} reads {field}: {view}");
+        }
+    }
     let counter: i32 =
         sqlx::query_scalar("SELECT next_value FROM evaluation_code_counters WHERE org_id = $1")
             .bind(*OrgId::one().as_uuid())
@@ -594,7 +650,8 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
     // Remaining mutation classes: rejected requests (409/422) write nothing.
     for (action, expected) in [
         ("evaluation.subject.added", 2_i64),
-        ("evaluation.goals.replaced", 2),
+        // s1 and s2 before opening, then the manager's s1 edit while open.
+        ("evaluation.goals.replaced", 3),
         ("evaluation.review.saved", 5),
     ] {
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE action = $1")
@@ -1383,6 +1440,15 @@ async fn seed_employee(pool: &PgPool, org: OrgId, name: &str, org_unit: &str, ro
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+fn review_kinds(subject: &Value) -> Vec<&str> {
+    subject["reviews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|review| review["kind"].as_str().unwrap())
+        .collect()
 }
 
 async fn link_user_employee(pool: &PgPool, org: OrgId, user: UserId, employee: Uuid) {

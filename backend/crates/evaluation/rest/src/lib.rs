@@ -31,7 +31,7 @@ use console_evaluation_application::{
 use console_evaluation_domain::{CycleStage, CycleTransition, Grade, ReviewKind};
 use console_kernel_core::{KernelError, UserId};
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Feature, Principal, authorize_capability, authorize_org_wide};
+use console_platform_authz::{Feature, Principal, authorize_org_wide};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -486,11 +486,17 @@ fn holds_feature(principal: &Principal, feature: Feature) -> bool {
 }
 
 /// The door to personal review work. The enrollment that names a subject and
-/// their reviewer is the authority, checked under lock by the adapter, so no
-/// grant is asked: only a tenant member with a workplace, acting as itself (a
-/// support session never writes).
+/// their reviewer is the authority, checked under lock by the adapter against
+/// the caller's employee link, so neither a grant nor a workplace membership is
+/// asked (an invited employee holds neither): only that the caller acts as
+/// itself, since a support session never writes.
 fn require_reviewer(principal: &Principal) -> Result<(), RestError> {
-    authorize_capability(principal, Feature::Login.into()).map_err(RestError::from_kernel)
+    if principal.support.is_some() {
+        return Err(RestError::from_kernel(KernelError::forbidden(
+            "a support session never acts on a personal review",
+        )));
+    }
+    Ok(())
 }
 
 async fn principal_from_headers(

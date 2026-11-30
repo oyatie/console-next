@@ -23,10 +23,10 @@ async fn personal_task_navigation_agrees_with_the_mounted_handler(pool: PgPool) 
             .await
             .unwrap();
     }
-    // Personal reviews need no grant: every member with a workplace has the list, the enrollment decides what is on it.
+    // Personal reviews need no grant and no workplace: every account acting as itself has the list, the enrollment decides what is on it.
     for (user, role, permitted) in [
         (admin, "ADMIN", true),
-        (branchless, "ADMIN", false),
+        (branchless, "ADMIN", true),
         (member, "MEMBER", true),
     ] {
         let ctx = http::ctx(&pool, org, user, &[role], None).await;
@@ -74,6 +74,120 @@ async fn personal_task_navigation_agrees_with_the_mounted_handler(pool: PgPool) 
             assert_eq!(status, expected, "{role} {method} {uri}: {refused}");
         }
     }
+}
+
+/// An invited account carries no preset role and no workplace membership. Linked
+/// to an employee and named by an enrollment, it reviews with no grant, as does
+/// the subject it reviews; an account no enrollment names finds nothing.
+#[cfg(feature = "evaluation")]
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn invited_employees_review_by_enrollment_alone(pool: PgPool) {
+    use serde_json::json;
+    let (org, admin) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
+    enroll(&pool, org).await;
+    let (manager, _) = invited_employee(&pool, org, 1).await;
+    let (subject_user, employee) = invited_employee(&pool, org, 2).await;
+    let (bystander, _) = invited_employee(&pool, org, 3).await;
+    let admin = http::ctx(&pool, org, admin, &["SUPER_ADMIN"], None).await;
+    let (status, cycle) = admin
+        .call("POST", "/api/v1/evaluation/cycles", Some(json!({"name": "2026 정기평가", "kind": "REGULAR", "period_label": "2026", "due_date": "2026-12-31"})))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{cycle}");
+    let (status, subject) = admin
+        .call("POST", "/api/v1/evaluation/subjects", Some(json!({"cycle_id": cycle["id"], "employee_id": employee, "manager_user_id": manager})))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{subject}");
+    let path = format!(
+        "/api/v1/evaluation/subjects/{}",
+        subject["id"].as_str().unwrap()
+    );
+    let manager = http::ctx(&pool, org, manager, &[], None).await;
+    let goals = json!({"goals": [{"title": "품질", "metric_kind": "KPI", "target_label": "불량 0.5% 이하", "weight_pct": 100}]});
+    let (status, body) = manager
+        .call("PUT", &format!("{path}/goals"), Some(goals))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let open = format!(
+        "/api/v1/evaluation/cycles/{}/open",
+        cycle["id"].as_str().unwrap()
+    );
+    let (status, body) = admin.call("POST", &open, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let subject_user = http::ctx(&pool, org, subject_user, &[], None).await;
+    for (ctx, kind) in [(&manager, "MANAGER"), (&subject_user, "SELF")] {
+        let (status, projection) = ctx.call("GET", "/api/v1/me/authz", None).await;
+        assert_eq!(status, StatusCode::OK, "{projection}");
+        let advertised = projection["capabilities"].as_array().unwrap().iter();
+        assert!(
+            advertised
+                .clone()
+                .any(|cap| cap["feature"] == "served_evaluation_tasks"),
+            "{kind}: {projection}"
+        );
+        let (status, tasks) = ctx.call("GET", "/api/v1/evaluation/my-tasks", None).await;
+        assert_eq!(status, StatusCode::OK, "{kind}: {tasks}");
+        assert_eq!(tasks["items"].as_array().unwrap().len(), 1, "{tasks}");
+        assert_eq!(
+            (
+                &tasks["items"][0]["subject_id"],
+                tasks["items"][0]["kind"].as_str()
+            ),
+            (&subject["id"], Some(kind))
+        );
+        let (status, body) = ctx.call("GET", &path, None).await;
+        assert_eq!(status, StatusCode::OK, "{kind}: {body}");
+        let review = format!("{path}/reviews/{}", kind.to_lowercase());
+        let draft = json!({"grade": "B", "note": "근거", "evidence_links": [{"object_kind": "KPI", "object_ref": "KPI-1", "label": "분기 KPI"}]});
+        let (status, body) = ctx.call("PUT", &review, Some(draft)).await;
+        assert_eq!(status, StatusCode::OK, "{kind}: {body}");
+        let (status, body) = ctx.call("POST", &format!("{review}/submit"), None).await;
+        assert_eq!(status, StatusCode::OK, "{kind}: {body}");
+    }
+
+    let bystander = http::ctx(&pool, org, bystander, &[], None).await;
+    let (status, tasks) = bystander
+        .call("GET", "/api/v1/evaluation/my-tasks", None)
+        .await;
+    assert_eq!(
+        (status, &tasks["items"]),
+        (StatusCode::OK, &json!([])),
+        "{tasks}"
+    );
+    for (method, uri) in [
+        ("GET", path.clone()),
+        ("POST", format!("{path}/reviews/self/submit")),
+    ] {
+        let (status, body) = bystander.call(method, &uri, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {body}");
+    }
+}
+
+/// An account as an invite makes it: no role, no workplace membership, linked to its own employee.
+#[cfg(feature = "evaluation")]
+async fn invited_employee(
+    pool: &PgPool,
+    org: uuid::Uuid,
+    row: i32,
+) -> (console_kernel_core::UserId, uuid::Uuid) {
+    let employee: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO employees (org_id, company, name, org_unit, source_filename, source_sheet, source_row, source_key) \
+         VALUES ($1, 'SAE', $2, '품질팀', 'evaluation-test.xlsx', 'Sheet1', $3, $2) RETURNING id",
+    )
+    .bind(org)
+    .bind(format!("평가-{row}"))
+    .bind(row)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let user = http::add_user(pool, org, &[]).await;
+    sqlx::query("UPDATE users SET employee_id = $1 WHERE id = $2")
+        .bind(employee)
+        .bind(user.as_uuid())
+        .execute(pool)
+        .await
+        .unwrap();
+    (user, employee)
 }
 
 async fn enroll(pool: &PgPool, org: uuid::Uuid) {

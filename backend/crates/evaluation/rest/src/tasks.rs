@@ -27,23 +27,25 @@ mod tests {
     use console_platform_authz::{Principal, Role};
     use std::collections::BTreeSet;
 
-    fn member(scope: BranchScope) -> Principal {
+    fn account(roles: &[Role], scope: BranchScope) -> Principal {
         Principal::new(
             UserId::new(),
             OrgId::one(),
-            BTreeSet::from([Role::Member]),
+            roles.iter().copied().collect::<BTreeSet<_>>(),
             scope,
         )
     }
 
     #[test]
-    fn a_member_with_a_workplace_has_the_list_without_a_grant() {
-        assert!(my_tasks_available(&member(BranchScope::single(
-            BranchId::new()
-        ))));
-        assert!(!my_tasks_available(&member(BranchScope::none())));
+    fn any_account_acting_as_itself_has_the_list_without_a_grant() {
+        assert!(my_tasks_available(&account(
+            &[Role::Member],
+            BranchScope::single(BranchId::new())
+        )));
+        // An invited employee: no role, no workplace membership.
+        assert!(my_tasks_available(&account(&[], BranchScope::none())));
         // An approved, active support session over every domain still never acts on a personal review.
-        let mut support = serde_json::to_value(member(BranchScope::All)).unwrap();
+        let mut support = serde_json::to_value(account(&[Role::Member], BranchScope::All)).unwrap();
         support["support"] = serde_json::json!({
             "active": true, "org_id": OrgId::one(), "operator_approved": true, "tenant_approved": true,
             "session_id": uuid::Uuid::new_v4(), "operator_label": "support", "reveal_classes": [],
