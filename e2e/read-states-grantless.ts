@@ -25,7 +25,7 @@ export function grantlessRouteRequirements(area: "people" | "rest") {
     let themedPages: Record<"light" | "dark", Page>;
     let token: ReturnType<typeof bearerOf>;
     test.beforeAll(async ({ browser }) => {
-      ({ admin, exec: reader } = await tenantBeforeSetup(browser, `route-refusal-${test.info().workerIndex}`, "권한 없는 화면", false, "none"));
+      ({ admin, exec: reader } = await tenantBeforeSetup(browser, `grantless-${area}-${test.info().workerIndex}`, "권한 없는 화면", false, "none"));
       token = bearerOf(reader);
       await reader.reload();
       await routeReady(reader);
