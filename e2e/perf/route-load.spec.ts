@@ -8,7 +8,7 @@ import { vendorPage } from "../flows";
 import { routeList } from "../helpers/route-list";
 import { test } from "./transport";
 import { budget } from "./budget";
-import { buildTenant } from "./fixture";
+import { buildTenant, colleagueRoutes } from "./fixture";
 import { assertBudget, measure, observePaint, reportActivity, summarize, type Sample } from "./measurement";
 
 test("native collector rejects a held read; unsupported LCP stays unknown", { tag: "@perf" }, async ({ page }) => {
@@ -57,6 +57,17 @@ test("request collector names only overlapping identical reads", { tag: "@perf" 
   });
   expect((sample as Sample & { repeated_requests?: string[] }).repeated_requests).toEqual(["GET /api/v1/employees/1?view=card"]);
   expect(summarize("/measure", "warm", [sample]).n_plus_one).toEqual(["GET /api/v1/employees/1?view=card"]);
+  // A record page that never reads its record (a refusal, another screen) did not measure the record.
+  const id = "01a22be6-973c-7725-8f37-32cc28c93e4b";
+  for (const reads of [`/api/v1/records/${id}`, "/api/v1/me/tasks"]) {
+    await page.route(`${origin}/records/${id}`, route => route.fulfill({ contentType: "text/html", body: `<!doctype html><main>Record</main>
+      <span hidden data-route-ready="" data-route-key="sample"></span><script>
+        history.replaceState({__TSR_key:'sample'}, '');
+        fetch('${reads}').then(() => document.querySelector('[data-route-ready]').dataset.routeReady='/records/${id}');
+      </script>` }));
+    expect((await measure(page, `${origin}/records/${id}`)).errors).toEqual(reads.includes(id) ? [] : [`no read of record ${id}`]);
+    await page.unroute(`${origin}/records/${id}`);
+  }
 });
 
 test("a previous document's event stream is outside the next load", { tag: "@perf" }, async ({ page }) => {
@@ -116,7 +127,47 @@ test("a previous document's event stream is outside the next load", { tag: "@per
   }
 });
 
-test("cold and warm route LCP at the synthetic tenant size, with a held-read control", { tag: "@perf" }, async ({ browser, baseURL, transports }, info) => {
+test("a read the previous document starts during the next navigation is outside that load", { tag: "@perf" }, async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "This engine starts no read from the previous page while the next document is pending");
+  let signal: import("node:http").ServerResponse | undefined;
+  let reads = 0;
+  let lateRead = () => {};
+  const late = new Promise<void>(resolve => { lateRead = resolve; });
+  const server = createServer((request, response) => {
+    // The old page starts two identical reads once the next document is requested; that document is held until both arrive.
+    // They skip the HTTP cache, whose lock would hold the second read until the first answers.
+    if (request.url === "/api/v1/signal") { signal = response; return; }
+    if (request.url === "/api/v1/item" && ++reads <= 2) { if (reads === 2) lateRead(); return; }
+    if (request.url === "/api/v1/item" || request.url === "/api/v1/pair") { setTimeout(() => response.end("{}"), 50); return; }
+    const ready = `<main><h1>Directory</h1></main><span hidden data-route-ready="" data-route-key="sample"></span>`;
+    response.setHeader("content-type", "text/html");
+    if (request.url === "/old") { response.end(`<!doctype html>${ready}<script>history.replaceState({__TSR_key:'sample'},'');fetch('/api/v1/signal').then(() => { fetch('/api/v1/item',{cache:'no-store'}); fetch('/api/v1/item',{cache:'no-store'}); });</script>`); return; }
+    if (request.url !== "/next") { response.writeHead(404).end(); return; }
+    signal?.end("{}");
+    // The page's own forward (a same-document navigation) falls between two overlapping reads, which still count.
+    void late.then(() => response.end(`<!doctype html>${ready}<script>history.replaceState({__TSR_key:'sample'},'');const first=fetch('/api/v1/pair');
+      history.replaceState({__TSR_key:'sample'},'','/next?forwarded');
+      Promise.all([fetch('/api/v1/item'),first,fetch('/api/v1/pair')]).then(() => document.querySelector('[data-route-ready]').dataset.routeReady='/next?forwarded');</script>`));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const origin = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;
+    await page.addInitScript(observePaint);
+    await page.goto(`${origin}/old`);
+    await expect.poll(() => signal).toBeDefined();
+    const sample = await measure(page, `${origin}/next`);
+    expect(reads).toBe(3);
+    expect(sample.errors).toEqual([]);
+    expect(sample.final_path).toBe("/next");
+    expect(sample.requests).toEqual({ "GET /api/v1/pair": 2, "GET /api/v1/item": 1 });
+    expect(sample.repeated_requests).toEqual(["GET /api/v1/pair"]);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test("cold and warm route LCP at the synthetic tenant size, with a held-read control", { tag: "@perf" }, async ({ browser, baseURL, storageState, transports }, info) => {
   test.setTimeout(1_200_000);
   expect(process.env.E2E_SERVED, "lab evidence requires the built application").toBe("1");
   const dir = path.resolve(process.env.PERF_EVIDENCE_DIR ?? "");
@@ -138,14 +189,15 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
   const save = () => writeFile(path.join(dir, "route-load.json"), JSON.stringify(report, null, 2) + "\n");
   let context: BrowserContext | undefined;
   try {
-    const { admin, urls } = await test.step("Build the synthetic tenant through product controls", () => buildTenant(browser), { timeout: 1_200_000 });
+    const { admin, urls, colleague } = await test.step("Build the synthetic tenant through product controls", () => buildTenant(browser, storageState), { timeout: 1_200_000 });
     test.setTimeout(budget.run_ms);
     const vendor = await vendorPage(browser);
-    const states = { tenant: await admin.context().storageState(), vendor: await vendor.context().storageState() };
+    const states = { tenant: await admin.context().storageState(), vendor: await vendor.context().storageState(), colleague: await colleague.context().storageState() };
     const origin = new URL(admin.url()).origin;
     // A setup tab must not later rotate the cookie copied into the measured context.
     await admin.context().close();
     await vendor.context().close();
+    await colleague.context().close();
     const fresh = async (realm: keyof typeof states, engine = browser) => {
       context = await engine.newContext({ storageState: states[realm], baseURL: origin, ignoreHTTPSErrors: true, locale: "ko-KR", timezoneId: "Asia/Seoul", viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
       context.setDefaultTimeout(30_000);
@@ -172,9 +224,10 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
     context = undefined;
     const failures: string[] = [];
     let lastNavigation = 0;
-    // Visit the unused operator session before its idle cutoff.
-    for (const { path: route } of [...routeList].sort((a, b) => Number(b.path === "/platform") - Number(a.path === "/platform"))) {
-      const realm = route === "/platform" ? "vendor" : "tenant";
+    const realmOf = (route: string) => route === "/platform" ? "vendor" : colleagueRoutes.includes(route) ? "colleague" : "tenant";
+    // Visit the sessions the tenant routes leave unused before their idle cutoff.
+    for (const { path: route } of [...routeList].sort((a, b) => Number(realmOf(b.path) !== "tenant") - Number(realmOf(a.path) !== "tenant"))) {
+      const realm = realmOf(route);
       const url = urls[route] ?? route;
       for (const transport of transports) {
         const samples = { cold: [] as Awaited<ReturnType<typeof measure>>[], warm: [] as Awaited<ReturnType<typeof measure>>[] };
@@ -187,7 +240,7 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
               lastNavigation = Date.now();
               samples[cache].push(await measure(page, url, cache === "cold" ? transport.protocol : undefined));
             }
-            if (realm === "tenant") {
+            if (realm !== "vendor") {
               // Input ends native LCP observation: report real activity only after both samples are captured.
               samples.warm.at(-1)!.errors.push(...await reportActivity(page));
             }

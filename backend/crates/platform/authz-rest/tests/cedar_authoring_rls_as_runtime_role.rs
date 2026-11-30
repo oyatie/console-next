@@ -16,12 +16,14 @@
 //!   (d) an object policy HIDES a cross-principal row (owner sees it, others do not);
 //!   (e) `forbid` always wins over a matching permit (legal-hold guardrail).
 
-use console_kernel_core::{OrgId, UserId};
+use console_kernel_core::{ErrorKind, OrgId, UserId};
 use console_platform_authz::cedar_pbac::authoring::{
-    self, AuthoredPolicy, Condition, ConditionOp, ConditionValue, Effect, NoCodeBlocks, SimEffect,
-    SimRequest, SimResource, SimSubject,
+    self, AuthoredPolicy, Condition, ConditionOp, ConditionValue, Effect, NoCodeBlocks,
+    ReviewDecision, SimEffect, SimRequest, SimResource, SimSubject,
 };
-use console_platform_authz_rest::{CreateDraftCommand, PgCedarPolicyStore};
+use console_platform_authz_rest::{
+    CreateDraftCommand, PgCedarError, PgCedarPolicyStore, ReviewDraftCommand, UpdateDraftCommand,
+};
 use console_platform_request_context::scope_org;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -151,6 +153,115 @@ async fn draft_cannot_create_enforced_row(pool: PgPool) {
         direct.is_err(),
         "a draft with normalized_row.status='enforced' must be rejected by the CHECK"
     );
+}
+
+// A draft field the table would refuse is the author's input to correct, never a
+// permission refusal: the database CHECK would otherwise surface as `forbidden`.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn draft_fields_outside_the_table_rules_are_validation(pool: PgPool) {
+    seed_org(&pool, ORG_A, "org-alpha").await;
+    let author = seed_user(&pool, ORG_A, "Author").await;
+    let store = PgCedarPolicyStore::new(runtime_role_pool(&pool).await);
+    let command = |draft_key: &str, title: &str, author_note: Option<String>| CreateDraftCommand {
+        actor: author,
+        draft_key: draft_key.to_owned(),
+        title: title.to_owned(),
+        author_note,
+        blocks: owner_view_permit(),
+    };
+
+    for (case, bad) in [
+        ("hyphenated key", command("perf-probe", "Owner view", None)),
+        (
+            "empty key segment",
+            command("ont..owner_view", "Owner view", None),
+        ),
+        (
+            "single-segment key",
+            command("owner_view", "Owner view", None),
+        ),
+        (
+            "upper-case key",
+            command("Ont.owner_view", "Owner view", None),
+        ),
+        ("blank title", command("ont.owner_view", "  ", None)),
+        (
+            "long title",
+            command("ont.owner_view", &"é".repeat(121), None),
+        ),
+        (
+            "long note",
+            command("ont.owner_view", "Owner view", Some("é".repeat(513))),
+        ),
+    ] {
+        match scope_org(OrgId::from_uuid(ORG_A), store.create_draft(bad)).await {
+            Err(PgCedarError::Domain(error)) => {
+                assert_eq!(error.kind, ErrorKind::Validation, "{case}")
+            }
+            other => panic!("{case}: expected a validation refusal, got {other:?}"),
+        }
+    }
+
+    let limits = scope_org(
+        OrgId::from_uuid(ORG_A),
+        store.create_draft(command(
+            " ont.owner_view ",
+            &"é".repeat(120),
+            Some("é".repeat(512)),
+        )),
+    )
+    .await
+    .unwrap();
+    assert_eq!(limits.draft_key, "ont.owner_view");
+
+    for (case, title, author_note) in [
+        ("blank title", Some("  ".to_owned()), None),
+        ("long note", None, Some("é".repeat(513))),
+    ] {
+        let edit = UpdateDraftCommand {
+            actor: author,
+            draft_id: limits.id,
+            title,
+            author_note,
+            blocks: owner_view_permit(),
+        };
+        match scope_org(OrgId::from_uuid(ORG_A), store.update_draft(edit)).await {
+            Err(PgCedarError::Domain(error)) => {
+                assert_eq!(error.kind, ErrorKind::Validation, "edit {case}")
+            }
+            other => panic!("edit {case}: expected a validation refusal, got {other:?}"),
+        }
+    }
+
+    // The reviewer's note is the reviewer's input to correct, on the same table.
+    let reviewer = seed_user(&pool, ORG_A, "Reviewer").await;
+    scope_org(
+        OrgId::from_uuid(ORG_A),
+        store.submit_draft(author, limits.id),
+    )
+    .await
+    .unwrap();
+    let review = |note: String| ReviewDraftCommand {
+        reviewer,
+        draft_id: limits.id,
+        decision: ReviewDecision::Reject,
+        note: Some(note),
+    };
+    match scope_org(
+        OrgId::from_uuid(ORG_A),
+        store.review_draft(review("é".repeat(1001))),
+    )
+    .await
+    {
+        Err(PgCedarError::Domain(error)) => assert_eq!(error.kind, ErrorKind::Validation),
+        other => panic!("long review note: expected a validation refusal, got {other:?}"),
+    }
+    scope_org(
+        OrgId::from_uuid(ORG_A),
+        store.review_draft(review("é".repeat(1000))),
+    )
+    .await
+    .unwrap();
 }
 
 // (b) simulate returns Allow/Deny with determining-policy diagnostics.

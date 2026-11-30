@@ -237,13 +237,14 @@ async fn compiled_out_module_routes_answer_404_and_mvp_routes_answer(
                 approvals && cfg!(feature = "workspace"),
             ),
             ("personal_location", cfg!(feature = "compliance")),
-            ("dispatch_offers", cfg!(feature = "dispatch")),
+            // This tenant has no work-orders module, which serves dispatch offers.
+            ("dispatch_offers", false),
         ] {
             assert!(
                 modules.as_array().is_some_and(|items| items
                     .iter()
                     .any(|item| item["key"] == key && item["ready"] == ready)),
-                "{key} readiness must match this binary and its release toggle"
+                "{key} readiness must match this binary, its release toggle and the tenant's modules"
             );
         }
         for (path, compiled) in [

@@ -9,7 +9,8 @@ import { staffedTenant } from "./setup-flows";
 // Live test (owner, 2026-10-07): raw anchors rendered the browser's own link style, blue, purple once visited and
 // underlined. app.css now styles every `a` (design-language §5.4). This walk visits every route of the app shell
 // and fails on any anchor in the browser's default look: the UA link or visited colour, or an underline at rest
-// drawn in the text's own colour (the in-text link's resting underline is the soft --primary-bd, never currentColor).
+// drawn in the text's own colour (Classic's in-text link rests on the soft --primary-bd, never currentColor). Console
+// underlines every link at rest in its own colour on purpose, so there only the colour and the axe rules apply.
 
 const ROUTES = new URL("../apps/web/src/routes/", import.meta.url);
 /** Every path the router declares, read from its source so a new screen is walked without editing this list. */
@@ -56,19 +57,19 @@ async function settled(page: Page) {
     .toBe(true);
 }
 
-test("no anchor on any route renders the browser's default link style", { tag: ["@smoke", "@regression"] }, async ({ browser }) => {
+test("no anchor on any route renders the browser's default link style", { tag: ["@smoke", "@regression"] }, async ({ browser, storageState }) => {
   test.setTimeout(900_000);
   const found: string[] = [];
 
   const out = await (await browser.newContext()).newPage();
   await out.goto("/login");
   await expect(out.locator("h1").first()).toBeVisible();
-  found.push(...(await rawAnchors(out, "/login")));
+  found.push(...(await rawAnchors(out, "/login", storageState)));
 
   const vendor = await vendorPage(browser);
   await go(vendor, "/platform");
   await settled(vendor);
-  found.push(...(await rawAnchors(vendor, "/platform")));
+  found.push(...(await rawAnchors(vendor, "/platform", storageState)));
 
   const { admin } = await staffedTenant(browser, "links", "링크상사");
   const registration = admin.waitForRequest((r) => r.method() === "POST" && /\/api\/v1\/employees$/.test(r.url()));
@@ -118,7 +119,7 @@ test("no anchor on any route renders the browser's default link style", { tag: [
     walked.add(path);
     for (const [p, re] of open) if (re.test(path)) open.delete(p);
     await walkTo(admin, path);
-    found.push(...(await rawAnchors(admin, path)));
+    found.push(...(await rawAnchors(admin, path, storageState)));
     const hrefs = await admin.locator("a[href^='/']").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     for (const [p, re] of open) {
       const hit = hrefs.find((h) => re.test(h));

@@ -9324,7 +9324,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Grant GPS location collection consent */
+        /**
+         * Grant GPS location collection consent
+         * @description Consent is one record per person, and a grant to an existing record keeps its branch. Without branch_id, a first grant is recorded at the account's only branch, else at the open home branch of its linked active employee; an account with neither is refused with 422 `location_consent_workplace_required`.
+         */
         post: operations["grantLocationConsent"];
         delete?: never;
         options?: never;
@@ -9356,7 +9359,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the authenticated user's location consent status */
+        /**
+         * Read the authenticated user's location consent status
+         * @description Consent is one record per person. Without branch_id the record is read whichever branch it was given in.
+         */
         get: operations["getLocationConsentStatus"];
         put?: never;
         post?: never;
@@ -26293,7 +26299,8 @@ export interface components {
         LocationConsentStatus: {
             consent_id: components["schemas"]["Uuid"];
             user_id: components["schemas"]["Uuid"];
-            branch_id: components["schemas"]["Uuid"];
+            /** @description The workplace branch the consent is recorded in. Absent only when there is no record and the account has no workplace to record a first consent in. */
+            branch_id?: components["schemas"]["Uuid"];
             state: components["schemas"]["LocationConsentState"];
             may_collect: boolean;
             /** Format: date-time */

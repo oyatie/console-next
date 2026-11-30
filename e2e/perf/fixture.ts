@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { execFileSync } from "node:child_process";
 import { inlineUnitDetails } from "../structure-flows";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { readDevSecrets } from "../../scripts/dev-secrets";
+import { inviteAccount } from "../access-flows";
+import { PORTS } from "../slot";
+import { expect, type Browser, type Page, type PlaywrightTestOptions } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { bizRegNoChecksumOk, corpRegNoChecksumOk } from "../../apps/web/src/lib/pure/formats";
@@ -15,6 +19,7 @@ import { REGISTRATION_FIXTURES, registerEntity, SETUP_DEPARTMENT, setupCompany, 
 import { fillDate, reasonBox, signOff, todayPreset } from "../sheet";
 import { reasonChip } from "../helpers/lifecycle";
 import { hrAct } from "../record";
+import { seededExperience } from "../experience";
 import { budget } from "./budget";
 
 /** Keep the unallocated prefix and use the product's checksum validators for additional fictional corporations. */
@@ -28,8 +33,14 @@ export function registration(index: number) {
   return { brn: next(REGISTRATION_FIXTURES.primary.brn, bizRegNoChecksumOk), crn: next(REGISTRATION_FIXTURES.primary.crn, corpRegNoChecksumOk) };
 }
 
+type Seed = PlaywrightTestOptions["storageState"];
+/** The record journey drives Console's inline pay group setup; under another style it stops here with that reason, not on a locator timeout. */
+const consoleOnly = (storageState: Seed) =>
+  expect(seededExperience(storageState), "the record journey sets its pay group up inline, as Console draws it; Classic uses a sheet").toBe("console");
+
 /** Records use product controls. GET probes verify the saved shape and supply concrete route ids. */
-export async function buildTenant(browser: Browser) {
+export async function buildTenant(browser: Browser, storageState: Seed) {
+  consoleOnly(storageState);
   const admin = await openTenant(browser, "route-load", "가상성능그룹");
   admin.setDefaultTimeout(300_000);
   await admin.setViewportSize({ width: 1440, height: 900 });
@@ -117,12 +128,66 @@ export async function buildTenant(browser: Browser) {
     "/people/$id/identifiers": `/people/${person.id}/identifiers`,
     "/access/people/$accountId": `/access/people/${me.id}`,
   };
-  await recordRoutes(admin, urls, depts, units.find(u => u.name === depts.at(-1))!.id);
+  await recordRoutes(admin, urls, depts, units.find(u => u.name === depts.at(-1))!.id, storageState);
+  const colleague = await moduleRecords(admin, urls, (await get("/employees?limit=1&search=000-1-0002")).items[0].id);
   expect(await headcount(api)).toBe(budget.shape.employees);
-  return { admin, urls };
+  return { admin, urls, colleague };
 }
 
-export async function recordRoutes(admin: Page, urls: Record<string, string>, depts: string[], departmentId: string) {
+/** Routes a tenant-made grant reaches and the ops account never holds, so a granted colleague measures them. */
+export const colleagueRoutes = ["/consulting/engagements/$engagementId", "/equipment-3r/rental-cases/$caseId"];
+
+/**
+ * Enrolls the optional modules and writes one record each through the product's API. Enrollment is a release
+ * decision with no tenant API: the release operator records it in the database (docs/ops/mvp-build.md).
+ */
+async function moduleRecords(admin: Page, urls: Record<string, string>, subjectId: string) {
+  const token = bearerOf(admin), api = apiOf(admin, token);
+  await admin.reload();
+  await expect.poll(token).not.toBe("");
+  const org = (JSON.parse(Buffer.from(token().split(".")[1]!, "base64url").toString()) as { org: string }).org;
+  execFileSync("psql", ["-X", "-q", "--set", "ON_ERROR_STOP=1", "--set", `org=${org}`, "--dbname", "console_dev"], {
+    env: { ...process.env, PGHOST: "127.0.0.1", PGPORT: String(PORTS.pg), PGUSER: "console_app", PGPASSWORD: readDevSecrets().postgresAppPassword },
+    input: `BEGIN;
+SELECT set_config('app.current_org', :'org', true);
+INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref)
+SELECT :'org'::uuid, module, true, 'route-load' FROM unnest(ARRAY['work_orders', 'equipment', 'consulting', 'notices', 'evaluation']) module;
+COMMIT;`,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const created = async (path: string, body: object, as = api) => {
+    const response = await as(path, "POST", body, { "Idempotency-Key": crypto.randomUUID() });
+    expect(response.status(), `${path} ${await response.text()}`).toBe(201);
+    return await response.json() as { id: string };
+  };
+  // A draft key is dotted lower-case segments.
+  urls["/access/policies/$draftId"] = `/access/policies/${(await created("/policy/drafts", { draft_key: "perf.route_load", title: "Synthetic perf policy", blocks: { effect: "permit", action: "view", resource_type: "work_order", conditions: [] } })).id}`;
+  const equipment = await created("/equipment", { equipment_no: "CFO25-0001", customer_name: "Synthetic equipment customer", site_name: "Synthetic site", status: "rented", specification: "Sit-down", ton_text: "2.5T", management_no: "1" });
+  urls["/equipment/$id"] = `/equipment/${equipment.id}`;
+  const lookup = await api("/equipment/lookup?management_no=1");
+  expect(lookup.status()).toBe(200);
+  // The work order and the rental take the branch the equipment landed on.
+  const { branch_id } = await lookup.json() as { branch_id: string };
+  urls["/work-orders/$workOrderId"] = `/work-orders/${(await created("/api/work-orders", { branch_id, management_no: "1", symptom: "Synthetic symptom", maintenance_type: "CORRECTIVE", maintenance_cause: "BREAKDOWN" })).id}`;
+  urls["/notices/$id"] = `/notices/${(await created("/notices", { title: "Synthetic notice", body: "A notice for load measurement" })).id}`;
+  const cycle = await created("/evaluation/cycles", { name: "Synthetic review", kind: "REGULAR", period_label: "Synthetic period", due_date: kstDate(30) });
+  urls["/evaluation/cycles/$cycleId"] = `/evaluation/cycles/${cycle.id}`;
+  // A subject's manager is an account linked to an employee: the one the record journey invited.
+  const manager = ((await (await api("/users")).json()).items as { id: string; employee_id: string | null }[]).find(u => u.employee_id)!;
+  urls["/evaluation/subjects/$subjectId"] = `/evaluation/subjects/${(await created("/evaluation/subjects", { cycle_id: cycle.id, employee_id: subjectId, manager_user_id: manager.id })).id}`;
+  const customer = await created("/customers", { name: "Synthetic consulting customer" });
+  const colleague = await firstSignIn(admin.context().browser()!, await inviteAccount(admin, "Perf Colleague", "full"));
+  const colleagueToken = bearerOf(colleague), asColleague = apiOf(colleague, colleagueToken);
+  await colleague.reload();
+  await expect.poll(colleagueToken).not.toBe("");
+  urls["/consulting/engagements/$engagementId"] = `/consulting/engagements/${(await created("/consulting/engagements", { customerId: customer.id, title: "Synthetic engagement", idempotencyKey: crypto.randomUUID() }, asColleague)).id}`;
+  const unit = await created("/equipment-3r/units", { branchId: branch_id, serialNo: "PERF-0001", modelName: "Synthetic model", capacityClass: "2.5T", acquisitionCostMinor: 30_000_000 }, asColleague);
+  urls["/equipment-3r/rental-cases/$caseId"] = `/equipment-3r/rental-cases/${(await created("/equipment-3r/rental-cases", { branchId: branch_id, unitId: unit.id, customerName: "Synthetic rental customer", siteReference: "Synthetic site", monthlyRateMinor: 1_000_000, durationMonths: 12, currencyCode: "KRW" }, asColleague)).id}`;
+  return colleague;
+}
+
+export async function recordRoutes(admin: Page, urls: Record<string, string>, depts: string[], departmentId: string, storageState: Seed) {
+  consoleOnly(storageState);
   await loadCatalog("ko");
   const api = apiOf(admin, bearerOf(admin));
   await go(admin, "/access/roles/new");
@@ -223,30 +288,30 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
   } finally { await subject.context().close(); }
 
   await go(admin, "/payroll/setup");
-  await admin.getByRole("main").getByRole("button", { name: t("payroll.setup.add"), exact: true }).click();
-  const sheet = admin.getByRole("dialog", { name: t("payroll.setup.add"), exact: true });
-  await sheet.getByLabel(t("payroll.entity"), { exact: false }).selectOption(urls["/org/entities/$id"]!.split("/").at(-1)!);
-  await sheet.getByLabel(t("payroll.setup.name"), { exact: false }).fill("가상 성능 급여");
-  const pay = sheet.getByRole("group", { name: t("payroll.payDateRule"), exact: false });
+  // Console sets a pay group up inline on the page, not in a sheet.
+  const setup = admin.getByRole("main"), payGroup = "가상 성능 급여";
+  await setup.getByRole("combobox", { name: t("payroll.entity") }).selectOption(urls["/org/entities/$id"]!.split("/").at(-1)!);
+  await setup.getByLabel(t("payroll.setup.name"), { exact: false }).fill(payGroup);
+  const pay = setup.getByRole("group", { name: t("payroll.payDateRule"), exact: false });
   await pay.getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
   await pay.getByLabel(t("payroll.setup.day"), { exact: false }).selectOption("LAST_DAY");
   await pay.getByLabel(t("payroll.setup.holiday"), { exact: false }).selectOption("PREVIOUS");
   for (const period of ["basePeriod", "variablePeriod"] as const) {
-    const group = sheet.getByRole("group", { name: t(`payroll.${period}`), exact: false });
+    const group = setup.getByRole("group", { name: t(`payroll.${period}`), exact: false });
     await group.getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
     await group.getByLabel(t("payroll.setup.startDay"), { exact: false }).selectOption("FIRST");
   }
-  await sheet.getByLabel(t("payroll.proration"), { exact: false }).selectOption("CALENDAR_DAYS");
-  await sheet.getByLabel(t("payroll.channel"), { exact: false }).selectOption("ATTESTATION_ONLY");
-  await sheet.getByLabel(t("payroll.sensitive"), { exact: false }).selectOption("false");
-  await sheet.getByRole("checkbox", { name: t("payroll.rule.MONTHLY"), exact: true }).press("Space");
+  await setup.getByLabel(t("payroll.proration"), { exact: false }).selectOption("CALENDAR_DAYS");
+  await setup.getByLabel(t("payroll.channel"), { exact: false }).selectOption("ATTESTATION_ONLY");
+  await setup.getByLabel(t("payroll.sensitive"), { exact: false }).selectOption("false");
+  await setup.getByRole("checkbox", { name: t("payroll.rule.MONTHLY"), exact: true }).press("Space");
   const groupSaved = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/payroll/pay-groups");
-  await sheet.getByRole("button", { name: commitLabel({ kind: "payGroup", mode: "save" }), exact: true }).click();
+  await setup.getByRole("button", { name: commitLabel({ kind: "payGroup", mode: "save" }), exact: true }).click();
   expect((await groupSaved).status()).toBe(201);
-  await expect(sheet).toBeHidden();
+  await expect(setup.getByText(t("payroll.setup.saved", { name: payGroup }), { exact: true })).toBeVisible();
 
   await go(admin, "/payroll/runs/new");
-  await chooseRadio(admin.getByRole("main"), /^가상 성능 급여 ·/);
+  await chooseRadio(admin.getByRole("main"), new RegExp(`^${payGroup}`));
   await chooseRadio(admin.getByRole("main"), new RegExp(`^${t("payroll.create.kind.REGULAR")}$`));
   const runSaved = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/payroll/runs");
   await admin.getByRole("button", { name: t("payroll.create.submit"), exact: true }).click();

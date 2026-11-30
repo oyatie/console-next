@@ -36,3 +36,19 @@ GET /api/v1/person-binding-reviews the `items/items/evidence/candidates/items/bi
 # POST /api/v1/auth/signup now return explicit 404 (tested in
 # backend/app/tests/open_signup_unmounted.rs).
 POST /api/v1/auth/signup api path removed without deprecation
+
+# Reviewed response change: location consent is one record per person, so the
+# status read without branch_id no longer refuses an account whose scope covers
+# several branches. It omits branch_id only for an account with no record and no
+# workplace; the four transitions always return a record and its branch. Released
+# web clients send branch_id back only when present, and without it the server
+# records a first grant at the account's workplace or refuses with
+# location_consent_workplace_required.
+# backend/app/tests/location_consent_self_api.rs covers both accounts.
+# Keep these five exact lines together; other properties and endpoints remain
+# errors. Remove when no supported released baseline requires branch_id here.
+GET /api/v1/location-consent/status the response property `branch_id` became optional for the status `200`
+POST /api/v1/location-consent/grant the response property `branch_id` became optional for the status `200`
+POST /api/v1/location-consent/suspend the response property `branch_id` became optional for the status `200`
+POST /api/v1/location-consent/resume the response property `branch_id` became optional for the status `200`
+POST /api/v1/location-consent/withdraw the response property `branch_id` became optional for the status `200`

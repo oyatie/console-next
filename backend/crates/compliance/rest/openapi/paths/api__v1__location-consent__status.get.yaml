@@ -2,6 +2,7 @@ tags:
   - location-consent
 operationId: getLocationConsentStatus
 summary: Read the authenticated user's location consent status
+description: Consent is one record per person. Without branch_id the record is read whichever branch it was given in.
 security:
 - bearerAuth: []
 parameters:

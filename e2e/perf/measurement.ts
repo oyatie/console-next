@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from "node:assert/strict";
-import type { Page, Request } from "@playwright/test";
+import type { Frame, Page, Request } from "@playwright/test";
 import { routeReady } from "../flows";
 import { routeList } from "../helpers/route-list";
 import { budget } from "./budget";
@@ -53,7 +53,19 @@ export async function measure(page: Page, url: string, expectedProtocol?: string
   };
   const failed = (r: Request) => { const key = observed.get(r); if (key) errors.push(`${key} failed`); finished(r); };
   const response = (r: import("@playwright/test").Response) => { const key = observed.get(r.request()); if (key && r.status() >= 400) errors.push(`${key} ${r.status()}`); };
-  page.on("request", requested).on("requestfinished", finished).on("requestfailed", failed).on("response", response);
+  // The previous document can start a read during this navigation that then never finishes: the load starts at the
+  // new document's commit, the first main-frame navigation (the page's own forwards after it are same-document ones).
+  // shortcut: a same-document navigation the previous document makes before the commit is taken for it, so its late reads
+  // count again (a false duplicate, never a hidden one); key reads on their document if that is ever seen.
+  let committed = false;
+  const commit = (frame: Frame) => {
+    if (committed || frame !== page.mainFrame()) return;
+    committed = true;
+    for (const key of Object.keys(requests)) delete requests[key];
+    for (const map of [observed, active, inflight]) map.clear();
+    repeated.clear();
+  };
+  page.on("request", requested).on("requestfinished", finished).on("requestfailed", failed).on("response", response).on("framenavigated", commit);
   try {
     await page.goto(url, { waitUntil: "load", timeout: 30_000 });
     await routeReady(page);
@@ -80,11 +92,15 @@ export async function measure(page: Page, url: string, expectedProtocol?: string
       throw new Error(`unregistered destination ${timing.final_path}`);
     }
     if (expectedProtocol && timing.protocol !== expectedProtocol) errors.push(`expected ${expectedProtocol}, received ${timing.protocol}`);
+    // A record whose id no read carried was never loaded: the sample measured a refusal or another screen.
+    for (const id of url.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) ?? []) {
+      if (!Object.keys(requests).some(read => read.includes(id))) errors.push(`no read of record ${id}`);
+    }
     return { ...timing, requests, repeated_requests: [...repeated], errors };
   } catch (error) {
     return { lcp_ms: null, ttfb_ms: null, longest_task_ms: null, ready_ms: null, final_path: null, protocol: null, waterfall: [], requests, repeated_requests: [...repeated], errors: [...errors, String(error).split("\n")[0]!] };
   } finally {
-    page.off("request", requested).off("requestfinished", finished).off("requestfailed", failed).off("response", response);
+    page.off("request", requested).off("requestfinished", finished).off("requestfailed", failed).off("response", response).off("framenavigated", commit);
   }
 }
 
