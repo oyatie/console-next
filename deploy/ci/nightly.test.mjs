@@ -163,7 +163,12 @@ test('the planning step names the suites it runs, or writes why the night ships 
     [Array(60).fill(pending), '[]', 'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
     // A poll that fails waits on, because a red planning job would refuse the commit for good.
     [[pending, new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 4],
+    // When the last poll failed, the night names the reason the last plan read and the failure that followed it.
     [[pending, ...Array(60).fill(new Error('actions unavailable'))], '[]',
+      'production not published: platform run 9 at x is in_progress when last planned; the plans after it failed until the 100-minute wait ended (actions unavailable); the next night plans again', 100],
+    [[pending, new Error('actions unavailable'), ...Array(48).fill(pending), new Error('runner lost its network')], '[]',
+      'production not published: platform run 9 at x is in_progress when last planned; the plans after it failed until the 100-minute wait ended (runner lost its network); the next night plans again', 100],
+    [[new Error('actions unavailable'), ...Array(60).fill(pending)], '[]',
       'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
     // The first plan waits on the same way: one failed read must not refuse the commit until dev moves.
     [[new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 2],
