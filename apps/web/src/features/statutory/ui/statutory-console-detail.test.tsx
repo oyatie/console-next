@@ -14,7 +14,7 @@ const term = (label: string) => `>${label}</dt>`;
 
 // A filing's free text is the loss's specific reason on a loss, and the evidence for the reason on a not-applicable record.
 test("a not-applicable filing's pane names its free text as the evidence for the reason, not a loss reason", () => {
-  const html = pane({ ...filingTask, state: "NOT_APPLICABLE", record_action: "NOT_APPLICABLE", not_applicable_reason: "OTHER", detail: "공단 확인 · 근거 보관" } as FilingTask);
+  const html = pane({ ...filingTask, state: "NOT_APPLICABLE", record_action: "NOT_APPLICABLE", not_applicable_reason: "OTHER_LEGAL_GROUND", detail: "공단 확인 · 근거 보관" } as FilingTask);
   expect(html).toContain(term(t("statutory.reasonEvidence")));
   expect(html).toContain("공단 확인 · 근거 보관");
   expect(html).not.toContain(term(t("statutory.detail")));

@@ -17,7 +17,7 @@ vi.mock("../../../experience/dom", async original => ({
 beforeAll(() => loadCatalog("ko"));
 type Detail = components["schemas"]["OrgChangeDetail"];
 const written: Detail = {
-  id: "applied-change", code: "OC-2026-0001", kind: "MOVE", status: "APPLIED",
+  id: "applied-change", code: "OC-2026-0001", kind: "REORG", status: "APPLIED",
   target: { kind: "ORG_UNIT", ref: "unit", label: "개발팀" },
   effectiveDate: "2026-12-01", reason: "조직 정비", headcount: 1, siteCount: 0, teamCount: 1,
   draftedBy: "drafter", draftedByName: "김인사", createdAt: "2026-12-01T00:10:00Z", updatedAt: "2026-12-01T00:10:00Z",
