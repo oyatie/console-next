@@ -134,7 +134,7 @@ export const colleagueRoutes = ["/consulting/engagements/$engagementId", "/equip
  * Enrolls the optional modules and writes one record each through the product's API. Enrollment is a release
  * decision with no tenant API: the release operator records it in the database (docs/ops/mvp-build.md).
  */
-export async function moduleRecords(admin: Page, urls: Record<string, string>, subjectId: string) {
+async function moduleRecords(admin: Page, urls: Record<string, string>, subjectId: string) {
   const token = bearerOf(admin), api = apiOf(admin, token);
   await admin.reload();
   await expect.poll(token).not.toBe("");
