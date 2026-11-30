@@ -27,7 +27,7 @@ test("synthetic tenant resolves every record route to saved content", { tag: "@p
   const department = units.items.find((unit: { name: string }) => unit.name === "가상마지막부서");
   const depts = Array<string>(budget.shape.workplaces + 1).fill(department.name);
   depts[0] = SETUP_DEPARTMENT;
-  await recordRoutes(admin, urls, depts, department.id);
+  await recordRoutes(admin, urls, depts, department.id, storageState);
   try {
     const records = [
       ["/account/privacy/intake/$id", "/api/v1/privacy/rights-requests/", "가상 성능 측정용 열람 요구"],
