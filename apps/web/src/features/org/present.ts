@@ -85,7 +85,7 @@ export function eventTitle(e: components["schemas"]["OrgChangeEvent"]): { title:
 const CHAIN = 4;
 
 /** A change goes through approval when it has steps or is, or was, in approval; otherwise (the default) it is written and applied. */
-export const isRouted = (d: Pick<Detail, "approvalSteps" | "status">) =>
+const isRouted = (d: Pick<Detail, "approvalSteps" | "status">) =>
   d.approvalSteps.length > 0 || d.status === "IN_APPROVAL" || d.status === "REJECTED";
 
 /** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
