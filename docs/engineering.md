@@ -28,16 +28,16 @@ test tiers in [testing/README.md](testing/README.md) and the browser-test strate
    it was checked, in plain words.
 5. Required checks run on the pull request and again in the merge queue.
 
-Green checks leave two kinds of test unrun. Database-backed backend tests run on pushes to `dev`, and
-nightly for a production candidate without that evidence; `.github/workflows/db-tests.yml` runs on a
+Green checks leave two kinds of test unrun. Database-backed backend tests run on pushes to `dev`, and in
+the nightly production run for a `dev` commit without that evidence; `.github/workflows/db-tests.yml` runs on a
 pull request only when the pull request changes that workflow or the test tooling it names. After merging
 `dev` into your branch, run the full database suite with
 `gh workflow run db-tests.yml --ref <branch>`. The result proves only that ref at the tested commit; it never
 counts for a release. Production promotion requires first-attempt success for the database, live browser and
 route-load workflows on `dev` at the candidate SHA. Of the journey specs, a pull request runs one
 (`e2e/performance/home-inbox.spec.ts`) and the merge queue adds three (`e2e/first-run-solo.spec.ts`,
-`e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run nightly
-(`.github/workflows/e2e-live.yml`). When you add or change a database test or a journey spec, run it
+`e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in the nightly production run
+(`.github/workflows/e2e-live.yml`) when `dev` has a new commit. When you add or change a database test or a journey spec, run it
 locally before pushing (see the table), or its first failure shows on `dev` after the merge.
 
 A check that keeps a baseline (bundle size, standing text, design-system usage and others) lets the baseline
@@ -59,7 +59,8 @@ When renaming a check, inspect the active repository rulesets read-only and upda
 | `deploy/gates.json` and `deploy/ci/gates.mjs` | Release evidence matches exact job display names and step names; native smoke checks use `Native image smoke test · amd64` and `Native image smoke test · arm64` |
 | `deploy/gates.json` environment suites | Production selects suite runs by exact workflow filename |
 | `scripts/pull-measured-evidence.sh` and `scripts/pull_measured_evidence_test.py` | Evidence ingestion matches **Collect release test evidence** and reports its job ID in diagnostics |
-| `.github/workflows/promote.yml` | `workflow_run.workflows` matches `Platform validation and images` |
+| `.github/workflows/promote.yml` | `workflow_run.workflows` matches `Platform validation and images` and `Nightly production candidate` |
+| `deploy/gates.json` `suiteCallers` and `.github/workflows/nightly.yml` | Production reads suite jobs under the calling job whose `uses:` names the suite, by its exact display name plus ` / `. Caller files are only added to `suiteCallers`, never removed |
 | `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The production signer binds dev pushes to the workflow name `ci` and path `.github/workflows/ci.yml`. Admission also checks the required job contexts |
 | `deploy/ci/promote.test.mjs`, `deploy/ci/gates.test.mjs`, `scripts/ci-backend.test.mjs` and `scripts/workflow-names.test.ts` | Fixtures and contract checks use the same display names, including reusable-workflow prefixes; dependency wiring still uses job IDs |
 
@@ -182,7 +183,7 @@ Also required for a screen:
 - **Bundle budget.** A new route declares its page type in `scripts/bundle-budget.json`.
 - **Both widths, both themes, both browsers.** 1440 and 390 pixels, light and dark, Chromium and Firefox.
   The state suite runs in Chromium unless `E2E_XBROWSER=1` selects Firefox; CI runs it in Chromium on pull
-  requests and in Firefox nightly.
+  requests and in Firefox in the nightly production run when `dev` has a new commit.
 - **Honest states.** Loading, empty, failed and refused each say what happened and what to do next. No
   permission never looks like no data.
 

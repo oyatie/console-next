@@ -58,8 +58,8 @@ enables the workspace `test-postgres` features and the app's full, E2E-fixture a
 test surfaces, then selects SQLx tests and ordinary tests absent from the default-feature inventory;
 there is no checked-in test list.
 The `db-tests` workflow runs against the pinned PostgreSQL service image on gate-changing pull requests,
-dev pushes, a nightly production candidate without database evidence and manual dispatches. It
-provisions the repository’s role topology with
+dev pushes, the nightly production run for a dev commit without a push result, and manual
+dispatches. It provisions the repository’s role topology with
 `deploy/dev/postgres-init.sh`, rotates the bootstrap password, and supplies random role credentials
 to the shared fixtures. The migration connection uses `console_buck_admin` on a `_contract` database
 with the explicit SQLx bootstrap startup option. Four jobs are packed from
