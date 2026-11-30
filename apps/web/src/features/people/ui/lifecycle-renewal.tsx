@@ -7,6 +7,7 @@ import { t } from "@console/i18n";
 import { fixedTermQuery } from "../api";
 import { Button } from "../../../ui/button/button";
 import { DateField } from "../../../ui/date/date-field";
+import { isDate } from "../../../ui/date/days";
 import { endPresets, periodPresets } from "../domain/presets";
 import { fmtDayShort } from "../present";
 import { QueryState } from "../../../lib/react/query-state";
@@ -42,13 +43,15 @@ export function RenewalFields({ employeeId, contractEnd, start, today, bounds, e
   const over = Boolean(limit && end && end > limit);
   const [exception, setException] = useState(Boolean(exceptionId));
   const options = useQuery({ ...fixedTermQuery(employeeId, end), enabled: over && !locked });
-  const choices = options.data?.available_exceptions ?? [];
+  const choices = (over && options.data?.available_exceptions) || [];
   const periods = periodPresets(contractEnd, bounds, limit);
-  const presets = endPresets(start, limit).map((p) => ({ label: p.months % 12 ? t("lifecycle.preset.plusMonths", { months: p.months }) : t("lifecycle.preset.plusYears", { years: p.months / 12 }), date: p.date, disabledReason: p.disabledReason ? disabledReason : undefined }));
+  // Until the start is a date, the end presets hold their place worded for the start the whole periods assume.
+  const presetStart = isDate(start) ? start : periods[0]?.start ?? "";
+  const presets = endPresets(presetStart, limit).map((p) => ({ label: p.months % 12 ? t("lifecycle.preset.plusMonths", { months: p.months }) : t("lifecycle.preset.plusYears", { years: p.months / 12 }), date: p.date, disabledReason: p.disabledReason ? disabledReason : undefined }));
   return (
     <>
       {contractEnd && <p className={s.fact}>{t("lifecycle.renewal.current", { date: fmtDayShort(contractEnd) })}</p>}
-      <QueryState q={query}>{(facts) => <FixedTermRule f={facts} end={end} />}</QueryState>
+      <QueryState q={query}>{(facts) => <FixedTermRule f={facts} end={end} hold={!locked} />}</QueryState>
       {(query.isPending || query.isError) && <FixedTermRule unavailable />}
       {locked ? (
         <p className={s.fact}>{t("lifecycle.renewal.endLocked", { date: end ? fmtDayShort(end) : "—" })}</p>
@@ -64,10 +67,11 @@ export function RenewalFields({ employeeId, contractEnd, start, today, bounds, e
           ))}
         </div>
       )}
-      <DateField label={t("lifecycle.renewal.end")} required today={today} presets={presets} value={end} onChange={onEnd} min={start || undefined} error={error} showErrors={error != null} />
+      <DateField label={t("lifecycle.renewal.end")} required today={today} presets={presets} presetsHeld={!isDate(start)} value={end} onChange={onEnd} min={start || undefined} error={error} showErrors={error != null} />
         </>
       )}
-      {!locked && over && <div className={s.block}>
+      {/* Laid out unseen until the end goes past the limit, like the warning, so that commit moves nothing. */}
+      {!locked && limit && <div className={s.block} data-held={!over || undefined}>
         <div className={s.periods}>
           {onConvert && <Button onClick={onConvert}>{t("lifecycle.fixedTerm.convert")}</Button>}
           {onNoRenewal && <Button onClick={onNoRenewal}>{t("lifecycle.fixedTerm.noRenewal")}</Button>}
