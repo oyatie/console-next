@@ -174,6 +174,12 @@ test('the database push run and the nightly run at the candidate prove productio
   }
 });
 
+// The shards of one workflow job share their step objects, so a row edits a fresh copy of one job's steps.
+const liveSteps = (fixture, name) => {
+  const job = fixture.jobs.get(fixture.liveBrowser.id).find(job => job.name === name);
+  return job.steps = job.steps.map(step => ({...step}));
+};
+
 // A green dev push run proves its suite only with the complete inventory a nightly run must show.
 for (const [reason, change, refused] of [
   ['live browser push missing a planned shard', fixture => {
@@ -181,6 +187,19 @@ for (const [reason, change, refused] of [
     const jobs = fixture.jobs.get(fixture.liveBrowser.id);
     jobs.splice(jobs.findIndex(job => job.name === 'Firefox UI states · shard 8'), 1);
   }, 'e2e-live.yml (expected one job Firefox UI states · shard 8, found 0)'],
+  ['live browser push whose states shard 8 skipped its test step', fixture => {
+    fixture.liveBrowser.event = 'push';
+    liveSteps(fixture, 'Firefox UI states · shard 8').find(step => step.name === 'Firefox mocked states shard').conclusion = 'skipped';
+  }, 'e2e-live.yml (job Firefox UI states · shard 8: step Firefox mocked states shard: skipped)'],
+  ['live browser push whose states shard 8 lacks its test step', fixture => {
+    fixture.liveBrowser.event = 'push';
+    const steps = liveSteps(fixture, 'Firefox UI states · shard 8');
+    steps.splice(steps.findIndex(step => step.name === 'Firefox mocked states shard'), 1);
+  }, 'e2e-live.yml (job Firefox UI states · shard 8: expected one step Firefox mocked states shard, found 0)'],
+  ['live browser push whose shard plan step failed', fixture => {
+    fixture.liveBrowser.event = 'push';
+    liveSteps(fixture, 'Build browser test application').find(step => step.name === 'Planned browser shards · 8/8/8').conclusion = 'failure';
+  }, 'e2e-live.yml (missing or invalid live shard plan)'],
   ['database push missing a shard', fixture => {
     const jobs = fixture.jobs.get(fixture.database.id);
     jobs.splice(jobs.findIndex(job => job.name === 'Database tests · shard 4'), 1);
