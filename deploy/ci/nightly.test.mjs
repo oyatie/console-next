@@ -41,8 +41,8 @@ test('the nightly run tests its own commit: the suites take no commit input and 
     // service mounts anything or takes an option other than a health check, so no image reaches the tree; no checkout
     // names another ref or repository; no artifact comes from another repository, nor from another run except the
     // database timings, whose download is fixed as it is today; no run step names git or gh. Not pinned: a command
-    // reached through env or quoting indirection or a script the step runs, or a download such as curl unpacked over
-    // the tree.
+    // reached through env or quoting indirection or a script the step runs, an image a run step starts with the tree
+    // mounted, or a download such as curl unpacked over the tree.
     const workflow = read(suite);
     assert.ok([undefined, 'bash'].includes(workflow.defaults?.run?.shell), `${suite}: default shell`);
     for (const [id, called] of Object.entries(workflow.jobs)) {
