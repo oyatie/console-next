@@ -44,20 +44,20 @@ jobs:
   db-tests:
     name: Nightly database tests
     needs: candidate
-    if: contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'db-tests.yml')
+    if: github.run_attempt == 1 && contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'db-tests.yml')
     permissions: {actions: read, contents: read}
     uses: ./.github/workflows/db-tests.yml
 
   e2e-live:
     name: Nightly browser journeys
     needs: candidate
-    if: contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'e2e-live.yml')
+    if: github.run_attempt == 1 && contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'e2e-live.yml')
     permissions: {contents: read}
     uses: ./.github/workflows/e2e-live.yml
 
   route-load:
     name: Nightly route load
     needs: candidate
-    if: contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'route-load.yml')
+    if: github.run_attempt == 1 && contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'route-load.yml')
     permissions: {contents: read}
     uses: ./.github/workflows/route-load.yml

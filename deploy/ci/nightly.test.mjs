@@ -72,11 +72,14 @@ test('nightly guards the repository and dev, and runs each suite only when the p
   const {repository} = JSON.parse(readFileSync(join(root, '.github/release-admission-policy.json'), 'utf8'));
   assert.ok(candidate.if.includes(`'${repository}'`));
   assert.deepEqual(Object.keys(rest).sort(), suites.map(suite => callers[suite][0][0]).sort());
-  const evaluate = (condition, outputs) => runInNewContext(expression(condition),
-    {needs:{candidate:{outputs}}, fromJSON:JSON.parse, contains:(list, item) => list.includes(item)});
+  // The github context holds the attempt as a string, which the expression compares as a number.
+  const evaluate = (condition, outputs, run_attempt = '1') => runInNewContext(expression(condition),
+    {github:{run_attempt}, needs:{candidate:{outputs}}, fromJSON:JSON.parse, contains:(list, item) => list.includes(item)});
   for (const suite of suites) {
     const [[, job]] = callers[suite];
     assert.equal(evaluate(job.if, {suites:JSON.stringify(suites)}), true);
+    // Re-running failed jobs keeps the first plan; the re-run tests nothing, since the floor already refuses its commit.
+    assert.equal(evaluate(job.if, {suites:JSON.stringify(suites)}, '2'), false, `${suite}: a re-run attempt runs no suite`);
     assert.equal(evaluate(job.if, {suites:JSON.stringify(suites.filter(other => other !== suite))}), false,
       `${suite}: a suite already green at the commit is not run again`);
     assert.equal(evaluate(job.if, {suites:'[]'}), false, `${suite}: a refused or proven commit runs nothing`);
