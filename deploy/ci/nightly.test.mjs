@@ -37,14 +37,20 @@ test('the nightly run tests its own commit: the suites take no commit input and 
     assert.equal(read(suite).on.schedule, undefined, `${suite}: only the nightly run schedules it`);
     // A called suite should build the caller's commit. Every step is read here, so no job may hide steps in a nested
     // workflow or a local action. Pinned: each remote action is one the suites run today, by name and commit, so a new
-    // one or a bump is reviewed here; each shell, step or default, is bash; no checkout names another ref or repository;
-    // no artifact comes from another repository, nor from another run except the database timings; no run step names
-    // git or gh. Not pinned: a command reached through env or quoting indirection, or a download such as curl unpacked
-    // over the tree.
+    // one or a bump is reviewed here; each shell, step or default, is bash; no job runs in a container image, and no
+    // service mounts anything or takes an option other than a health check, so no image reaches the tree; no checkout
+    // names another ref or repository; no artifact comes from another repository, nor from another run except the
+    // database timings; no run step names git or gh. Not pinned: a command reached through env or quoting indirection
+    // or a script the step runs, or a download such as curl unpacked over the tree.
     const workflow = read(suite);
     assert.ok([undefined, 'bash'].includes(workflow.defaults?.run?.shell), `${suite}: default shell`);
     for (const [id, called] of Object.entries(workflow.jobs)) {
       assert.ok([undefined, 'bash'].includes(called.defaults?.run?.shell), `${suite} ${id}: default shell`);
+      assert.equal(called.container, undefined, `${suite} ${id}: job container`);
+      for (const [name, service] of Object.entries(called.services ?? {})) {
+        assert.equal(service.volumes, undefined, `${suite} ${id}: service ${name} volumes`);
+        assert.match(service.options ?? '', /^(--health-[a-z-]+ ("[^"]*"|[^\s"]+)( |$))*$/, `${suite} ${id}: service ${name} options`);
+      }
       for (const step of called.steps ?? assert.fail(`${suite} ${id}: nested workflow`)) {
         assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);
         if (step.uses) assert.ok(suiteActions.includes(step.uses), `${suite} ${id}: action ${step.uses}`);
