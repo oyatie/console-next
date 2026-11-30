@@ -141,6 +141,12 @@ test('the planning step names the suites it runs, or writes why the night ships 
     'export const planNightly = async (github, repository, sha, run) => github.plan(repository, sha, run);');
   const sha = 'a'.repeat(40);
   const minute = 60 * 1000;
+  // Each wait only advances a fake clock, and the clock refuses to pass the job's timeout: a loop that never meets its
+  // deadline fails here at once. A test timeout cannot catch it, since the loop never yields and never lets the process end.
+  const wait = advance => (resolve, delay) => {
+    if (advance(delay) > candidate['timeout-minutes'] * minute) throw new Error('planning outlived the job timeout');
+    resolve();
+  };
   const pending = {suites:[], reason:'platform run 9 at x is in_progress', pending:true};
   for (const [plans, outputs, summary, waited] of [
     [[{suites:['e2e-live.yml', 'route-load.yml']}], '["e2e-live.yml","route-load.yml"]', `Nightly candidate ${sha}: runs e2e-live.yml, route-load.yml`, 0],
@@ -174,7 +180,7 @@ test('the planning step names the suites it runs, or writes why the night ships 
       if (plan instanceof Error) throw plan;
       return plan;
     }}, core, {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:'example/console', GITHUB_SHA:sha, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
-    {now:() => now}, (resolve, delay) => { now += delay; resolve(); });
+    {now:() => now}, wait(delay => now += delay));
     assert.deepEqual(values, {suites:outputs});
     assert.deepEqual(summaries, [summary]);
     assert.deepEqual(notices, summary.startsWith('production not published') ? [summary] : []);
@@ -187,10 +193,12 @@ test('the planning step names the suites it runs, or writes why the night ships 
   const warnings = [];
   await assert.rejects(run({plan:async () => { throw errors[calls++]; }}, {warning:message => warnings.push(message)},
     {env:{GITHUB_WORKSPACE:workspace, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
-    {now:() => now}, (resolve, delay) => { now += delay; resolve(); }), actual => actual === errors[calls - 1]);
+    {now:() => now}, wait(delay => now += delay)), actual => actual === errors[calls - 1]);
   assert.equal(now, 100 * minute);
   assert.equal(warnings.length, calls - 1);
-  assert.ok(candidate['timeout-minutes'] >= 100 + 15, 'the job outlasts the wait and the plan after it');
+  // The last plan starts before the deadline plus one 2-minute wait; 15 minutes cover setup and that plan, so the step's own
+  // error, not the job timeout, ends planning that never succeeds.
+  assert.ok(candidate['timeout-minutes'] >= 100 + 2 + 15, 'the job outlasts the wait and the plan after it');
 });
 
 // Planning and promotion read the head's platform proof and the same suite gate.
