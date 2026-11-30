@@ -973,7 +973,7 @@ async fn review_identity_relationships_fail_closed_by_kind(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    // The linked subject cannot impersonate their manager.
+    // The linked subject cannot impersonate their manager, nor set their own goals.
     let (status, _) = send(
         &router,
         "PUT",
@@ -983,6 +983,15 @@ async fn review_identity_relationships_fail_closed_by_kind(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, refused) = send(
+        &router,
+        "PUT",
+        &format!("{SUBJECTS}/{subject_id}/goals"),
+        Some(&f.subject),
+        Some(json!({"goals": [{"title": "스스로 정한 목표", "metric_kind": "KPI", "target_label": "완료", "weight_pct": 100}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
     // A member without users.employee_id fails closed for either kind.
     let (status, _) = send(&router, "PUT", &self_path, Some(&f.unlinked), Some(draft)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
