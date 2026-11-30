@@ -13,9 +13,10 @@ function reserveSpace() {
 
 function clearActions() {
   if (!host) return;
-  // Only a bar the dock would cover where it rests lifts it. A bar pinned in #main sits above that place (#main's
-  // padding keeps it there); lifting for it grew the padding, raised the bar and lifted the dock again. The resting
-  // place leaves out the current lift, so no verdict depends on the one before it.
+  // Only a bar the dock would cover where it rests lifts it. A bar pinned in #main sits above that place once #main's
+  // padding holds the dock as it is now (so that comes first); lifting for it grew the padding, raised the bar and
+  // lifted the dock again. The resting place leaves out the current lift, so no verdict depends on the one before it.
+  reserveSpace();
   const foot = host.getBoundingClientRect().bottom + (parseFloat(host.style.getPropertyValue("--dock-clearance")) || 0);
   const top = foot - host.scrollHeight;
   const clearance = Math.max(0, ...Array.from(bars, bar => {

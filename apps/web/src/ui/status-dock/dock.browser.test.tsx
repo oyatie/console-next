@@ -25,8 +25,8 @@ beforeAll(async () => {
       // The frame in miniature: #main between the bars and a receipt in the dock. `bar` places a sticky commit bar:
       // `pane` in a workspace pane above a long list (the assignment tab's embedded bulk editor), `page` at the end of a
       // page taller than #main (a full-page wizard), `foot` at the viewport foot outside #main; `none` has no bar.
-      // `flow` is a page that scrolls as a document (the phone frame): a form ending in the bar, more below it, and the
-      // receipt shown by `showReceipt()`.
+      // `flow` is a page that scrolls as a document (the phone frame): a form ending in the bar and more below it. With
+      // `late` (and always in `flow`) the receipt waits for `showReceipt(true)`.
       load: id => id === "\0dock-test" ? `
         import React from 'react';
         import { createRoot } from 'react-dom/client';
@@ -46,8 +46,8 @@ beforeAll(async () => {
           h('section', { style: { display: 'flex', flexDirection: 'column' } }, h('div', { style: { height: '1400px' } }, 'Form'), commit()),
           h('div', { style: { height: '900px' } }, 'Below'));
         function App() {
-          const [receipt, show] = React.useState(bar !== 'flow');
-          window.showReceipt = () => show(true);
+          const [receipt, show] = React.useState(bar !== 'flow' && !new URLSearchParams(location.search).has('late'));
+          window.showReceipt = show;
           return h(React.Fragment, null,
             bar === 'flow' ? flow : h('div', { style: { position: 'fixed', inset: 0, display: 'grid', gridTemplateRows: '72px minmax(0, 1fr) 24px' } },
               h('header'),
@@ -67,8 +67,9 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 
 type Layout = { workspace: number; barTop: number; barBottom: number; dockTop: number; dockBottom: number };
 /** The layout once the dock has stopped moving (its clearance and #main's padding answer each other a frame apart). */
-async function settled(bar: string): Promise<Layout> {
-  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}dock-test?bar=${bar}`, page.locator("[data-receipt]"));
+async function settled(bar: string, late = false): Promise<Layout> {
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}dock-test?bar=${bar}${late ? "&late" : ""}`, page.locator(late ? "#main" : "[data-receipt]"));
+  if (late) await page.evaluate(() => (window as unknown as { showReceipt: (v: boolean) => void }).showReceipt(true));
   const read = () => page.evaluate(() => new Promise<Layout>(done => requestAnimationFrame(() => requestAnimationFrame(() => {
     const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
     const dock = rect("[data-status-dock]")!;
@@ -86,8 +87,9 @@ async function settled(bar: string): Promise<Layout> {
 
 test("a commit bar inside a pane or a page leaves the dock where it rests and the workspace its height", async () => {
   const rest = await settled("none");
-  for (const bar of ["pane", "page"]) {
-    const layout = await settled(bar);
+  // Also with the receipt arriving after the bar: #main's padding takes the receipt in before the bar is measured.
+  for (const [bar, late] of [["pane", false], ["page", false], ["page", true]] as const) {
+    const layout = await settled(bar, late);
     expect(layout.dockBottom, bar).toBe(rest.dockBottom);
     // #main's padding already keeps the bar clear of the dock: it is pinned above it, not under it.
     expect(layout.barBottom, bar).toBeLessThanOrEqual(layout.dockTop);
