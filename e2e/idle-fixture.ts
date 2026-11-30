@@ -25,9 +25,9 @@ export async function settled(page: Page, quietMs = 2_000) {
 /**
  * Runs `sql` in one transaction as console_app, in `slug`'s tenant. A fixture's DDL on a shared table (a fault trigger)
  * needs a lock that another journey's import apply holds for its whole transaction (a 2,000-row apply, about 20 s), longer
- * than console_app's 2 s lock_timeout. So each attempt waits briefly, never stalling that journey's writes behind a
- * queued lock, and the whole transaction (rolled back on the timeout) runs again until the longest apply the suite
- * allows (2 minutes) has finished.
+ * than console_app's 2 s lock_timeout. While an attempt waits in the lock queue, every other journey's statement on that
+ * table waits behind it (for a DROP TRIGGER, their reads too), so each attempt waits at most 20 ms, and the whole
+ * transaction (rolled back on the timeout) runs again until the longest apply the suite allows (2 minutes) has finished.
  */
 export function psql(slug: string, sql: string, minutes = 0): string {
   const until = Date.now() + 120_000;
@@ -36,7 +36,7 @@ export function psql(slug: string, sql: string, minutes = 0): string {
       return execFileSync("psql", ["-X", "-At", "--set", "ON_ERROR_STOP=1", "--set", "VERBOSITY=verbose", "--set", `slug=${slug}`, "--set", `minutes=${minutes}`, "--dbname", "console_dev"], {
         env: { ...process.env, PGHOST: "127.0.0.1", PGPORT: String(PORTS.pg), PGUSER: "console_app", PGPASSWORD: readDevSecrets().postgresAppPassword },
         input: `BEGIN;
-SET LOCAL lock_timeout = '100ms';
+SET LOCAL lock_timeout = '20ms';
 SELECT set_config('app.current_org', id::text, true) FROM organizations WHERE slug = :'slug';
 ${sql}
 COMMIT;`,
