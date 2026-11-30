@@ -26,7 +26,7 @@ vi.mock("./roster-table", () => ({ RosterTable: () => <div role="grid" /> }));
 const searchField = vi.hoisted(() => ({ props: {} as { onChange?: (value: string) => void; onKeyDown?: (event: unknown) => void } }));
 vi.mock("../../../ui/patterns/worklist-parts", async original => ({
   ...await original<object>(),
-  WorklistSearchField: (props: typeof searchField.props) => { searchField.props = props; return <input type="search" />; },
+  WorklistSearchField: (props: typeof searchField.props) => { searchField.props = props; return null; },
 }));
 
 beforeAll(() => loadCatalog("ko"));
@@ -83,12 +83,12 @@ test("the roster search filters as typed and opens a person only on Enter", asyn
   await render(false, true, undefined, find);
   searchField.props.onChange!("E-12");
   expect(find).toHaveBeenLastCalledWith("E-12", false);
-  const key = (key: string, ime: { isComposing?: boolean; keyCode?: number } = {}) => searchField.props.onKeyDown!({ key, keyCode: ime.keyCode, currentTarget: { value: "E-12" }, nativeEvent: { isComposing: ime.isComposing } });
-  key("a");
-  key("Enter", { isComposing: true });
+  const press = (key: string, ime: { isComposing?: boolean; keyCode?: number } = {}) => searchField.props.onKeyDown!({ key, keyCode: ime.keyCode, currentTarget: { value: "E-12" }, nativeEvent: { isComposing: ime.isComposing } });
+  press("a");
+  press("Enter", { isComposing: true });
   // Safari: the Enter that ends a composition arrives after it, marked only by key code 229.
-  key("Enter", { keyCode: 229 });
+  press("Enter", { keyCode: 229 });
   expect(find).toHaveBeenCalledTimes(1);
-  key("Enter");
+  press("Enter");
   expect(find).toHaveBeenLastCalledWith("E-12");
 });

@@ -82,7 +82,8 @@ function buildCardMeta({
   useEffect(() => dismiss(), [act, tab, dismiss]);
   const hl = act?.startsWith("fix:") ? act.slice(4) : undefined;
   useEffect(() => {
-    const row = hl ? document.getElementById(`f-${hl}`) : null;
+    // The row is drawn once the sections are.
+    const row = hl && c.settled ? document.getElementById(`f-${hl}`) : null;
     row?.setAttribute("data-edit", "");
     row?.scrollIntoView({ block: "center" });
     return () => row?.removeAttribute("data-edit");

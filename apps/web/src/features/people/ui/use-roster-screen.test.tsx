@@ -20,8 +20,10 @@ vi.mock("./use-roster", () => ({ useRoster: (...args: unknown[]) => {
   return { rows: [], total: 0, loading: false };
 } }));
 
-function Fixture({ onRead }: { onRead: (screen: ReturnType<typeof useRosterScreen>) => void }) {
-  onRead(useRosterScreen());
+function Fixture({ onRead, act }: { onRead: (screen: ReturnType<typeof useRosterScreen>) => void; act?: (screen: ReturnType<typeof useRosterScreen>) => void }) {
+  const screen = useRosterScreen();
+  onRead(screen);
+  act?.(screen);
   return null;
 }
 const render = () => {
@@ -80,14 +82,10 @@ test("applying a saved view clears the previous roster's employee ID filter", ()
 // The search filters as it is typed; only Enter opens the person whose employee number it is exactly. Opening on the
 // text alone would open E-12 on the way to E-123 (and change the page under a user still typing).
 test("typing a search filters the roster and Enter alone looks for the exact employee number", () => {
+  // Acts once during the first render; the render it schedules shows the result.
   const after = (act: (screen: ReturnType<typeof useRosterScreen>) => void) => {
     let acted = false, screen!: ReturnType<typeof useRosterScreen>;
-    function Act() {
-      screen = useRosterScreen();
-      if (!acted) { acted = true; act(screen); }
-      return null;
-    }
-    renderToStaticMarkup(<Act />);
+    renderToStaticMarkup(<Fixture onRead={value => { screen = value; }} act={value => { if (!acted) { acted = true; act(value); } }} />);
     return screen;
   };
   expect(after(screen => screen.find("E-12", false)).q).toBe("E-12");
