@@ -41,7 +41,7 @@ for (const kind of ["different-tenant", "lower-grant"] as const) {
     expect(await w.history()).toEqual(before);
     await expect(save).toBeVisible();
     await save.getByRole("button", { name: "닫기", exact: true }).last().click();
-    await expect(admin.getByRole("toolbar").getByRole("status")).toContainText(t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 }));
+    await expect(admin.getByRole("status").filter({ hasText: t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 }) })).toBeVisible();
 
     await admin.getByRole("button", { name: "일괄 취소", exact: true }).first().click();
     const undo = admin.getByRole("dialog", { name: "일괄 취소", exact: true });

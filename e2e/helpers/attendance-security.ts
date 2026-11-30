@@ -58,7 +58,9 @@ export async function underPrincipal(page: Page, path: string, token: string, ac
       expect(preview.cells[0]).not.toHaveProperty("after");
     } else expect((await actual.json()).error.code).toBe(code);
     const reason = page.getByText(text, { exact: false }).filter({ visible: true });
-    const why = page.getByRole("region", { name: t("common.denied.title.plain"), exact: true }).getByText(t("common.denied.why"), { exact: true });
+    // A screen names the refused screen; a record pane (Console's day dock) names the refused item.
+    const denied = page.getByRole("region", { name: t("common.denied.title.plain"), exact: true }).or(page.getByRole("region", { name: t("common.denied.panel"), exact: true }));
+    const why = denied.getByText(t("common.denied.why"), { exact: true });
     await expect(reason.or(why).first()).toBeVisible();
     if (await why.isVisible()) await why.click();
     await expect(reason.first()).toBeVisible();
