@@ -26,9 +26,8 @@
   color: var(--ink);
 }
 
-/* As the bar's own fallback link: a reserved minimum, so a short name keeps its box in any face. */
+/* As the bar's own fallback link, so the name keeps its box as this code lands. */
 .accountName {
-  min-inline-size: calc(var(--space-6) * 2);
   max-inline-size: calc(var(--space-6) * 10);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -96,12 +95,5 @@
 @media (--below-wide) {
   .accountName {
     max-inline-size: calc(var(--space-6) * 5);
-  }
-}
-
-/* The desktop bar meets a phone width only in passing, until the phone bar replaces it: no floor to overflow it. */
-@media (--phone) {
-  .accountName {
-    min-inline-size: 0;
   }
 }

@@ -165,9 +165,8 @@
   cursor: pointer;
 }
 
-/* A reserved minimum, never a cap: a short name keeps the same box in any face, so a late glyph moves nothing. */
+/* A cap and no floor: a short name leaves its room to the menu, which the boards draw whole at 1440. */
 .accountName {
-  min-inline-size: calc(var(--space-6) * 2);
   max-inline-size: calc(var(--space-6) * 10);
 }
 
@@ -205,11 +204,6 @@
 }
 
 @media (--phone) {
-  /* The desktop bar meets a phone width only in passing, until the phone bar replaces it: no floor to overflow it. */
-  .accountName {
-    min-inline-size: 0;
-  }
-
   /* A column, not a grid: a grid item sticks only within its own row. The page itself still scrolls, so phone browsers can fold their bars. */
   .shell {
     display: flex;
