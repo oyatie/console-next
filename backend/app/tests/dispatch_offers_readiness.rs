@@ -30,9 +30,5 @@ async fn dispatch_offers_are_ready_only_while_the_tenant_serves_work_orders(pool
     assert_eq!(offered(&ctx).await, (false, StatusCode::FORBIDDEN));
     sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) VALUES($1,'work_orders',true,'test-enrollment')")
         .bind(org).execute(&pool).await.unwrap();
-    // The personal entry also needs the dispatch build; the route itself answers once the module is on.
-    assert_eq!(
-        offered(&ctx).await,
-        (cfg!(feature = "dispatch"), StatusCode::OK)
-    );
+    assert_eq!(offered(&ctx).await, (true, StatusCode::OK));
 }
