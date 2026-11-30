@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { beforeAll, expect, test, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "../../../reference/statutory/api";
@@ -8,6 +8,7 @@ import type { FilingTask } from "../../../reference/statutory/api";
 import { CommandError } from "../../../lib/react/command-error";
 import { FilingDeadline } from "../../../reference/statutory/ui/filing-deadline";
 import { StatutoryPage } from "./statutory-page";
+import { StatutorySections } from "./statutory-console";
 
 vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
@@ -28,6 +29,15 @@ test("a held workplace read reserves the statutory page layout", async () => {
   expect(html).toContain('role="tablist"');
   expect(html).toContain('aria-busy="true"');
   client.clear();
+});
+test("the register view marks only its own section current", async () => {
+  const root = createRootRoute();
+  const statutory = createRoute({ getParentRoute: () => root, path: "/statutory", component: () => <StatutorySections tab="register" /> });
+  const router = createRouter({ routeTree: root.addChildren([statutory]), history: createMemoryHistory({ initialEntries: ["/statutory?tab=register"] }) });
+  await router.load();
+  const html = renderToStaticMarkup(<RouterProvider router={router} />);
+  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+  expect(html).toMatch(new RegExp(`aria-current="page"[^>]*>${t("statutory.register")}</a>`));
 });
 test.each(["filing_record_invalid", "filing_stale", "filing_event_inactive", "filing_applicability_unverified", "filing_not_applicable_invalid", "filing_request_invalid", "filing_remuneration_required"])("%s explains the refusal without claiming completion", async (code) => {
   const root = createRootRoute({ component: () => <CommandError error={new ApiError(409, code, "unsafe fallback", [], undefined, true)} /> });
