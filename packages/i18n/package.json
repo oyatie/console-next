@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./format": "./src/format.ts", "./gallery": "./src/gallery.ts", "./payroll-blockers": "./src/payroll-blockers.ts", "./ops-ko": "./src/catalogs/ops-ko.ts", "./auth-recovery": "./src/catalogs/auth-recovery.ts" },
-  "dependencies": { "intl-messageformat": "^12.1.5" }
+  "dependencies": { "intl-messageformat": "^12.2.0" }
 }
