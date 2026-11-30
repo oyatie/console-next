@@ -39,7 +39,9 @@ jobs:
             let {suites, reason, pending, waiting} = await plan();
             while (pending && Date.now() < deadline) {
               await new Promise(resolve => setTimeout(resolve, 2 * 60 * 1000));
-              ({suites, reason, pending, waiting} = await plan());
+              // A failed poll waits on: a red planning job would refuse the commit for good, not only tonight.
+              try { ({suites, reason, pending, waiting} = await plan()); }
+              catch (error) { core.warning(`Nightly plan poll failed; waiting on: ${error.message}`); }
             }
             core.setOutput('suites', JSON.stringify(suites));
             const left = waiting ? `; ${waiting.join(', ')} still running, and promotion requires it green` : '';

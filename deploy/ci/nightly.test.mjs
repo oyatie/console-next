@@ -153,21 +153,32 @@ test('the planning step names the suites it runs, or writes why the night ships 
     [[pending, {suites:[], reason:'platform run 9 at x is failure'}], '[]', 'production not published: platform run 9 at x is failure', 2],
     // The wait is bounded; the night then says so, and the next night plans again.
     [Array(60).fill(pending), '[]', 'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
+    // A poll that fails waits on, because a red planning job would refuse the commit for good.
+    [[pending, new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 4],
+    [[pending, ...Array(60).fill(new Error('actions unavailable'))], '[]',
+      'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
   ]) {
-    const values = {}, notices = [], summaries = [];
-    const core = {setOutput:(key, value) => { values[key] = value; }, notice:message => notices.push(message),
+    const values = {}, notices = [], warnings = [], summaries = [];
+    const core = {setOutput:(key, value) => { values[key] = value; }, notice:message => notices.push(message), warning:message => warnings.push(message),
       summary:{addRaw:text => ({write:async () => { summaries.push(text); }})}};
     let now = 0, calls = 0;
-    await run({plan:(repository, head, own) => {
+    await run({plan:async (repository, head, own) => {
       assert.deepEqual([repository, head, own], ['example/console', sha, {id:7, attempt:1}]);
-      return plans[calls++];
+      const plan = plans[calls++];
+      if (plan instanceof Error) throw plan;
+      return plan;
     }}, core, {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:'example/console', GITHUB_SHA:sha, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
     {now:() => now}, (resolve, delay) => { now += delay; resolve(); });
     assert.deepEqual(values, {suites:outputs});
     assert.deepEqual(summaries, [summary]);
-    assert.deepEqual(notices, plans.at(-1).reason ? [summary] : []);
+    assert.deepEqual(notices, summary.startsWith('production not published') ? [summary] : []);
     assert.equal(now, waited * minute, summary);
+    assert.equal(warnings.length, plans.slice(0, calls).filter(plan => plan instanceof Error).length);
   }
+  // The first plan is not a poll: its errors fail the job.
+  const error = new Error('actions unavailable');
+  await assert.rejects(run({plan:async () => { throw error; }}, {}, {env:{GITHUB_WORKSPACE:workspace, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
+    {now:() => 0}, resolve => resolve()), actual => actual === error);
   assert.ok(candidate['timeout-minutes'] >= 100 + 15, 'the job outlasts the wait and the plan after it');
 });
 

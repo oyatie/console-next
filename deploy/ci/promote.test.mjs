@@ -461,6 +461,18 @@ test('platform collector paginates only the selected run attempt and refuses a r
   await assert.rejects(() => collectPlatformProof(github, repository, 42, historyRoot), /PROMOTE_NOT_GREEN/);
 });
 
+// The suite evidence at the candidate, beside its green first-attempt dev push platform run.
+function candidateEvidence() {
+  const suites = suiteRunsFixture(sha, repository);
+  const {run, jobs} = proof();
+  const platform = {...run, run_attempt:1};
+  suites.runs['platform.yml'] = [platform];
+  const {paginate} = suites.github;
+  suites.github.paginate = async (route, params) => params.run_id === platform.id ? jobs : paginate(route, params);
+  suites.github.rest = {actions:{getWorkflowRun:async ({run_id}) => ({data:suites.runs['platform.yml'].find(run => run.id === run_id)})}};
+  return suites;
+}
+
 const acceptedRuns = [{workflow:'db-tests.yml', id:1, run_attempt:1}, {workflow:'e2e-live.yml', id:4, run_attempt:1},
   {workflow:'route-load.yml', id:4, run_attempt:1}];
 
@@ -569,7 +581,7 @@ async function publishingFixture(options = {}) {
     return '';
   };
   const attemptUrl = runUrl.replace(/1$/, String(options.runAttempt ?? 1));
-  const input = {proof:{...proof(), currentRevision:null}, environment, github:options.github ?? suiteRunsFixture(sha, repository).github,
+  const input = {proof:{...proof(), currentRevision:null}, environment, github:options.github ?? candidateEvidence().github,
     predicate:options.missingPredicate ? undefined : {...predicate(), runner:{kind:'gha', url:attemptUrl}}, runUrl:attemptUrl, root:historyRoot,
     candidateRoot:options.candidateRoot, directory};
   if (options.failedGate) input.predicate.gates[0].result = 'fail';
@@ -666,16 +678,24 @@ test('publisher refuses a database push run still running at publish, before rea
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 
-test('a release gate run re-run after the nightly proof refuses production at publish; preview follows the re-run', async () => {
+// Runs that start at the candidate between the nightly proof and publishing are read again before signing.
+for (const [reason, change, refusal] of [
+  ['a release gate run re-run', suites => { suites.runs['ci.yml'] = [{id:60, event:'push', head_branch:'dev', head_sha:sha,
+    path:'.github/workflows/ci.yml', run_attempt:2, status:'completed', conclusion:'success', head_repository:{full_name:repository}}]; },
+  `ci.yml run 60 at ${sha} is a re-run`],
+  ['a red dispatched platform run', suites => { suites.runs['platform.yml'].unshift({...suites.runs['platform.yml'][0], id:43,
+    event:'workflow_dispatch', conclusion:'failure'}); }, `platform run 43 at ${sha} is failure`],
+  ['an unfinished scheduled platform run', suites => { suites.runs['platform.yml'].unshift({...suites.runs['platform.yml'][0], id:43,
+    event:'schedule', status:'in_progress', conclusion:null}); }, `platform run 43 at ${sha} is in_progress`],
+]) test(`${reason} after the nightly proof refuses production at publish; preview publishes`, async () => {
   for (const environment of ['production', 'preview']) {
-    const suites = suiteRunsFixture(sha, repository);
-    suites.runs['ci.yml'] = [{id:60, event:'push', head_branch:'dev', head_sha:sha, path:'.github/workflows/ci.yml', run_attempt:2,
-      status:'completed', conclusion:'success', head_repository:{full_name:repository}}];
+    const suites = candidateEvidence();
+    change(suites);
     const fixture = await publishingFixture({environment, github:suites.github});
     try {
       const result = await fixture.publish();
       if (environment === 'production') {
-        assert.deepEqual(result, {published:false, code:'PROMOTE_GATES', summary:`production not published: ci.yml run 60 at ${sha} is a re-run`});
+        assert.deepEqual(result, {published:false, code:'PROMOTE_NOT_GREEN', summary:`production not published: ${refusal}`});
         assert.deepEqual(fixture.calls, []);
       } else assert.equal(result.published, true);
     } finally { rmSync(fixture.directory, {recursive:true, force:true}); }

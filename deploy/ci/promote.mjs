@@ -106,7 +106,7 @@ async function headPlatformProof(github, repository, sha, root = '.') {
   const {refusal, run:refused, green, unfinished} = await candidateRuns(github, {owner, repo, per_page:100}, 'platform.yml', sha);
   if (refusal) return {reason:`platform run ${refused.id} at ${sha} is ${refused.run_attempt === 1 ? refusal : 'a re-run'}`};
   if (unfinished.length) return {reason:`platform run ${unfinished[0].id} at ${sha} is ${unfinished[0].status}`, pending:true};
-  const [run] = green.filter(run => run.event === 'push' && run.head_branch === 'dev').sort((a, b) => b.id - a.id);
+  const run = green.find(run => run.event === 'push' && run.head_branch === 'dev');
   if (!run) return {reason:`${sha} has no dev push platform run`};
   const rerun = await rerunGate(github, repository, sha);
   if (rerun) return {reason:rerun};
@@ -167,9 +167,9 @@ export async function publishEnvironment({github, proof, environment, predicate,
   if (refusals.length) {
     return {published:false, code:'PROMOTE_SUITES', summary:`${environment} not published: ${refusals.join(', ')}`};
   }
-  // The gates read before this job may have followed a re-run that happened after the nightly proof.
-  const rerun = environment === 'production' && await rerunGate(github, proof.repository, proof.sha);
-  if (rerun) return {published:false, code:'PROMOTE_GATES', summary:`production not published: ${rerun}`};
+  // A platform run or a release-gate re-run at the commit since the nightly proof refuses it here too, before signing.
+  const {reason} = environment === 'production' ? await headPlatformProof(github, proof.repository, proof.sha, root) : {};
+  if (reason) return {published:false, code:'PROMOTE_NOT_GREEN', summary:`production not published: ${reason}`};
   const deploy = `ghcr.io/${proof.repository.toLowerCase()}/console-deploy`;
   const issuer = '--certificate-oidc-issuer=https://token.actions.githubusercontent.com';
   const identity = workflow => `--certificate-identity=https://github.com/${proof.repository}/.github/workflows/${workflow}.yml@refs/heads/dev`;

@@ -75,7 +75,8 @@ function hostAccepts(predicate, overrides = {}, gates = required) {
     subject:[{name:'fixture/console-deploy', digest:{sha256:digest}}], predicate,
     ...overrides,
   };
-  // Fixture copy of console-infra host/agent/oci.sh's OCI_GATES rule; a production host also requires the suite gates.
+  // Fixture copy of console-infra host/agent/oci.sh's OCI_GATES rule, which takes the required gate list. The production
+  // list with the suite gates is this repository's proposal for the host, not read from it.
   const rule = `
     [ .[] | (if type == "array" then .[] else . end) | .payload | @base64d | fromjson
       | select(.predicateType == $t and any(.subject[]; .digest.sha256 == $d)) ]
