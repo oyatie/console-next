@@ -32,7 +32,7 @@ beforeAll(async () => {
         ['/settings/mail', 'mailSettings.title'], ['/settings', 'shell.link.settings']];
       const menu = links.map(([href, label, reserveCount]) => ({ id: href, href, label: t(label), reserveCount }));
       function Bar() {
-        const [props, setProps] = useState({ profilePending: true, navigationState: 'loading', menu: false, displayName: '김인사', currentModuleTo: '/people' });
+        const [props, setProps] = useState({ profilePending: true, navigationState: 'loading', menu: false, displayName: 'Dana', currentModuleTo: '/people' });
         useEffect(() => { window.setBar = next => setProps(prev => ({ ...prev, ...next })); }, []);
         return h(ConsoleTopBar, { platform: false, restoring: false, defaultHref: '/', navigationNotice: null, onNavigate: () => {}, onSearch: () => {},
           ...props, navItems: props.menu ? menu : [] });
@@ -126,7 +126,7 @@ test("no bar control moves as the tenant, the person, the menu and a name's font
   await element(page.getByRole("navigation", { name: t("shell.nav"), exact: true })).toBeVisible();
   // The reader's own read answers: the tenant's name and phase and the person's unit and position, together. The
   // links, the overflow and the search then draw where they stay.
-  expect(moves(await landing({ profilePending: false, tenantName: "새온그룹 주식회사", tenantPhase: "SETUP", displayName: "김인사 · 인사부 사원" }), ["brand", "account"])).toEqual([]);
+  expect(moves(await landing({ profilePending: false, tenantName: "Saeon Group Co., Ltd.", tenantPhase: "SETUP", displayName: "Dana · People Ops associate" }), ["brand", "account"])).toEqual([]);
   await element(page.getByRole("button", { name: t("shell.nav.more") })).toBeVisible();
   // A short name drawn first in a fallback face, then in the UI face: every control keeps its box, the account's too.
   await landing({ displayName: "Dana Kim" });
