@@ -130,6 +130,39 @@ test("a refresh answer cannot promote a background POST to a command", async () 
   await page.unroute("**/api/v1/background");
 });
 
+// Chromium lists only nodes that still have a box: a removed control is no source, while an empty current rect means
+// the control was pushed out of view (a late card landing above a sign-in button: "469,478 342×24 → 0,0 0×0"),
+// which loses the press as surely as any move.
+test.each([
+  ["removed", 0, false, undefined],
+  ["pushed out of view", 900, true, /「Continue」 \(.+ → 0,0 0×0\)/],
+  ["nudged 8 px", 8, true, undefined],
+] as const)("a control %s after an input and a late read", async (_, push, control, source) => {
+  await page.goto("https://stability.test/");
+  await page.evaluate(() => {
+    const content = document.getElementById("content")!;
+    content.innerHTML = '<input type="checkbox" aria-label="Agree"><button>Continue</button>';
+    content.style.cssText = "display:flex;flex-direction:column;align-items:start;padding-top:400px";
+  });
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await page.getByRole("checkbox", { name: "Agree" }).press("Space");
+  await page.evaluate(async push => {
+    // Past the press's own frame, inside its 500 ms window, after a read landed: as the late card did.
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await fetch("/api/v1/late");
+    const button = document.querySelector("#content button")!;
+    const block = document.createElement("div");
+    block.style.height = `${push}px`;
+    if (push) button.before(block);
+    else button.remove();
+  }, push);
+  // The recorder decides an input-adjacent shift 300 ms after it.
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 600)));
+  const shifts = await page.evaluate(() => window.__shifts ?? []);
+  expect(shifts.some(shift => shift.control)).toBe(control);
+  if (source) expect(shifts.flatMap(shift => shift.nodes)).toContainEqual(expect.stringMatching(source));
+});
+
 test.each([0, 450])("a read chain spaced %i ms apart cannot hide a control moving 4 s after the write", async spacing => {
   await page.goto("https://stability.test/");
   await page.route("**/api/v1/chain/*", async route => {
