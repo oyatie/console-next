@@ -30,17 +30,19 @@ export function useWorklistLowerReads({ enabled, orgNeed, canOrgStructure }: {
 
 /**
  * The rows the lower pane draws: the unfiltered list's, kept through a filter's read and its placeholder. The pane sits
- * on the page's foot, so a filter that changed its rows would move it. `undefined` until the unfiltered list has
- * answered: a link straight to a filter draws no pane that the unfiltered list would then redraw.
+ * on the page's foot, so a filter that changed its rows would move it. `undefined` (no pane) while the bands' reads are
+ * `held`, and until the unfiltered list has answered: a link straight to a filter draws no pane for that list to redraw.
  */
-export function useUnfilteredItems(
+export function useLowerPaneItems(
   unfiltered: boolean,
   inbox: { isSuccess: boolean; isPlaceholderData: boolean; dataUpdatedAt: number },
   items: AttentionInboxItem[],
+  held: boolean,
 ) {
   const [cache, setCache] = useState<{ updatedAt: number; items: AttentionInboxItem[] }>();
   if (unfiltered && inbox.isSuccess && !inbox.isPlaceholderData && cache?.updatedAt !== inbox.dataUpdatedAt) {
     setCache({ updatedAt: inbox.dataUpdatedAt, items });
   }
+  if (held) return undefined;
   return unfiltered && !inbox.isPlaceholderData ? items : cache?.items;
 }

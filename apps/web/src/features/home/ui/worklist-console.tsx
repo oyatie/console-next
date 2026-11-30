@@ -31,7 +31,7 @@ import { isInboxRow, useInboxRead } from "./use-inbox-read";
 import { useWorklistDecisionFocus } from "./use-worklist-decision-focus";
 import { WorklistColumnsDialog } from "./worklist-columns-dialog";
 import s from "./worklist-console.module.css";
-import { useUnfilteredItems, useWorklistLowerReads } from "./use-worklist-lower";
+import { useLowerPaneItems, useWorklistLowerReads } from "./use-worklist-lower";
 import { WorklistLower } from "./worklist-lower";
 import { WorklistSchedule } from "./worklist-schedule";
 import { ConsoleWorklistTable } from "./worklist-table";
@@ -107,10 +107,9 @@ function ConsoleArrangement({
     .filter(item => isInboxRow(item.kind, Boolean(checklist)))
     .filter(item => !(mode === "inbox" && inSetup) || item.kind === "privacy_request");
 
-  const unfilteredItems = useUnfilteredItems(mode === "home" ? attention === "all" : inboxReadFilter(view) === "turn", inbox, allItems);
   const bandsWanted = !isNonQueueView && !loading && !meError && !inbox.error && !inSetup && Boolean(first?.has_work);
   const lower = useWorklistLowerReads({ enabled: bandsWanted, orgNeed, canOrgStructure });
-  const paneItems = lower.held ? undefined : unfilteredItems;
+  const paneItems = useLowerPaneItems(mode === "home" ? attention === "all" : inboxReadFilter(view) === "turn", inbox, allItems, lower.held);
 
   const selectedItem = allItems.find(item => item.id === sel);
   if (selectedItem && foundSelection !== sel) setFoundSelection(sel);
@@ -169,9 +168,8 @@ function ConsoleArrangement({
   // Home's only way to the other lanes, the done list and rows it does not load: a steady way in once home has settled,
   // whatever the list holds.
   const inboxLink = mode === "home" && !loading && !inSetup && !meError && !inbox.error ? <Link to="/inbox">{t("home.inbox.viewInbox")}</Link> : undefined;
-  const selectItem = (id: string) => { if (allItems.some(item => item.id === id)) select(id); };
   // The strip draws the unfiltered list: a deadline the open filter leaves out opens there, in its live row.
-  const selectScheduled = (id: string) => {
+  const selectItem = (id: string) => {
     if (allItems.some(item => item.id === id)) select(id);
     else if (mode === "home") { setAttention("all"); select(id); }
     else void navigate({ to: "/inbox", search: { sel: id }, replace: true, resetScroll: false });
@@ -287,7 +285,7 @@ function ConsoleArrangement({
           </div>
         );
       }}
-      schedule={!loading && !meError && !inbox.error && !inSetup && scheduleItems.length > 0 ? () => <WorklistSchedule items={scheduleItems} asOf={first?.as_of} selectedId={columnsEnabled ? sel : undefined} onSelect={columnsEnabled ? selectScheduled : undefined} /> : undefined}
+      schedule={!loading && !meError && !inbox.error && !inSetup && scheduleItems.length > 0 ? () => <WorklistSchedule items={scheduleItems} asOf={first?.as_of} selectedId={columnsEnabled ? sel : undefined} onSelect={columnsEnabled ? selectItem : undefined} /> : undefined}
       bands={bandsWanted && paneItems ? () => <WorklistLower items={paneItems} asOf={first?.as_of} action={action} focusAfter={titleId} reads={lower} /> : undefined}
       onSelect={columnsEnabled ? selectItem : undefined}
       onOpen={columnsEnabled ? focusRecord : undefined}
