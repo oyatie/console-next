@@ -31,11 +31,15 @@ test('the nightly run tests its own commit: the suites take no commit input and 
     assert.equal(job.needs, 'candidate');
     assert.equal(read(suite).on.workflow_call, null, `${suite}: callable without inputs`);
     assert.equal(read(suite).on.schedule, undefined, `${suite}: only the nightly run schedules it`);
-    // A called suite builds the caller's commit only when no checkout names another ref or repository and no step
-    // switches the tree. Every step is read here, so no job may hide steps in a nested workflow or a local action.
+    // A called suite builds the caller's commit only when no checkout names another ref or repository, no step runs git
+    // or gh, which could switch the tree, and no build comes from another run; only the database timings do. Every
+    // step is read here, so no job may hide steps in a nested workflow or a local action.
     for (const [id, called] of Object.entries(read(suite).jobs)) for (const step of called.steps ?? assert.fail(`${suite} ${id}: nested workflow`)) {
       assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);
-      assert.doesNotMatch(step.run ?? '', /\bgit\b.*\b(checkout|switch|reset|fetch|pull|worktree)\b/, `${suite} ${id}: a step switches the tree`);
+      assert.doesNotMatch(step.run ?? '', /\b(git|gh)\b/, `${suite} ${id}: a step runs git or gh`);
+      if (step.uses?.startsWith('actions/download-artifact@') && !(suite === 'db-tests.yml' && step.with?.name === 'db-test-timings')) {
+        assert.equal(Object.hasOwn(step.with ?? {}, 'run-id') || Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: artifact from another run`);
+      }
       if (!step.uses?.startsWith('actions/checkout@')) continue;
       assert.equal(Object.hasOwn(step.with ?? {}, 'ref'), false, `${suite} ${id}: checkout ref`);
       assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: checkout repository`);
