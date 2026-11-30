@@ -209,6 +209,15 @@ test("ConsoleWorklistTable collapsed folds use fold: rowId and consistent select
   expect(tableHtml).not.toMatch(new RegExp(`aria-label="${t("home.worklist.selectAll")}"[^>]*checked=""`));
 });
 
+// An entity's NTS card links its mismatch to the home row by this anchor: the Console row must carry it, as the Classic one does.
+test("a registration-check row carries the anchor the entity's NTS card links to", () => {
+  const html = renderEdge("/", <ConsoleWorklistTable
+    items={[makeItem({ id: "registration_check:check-1", kind: "registration_check", title: "주식회사 예시", ref: "", can_decide: undefined, links: [{ kind: "legal_entity", id: "entity-1" }], context: {} })]}
+    checkedIds={new Set()} onToggleCheck={vi.fn()} onToggleAll={vi.fn()} shownCols={new Set(ALL_OPTIONAL_WORKLIST_COLUMNS)}
+  />);
+  expect(html.match(/ id="nts-check-1"/g)).toHaveLength(1);
+});
+
 test("Console /inbox non-queue tabs gate InboxTabs and asOf during meRead pending, error, and SETUP", () => {
   edgeState.mePhase = "SETUP";
   edgeState.meFetched = false;
@@ -242,13 +251,4 @@ test("Console /inbox, invalid ?tab=, /inbox?tab=waiting during meFetched=false a
   const homePendingHtml = renderEdge("/", <Home canOrgStructure={false} setupPending />);
   expect(homePendingHtml).not.toContain("<time");
   expect(homePendingHtml).not.toContain(t("home.worklist.statutoryOnly"));
-});
-
-// An entity's NTS card links its mismatch to the home row by this anchor: the Console row must carry it, as the Classic one does.
-test("a registration-check row carries the anchor the entity's NTS card links to", () => {
-  const html = renderEdge("/", <ConsoleWorklistTable
-    items={[makeItem({ id: "registration_check:check-1", kind: "registration_check", title: "주식회사 예시", ref: "", can_decide: undefined, links: [{ kind: "legal_entity", id: "entity-1" }], context: {} })]}
-    checkedIds={new Set()} onToggleCheck={vi.fn()} onToggleAll={vi.fn()} shownCols={new Set(ALL_OPTIONAL_WORKLIST_COLUMNS)}
-  />);
-  expect(html.match(/ id="nts-check-1"/g)).toHaveLength(1);
 });
