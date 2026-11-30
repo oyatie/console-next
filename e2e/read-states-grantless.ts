@@ -36,23 +36,35 @@ export function grantlessAccount(area: Area): Grantless {
     expect(me.entries).toEqual([]);
     // A new tab rotates this session. Keep both appearances signed in as the route matrix walks them.
     account.themedPages = { light: await reader.context().newPage(), dark: await reader.context().newPage() };
-    for (const [theme, page] of Object.entries(account.themedPages)) {
-      await page.addInitScript(value => { localStorage.setItem("console.theme", value); }, theme);
-    }
+    // Each tab asks through its own system preference. A stored choice is one per context, and the Console bars read it
+    // again whenever a width change swaps them, so the other tab's last load would win.
+    for (const [theme, page] of Object.entries(account.themedPages)) await page.emulateMedia({ colorScheme: theme as "light" | "dark" });
   });
   test.afterAll(async () => { await Promise.all([account.admin?.context().close(), account.reader?.context().close()]); });
   return account;
 }
 
-export async function refusesProtectedRead({ reader, token }: Grantless, reads: readonly string[]) {
+export async function refusesProtectedRead({ reader, token }: Grantless, path: string, reads: readonly string[]) {
+  const api = apiOf(reader, token);
   for (const read of reads) {
     const endpoint = read.replace(/\$[^/]+/g, record);
     const query = new URLSearchParams(readQuery(read, record));
     const response = read === "/api/v1/analytics/projection"
-      ? await apiOf(reader, token)(endpoint, "POST", { kind: "money", series: [100, 100, 100], horizon: 1 }, { "Idempotency-Key": randomUUID() })
-      : await apiOf(reader, token)(`${endpoint}${query.size ? `?${query}` : ""}`);
+      ? await api(endpoint, "POST", { kind: "money", series: [100, 100, 100], horizon: 1 }, { "Idempotency-Key": randomUUID() })
+      : await api(`${endpoint}${query.size ? `?${query}` : ""}`);
+    // The caller's own reads answer every signed-in account; what refuses a served route is checked below.
+    if (read.startsWith("/api/v1/me/")) {
+      expect(response.status(), read).toBe(200);
+      continue;
+    }
     expect(response.status(), read).toBe(403);
     expect((await response.json()).error.code).toBeTruthy();
+  }
+  // A served route opens on the server's decision for this caller, which leaves the capability out of its projection.
+  if (Object.hasOwn(servedRouteReads, path)) {
+    const { servedCapability } = servedRouteReads[path as keyof typeof servedRouteReads].access;
+    const { capabilities } = await (await api("/me/authz")).json() as { capabilities: { feature: string }[] };
+    expect(capabilities.map(capability => capability.feature), path).not.toContain(servedCapability);
   }
 }
 
