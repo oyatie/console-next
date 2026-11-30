@@ -3,9 +3,10 @@ use super::*;
 use tokio::task::JoinHandle;
 
 /// Reviewers in one cycle write side by side: a save stopped mid-transaction
-/// holds its own subject, not the cycle, against the other reviewers. A stage
-/// change still waits for the saves in flight, and a save behind an uncommitted
-/// stage change waits for it and then sees the new stage. Reads wait for none.
+/// holds its own subject, not the cycle, against the other reviewers and a
+/// late enrollment. A stage change still waits for the saves in flight, and a
+/// save behind an uncommitted stage change waits for it and then sees the new
+/// stage. Reads wait for none.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn reviewers_in_one_cycle_write_side_by_side_and_stage_changes_exclude_them(pool: PgPool) {
     let f = Fixture::new(&pool).await;
@@ -72,6 +73,13 @@ async fn reviewers_in_one_cycle_write_side_by_side_and_stage_changes_exclude_the
     let other = spawn_send(&router, "PUT", self_review, &f.admin, Some(draft.clone()));
     let (status, body) = finishes_past(&pool, stopped_pid, other).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    // So does a late enrollment into the open cycle.
+    let late_joiner = seed_employee(&pool, OrgId::one(), "Late Joiner", "Quality", 8).await;
+    let enrol =
+        json!({"cycle_id": cycle_id, "employee_id": late_joiner, "manager_user_id": f.manager_id});
+    let enrolment = spawn_send(&router, "POST", SUBJECTS.to_owned(), &f.admin, Some(enrol));
+    let (status, body) = finishes_past(&pool, stopped_pid, enrolment).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(
         waiter_on(&pool, stop_pid).await,
         stopped_pid,
