@@ -17,9 +17,11 @@ beforeAll(async () => {
       import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
       import { i18n, loadCatalog } from '@console/i18n';
       import { Home } from '/apps/web/src/features/home/Home.tsx';
+      import { InboxPage } from '/apps/web/src/features/home/ui/inbox-page.tsx';
       import '/apps/web/src/app.css';
 
-      if (location.hash === '#home') {
+      const mode = location.hash.slice(1);
+      if (mode === 'home' || mode === 'inbox') {
         await loadCatalog('en');
         i18n.set('en');
         document.documentElement.lang = 'en';
@@ -41,14 +43,19 @@ beforeAll(async () => {
             for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.__shifts.push({ at: entry.startTime, value: entry.value });
           }).observe({ type: 'layout-shift', buffered: true });
         }
-        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        // On the inbox, a read nobody shows is dropped at once, as after the cache's idle time: the way back to the
+        // to-do list then starts from the chip's rows as its placeholder.
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, ...(mode === 'inbox' ? { gcTime: 0 } : {}) } } });
         const root = createRootRoute();
         const router = createRouter({
-          routeTree: root.addChildren([createRoute({ getParentRoute: () => root, path: '/', component: () => React.createElement(Home, { canOrgStructure: true }) })]),
-          history: createMemoryHistory({ initialEntries: ['/'] }),
+          routeTree: root.addChildren([
+            createRoute({ getParentRoute: () => root, path: '/', component: () => React.createElement(Home, { canOrgStructure: true }) }),
+            createRoute({ getParentRoute: () => root, path: '/inbox', component: () => React.createElement(InboxPage, { canOrgStructure: true }) }),
+          ]),
+          history: createMemoryHistory({ initialEntries: [mode === 'home' ? '/' : '/inbox'] }),
         });
-        // The shell's frame: a viewport-high column, so the lower pane sits on its foot.
-        createRoot(document.getElementById('root')).render(React.createElement('div', { style: { display: 'flex', flexDirection: 'column', height: '100vh' } },
+        // The shell's frame: a viewport-high column with no bars around it, so the lower pane sits on its foot.
+        createRoot(document.getElementById('root')).render(React.createElement('div', { style: { display: 'flex', flexDirection: 'column', height: '100vh', '--frame-top': '0px', '--frame-bottom': '0px' } },
           React.createElement(QueryClientProvider, { client }, React.createElement(RouterProvider, { router }))));
       }
     `,
@@ -66,7 +73,7 @@ const item = (id: string, due: string, days: number) => ({
 });
 const inbox = {
   items: [item("INS-1", "2026-11-12T09:00:00+09:00", 2), item("INS-2", "2026-11-20T09:00:00+09:00", 10)],
-  total: 2, total_is_exact: true, next_cursor: null, unavailable: [], available_filters: ["turn"],
+  total: 2, total_is_exact: true, next_cursor: null, unavailable: [], available_filters: ["turn", "scheduled"],
   attention_filters: [{ key: "all", total: 2, total_is_exact: true }], counts: { turn: { total: 2, total_is_exact: true } },
   upcoming: [], has_work: true, quick_starts: [], as_of: "2026-11-10T09:00:00+09:00",
 };
@@ -78,6 +85,7 @@ const facets = {
   total: 2054, status: [{ value: "ACTIVE", count: 2054 }, { value: "LEAVE", count: 37 }], employment_type: [], legal_entity: [], workplace: [],
   review: { identity_review_required: 0, register_review_required: 546, home_branch_review_required: 0, lifecycle_apply_failed: 0, contract_ended: 0, contract_ending_before: 42 },
 };
+const scheduled = { ...inbox, items: [], total: 0 };
 const structure = {
   tenant_name: "Saeon", phase: "OPERATING", unplaced: [],
   entities: [{ id: "ent-1", kind: "LEGAL_ENTITY", name: "Saeon Precision", version: 1, headcount: 757, direct_headcount: 0, dispatched_headcount: 0, chips: [], children: [] }],
@@ -88,9 +96,10 @@ test("the worklist's lower pane does not move or resize when the band reads land
   const held = Promise.withResolvers<void>();
   const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/api/v1/**", async route => {
-    const path = new URL(route.request().url()).pathname;
+    const url = new URL(route.request().url());
+    const path = url.pathname;
     if (path === "/api/v1/employees/facets" || path === "/api/v1/org-structure") await held.promise;
-    const body = { "/api/v1/me/action-inbox": inbox, "/api/v1/access/me": access, "/api/v1/employees/facets": facets, "/api/v1/org-structure": structure,
+    const body = { "/api/v1/me/action-inbox": url.searchParams.get("filter") === "scheduled" ? scheduled : inbox, "/api/v1/access/me": access, "/api/v1/employees/facets": facets, "/api/v1/org-structure": structure,
       "/api/v1/users/me": { display_name: "Tester", tenant: { name: "Saeon", phase: "OPERATING", go_live_at: "2026-01-01T00:00:00Z" } } }[path];
     await route.fulfill(reply(body ?? { items: [], next_cursor: null }));
   });
@@ -120,6 +129,37 @@ test("the worklist's lower pane does not move or resize when the band reads land
     expect(result.shiftAfterRelease).toBe(0);
   } finally {
     held.resolve();
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.unroute("**/api/v1/**");
+  }
+}, 60_000);
+
+test("the inbox keeps its lower pane through a chip's empty read and the way back, and opens a deadline from it", async () => {
+  const { page } = mounted;
+  const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  let turnReads = 0;
+  await page.route("**/api/v1/**", async route => {
+    const url = new URL(route.request().url());
+    // The way back to the to-do list answers late, so the chip's rows stand in for it meanwhile.
+    if (url.searchParams.get("filter") === "turn" && ++turnReads > 1) await new Promise(resolve => setTimeout(resolve, 400));
+    const body = { "/api/v1/me/action-inbox": url.searchParams.get("filter") === "scheduled" ? scheduled : inbox, "/api/v1/access/me": access,
+      "/api/v1/employees/facets": facets, "/api/v1/org-structure": structure,
+      "/api/v1/users/me": { display_name: "Tester", tenant: { name: "Saeon", phase: "OPERATING", go_live_at: "2026-01-01T00:00:00Z" } } }[url.pathname];
+    await route.fulfill(reply(body ?? { items: [], next_cursor: null }));
+  });
+  try {
+    await page.goto("about:blank");
+    await page.goto(`${baseUrl}#inbox`);
+    await page.getByText("Saeon Precision").waitFor();
+    await page.locator("#inbox-chip-scheduled").click();
+    await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(0);
+    await page.locator("[data-deadline-strip] button").first().click();
+    await expect.poll(() => page.locator('[data-pane="record"]').textContent()).toContain("Filing INS-1");
+    await page.locator("#inbox-chip-scheduled").click();
+    await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(2);
+    const strips = await page.evaluate(() => (window as unknown as { __frames: { key: string }[] }).__frames.map(frame => frame.key.split("|")[0]));
+    expect(new Set(strips.filter(Boolean)).size).toBe(1);
+    expect(strips.slice(strips.findIndex(Boolean)).filter(place => !place)).toEqual([]);
+  } finally {
+    await page.unroute("**/api/v1/**");
   }
 }, 60_000);
