@@ -40,8 +40,9 @@ test('the nightly run tests its own commit: the suites take no commit input and 
     // one or a bump is reviewed here; each shell, step or default, is bash; no job runs in a container image, and no
     // service mounts anything or takes an option other than a health check, so no image reaches the tree; no checkout
     // names another ref or repository; no artifact comes from another repository, nor from another run except the
-    // database timings; no run step names git or gh. Not pinned: a command reached through env or quoting indirection
-    // or a script the step runs, or a download such as curl unpacked over the tree.
+    // database timings, whose download is fixed as it is today; no run step names git or gh. Not pinned: a command
+    // reached through env or quoting indirection or a script the step runs, or a download such as curl unpacked over
+    // the tree.
     const workflow = read(suite);
     assert.ok([undefined, 'bash'].includes(workflow.defaults?.run?.shell), `${suite}: default shell`);
     for (const [id, called] of Object.entries(workflow.jobs)) {
@@ -60,6 +61,9 @@ test('the nightly run tests its own commit: the suites take no commit input and 
           assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: artifact from another repository`);
           if (!(suite === 'db-tests.yml' && step.with?.name === 'db-test-timings'))
             assert.equal(Object.hasOwn(step.with ?? {}, 'run-id'), false, `${suite} ${id}: artifact from another run`);
+          // The one exemption reads the run the trusted timings lookup names, into its own cache directory.
+          else assert.deepEqual(step.with, {name:'db-test-timings', 'run-id':'${{ needs.db-test-timing-source.outputs.run-id }}',
+            'github-token':'${{ github.token }}', path:'.cache/db-test-timings'}, `${suite} ${id}: timings download`);
         }
         if (!step.uses?.startsWith('actions/checkout@')) continue;
         assert.equal(Object.hasOwn(step.with ?? {}, 'ref'), false, `${suite} ${id}: checkout ref`);
