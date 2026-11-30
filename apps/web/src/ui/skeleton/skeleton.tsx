@@ -27,9 +27,8 @@ export type ReadLayout = "list" | "record" | "form" | "grid";
 
 /** Page containers retain their shape while required reads are pending. */
 /** A read's loading shape; `still` draws only the shape, as the room a failed first read keeps, never a loading status. */
-export function ReadSkeleton({ layout = "list", still = false }: { layout?: ReadLayout; still?: boolean }) {
-  const status = still ? {} : { role: "status", "aria-busy": true, "aria-label": t("common.loading") } as const;
-  return <div className="page" data-read-layout={layout} {...status}>
+export function ReadSkeleton({ layout = "list", still }: { layout?: ReadLayout; still?: boolean }) {
+  return <div className="page" data-read-layout={layout} role={still ? undefined : "status"} aria-busy={!still} aria-label={still ? undefined : t("common.loading")}>
     <Skeleton decorative bones={["crumb", "title", "line"]} />
     {layout === "record" ? <div className="split" data-open="true">
       <Skeleton decorative bones={["block", "block"]} />

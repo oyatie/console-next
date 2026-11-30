@@ -42,7 +42,8 @@ function getPhoneSnapshot() {
 const ConsolePhoneTop = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneTop })));
 const ConsolePhoneBottom = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneBottom })));
 const OutageBanner = lazy(() => chunk(import("../../ui/live/outage-banner")).then(m => ({ default: m.OutageBanner })));
-const StalenessBar = lazy(() => chunk(import("../../ui/live/staleness-bar")).then(m => ({ default: m.StalenessBar })));
+const stalenessBar = () => import("../../ui/live/staleness-bar");
+const StalenessBar = lazy(() => chunk(stalenessBar()).then(m => ({ default: m.StalenessBar })));
 
 export function ConsoleShell(props: { children?: ReactNode; pending?: boolean }) {
   return <ShellFrame layout={ConsoleLayout} {...props} />;
@@ -72,9 +73,8 @@ function ConsoleLayout({
   const locale = useSyncExternalStore(i18n.subscribe, () => i18n.locale, () => i18n.locale);
   const noticesActive = !platform && !restoring && Boolean(session.token);
   const notices = useSyncExternalStore(healthStatus.subscribe, healthStatus.get, healthStatus.get);
-  useEffect(() => healthStatus.mount(noticesActive), [noticesActive]);
-  // Fetched while the network is there: the notice says it has gone, when no chunk can be fetched.
-  useEffect(() => void (noticesActive && localChunk(import("../../ui/live/staleness-bar")).catch(() => undefined)), [noticesActive]);
+  // The staleness notice's chunk is fetched while the network is there: the notice says it has gone, when none can be.
+  useEffect(() => { if (noticesActive) void localChunk(stalenessBar()).catch(() => undefined); return healthStatus.mount(noticesActive); }, [noticesActive]);
   const showOutage = noticesActive && notices.outage !== null;
   const showStale = noticesActive && notices.stale;
   // The count is a read like the frame's own: it waits for the session's event stream, so the stream opens first.
