@@ -114,7 +114,8 @@ test('proof runs on dev for a dispatch, a green platform push or a green nightly
     {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}])
     assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...change}}}), false, JSON.stringify(change));
   // Every other job, including the signing one, waits for a proof that named a commit.
-  assert.doesNotMatch(workflow.jobs.publish.if, /always\(\)|cancelled\(\)|failure\(\)/);
+  // Neither case nor a space before the parenthesis hides a status function.
+  assert.doesNotMatch(workflow.jobs.publish.if, /\b(always|cancelled|failure|success)\s*\(/i);
   assert.equal(workflow.jobs.gates.needs, 'proof');
   const jobIf = (job, needs) => runInNewContext(expression(workflow.jobs[job].if), {needs, always:() => true});
   const expression = value => value.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
