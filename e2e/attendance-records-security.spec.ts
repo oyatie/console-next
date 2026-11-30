@@ -70,11 +70,15 @@ for (const kind of ["different-tenant", "lower-grant"] as const) {
       expect(await w.history()).toEqual(before);
       await expect(form.getByRole("textbox", { name: /^사유/ })).toHaveValue("권한 거절 확인");
       await expectAccessible(admin, `${kind} ${mode} refusal`);
-      await form.getByRole("button", { name: "닫기", exact: true }).last().click();
-      await expect(form.getByRole("status")).toContainText("한 번 더 누르면 닫습니다");
-      await form.getByRole("button", { name: "닫기", exact: true }).last().click();
+      // The form is the day's pane: Escape from one of its buttons warns while the reason is typed, and a second
+      // Escape closes the pane.
+      await form.getByRole("button", { name: t("attendanceRecords.back"), exact: true }).focus();
+      await admin.keyboard.press("Escape");
+      await expect(form.getByRole("status").filter({ hasText: t("composer.unsaved") })).toBeVisible();
+      await expect(form.getByRole("textbox", { name: /^사유/ })).toHaveValue("권한 거절 확인");
+      await admin.keyboard.press("Escape");
       await expect(form).toBeHidden();
-      await day.getByRole("button", { name: "닫기", exact: true }).last().click();
+      await expect(day).toBeHidden();
     }
     await admin.context().close();
   });
