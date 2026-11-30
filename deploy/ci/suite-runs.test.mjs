@@ -339,8 +339,9 @@ test('a planning run ignores only its own unfinished run', async () => {
 const planning = fixture => suiteGate(fixture, {ownRun:9999});
 for (const [reason, change, planned, published] of [
   ['a dev push in progress', fixture => {}, {pending:[{workflow:'db-tests.yml', id:1}], refusals:[]}, ['db-tests.yml (in_progress)']],
-  ['a queued dev push', fixture => { fixture.database.status = 'queued'; },
-    {pending:[], refusals:['db-tests.yml (missing candidate run)']}, ['db-tests.yml (queued)']],
+  // A run waiting for its concurrency slot, a runner or an approval has not started testing the candidate.
+  ...['queued', 'pending', 'waiting', 'requested'].map(status => [`a ${status} dev push`, fixture => { fixture.database.status = status; },
+    {pending:[], refusals:['db-tests.yml (missing candidate run)']}, [`db-tests.yml (${status})`]]),
   ...['workflow_dispatch', 'pull_request', 'schedule'].map(event => [`a ${event} in progress`, fixture => { fixture.database.event = event; },
     {pending:[], refusals:['db-tests.yml (missing candidate run)']}, ['db-tests.yml (in_progress)']]),
   ['a push in progress off dev', fixture => { fixture.database.head_branch = 'feature'; },
