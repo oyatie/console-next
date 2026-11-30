@@ -5,6 +5,7 @@ import { expectAccessible } from "./a11y";
 import { go, option } from "./flows";
 import { registerAt, setName } from "./helpers/entity";
 import { openTenant } from "./helpers/tenant";
+import { orgRail } from "./helpers/roster";
 import { setLocale } from "./shell";
 import { fillEntity, setupCompany } from "./setup-flows";
 
@@ -46,12 +47,10 @@ test("the English UI names a 법인 by its English name on every surface, and Ko
   await expect(p.getByRole("link", { name: EN }).first()).toBeVisible();
   await english(p.getByRole("main"));
 
-  // The roster: its company column and its scope picker.
+  // The roster: its company column and its 소속 rail.
   await go(p, "/people");
   await english(p.getByRole("row").filter({ hasText: "김영문" }));
-  await p.getByRole("button", { name: /^Scope · / }).click();
-  await english(p.getByRole("dialog", { name: "Choose a scope" }));
-  await p.keyboard.press("Escape");
+  await english(orgRail(p, en));
 
   // The register sheet's scope (one 법인).
   await go(p, "/people/new");

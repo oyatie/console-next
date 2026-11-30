@@ -7,6 +7,8 @@ import { openUnit } from "./helpers/structure";
 import { setupCompany, startOperations } from "./setup-flows";
 import { signOff } from "./sheet";
 import { holdRead } from "./helpers/read";
+import { rosterStat } from "./helpers/roster";
+import { ko } from "../packages/i18n/src/catalogs/ko";
 
 // of the record's rail, and no screen offered 등록 취소 although the server served it.
 
@@ -73,7 +75,7 @@ test("퇴직 from the record, refused where it must be, closed alone, and the pe
   const table = admin.getByRole("grid");
   await expect(table).not.toHaveAttribute("data-state", "loading");
   await expect(table).not.toContainText("떠날사람");
-  await admin.getByRole("group", { name: /상태/ }).getByRole("button", { name: /^퇴직( · 3년 보관)? \d/ }).click();
+  await rosterStat(admin, ko["people.stat.exited"]).button.click();
   await expect(table).toContainText("떠날사람");
   // 인원 is 재직 + 휴직 (design-language §인원): the leaver is out of it, and 미래입사 (입사 예정) is not counted in it.
   const hq = await openUnit(admin, "본사");

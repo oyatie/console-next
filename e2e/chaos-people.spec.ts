@@ -1,7 +1,7 @@
 import { loadCatalog, t } from "@console/i18n";
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { fillRegister, pressRegister, receiptOf, registerSheet } from "./helpers/register";
+import { fillRegister, pressRegister, receiptOf, registerCommit, registerSheet } from "./helpers/register";
 import { apiAs, faultNext, NETWORK_ERROR, sent, soloTenant } from "./chaos";
 import { go, kstDate } from "./flows";
 import { setupCompany } from "./setup-flows";
@@ -38,7 +38,7 @@ test("register on a bad connection: a lost answer still makes one employee, and 
   const checking = registerSheet(admin).getByRole("alert").filter({ hasText: "처리 여부 확인 중" });
   await expect(checking).toContainText(NETWORK_ERROR);
   await expect(registerSheet(admin).getByRole("textbox", { name: /^이름/ })).toHaveValue("유실직원");
-  await expect(registerSheet(admin).getByRole("button", { name: /^직원 등록 1명 적용(?: ⌘|$)/ })).toBeDisabled();
+  await expect(await registerCommit(admin)).toBeDisabled();
   await admin.keyboard.press("Enter");
   expect(creates.count()).toBe(1);
   await expectAccessible(admin, "register employee: a lost answer");
@@ -60,7 +60,8 @@ test("register on a bad connection: a lost answer still makes one employee, and 
   await fillRegister(admin, { name: "느린직원", number: "CH-0002", unit: "인사팀", hired: kstDate() });
   const again = sent(admin, /\/api\/v1\/employees$/);
   await faultNext(admin, /\/api\/v1\/employees$/, "slow");
-  await registerSheet(admin).getByRole("button", { name: /^직원 등록 1명 적용 · 다음 직원/ }).dblclick();
+  await registerSheet(admin).getByRole("switch", { name: t("register.createMore"), exact: true }).check();
+  await (await registerCommit(admin)).dblclick();
   await expect(receiptOf(admin, "느린직원")).toBeVisible({ timeout: 15_000 });
   await expect(registerSheet(admin).getByRole("textbox", { name: /^이름/ })).toHaveValue("");
   test.info().annotations.push({ type: "sends", description: `register double press: ${again.count()} POST, ${again.keys().size} key` });

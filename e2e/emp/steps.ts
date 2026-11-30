@@ -1,17 +1,16 @@
 import { expect, type Page } from "@playwright/test";
 import { go } from "../flows";
+import { rosterFind } from "../helpers/roster";
 import { HERO } from "./universe";
 
 // Steps the employee-record specs share: opening a person, the record's own sheets, the grade list.
 
 export const cardHeading = (page: Page, name = HERO.name) => page.getByRole("heading", { name, level: 1 });
 
-/** Opens a person's 인사카드 from the roster by an exact 사번 (Enter on an exact number opens that person). */
+/** Opens a person's 인사카드 from the roster by an exact 사번 (the roster opens a person as soon as its search is exactly their number). */
 export async function openByNumber(page: Page, no: string, name: string, status?: "EXITED") {
   await go(page, status ? `/people?status=${status}` : "/people");
-  const find = page.getByRole("searchbox", { name: "이름 또는 사번" });
-  await find.fill(no);
-  await find.press("Enter");
+  await rosterFind(page).fill(no);
   await expect(cardHeading(page, name)).toBeVisible();
 }
 

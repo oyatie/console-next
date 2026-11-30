@@ -45,6 +45,12 @@ export async function fillRegister(page: Page, p: Person, c: C = plain) {
   await s.getByRole("textbox", { name: /^기본급/ }).fill("3000000");
 }
 
+/** The Console sheet's one commit (등록); its 다음 사람도 등록 switch decides whether the sheet stays open. */
+export async function registerCommit(page: Page) {
+  await loadCatalog("ko");
+  return registerSheet(page).getByRole("button", { name: t("register.run.submit"), exact: true });
+}
+
 /** The sheet's commit for one person, or with `next` the one that keeps the sheet open for the next person. */
 export async function pressRegister(page: Page, next = false, c: C = plain) {
   await loadCatalog("ko");
@@ -52,7 +58,7 @@ export async function pressRegister(page: Page, next = false, c: C = plain) {
   if (await page.locator("html").getAttribute("data-experience") === "console") {
     const createMore = sheet.getByRole("switch", { name: t("register.createMore"), exact: true });
     if (await createMore.isChecked() !== next) await c.click(createMore);
-    await c.click(sheet.getByRole("button", { name: t("register.run.submit"), exact: true }));
+    await c.click(await registerCommit(page));
     return;
   }
   const label = t("composer.commit.count", { action: t("composer.action.registration"), count: 1, unit: t("composer.unit.people"), verb: t("composer.verb.apply") });
