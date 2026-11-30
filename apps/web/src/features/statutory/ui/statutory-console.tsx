@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -115,14 +115,14 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
     placeholderData: keepPreviousData,
   });
 
-  const openedRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const linked = search.filing && tasks.data?.items.find((task) => task.filing_obligation_id === search.filing);
-    if (linked && linked.state !== "LEGAL_REVIEW" && openedRef.current !== search.filing) {
-      openedRef.current = search.filing;
-      setInspectedId(taskKey(linked));
-    }
-  }, [search.filing, tasks.data]);
+  // A linked filing opens once, in the render its row first appears in: opened a frame later, the pane would narrow a
+  // list already drawn wide.
+  const [openedFiling, setOpenedFiling] = useState<string>();
+  const linked = search.filing && openedFiling !== search.filing ? tasks.data?.items.find((task) => task.filing_obligation_id === search.filing) : undefined;
+  if (linked && linked.state !== "LEGAL_REVIEW") {
+    setOpenedFiling(search.filing);
+    setInspectedId(taskKey(linked));
+  }
 
   const undo = useCommand({
     run: (task: FilingTask, key) => recordFiling(task, { expected_version: task.version, action: "UNDO" }, key),
