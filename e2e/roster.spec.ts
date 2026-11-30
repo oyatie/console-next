@@ -6,6 +6,7 @@ import { go } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { rosterXlsx } from "./workbook";
 import { expectStat, recordPane, rosterFind, rosterStat } from "./helpers/roster";
+import { SINGLE_KEYS_KEY } from "../apps/web/src/lib/prefs";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -47,7 +48,8 @@ async function importRoster(admin: Page) {
 }
 
 // G1 proofs (design §11): a 3,000-row roster stays virtualized, chips are server totals, the number jump,
-// select-all only up to what one bulk command takes, J/K and / only inside the table, Back restores the search.
+// select-all only up to what one bulk command takes, J/K only inside the table, / only while the device has single
+// keys on, Back restores the search.
 test("the roster at 3,000 people: virtualized paging, server counts, jump, bounded select-all, region-only keys", { tag: "@hr" }, async ({ browser }) => {
   test.setTimeout(600_000);
   const { admin } = await tenantWithExecutive(browser, "rosterco", COMPANY);
@@ -116,12 +118,16 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, bound
   await find.fill("");
   const ofTotal = t("people.index.range", { start: 1, end: 1, total }).replace(/^.*?(?= \/ )/, "");
   await expect(admin.getByText(new RegExp(`${ofTotal}$`))).toBeVisible(); // the pages scrolled through earlier are still cached
-  // Outside the table J/K move nothing; "/" reaches the roster's search from its heading too (the whole roster
-  // workspace takes it, not only the table).
+  // Outside the table J/K move nothing. "/" is the shell's page key to the screen's search, so it reaches the roster's
+  // search from its heading too, and waits while this device has single keys off (WCAG 2.1.4).
   const heading = admin.getByRole("heading", { name: t("roster.head.title"), level: 1 });
   await heading.focus();
   await admin.keyboard.press("j");
   await expect(heading).toBeFocused();
+  await admin.evaluate(key => localStorage.setItem(key, "off"), SINGLE_KEYS_KEY);
+  await admin.keyboard.press("/");
+  await expect(heading).toBeFocused();
+  await admin.evaluate(key => localStorage.removeItem(key), SINGLE_KEYS_KEY);
   await admin.keyboard.press("/");
   await expect(find).toBeFocused();
   await toEnd(); // the Latin names are the last rows

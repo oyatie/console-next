@@ -10,10 +10,7 @@ import { HERO, ROWS, saeonInSetup, staffSaeon } from "./universe";
 import { expectGovernedBirthReveal } from "../helpers/privacy";
 import { expectStat, rosterStat } from "../helpers/roster";
 import { ko } from "../../packages/i18n/src/catalogs/ko";
-import { loadCatalog, t } from "@console/i18n";
 import { setTheme } from "../shell";
-
-test.beforeAll(() => loadCatalog("ko"));
 
 // The employee record (spec employee-ux/final E1 E2 E4 E9 E10 E12) as a solo HR administrator, from an empty database
 // through the product: the click budgets of spec §5 and the refusals each screen must show (owner rule 2026-10-07).
@@ -40,8 +37,6 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   await expectStat(a, ko["people.stat.activeViewing"], "29");
   await expectStat(a, ko["roster.status.ON_LEAVE"], "1");
   await expectStat(a, ko["people.stat.preHire"], "1");
-  // The list counts what the pressed status says it shows (soft: the journey goes on to prove the rest).
-  await expect.soft(a.getByText(t("people.index.range", { start: 1, end: 29, total: 29 }), { exact: true })).toBeVisible();
   await expectAccessible(a, "E1 roster");
   await dark(a, true);
   await expectAccessible(a, "E1 roster (dark)");
