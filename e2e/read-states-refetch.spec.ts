@@ -135,25 +135,32 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
         const mountedHead = await heading.elementHandle();
         held = true;
         let control: Locator;
+        // Where the person's pointer rests on the control as they start the read: the read leaves the control under it.
+        const pointer = async () => { const box = (await control.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+        let at: { x: number; y: number };
         if ("date" in row) {
           const orgDate = row.path === "/org" || row.path === "/org/entities" || row.path === "$entity";
+          control = orgDate ? main.getByRole("button", { name: /^기준일 · / }) : main.getByRole("button", { name: "달력 열기", exact: true }).first();
+          at = await pointer();
           const field = (orgDate ? await openAsOf(page) : main).getByRole("textbox", { name: /^기준일/ });
           await field.fill(kstDate(-1));
           await field.press("Tab");
-          control = orgDate ? main.getByRole("button", { name: /^기준일 · / }) : main.getByRole("button", { name: "달력 열기", exact: true }).first();
           if (orgDate) await expect(control.locator("time")).toHaveAttribute("datetime", kstDate(-1));
         } else if ("search" in row) {
           const field = main.getByRole("textbox", { name: row.search }).or(main.getByRole("searchbox", { name: row.search })).or(main.getByRole("combobox", { name: row.search }));
-          await field.fill("읽기 유지");
           control = field;
+          at = await pointer();
+          await field.fill("읽기 유지");
           await control.focus();
         } else if ("select" in row) {
           control = main.getByRole("button", { name: / 역할$/ });
+          at = await pointer();
           await control.click();
           await page.getByRole("option", { name: role.name_ko, exact: true }).click();
         } else {
           const name = { name: row.button, exact: typeof row.button === "string" };
           control = main.getByRole("button", name).or(main.getByRole("link", name));
+          at = await pointer();
           await control.focus();
         }
         const mountedControl = await control.elementHandle();
@@ -168,6 +175,7 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
         const started = Date.now();
         await expect.poll(async () => {
           intact &&= await control.count() === 1 && await mountedControl!.evaluate(el => el.isConnected && document.activeElement === el);
+          intact &&= await mountedControl!.evaluate((el, { x, y }) => { const r = el.getBoundingClientRect(); return r.left <= x && x <= r.right && r.top <= y && y <= r.bottom; }, at);
           intact &&= await mountedHead!.evaluate(el => el.isConnected);
           for (const bar of chrome) intact &&= await bar.evaluate(el => el instanceof Element && el.isConnected && el.getClientRects().length > 0);
           if (reserve) {
@@ -220,6 +228,8 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
       const picker = main.getByRole("button", { name: new RegExp(` ${unit}$`) });
       await expect(picker).toBeVisible();
       await expect(picker).toHaveAccessibleName(`${ko["attendanceRecords.scope.unavailable"]} ${unit}`);
+      // The refused view's own controls are gone: no second picker in its head, and no stepper.
+      await expect(picker).toHaveCount(1);
       const stepper = main.getByRole("button", { name: ko[tab === "day" ? "attendanceRecords.toolbar.prevDay" : "attendanceRecords.toolbar.prevMonth"], exact: true });
       await expect(stepper).toHaveCount(0);
       const recovered = page.waitForResponse(r => new URL(r.url()).pathname === `/api/v1/attendance/${tab === "day" ? "days" : "month"}` && !new URL(r.url()).searchParams.has("workplace_id") && r.ok());
