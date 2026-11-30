@@ -3,8 +3,9 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page, PlaywrightTestOptions } from "@playwright/test";
 import { seededExperience } from "../experience";
 
-// The browsers' own link and visited colours: Chromium and WebKit light, Chromium dark (color-scheme: dark), Firefox dark.
-const UA_COLOURS = ["rgb(0,0,238)", "rgb(85,26,139)", "rgb(158,158,255)", "rgb(208,173,240)", "rgb(140,140,255)", "rgb(255,173,255)"];
+// The browsers' own link and visited colours: Chromium and WebKit light, Chromium dark (color-scheme: dark), Firefox dark
+// (older builds, then the current link colour).
+const UA_COLOURS = ["rgb(0,0,238)", "rgb(85,26,139)", "rgb(158,158,255)", "rgb(208,173,240)", "rgb(140,140,255)", "rgb(255,173,255)", "rgb(0,202,219)"];
 
 /**
  * Anchors in the browser's default look on the current screen, in the light and the dark theme. `storageState` is the

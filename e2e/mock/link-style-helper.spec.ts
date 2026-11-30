@@ -37,6 +37,11 @@ for (const style of ["console", "baseline"] as const) test.describe(`link style 
         ...underline("dark"),
         `[dark] ${where}: UA colour: raw`,
       ]);
+
+      // The seed decides, not the page: a Classic page whose token draws Console's underline is still judged as Classic.
+      await page.locator("html").evaluate(html => html.style.setProperty("--link-decoration", "underline"));
+      const underlined = named(await rawAnchors(page, where, storageState)).filter(f => f.includes(": underline at rest: "));
+      expect(underlined.length > 0, underlined.join("\n")).toBe(style !== "console");
       expect(fixture.unexpected).toEqual([]);
     } finally { await page.close(); fixture.release(); }
   });
