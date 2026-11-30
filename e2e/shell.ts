@@ -5,10 +5,11 @@ import { bootEn, bootKo, type BootMessageId } from "../packages/i18n/src/catalog
 type ShellSelectors = Record<"banner" | "account" | "accountText" | "search" | "searchText" | "spacer", string>;
 // Console's classes are hashed, so its chrome is found by ids and attributes: the bar is the header that draws the
 // chrome (desk and phone), the account the menu trigger, the search the desk bar's shortcut button. It has no spacer.
+// The account's name is drawn beside the initial on a desk and spoken, not drawn, beside the phone bar's initial.
 const consoleSearch = 'header[data-surface="chrome"] button[aria-keyshortcuts~="Meta+K"]';
 const shells: Record<"baseline" | "console", Partial<ShellSelectors>> = {
   baseline: { banner: ".top", account: ".top__name", accountText: ".top__name span", search: ".top__jump", searchText: ".top__jumpText", spacer: ".top__spacer" },
-  console: { banner: 'header[data-surface="chrome"]', account: "#console-top-account, #console-phone-account", accountText: "#console-top-account > bdi", search: consoleSearch, searchText: `${consoleSearch} > bdi` },
+  console: { banner: 'header[data-surface="chrome"]', account: "#console-top-account, #console-phone-account", accountText: "#console-top-account > bdi, #console-phone-account > .sr-only", search: consoleSearch, searchText: `${consoleSearch} > bdi` },
 };
 
 /**
