@@ -11,7 +11,7 @@ test("pay group setup persists every explicit rule through the real service", as
   const { admin, exec } = await tenantInSetup(browser, "pay-group-setup", "모의급여설정상사", false, "본점", "none");
   const token = bearerOf(admin);
   try {
-    const { setup, save } = await fillPayGroup(admin, "주식회사 모의급여설정상사", "모의 월급 그룹");
+    const { setup, name, save } = await fillPayGroup(admin, "주식회사 모의급여설정상사", "모의 월급 그룹");
     const saved = admin.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/payroll/pay-groups");
     await save.click();
     const response = await saved;
@@ -38,6 +38,7 @@ test("pay group setup persists every explicit rule through the real service", as
     const listed = await api("/payroll/pay-groups");
     expect((await listed.json()).items).toEqual([created]);
     await expect(setup.getByText(t("payroll.setup.saved", { name: "모의 월급 그룹" }), { exact: true })).toBeVisible();
+    await expect(name).toHaveValue("");
     await go(admin, "/payroll");
     const card = admin.getByRole("region", { name: "모의 월급 그룹", exact: true });
     await expect(card).toContainText(t("payroll.rule.sensitive.false"));

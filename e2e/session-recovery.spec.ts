@@ -392,8 +392,8 @@ test("a refused pay group retries the edited explicit input under its original k
   });
   await page.route(REFRESH, route => route.abort());
   await submit.click();
-  await expect(setup).toContainText("연결되지 않아 저장하지 않았습니다");
-  await expect(setup.getByRole("button", { name: "기록됐는지 확인" })).toHaveCount(0);
+  await expect(setup).toContainText(t("common.failed.code.session_renewal_unreachable"));
+  await expect(setup.getByRole("button", { name: t("requestOutcome.check") })).toHaveCount(0);
   await expect(setup.getByRole("button", { name: "다시 시도", exact: true })).toHaveCount(0);
   await expect(submit).toBeEnabled();
   await name.fill("고친 그룹");
@@ -406,6 +406,7 @@ test("a refused pay group retries the edited explicit input under its original k
   await submit.click();
   expect((await saved).status()).toBe(201);
   await expect(setup.getByText(t("payroll.setup.saved", { name: "고친 그룹" }), { exact: true })).toBeVisible();
+  await expect(name).toHaveValue("");
   expect(keys[0]).toBeTruthy();
   expect(keys).toEqual([keys[0], keys[0]]);
   expect(bodies).toEqual([expect.objectContaining({ name: "원래 그룹" }), expect.objectContaining({ name: "고친 그룹" })]);
