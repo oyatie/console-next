@@ -33,7 +33,7 @@ the nightly production run for a `dev` commit without that evidence; `.github/wo
 pull request only when the pull request changes that workflow or the test tooling it names. After merging
 `dev` into your branch, run the full database suite with
 `gh workflow run db-tests.yml --ref <branch>`. The result proves only that ref at the tested commit; it never
-counts for a release. Production promotion requires first-attempt success for the database, live browser and
+counts as a release green, and a red one refuses that commit for production. Production promotion requires first-attempt success for the database, live browser and
 route-load workflows on `dev` at the candidate SHA. Of the journey specs, a pull request runs one
 (`e2e/performance/home-inbox.spec.ts`) and the merge queue adds three (`e2e/first-run-solo.spec.ts`,
 `e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in the nightly production run

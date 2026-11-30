@@ -29,7 +29,13 @@ for (const [reason, change, refused] of [
     fixture => { fixture.database.event = event; }, 'db-tests.yml (missing candidate run)']),
   ['green dispatches of the suites the nightly run did not prove', fixture => { fixture.runs['nightly.yml'] = []; },
     'e2e-live.yml (missing candidate run), route-load.yml (missing candidate run)'],
-  ['a red merge group run', fixture => { fixture.addRun('db-tests.yml', 'merge_group').conclusion = 'failure'; }, 'db-tests.yml (failure)'],
+  // A red run at the commit refuses it on whichever branch it ran; a merge group tests the very commit dev receives.
+  ['a red merge group run', fixture => {
+    Object.assign(fixture.addRun('db-tests.yml', 'merge_group'), {head_branch:`gh-readonly-queue/dev/pr-7-${'b'.repeat(40)}`, conclusion:'failure'});
+  }, 'db-tests.yml (failure)'],
+  ['a red dispatch on another branch at the commit', fixture => {
+    Object.assign(fixture.addRun('e2e-live.yml', 'workflow_dispatch'), {head_branch:'feature', conclusion:'failure'});
+  }, 'e2e-live.yml (failure)'],
   ['a red push followed by a green pull request', fixture => {
     fixture.database.conclusion = 'failure';
     fixture.addRun('db-tests.yml', 'pull_request');
@@ -139,9 +145,9 @@ for (const event of ['push', 'schedule', 'workflow_dispatch']) test(`a green pus
   assert.deepEqual(runs.map(run => run.id), [pushed.id, fixture.caller.id, fixture.caller.id]);
 });
 
-test('the database push run and the nightly run at the candidate prove production; a fork run is ignored', async () => {
+test('the database push run and the nightly run at the candidate prove production; a red fork run is ignored', async () => {
   const fixture = suiteRunsFixture(sha, candidate.repository);
-  fixture.addRun('db-tests.yml', 'push').head_repository.full_name = 'other/console';
+  Object.assign(fixture.addRun('db-tests.yml', 'pull_request'), {head_branch:'feature', head_repository:{full_name:'other/console'}, conclusion:'failure'});
   assert.deepEqual(await suiteGate(fixture), {refusals:[], runs:[accepted('db-tests.yml', fixture.database),
     accepted('e2e-live.yml', fixture.caller), accepted('route-load.yml', fixture.caller)]});
   for (const {route, params} of fixture.requests) {
@@ -151,9 +157,9 @@ test('the database push run and the nightly run at the candidate prove productio
       // Caller runs are found by commit across the repository, so a renamed or moved caller still lists its runs.
       assert.deepEqual(params, {owner:'example', repo:'console', per_page:100, head_sha:sha});
     } else if (params.workflow_id) {
+      // Suite runs are listed on every branch, so a red run at the commit anywhere is seen.
+      assert.deepEqual(params, {owner:'example', repo:'console', per_page:100, workflow_id:params.workflow_id, head_sha:sha});
       assert.equal(route, 'GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs');
-      assert.equal(params.branch, 'dev');
-      assert.equal(params.head_sha, sha);
     } else {
       assert.equal(route, 'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs');
       assert.equal(params.attempt_number, 1);

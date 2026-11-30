@@ -139,11 +139,13 @@ function inventoryRefusal(jobs, workflow, event, root) {
   if (extra) return `unexpected job ${extra.name}`;
 }
 
-// A red or rerun suite run at the candidate refuses it, whatever started the run; a green one stands in for the nightly
-// run only after a dev push, which only the database suite has. A dispatched green never reaches production.
+// A red or rerun suite run at the candidate refuses it, whatever started the run and on whichever branch; a green one
+// stands in for the nightly run only after a dev push, which only the database suite has. A dispatched green never
+// reaches production.
 async function suiteEvidence(github, params, workflow, sha) {
-  const history = await devRuns(github, params, workflow, sha);
-  const candidates = history.filter(run => isCandidateRun(run, workflow, sha) &&
+  const history = await github.paginate('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs',
+    {...params, workflow_id:workflow, head_sha:sha});
+  const candidates = history.filter(run => run?.head_sha === sha && run.path === `.github/workflows/${workflow}` &&
     run.head_repository?.full_name === `${params.owner}/${params.repo}`);
   const runs = [];
   for (const run of candidates) {
@@ -165,7 +167,7 @@ async function suiteEvidence(github, params, workflow, sha) {
       if (jobReason) return {refusal:`job ${job.name}: ${jobReason}`};
     }
     const {id, run_attempt, html_url} = run;
-    if (run.event === 'push') runs.push({workflow, id, run_attempt, html_url});
+    if (run.event === 'push' && run.head_branch === 'dev') runs.push({workflow, id, run_attempt, html_url});
   }
   return runs.length ? {runs} : {refusal:missingRun};
 }
