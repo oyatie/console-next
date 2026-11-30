@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use console_kernel_core::{AccessScope, BranchScope, OrgId, UserId};
+use console_kernel_core::{AccessScope, OrgId, UserId};
 use console_platform_authz::access::{
     AccessSnapshot, Projection, load_access_subject, project_with_access, union_branches,
 };
@@ -84,9 +84,9 @@ pub(crate) async fn tenant_principal(
     let access = resolve_access(pool, org_id, user_id, roles_held, session_family)
         .await
         .map_err(RequestContextError::EffectivePolicy)?;
-    let live_branch_scope = union_branches(&access.live_branches, &access.projection.branches);
-    let branch_scope = effective_branch_scope_for_tenant(live_branch_scope, access_scope, org_id)
-        .map_err(RequestContextError::AccessScope)?;
+    let branch_scope =
+        effective_branch_scope_for_tenant(access.projection.branches, access_scope, org_id)
+            .map_err(RequestContextError::AccessScope)?;
     let mut effective_feature_grants =
         effective_feature_grants(pool, org_id, user_id, &branch_scope).await?;
     effective_feature_grants.extend(access.projection.grants);
@@ -111,7 +111,7 @@ pub(crate) async fn effective_feature_grants(
     pool: &PgPool,
     org: OrgId,
     user: UserId,
-    scope: &BranchScope,
+    scope: &console_kernel_core::BranchScope,
 ) -> Result<Vec<EffectiveFeatureGrant>, RequestContextError> {
     let scope = scope.clone();
     with_org_conn::<_, _, LoadError>(pool, org, move |tx| {
@@ -128,8 +128,7 @@ pub(crate) async fn effective_feature_grants(
 /// What the access model adds to one principal.
 struct AccessResolution {
     pub is_ops: bool,
-    /// The account's legacy branch memberships, read in the grants' transaction.
-    pub live_branches: BranchScope,
+    /// Its branches also hold the account's legacy branch memberships.
     pub projection: Projection,
 }
 
@@ -185,14 +184,14 @@ async fn resolve_access(
     .await
     .map_err(|LoadError(e)| e)?;
     let access = Arc::new(AccessSnapshot::new(subject));
-    let projection = project_with_access(&access);
+    let mut projection = project_with_access(&access);
+    projection.branches = union_branches(&live_branches, &projection.branches);
     let _ = ACCESS_SNAPSHOT.try_with(|slot| slot.set(access.clone()));
     for err in &projection.errors {
         tracing::warn!(org = %org, error = %err, "authz_eval_error: an access grant was denied");
     }
     Ok(AccessResolution {
         is_ops: access.subject().is_ops,
-        live_branches,
         projection,
     })
 }
