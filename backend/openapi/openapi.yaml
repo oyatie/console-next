@@ -20646,6 +20646,7 @@ paths:
         - location-consent
       operationId: getLocationConsentStatus
       summary: Read the authenticated user's location consent status
+      description: Consent is one record per person. Without branch_id the record is read whichever branch it was given in.
       security:
       - bearerAuth: []
       parameters:
@@ -55819,7 +55820,6 @@ components:
       required:
       - consent_id
       - user_id
-      - branch_id
       - state
       - may_collect
       properties:
@@ -55829,6 +55829,7 @@ components:
           $ref: '#/components/schemas/Uuid'
         branch_id:
           $ref: '#/components/schemas/Uuid'
+          description: The workplace branch the consent is recorded in. Absent only when there is no record and the account has no workplace to record a first consent in.
         state:
           $ref: '#/components/schemas/LocationConsentState'
         may_collect:

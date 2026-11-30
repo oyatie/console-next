@@ -8,6 +8,7 @@ pub use catalog::{CATALOG_ROUTE_PATHS, catalog_access, catalog_router, evidence_
 use catalog::{require_evidence_accept_with_read, require_evidence_link_with_read};
 mod ledger_export;
 mod ledger_query;
+mod location_consent;
 mod openapi;
 mod state;
 use audit_stream::{
@@ -15,6 +16,9 @@ use audit_stream::{
 };
 use ledger_export::ledger_csv;
 use ledger_query::{normalize_arrival_query, normalize_ledger_query};
+use location_consent::{
+    get_status, grant_consent, resume_consent, suspend_consent, withdraw_consent,
+};
 pub use openapi::OPENAPI_FRAGMENT;
 pub use state::ComplianceRestState;
 pub mod statutory;
@@ -257,16 +261,6 @@ struct CreateEvidenceBindingRequest {
 }
 
 #[derive(Debug, Deserialize)]
-struct StatusQuery {
-    branch_id: Option<BranchId>,
-}
-
-#[derive(Debug, Deserialize)]
-struct TransitionRequest {
-    branch_id: Option<BranchId>,
-}
-
-#[derive(Debug, Deserialize)]
 struct LocationPingRequest {
     branch_id: Option<BranchId>,
     latitude: f64,
@@ -292,25 +286,6 @@ struct LedgerRequest {
 struct AuditStreamRequest {
     limit: Option<i64>,
     offset: Option<i64>,
-}
-
-#[derive(Debug, Serialize)]
-struct LocationConsentStatusResponse {
-    consent_id: String,
-    user_id: UserId,
-    branch_id: BranchId,
-    state: LocationConsentState,
-    may_collect: bool,
-    #[serde(with = "time::serde::rfc3339::option")]
-    granted_at: Option<Timestamp>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    suspended_at: Option<Timestamp>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    resumed_at: Option<Timestamp>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    withdrawn_at: Option<Timestamp>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    updated_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Serialize)]
@@ -787,80 +762,6 @@ async fn create_evidence_binding(
     Ok(Json(result))
 }
 
-async fn get_status(
-    State(state): State<ComplianceRestState>,
-    headers: HeaderMap,
-    Query(query): Query<StatusQuery>,
-) -> Result<Json<LocationConsentStatusResponse>, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    let branch_id = resolve_requested_branch(&principal, query.branch_id)?;
-    authorize(&principal, Action::new(Feature::Login), branch_id)
-        .map_err(RestError::from_kernel)?;
-    let consent = state
-        .store
-        .current_consent(principal.user_id, branch_id)
-        .await
-        .map_err(RestError::from_store)?;
-    Ok(Json(status_response(consent)))
-}
-
-async fn grant_consent(
-    State(state): State<ComplianceRestState>,
-    headers: HeaderMap,
-    Json(body): Json<TransitionRequest>,
-) -> Result<Json<LocationConsentStatusResponse>, RestError> {
-    transition_consent(state, headers, body, ConsentTransitionKind::Grant).await
-}
-
-async fn suspend_consent(
-    State(state): State<ComplianceRestState>,
-    headers: HeaderMap,
-    Json(body): Json<TransitionRequest>,
-) -> Result<Json<LocationConsentStatusResponse>, RestError> {
-    transition_consent(state, headers, body, ConsentTransitionKind::Suspend).await
-}
-
-async fn resume_consent(
-    State(state): State<ComplianceRestState>,
-    headers: HeaderMap,
-    Json(body): Json<TransitionRequest>,
-) -> Result<Json<LocationConsentStatusResponse>, RestError> {
-    transition_consent(state, headers, body, ConsentTransitionKind::Resume).await
-}
-
-async fn withdraw_consent(
-    State(state): State<ComplianceRestState>,
-    headers: HeaderMap,
-    Json(body): Json<TransitionRequest>,
-) -> Result<Json<LocationConsentStatusResponse>, RestError> {
-    transition_consent(state, headers, body, ConsentTransitionKind::Withdraw).await
-}
-
-async fn transition_consent(
-    state: ComplianceRestState,
-    headers: HeaderMap,
-    body: TransitionRequest,
-    kind: ConsentTransitionKind,
-) -> Result<Json<LocationConsentStatusResponse>, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    let branch_id = resolve_requested_branch(&principal, body.branch_id)?;
-    authorize(&principal, Action::new(Feature::Login), branch_id)
-        .map_err(RestError::from_kernel)?;
-    let consent = state
-        .store
-        .transition_consent(ConsentTransitionCommand {
-            kind,
-            actor: Some(principal.user_id),
-            user_id: principal.user_id,
-            branch_id,
-            trace: current_trace_context(),
-            occurred_at: time::OffsetDateTime::now_utc(),
-        })
-        .await
-        .map_err(RestError::from_store)?;
-    Ok(Json(status_response(consent)))
-}
-
 // The HTTP surface only validates input and delegates; the audit carve-out is
 // bound to the REAL writer (compliance adapter-postgres `record_location_ping`),
 // so this handler carries no audit-exempt marker.
@@ -932,21 +833,6 @@ async fn export_ledger_csv(
         HeaderValue::from_static("attachment; filename=\"location-consent-ledger.csv\""),
     );
     Ok(response)
-}
-
-fn status_response(consent: LocationConsent) -> LocationConsentStatusResponse {
-    LocationConsentStatusResponse {
-        consent_id: consent.id().to_string(),
-        user_id: consent.user_id(),
-        branch_id: consent.branch_id(),
-        state: consent.state(),
-        may_collect: consent.state() == LocationConsentState::Granted,
-        granted_at: consent.granted_at(),
-        suspended_at: consent.suspended_at(),
-        resumed_at: consent.resumed_at(),
-        withdrawn_at: consent.withdrawn_at(),
-        updated_at: consent.updated_at(),
-    }
 }
 
 /// Whether any branch of the caller's effective scope admits a consent ledger read.
