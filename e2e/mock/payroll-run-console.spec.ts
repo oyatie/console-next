@@ -253,6 +253,39 @@ for (const width of [1440, 1280, 390]) {
   }
 }
 
+// A UI font that does not arrive in time leaves the document on system fonts, whose figures can be wider.
+for (const width of [1440, 1280]) {
+  test(`Console /payroll/runs/$id keeps every total inside its column with the fallback font at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { fixture, runId } = await setupSaeonPayrollRun(page);
+    await page.route("**/*.woff2", route => route.abort());
+    try {
+      await page.goto(`/payroll/runs/${runId}`);
+      await expect(page.locator("html")).toHaveAttribute("data-font-fallback", "");
+      const stats = page.locator('[data-pattern="register-totals"] dl').first();
+      await expect(stats).toContainText("2,101,473,700");
+      const fit = await stats.evaluate(dl => {
+        const main = document.getElementById("main")!;
+        const spills = [...dl.children].flatMap(cell => {
+          const figure = cell.querySelector("dd")!;
+          const range = document.createRange();
+          range.selectNodeContents(figure);
+          const text = range.getBoundingClientRect();
+          const column = cell.getBoundingClientRect();
+          return text.left < column.left - 0.5 || text.right > column.right + 0.5 ? [figure.textContent] : [];
+        });
+        return { spills, mainOverflow: main.scrollWidth - main.clientWidth };
+      });
+      expect(fit.spills).toEqual([]);
+      expect(fit.mainOverflow).toBeLessThanOrEqual(1);
+      expect(fixture.unexpected).toEqual([]);
+    } finally {
+      await page.close();
+      fixture.release();
+    }
+  });
+}
+
 test("Console /payroll/runs/$id supports row selection, attention filter, search, pagination, preview toggle, and read-only sheets", async ({
   page,
 }) => {

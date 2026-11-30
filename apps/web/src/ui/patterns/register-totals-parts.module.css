@@ -11,6 +11,11 @@
 }
 
 @media (min-width: 961px) {
+  /* Figures do not wrap here, so no column may be narrower than its figure. */
+  .totalsStats dl {
+    grid-auto-columns: minmax(min-content, 1fr);
+  }
+
   .totalsStats dd {
     font-size: var(--text-lg);
     white-space: nowrap;
