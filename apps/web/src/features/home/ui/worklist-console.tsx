@@ -170,9 +170,9 @@ function ConsoleArrangement({
   const inboxLink = mode === "home" && !loading && !inSetup && !meError && !inbox.error ? <Link to="/inbox">{t("home.inbox.viewInbox")}</Link> : undefined;
   // The strip draws the unfiltered list: a deadline the open filter leaves out opens there, in its live row.
   const selectItem = (id: string) => {
-    if (allItems.some(item => item.id === id)) select(id);
-    else if (mode === "home") { setAttention("all"); select(id); }
-    else void navigate({ to: "/inbox", search: { sel: id }, replace: true, resetScroll: false });
+    if (allItems.some(item => item.id === id)) return select(id);
+    if (!paneItems?.some(item => item.id === id)) return; // a folded group's row or a band's own row
+    if (mode === "home") { setAttention("all"); select(id); } else void navigate({ to: "/inbox", search: { sel: id }, replace: true, resetScroll: false });
   };
   const focusRecord = () =>
     surfaceRef.current

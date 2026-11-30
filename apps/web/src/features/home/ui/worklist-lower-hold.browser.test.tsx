@@ -217,6 +217,38 @@ test("on Home, a deadline the open segment leaves out opens under all", async ()
   }
 }, 60_000);
 
+test("under a segment, moving onto a folded group's row with a record open keeps the segment", async () => {
+  const { page } = mounted;
+  const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const folded = (id: string) => ({ ...item(id, "2026-11-25T09:00:00+09:00", 15), fold_key: "batch" });
+  const rows = [...inbox.items, folded("FOLD-1"), folded("FOLD-2")];
+  const all = { ...inbox, items: rows, total: 4, attention_filters: [{ key: "all", total: 4, total_is_exact: true }, { key: "today", total: 3, total_is_exact: true }] };
+  const today = { ...all, items: [rows[0], rows[2], rows[3]], total: 3 };
+  await page.route("**/api/v1/**", async route => {
+    const url = new URL(route.request().url());
+    const body = { "/api/v1/me/action-inbox": url.searchParams.get("attention") === "today" ? today : all, "/api/v1/access/me": access,
+      "/api/v1/employees/facets": facets, "/api/v1/org-structure": structure,
+      "/api/v1/users/me": { display_name: "Tester", tenant: { name: "Saeon", phase: "OPERATING", go_live_at: "2026-01-01T00:00:00Z" } } }[url.pathname];
+    await route.fulfill(reply(body ?? { items: [], next_cursor: null }));
+  });
+  try {
+    await page.goto("about:blank");
+    await page.goto(`${baseUrl}#home`);
+    await page.getByText("Saeon Precision").waitFor();
+    const segments = page.getByRole("group", { name: "Needs attention" });
+    await segments.getByRole("button", { name: /^Today/ }).click();
+    await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(2);
+    await page.locator('[role="grid"] tbody tr[data-id="INS-1"]').click();
+    await page.locator('aside[data-pane="record"]').waitFor();
+    await page.locator('[role="grid"] tbody tr[data-id="fold:FOLD-1"]').focus();
+    await page.waitForTimeout(500);
+    expect(await segments.getByRole("button", { name: /^Today/ }).getAttribute("aria-pressed")).toBe("true");
+    await page.locator('[role="grid"] tbody tr[data-id="INS-1"][aria-selected="true"]').waitFor();
+  } finally {
+    await page.unroute("**/api/v1/**");
+  }
+}, 60_000);
+
 test("a link straight to a chip draws the lower pane once, when the to-do list first answers", async () => {
   const { page } = mounted;
   const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
@@ -239,8 +271,8 @@ test("a link straight to a chip draws the lower pane once, when the to-do list f
     await page.waitForTimeout(300);
     const frames = await page.evaluate(() => (window as unknown as { __frames: { key: string }[] }).__frames.map(frame => frame.key.split("|")));
     const placesOf = (i: number) => frames.map(frame => frame[i]!);
-    // The pane and its strip each take one place, and neither leaves once drawn.
-    for (const places of [placesOf(0), placesOf(2)]) {
+    // The strip, the first row and the pane each take one place, and none leaves once drawn.
+    for (const places of [placesOf(0), placesOf(1), placesOf(2)]) {
       expect(new Set(places.filter(Boolean)).size).toBe(1);
       expect(places.slice(places.findIndex(Boolean)).filter(place => !place)).toEqual([]);
     }
