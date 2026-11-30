@@ -14,7 +14,7 @@ import { go, routeReady } from "./flows";
 import { tenantBeforeSetup } from "./setup-flows";
 
 type Area = "people" | "rest";
-export type Grantless = { admin: Page; reader: Page; themedPages: Record<"light" | "dark", Page>; token: ReturnType<typeof bearerOf> };
+type Grantless = { admin: Page; reader: Page; themedPages: Record<"light" | "dark", Page>; token: ReturnType<typeof bearerOf> };
 
 export const record = randomUUID();
 const peopleArea = /^\/(?:people|org|access)(?:[/?]|$)/;
