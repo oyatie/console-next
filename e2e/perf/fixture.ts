@@ -223,30 +223,30 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
   } finally { await subject.context().close(); }
 
   await go(admin, "/payroll/setup");
-  await admin.getByRole("main").getByRole("button", { name: t("payroll.setup.add"), exact: true }).click();
-  const sheet = admin.getByRole("dialog", { name: t("payroll.setup.add"), exact: true });
-  await sheet.getByLabel(t("payroll.entity"), { exact: false }).selectOption(urls["/org/entities/$id"]!.split("/").at(-1)!);
-  await sheet.getByLabel(t("payroll.setup.name"), { exact: false }).fill("가상 성능 급여");
-  const pay = sheet.getByRole("group", { name: t("payroll.payDateRule"), exact: false });
+  // Console sets a pay group up inline on the page, not in a sheet.
+  const setup = admin.getByRole("main");
+  await setup.getByRole("combobox", { name: t("payroll.entity") }).selectOption(urls["/org/entities/$id"]!.split("/").at(-1)!);
+  await setup.getByLabel(t("payroll.setup.name"), { exact: false }).fill("가상 성능 급여");
+  const pay = setup.getByRole("group", { name: t("payroll.payDateRule"), exact: false });
   await pay.getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
   await pay.getByLabel(t("payroll.setup.day"), { exact: false }).selectOption("LAST_DAY");
   await pay.getByLabel(t("payroll.setup.holiday"), { exact: false }).selectOption("PREVIOUS");
   for (const period of ["basePeriod", "variablePeriod"] as const) {
-    const group = sheet.getByRole("group", { name: t(`payroll.${period}`), exact: false });
+    const group = setup.getByRole("group", { name: t(`payroll.${period}`), exact: false });
     await group.getByLabel(t("payroll.setup.month"), { exact: false }).selectOption("0");
     await group.getByLabel(t("payroll.setup.startDay"), { exact: false }).selectOption("FIRST");
   }
-  await sheet.getByLabel(t("payroll.proration"), { exact: false }).selectOption("CALENDAR_DAYS");
-  await sheet.getByLabel(t("payroll.channel"), { exact: false }).selectOption("ATTESTATION_ONLY");
-  await sheet.getByLabel(t("payroll.sensitive"), { exact: false }).selectOption("false");
-  await sheet.getByRole("checkbox", { name: t("payroll.rule.MONTHLY"), exact: true }).press("Space");
+  await setup.getByLabel(t("payroll.proration"), { exact: false }).selectOption("CALENDAR_DAYS");
+  await setup.getByLabel(t("payroll.channel"), { exact: false }).selectOption("ATTESTATION_ONLY");
+  await setup.getByLabel(t("payroll.sensitive"), { exact: false }).selectOption("false");
+  await setup.getByRole("checkbox", { name: t("payroll.rule.MONTHLY"), exact: true }).press("Space");
   const groupSaved = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/payroll/pay-groups");
-  await sheet.getByRole("button", { name: commitLabel({ kind: "payGroup", mode: "save" }), exact: true }).click();
+  await setup.getByRole("button", { name: commitLabel({ kind: "payGroup", mode: "save" }), exact: true }).click();
   expect((await groupSaved).status()).toBe(201);
-  await expect(sheet).toBeHidden();
+  await expect(setup.getByText(t("payroll.setup.saved", { name: "가상 성능 급여" }), { exact: true })).toBeVisible();
 
   await go(admin, "/payroll/runs/new");
-  await chooseRadio(admin.getByRole("main"), /^가상 성능 급여 ·/);
+  await chooseRadio(admin.getByRole("main"), /^가상 성능 급여/);
   await chooseRadio(admin.getByRole("main"), new RegExp(`^${t("payroll.create.kind.REGULAR")}$`));
   const runSaved = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/payroll/runs");
   await admin.getByRole("button", { name: t("payroll.create.submit"), exact: true }).click();
