@@ -109,6 +109,24 @@ test("Console look: the registration sheet links to the run page beside the impo
   expect(await run.getAttribute("class")).toBe(await sheet.getByRole("link", { name: t("register.manyShort"), exact: true }).getAttribute("class"));
 });
 
+// Each look's foot actions are their own chunk. The sheet waits for them, so its foot never grows under the form
+// (pushing the fields up) when a slow chunk lands.
+test.each([{ look: "console", file: "register-console-footer" }, { look: "classic", file: "register-classic-footer" }])("$look look: the registration sheet opens with its foot actions in place", async ({ look, file }) => {
+  const slow = `**/${file}.tsx*`;
+  await page.route(slow, async route => { await new Promise(done => setTimeout(done, 1000)); await route.fallback(); });
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet${look === "console" ? "&look=console" : ""}`);
+    // The first frame that draws the sheet already has the foot's link to the run page.
+    const first = await page.waitForFunction(() => {
+      const sheet = document.querySelector('[role="dialog"]');
+      return sheet && { foot: !!sheet.querySelector('a[href="/people/run"]') };
+    }, undefined, { polling: "raf" });
+    expect(await first.jsonValue()).toEqual({ foot: true });
+  } finally {
+    await page.unroute(slow);
+  }
+}, 30_000);
+
 test("in both catalogs the run link and the create-more switch have different names", async () => {
   for (const lang of ["en", "ko"] as const) {
     await loadCatalog(lang);

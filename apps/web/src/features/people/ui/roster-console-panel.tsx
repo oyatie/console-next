@@ -126,13 +126,16 @@ function ConsolePeek({
       search: { ...(act ? { act } : {}), ...(cardTab ? { tab: cardTab } : {}) },
     });
 
+  // The optional tabs come together once the reads that offer attendance and pay have answered, so none lands before a
+  // tab already drawn; the documents count keeps its slot until its read answers.
+  const offered = !access.isPending && !modules.isPending;
   const panelTabs: TabItem[] = [
     { id: "basic", label: t("people.panel.tab.basic") },
     { id: "history", label: t("people.panel.tab.history") },
     ...(canAttendance ? [{ id: "attendance", label: t("people.panel.tab.attendance") }] : []),
     ...(canPayroll ? [{ id: "payroll", label: t("people.panel.tab.payroll") }] : []),
-    ...(canCerts ? [{ id: "docs", label: t("people.panel.tab.docs"), count: certs.data?.items.length }] : []),
-    ...(c.users ? [{ id: "account", label: t("people.panel.tab.account") }] : []),
+    ...(offered && canCerts ? [{ id: "docs", label: t("people.panel.tab.docs"), count: certs.data?.items.length ?? "" }] : []),
+    ...(offered && c.users ? [{ id: "account", label: t("people.panel.tab.account") }] : []),
   ];
 
   const { employmentItems, personalItems } = buildPanelBasicItems({

@@ -32,7 +32,9 @@ export function RosterConsoleRail({
   resetAll,
   phoneTools,
 }: {
-  entities: readonly LegalEntity[];
+  /** Undefined until the entities read answers: the rail's sections wait for it, so the affiliation tree heading them never
+   * lands above sections already drawn. */
+  entities: readonly LegalEntity[] | undefined;
   facets: EmployeeFacets | undefined;
   unit: string | null | undefined;
   idsActive?: boolean;
@@ -56,7 +58,7 @@ export function RosterConsoleRail({
   const activeEntityId = unit?.startsWith("le:") ? unit.slice(3) : undefined;
   const activeWorkplaceId = unit?.startsWith("wp:") ? unit.slice(3) : undefined;
 
-  const treeNodes: FilterRailTreeNode[] = entities.map((ent, idx) => {
+  const treeNodes: FilterRailTreeNode[] = (entities ?? []).map((ent, idx) => {
     const entSelected = activeEntityId === ent.id;
     const isExpanded = expandedEntities.has(ent.id) || (expandedEntities.size === 0 && idx === 0);
     return {
@@ -85,7 +87,7 @@ export function RosterConsoleRail({
       activeCount={activeFilterCount}
       phoneTools={phoneTools}
       org={
-        entities.length > 0
+        entities && entities.length > 0
           ? {
               title: t("people.rail.org"),
               all: {
@@ -99,7 +101,7 @@ export function RosterConsoleRail({
             }
           : undefined
       }
-      groups={[
+      groups={entities && [
         {
           id: "empType",
           title: t("people.rail.empType"),
