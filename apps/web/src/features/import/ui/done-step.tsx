@@ -16,11 +16,8 @@ import { RegisterGaps } from "./register-gaps";
 import { JobStep } from "./job-step";
 import { RollbackPanel } from "./rollback-panel";
 
-/**
- * What apply wrote. Differences import never writes stay with their own flows (appointment, exit, correction). In
- * `consoleMode` the screen's action bar carries the next steps, so the result names them only once.
- */
-export function DoneStep({ report, runId, consoleMode = false }: { report?: ImportReport; runId: string; consoleMode?: boolean }) {
+/** What apply wrote. Differences import never writes stay with their own flows (appointment, exit, correction). */
+export function DoneStep({ report, runId }: { report?: ImportReport; runId: string }) {
   const run = useQuery({ ...runQuery(runId), refetchOnMount: "always" });
   const navigate = useNavigate();
   const { refetch } = run;
@@ -45,7 +42,7 @@ export function DoneStep({ report, runId, consoleMode = false }: { report?: Impo
         {r.apply_summary && <> · {t("import.summary", { inserted: r.apply_summary.inserted, updated: r.apply_summary.updated, skipped: r.apply_summary.skipped })}</>}
       </p>
       <div className="form__actions">
-        {!consoleMode && <Link to="/people/import" search={{}} className="btn" reloadDocument>{t("import.again")}</Link>}
+        <Link to="/people/import" search={{}} className="btn" reloadDocument>{t("import.again")}</Link>
         {skippedRows.length > 0 && (
           <Button
             onClick={() =>
@@ -66,7 +63,7 @@ export function DoneStep({ report, runId, consoleMode = false }: { report?: Impo
             {t("import.downloadSkippedCsv", { count: skippedRows.length })}
           </Button>
         )}
-        {!consoleMode && <Link to="/people" search={{}} className="btn btn--primary">{t("import.viewEmployees")}</Link>}
+        <Link to="/people" search={{}} className="btn btn--primary">{t("import.viewEmployees")}</Link>
       </div>
     </section>
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}
