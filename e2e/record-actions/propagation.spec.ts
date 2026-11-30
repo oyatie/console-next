@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { loadCatalog } from "@console/i18n";
+import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { go, kstDate, option } from "../flows";
 import { box } from "../structure-flows";
 import { registerAt, setName } from "../helpers/entity";
@@ -21,7 +23,8 @@ async function appointHead(w: World, name: string) {
   const sheet = w.admin.getByRole("dialog", { name: "사업장장 지정" });
   await sheet.getByRole("combobox", { name: "사업장장" }).fill(name);
   await w.admin.getByRole("option", { name: new RegExp(`^${name}`) }).click();
-  await sheet.getByRole("button", { name: "사업장장 지정", exact: true }).click();
+  await loadCatalog("ko");
+  await sheet.getByRole("button", { name: commitLabel({ kind: "orgHead", mode: "assign" }), exact: true }).click();
   await expect(sheet).toBeHidden({ timeout: 15_000 });
 }
 

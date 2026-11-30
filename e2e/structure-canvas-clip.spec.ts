@@ -17,7 +17,9 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1920, height: 108
     await admin.setViewportSize(viewport);
     await setupCompany(admin, "캔버스정밀", "본사");
     await go(admin, "/org");
-    await addDepartments(admin, "본사", ["생산부", "품질부", "영업부"]);
+    // The overview draws only for a chart larger than its canvas at the closest zoom: 1920×1080 takes a taller tree.
+    const more = viewport.width > 1280 ? ["재무부", "인사부", "총무부", "구매부", "기획부", "법무부", "홍보부", "설비부", "물류부"] : [];
+    await addDepartments(admin, "본사", ["생산부", "품질부", "영업부", ...more]);
     const canvas = admin.getByRole("region", { name: "조직도", exact: true });
     const tree = canvas.getByRole("tree");
     const bottom = canvas.getByRole("group", { name: "확대·축소" }).locator("..");

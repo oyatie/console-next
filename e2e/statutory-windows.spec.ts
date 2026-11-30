@@ -4,7 +4,7 @@ import { go,kstDate,registerEmployee } from "./flows";
 import { soloTenant } from "./chaos";
 import { setupCompany,startOperations } from "./setup-flows";
 import { fillDate,signOff } from "./sheet";
-import { prepareFilingCompletion,resolveFilingNotApplicable,filingRow,filingCommand,openFiling,selectFilingFact } from "./helpers/statutory";
+import { expectToDo,prepareFilingCompletion,resolveFilingNotApplicable,filingRow,filingCommand,openFiling,selectFilingFact } from "./helpers/statutory";
 import type { FilingPage } from "@console/api/pending";
 
 const addDays=(iso:string,n:number)=>new Date(Date.parse(`${iso}T00:00:00Z`)+n*86_400_000).toISOString().slice(0,10);
@@ -36,10 +36,10 @@ test("hire today, prepare next month's exit, and resolve truthful not-applicable
   await filingCommand(await filingRow(admin,"국민연금","상실 신고","SW-1"),"처리 기록");dialog=admin.getByRole("dialog");await prepareFilingCompletion(admin,dialog);await fillDate(dialog,hire,"신고일");await dialog.getByRole("button",{name:"미리보기",exact:true}).click();await expect(dialog).toContainText("신고일을 확인하십시오");await dialog.getByRole("button",{name:"취소",exact:true}).click();
   let acquire=await filingRow(admin,"국민연금","취득 신고","SW-1");await filingCommand(acquire,"처리 기록");dialog=admin.getByRole("dialog");
   await selectFilingFact(admin,dialog,"처리 방법","미해당");await dialog.getByRole("textbox",{name:/^생년월일/}).fill("1990-01-01");await selectFilingFact(admin,dialog,"미해당 사유","연금 가입 연령 상한");await dialog.getByRole("textbox",{name:/^사유의 근거/}).fill("연령 자료 확인");await dialog.getByRole("button",{name:"미리보기",exact:true}).click();
-  const refused=admin.waitForResponse((r)=>r.request().method()==="POST"&&r.url().includes("/insurance-filings/"));await dialog.getByRole("button",{name:"미해당",exact:true}).click();const refusal=await refused;expect(refusal.status()).toBe(422);expect((await refusal.json()).error.code).toBe("filing_not_applicable_invalid");await expect(dialog.getByRole("alert").last()).toBeVisible();await expect(acquire).toContainText("해야 함");await dialog.getByRole("button",{name:"수정",exact:true}).click();await dialog.getByRole("button",{name:"취소",exact:true}).click();
+  const refused=admin.waitForResponse((r)=>r.request().method()==="POST"&&r.url().includes("/insurance-filings/"));await dialog.getByRole("button",{name:"미해당",exact:true}).click();const refusal=await refused;expect(refusal.status()).toBe(422);expect((await refusal.json()).error.code).toBe("filing_not_applicable_invalid");await expect(dialog.getByRole("alert").last()).toBeVisible();await expectToDo(acquire);await dialog.getByRole("button",{name:"수정",exact:true}).click();await dialog.getByRole("button",{name:"취소",exact:true}).click();
   await resolveFilingNotApplicable(admin,await filingRow(admin,"국민연금","취득 신고","SW-1"));await admin.getByRole("button",{name:"처리 내역",exact:true}).click();acquire=await filingRow(admin,"국민연금","취득 신고","SW-1");await expect(acquire).toContainText("미해당");
   let pane=await openFiling(acquire);await expect(pane.getByRole("definition").filter({hasText:"공단 확인"})).toHaveCount(1);await expect(pane.getByRole("term").filter({hasText:"사유의 근거·확인 내용"})).toHaveCount(1);await expect(pane.getByText("신고일",{exact:true})).toHaveCount(0);
-  await pane.getByRole("button",{name:"되돌리기",exact:true}).click();await admin.getByRole("button",{name:"해야 함",exact:true}).click();acquire=await filingRow(admin,"국민연금","취득 신고","SW-1");await expect(acquire).toContainText("해야 함");
+  await pane.getByRole("button",{name:"되돌리기",exact:true}).click();await admin.getByRole("button",{name:"해야 함",exact:true}).click();acquire=await filingRow(admin,"국민연금","취득 신고","SW-1");await expectToDo(acquire);
   await filingCommand(await filingRow(admin,"고용보험","취득 신고","SW-1"),"신고 요청·근로월 기록");dialog=admin.getByRole("dialog");
   await selectFilingFact(admin,dialog,"신고 종류","근로자 요청 취득 신고");
   await fillDate(dialog,hire,"요청일·근로월 말일");

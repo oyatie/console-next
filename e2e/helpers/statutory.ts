@@ -20,10 +20,19 @@ export async function filingRow(page: Page, insurer: string, kind: string, emplo
     await filtered;
   }
   const grid = page.getByRole("grid", { name: t("statutory.insurance"), exact: true });
-  const row = grid.getByRole("row").filter({ has: page.getByRole("gridcell", { name: `${insurer} · ${kind}`, exact: true }) });
+  // A wide list draws the filing in its own cell; beside the open pane a card joins it with the 사번 and the 사업장.
+  const row = grid.getByRole("row").filter({ hasText: `${insurer} · ${kind}` });
   await row.scrollIntoViewIfNeeded();
   await expect(row).toBeInViewport();
   return row;
+}
+
+/** A filing still to do: listed while the 해야 함 view is the one pressed (a card beside the open pane draws no state of its own). */
+export async function expectToDo(row: Locator) {
+  await loadCatalog("ko");
+  const views = row.page().getByRole("group", { name: t("statutory.action"), exact: true });
+  await expect(views.getByRole("button", { name: new RegExp(`^${t("statutory.pending")}`) })).toHaveAttribute("aria-pressed", "true");
+  await expect(row).toBeVisible();
 }
 
 /** The filing pane (신고 상세): a row's dates, facts and its commands. Needs the ko catalog. */
