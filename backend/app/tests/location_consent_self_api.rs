@@ -18,10 +18,10 @@ async fn branch(pool: &PgPool, org: Uuid, name: &str) -> Uuid {
         .bind(org).bind(name).fetch_one(pool).await.unwrap()
 }
 
-/// An ADMIN account whose scope is both branches, linked to an active employee at `home` when given.
-async fn account(pool: &PgPool, org: Uuid, branches: [Uuid; 2], home: Option<Uuid>) -> http::Ctx {
+/// An ADMIN account whose scope is these branches, linked to an active employee at `home` when given.
+async fn account(pool: &PgPool, org: Uuid, branches: &[Uuid], home: Option<Uuid>) -> http::Ctx {
     let user: UserId = http::add_user(pool, org, &["ADMIN"]).await;
-    for branch in branches {
+    for &branch in branches {
         sqlx::query("INSERT INTO user_branches (user_id,branch_id,org_id) VALUES ($1,$2,$3)")
             .bind(user.as_uuid())
             .bind(branch)
@@ -71,7 +71,7 @@ async fn an_account_without_a_workplace_reads_its_consent_and_is_told_why_it_can
     let (org, owner) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
     let branches = [branch(&pool, org, "A").await, branch(&pool, org, "B").await];
     let wide = http::ctx(&pool, org, owner, &["SUPER_ADMIN"], None).await;
-    let several = account(&pool, org, branches, None).await;
+    let several = account(&pool, org, &branches, None).await;
     for ctx in [&wide, &several] {
         let (status, body) = ctx.call("GET", STATUS, None).await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -103,7 +103,7 @@ async fn an_account_without_a_workplace_reads_its_consent_and_is_told_why_it_can
 async fn a_linked_employee_over_several_branches_consents_at_the_home_branch(pool: PgPool) {
     let (org, _) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
     let branches = [branch(&pool, org, "A").await, branch(&pool, org, "B").await];
-    let ctx = account(&pool, org, branches, Some(branches[1])).await;
+    let ctx = account(&pool, org, &branches, Some(branches[1])).await;
     let (status, body) = ctx.call("GET", STATUS, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
@@ -123,4 +123,23 @@ async fn a_linked_employee_over_several_branches_consents_at_the_home_branch(poo
             (json!(state), json!(branches[1]))
         );
     }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_unlinked_account_with_one_branch_consents_there(pool: PgPool) {
+    let (org, _) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
+    let only = branch(&pool, org, "A").await;
+    let ctx = account(&pool, org, &[only], None).await;
+    let (status, body) = ctx.call("GET", STATUS, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        (body["state"].clone(), body["branch_id"].clone()),
+        (json!("NO_RECORD"), json!(only))
+    );
+    let (status, body) = transition(&ctx, "grant", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        (body["state"].clone(), body["branch_id"].clone()),
+        (json!("GRANTED"), json!(only))
+    );
 }
