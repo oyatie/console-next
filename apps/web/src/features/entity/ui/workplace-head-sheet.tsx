@@ -68,7 +68,7 @@ export function WorkplaceHeadSheet({ w, onClose }: { w: Workplace; onClose: () =
       title={t("workplace.head.appoint")}
       layout="drawer"
       headingLevel={2}
-      action={{ kind: "orgHead", mode: "assign" }}
+      action={{ kind: "workplaceHead", mode: "assign" }}
       error={save.error}
       notice={<EntityError error={save.error} />}
       pending={save.isPending}

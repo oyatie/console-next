@@ -28,6 +28,7 @@ const ACTION_KINDS = {
   contractWage: ["payroll.employee.wage", "units"],
   payGroup: ["composer.action.payGroup", "units"],
   orgHead: ["composer.action.orgHead", "units"],
+  workplaceHead: ["workplace.head.field", "units"],
   orgDetails: ["composer.action.orgDetails", "units"],
   orgSettlement: ["composer.action.orgSettlement", "units"],
   orgCreate: ["composer.action.orgCreate", "units"],
