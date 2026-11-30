@@ -142,7 +142,8 @@ function NewApprovalLink() {
 function BaselineApprovalsPage() {
   const { box, urlQuery, source, selection: { sel, full, expand, restore, select }, filters, set, query, setQuery, inbox, items, tabs, sourceOptions } = useApprovalsSearch();
   const opened = useQuery({ ...approvalDocumentQuery(sel ?? ""), enabled: Boolean(sel), refetchOnMount: "always" });
-  const selected = (opened.data?.id === sel ? opened.data : undefined) ?? items.find(item => item.id === sel);
+  const selected = !opened.isError && !opened.isPlaceholderData
+    ? (opened.data?.id === sel ? opened.data : undefined) ?? items.find(item => item.id === sel) : undefined;
   const filtered = Boolean(urlQuery || source);
   const reset = () => { setQuery(""); set({ q: undefined, source: undefined, ...CLOSED }); };
   return (
@@ -177,8 +178,9 @@ function ConsoleApprovalsPage() {
   const effectiveSel = sel ?? (isDesktop && dismissedKey !== filterKey ? visibleItems[0]?.id : undefined);
   // The document is read by its id, so selecting never re-reads the list and a shared or reloaded link needs no list row.
   const opened = useQuery({ ...approvalDocumentQuery(effectiveSel ?? ""), enabled: Boolean(effectiveSel), refetchOnMount: "always" });
-  const openedDoc = opened.data?.id === effectiveSel ? opened.data : undefined;
-  const selected = openedDoc ?? visibleItems.find(item => item.id === effectiveSel) ?? items.find(item => item.id === effectiveSel);
+  const available = !opened.isError && !opened.isPlaceholderData;
+  const openedDoc = available && opened.data?.id === effectiveSel ? opened.data : undefined;
+  const selected = available ? openedDoc ?? visibleItems.find(item => item.id === effectiveSel) ?? items.find(item => item.id === effectiveSel) : undefined;
   // The footer stays through the command, and to say so when a later read withdraws the decision; opening another
   // document ends that. The receipt of the last decision made here is drawn again when its document is opened again.
   const offered = useDecisionOffered(openedDoc);

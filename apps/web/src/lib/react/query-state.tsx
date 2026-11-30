@@ -10,6 +10,7 @@ import { Button } from "../../ui/button/button";
 import { EmptyState } from "../../ui/empty-state";
 import { Denied, type ReadBack } from "./denied";
 import { ReadSkeleton, Skeleton, type ReadLayout } from "../../ui/skeleton/skeleton";
+import { isRetiredRead, readAuthorityGeneration } from "./retired-read";
 import { queryView, type ReadState } from "./query-view";
 import { ReadReference } from "./read-reference";
 import { ReadFailureContext } from "./read-failure-context";
@@ -24,6 +25,7 @@ import { SidePanelReadContext } from "../../ui/side-panel/read-context";
  * headed for the item, where a pane's other reads keep the short note.
  */
 export function QueryState<T>({ q, empty, children, own, loading, denied, deniedTitle, layout, back, removed, inline, keepOnLoss, need, failedTitle, failedActions, compact }: { q: ReadState<T>; own?: (code: string) => string | undefined; empty?: (d: T) => ReactNode | null; children: (d: T) => ReactNode; loading?: ReactNode; denied?: ReactNode; deniedTitle?: string; layout?: ReadLayout; back?: ReadBack; removed?: string; inline?: boolean; keepOnLoss?: boolean; need?: AccessRequirement; failedTitle?: string; failedActions?: ReactNode; compact?: boolean }) {
+  if (q.isPlaceholderData && isRetiredRead(q.data)) q = { ...q, data: undefined, isPending: true, isPlaceholderData: false };
   const online = useOnline();
   const panel = useContext(SidePanelReadContext);
   const recovery = useContext(ReadFailureContext);
@@ -41,11 +43,12 @@ export function QueryState<T>({ q, empty, children, own, loading, denied, denied
   const lost = !suppressed && keepOnLoss && q.data !== undefined && (view === "denied" || view === "not-found");
   const reference = <ReadReference error={q.error} />;
   const content = q.data !== undefined && (lost || view === "ready" || view === "stale" || offline) ? empty?.(q.data) ?? children(q.data) : null;
-  const [retained, setRetained] = useState<{ data: T | undefined; content: ReactNode }>({ data: undefined, content: null });
-  if (q.isPlaceholderData && !suppressed && retained.data !== q.data) setRetained({ data: q.data, content });
+  const generation = readAuthorityGeneration();
+  const [retained, setRetained] = useState<{ data: T | undefined; content: ReactNode; generation: number }>({ data: undefined, content: null, generation });
+  if (q.isPlaceholderData && !suppressed && retained.data !== q.data) setRetained({ data: q.data, content, generation });
   const waiting = view === "failed" || view === "loading" || (offline && q.data === undefined);
-  if ((!q.isPlaceholderData || suppressed) && !waiting && retained.data !== undefined) setRetained({ data: undefined, content: null });
-  const retainedRefetch = retained.content !== null && waiting;
+  if ((!q.isPlaceholderData || suppressed) && !waiting && retained.data !== undefined) setRetained({ data: undefined, content: null, generation });
+  const retainedRefetch = retained.content !== null && waiting && retained.generation === generation;
   const fullFailure = !inline && !retainedRefetch && (view === "failed" || offline && q.data === undefined);
   const registerFailure = recovery?.register;
   useEffect(() => {

@@ -45,7 +45,7 @@ function RecordView({ id }: { id: string }) {
   return (
     <RecordPattern
       q={query}
-      head={{ title: row?.equipment_no ?? t("equipment.asset") }}
+      head={{ title: t("equipment.asset"), recordTitle: row?.equipment_no }}
       notes={receipt && <Receipt state="recorded" message={receipt} />}
       sections={
         row && (

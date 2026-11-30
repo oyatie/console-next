@@ -130,7 +130,7 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
       q={q}
       back={{ to: toList ? "/people/exits" : "/", label: toList ? t("exit.list.title") : t("home.title") }}
       head={{
-        title: c ? t("exit.page.title", { name: c.employee_name }) : t("exit.list.title"),
+        title: t("exit.list.title"), recordTitle: c && t("exit.page.title", { name: c.employee_name }),
         titleId: "exit",
         meta: c ? <>{c.employee_number ? <bdi className="code">{c.employee_number}</bdi> : null}<StatusChips c={c} /></> : undefined,
         actions: c ? (
