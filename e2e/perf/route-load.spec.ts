@@ -57,6 +57,17 @@ test("request collector names only overlapping identical reads", { tag: "@perf" 
   });
   expect((sample as Sample & { repeated_requests?: string[] }).repeated_requests).toEqual(["GET /api/v1/employees/1?view=card"]);
   expect(summarize("/measure", "warm", [sample]).n_plus_one).toEqual(["GET /api/v1/employees/1?view=card"]);
+  // A record page that never reads its record (a refusal, another screen) did not measure the record.
+  const id = "01a22be6-973c-7725-8f37-32cc28c93e4b";
+  for (const reads of [`/api/v1/records/${id}`, "/api/v1/me/tasks"]) {
+    await page.route(`${origin}/records/${id}`, route => route.fulfill({ contentType: "text/html", body: `<!doctype html><main>Record</main>
+      <span hidden data-route-ready="" data-route-key="sample"></span><script>
+        history.replaceState({__TSR_key:'sample'}, '');
+        fetch('${reads}').then(() => document.querySelector('[data-route-ready]').dataset.routeReady='/records/${id}');
+      </script>` }));
+    expect((await measure(page, `${origin}/records/${id}`)).errors).toEqual(reads.includes(id) ? [] : [`no read of record ${id}`]);
+    await page.unroute(`${origin}/records/${id}`);
+  }
 });
 
 test("a previous document's event stream is outside the next load", { tag: "@perf" }, async ({ page }) => {

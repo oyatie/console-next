@@ -80,6 +80,10 @@ export async function measure(page: Page, url: string, expectedProtocol?: string
       throw new Error(`unregistered destination ${timing.final_path}`);
     }
     if (expectedProtocol && timing.protocol !== expectedProtocol) errors.push(`expected ${expectedProtocol}, received ${timing.protocol}`);
+    // A record whose id no read carried was never loaded: the sample measured a refusal or another screen.
+    for (const id of url.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) ?? []) {
+      if (!Object.keys(requests).some(read => read.includes(id))) errors.push(`no read of record ${id}`);
+    }
     return { ...timing, requests, repeated_requests: [...repeated], errors };
   } catch (error) {
     return { lcp_ms: null, ttfb_ms: null, longest_task_ms: null, ready_ms: null, final_path: null, protocol: null, waterfall: [], requests, repeated_requests: [...repeated], errors: [...errors, String(error).split("\n")[0]!] };
