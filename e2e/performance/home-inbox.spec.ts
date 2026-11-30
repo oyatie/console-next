@@ -42,13 +42,16 @@ test("served 2,000-person Home and its inbox stay within 2 seconds under burst",
       return url.pathname === "/api/v1/me/action-inbox" && url.searchParams.get("filter") === "turn" && !url.searchParams.has("cursor");
     };
     admin.on("request", request => { if (isArrival(request)) arrivalReads++; });
-    const samples: { run: number; arrivalReads: number; responseStart: number; firstRows: number; inbox: number }[] = [];
+    const samples: { run: number; arrivalReads: number; responseStart: number; firstRows: number; inbox: number; inboxQueue: number; inboxServer: number; burstAhead: number }[] = [];
     for (let run = 1; run <= 3; run++) {
       // The header badge on the previous page makes the same read; leave that page first so a late reply cannot stand in for this load's.
       await admin.goto("about:blank");
       arrivalReads = 0;
-      const burst = admin.waitForRequest(isArrival).then(() => Promise.all(Array.from({ length: permits }, () => api("/me/action-inbox?filter=turn&attention=all"))));
-      const inbox = admin.waitForResponse(isArrival);
+      // The report counts the burst replies that came back before the page's, its place in the server's line.
+      const burstDone: number[] = [];
+      let pageReplied = 0;
+      const burst = admin.waitForRequest(isArrival).then(() => Promise.all(Array.from({ length: permits }, () => api("/me/action-inbox?filter=turn&attention=all").then(reply => (burstDone.push(Date.now()), reply)))));
+      const inbox = admin.waitForResponse(isArrival).then(response => (pageReplied = Date.now(), response));
       await admin.goto("/");
       const response = await inbox;
       expect(response.status()).toBe(200);
@@ -73,13 +76,16 @@ test("served 2,000-person Home and its inbox stay within 2 seconds under burst",
         const resource = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).find(r => new URL(r.name).pathname === "/api/v1/me/action-inbox");
         const [paint] = performance.getEntriesByName("home:first-rows", "mark");
         // Firefox can report an early response just before the document time origin.
-        return { responseStart: navigation.responseStart, firstRows: paint!.startTime - navigation.responseStart, inbox: resource?.duration ?? 0 };
+        return {
+          responseStart: navigation.responseStart, firstRows: paint!.startTime - navigation.responseStart, inbox: resource?.duration ?? 0,
+          inboxQueue: resource ? resource.requestStart - resource.startTime : 0, inboxServer: resource ? resource.responseStart - resource.requestStart : 0,
+        };
       });
       for (const reply of await burst) {
         expect(reply.status()).toBe(200);
         expect((await reply.json() as components["schemas"]["ActionInboxResponse"]).unavailable).toEqual([]);
       }
-      samples.push({ run, arrivalReads, ...timing });
+      samples.push({ run, arrivalReads, ...timing, burstAhead: burstDone.filter(done => done < pageReplied).length });
     }
     const percentile = (values: number[], p: number) => values.sort((a, b) => a - b)[Math.ceil(values.length * p) - 1]!;
     const summary = Object.fromEntries(["inbox", "firstRows"].map(key => {
