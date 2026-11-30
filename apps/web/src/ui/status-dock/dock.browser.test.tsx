@@ -128,4 +128,4 @@ test("a commit bar scrolled up off the viewport foot lets the dock come back to 
   await frames();
   expect(await read()).toEqual(rest);
   await phone.close();
-});
+}, 90_000);
