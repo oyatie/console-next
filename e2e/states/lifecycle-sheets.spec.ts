@@ -199,8 +199,11 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     await mockRoute(page, "get", "/api/v1/employees/{id}/lifecycle-events", { status: 200, json: { items: [event], head_version: 1, next_cursor: null } });
     await page.goto(`/people/${id(4000)}?tab=events`);
     const history = page.getByRole("region", { name: t("people.employee.history"), exact: true });
-    await expect(history.getByRole("button", { name: t("person.history.correct"), exact: true })).toHaveCount(0);
     await expect(history.getByRole("button", { name: t("person.history.rescind"), exact: true })).toHaveCount(1);
+    // The correction stays in the row, inert, with the way on read as its description.
+    const correct = history.getByRole("button", { name: t("person.history.correct"), exact: true });
+    await expect(correct).toHaveAttribute("aria-disabled", "true");
+    await expect(correct).toHaveAccessibleDescription(t("lifecycle.correct.groupTransfer"));
     await page.goto(`/people/${id(4000)}?act=correct:${event.id}`);
     const notice = page.getByRole("status").filter({ hasText: t("person.act.unavailable") });
     await expect(notice).toContainText(t(`person.act.unavailable.${code}`));

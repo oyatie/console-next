@@ -1,5 +1,5 @@
 import { commitLabel } from "../apps/web/src/ui/composer/actions";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { inviteAccount, grantAccess } from "./access-flows";
@@ -10,7 +10,7 @@ import { openTenant } from "./helpers/tenant";
 import { hrAct, openHistory } from "./record";
 import { reasonBox, todayPreset } from "./sheet";
 import { registerEntity, registerWorkplace, SECOND, setupRail, startOperations } from "./setup-flows";
-import { addDepartments } from "./structure-flows";
+import { addDepartments, revealUnit } from "./structure-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -40,7 +40,11 @@ function bearerOf(page: Page) {
 
 /** Registers `name` at `unit`, hired `hired`, and lands on their record; returns their id. */
 async function hire(admin: Page, name: string, unit: string, hired: string) {
-  await go(admin, "/people/new");
+  // By the department's register link on the chart, as a person opens it: the shell reveals rail entries a read has
+  // readied at the next navigation, and a navigation no input made (a pushed URL) leaves that growth looking like a load. Console
+  // offers the link twice (the unit's actions and its panel); either opens the same screen.
+  await revealUnit(admin, unit);
+  await admin.getByRole("link", { name: t("orgTree.act.register", { name: unit }), exact: true }).first().click();
   await fillRegister(admin, { name, unit, hired });
   await pressRegister(admin);
   await expect(receiptOf(admin, name)).toBeVisible();
@@ -128,7 +132,10 @@ test("전적: nowhere to go says why, then one act records the exit and the hire
   // (open from the 퇴직일, due D-n), moving forward only — the way back is the 전적's own, from the history.
   await admin.getByRole("link", { name: /퇴직 정산 열기$/ }).click();
   await expect(admin.getByRole("heading", { level: 1 })).toContainText("강전적");
-  const deadlines = admin.getByRole("region", { name: "서류 · 법정 기한 · 할 일" }).getByRole("region", { name: "정산·급여", exact: true });
+  // The leg is its own region on the board, or its row of the ledger, by style.
+  const leg = t("exit.board.leg.settlement");
+  const board = admin.getByRole("region", { name: "서류 · 법정 기한 · 할 일" });
+  const deadlines = board.getByRole("region", { name: leg, exact: true }).or(board.getByRole("row").filter({ has: admin.getByRole("rowheader", { name: leg, exact: true }) }));
   await expect(deadlines).toContainText("금품청산");
   await expect(deadlines).toContainText("퇴직급여 지급");
   await expect(deadlines).toContainText("근로기준법 제36조");

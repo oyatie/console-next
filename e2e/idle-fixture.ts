@@ -22,16 +22,34 @@ export async function settled(page: Page, quietMs = 2_000) {
   }
 }
 
-export const psql = (slug: string, sql: string, minutes = 0) =>
-  execFileSync("psql", ["-X", "-At", "--set", "ON_ERROR_STOP=1", "--set", `slug=${slug}`, "--set", `minutes=${minutes}`, "--dbname", "console_dev"], {
-    env: { ...process.env, PGHOST: "127.0.0.1", PGPORT: String(PORTS.pg), PGUSER: "console_app", PGPASSWORD: readDevSecrets().postgresAppPassword },
-    input: `BEGIN;
+/**
+ * Runs `sql` in one transaction as console_app, in `slug`'s tenant. A fixture's DDL on a shared table (a fault trigger)
+ * needs a lock that another journey's import apply holds for its whole transaction (a 2,000-row apply, about 20 s), longer
+ * than console_app's 2 s lock_timeout. While an attempt waits in the lock queue, every other journey's statement on that
+ * table waits behind it (for a DROP TRIGGER, their reads too), so each attempt waits at most 20 ms, and the whole
+ * transaction (rolled back on the timeout) runs again until the longest apply the suite allows (2 minutes) has finished.
+ */
+export function psql(slug: string, sql: string, minutes = 0): string {
+  const until = Date.now() + 120_000;
+  for (;;) {
+    try {
+      return execFileSync("psql", ["-X", "-At", "--set", "ON_ERROR_STOP=1", "--set", "VERBOSITY=verbose", "--set", `slug=${slug}`, "--set", `minutes=${minutes}`, "--dbname", "console_dev"], {
+        env: { ...process.env, PGHOST: "127.0.0.1", PGPORT: String(PORTS.pg), PGUSER: "console_app", PGPASSWORD: readDevSecrets().postgresAppPassword },
+        input: `BEGIN;
+SET LOCAL lock_timeout = '20ms';
 SELECT set_config('app.current_org', id::text, true) FROM organizations WHERE slug = :'slug';
 ${sql}
 COMMIT;`,
-    encoding: "utf8",
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch (error) {
+      // 55P03 lock_not_available: the attempt was rolled back whole.
+      if (!/\b55P03\b/.test(String((error as { stderr?: unknown }).stderr)) || Date.now() > until) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+}
 
 /** Seconds since the server last accepted input in `slug`'s most recently used live session. */
 export const sinceServerInput = (slug: string) =>

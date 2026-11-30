@@ -11,7 +11,7 @@ export { DateInput } from "./date-input";
 export type DatePreset = { label: string; date: string; disabledReason?: string };
 
 /** A business date (components.html §5): keyboard entry and an accessible calendar, with one shared set of bounds and presets. */
-export function DateField({ label, required, value, onChange, onInvalid, today, min: floor, minFrom, minReason, max, maxReason, disabledDates, basis, note, echo, presets, suggestWeekday = false, error, remedy, inputRef, showErrors = true, displayFormat = "default", disabled: fieldDisabled }: {
+export function DateField({ label, required, value, onChange, onInvalid, today, min: floor, minFrom, minReason, max, maxReason, disabledDates, basis, note, echo, presets, presetsHeld = false, suggestWeekday = false, error, remedy, inputRef, showErrors = true, displayFormat = "default", disabled: fieldDisabled }: {
   label: string;
   required: boolean | null;
   /** Whether the typed text was refused (see DateInput): an optional field's form holds its save on it. */
@@ -37,6 +37,11 @@ export function DateField({ label, required, value, onChange, onInvalid, today, 
    */
   echo?: ReactNode;
   presets?: readonly DatePreset[];
+  /**
+   * The presets laid out but unseen and unread (worded for the dates they will likely get), for presets that wait on
+   * another field's date: they then appear when that date commits without moving this field under a press.
+   */
+  presetsHeld?: boolean;
   suggestWeekday?: boolean;
   error?: ReactNode;
   remedy?: ReactNode;
@@ -71,7 +76,7 @@ export function DateField({ label, required, value, onChange, onInvalid, today, 
         {(p) => (
           <div className={s.row}>
             {presets && presets.length > 0 && (
-              <div role="group" aria-label={t("uiDate.presets", { label })} className={s.presets}>
+              <div role="group" aria-label={t("uiDate.presets", { label })} className={s.presets} data-held={presetsHeld || undefined}>
                 {presets.map((pr) => {
                   const off = Boolean(pr.disabledReason) || !inBounds(pr.date, min, max) || disabled.has(pr.date);
                   return (

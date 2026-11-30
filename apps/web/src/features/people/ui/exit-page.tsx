@@ -19,7 +19,7 @@ import { usePageActive } from "../../../lib/react/page-active";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { freshOnOpen } from "../../../lib/query";
-import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
+import { ReadSkeleton, Skeleton } from "../../../ui/skeleton/skeleton";
 import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { EXIT_CASE_STATUS, LIFECYCLE_STATE, labeled } from "../../../lib/labels";
 import { EXIT_FEATURES, authzApplies, authzQuery } from "../../../reference/authz/api";
@@ -165,11 +165,16 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
         ) : undefined
       }
       start={
-        settled && c ? (
+        // The facts rail holds its place while the case's other reads settle, so the document beside it never moves.
+        c ? (
           <DocRailSection label={t("exit.facts")}>
             <PaneHead title={t("exit.facts")} />
             <DocRailBody>
-              <CasePanel c={c} trailUnavailable={trail.isError} consoleMode><ExitPaymentTiming caseId={c.id} deadlines={c.settlement_deadlines} /></CasePanel>
+              {settled ? (
+                <CasePanel c={c} trailUnavailable={trail.isError} consoleMode><ExitPaymentTiming caseId={c.id} deadlines={c.settlement_deadlines} /></CasePanel>
+              ) : (
+                <Skeleton bones={["block"]} label={t("common.loading")} />
+              )}
             </DocRailBody>
           </DocRailSection>
         ) : undefined
