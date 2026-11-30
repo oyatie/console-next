@@ -198,10 +198,25 @@ async fn get(
     Ok((status, String::from_utf8_lossy(&body).into_owned()))
 }
 
+// Two names on purpose: the database runner runs a test under the default
+// features the release image ships only when the `full` build lacks it.
+#[cfg(feature = "full")]
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn compiled_out_module_routes_answer_404_and_mvp_routes_answer(
     pool: PgPool,
 ) -> Result<(), TestError> {
+    build_surface(pool).await
+}
+
+#[cfg(not(feature = "full"))]
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_shipped_build_answers_404_off_its_modules_and_lists_readiness_by_its_routes(
+    pool: PgPool,
+) -> Result<(), TestError> {
+    build_surface(pool).await
+}
+
+async fn build_surface(pool: PgPool) -> Result<(), TestError> {
     let signing_key = SigningKey::generate();
     let private_pem = signing_key.to_pkcs8_pem(LineEnding::LF)?.to_string();
     let public_pem = signing_key
