@@ -2,6 +2,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { components } from "@console/api/schema";
+import { ko } from "../packages/i18n/src/catalogs/ko";
 import { apiOf, bearerOf, stepUpAssertion } from "./helpers/api";
 import { go, kstDate, registerEmployee, routeReady } from "./flows";
 import { EXEC_NAME, SETUP_DEPARTMENT, setupCompany, tenantBeforeSetup } from "./setup-flows";
@@ -214,14 +215,19 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
       await page.goto(`/attendance?tab=${tab}&wp=${unknown}`);
       const main = page.getByRole("main");
       await expect(main.getByText(status === 403 ? "이 화면에 접근 권한이 없습니다" : "기록을 찾을 수 없습니다", { exact: true })).toBeVisible();
-      const picker = main.getByRole("combobox", { name: "단위" });
+      // The picker names its pick, then its label; the pick is the workplace that cannot be read.
+      const unit = ko["attendanceRecords.scope.label"];
+      const picker = main.getByRole("button", { name: new RegExp(` ${unit}$`) });
       await expect(picker).toBeVisible();
-      await expect(picker).toHaveValue(unknown);
-      await expect(main.getByRole("toolbar")).toHaveCount(0);
+      await expect(picker).toHaveAccessibleName(`${ko["attendanceRecords.scope.unavailable"]} ${unit}`);
+      const stepper = main.getByRole("button", { name: ko[tab === "day" ? "attendanceRecords.toolbar.prevDay" : "attendanceRecords.toolbar.prevMonth"], exact: true });
+      await expect(stepper).toHaveCount(0);
       const recovered = page.waitForResponse(r => new URL(r.url()).pathname === `/api/v1/attendance/${tab === "day" ? "days" : "month"}` && !new URL(r.url()).searchParams.has("workplace_id") && r.ok());
-      await picker.selectOption("");
+      await picker.click();
+      const [before, after] = ko["attendanceRecords.scope.all"].split("{count, number}").map(part => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      await page.getByRole("option", { name: new RegExp(`^${before}\\d+${after}$`) }).click();
       await recovered;
-      await expect(main.getByRole("toolbar")).toBeVisible();
+      await expect(stepper).toBeVisible();
       await expect(main.getByText("이 화면에 접근 권한이 없습니다", { exact: true })).toHaveCount(0);
     } finally { await page.close(); }
   });
@@ -242,6 +248,8 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
       exit = (await reported.json()).id;
     }
     const resolve = (value: string) => value.replace("$entityRead", `/api/v1/legal-entities/${entity.split("/").pop()}`).replace("$entity", entity).replace("$employee", employee).replace("$exit", exit);
+    // The names and note this suite's records were made with.
+    const facts = /읽기 유지 (직원|법인|확인)/;
     const page = await admin.context().newPage();
     const read = resolve(row.read);
     let refused = false;
@@ -259,8 +267,11 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
       await expect(main.locator("[data-read-region]").last()).toBeAttached();
       const head = main.getByRole("heading", { level: 1 }).first();
       await expect(head).toBeVisible();
-      const mountedHead = await head.elementHandle();
-      if ("record" in row) expect(await main.locator("a[href]").count()).toBeGreaterThan(0);
+      const recordHead = (await head.textContent())!;
+      if ("record" in row) {
+        expect(await main.locator("a[href]").count()).toBeGreaterThan(0);
+        await expect(main.getByText(facts)).not.toHaveCount(0);
+      }
       refused = true;
       release();
       if (status === 403) await expect(main.getByRole("region", { name: "이 화면에 접근 권한이 없습니다" })).toBeVisible({ timeout: 15_000 });
@@ -274,8 +285,10 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
       await expect(main.getByRole("toolbar")).toHaveCount(0);
       await expect(main.getByRole("textbox").or(main.getByRole("searchbox"))).toHaveCount(0);
       if ("record" in row) {
-        expect(await mountedHead!.evaluate(el => el.isConnected)).toBe(false);
+        // The page keeps one heading, but no longer the record's: its name and facts leave the page.
         await expect(main.getByRole("heading", { level: 1 })).toHaveCount(1);
+        await expect(main.getByRole("heading", { level: 1 })).not.toHaveText(recordHead);
+        await expect(main.getByText(facts)).toHaveCount(0);
         await expect(main.getByRole("link", { name: /읽기 유지 직원/ })).toHaveCount(0);
       } else await expect(head).toBeVisible();
       await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible();
