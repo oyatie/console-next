@@ -4,10 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import yaml from 'js-yaml';
-import { buildPredicate, classifyBake, suiteEvents } from './gates.mjs';
+import { buildPredicate, classifyBake } from './gates.mjs';
 import { discoverEnvironments } from './promote.mjs';
 import admission from '../../.github/release-admission.cjs';
 const collector = await import(pathToFileURL(resolve(process.env.PLATFORM_REPO_ROOT ?? '.', 'deploy/ci/gates.mjs')));
@@ -20,8 +20,12 @@ test('each promotion environment has a suite policy', () => {
 
 for (const [environment, suites] of Object.entries(gatesPolicy.environmentSuites ?? {})) {
   for (const file of suites) test(`${environment}: ${file} can supply suite evidence`, () => {
-    const workflow = yaml.load(readFileSync(resolve(root, '.github/workflows', file), 'utf8'));
-    assert.ok(Object.keys(workflow.on).some(event => suiteEvents.includes(event)), `${file} needs an eligible trigger`);
+    // Production evidence comes from the nightly caller, or from a dev push for the database suite. The caller list
+    // only grows, so an earlier caller's file may be gone.
+    const callers = gatesPolicy.suiteCallers.filter(caller => existsSync(resolve(root, '.github/workflows', caller))).flatMap(caller => Object.values(
+      yaml.load(readFileSync(resolve(root, '.github/workflows', caller), 'utf8')).jobs).filter(job => job.uses === `./.github/workflows/${file}`));
+    assert.equal(callers.length, 1, `${file} needs one calling job`);
+    assert.ok(Object.hasOwn(yaml.load(readFileSync(resolve(root, '.github/workflows', file), 'utf8')).on, 'workflow_call'));
   });
 }
 

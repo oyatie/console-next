@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { matchesGlob } from 'node:path';
+import { join, matchesGlob } from 'node:path';
 import { load } from 'js-yaml';
 import policy from '../../.github/release-admission-policy.json' with {type:'json'};
 import gatesPolicy from '../gates.json' with {type:'json'};
@@ -44,10 +44,9 @@ export function buildPredicate({sha, gateChecks, changedPaths, longBakePaths, ru
   };
 }
 
-export const suiteEvents = ['push', 'schedule', 'workflow_dispatch'];
 export const missingRun = 'missing candidate run';
 
-const readWorkflow = file => load(readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8'));
+const readWorkflow = (root, path) => load(readFileSync(join(root, path), 'utf8'));
 
 // The display names a workflow job produces. Render only named matrix fields; never evaluate workflow expressions as code.
 export function jobNames(job, event) {
@@ -130,8 +129,8 @@ function liveBrowserCoverageRefusal(jobs) {
   if (extra) return `unexpected job ${extra.name}`;
 }
 
-function inventoryRefusal(jobs, workflow, event) {
-  const expected = Object.values(readWorkflow(workflow).jobs).flatMap(job => jobNames(job, event));
+function inventoryRefusal(jobs, workflow, event, root) {
+  const expected = Object.values(readWorkflow(root, `.github/workflows/${workflow}`).jobs).flatMap(job => jobNames(job, event));
   for (const name of expected) {
     const found = jobs.filter(job => job.name === name).length;
     if (found !== 1) return `expected one job ${name}, found ${found}`;
@@ -140,11 +139,12 @@ function inventoryRefusal(jobs, workflow, event) {
   if (extra) return `unexpected job ${extra.name}`;
 }
 
+// A red or rerun suite run at the candidate refuses it, whatever started the run; a green one stands in for the nightly
+// run only after a dev push, which only the database suite has. A dispatched green never reaches production.
 async function suiteEvidence(github, params, workflow, sha) {
   const history = await devRuns(github, params, workflow, sha);
   const candidates = history.filter(run => isCandidateRun(run, workflow, sha) &&
-    run.head_repository?.full_name === `${params.owner}/${params.repo}` &&
-    suiteEvents.includes(run.event));
+    run.head_repository?.full_name === `${params.owner}/${params.repo}`);
   const runs = [];
   for (const run of candidates) {
     if (!Number.isSafeInteger(run.id) || run.id < 1) return {refusal:'invalid run ID'};
@@ -164,77 +164,57 @@ async function suiteEvidence(github, params, workflow, sha) {
       const jobReason = unsuccessful(job);
       if (jobReason) return {refusal:`job ${job.name}: ${jobReason}`};
     }
-    if (workflow === 'e2e-live.yml') {
-      const refusal = liveBrowserCoverageRefusal(jobs);
-      if (refusal) return {refusal};
-    }
     const {id, run_attempt, html_url} = run;
-    runs.push({workflow, id, run_attempt, html_url});
+    if (run.event === 'push') runs.push({workflow, id, run_attempt, html_url});
   }
   return runs.length ? {runs} : {refusal:missingRun};
 }
 
-// Each suite's jobs in a caller run are named `<caller job name> / <job name>`, under the one caller job using it.
-function suiteCallers(suites) {
-  const {jobs} = readWorkflow(gatesPolicy.suiteCaller);
-  return {candidate:jobs.candidate.name, names:Object.fromEntries(suites.map(suite => {
-    const callers = Object.values(jobs).filter(job => job.uses === `./.github/workflows/${suite}`);
-    assert.equal(callers.length, 1, `PROMOTE_ENVIRONMENT: ${suite} needs one caller job in ${gatesPolicy.suiteCaller}`);
-    return [suite, callers[0].name];
-  }))};
+// Every nightly caller run at the candidate except `ownRun`. Any rerun, or any job in it that neither succeeded nor was
+// skipped, refuses the candidate without reading a job name, so renaming a job never forgets a red result; the caller
+// files in `suiteCallers` only grow, so moving the caller does not either. Skipped jobs ran nothing: a night that tests
+// nothing, or skips a suite already green, leaves them, and a skip caused by a failure carries that failure.
+async function callerRuns(github, params, sha, ownRun) {
+  const listed = await github.paginate('GET /repos/{owner}/{repo}/actions/runs', {...params, head_sha:sha});
+  const runs = [];
+  for (const run of listed) {
+    if (run?.id === ownRun || run?.head_sha !== sha || run.head_repository?.full_name !== `${params.owner}/${params.repo}` ||
+      !gatesPolicy.suiteCallers.some(file => run.path === `.github/workflows/${file}`)) continue;
+    const caller = run.path.slice('.github/workflows/'.length);
+    if (!Number.isSafeInteger(run.id) || run.id < 1) return {refusal:`${caller} (invalid run ID)`};
+    if (run.run_attempt !== 1) return {refusal:`${caller} (run ${run.id}: expected first attempt)`};
+    const jobs = await attemptJobs(github, params, run.id, 1);
+    const red = jobs.find(job => job.conclusion !== 'skipped' && unsuccessful(job));
+    if (red) return {refusal:`${caller} (run ${run.id}: job ${red.name}: ${unsuccessful(red)})`};
+    runs.push({run, jobs});
+  }
+  return {runs};
 }
 
-// A caller run starts at the dev tip and checks out its candidate, so its candidate step's rendered name binds it.
-async function callerRuns(github, params, sha, since, candidateJob) {
-  assert.ok(typeof since === 'string' && Number.isFinite(Date.parse(since)), 'PROMOTE_NOT_GREEN: require the candidate platform run');
-  // A caller can choose the candidate only after its platform run exists.
-  const history = await github.paginate('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs',
-    {...params, workflow_id:gatesPolicy.suiteCaller, branch:'dev', created:`>=${since}`});
-  const bound = [];
-  for (const run of history) {
-    if (run?.head_branch !== 'dev' || run.path !== `.github/workflows/${gatesPolicy.suiteCaller}` ||
-      run.head_repository?.full_name !== `${params.owner}/${params.repo}` || !suiteEvents.includes(run.event)) continue;
-    const invalid = !Number.isSafeInteger(run.id) || run.id < 1 ? 'invalid run ID'
-      : !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1 ? 'invalid run attempt' : null;
-    if (invalid) {
-      bound.push({refusal:invalid});
-      continue;
-    }
-    // A rerun selects again, so a later attempt can bind a different candidate; any attempt binds the run.
-    const attempts = [];
-    for (let attempt = 1; attempt <= run.run_attempt; attempt++) attempts.push(await attemptJobs(github, params, run.id, attempt));
-    if (attempts.some(jobs => jobs.some(job => job.name === candidateJob &&
-      job.steps?.some(step => step.name === `Nightly candidate ${sha}` && !unsuccessful(step))))) {
-      bound.push({run, jobs:attempts[0]});
-    }
-  }
-  return bound;
-}
-
-function callerEvidence({run, jobs, refusal}, workflow, caller, sha) {
-  if (refusal) return {refusal};
-  if (run.run_attempt !== 1) return {refusal:'expected first attempt'};
-  const suite = jobs.filter(({name}) => typeof name === 'string' && (name === caller || name.startsWith(`${caller} / `)));
-  // The run skips a suite already green at its candidate, so a skipped calling job tested nothing there.
-  if (suite.length === 1 && suite[0].name === caller && suite[0].status === 'completed' && suite[0].conclusion === 'skipped') {
-    return {refusal:missingRun};
-  }
-  if (!suite.length) return {refusal:'missing suite jobs'};
+// A scheduled first-attempt caller run on dev proves a suite when every job under the suite's calling job, named
+// `<calling job name> / <job name>`, succeeded at the candidate and the suite's complete inventory is present. The
+// calling job is the one whose `uses` is the suite, read from the candidate's own tree, which defined the run's jobs.
+function callerEvidence({run, jobs}, workflow, sha, root) {
+  if (run.event !== 'schedule' || run.head_branch !== 'dev') return {refusal:missingRun};
+  const calling = Object.values(readWorkflow(root, run.path).jobs).filter(job => job.uses === `./.github/workflows/${workflow}`);
+  assert.equal(calling.length, 1, `PROMOTE_ENVIRONMENT: ${workflow} needs one calling job in ${run.path}`);
+  const prefix = `${calling[0].name} / `;
+  const suite = jobs.filter(({name}) => typeof name === 'string' && name.startsWith(prefix));
+  // A calling job skipped as a whole, because the suite was already green, tested nothing in this run.
+  if (!suite.length) return {refusal:missingRun};
   for (const job of suite) {
-    if (job.run_id !== run.id || job.run_attempt !== 1) return {refusal:'job identity mismatch'};
+    if (job.run_id !== run.id || job.head_sha !== sha || job.run_attempt !== 1) return {refusal:'job identity mismatch'};
     const reason = unsuccessful(job);
     if (reason) return {refusal:`job ${job.name}: ${reason}`};
-    const checkouts = (job.steps ?? []).filter(step => step.name === `Check out ${sha}`);
-    if (checkouts.length !== 1 || unsuccessful(checkouts[0])) return {refusal:`job ${job.name}: not checked out at the candidate`};
   }
-  // The caller is still running, so the suite's complete inventory, not a run conclusion, shows it finished.
-  const called = suite.map(job => ({...job, name:job.name.slice(caller.length + 3)}));
-  const coverage = workflow === 'e2e-live.yml' ? liveBrowserCoverageRefusal(called) : inventoryRefusal(called, workflow, run.event);
+  const called = suite.map(job => ({...job, name:job.name.slice(prefix.length)}));
+  const coverage = workflow === 'e2e-live.yml' ? liveBrowserCoverageRefusal(called) : inventoryRefusal(called, workflow, run.event, root);
   if (coverage) return {refusal:coverage};
   return {runs:[{workflow, id:run.id, run_attempt:run.run_attempt, html_url:run.html_url}]};
 }
 
-export async function collectSuiteRuns(github, environment, {sha, repository, run}) {
+// `root` holds the candidate's tree; `ownRun` is a caller run reading its own commit's evidence before its suites run.
+export async function collectSuiteRuns(github, environment, {sha, repository}, {root = '.', ownRun} = {}) {
   const suites = gatesPolicy.environmentSuites?.[environment];
   assert.ok(Array.isArray(suites), `PROMOTE_ENVIRONMENT: ${environment} has no suite policy`);
   const [owner, repo] = repository.split('/');
@@ -242,12 +222,11 @@ export async function collectSuiteRuns(github, environment, {sha, repository, ru
   const runs = [];
   const refusals = [];
   if (!suites.length) return {runs, refusals};
-  const callers = suiteCallers(suites);
-  const called = await callerRuns(github, params, sha, run?.created_at, callers.candidate);
+  const called = await callerRuns(github, params, sha, ownRun);
+  if (called.refusal) return {runs, refusals:[called.refusal]};
   for (const workflow of suites) {
-    // Every run that exercised the candidate counts: the suite's own runs and nightly caller runs alike.
     const evidence = [await suiteEvidence(github, params, workflow, sha),
-      ...called.map(entry => callerEvidence(entry, workflow, callers.names[workflow], sha))];
+      ...called.runs.map(entry => callerEvidence(entry, workflow, sha, root))];
     const refusal = evidence.find(entry => entry.refusal && entry.refusal !== missingRun)?.refusal;
     const accepted = evidence.flatMap(entry => entry.runs ?? []);
     if (refusal || !accepted.length) refusals.push(`${workflow} (${refusal ?? missingRun})`);

@@ -310,21 +310,20 @@ test("database result collection proves all shards and preserves measured durati
 const dbWorkflowFile = readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8");
 const dbWorkflow = yaml.load(dbWorkflowFile);
 
-test("database runs keep separate queues for pull requests, dev pushes, nightly candidates and each dispatched ref", () => {
+test("database runs keep separate queues for pull requests, dev pushes, nightly runs and each dispatched ref", () => {
   const format = (template, ...args) => template.replace(/\{(\d+)\}/g, (_, index) => args[index]);
-  for (const [event_name, ref, expected, inputs = {}] of [
+  for (const [event_name, ref, expected] of [
     ["pull_request", "refs/pull/7/merge", "db-tests-refs/pull/7/merge"],
     ["push", "refs/heads/dev", "db-tests-trunk"],
+    // Only the nightly production run calls this workflow with a schedule event.
+    ["schedule", "refs/heads/dev", "db-tests-nightly"],
     ["workflow_dispatch", "refs/heads/dev", "db-tests-dispatch-refs/heads/dev"],
     ["workflow_dispatch", "refs/heads/feature", "db-tests-dispatch-refs/heads/feature"],
     ["workflow_dispatch", "refs/tags/dev", "db-tests-dispatch-refs/tags/dev"],
-    // A called run sees its caller's event, so its queue follows the candidate input.
-    ["schedule", "refs/heads/dev", "db-tests-candidate", { sha: "a".repeat(40) }],
-    ["workflow_dispatch", "refs/heads/dev", "db-tests-candidate", { sha: "a".repeat(40) }],
   ]) {
     const github = { event_name, ref, ref_name: ref.split("/").slice(2).join("/") };
     const group = dbWorkflow.concurrency.group.replace(/\$\{\{(.*?)\}\}/gs, (_, expression) =>
-      runInNewContext(expression, { github, inputs, format }));
+      runInNewContext(expression, { github, format }));
     assert.equal(group, expected, `${event_name} on ${ref}`);
   }
 });
@@ -356,7 +355,7 @@ test("the database workflow is tiered, pinned and limited to four duration shard
   assert.doesNotMatch(dbWorkflowFile, /60-minute queue/);
   assert.doesNotMatch(dbWorkflowFile, /CI-[A-Z]+/);
   assert.match(dbWorkflowFile, /push:\s*\n\s*branches: \[dev\]/);
-  assert.equal(dbWorkflow.on.schedule, undefined, "the nightly candidate run calls the database suite");
+  assert.equal(dbWorkflow.on.workflow_call, null, "the nightly production run calls it at its own commit, with no inputs");
   assert.equal(dbWorkflow.concurrency["cancel-in-progress"], false);
   assert.deepEqual(dbWorkflow.on.pull_request.paths, [
     ".github/workflows/db-tests.yml",

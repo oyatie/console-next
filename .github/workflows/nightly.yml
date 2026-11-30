@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# Once a night, prove one dev commit with the database, live browser and route load suites, running only those not
-# already green at that commit, then promote it to production. The candidate is the newest qualifying commit pushed
-# before 00:00 KST; cron starts hours late, so the channel moves when this run completes and the host decides when to
-# install it.
+# Once a night, prove this run's own commit, the dev tip when the schedule fires, with the database, live browser and
+# route load suites. Promotion starts when this run completes green and publishes production only from the evidence.
 name: Nightly production candidate
 on:
   schedule:
     - cron: '7 15 * * *'
-  workflow_dispatch:
 permissions: {}
 concurrency:
   group: nightly-production
@@ -15,45 +12,34 @@ concurrency:
 
 jobs:
   candidate:
-    name: Select the nightly production candidate
+    name: Plan the nightly production candidate
     if: github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: {contents: read, actions: read}
     outputs:
-      sha: ${{ steps.select.outputs.sha }}
-      platform_run_id: ${{ steps.select.outputs.platform_run_id }}
-      proven: ${{ steps.select.outputs.proven }}
-      suites: ${{ steps.select.outputs.suites }}
+      suites: ${{ steps.plan.outputs.suites }}
     steps:
       - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: {persist-credentials: false, ref: dev}
+        with: {persist-credentials: false}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: {node-version-file: .node-version}
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - id: select
+      - id: plan
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
-            const {selectNightlyCandidate} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/promote.mjs`);
-            const {sha, runId, proven, suites, skipped} = await selectNightlyCandidate(github, process.env.GITHUB_REPOSITORY, new Date());
-            core.setOutput('sha', sha ?? '');
-            core.setOutput('platform_run_id', sha ? String(runId) : '');
-            core.setOutput('proven', String(proven));
+            const {planNightly} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/promote.mjs`);
+            const {suites, reason} = await planNightly(github, process.env.GITHUB_REPOSITORY, process.env.GITHUB_SHA,
+              {id:Number(process.env.GITHUB_RUN_ID), attempt:Number(process.env.GITHUB_RUN_ATTEMPT)});
             core.setOutput('suites', JSON.stringify(suites));
-            const outcome = !sha ? 'production not published: no nightly candidate'
-              : proven ? `Nightly candidate: ${sha} (suites already green; not run again)` : `Nightly candidate: ${sha} (runs ${suites.join(', ')})`;
-            if (!sha) core.notice(outcome);
-            await core.summary.addRaw([outcome, ...skipped.map(entry => `- skipped ${entry}`)].join('\n')).write();
-      # The production gate reads this rendered step name to bind the run's suites to their candidate.
-      - name: Nightly candidate ${{ steps.select.outputs.sha }}
-        if: steps.select.outputs.sha != '' && steps.select.outputs.proven != 'true'
-        env:
-          CANDIDATE_SHA: ${{ steps.select.outputs.sha }}
-          PLATFORM_RUN_ID: ${{ steps.select.outputs.platform_run_id }}
-        run: echo "Suites run at ${CANDIDATE_SHA}, proven by platform run ${PLATFORM_RUN_ID}."
+            const outcome = reason ? `production not published: ${reason}`
+              : suites.length ? `Nightly candidate ${process.env.GITHUB_SHA}: runs ${suites.join(', ')}`
+              : `Nightly candidate ${process.env.GITHUB_SHA}: every suite is already green; promotion publishes it`;
+            if (reason) core.notice(outcome);
+            await core.summary.addRaw(outcome).write();
 
   db-tests:
     name: Nightly database tests
@@ -61,8 +47,6 @@ jobs:
     if: contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'db-tests.yml')
     permissions: {actions: read, contents: read}
     uses: ./.github/workflows/db-tests.yml
-    with:
-      sha: ${{ needs.candidate.outputs.sha }}
 
   e2e-live:
     name: Nightly browser journeys
@@ -70,8 +54,6 @@ jobs:
     if: contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'e2e-live.yml')
     permissions: {contents: read}
     uses: ./.github/workflows/e2e-live.yml
-    with:
-      sha: ${{ needs.candidate.outputs.sha }}
 
   route-load:
     name: Nightly route load
@@ -79,22 +61,3 @@ jobs:
     if: contains(fromJSON(needs.candidate.outputs.suites || '[]'), 'route-load.yml')
     permissions: {contents: read}
     uses: ./.github/workflows/route-load.yml
-    with:
-      sha: ${{ needs.candidate.outputs.sha }}
-
-  # Runs after red or skipped suites too: the gate reads the candidate's evidence and reports why it did not publish.
-  promote:
-    name: Nightly production promotion
-    needs: [candidate, db-tests, e2e-live, route-load]
-    if: ${{ !cancelled() && needs.candidate.outputs.sha != '' }}
-    permissions:
-      contents: read
-      actions: read
-      checks: read
-      packages: write
-      id-token: write
-      attestations: write
-    uses: ./.github/workflows/promote.yml
-    with:
-      environment: production
-      platform_run_id: ${{ needs.candidate.outputs.platform_run_id }}

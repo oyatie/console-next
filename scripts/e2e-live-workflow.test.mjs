@@ -13,8 +13,9 @@ const read = (file) => readFileSync(path.join(root, file), "utf8");
 test("live E2E builds one candidate and runs at most four Chromium shards before Firefox", () => {
   const workflow = yaml.load(read(".github/workflows/e2e-live.yml"));
   assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
+  assert.equal(workflow.on.workflow_call, null, "the nightly production run calls it at its own commit, with no inputs");
   assert.equal(workflow.on.merge_group, undefined);
-  assert.equal(workflow.concurrency.group, "e2e-live-${{ inputs.sha && 'candidate' || github.ref }}");
+  assert.equal(workflow.concurrency.group, "e2e-live-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}");
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
 
   const { build, chromium, firefox } = workflow.jobs;
@@ -181,13 +182,15 @@ test("route load runs only nightly or manually without delaying live E2E", () =>
   const live = yaml.load(read(".github/workflows/e2e-live.yml"));
   const workflow = yaml.load(read(".github/workflows/route-load.yml"));
   assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
+  assert.equal(workflow.on.workflow_call, null, "the nightly production run calls it at its own commit, with no inputs");
   assert.equal(live.jobs["route-load"], undefined);
-  assert.equal(workflow.concurrency.group, "route-load-${{ inputs.sha && 'candidate' || github.ref }}");
+  assert.equal(workflow.concurrency.group, "route-load-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}");
   assert.notEqual(workflow.concurrency.group, live.concurrency.group);
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
   const build = workflow.jobs.build;
   assert.ok(build.steps.some(step => step.run?.includes("cargo build --release --locked -p console-app --features full,e2e-test-support")));
   assert.ok(build.steps.some(step => step.run === "npm run build"));
+  // One nightly run holds both suites, so their runtime artifacts need distinct names.
   assert.ok(build.steps.some(step => step.with?.name === "route-load-runtime"));
 });
 

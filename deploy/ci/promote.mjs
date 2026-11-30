@@ -82,41 +82,49 @@ export async function collectPlatformProof(github, repository, runId, root = '.'
   return proof;
 }
 
-// A night's candidate was pushed before 00:00 KST (UTC+9, no daylight saving); later pushes wait for the next night.
-export function nightlyCut(now) {
-  const day = 24 * 60 * 60 * 1000, offset = 9 * 60 * 60 * 1000;
-  return new Date(Math.floor((now.getTime() + offset) / day) * day - offset);
+// The green dev push platform run at a nightly commit, or why the night ships nothing.
+async function headPlatformProof(github, repository, sha, root = '.') {
+  const [owner, repo] = repository.split('/');
+  const {data} = await github.rest.actions.listWorkflowRuns({owner, repo, workflow_id:'platform.yml', branch:'dev',
+    event:'push', head_sha:sha, per_page:100});
+  const [run] = data.workflow_runs.filter(run => run.head_sha === sha).sort((a, b) => b.id - a.id);
+  if (!run) return {reason:`${sha} has no dev push platform run`};
+  if (run.status !== 'completed' || run.conclusion !== 'success') {
+    return {reason:`platform run ${run.id} at ${sha} is ${run.status === 'completed' ? run.conclusion : run.status}`};
+  }
+  try {
+    return {proof:await collectPlatformProof(github, repository, run.id, root)};
+  } catch (error) {
+    if (!(error instanceof assert.AssertionError)) throw error;
+    return {reason:error.message};
+  }
 }
 
-// The newest dev push before the cut whose platform proof holds and whose suite evidence is green or not yet
-// recorded. A red suite run disqualifies that SHA for good, so testing it again would only retry it; an unfinished one
-// could still turn red before tonight's promotion reads it. Only `suites` without evidence run tonight: running a green
-// one again would be a retry. A SHA with none left is `proven` and is promoted from the evidence it has.
-export async function selectNightlyCandidate(github, repository, now, root = '.') {
+// The nightly run tests its own commit: nothing when that commit's platform run is not green or it was refused before,
+// and otherwise only the suites still without green evidence there. A suite already green is not run again, because
+// that would be a retry; with none left, promotion publishes the commit from the evidence it has.
+export async function planNightly(github, repository, sha, run, root = '.') {
+  // Re-running the nightly run would test its commit again; the rerun itself refuses that commit for good.
+  if (run.attempt !== 1) return {suites:[], reason:`nightly run ${run.id} is a re-run`};
+  const {proof, reason} = await headPlatformProof(github, repository, sha, root);
+  if (reason) return {suites:[], reason};
+  const {runs, refusals} = await collectSuiteRuns(github, 'production', proof, {root, ownRun:run.id});
+  const refused = refusals.filter(refusal => !refusal.endsWith(` (${missingRun})`));
+  if (refused.length) return {suites:[], reason:refused.join(', ')};
+  return {suites:gatesPolicy.environmentSuites.production.filter(suite => !runs.some(({workflow}) => workflow === suite))};
+}
+
+// Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit.
+export async function nightlyProof(github, repository, runId, root = '.') {
   const [owner, repo] = repository.split('/');
-  const cut = nightlyCut(now);
-  const {data} = await github.rest.actions.listWorkflowRuns({owner, repo, workflow_id:'platform.yml', branch:'dev',
-    event:'push', status:'success', created:`<${cut.toISOString().replace('.000Z', 'Z')}`, per_page:100});
-  const skipped = [];
-  for (const run of data.workflow_runs) {
-    if (!(Date.parse(run.created_at) < cut.getTime())) continue;
-    let proof;
-    try {
-      proof = await collectPlatformProof(github, repository, run.id, root);
-    } catch (error) {
-      if (!(error instanceof assert.AssertionError)) throw error;
-      skipped.push(`${run.head_sha} (${error.message})`);
-      continue;
-    }
-    const {runs, refusals} = await collectSuiteRuns(github, 'production', proof);
-    const disqualified = refusals.filter(refusal => !refusal.endsWith(` (${missingRun})`));
-    if (!disqualified.length) {
-      const suites = gatesPolicy.environmentSuites.production.filter(suite => !runs.some(({workflow}) => workflow === suite));
-      return {sha:proof.sha, runId:proof.run.id, proven:!suites.length, suites, skipped};
-    }
-    skipped.push(`${proof.sha} (${disqualified.join(', ')})`);
+  const {data:run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id:runId});
+  if (run.id !== runId || run.event !== 'schedule' || run.head_branch !== 'dev' || run.head_repository?.full_name !== repository ||
+    !gatesPolicy.suiteCallers.some(file => run.path === `.github/workflows/${file}`)) {
+    return {reason:`run ${runId} is not a nightly production run`};
   }
-  return {sha:null, runId:null, proven:false, suites:[], skipped};
+  if (run.run_attempt !== 1) return {reason:`nightly run ${runId} is a re-run`};
+  if (run.status !== 'completed' || run.conclusion !== 'success') return {reason:`nightly run ${runId} is not green`};
+  return headPlatformProof(github, repository, run.head_sha, root);
 }
 
 const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {
@@ -130,7 +138,11 @@ export async function publishEnvironment({github, proof, environment, predicate,
   assertPromotion(proof, root);
   const {channel} = readEnvironment(environment, root);
   assert.ok(channel, 'PROMOTE_ENVIRONMENT: select a configured channel');
-  const {runs:suiteRuns, refusals} = await collectSuiteRuns(github, environment, proof);
+  // Re-running a production promotion would let a person choose when production moves; the next night publishes instead.
+  if (environment === 'production' && !runUrl.endsWith('/attempts/1')) {
+    return {published:false, code:'PROMOTE_ATTEMPT', summary:'production not published: a re-run promotion attempt'};
+  }
+  const {runs:suiteRuns, refusals} = await collectSuiteRuns(github, environment, proof, {root:candidateRoot});
   if (refusals.length) {
     return {published:false, code:'PROMOTE_SUITES', summary:`${environment} not published: ${refusals.join(', ')}`};
   }

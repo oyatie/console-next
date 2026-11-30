@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 name: Route load performance
 on:
+  # The nightly production run calls this suite at its own commit.
   workflow_call:
-    inputs:
-      sha: {description: Dev commit to check out and test, required: true, type: string}
   workflow_dispatch:
     inputs:
       transports:
@@ -13,7 +12,8 @@ on:
         options: [h2, both]
 permissions: {}
 concurrency:
-  group: route-load-${{ inputs.sha && 'candidate' || github.ref }}
+  # A called run sees its caller's schedule event, which this workflow never has on its own.
+  group: route-load-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -29,9 +29,8 @@ jobs:
     steps:
       - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
         with: {egress-policy: audit}
-      - name: Check out ${{ inputs.sha || github.sha }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false, ref: '${{ inputs.sha }}'}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: {node-version-file: .node-version, cache: npm}
       - run: npm ci --no-audit --no-fund
@@ -88,9 +87,8 @@ jobs:
         run: |
           docker version
           docker compose version
-      - name: Check out ${{ inputs.sha || github.sha }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false, ref: '${{ inputs.sha }}'}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: {node-version-file: .node-version, cache: npm}
       - run: npm ci --no-audit --no-fund
