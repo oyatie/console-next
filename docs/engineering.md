@@ -189,7 +189,7 @@ Also required for a screen:
 - **Bundle budget.** A new route declares its page type in `scripts/bundle-budget.json`.
 - **Both widths, both themes, both browsers.** 1440 and 390 pixels, light and dark, Chromium and Firefox.
   The state suite runs in Chromium unless `E2E_XBROWSER=1` selects Firefox; CI runs it in Chromium on pull
-  requests and in Firefox in the nightly production run when `dev` has a new commit.
+  requests and in Firefox in the nightly production run when it calls the live browser suite.
 - **Honest states.** Loading, empty, failed and refused each say what happened and what to do next. No
   permission never looks like no data.
 
