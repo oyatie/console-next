@@ -16,9 +16,11 @@ test.each(["2026-10-26", "2027-10-12"])("E2E dates match the shared business dat
 });
 
 test("date sentences escape regex punctuation and preserve the weekday", () => {
-  const sentence = said("전보 · {day} (예약)", "2026-10-26");
-  const shown = `전보 · ${fmtDate("2026-10-26", { style })} (월) (예약)`;
+  // Sentences carry periods of their own ("… 처리합니다. 바로 반영됩니다"), whatever the date style.
+  const sentence = said("전보 · {day} (예약). 바로 반영됩니다", "2026-10-26");
+  const shown = `전보 · ${fmtDate("2026-10-26", { style })} (월) (예약). 바로 반영됩니다`;
   expect(shown).toMatch(sentence);
-  expect(shown.replace(/[().]/g, "")).not.toMatch(sentence);
+  expect(shown.replace(/[()]/g, "")).not.toMatch(sentence);
+  expect(shown.replace(/\./g, "x")).not.toMatch(sentence);
   expect(shown.replace("(월)", "(화)")).not.toMatch(sentence);
 });
