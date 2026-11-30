@@ -1,6 +1,7 @@
 tags: [evaluation]
 operationId: replaceEvaluationGoals
-summary: Replace all typed goals for an assigned or managed subject
+summary: Replace all typed goals for an evaluation subject
+description: Cycle managers replace goals on any subject, and the subject's manager reviewer on that subject; others receive 404. The response is the subject as the caller reads it.
 security: [{ bearerAuth: [] }]
 parameters: [{ $ref: '#/components/parameters/EvaluationSubjectId' }]
 requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReplaceEvaluationGoalsRequest' } } } }

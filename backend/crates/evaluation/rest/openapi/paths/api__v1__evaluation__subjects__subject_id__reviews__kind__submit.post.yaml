@@ -1,7 +1,7 @@
 tags: [evaluation]
 operationId: submitEvaluationReview
 summary: Submit a saved self or manager review
-description: Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays.
+description: Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays; a caller the enrollment does not name for that kind receives 404.
 security: [{ bearerAuth: [] }]
 parameters:
 - $ref: '#/components/parameters/EvaluationSubjectId'

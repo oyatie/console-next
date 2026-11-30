@@ -1,9 +1,10 @@
 tags: [evaluation]
 operationId: listMyEvaluationTasks
-summary: List the authenticated submitter's evaluation tasks
+summary: List the caller's evaluation review tasks
+description: Any account acting as itself may read the list. It holds the self and manager reviews that enrollments in open cycles name the caller for, and is empty when none do.
 security: [{ bearerAuth: [] }]
 responses:
-  '200': { description: Submitter task page., content: { application/json: { schema: { $ref: '#/components/schemas/EvaluationTaskPage' } } } }
+  '200': { description: Review task page., content: { application/json: { schema: { $ref: '#/components/schemas/EvaluationTaskPage' } } } }
   '401': { $ref: '#/components/responses/Unauthorized' }
   '403': { $ref: '#/components/responses/Forbidden' }
   '500': { $ref: '#/components/responses/InternalServerError' }
