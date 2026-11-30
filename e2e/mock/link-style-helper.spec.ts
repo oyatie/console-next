@@ -10,7 +10,8 @@ const home = screens[0], where = home.path;
 const named = (found: string[]) => found.map(f => f.replace(/ \(rgb.*\)$/, ""));
 
 // The live link walks judge every route with rawAnchors, so the helper is proved here on the real shell in each style.
-for (const style of ["console", "baseline"] as const) test.describe(`link style check in ${style}`, () => {
+// Warm-clear keeps Classic's link look, so the underline is accepted for Console alone, not for every style but Classic.
+for (const style of ["console", "baseline", "warm-clear"] as const) test.describe(`link style check in ${style}`, () => {
   test.use({ storageState: experienceState(style) });
 
   test(`rawAnchors passes ${style}'s own links and still catches the browser's look`, style === "baseline" ? { tag: "@baseline" } : {}, async ({ page, storageState }) => {
@@ -21,6 +22,9 @@ for (const style of ["console", "baseline"] as const) test.describe(`link style 
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.locator("a").first()).toBeAttached();
       expect(await rawAnchors(page, where, storageState)).toEqual([]);
+      // A seed that is not the painted style is reported: judged by Console's seed, a Classic page would lose its underline rule.
+      const other = style === "console" ? "baseline" : "console";
+      expect(await rawAnchors(page, where, experienceState(other))).toContain(`${where}: paints ${style}, not the seeded ${other}`);
 
       // Outside running text (a <p> draws its links in-text): an underline at rest in the link's own colour, a link
       // in the browser's own look, and a link without contrast.

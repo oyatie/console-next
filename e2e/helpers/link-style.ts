@@ -10,14 +10,18 @@ const UA_COLOURS = ["rgb(0,0,238)", "rgb(85,26,139)", "rgb(158,158,255)", "rgb(2
 /**
  * Anchors in the browser's default look on the current screen, in the light and the dark theme. `storageState` is the
  * test's style seed: Console underlines every link at rest in its own colour (--link-decoration) on purpose, so only
- * there is that underline the style's own look. The browser's link colours and the axe rules hold in every style.
+ * there is that underline the style's own look. The browser's link colours and the axe rules hold in every style. A page
+ * that paints another style than its seed is reported, since it would be judged by the wrong underline rule.
  */
 export async function rawAnchors(page: Page, where: string, storageState: PlaywrightTestOptions["storageState"]) {
-  const drawnUnderline = seededExperience(storageState) === "console";
+  const seeded = seededExperience(storageState);
+  const drawnUnderline = seeded === "console";
   await page.mouse.move(0, 0);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   const found: string[] = [];
   const html = page.locator("html");
+  const painted = await html.getAttribute("data-experience");
+  if (painted !== seeded) found.push(`${where}: paints ${painted}, not the seeded ${seeded}`);
   const original = await html.getAttribute("data-theme");
   const anchors = await page.locator("a").count();
   for (const theme of ["light", "dark"]) {
