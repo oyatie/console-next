@@ -141,10 +141,11 @@ export function ImportConsole() {
         </Card>
       ),
       asideLabel: t("import.done.actions"),
+      // Keyed, so the job step's link is replaced by these rather than renamed and moved under the pointer.
       actions: (
         <>
-          <Link to="/people/import" search={{}} className={buttonClass("secondary")} reloadDocument>{t("import.again")}</Link>
-          <Link to="/people" search={{}} className={buttonClass("primary")}>{t("import.viewEmployees")}</Link>
+          <Link key="again" to="/people/import" search={{}} className={buttonClass("secondary")} reloadDocument>{t("import.again")}</Link>
+          <Link key="people" to="/people" search={{}} className={buttonClass("primary")}>{t("import.viewEmployees")}</Link>
         </>
       ),
     });
