@@ -155,6 +155,8 @@ export function PatternShell({
             // toolbar does; the record's identity and commands wait for its answer, since a placeholder is the last key's.
             const controls = readAvailable && !withheld;
             const available = controls && !q.isPlaceholderData;
+            // The record's crumbs and facts keep their room unseen through it, so the kept controls never move under the pointer.
+            const held = (part: ReactNode) => available ? part : controls && shown(part) ? <span className={s.unseen} inert aria-hidden="true">{part}</span> : undefined;
             const hasExtra =
               (controls && Boolean(head.filters || head.asOf)) ||
               (available && Boolean(head.crumbs || head.meta || head.tools || head.primary || head.actions || head.commands));
@@ -168,8 +170,8 @@ export function PatternShell({
                     band
                     title={available && q.data !== undefined ? head.recordTitle ?? head.title : head.title}
                     titleId={head.titleId}
-                    crumbs={available ? head.crumbs : undefined}
-                    meta={available ? head.meta : undefined}
+                    crumbs={held(head.crumbs)}
+                    meta={held(head.meta)}
                     asOf={controls ? head.asOf : undefined}
                     filters={controls && shown(head.filters) ? <div className={s.inlineFilters}>{head.filters}</div> : undefined}
                     tools={available && shown(head.tools) ? head.tools : undefined}

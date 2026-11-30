@@ -47,12 +47,21 @@ test("a placeholder read keeps the head's read controls and withholds the record
     meta: mark("meta"),
     tabs: mark("headTabs"),
   };
+  // The record's crumbs and facts keep their room, unseen and unreachable, so the kept controls do not move.
+  const unseen = (name: string) => new RegExp(`<span[^>]* inert=""[^>]* aria-hidden="true"[^>]*><bdi data-contract-region="${name}"`);
   const html = await renderPatternMarkup(<RecordPattern q={{ ...readyRead, isPlaceholderData: true }} head={head} sections={mark("sections")} />);
-  for (const name of ["asOf", "filters", "headTabs"]) expect(html, name).toContain(`data-contract-region="${name}"`);
-  for (const name of ["crumbs", "meta", "tools"]) expect(html, name).not.toContain(`data-contract-region="${name}"`);
+  for (const name of ["asOf", "filters", "headTabs"]) {
+    expect(html, name).toContain(`data-contract-region="${name}"`);
+    expect(html, name).not.toMatch(unseen(name));
+  }
+  for (const name of ["crumbs", "meta"]) expect(html, name).toMatch(unseen(name));
+  expect(html).not.toContain('data-contract-region="tools"');
   for (const label of ["Private record", "New item", "Action link", "Columns"]) expect(html, label).not.toContain(label);
   expect(html).toContain("Public title");
   const answered = await renderPatternMarkup(<RecordPattern q={readyRead} head={head} sections={mark("sections")} />);
-  for (const name of ["asOf", "filters", "headTabs", "crumbs", "meta", "tools"]) expect(answered, name).toContain(`data-contract-region="${name}"`);
+  for (const name of ["asOf", "filters", "headTabs", "crumbs", "meta", "tools"]) {
+    expect(answered, name).toContain(`data-contract-region="${name}"`);
+    expect(answered, name).not.toMatch(unseen(name));
+  }
   expect(answered).toContain("Private record");
 });

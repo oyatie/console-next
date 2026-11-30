@@ -18,6 +18,12 @@
   min-width: 0;
 }
 
+/* A placeholder read's head part: laid out as it was, never seen or reached. */
+.unseen {
+  display: contents;
+  visibility: hidden;
+}
+
 .inlineFilters {
   display: inline-flex;
   align-items: center;
