@@ -21,7 +21,7 @@ export function AccessNavTabs({ failed = false }: { failed?: boolean }) {
   const phase = !me.error ? me.data?.phase : undefined;
   const isFailed = failed || !!(me.error || roles.error || grants.error);
   const opsAccount = !ops.error ? ops.data?.account_id : undefined;
-  // The ops tab lands in front of 정책 and 권한 확인: they wait for its first answer so it never pushes them aside.
+  // The ops tab lands in front of the policy and check tabs: they wait for its first answer so it never pushes them aside.
   const opsSettled = !(ops.isPending && ops.failureCount === 0);
   const canEditPolicy = Boolean(
     opsSettled &&
