@@ -49,7 +49,6 @@ pub(super) async fn explain_filing_hydration(
                 Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(statement))
                     .bind(org)
                     .bind(bounds)
-                    .bind(vec!["DISPATCHED_IN", "OUTSOURCED_ON_SITE", "FREELANCE"])
                     .bind(as_of)
                     .bind(&ids)
                     .bind(&ids)

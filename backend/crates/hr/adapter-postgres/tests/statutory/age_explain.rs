@@ -33,7 +33,6 @@ pub(super) async fn explain_age(pool: &PgPool, org: uuid::Uuid, captured: &[Stri
     let mut q = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(explain))
         .bind(org)
         .bind(bounds)
-        .bind(vec!["DISPATCHED_IN", "OUTSOURCED_ON_SITE", "FREELANCE"])
         .bind(age_scale::inbox_ids(pool, org).await)
         .bind("AGE60");
     if sql.contains("age_rules AS") {

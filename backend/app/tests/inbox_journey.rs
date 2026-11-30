@@ -254,6 +254,18 @@ async fn two_thousand_product_created_people_keep_first_page_under_budget_and_cu
     let exit: uuid::Uuid = sqlx::query_scalar(
         "INSERT INTO employee_exit_cases (org_id,employee_id,status,effective_exit_date,site_manager_note,reported_by) VALUES ($1,$2,'REPORTED',(clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date,'업무함 기한 검증',$3) RETURNING id"
     ).bind(org).bind(uuid::Uuid::parse_str(employee).unwrap()).bind(user.as_uuid()).fetch_one(&pool).await.unwrap();
+    // A pooled connection moves a statement it keeps running to its generic plan at a point its
+    // statistics decide, and production pools keep their plans: every read starts from that plan.
+    let leases = futures::future::join_all(
+        (0..probe.pool.options().get_max_connections()).map(|_| probe.pool.acquire()),
+    )
+    .await;
+    for mut lease in leases.into_iter().map(Result::unwrap) {
+        sqlx::query("SET plan_cache_mode = force_generic_plan")
+            .execute(lease.as_mut())
+            .await
+            .unwrap();
+    }
     let mut elapsed = Vec::new();
     let mut peak = 0;
     probe.reset();

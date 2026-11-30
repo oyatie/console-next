@@ -27,6 +27,11 @@ pub(super) fn non_employee_types() -> Vec<&'static str> {
         .map(EmploymentType::as_str)
         .collect()
 }
+/// The fixed list as a literal: a bound array hides it from a pooled connection's generic plan,
+/// which then estimates that almost no profile passes and re-reads every lifecycle event per person.
+pub(super) fn non_employee_types_sql() -> String {
+    format!("'{{{}}}'::text[]", non_employee_types().join(","))
+}
 const RULE_JOINS: &str = " LEFT JOIN LATERAL (SELECT a.workplace_id FROM employment_assignments a WHERE a.org_id=l.org_id AND a.employee_id=l.employee_id \
    AND a.superseded_at IS NULL AND a.valid_from<l.effective_date::date AND l.to_workplace_id IS NOT NULL ORDER BY a.valid_from DESC LIMIT 1) previous ON true \
  CROSS JOIN LATERAL (SELECT DISTINCT r.filing_kind AS k,r.insurer,r.recording_held, \
@@ -155,7 +160,7 @@ pub(super) async fn query_rows(
     }
     q.push(WHERE)
         .push(" AND (profile.employment_type IS NULL OR profile.employment_type <> ALL(")
-        .push_bind(non_employee_types())
+        .push(non_employee_types_sql())
         .push("))")
         .push(" AND ");
     q.push(" (kind.k='AGE60' OR ");
