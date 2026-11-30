@@ -6,7 +6,7 @@ import { mountBrowserModule, type MountedGallery } from "../../../lib/gallery-br
 
 // A renewal in its sheet, with its styles: a date commits on the press that leaves its field, so nothing a commit brings
 // may move what is below it, and what waits on the limit shows only past it.
-type Renewal = { mountRenewal: (contractEnd: string | null) => void; setDates: (dates: { start?: string; end?: string }) => void };
+type Renewal = { mountRenewal: (contractEnd: string | null) => Promise<void>; setDates: (dates: { start?: string; end?: string }) => void };
 const LIMIT = "2027-12-26";
 let mounted: MountedGallery;
 beforeAll(async () => {
@@ -35,17 +35,17 @@ beforeAll(async () => {
             h(RenewalFields, { employeeId: 'person', contractEnd, start: dates.start, today: '2026-10-23', bounds: {}, end: dates.end,
               onEnd: () => {}, onPeriod: () => {}, onConvert: () => {}, onNoRenewal: () => {}, exceptionId: '', onException: () => {} })),
           h('p', { id: 'below' }, '·'))));
-      window.mountRenewal = (current) => flushSync(() => {
+      window.mountRenewal = async (current) => {
         contractEnd = current;
         dates = { start: '', end: '' };
         client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-        client.setQueryData(fixedTermQuery('person').queryKey, facts);
+        await client.fetchQuery({ ...fixedTermQuery('person'), queryFn: async () => facts });
         // The read a past-the-limit end makes, with one registered exception.
-        client.setQueryData(fixedTermQuery('person', '2028-10-28').queryKey, { ...facts, available_exceptions: [{ id: 'x', ground_code: 'OLDER_WORKER', basis: 'Fixed-Term Act art. 4(1)(4)', note: 'synthetic basis' }] });
-        render();
-      });
+        await client.fetchQuery({ ...fixedTermQuery('person', '2028-10-28'), queryFn: async () => ({ ...facts, available_exceptions: [{ id: 'x', ground_code: 'OLDER_WORKER', basis: 'Fixed-Term Act art. 4(1)(4)', note: 'synthetic basis' }] }) });
+        flushSync(render);
+      };
       window.setDates = (next) => flushSync(() => { dates = { ...dates, ...next }; render(); });
-      window.mountRenewal('2026-10-28');
+      await window.mountRenewal('2026-10-28');
     `,
   });
 }, 120_000);
