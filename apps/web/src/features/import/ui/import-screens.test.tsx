@@ -180,6 +180,16 @@ test("result opened by run id shows the stored file, actor, zoned time and immut
   expect(out).toContain("갱신 1명");
 });
 
+test("the Console result leaves its next steps to the screen's action bar, so each is named once", async () => {
+  const classic = await recordedScreen(<DoneStep runId={recordedRun.id} />);
+  expect(classic).toContain(t("import.again"));
+  expect(classic).toContain(t("import.viewEmployees"));
+  const inConsole = await recordedScreen(<DoneStep runId={recordedRun.id} consoleMode />);
+  expect(inConsole).toContain("stored-roster.xlsx");
+  expect(inConsole).not.toContain(t("import.again"));
+  expect(inConsole).not.toContain(t("import.viewEmployees"));
+});
+
 test("recent import rows link to the served result record with counts from its stored summary", async () => {
   const out = await recordedScreen(<RecentRuns />);
   expect(out).toContain(`href="/people/import?run=${recordedRun.id}"`);
