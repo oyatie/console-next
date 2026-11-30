@@ -138,6 +138,30 @@ test("no bar control moves as the tenant, the person, the menu and a name's font
   expect(frames.at(-1)!["nav /settings"]).toBeDefined();
 });
 
+test("a short name keeps the account's box, and the search its place, as the account menu's code lands", async () => {
+  const { page } = late;
+  let release = () => {};
+  const held = new Promise<void>(done => { release = done; });
+  await page.route(/\/console-account-menu\.tsx/, async route => { await held; await route.continue(); });
+  try {
+    await page.reload();
+    const boxes = () => page.evaluate(() => [document.querySelector('header[data-surface="chrome"] [aria-keyshortcuts]')!,
+      document.querySelector('header[data-surface="chrome"] a[href="/account"], #console-top-account')!]
+      .map(el => { const r = el.getBoundingClientRect(); return [r.left, r.right].map(Math.round); }));
+    await page.waitForFunction(() => "setBar" in window);
+    await page.evaluate(() => (window as unknown as { setBar: (p: unknown) => void }).setBar({ profilePending: false, navigationState: "ready", menu: true, displayName: "Dana" }));
+    await element(page.locator('header[data-surface="chrome"] [aria-keyshortcuts]')).toBeVisible();
+    await element(page.locator('header[data-surface="chrome"] a[href="/account"]')).toBeVisible();
+    const fallback = await boxes();
+    release();
+    await element(page.locator("#console-top-account")).toBeVisible();
+    expect(await boxes()).toEqual(fallback);
+  } finally {
+    release();
+    await page.unroute(/\/console-account-menu\.tsx/);
+  }
+});
+
 test("the brand is an 18px mark drawn on the bar itself, its strokes in the bar's ink and its square in amber", async () => {
   const { page } = mounted;
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
