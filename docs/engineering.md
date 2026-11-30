@@ -43,8 +43,9 @@ first attempt calls suites, and it calls a suite only when all of these hold: th
 `dev` push platform run, and no platform run there, from any event, is red or re-run (it waits up to 100 minutes for
 unfinished ones); the newest `dev` push run of each release-gate workflow at the tip is a first attempt; no earlier
 nightly or suite run refused the tip; and the suite has no green run there yet that production accepts. It leaves
-the database suite to a `dev` push run still in progress. So a quiet `dev` runs no suite, and a tip refused for a red or re-run result is not
-tested again until `dev` moves; one still waiting on an unfinished run is planned again the next night. When you add or change a database test or a journey spec, run it locally before pushing (see the
+the database suite to a `dev` push run still in progress. So a quiet `dev` runs no suite, and a tip refused for a
+red or re-run result is not tested again until `dev` moves; one still waiting on an unfinished run is planned again
+the next night. When you add or change a database test or a journey spec, run it locally before pushing (see the
 table), or its first failure shows on `dev` after the merge.
 
 A check that keeps a baseline (bundle size, standing text, design-system usage and others) lets the baseline
