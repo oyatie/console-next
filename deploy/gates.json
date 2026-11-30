@@ -5,6 +5,7 @@
     "preview": [],
     "production": ["db-tests.yml", "e2e-live.yml", "route-load.yml"]
   },
+  "suiteCaller": "nightly.yml",
   "checks": {
     "code-gates": [{"workflow": "ci.yml", "job": "Backend release code gates", "step": "Backend code gates (release parity)"}],
     "api-compat": [{"workflow": "api-compat.yml", "job": "Released API compatibility"}],

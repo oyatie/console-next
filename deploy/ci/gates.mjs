@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
+import { load } from 'js-yaml';
 import policy from '../../.github/release-admission-policy.json' with {type:'json'};
 import gatesPolicy from '../gates.json' with {type:'json'};
 import admission from '../../.github/release-admission.cjs';
@@ -44,6 +45,40 @@ export function buildPredicate({sha, gateChecks, changedPaths, longBakePaths, ru
 }
 
 export const suiteEvents = ['push', 'schedule', 'workflow_dispatch'];
+export const missingRun = 'missing candidate run';
+
+const readWorkflow = file => load(readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8'));
+
+// The display names a workflow job produces. Render only named matrix fields; never evaluate workflow expressions as code.
+export function jobNames(job, event) {
+  const {name} = job;
+  const matrix = job.strategy?.matrix;
+  if (!matrix) {
+    assert.ok(!name.includes('${{'), 'PROMOTE_NOT_GREEN: unsupported job name expression');
+    return [name];
+  }
+  assert.ok(!matrix.exclude && (!matrix.include || Object.keys(matrix).length === 1),
+    'PROMOTE_NOT_GREEN: unsupported matrix; update proof inventory before changing the workflow');
+  const rows = matrix.include ?? Object.entries(matrix)
+    .reduce((combinations, [axis, values]) => {
+      if (typeof values === 'string') {
+        // Resolve only the event-conditioned JSON axis used by scheduled repetitions; never evaluate workflow code.
+        const expression = values.match(/^\$\{\{ fromJSON\(github\.event_name == '([a-z_]+)' && '(\[[\d, ]+\])' \|\| '(\[[\d, ]+\])'\) \}\}$/);
+        assert.ok(expression, 'PROMOTE_NOT_GREEN: unsupported matrix expression');
+        values = JSON.parse(expression[event === expression[1] ? 2 : 3]);
+      }
+      assert.ok(Array.isArray(values) && values.length > 0, 'PROMOTE_NOT_GREEN: empty or invalid matrix axis');
+      return combinations.flatMap(row => values.map(value => ({...row, [axis]:value})));
+    }, [{}]);
+  const names = rows.map(row => name.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression) => {
+    const field = expression.trim().match(/^matrix\.([a-zA-Z_][a-zA-Z_0-9]*)$/)?.[1];
+    assert.ok(field && Object.hasOwn(row, field) && ['string', 'number'].includes(typeof row[field]),
+      'PROMOTE_NOT_GREEN: unsupported job name expression');
+    return row[field];
+  }));
+  assert.equal(new Set(names).size, rows.length, 'PROMOTE_NOT_GREEN: ambiguous matrix display names');
+  return names;
+}
 
 function devRuns(github, params, workflow, sha, event) {
   return github.paginate('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs',
@@ -95,6 +130,16 @@ function liveBrowserCoverageRefusal(jobs) {
   if (extra) return `unexpected job ${extra.name}`;
 }
 
+function inventoryRefusal(jobs, workflow, event) {
+  const expected = Object.values(readWorkflow(workflow).jobs).flatMap(job => jobNames(job, event));
+  for (const name of expected) {
+    const found = jobs.filter(job => job.name === name).length;
+    if (found !== 1) return `expected one job ${name}, found ${found}`;
+  }
+  const extra = jobs.find(job => !expected.includes(job.name));
+  if (extra) return `unexpected job ${extra.name}`;
+}
+
 async function suiteEvidence(github, params, workflow, sha) {
   const history = await devRuns(github, params, workflow, sha);
   const candidates = history.filter(run => isCandidateRun(run, workflow, sha) &&
@@ -126,19 +171,78 @@ async function suiteEvidence(github, params, workflow, sha) {
     const {id, run_attempt, html_url} = run;
     runs.push({workflow, id, run_attempt, html_url});
   }
-  return runs.length ? {runs} : {refusal:'missing candidate run'};
+  return runs.length ? {runs} : {refusal:missingRun};
 }
 
-export async function collectSuiteRuns(github, environment, {sha, repository}) {
+// Each suite's jobs in a caller run are named `<caller job name> / <job name>`, under the one caller job using it.
+function suiteCallers(suites) {
+  const {jobs} = readWorkflow(gatesPolicy.suiteCaller);
+  return {candidate:jobs.candidate.name, names:Object.fromEntries(suites.map(suite => {
+    const callers = Object.values(jobs).filter(job => job.uses === `./.github/workflows/${suite}`);
+    assert.equal(callers.length, 1, `PROMOTE_ENVIRONMENT: ${suite} needs one caller job in ${gatesPolicy.suiteCaller}`);
+    return [suite, callers[0].name];
+  }))};
+}
+
+// A caller run starts at the dev tip and checks out its candidate, so its candidate step's rendered name binds it.
+async function callerRuns(github, params, sha, since, candidateJob) {
+  assert.ok(typeof since === 'string' && Number.isFinite(Date.parse(since)), 'PROMOTE_NOT_GREEN: require the candidate platform run');
+  // A caller can choose the candidate only after its platform run exists.
+  const history = await github.paginate('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs',
+    {...params, workflow_id:gatesPolicy.suiteCaller, branch:'dev', created:`>=${since}`});
+  const bound = [];
+  for (const run of history) {
+    if (run?.head_branch !== 'dev' || run.path !== `.github/workflows/${gatesPolicy.suiteCaller}` ||
+      run.head_repository?.full_name !== `${params.owner}/${params.repo}` || !suiteEvents.includes(run.event)) continue;
+    if (!Number.isSafeInteger(run.id) || run.id < 1) {
+      bound.push({refusal:'invalid run ID'});
+      continue;
+    }
+    const jobs = await attemptJobs(github, params, run.id, 1);
+    if (jobs.some(job => job.name === candidateJob && job.steps?.some(step => step.name === `Nightly candidate ${sha}`))) {
+      bound.push({run, jobs});
+    }
+  }
+  return bound;
+}
+
+function callerEvidence({run, jobs, refusal}, workflow, caller, sha) {
+  if (refusal) return {refusal};
+  if (run.run_attempt !== 1) return {refusal:'expected first attempt'};
+  const suite = jobs.filter(({name}) => typeof name === 'string' && (name === caller || name.startsWith(`${caller} / `)));
+  if (!suite.length) return {refusal:'missing suite jobs'};
+  for (const job of suite) {
+    if (job.run_id !== run.id || job.run_attempt !== 1) return {refusal:'job identity mismatch'};
+    const reason = unsuccessful(job);
+    if (reason) return {refusal:`job ${job.name}: ${reason}`};
+    const checkouts = (job.steps ?? []).filter(step => step.name === `Check out ${sha}`);
+    if (checkouts.length !== 1 || unsuccessful(checkouts[0])) return {refusal:`job ${job.name}: not checked out at the candidate`};
+  }
+  // The caller is still running, so the suite's complete inventory, not a run conclusion, shows it finished.
+  const called = suite.map(job => ({...job, name:job.name.slice(caller.length + 3)}));
+  const coverage = workflow === 'e2e-live.yml' ? liveBrowserCoverageRefusal(called) : inventoryRefusal(called, workflow, run.event);
+  if (coverage) return {refusal:coverage};
+  return {runs:[{workflow, id:run.id, run_attempt:run.run_attempt, html_url:run.html_url}]};
+}
+
+export async function collectSuiteRuns(github, environment, {sha, repository, run}) {
   const suites = gatesPolicy.environmentSuites?.[environment];
   assert.ok(Array.isArray(suites), `PROMOTE_ENVIRONMENT: ${environment} has no suite policy`);
   const [owner, repo] = repository.split('/');
+  const params = {owner, repo, per_page:100};
   const runs = [];
   const refusals = [];
+  if (!suites.length) return {runs, refusals};
+  const callers = suiteCallers(suites);
+  const called = await callerRuns(github, params, sha, run?.created_at, callers.candidate);
   for (const workflow of suites) {
-    const evidence = await suiteEvidence(github, {owner, repo, per_page:100}, workflow, sha);
-    if (evidence.refusal) refusals.push(`${workflow} (${evidence.refusal})`);
-    else runs.push(...evidence.runs);
+    // Every run that exercised the candidate counts: the suite's own runs and nightly caller runs alike.
+    const evidence = [await suiteEvidence(github, params, workflow, sha),
+      ...called.map(entry => callerEvidence(entry, workflow, callers.names[workflow], sha))];
+    const refusal = evidence.find(entry => entry.refusal && entry.refusal !== missingRun)?.refusal;
+    const accepted = evidence.flatMap(entry => entry.runs ?? []);
+    if (refusal || !accepted.length) refusals.push(`${workflow} (${refusal ?? missingRun})`);
+    else runs.push(...accepted);
   }
   return {runs, refusals};
 }

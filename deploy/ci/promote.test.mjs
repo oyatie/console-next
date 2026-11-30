@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { dump, load } from 'js-yaml';
-import { suiteRunsFixture } from './fixtures/suite-runs.mjs';
+import { platformJobNames, suiteRunsFixture } from './fixtures/suite-runs.mjs';
 
 const root = resolve(process.env.PLATFORM_REPO_ROOT ?? '.');
 const workflow = load(readFileSync(join(root, '.github/workflows/promote.yml'), 'utf8'));
@@ -30,19 +30,16 @@ const sha = git('rev-parse', 'HEAD');
 const image = `example.invalid/console@sha256:${'a'.repeat(64)}`;
 const repository = 'example/console';
 const signatureAudit = 'Verify npm registry signatures and provenance';
-const exitNames = ['ubuntu-24.04', 'ubuntu-24.04-arm'].flatMap(runner =>
-  [1, 2].map(repetition => `Platform recovery · ${runner} · repetition ${repetition}`));
 
 function proof() {
   return {sha, repository, currentRevision:previous, gatesResult:'pass',
     run:{id:42, path:'.github/workflows/platform.yml', event:'push', head_branch:'dev',
-      head_repository:{full_name:repository}, head_sha:sha, status:'completed', conclusion:'success'},
-    jobs:['Platform contracts and admission', 'Native image smoke test · amd64', 'Native image smoke test · arm64', 'Publish signed platform artifacts', 'Image vulnerability scan', 'Artifact signature rejection / Sign rejection fixture', 'Maintain image build cache', signatureAudit, ...exitNames]
-      .map((name, index) => ({id:index + 1, name, run_id:42, head_sha:sha, status:'completed', conclusion:'success'})),
+      head_repository:{full_name:repository}, head_sha:sha, status:'completed', conclusion:'success', created_at:'2026-11-29T10:00:00Z'},
+    jobs:platformJobNames.map((name, index) => ({id:index + 1, name, run_id:42, head_sha:sha, status:'completed', conclusion:'success'})),
   };
 }
 
-test('proof emits the requested environment on dispatch and every environment on a dev push', async t => {
+test('proof emits the requested environment on dispatch or call and only preview on a dev push', async t => {
   const step = workflow.jobs.proof.steps.find(step => step.id === 'proof');
   const runProof = new AsyncFunction('github', 'core', 'process', step.with.script);
   const input = proof();
@@ -61,12 +58,13 @@ test('proof emits the requested environment on dispatch and every environment on
   const cwd = process.cwd();
   try {
     process.chdir(workspace);
-    for (const environment of ['', ...rows.map(row => row.environment)]) {
+    for (const inputs of [{}, ...rows.map(row => ({environment:row.environment}))]) {
       const outputs = {};
+      const environment = runInNewContext(step.env.PROMOTION_ENVIRONMENT.replace(/^\$\{\{\s*|\s*\}\}$/g, ''), {inputs});
       await runProof(github, {setOutput:(key, value) => { outputs[key] = value; }}, {env:{
         GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:repository, PLATFORM_RUN_ID:String(input.run.id), PROMOTION_ENVIRONMENT:environment,
       }});
-      assert.deepEqual(outputs.matrix, {include:environment ? rows.filter(row => row.environment === environment) : rows});
+      assert.deepEqual(outputs.matrix, {include:rows.filter(row => row.environment === (inputs.environment ?? 'preview'))});
       assert.equal(outputs.sha, sha);
       assert.equal(JSON.parse(readFileSync('promotion-proof.json')).sha, sha);
     }
@@ -76,7 +74,26 @@ test('proof emits the requested environment on dispatch and every environment on
   assert.equal(choice.type, 'choice');
   const {discoverEnvironments} = await api();
   assert.deepEqual(choice.options.toSorted(), discoverEnvironments(root).map(row => row.environment));
-  assert.equal(step.env.PROMOTION_ENVIRONMENT, '${{ inputs.environment }}');
+  assert.equal(step.env.PROMOTION_ENVIRONMENT, "${{ inputs.environment || 'preview' }}");
+  assert.deepEqual(workflow.on.workflow_call.inputs, {
+    environment:{description:'Environment to promote', required:true, type:'string'},
+    platform_run_id:{description:'Successful dev-push platform run to promote (ancestry still enforced)', required:true, type:'string'},
+  });
+});
+
+test('proof runs on dev for a named platform run or a green same-repository dev push, whatever the calling event', () => {
+  // GitHub expressions read a missing property as null.
+  const condition = workflow.jobs.proof.if.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replace(/\.(?=[a-z_])/g, '?.');
+  const push = {conclusion:'success', event:'push', head_branch:'dev', head_repository:{full_name:repository}};
+  const evaluate = (github, inputs = {}) => Boolean(runInNewContext(condition, {github:{repository, ref:'refs/heads/dev', event:{}, ...github}, inputs}));
+  for (const event_name of ['schedule', 'workflow_dispatch']) {
+    assert.equal(evaluate({event_name}, {platform_run_id:'42'}), true, `called from ${event_name}`);
+    assert.equal(evaluate({event_name, ref:'refs/heads/feature'}, {platform_run_id:'42'}), false);
+    assert.equal(evaluate({event_name}), false, `${event_name} without a platform run`);
+  }
+  assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:push}}), true);
+  for (const change of [{conclusion:'failure'}, {event:'pull_request'}, {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}])
+    assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...change}}}), false, JSON.stringify(change));
 });
 
 test('discovers channel and target from environment configuration, without promoting templates', async () => {
@@ -555,6 +572,16 @@ test('publisher moves preview without reading production suites', async () => {
     assert.equal((await fixture.publish()).published, true);
     assert.equal(fixture.calls.at(-1).at(-1), '--tag=preview');
     assert.deepEqual(suites.requests, []);
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+test('republishing the SHA the channel already carries is a no-op', async () => {
+  const fixture = await publishingFixture({current:sha});
+  try {
+    assert.deepEqual(await fixture.publish(), {published:false, code:'PROMOTE_CURRENT', summary:`production already carries ${sha}`});
+    assert.equal(fixture.calls.some(call => ['push', 'sign', 'attest', 'tag'].includes(call[1])), false);
+    assert.ok(fixture.calls.some(call => call[1] === 'verify' && call.some(arg => arg.includes('promote.yml'))),
+      'the carried artifact still verifies as a promotion');
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
 });
 

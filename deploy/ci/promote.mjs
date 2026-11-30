@@ -5,7 +5,7 @@ import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { readEnvironment } from './environment.mjs';
-import { attemptJobs, collectSuiteRuns } from './gates.mjs';
+import { attemptJobs, collectSuiteRuns, jobNames, missingRun } from './gates.mjs';
 import gatesPolicy from '../gates.json' with {type:'json'};
 
 export function discoverEnvironments(root = '.', environment) {
@@ -38,35 +38,13 @@ export function assertPromotion({sha, repository, run, jobs, gatesResult, curren
     const name = job.name;
     assert.ok(typeof name === 'string' && name.trim().length > 0,
       `PROMOTE_NOT_GREEN: missing display name for ${id}`);
-    const matrix = job.strategy?.matrix;
-    if (!matrix) {
-      assert.ok(!name.includes('${{'), 'PROMOTE_NOT_GREEN: unsupported job name expression');
+    const expected = jobNames(job, run.event).sort();
+    if (!job.strategy?.matrix) {
       assert.equal(jobs.filter(actual => actual.name === name ||
         (job.uses && actual.name.startsWith(`${name} / `))).length, 1,
         `PROMOTE_NOT_GREEN: missing ${name}`);
       continue;
     }
-    // Render only named matrix fields; never evaluate workflow expressions as code.
-    assert.ok(!matrix.exclude && (!matrix.include || Object.keys(matrix).length === 1),
-      'PROMOTE_NOT_GREEN: unsupported matrix; update proof inventory before changing the workflow');
-    const rows = matrix.include ?? Object.entries(matrix)
-      .reduce((combinations, [axis, values]) => {
-        if (typeof values === 'string') {
-          // Resolve only the event-conditioned JSON axis used by scheduled repetitions; never evaluate workflow code.
-          const expression = values.match(/^\$\{\{ fromJSON\(github\.event_name == '([a-z_]+)' && '(\[[\d, ]+\])' \|\| '(\[[\d, ]+\])'\) \}\}$/);
-          assert.ok(expression, 'PROMOTE_NOT_GREEN: unsupported matrix expression');
-          values = JSON.parse(expression[run.event === expression[1] ? 2 : 3]);
-        }
-        assert.ok(Array.isArray(values) && values.length > 0, 'PROMOTE_NOT_GREEN: empty or invalid matrix axis');
-        return combinations.flatMap(row => values.map(value => ({...row, [axis]:value})));
-      }, [{}]);
-    const expected = rows.map(row => name.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression) => {
-      const field = expression.trim().match(/^matrix\.([a-zA-Z_][a-zA-Z_0-9]*)$/)?.[1];
-      assert.ok(field && Object.hasOwn(row, field) && ['string', 'number'].includes(typeof row[field]),
-        'PROMOTE_NOT_GREEN: unsupported job name expression');
-      return row[field];
-    })).sort();
-    assert.equal(new Set(expected).size, rows.length, 'PROMOTE_NOT_GREEN: ambiguous matrix display names');
     const actual = jobs.filter(actualJob => expected.includes(actualJob.name)).map(actualJob => actualJob.name).sort();
     assert.deepEqual(actual, expected, `PROMOTE_NOT_GREEN: require every ${name} matrix job exactly once`);
   }
@@ -102,6 +80,39 @@ export async function collectPlatformProof(github, repository, runId, root = '.'
   const proof = {sha:run.head_sha, repository, run, jobs, gatesResult:'pass', currentRevision:null};
   assertPromotion(proof, root);
   return proof;
+}
+
+// A night's candidate was pushed before 00:00 KST (UTC+9, no daylight saving); later pushes wait for the next night.
+export function nightlyCut(now) {
+  const day = 24 * 60 * 60 * 1000, offset = 9 * 60 * 60 * 1000;
+  return new Date(Math.floor((now.getTime() + offset) / day) * day - offset);
+}
+
+// The newest dev push before the cut whose platform proof holds and whose suite evidence is green or not yet
+// recorded. A red suite run disqualifies that SHA for good, so testing it again would only retry it; an unfinished one
+// could still turn red before tonight's promotion reads it.
+export async function selectNightlyCandidate(github, repository, now, root = '.') {
+  const [owner, repo] = repository.split('/');
+  const cut = nightlyCut(now);
+  const {data} = await github.rest.actions.listWorkflowRuns({owner, repo, workflow_id:'platform.yml', branch:'dev',
+    event:'push', status:'success', created:`<${cut.toISOString().replace('.000Z', 'Z')}`, per_page:100});
+  const skipped = [];
+  for (const run of data.workflow_runs) {
+    if (!(Date.parse(run.created_at) < cut.getTime())) continue;
+    let proof;
+    try {
+      proof = await collectPlatformProof(github, repository, run.id, root);
+    } catch (error) {
+      if (!(error instanceof assert.AssertionError)) throw error;
+      skipped.push(`${run.head_sha} (${error.message})`);
+      continue;
+    }
+    const {refusals} = await collectSuiteRuns(github, 'production', proof);
+    const disqualified = refusals.filter(refusal => !refusal.endsWith(` (${missingRun})`));
+    if (!disqualified.length) return {sha:proof.sha, runId:proof.run.id, skipped};
+    skipped.push(`${proof.sha} (${disqualified.join(', ')})`);
+  }
+  return {sha:null, runId:null, skipped};
 }
 
 const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {
@@ -150,6 +161,9 @@ export async function publishEnvironment({github, proof, environment, predicate,
     const {revision} = pull(current, 'current', 'promote');
     assert.equal(revision.environment, environment, 'PROMOTE_ENVIRONMENT: channel environment mismatch');
     currentRevision = revision.revision;
+    if (currentRevision === proof.sha) {
+      return {published:false, code:'PROMOTE_CURRENT', summary:`${environment} already carries ${proof.sha}`};
+    }
   }
   assertPromotion({...proof, currentRevision}, root);
   const immutableTag = `${channel}-${proof.sha}`;

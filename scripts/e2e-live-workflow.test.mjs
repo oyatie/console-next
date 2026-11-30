@@ -12,10 +12,9 @@ const read = (file) => readFileSync(path.join(root, file), "utf8");
 
 test("live E2E builds one candidate and runs at most four Chromium shards before Firefox", () => {
   const workflow = yaml.load(read(".github/workflows/e2e-live.yml"));
-  assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"]);
-  assert.ok(workflow.on.schedule.length);
+  assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
   assert.equal(workflow.on.merge_group, undefined);
-  assert.equal(workflow.concurrency.group, "e2e-live-${{ github.ref }}");
+  assert.equal(workflow.concurrency.group, "e2e-live-${{ inputs.sha && 'candidate' || github.ref }}");
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
 
   const { build, chromium, firefox } = workflow.jobs;
@@ -181,16 +180,15 @@ test("the service image is the repository's pinned E2E Postgres image", () => {
 test("route load runs only nightly or manually without delaying live E2E", () => {
   const live = yaml.load(read(".github/workflows/e2e-live.yml"));
   const workflow = yaml.load(read(".github/workflows/route-load.yml"));
-  assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"]);
-  assert.ok(workflow.on.schedule.length);
+  assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
   assert.equal(live.jobs["route-load"], undefined);
-  assert.equal(workflow.concurrency.group, "route-load-${{ github.ref }}");
+  assert.equal(workflow.concurrency.group, "route-load-${{ inputs.sha && 'candidate' || github.ref }}");
   assert.notEqual(workflow.concurrency.group, live.concurrency.group);
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
   const build = workflow.jobs.build;
   assert.ok(build.steps.some(step => step.run?.includes("cargo build --release --locked -p console-app --features full,e2e-test-support")));
   assert.ok(build.steps.some(step => step.run === "npm run build"));
-  assert.ok(build.steps.some(step => step.with?.name === "e2e-live-runtime"));
+  assert.ok(build.steps.some(step => step.with?.name === "route-load-runtime"));
 });
 
 test("route load defaults to HTTP/2 and accepts an explicit paired run", () => {
@@ -213,7 +211,7 @@ test("route load publishes failed measurements against the served synthetic tena
   assert.equal(job.env.E2E_WORKERS, "1");
   const compose = yaml.load(read("deploy/dev/compose.e2e.yml"));
   assert.equal(job.services.postgres.image, compose.services.postgres.image);
-  assert.ok(job.steps.some(step => step.uses?.startsWith("actions/download-artifact@") && step.with.name === "e2e-live-runtime"));
+  assert.ok(job.steps.some(step => step.uses?.startsWith("actions/download-artifact@") && step.with.name === "route-load-runtime"));
   const probe = job.steps.find(step => step.run?.includes("--config=playwright.perf.config.ts"));
   assert.match(probe.run, /--project=parallel/);
   assert.match(probe.run, /--retries=0/);

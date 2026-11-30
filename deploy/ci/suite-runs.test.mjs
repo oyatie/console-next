@@ -8,7 +8,8 @@ import { suiteRunsFixture } from './fixtures/suite-runs.mjs';
 const root = resolve(process.env.PLATFORM_REPO_ROOT ?? '.');
 const {collectSuiteRuns} = await import(pathToFileURL(resolve(root, 'deploy/ci/gates.mjs')));
 const sha = 'a'.repeat(40);
-const candidate = {sha, repository:'example/console'};
+const since = '2026-11-29T10:00:00Z';
+const candidate = {sha, repository:'example/console', run:{created_at:since}};
 const databaseJob = fixture => fixture.testsJob(fixture.database);
 const suiteGate = fixture => collectSuiteRuns(fixture.github, 'production', candidate);
 
@@ -144,7 +145,9 @@ test('production suite gate admits first-attempt successes and ignores a newer f
     if (params.workflow_id) {
       assert.equal(route, 'GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs');
       assert.equal(params.branch, 'dev');
-      assert.equal(params.head_sha, sha);
+      // Caller runs start at the dev tip, so they are listed from the candidate's platform run onwards.
+      if (params.workflow_id === 'nightly.yml') assert.deepEqual([params.head_sha, params.created], [undefined, `>=${since}`]);
+      else assert.equal(params.head_sha, sha);
     } else {
       assert.equal(route, 'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs');
       assert.equal(params.attempt_number, 1);
@@ -201,4 +204,120 @@ test('production requires every shard from the live build plan', async () => {
   assert.deepEqual((await suiteGate(fixture)).refusals, []);
   jobs.push(last);
   assert.match((await suiteGate(fixture)).refusals[0], /expected one job Firefox UI states · shard 9, found 2/);
+});
+
+// Nightly caller evidence: the caller runs at the dev tip and its suites check out the candidate it names.
+const tip = 'c'.repeat(40);
+function callerFixture(options) {
+  const fixture = suiteRunsFixture(sha, candidate.repository);
+  for (const workflow of ['db-tests.yml', 'e2e-live.yml', 'route-load.yml']) fixture.runs[workflow] = [];
+  fixture.caller = fixture.addCaller({tip, ...options});
+  return fixture;
+}
+const callerRun = run => ({workflow:null, id:run.id, run_attempt:1, html_url:run.html_url});
+const suiteFiles = ['db-tests.yml', 'e2e-live.yml', 'route-load.yml'];
+
+test('a nightly caller run at the dev tip proves every suite at the candidate it checked out', async () => {
+  const fixture = callerFixture();
+  assert.notEqual(fixture.caller.head_sha, sha);
+  assert.deepEqual(await suiteGate(fixture), {refusals:[],
+    runs:suiteFiles.map(workflow => ({...callerRun(fixture.caller), workflow}))});
+  const listing = fixture.requests.find(({params}) => params.workflow_id === 'nightly.yml');
+  assert.deepEqual(listing.params, {owner:'example', repo:'console', per_page:100, workflow_id:'nightly.yml', branch:'dev', created:`>=${since}`});
+  assert.ok(fixture.requests.some(({params}) => params.run_id === fixture.caller.id && params.attempt_number === 1));
+});
+
+for (const [reason, change, refused] of [
+  ['a caller run at another SHA', fixture => {
+    fixture.jobs.get(fixture.caller.id)[0].steps[0].name = `Nightly candidate ${'b'.repeat(40)}`;
+  }, suiteFiles.map(workflow => `${workflow} (missing candidate run)`)],
+  ['a caller run that never chose a candidate', fixture => {
+    fixture.jobs.get(fixture.caller.id)[0].steps = [];
+  }, suiteFiles.map(workflow => `${workflow} (missing candidate run)`)],
+  ['a second attempt of the caller run', fixture => { fixture.caller.run_attempt = 2; },
+    suiteFiles.map(workflow => `${workflow} (expected first attempt)`)],
+  ['a caller run off dev', fixture => { fixture.caller.head_branch = 'feature'; },
+    suiteFiles.map(workflow => `${workflow} (missing candidate run)`)],
+  ['a caller run in a fork', fixture => { fixture.caller.head_repository.full_name = 'other/console'; },
+    suiteFiles.map(workflow => `${workflow} (missing candidate run)`)],
+  ['a pull request caller run', fixture => { fixture.caller.event = 'pull_request'; },
+    suiteFiles.map(workflow => `${workflow} (missing candidate run)`)],
+  ['a partial live browser dispatcher posing as the caller', fixture => {
+    fixture.caller.path = '.github/workflows/e2e-live-partial.yml';
+  }, suiteFiles.map(workflow => `${workflow} (missing candidate run)`)],
+  ['an invalid caller run ID', fixture => { fixture.caller.id = 0; },
+    suiteFiles.map(workflow => `${workflow} (invalid run ID)`)],
+  ['a missing suite', fixture => {
+    fixture.jobs.set(fixture.caller.id, fixture.jobs.get(fixture.caller.id).filter(job =>
+      !job.name.startsWith(`${fixture.callerName('e2e-live.yml')} / `)));
+  }, ['e2e-live.yml (missing suite jobs)']],
+  ['a missing suite job', fixture => {
+    const jobs = fixture.jobs.get(fixture.caller.id);
+    jobs.splice(jobs.findIndex(job => job.name.endsWith(' / Database tests · shard 3')), 1);
+  }, ['db-tests.yml (expected one job Database tests · shard 3, found 0)']],
+  ['a missing live browser shard', fixture => {
+    const jobs = fixture.jobs.get(fixture.caller.id);
+    jobs.splice(jobs.findIndex(job => job.name.endsWith(' / Firefox UI states · shard 8')), 1);
+  }, ['e2e-live.yml (expected one job Firefox UI states · shard 8, found 0)']],
+  ['an added suite job', fixture => {
+    const [route] = fixture.callerJobs(fixture.caller, 'route-load.yml');
+    fixture.jobs.get(fixture.caller.id).push({...route, name:`${fixture.callerName('route-load.yml')} / Extra route probe`});
+  }, ['route-load.yml (unexpected job Extra route probe)']],
+  ['a red suite job', fixture => {
+    fixture.callerJobs(fixture.caller, 'db-tests.yml')[2].conclusion = 'failure';
+  }, ['db-tests.yml (job Nightly database tests / Database tests · shard 2: failure)']],
+  ['a skipped suite job', fixture => {
+    fixture.callerJobs(fixture.caller, 'e2e-live.yml').at(-1).conclusion = 'skipped';
+  }, ['e2e-live.yml (job Nightly browser journeys / Firefox UI states · shard 8: skipped)']],
+  ['a suite whose caller job was skipped', fixture => {
+    const name = fixture.callerName('route-load.yml');
+    const jobs = fixture.jobs.get(fixture.caller.id).filter(job => !job.name.startsWith(`${name} / `));
+    jobs.push({name, run_id:fixture.caller.id, head_sha:tip, run_attempt:1, status:'completed', conclusion:'skipped'});
+    fixture.jobs.set(fixture.caller.id, jobs);
+  }, ['route-load.yml (job Nightly route load: skipped)']],
+  ['an unfinished suite job', fixture => {
+    Object.assign(fixture.callerJobs(fixture.caller, 'route-load.yml')[1], {status:'in_progress', conclusion:null});
+  }, ['route-load.yml (job Nightly route load / Route load performance budgets: in_progress)']],
+  ['a suite job checked out at another SHA', fixture => {
+    const job = fixture.callerJobs(fixture.caller, 'db-tests.yml')[0];
+    job.steps.find(step => step.name.startsWith('Check out ')).name = `Check out ${tip}`;
+  }, ['db-tests.yml (job Nightly database tests / Restore database test timings: not checked out at the candidate)']],
+  ['a suite job without its checkout', fixture => {
+    const job = fixture.callerJobs(fixture.caller, 'route-load.yml')[0];
+    job.steps = job.steps.filter(step => !step.name.startsWith('Check out '));
+  }, ['route-load.yml (job Nightly route load / Build route performance application: not checked out at the candidate)']],
+  ['a suite job from another attempt', fixture => {
+    fixture.callerJobs(fixture.caller, 'db-tests.yml')[0].run_attempt = 2;
+  }, ['db-tests.yml (job identity mismatch)']],
+  ['an earlier red caller run at the same candidate', fixture => {
+    fixture.callerJobs(fixture.caller, 'e2e-live.yml')[1].conclusion = 'failure';
+    fixture.addCaller({tip, event:'workflow_dispatch'});
+  }, ['e2e-live.yml (job Nightly browser journeys / Chromium journeys · 1: failure)']],
+]) test(`production suite gate refuses ${reason}`, async () => {
+  const fixture = callerFixture();
+  change(fixture);
+  assert.deepEqual((await suiteGate(fixture)).refusals, refused);
+});
+
+for (const [direct, called, refused] of [
+  ['green', 'green', []],
+  ['red', 'green', ['db-tests.yml (failure)']],
+  ['green', 'red', ['db-tests.yml (job Nightly database tests / Database tests · shard 1: failure)']],
+  ['missing', 'green', []],
+]) test(`direct ${direct} and caller ${called} evidence ${refused.length ? 'refuses' : 'qualifies'} production`, async () => {
+  const fixture = suiteRunsFixture(sha, candidate.repository);
+  const caller = fixture.addCaller({tip});
+  if (direct === 'red') fixture.database.conclusion = 'failure';
+  if (direct === 'missing') fixture.runs['db-tests.yml'] = [];
+  if (called === 'red') fixture.callerJobs(caller, 'db-tests.yml')[1].conclusion = 'failure';
+  const {runs, refusals} = await suiteGate(fixture);
+  assert.deepEqual(refusals, refused);
+  if (!refused.length) assert.deepEqual(runs.filter(run => run.workflow === 'db-tests.yml').map(run => run.id),
+    direct === 'missing' ? [caller.id] : [fixture.database.id, caller.id]);
+});
+
+test('the suite gate needs the candidate platform run to bound caller evidence', async () => {
+  const fixture = suiteRunsFixture(sha, candidate.repository);
+  await assert.rejects(collectSuiteRuns(fixture.github, 'production', {sha, repository:candidate.repository}),
+    {name:'AssertionError', message:/^PROMOTE_NOT_GREEN: /});
 });

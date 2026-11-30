@@ -1,9 +1,21 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
+# Green dev pushes promote preview; the nightly production candidate calls this workflow for production, so the
+# promotion still signs as this file.
 name: Environment promotion
 on:
   workflow_run:
     workflows: [Platform validation and images]
     types: [completed]
+  workflow_call:
+    inputs:
+      environment:
+        description: Environment to promote
+        required: true
+        type: string
+      platform_run_id:
+        description: Successful dev-push platform run to promote (ancestry still enforced)
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       environment:
@@ -19,9 +31,10 @@ permissions: {}
 jobs:
   proof:
     name: Verify platform promotion proof
+    # A dispatch or a caller names its platform run; a called workflow sees its caller's event, so decide by input.
     if: >-
       github.ref == 'refs/heads/dev' &&
-      (github.event_name == 'workflow_dispatch' ||
+      (inputs.platform_run_id ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
@@ -41,7 +54,7 @@ jobs:
       - id: proof
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
-          PROMOTION_ENVIRONMENT: ${{ inputs.environment }}
+          PROMOTION_ENVIRONMENT: ${{ inputs.environment || 'preview' }}
           PLATFORM_RUN_ID: ${{ github.event.workflow_run.id || inputs.platform_run_id }}
         with:
           script: |
