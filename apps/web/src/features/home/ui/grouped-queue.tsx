@@ -16,7 +16,7 @@ import { Table, type Column } from "../../../ui/table";
 import { useCardLayout } from "../../../ui/long-table/use-card-layout";
 import { rowStep } from "../../../ui/long-table/row-keys";
 import { DEADLINE_BUCKETS, deadlineBucket } from "../domain/deadline-bucket";
-import type { AttentionInboxItem } from "../domain/inbox-filter";
+import { ntsAnchor, type AttentionInboxItem } from "../domain/inbox-filter";
 import { GrantNotice } from "./grant-notices";
 import css from "./grouped-queue.module.css";
 
@@ -65,9 +65,6 @@ const RECORD_SOURCE: Record<string, MessageId> = {
 };
 
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
-/** The anchor an entity's NTS card links its mismatch to (`/#nts-<check>`): the row's task carries it. */
-export const ntsAnchor = (item: InboxItem) => item.kind === "registration_check" ? `nts-${item.id.split(":")[1]}` : undefined;
-
 export function taskTitleKey(item: InboxItem): MessageId {
   const kind = item.kind === "home_branch_review" ? "unplaced" : item.kind;
   if (item.context?.unlock?.exceptionId) return "periodLocks.review.title";
