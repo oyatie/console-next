@@ -6,7 +6,7 @@ import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { CACHE_DIR } from "./slot";
 import { readDevSecrets } from "../scripts/dev-secrets";
 import { revealUnit } from "./structure-flows";
-import { recordShifts } from "./stability";
+import { clearShifts, recordShifts } from "./stability";
 import { guardConsole } from "./console-guard";
 import { guardRawIds } from "./raw-id-guard";
 import { fillRegister, openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
@@ -106,6 +106,10 @@ export async function firstSignIn(browser: Browser, code: string, keep?: string,
     expectSuccess(page.waitForResponse(response => loginFinish(response.request())), "post-enrollment sign-in"),
     enroll.click(),
   ]);
+  // Without `audit` the sign-in screens are set-up steps: what moved on them is not charged to the next screen this
+  // spec checks. With it they are under test, so a move decided after their check still fails this spec. Cleared
+  // while the enrolment's own command window still exempts the landing screen's first frames.
+  if (!audit) await page.evaluate(clearShifts);
   // Kept before any screen check: the code is spent now, so a red below still leaves later workers this passkey.
   if (keep) writeFileSync(keep, JSON.stringify(await authn.export()));
   await signedInScreen(page, "/setup-passkey");

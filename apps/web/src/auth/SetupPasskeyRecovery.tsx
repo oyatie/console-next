@@ -23,10 +23,13 @@ import { Dialog } from "../ui/dialog";
 import { Field, TextInput } from "../ui/field/field";
 
 export function SetupPasskeyRecovery({
+  status,
   busy,
   setBusy,
   onError,
 }: {
+  /** Read with this card's chunk, so the card renders with the screen; undefined when that read failed. */
+  status: Awaited<ReturnType<typeof recoveryStatus>> | undefined;
   busy: boolean;
   setBusy: (busy: boolean) => void;
   onError: (msg: string | null) => void;
@@ -38,6 +41,8 @@ export function SetupPasskeyRecovery({
   const autoCancelled = useSyncExternalStore(subscribeCancelledRecovery, cancelledRecoveryNotice, () => false);
   const recStatus = useQuery({
     ...read("/api/v1/auth/recovery/status", recoveryStatus),
+    initialData: status,
+    enabled: status !== undefined,
     retry: false,
     refetchOnWindowFocus: false,
   });
