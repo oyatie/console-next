@@ -18,8 +18,8 @@
 
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext, UserId};
 use console_platform_authz::cedar_pbac::authoring::{
-    self, AuthoredPolicy, DeclaredAttr, DraftValidation, NoCodeBlocks, ReviewDecision,
-    ReviewStatus, SimRequest, SimulationOutcome,
+    self, AuthoredPolicy, DeclaredAttr, DraftValidation, NoCodeBlocks, ReviewStatus, SimRequest,
+    SimulationOutcome,
 };
 use console_platform_db::{DbError, with_audit, with_org_conn};
 use console_platform_request_context::current_org;
@@ -92,28 +92,8 @@ pub struct DraftRecord {
     pub updated_at: time::OffsetDateTime,
 }
 
-pub struct CreateDraftCommand {
-    pub actor: UserId,
-    pub draft_key: String,
-    pub title: String,
-    pub author_note: Option<String>,
-    pub blocks: NoCodeBlocks,
-}
-
-pub struct UpdateDraftCommand {
-    pub actor: UserId,
-    pub draft_id: Uuid,
-    pub title: Option<String>,
-    pub author_note: Option<String>,
-    pub blocks: NoCodeBlocks,
-}
-
-pub struct ReviewDraftCommand {
-    pub reviewer: UserId,
-    pub draft_id: Uuid,
-    pub decision: ReviewDecision,
-    pub note: Option<String>,
-}
+mod draft_commands;
+pub use draft_commands::{CreateDraftCommand, ReviewDraftCommand, UpdateDraftCommand};
 
 /// One org-authored object policy, on its way to becoming an enforced catalog
 /// row plus the attachment that binds it to an object-type version.
@@ -316,11 +296,7 @@ impl PgCedarPolicyStore {
         command: CreateDraftCommand,
     ) -> Result<DraftRecord, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
-        draft_fields(
-            Some(command.draft_key.trim()),
-            Some(command.title.trim()),
-            command.author_note.as_deref(),
-        )?;
+        command.check()?;
         let validation = authoring::validate_blocks(org, &command.blocks);
         let draft_id = Uuid::new_v4();
         let event = audit_event(
@@ -374,11 +350,7 @@ impl PgCedarPolicyStore {
         command: UpdateDraftCommand,
     ) -> Result<DraftRecord, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
-        draft_fields(
-            None,
-            command.title.as_deref().map(str::trim),
-            command.author_note.as_deref(),
-        )?;
+        command.check()?;
         let validation = authoring::validate_blocks(org, &command.blocks);
         let event = audit_event(
             "cedar.draft.update",
@@ -531,16 +503,7 @@ impl PgCedarPolicyStore {
         command: ReviewDraftCommand,
     ) -> Result<DraftRecord, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
-        // The table's CHECK would otherwise answer an over-long note as `forbidden`.
-        if command
-            .note
-            .as_deref()
-            .is_some_and(|note| note.chars().count() > 1000)
-        {
-            return Err(
-                KernelError::validation("review note must be at most 1000 characters").into(),
-            );
-        }
+        command.check()?;
         let event = audit_event(
             "cedar.draft.review",
             DRAFT_TARGET_TYPE,
@@ -967,36 +930,6 @@ fn authored_from_row(row: &sqlx::postgres::PgRow) -> AuthoredPolicy {
     let id: Uuid = row.get("id");
     let text: String = row.get("generated_policy_text");
     AuthoredPolicy::new(id.to_string(), text)
-}
-
-/// The draft table's CHECKs, answered as the author's input to correct: a CHECK
-/// violation itself reads as a policy refusal (`forbidden`).
-fn draft_fields(
-    draft_key: Option<&str>,
-    title: Option<&str>,
-    author_note: Option<&str>,
-) -> Result<(), KernelError> {
-    let segment = |s: &str| {
-        !s.is_empty()
-            && s.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-    };
-    if draft_key.is_some_and(|key| key.split('.').count() < 2 || !key.split('.').all(segment)) {
-        return Err(KernelError::validation(
-            "draft key must be two or more dot-separated segments of a-z, 0-9 and _",
-        ));
-    }
-    if title.is_some_and(|title| !(1..=120).contains(&title.chars().count())) {
-        return Err(KernelError::validation(
-            "draft title must be 1 to 120 characters",
-        ));
-    }
-    if author_note.is_some_and(|note| note.chars().count() > 512) {
-        return Err(KernelError::validation(
-            "author note must be at most 512 characters",
-        ));
-    }
-    Ok(())
 }
 
 fn validation_status_str(validation: &DraftValidation) -> &'static str {
