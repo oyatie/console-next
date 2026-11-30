@@ -76,9 +76,9 @@ async fn a_member_principal_keeps_its_live_branch(owner: PgPool) {
 }
 
 /// The app answers 503 + Retry-After for a request whose database helper timed out
-/// on the pool; principal resolution must mark it, not end as an opaque 500.
+/// on the pool; the request boundary's reads must mark it, not end as an opaque 500.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_pool_timeout_resolving_a_principal_is_marked_for_a_retry(owner: PgPool) {
+async fn a_pool_timeout_at_the_request_boundary_is_marked_for_a_retry(owner: PgPool) {
     let (org, member, _) = member_with_a_branch(&owner).await;
     let starved = one_connection_pool(&owner).await;
     let held = starved.acquire().await.unwrap();
@@ -103,6 +103,14 @@ async fn a_pool_timeout_resolving_a_principal_is_marked_for_a_retry(owner: PgPoo
     .await;
     assert!(grants.is_err());
     assert!(timed_out, "the grants read's pool timeout was not marked");
+    let (consent, timed_out) = watch_pool_timeouts(crate::privacy::family_accepted(
+        &starved,
+        org,
+        Uuid::new_v4(),
+    ))
+    .await;
+    assert!(consent.is_err());
+    assert!(timed_out, "the consent read's pool timeout was not marked");
     drop(held);
 }
 
