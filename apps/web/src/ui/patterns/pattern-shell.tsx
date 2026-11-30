@@ -71,6 +71,7 @@ export function PatternShell({
   tabs,
   toolbar,
   toolbarOnInitialLoad = false,
+  recovery,
   overlays,
   queryLayout,
   detailActive = false,
@@ -93,6 +94,8 @@ export function PatternShell({
   toolbar?: ReactNode;
   /** Render the toolbar during the initial pending read when steady controls are already known. */
   toolbarOnInitialLoad?: boolean;
+  /** Shown with a refusal in place of the page, as its way out (a picker for a workplace out of reach). */
+  recovery?: ReactNode;
   overlays?: ReactNode;
   queryLayout: ReadLayout;
   detailActive?: boolean;
@@ -142,6 +145,7 @@ export function PatternShell({
         {tabs}
         <PageReadGate
           q={q}
+          recovery={recovery}
           keepOnLoss={keepOnLoss}
           back={back}
           own={own}

@@ -22,7 +22,12 @@ import { workplacesQuery } from "../reference/statutory/api";
 import { addDays } from "../ui/date/days";
 
 let search: Record<string, string> = {};
+let consoleStyle = false;
 
+vi.mock("../experience/dom", async original => {
+  const dom = await original<typeof import("../experience/dom")>();
+  return { ...dom, useActiveExperienceId: () => (consoleStyle ? "console" : dom.useActiveExperienceId()) };
+});
 vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   useSearch: () => ({}), useNavigate: () => () => {},
@@ -86,4 +91,23 @@ for (const tab of ["day", "month"]) test.each([403, 404])(`${tab}: a %s workplac
   expect(html).toContain(t(status === 403 ? "common.denied.title.plain" : "common.read.notFound.title"));
   client.clear();
   search = {};
+});
+
+for (const tab of ["day", "month"]) test.each([403, 404])(`Console ${tab}: a %s workplace refusal keeps only the recovery picker`, async status => {
+  search = { wp: "unavailable" };
+  consoleStyle = true;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+  const query = tab === "day" ? dayBoardQuery(addDays(todayKst(), -1), search.wp) : monthGridPages(todayKst().slice(0, 7), search.wp);
+  await client.fetchQuery<never>({ ...query, initialPageParam: undefined, queryFn: async () => { throw new ApiError(status, "out_of_scope", ""); } }).catch(() => undefined);
+  const router = createRouter({ routeTree: createRootRoute({ component: tab === "day" ? DayTab : MonthTab }), history: createMemoryHistory() });
+  await router.load();
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  consoleStyle = false;
+  search = {};
+  client.clear();
+  expect(html).toContain("data-pattern=");
+  expect(html).toContain(`>${t("attendanceRecords.scope.label")}</`);
+  expect(html).toContain('aria-haspopup="listbox"');
+  expect(html).not.toContain(t(tab === "day" ? "attendanceRecords.toolbar.prevDay" : "attendanceRecords.toolbar.prevMonth"));
+  expect(html).toContain(t(status === 403 ? "common.denied.title.plain" : "common.read.notFound.title"));
 });

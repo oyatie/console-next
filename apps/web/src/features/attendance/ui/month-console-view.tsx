@@ -152,6 +152,7 @@ export function MonthConsoleView({
       q={grid}
       own={refusalText}
       tabs={<AttendanceTabNav tab="month" />}
+      recovery={wp ? <ScopePicker value={wp} onChange={(nextWp) => onGo({ wp: nextWp, unit: undefined })} /> : undefined}
       head={{
         title: t("attendance.title"),
         titleId: "attendance-month-title",
