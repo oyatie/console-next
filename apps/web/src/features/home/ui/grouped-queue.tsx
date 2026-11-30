@@ -65,6 +65,9 @@ const RECORD_SOURCE: Record<string, MessageId> = {
 };
 
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
+/** The anchor an entity's NTS card links its mismatch to (`/#nts-<check>`): the row's task carries it. */
+export const ntsAnchor = (item: InboxItem) => item.kind === "registration_check" ? `nts-${item.id.split(":")[1]}` : undefined;
+
 export function taskTitleKey(item: InboxItem): MessageId {
   const kind = item.kind === "home_branch_review" ? "unplaced" : item.kind;
   if (item.context?.unlock?.exceptionId) return "periodLocks.review.title";
@@ -101,7 +104,7 @@ export function GroupedQueue({ items, action, extra, selected, onSelect, onOpen 
   }));
   const allColumns: QueueColumn[] = [
     { id: "task", header: t("home.inbox.column.task"), cell: item => {
-      return <div role="presentation" onClick={e => { if (e.target instanceof Element && e.target.closest("a, button")) e.stopPropagation(); }} id={item.kind === "registration_check" ? `nts-${item.id.split(":")[1]}` : undefined}>
+      return <div role="presentation" onClick={e => { if (e.target instanceof Element && e.target.closest("a, button")) e.stopPropagation(); }} id={ntsAnchor(item)}>
       {isFold(item) ? <Button variant="ghost" aria-expanded={expanded.has(item.id)} onClick={e => { e.stopPropagation(); toggle(item.id); }}><ChevronRight size={16} aria-hidden data-expanded={expanded.has(item.id)} /><strong>{t("home.inbox.foldCount", { kind: t(taskTitleKey(item)), count: folded.get(item.id)!.length })}</strong></Button> : <strong>{t(taskTitleKey(item))}</strong>}
       {reasonLines(item).map(line => <div className="muted" key={line}>{line}</div>)}
       {(() => {
