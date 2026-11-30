@@ -306,6 +306,8 @@ test('evidence that does not refuse: a fork run, a run cancelled before its jobs
   fixture.gateRun('ci.yml', {event:'pull_request', head_branch:'feature', run_attempt:2});
   fixture.gateRun('ci.yml', {event:'merge_group', head_branch:'gh-readonly-queue/dev/pr-7-b', run_attempt:2});
   fixture.gateRun('ci.yml');
+  // A re-run of another workflow file, should a listing return one, is not the gate's run.
+  fixture.gateRun('api-compat.yml', {path:'.github/workflows/old-api-compat.yml', run_attempt:2});
   const {paginate} = fixture.github;
   fixture.github.paginate = async (route, params) => params.run_id === 48 ? [] : paginate(route, params);
   assert.deepEqual(await plan(fixture), {suites:[]});

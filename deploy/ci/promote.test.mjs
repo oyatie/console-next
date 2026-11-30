@@ -305,6 +305,7 @@ for (const [reason, change] of [
   ['fork', input => { input.run.head_repository.full_name = 'fork/console'; }],
   ['non-push', input => { input.run.event = 'pull_request'; }],
   ['non-dev', input => { input.run.head_branch = 'feature'; }],
+  ['a branch whose name contains dev', input => { input.run.head_branch = 'dev-hotfix'; }],
   ['missing repository', input => { delete input.run.head_repository; }],
   ['missing both repositories', input => { delete input.repository; delete input.run.head_repository; }],
 ]) test(`PROMOTE_FORK: refuses ${reason}`, async () => {
@@ -768,6 +769,8 @@ for (const [reason, change, environment] of [
   ['a suite without its run', value => ({...value, suites:value.suites.filter(run => run.workflow !== 'route-load.yml')}), 'production'],
   ['a suite run from another workflow', value => ({...value, suites:[...value.suites, {workflow:'other.yml', id:9, run_attempt:1}]}), 'production'],
   ['a re-run suite run', value => ({...value, suites:value.suites.map(run => ({...run, run_attempt:2}))}), 'production'],
+  ...[0, undefined].map(attempt => [`a suite run with attempt ${attempt}`,
+    value => ({...value, suites:value.suites.map(run => ({...run, run_attempt:attempt}))}), 'production']),
   ['an invalid suite run ID', value => ({...value, suites:value.suites.map(run => ({...run, id:0}))}), 'production'],
   ['a preview predicate carrying suite gates', value => value, 'preview'],
 ]) test(`PROMOTE_GATES: refuses ${reason}`, async () => {
