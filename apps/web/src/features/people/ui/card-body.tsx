@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { focusSoon } from "../../../lib/react/announce";
 import { Info, Lock } from "lucide-react";
 import { t } from "@console/i18n";
+import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { PopoverButton } from "../../../ui/popover/popover-button";
 import { FieldMark } from "../../../ui/record/field-row";
 import { Gate, Kbd } from "../../../ui/record/record-section";
@@ -65,7 +66,7 @@ export function CardBody({ c, quick, act, onAct, onTab, onJump }: { c: Card; qui
     row?.setAttribute("data-edit", "");
     row?.scrollIntoView({ block: "center" });
     return () => row?.removeAttribute("data-edit");
-  }, [hl]);
+  }, [hl, c.settled]);
   const jump = onJump;
   const fix = (field: string) => onAct(field === "multi" ? "multi" : `fix:${field}`);
   if (!c.readable)
@@ -84,14 +85,16 @@ export function CardBody({ c, quick, act, onAct, onTab, onJump }: { c: Card; qui
       <div className={s.rec}>
         <div className={s.main}>
           <RegisterStrip c={c} onJump={jump} />
-          <SecPersonal c={c} quick={quick} onFix={fix} />
-          <SecJob c={c} onFix={fix} onAct={onAct} onTab={() => onTab("events")} onContract={() => (setContract({ kind: "new" }), focusSoon("contracts"))} />
-          <SecContract c={c} onAct={onAct} open={contract} onOpen={setContract} />
-          <SecLeave c={c} act={act} />
-          <SecRecords c={c} quick={quick} />
-          <SecFamily c={c} />
-          <SecRestricted c={c} />
-          <SecDocs />
+          {c.settled ? <>
+            <SecPersonal c={c} quick={quick} onFix={fix} />
+            <SecJob c={c} onFix={fix} onAct={onAct} onTab={() => onTab("events")} onContract={() => (setContract({ kind: "new" }), focusSoon("contracts"))} />
+            <SecContract c={c} onAct={onAct} open={contract} onOpen={setContract} />
+            <SecLeave c={c} act={act} />
+            <SecRecords c={c} quick={quick} />
+            <SecFamily c={c} />
+            <SecRestricted c={c} />
+            <SecDocs />
+          </> : <Skeleton bones={["title", "row", "row", "row"]} label={t("common.loading")} />}
         </div>
         <CardSpine c={c} onAct={onAct} onLedger={() => onTab("ledger")} onHistory={() => onTab("events")} />
       </div>
