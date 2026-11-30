@@ -12,6 +12,8 @@ test.each([
   ["pending", "/approvals", undefined],
   ["upcoming", "/approvals?box=upcoming", undefined],
   ["completed", "/approvals?box=completed&q=leave", "leave"],
+  // An open document adds `sel`, so no tab matches the URL exactly: the box itself still marks its tab.
+  ["upcoming", "/approvals?box=upcoming&sel=doc-1", undefined],
 ] as const)("the %s box marks only its own tab current", async (box: ApprovalBox, url, q) => {
   const root = createRootRoute();
   const approvals = createRoute({ getParentRoute: () => root, path: "/approvals", component: () => <ApprovalBoxTabs box={box} q={q} /> });
