@@ -72,6 +72,11 @@ for (const explicit of [false, true]) {
     await go(page, "/");
     await followUp("home.review.unplaced").click();
     await expect(actSheet(page, "최최소 전보")).toBeVisible();
+    await go(page, "/people?review=register");
+    await expect(page.getByRole("grid", { name: "직원", exact: true }).getByText("최최소", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: t("roster.view.unplaced"), exact: true }).click();
+    await page.getByRole("link", { name: t("roster.unplaced.place"), exact: true }).click();
+    await expect(page.getByText("최최소", { exact: true }).first()).toBeVisible();
     if (!explicit) {
       for (const name of ["최다음", "최마지막"]) {
         await go(page, "/people/new");

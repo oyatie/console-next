@@ -5,7 +5,7 @@ import { onSecondDevice } from "./auth";
 import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, kstDate, option, takeCode, unique, vendorPage } from "./flows";
 import { pickKind, setupCompany, setupRail, startOperations, tenantInSetup, typeAddress, workplaceSheet } from "./setup-flows";
 import { fillRegister, openRegistered, pressRegister, registerSheet } from "./helpers/register";
-import { worklist } from "./helpers/worklist";
+import { worklist, worklistRow } from "./helpers/worklist";
 import { addDepartments, revealUnit } from "./structure-flows";
 
 // UX-R2 SETUP, from an empty DB through the UI. regression: on the r2 preview the go-live preview counted
@@ -174,11 +174,11 @@ test("after go-live the only ops holder is asked for a second passkey on Home an
   expect(Math.abs((await governed.boundingBox())!.y - before)).toBeLessThan(2); // was 96.5 px
   await startOperations(admin);
 
-  // The single queue names account work; recovery guidance lives on its resolving record.
-  const { main: home, rows } = worklist(admin);
-  // The row gives the only ops holder's reason: losing this device means a vendor recovery.
-  const security = rows.filter({ hasText: t("account.second.whyOps") });
+  // The single queue names the account work with the only ops holder's reason; My account's passkey card resolves it.
+  const home = worklist(admin).main;
+  const security = worklistRow(admin, t("account.second.title"), "운영 계정");
   await expect(security).toHaveCount(1);
+  await expect(security).toContainText(t("account.second.whyOps"));
   await expect(security.getByRole("button", { name: t("account.passkey.add"), exact: true })).toBeVisible();
   await expect(security.getByRole("link", { name: t("shell.account"), exact: true })).toHaveAttribute("href", "/account");
   await expectAccessible(admin, "Home after go-live: second passkey");
