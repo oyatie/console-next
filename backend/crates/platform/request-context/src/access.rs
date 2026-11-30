@@ -8,13 +8,13 @@
 
 use std::collections::BTreeSet;
 
-use console_kernel_core::{AccessScope, OrgId, UserId};
+use console_kernel_core::{AccessScope, BranchScope, OrgId, UserId};
 use console_platform_authz::access::{
     AccessSnapshot, Projection, load_access_subject, project_with_access, union_branches,
 };
 use console_platform_authz::{
-    Principal, Role, SubjectFreshness, effective_branch_scope_for_tenant,
-    resolve_branch_scope_in_org, resolve_effective_feature_grants_in_org,
+    EffectiveFeatureGrant, Principal, Role, SubjectFreshness, effective_branch_scope_for_tenant,
+    resolve_branch_scope_in_tx, resolve_effective_feature_grants_in_tx,
 };
 use console_platform_db::{DbError, with_org_conn};
 use sqlx::PgPool;
@@ -80,20 +80,15 @@ pub(crate) async fn tenant_principal(
     authz_freshness: SubjectFreshness,
     session_family: Option<Uuid>,
 ) -> Result<Principal, RequestContextError> {
-    let role_vec = roles.iter().copied().collect::<Vec<_>>();
-    let live_branch_scope = resolve_branch_scope_in_org(pool, org_id, user_id, &role_vec)
-        .await
-        .map_err(|err| RequestContextError::BranchScope(err.to_string()))?;
-    let access = resolve_access(pool, org_id, *user_id.as_uuid(), session_family)
+    let roles_held = roles.iter().copied().collect();
+    let access = resolve_access(pool, org_id, user_id, roles_held, session_family)
         .await
         .map_err(RequestContextError::EffectivePolicy)?;
-    let live_branch_scope = union_branches(&live_branch_scope, &access.projection.branches);
+    let live_branch_scope = union_branches(&access.live_branches, &access.projection.branches);
     let branch_scope = effective_branch_scope_for_tenant(live_branch_scope, access_scope, org_id)
         .map_err(RequestContextError::AccessScope)?;
     let mut effective_feature_grants =
-        resolve_effective_feature_grants_in_org(pool, org_id, user_id, &branch_scope)
-            .await
-            .map_err(|err| RequestContextError::EffectivePolicy(err.to_string()))?;
+        effective_feature_grants(pool, org_id, user_id, &branch_scope).await?;
     effective_feature_grants.extend(access.projection.grants);
     // AX-5: the grant set rides only on a whole-tenant token; a token narrowed
     // to a branch or region (legacy) carries none (fail closed).
@@ -110,9 +105,31 @@ pub(crate) async fn tenant_principal(
         .with_tenant_ops(access.is_ops))
 }
 
+/// The account's custom-role grants over `scope`. Read through `with_org_conn`,
+/// so a pool timeout marks the request and the app answers 503, not 500.
+pub(crate) async fn effective_feature_grants(
+    pool: &PgPool,
+    org: OrgId,
+    user: UserId,
+    scope: &BranchScope,
+) -> Result<Vec<EffectiveFeatureGrant>, RequestContextError> {
+    let scope = scope.clone();
+    with_org_conn::<_, _, LoadError>(pool, org, move |tx| {
+        Box::pin(async move {
+            resolve_effective_feature_grants_in_tx(tx, org, user, &scope)
+                .await
+                .map_err(|e| LoadError(e.to_string()))
+        })
+    })
+    .await
+    .map_err(|LoadError(e)| RequestContextError::EffectivePolicy(e))
+}
+
 /// What the access model adds to one principal.
 struct AccessResolution {
     pub is_ops: bool,
+    /// The account's legacy branch memberships, read in the grants' transaction.
+    pub live_branches: BranchScope,
     pub projection: Projection,
 }
 
@@ -126,20 +143,25 @@ impl From<DbError> for LoadError {
 }
 
 /// # Errors
-/// The grants or the ops row could not be read or written (fail closed).
+/// The branches, the grants or the ops row could not be read or written (fail closed).
 async fn resolve_access(
     pool: &PgPool,
     org: OrgId,
-    account: Uuid,
+    user: UserId,
+    roles: Vec<Role>,
     session_family: Option<Uuid>,
 ) -> Result<AccessResolution, String> {
+    let account = *user.as_uuid();
     let now = OffsetDateTime::now_utc();
     let line = REQUEST_LINE.try_with(Clone::clone).unwrap_or(RequestLine {
         method: "-".to_owned(),
         path: "(outside an HTTP request)".to_owned(),
     });
-    let subject = with_org_conn::<_, _, LoadError>(pool, org, move |tx| {
+    let (live_branches, subject) = with_org_conn::<_, _, LoadError>(pool, org, move |tx| {
         Box::pin(async move {
+            let live_branches = resolve_branch_scope_in_tx(tx, user, &roles)
+                .await
+                .map_err(|e| LoadError(format!("branch scope: {e}")))?;
             let subject = load_access_subject(tx, org, account, now)
                 .await
                 .map_err(|e| LoadError(e.to_string()))?;
@@ -157,7 +179,7 @@ async fn resolve_access(
                 .await
                 .map_err(|e| LoadError(format!("ops usage row: {e}")))?;
             }
-            Ok(subject)
+            Ok((live_branches, subject))
         })
     })
     .await
@@ -170,6 +192,7 @@ async fn resolve_access(
     }
     Ok(AccessResolution {
         is_ops: access.subject().is_ops,
+        live_branches,
         projection,
     })
 }
