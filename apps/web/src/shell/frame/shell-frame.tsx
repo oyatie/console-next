@@ -158,9 +158,11 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const checkPayroll = !platform && active && !pending && !!displayed &&
     !!payNeed && payNeed !== "signed-in" && accessRefusal(displayed.access, payNeed) !== null;
   const checkEvaluation = !platform && active && !pending && !!displayed && displayed.context.phase !== "SETUP";
-  const destinations = useServedDestinations(checkAuditFallback || checkEvaluation || checkPayroll);
+  const { pending: destinationsPending, ...destinations } = useServedDestinations(checkAuditFallback || checkEvaluation || checkPayroll);
   const menu: readonly NavHub[] = platform ? PLATFORM_NAV : displayed ? tenantNav(displayed.access, router.routesByPath,
     displayed.supportApproval, { ...displayed.context, ...destinations }) : [];
+  // Served destinations sit among the others: the menu draws once, with them, never again with entries pushed in.
+  const menuShown = platform || (!!displayed && !destinationsPending);
   // ⌘K / Ctrl+K opens the jump palette anywhere in the tenant app (a modifier chord, so not a single-key shortcut).
   const [jump, setJump] = useState(false);
   useEffect(() => {
@@ -215,8 +217,8 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
               : undefined;
   return (<>
     <a className="skip" href="#main">{t("shell.skip")}</a>
-    <Layout platform={platform} restoring={restoring} pending={pending} tenantName={identity.data?.tenant?.name} tenantPhase={identity.data?.tenant?.phase ?? phase} userProfile={identity.data} phoneHeader={phoneHeader} menu={platform || displayed ? menu : undefined}
-      navigationState={platform || displayed ? "ready" : supportOwnsFailure || railError ? "failed" : "loading"} onSearch={() => setJump(true)}
+    <Layout platform={platform} restoring={restoring} pending={pending} tenantName={identity.data?.tenant?.name} tenantPhase={identity.data?.tenant?.phase ?? phase} userProfile={identity.data} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
+      navigationState={menuShown ? "ready" : !displayed && (supportOwnsFailure || railError) ? "failed" : "loading"} onSearch={() => setJump(true)}
       navigationNotice={!platform && !displayed ? (supportOwnsFailure
         ? <p role="status" className="muted">{t("shell.nav.failed")}</p>
         : railError && <ReadFailureContext.Provider value={bannerRecovery}><QueryState<unknown> q={railError} inline loading={null}>{() => null}</QueryState></ReadFailureContext.Provider>) : !platform && answered && modulesFault && (pageFailures > 0

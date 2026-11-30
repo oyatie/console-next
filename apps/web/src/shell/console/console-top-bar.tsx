@@ -68,6 +68,7 @@ export function ConsoleTopBar({
   defaultHref,
   tenantName,
   tenantPhase,
+  profilePending = false,
   navigationState,
   navigationNotice,
   navItems,
@@ -81,6 +82,12 @@ export function ConsoleTopBar({
   defaultHref: string;
   tenantName?: string;
   tenantPhase?: string;
+  /**
+   * The reader's own read (tenant name, person) has not answered while the bar is drawn, as on a cold route. The brand
+   * and the account draw and grow from their own edges when it lands; the module links stay a skeleton and the search
+   * and date wait, so no control sits where that growth would push it. The navigation landmark stays.
+   */
+  profilePending?: boolean;
   navigationState: "loading" | "failed" | "ready";
   navigationNotice: ReactNode;
   navItems: readonly ModuleNavItem[];
@@ -91,6 +98,7 @@ export function ConsoleTopBar({
 }) {
   const singleKeys = useSingleKeys();
   const searchScopeId = useId();
+  const held = !platform && profilePending;
   return (
     <header className={s.top} data-surface="chrome" aria-busy={restoring || undefined}>
       {!restoring ? (
@@ -106,7 +114,7 @@ export function ConsoleTopBar({
           {!platform ? <div className={s.scopeChip}>{t("shell.scope.allEntities")}</div> : null}
 
           <div className={s.navHost}>
-            {!platform && navigationState === "loading" ? (
+            {!platform && (held || navigationState === "loading") ? (
               <nav aria-label={t("shell.nav")} className={s.navSkeleton}>
                 <div className={s.navSkeleton} role="status" aria-busy="true" aria-label={t("common.loading")}>
                   {TENANT_NAV.slice(0, 3).map(group => (
@@ -141,7 +149,7 @@ export function ConsoleTopBar({
             {navigationNotice}
           </div>
 
-          {!platform ? (
+          {!platform && !held ? (
             <>
               {/* Named from its words, not aria-label, so a label locator for a searchable thing never lands here. */}
               <button
@@ -162,8 +170,8 @@ export function ConsoleTopBar({
           ) : null}
 
           <div className={s.metaCluster}>
-            <bdi className={s.dateText}>{formatTodayShort(i18n.locale)}</bdi>
-            {!platform ? <SupportAccessIndicator /> : null}
+            {!held ? <bdi className={s.dateText}>{formatTodayShort(i18n.locale)}</bdi> : null}
+            {!platform && !held ? <SupportAccessIndicator /> : null}
             <ConsoleAccountSlot id="console-top-account" name={displayName} />
           </div>
         </>
