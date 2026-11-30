@@ -3,10 +3,10 @@ use super::*;
 use tokio::task::JoinHandle;
 
 /// Reviewers in one cycle write side by side: a save stopped mid-transaction
-/// holds its own subject, not the cycle, against the other reviewers and a
-/// late enrollment. A stage change still waits for the saves in flight, and a
-/// save behind an uncommitted stage change waits for it and then sees the new
-/// stage. Reads wait for none.
+/// holds its own subject, not the cycle, so another reviewer's save and a late
+/// enrollment pass it while another write on its subject queues. A stage change
+/// still waits for the saves in flight, and a save behind an uncommitted stage
+/// change waits for it and then sees the new stage. Reads wait for none.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn reviewers_in_one_cycle_write_side_by_side_and_stage_changes_exclude_them(pool: PgPool) {
     let f = Fixture::new(&pool).await;
@@ -66,7 +66,7 @@ async fn reviewers_in_one_cycle_write_side_by_side_and_stage_changes_exclude_the
         &f.manager,
         Some(draft.clone()),
     );
-    let stopped_pid = waiter_on(&pool, stop_pid).await;
+    let stopped_pid = waiter_on(&pool, stop_pid, &[]).await;
 
     // Another reviewer in the same cycle saves meanwhile, without queueing behind it.
     let self_review = format!("{SUBJECTS}/{second}/reviews/self");
@@ -81,17 +81,23 @@ async fn reviewers_in_one_cycle_write_side_by_side_and_stage_changes_exclude_the
     let (status, body) = finishes_past(&pool, stopped_pid, enrolment).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(
-        waiter_on(&pool, stop_pid).await,
+        waiter_on(&pool, stop_pid, &[]).await,
         stopped_pid,
         "the stopped save is still in flight"
     );
+    // Another write on the stopped save's subject queues behind it.
+    let goals_path = format!("{SUBJECTS}/{first}/goals");
+    let same_subject = spawn_send(&router, "PUT", goals_path, &f.admin, Some(goals));
+    let queued = waiter_on(&pool, stopped_pid, &[]).await;
 
-    // A stage change waits for the save in flight.
+    // A stage change waits for the saves in flight.
     let calibrate = format!("{CYCLES}/{cycle_id}/start-calibration");
     let stage_change = spawn_send(&router, "POST", calibrate, &f.admin, None);
-    waiter_on(&pool, stopped_pid).await;
+    waiter_on(&pool, stopped_pid, &[queued]).await;
     stop.rollback().await.unwrap();
     let (status, body) = stopped.await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = same_subject.await.unwrap();
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = stage_change.await.unwrap();
     assert_eq!(
@@ -123,7 +129,7 @@ async fn reviewers_in_one_cycle_write_side_by_side_and_stage_changes_exclude_the
     );
     let late = format!("{SUBJECTS}/{first}/reviews/self");
     let late = spawn_send(&router, "PUT", late, &f.subject, Some(draft));
-    waiter_on(&pool, stage_pid).await;
+    waiter_on(&pool, stage_pid, &[]).await;
     stage.commit().await.unwrap();
     let (status, body) = late.await.unwrap();
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
@@ -155,13 +161,15 @@ fn spawn_send(
     tokio::spawn(async move { send(&router, method, &uri, Some(&token), body).await })
 }
 
-/// The backend that queues on a lock `holder` holds, once one does.
-async fn waiter_on(pool: &PgPool, holder: i32) -> i32 {
+/// A backend other than `known` that queues on a lock `holder` holds, once one does.
+async fn waiter_on(pool: &PgPool, holder: i32, known: &[i32]) -> i32 {
     for _ in 0..2048 {
         let waiter: Option<i32> = sqlx::query_scalar(
-            "SELECT min(pid) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
+            "SELECT min(pid) FROM pg_stat_activity \
+             WHERE $1 = ANY(pg_blocking_pids(pid)) AND pid <> ALL($2)",
         )
         .bind(holder)
+        .bind(known)
         .fetch_one(pool)
         .await
         .unwrap();

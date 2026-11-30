@@ -10,9 +10,10 @@ use super::*;
 async fn a_reader_reads_their_own_subject_only_as_its_reviewer(pool: PgPool) {
     let f = Fixture::new(&pool).await;
     let router = f.router(&pool).await;
-    // The admin reads every cycle and is linked to the second employee; a rehire is the same person.
+    // The admin reads every cycle and is linked to the second employee, which linking
+    // bound to a person keyed by its own id. A rehire is bound to the same person.
     let rehire = seed_employee(&pool, OrgId::one(), "Rehired Reader", "Quality", 9).await;
-    same_person(&pool, f.employee_b, rehire, f.admin_id).await;
+    bind(&pool, rehire, f.employee_b, f.admin_id).await;
     let cycle = json!({"name": "Own record", "kind": "REGULAR", "period_label": "2026-Q4", "due_date": "2026-12-31"});
     let (_, cycle) = send(&router, "POST", CYCLES, Some(&f.admin), Some(cycle)).await;
     let cycle_id = cycle["id"].as_str().unwrap().to_owned();
@@ -161,23 +162,25 @@ async fn a_reader_reads_their_own_subject_only_as_its_reviewer(pool: PgPool) {
     .unwrap();
     let second = Some(*f.admin2_id.as_uuid());
     assert_eq!(calibrated, [(second, Some("A".to_owned())), (None, None)]);
+
+    // Linked to the rehire instead, the reader still reads the first record as their own.
+    link_user_employee(&pool, OrgId::one(), f.admin_id, rehire).await;
+    let path = format!("{SUBJECTS}/{own}");
+    let (status, view) = send(&router, "GET", &path, Some(&f.admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let cut = (review_kinds(&view), &view["calibrated_grade"]);
+    assert_eq!(cut, (Vec::<&str>::new(), &Value::Null), "{view}");
 }
 
-/// Bind `rehire` to the person `employee` is bound to: two records of one person.
-async fn same_person(pool: &PgPool, employee: Uuid, rehire: Uuid, actor: UserId) {
+/// Bind `employee` to an existing `person`: another record of that person.
+async fn bind(pool: &PgPool, employee: Uuid, person: Uuid, actor: UserId) {
     let org = *OrgId::one().as_uuid();
-    let person: Uuid = sqlx::query_scalar("SELECT console_bind_employee_person($1, $2, NULL)")
-        .bind(org)
-        .bind(employee)
-        .fetch_one(pool)
-        .await
-        .unwrap();
     sqlx::query(
         "INSERT INTO employee_person_bindings (org_id, employee_id, person_id, actor_id, payload_digest) \
          VALUES ($1, $2, $3, $4, decode(repeat('00', 32), 'hex'))",
     )
     .bind(org)
-    .bind(rehire)
+    .bind(employee)
     .bind(person)
     .bind(actor.as_uuid())
     .execute(pool)
