@@ -153,6 +153,16 @@ async fn a_reader_reads_their_own_subject_only_as_its_reviewer(pool: PgPool) {
             "nobody calibrates themselves: {refused}"
         );
     }
+    // The refusal is the same for every grade asked, so it tells nothing of the manager's grade.
+    let mut refusals = Vec::new();
+    for grade in ["S", "A", "B", "C", "D"] {
+        let ask = Some(json!({"final_grade": grade}));
+        let (status, refused) = send(&router, "POST", &calibrate(own), Some(&f.admin), ask).await;
+        refusals.push((status, refused["error"]["message"].clone()));
+    }
+    refusals.dedup();
+    assert_eq!(refusals.len(), 1, "{refusals:?}");
+    assert_eq!(refusals[0].0, StatusCode::CONFLICT, "{refusals:?}");
     let calibrated: Vec<(Option<Uuid>, Option<String>)> = sqlx::query_as(
         "SELECT calibrated_by, calibrated_grade FROM evaluation_subjects WHERE id = ANY($1) ORDER BY array_position($1, id)",
     )
