@@ -44,6 +44,8 @@ async function statutoryFirst(page: Page) {
   await go(page, "/statutory?tab=register");
   // go() changes the URL before the lazy screen renders: wait for it, or the click lands on the page before.
   await expect(statutorySection(page, "register")).toHaveAttribute("aria-current", "page");
+  // Only the open section is current, as only the selected tab was.
+  await expect(statutorySection(page, "insurance")).not.toHaveAttribute("aria-current", "page");
   await page.getByRole("main").getByRole("button", { name: /사업장/ }).click();
   const first = await page.getByRole("option", { name: /주식회사 가나/ }).first().textContent();
   await page.keyboard.press("Escape");
