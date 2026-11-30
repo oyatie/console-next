@@ -330,12 +330,13 @@ pub(crate) fn served_authz_projection(
     // Personal reviews need no grant (the enrollment names the reviewer), so
     // there is no held capability to copy: an invited employee holds none.
     if evaluation_tasks {
+        let audience = principal.session_branches();
         response.capabilities.push(MeAuthzCapability {
             feature: "served_evaluation_tasks".to_owned(),
             permission: PermissionLevel::Allow.as_str().to_owned(),
-            branch_scope: principal.branch_scope.clone(),
-            org_wide: false,
+            org_wide: audience.is_all(),
             scoped: false,
+            branch_scope: audience.into(),
         });
     }
     response
