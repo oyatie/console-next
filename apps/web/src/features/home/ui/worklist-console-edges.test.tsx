@@ -279,3 +279,12 @@ test.each([
   edgeState.failed = [...failed];
   expect(lowerPane(canOrgStructure).strip).toBe(true);
 });
+
+test("an account-security row names its task and leads its subject with the account's name", () => {
+  const html = renderEdge("/", <ConsoleWorklistTable
+    items={[makeItem({ id: "account_security:u-1", kind: "account_security", title: "Operations account", ref: "", can_decide: undefined, links: [{ kind: "account", id: "u-1" }], context: { is_ops: true } })]}
+    checkedIds={new Set()} onToggleCheck={vi.fn()} onToggleAll={vi.fn()} shownCols={new Set(ALL_OPTIONAL_WORKLIST_COLUMNS)}
+  />);
+  expect(html).toContain(`<strong>${t("account.second.title")}</strong>`);
+  expect(html.match(/>Operations account</g)).toHaveLength(1);
+});
