@@ -6,12 +6,13 @@ import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { confirmGrantNotice, grantAccess, openGrantNotice } from "./access-flows";
 import { firstSignIn, go, option, registerEmployee, reloadAndWait, stepUp, takeCode, unique } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
+import { worklist } from "./helpers/worklist";
 import { letGrantsAge } from "./second-person-fixture";
 import { REGISTRATION_FIXTURES, SETUP_DEPARTMENT, startOperations, tenantInSetup } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
 
-const inbox = (page: Page) => page.getByRole("region", { name: t("home.inbox.title"), exact: true });
+const inbox = (page: Page) => worklist(page).main;
 const heldNotice = (page: Page) => page.getByRole("button", { name: /^새 항목 \d+건 · 새로 고침$/ });
 const register = (page: Page) => page.getByRole("region", { name: "번호 정정 · 사후 검토", exact: true });
 const detail = (page: Page) => page.getByRole("dialog", { name: "번호 정정 요청", exact: true });
@@ -119,23 +120,23 @@ test("identifier correction: a second person approves, requester applies, and a 
   await go(admin, "/");
   await inbox(admin).getByRole("link", { name: t("home.inbox.viewInbox"), exact: true }).click();
   await inbox(admin).getByRole("link", { name: new RegExp(`^${t("home.inbox.tab.waiting")}`) }).click();
-  const waiting = inbox(admin).getByRole("row").filter({ has: admin.locator(`a[href="/org/entities?correction=${requested.id}#identifier-corrections"]`) });
-  await expect(waiting).toContainText("처리 상태: 승인 대기", { timeout: 20_000 });
-  await expect(waiting.getByRole("link", { name: "정정 요청 · 사후 검토 확인", exact: true })).toBeVisible();
+  const waiting = worklist(admin).rows.filter({ has: admin.locator(`a[href="/org/entities?correction=${requested.id}#identifier-corrections"]`) });
+  await expect(waiting).toContainText(t("entityRecord.corrections.status.PENDING"), { timeout: 20_000 });
+  await expect(waiting.getByRole("link", { name: t("home.inbox.open"), exact: true })).toBeVisible();
   await capture(admin, "requester-waiting-home");
   let requesterLoads = 0;
   admin.on("request", (request) => { if (request.isNavigationRequest() && request.resourceType() === "document") requesterLoads++; });
 
   // Home holds the SSE arrival until the reviewer asks to refresh.
-  const queue = inbox(reviewer).getByRole("row").filter({ has: reviewer.locator(`a[href="/org/entities?correction=${requested.id}#identifier-corrections"]`) });
+  const queue = worklist(reviewer).rows.filter({ has: reviewer.locator(`a[href="/org/entities?correction=${requested.id}#identifier-corrections"]`) });
   await expect(held).toBeVisible();
   await expect(queue).toHaveCount(0);
   await held.click();
   await expect(queue).toContainText("번호검토주식회사", { timeout: 20_000 });
-  await expect(queue).toContainText("처리 상태: 승인 대기");
+  await expect(queue).toContainText(t("entityRecord.corrections.status.PENDING"));
   await capture(reviewer, "reviewer-home");
   expect(reviewerLoads, "the reviewer receives the request without reloading Home").toBe(0);
-  await queue.getByRole("link", { name: "정정 요청 검토", exact: true }).click();
+  await queue.getByRole("link", { name: t("home.inbox.open"), exact: true }).click();
   // a57df3a480 redirects entity routes into the 조직 entities tab.
   await expect(reviewer).toHaveURL(new RegExp(`/org\\?correction=${requested.id}&tab=entities#identifier-corrections$`));
   await expect(detail(reviewer)).toContainText(FORMATS.corpRegNo.display(REGISTRATION_FIXTURES.second.crn));
@@ -154,11 +155,11 @@ test("identifier correction: a second person approves, requester applies, and a 
   await expect(waiting).toBeHidden({ timeout: 20_000 });
   // e2ca8c65ae renamed the inbox tabs.
   await inbox(admin).getByRole("link", { name: new RegExp(`^${t("home.inbox.tab.turn")}`) }).click();
-  const apply = inbox(admin).getByRole("row").filter({ has: admin.locator(`a[href="/org/entities?correction=${requested.id}#identifier-corrections"]`) });
-  await expect(apply).toContainText("처리 상태: 승인됨 · 적용 대기");
+  const apply = worklist(admin).rows.filter({ has: admin.locator(`a[href="/org/entities?correction=${requested.id}#identifier-corrections"]`) });
+  await expect(apply).toContainText(t("entityRecord.corrections.status.APPROVED"));
   await capture(admin, "requester-approved-home");
   expect(requesterLoads, "the requester receives approval without reloading Home").toBe(0);
-  await apply.getByRole("link", { name: "승인된 정정 적용", exact: true }).click();
+  await apply.getByRole("link", { name: t("home.inbox.open"), exact: true }).click();
   await expect(detail(admin).getByRole("button", { name: "승인된 정정 적용", exact: true })).toBeVisible();
   await capture(admin, "apply-approved");
   const ready = register(admin).getByRole("row").filter({ hasText: FORMATS.corpRegNo.display(REGISTRATION_FIXTURES.second.crn) });

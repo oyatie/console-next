@@ -5,6 +5,7 @@ import { onSecondDevice } from "./auth";
 import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, kstDate, option, takeCode, unique, vendorPage } from "./flows";
 import { pickKind, setupCompany, setupRail, startOperations, tenantInSetup, typeAddress, workplaceSheet } from "./setup-flows";
 import { fillRegister, openRegistered, pressRegister, registerSheet } from "./helpers/register";
+import { worklist } from "./helpers/worklist";
 import { addDepartments, revealUnit } from "./structure-flows";
 
 // UX-R2 SETUP, from an empty DB through the UI. regression: on the r2 preview the go-live preview counted
@@ -174,16 +175,17 @@ test("after go-live the only ops holder is asked for a second passkey on Home an
   await startOperations(admin);
 
   // The single queue names account work; recovery guidance lives on its resolving record.
-  const home = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
-  const security = home.getByRole("row").filter({ hasText: "다른 기기에 패스키 하나 더" });
+  const { main: home, rows } = worklist(admin);
+  // The row gives the only ops holder's reason: losing this device means a vendor recovery.
+  const security = rows.filter({ hasText: t("account.second.whyOps") });
   await expect(security).toHaveCount(1);
-  await expect(security.getByRole("button", { name: "패스키 등록", exact: true })).toBeVisible();
-  await expect(home.getByRole("link", { name: "내 계정", exact: true })).toHaveAttribute("href", "/account");
+  await expect(security.getByRole("button", { name: t("account.passkey.add"), exact: true })).toBeVisible();
+  await expect(security.getByRole("link", { name: t("shell.account"), exact: true })).toHaveAttribute("href", "/account");
   await expectAccessible(admin, "Home after go-live: second passkey");
   await shot(admin, "after-home-operating-second-passkey");
 
   await go(admin, "/account");
-  await expect(admin.getByRole("heading", { name: "내 계정", level: 1 })).toBeVisible();
+  await expect(admin.getByRole("heading", { name: t("shell.profile"), level: 1 })).toBeVisible();
   const keys = admin.getByRole("region", { name: "패스키", exact: true });
   const warning = keys.getByText(/공급사에 본인 확인 후 운영 계정 복구를 요청하고 대기 기간을 거쳐야 합니다/);
   await expect(warning).toHaveCount(1);

@@ -5,8 +5,10 @@ import type { components } from "@console/api/schema";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { inviteAccount } from "./access-flows";
 import { firstSignIn, go } from "./flows";
+import { barControl } from "./shell";
 import { forgetResize } from "./stability";
 import { homeRail, setupRail, startOperations, tenantInSetup } from "./setup-flows";
+import { worklist } from "./helpers/worklist";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -45,8 +47,7 @@ test("the setup rail and go-live promise no security contact that cannot be reco
   const { admin } = await tenantInSetup(browser, "truthrail", "약속상사");
   await go(admin, "/");
   await expect(await homeRail(admin)).toBeVisible();
-  const inbox = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
-  await expect(inbox.getByRole("region", { name: /운영 준비/ })).toHaveCount(1);
+  await expect(worklist(admin).main.getByRole("region", { name: /운영 준비/ })).toHaveCount(1);
   await expect(setupRail(admin)).toHaveCount(1);
   await expect(setupRail(admin)).not.toContainText("보안 연락처");
   await walkHome(admin, "setup", info);
@@ -90,11 +91,11 @@ test("Home keeps healthy work through a source failure, retries it, and asks a r
   });
   const reads = counter(admin, /^\/api\/v1\/me\/action-inbox(\?|$)/);
   await admin.reload();
-  const inbox = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
+  const { main: inbox, rows } = worklist(admin);
   const failed = inbox.getByRole("alert").filter({ hasText: "변경 요청 업무를 불러오지 못했습니다." });
   await expect(failed).toBeVisible();
   await expect(failed).toContainText(`지원 문의 번호 ${supportReference}`);
-  await expect(inbox.getByRole("row").filter({ hasText: healthyTitle }).first()).toBeVisible();
+  await expect(rows.filter({ hasText: healthyTitle }).first()).toBeVisible();
   await expect(inbox.getByRole("heading", { name: "불러오지 못했습니다", exact: true })).toHaveCount(0);
   await expect(inbox.getByRole("heading", { name: "처리할 업무가 없습니다" })).toHaveCount(0);
   await expect(inbox.getByRole("heading", { name: "이 계정으로 처리할 업무가 없습니다" })).toHaveCount(0);
@@ -165,13 +166,17 @@ test("an account with no work grant gets an honest home, and the period-locks ro
   expect(body.items).toEqual([expect.objectContaining({
     kind: "account_security", links: [expect.objectContaining({ kind: "account", id: me.id })],
   })]);
-  const inbox = exec.getByRole("region", { name: t("home.inbox.title"), exact: true });
+  const inbox = worklist(exec).main;
   await expect(inbox.getByRole("heading", { name: "이 계정으로 처리할 업무가 없습니다", exact: true })).toBeVisible();
   await expect(inbox.getByRole("link", { name: "내 계정", exact: true })).toHaveAttribute("href", "/account");
   await expect(inbox.getByRole("button", { name: "패스키 등록", exact: true })).toBeVisible();
   await expect(inbox).not.toContainText("이임원");
   await expect(inbox.getByRole("group", { name: "확인 필요" }).getByRole("button")).toHaveCount(0);
   await expect(inbox.getByRole("link", { name: "직원 등록", exact: true })).toHaveCount(0);
-  await expect(exec.getByRole("button", { name: "로그아웃" })).toHaveCount(1);
+  // Sign-out sits in the bar's account menu.
+  const signOut = await barControl(exec, bar => bar.getByRole("button", { name: t("shell.logout"), exact: true }));
+  await expect(signOut).toBeVisible();
+  await exec.keyboard.press("Escape");
+  await expect(signOut).toBeHidden();
   await walkHome(exec, "no-grant", info);
 });

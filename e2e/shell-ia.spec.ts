@@ -7,6 +7,7 @@ import { ko } from "../packages/i18n/src/catalogs/ko";
 import { go } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
 import { openTenant } from "./helpers/tenant";
+import { worklist } from "./helpers/worklist";
 import { startOperations, tenantInSetup } from "./setup-flows";
 
 for (const theme of ["light", "dark"] as const) {
@@ -35,15 +36,14 @@ for (const theme of ["light", "dark"] as const) {
 test("solo setup keeps the checklist on Home and operating work opens in the inbox", async ({ browser }) => {
   const { admin } = await tenantInSetup(browser, "shellinbox", "업무함첫설정");
   await go(admin, "/inbox");
-  const queue = admin.getByRole("region", { name: ko["home.inbox.title"], exact: true });
+  const { main: queue, rows } = worklist(admin);
   await expect(queue.getByRole("heading", { name: ko["home.inbox.setup.title"], exact: true })).toBeVisible();
-  await expect(queue.locator("[data-id]")).toHaveCount(0);
+  await expect(rows).toHaveCount(0);
   await queue.getByRole("link", { name: bootKo["shell.link.todo"], exact: true }).click();
   await startOperations(admin);
-  const rows = admin.getByRole("region", { name: ko["home.inbox.title"], exact: true }).locator("[data-id]");
   await expect(rows.first()).toBeVisible();
   const first = await rows.first().getAttribute("data-id");
   await admin.getByRole("link", { name: ko["home.inbox.viewInbox"], exact: true }).click();
   await expect(admin).toHaveURL(/\/inbox$/);
-  await expect(queue.locator(`[data-id="${first}"]`)).toBeVisible();
+  await expect(rows.and(admin.locator(`[data-id="${first}"]`))).toBeVisible();
 });
