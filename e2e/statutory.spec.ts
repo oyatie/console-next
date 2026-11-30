@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { go, kstDate, registerEmployee } from "./flows";
-import { expectToDo, filingCommand, openFiling, prepareFilingCompletion, selectFilingFact, statutorySection, statutorySections } from "./helpers/statutory";
+import { expectToDo, filingCommand, openFiling, pendingView, prepareFilingCompletion, selectFilingFact, statutorySection, statutorySections } from "./helpers/statutory";
 import { staffedTenant } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -74,7 +74,7 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expect(done).toContainText("batch-101");
   await done.getByRole("button", { name: "되돌리기" }).click();
   await expect(admin.getByRole("status").filter({ hasText: "완료 기록을 되돌렸습니다" })).toBeVisible();
-  await admin.getByRole("button", { name: "해야 함", exact: true }).click();
+  await pendingView(admin).click();
   await expectToDo(row);
   await filingCommand(row, "처리 기록");
   await prepareFilingCompletion(admin, dialog);
@@ -98,7 +98,7 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await dialog.getByRole("button", { name: "최신 목록 확인" }).click();
   await admin.getByRole("button", { name: "처리 내역", exact: true }).first().click();
   await filingCommand(row, "되돌리기");
-  await admin.getByRole("button", { name: "해야 함", exact: true }).click();
+  await pendingView(admin).click();
   await expectToDo(row);
   await peer.close();
   await go(admin, "/people");

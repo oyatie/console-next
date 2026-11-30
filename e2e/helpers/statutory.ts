@@ -27,11 +27,14 @@ export async function filingRow(page: Page, insurer: string, kind: string, emplo
   return row;
 }
 
+/** The 해야 함 view: its name carries the count of filings still to do. Needs the ko catalog. */
+export const pendingView = (page: Page) =>
+  page.getByRole("group", { name: t("statutory.action"), exact: true }).getByRole("button", { name: new RegExp(`^${t("statutory.pending")}`) });
+
 /** A filing still to do: listed while the 해야 함 view is the one pressed (a card beside the open pane draws no state of its own). */
 export async function expectToDo(row: Locator) {
   await loadCatalog("ko");
-  const views = row.page().getByRole("group", { name: t("statutory.action"), exact: true });
-  await expect(views.getByRole("button", { name: new RegExp(`^${t("statutory.pending")}`) })).toHaveAttribute("aria-pressed", "true");
+  await expect(pendingView(row.page())).toHaveAttribute("aria-pressed", "true");
   await expect(row).toBeVisible();
 }
 
