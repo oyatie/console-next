@@ -3,7 +3,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
 import { go, passkeyLogin, routeReady, stepUp } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
-import { signOut } from "./shell";
+import { expectSignedInAs, setTheme, signOut } from "./shell";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -12,7 +12,7 @@ test("onboarding creates every account through the product", { tag: "@smoke" }, 
   const { admin, exec } = await tenantWithExecutive(browser, "hanbit", "한빛정밀", true);
   // The executive signed in while the tenant was still in setup.
   await exec.reload();
-  await expect(exec.getByRole("main").getByText("이임원님", { exact: true })).toBeVisible();
+  await expectSignedInAs(exec, "이임원");
   // The menu follows the caller's /me/authz grants (executives read org changes and the directory).
   const menu = exec.getByRole("navigation", { name: "주 메뉴" });
   await expect(menu.getByRole("link", { name: t("shell.link.org"), exact: true })).toBeVisible();
@@ -27,11 +27,9 @@ test("onboarding creates every account through the product", { tag: "@smoke" }, 
   await expect(exec.getByLabel("이름", { exact: true })).toHaveCount(0);
   await go(exec, "/");
   // The shell's theme toggle is the real switch; axe re-checks the screen in the chosen theme.
-  await exec.getByRole("button", { name: "어두운 화면으로 전환" }).click();
-  await expect(exec.locator("html")).toHaveAttribute("data-theme", "dark");
+  await setTheme(exec, "dark");
   await expectAccessible(exec, "home (dark via toggle)");
-  await exec.getByRole("button", { name: "밝은 화면으로 전환" }).click();
-  await expect(exec.locator("html")).toHaveAttribute("data-theme", "light");
+  await setTheme(exec, "light");
 
   await go(admin, "/people");
   await expect(admin.getByText("아직 직원이 없습니다")).toBeVisible();

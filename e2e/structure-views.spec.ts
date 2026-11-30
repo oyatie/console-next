@@ -5,6 +5,7 @@ import { clickCounter } from "./clicks";
 import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, takeCode, unique, vendorPage } from "./flows";
 import { setupCompany } from "./setup-flows";
 import { box, leaveScreen } from "./structure-flows";
+import { shell } from "./shell";
 
 // The other ways into the same structure (mockups S1-jump, S2b, S2-registry, S2-chart-export): ⌘K, the outline with
 // keyboard entry and list paste, the list with levels, find and selection, and export. From an empty tenant, UI only.
@@ -25,7 +26,7 @@ test("jump, outline, paste, list and export work on one structure", { tag: "@org
 
   // ⌘K: find the 사업장 by name, Enter lands on the chart with it selected (no single-key badges in the palette).
   await go(admin, "/");
-  await expect(admin.getByRole("button", { name: bootKo["shell.jump"], exact: true })).toBeVisible();
+  await expect(shell(admin).search).toBeVisible();
   await admin.keyboard.press("Control+k");
   const palette = admin.getByRole("dialog", { name: bootKo["shell.jumpLabel"] });
   await expect(palette.getByRole("searchbox")).toHaveAttribute("placeholder", bootKo["shell.jump"]);

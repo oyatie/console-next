@@ -11,7 +11,7 @@ import { clearShifts, forgetResize } from "./stability";
 import { authenticatorOf } from "./auth";
 import { apiOf, bearerOf } from "./helpers/api";
 import { cellOf, officeSchedule, openMonth, pastWorkDay } from "./helpers/attendance-records";
-import { signOut } from "./shell";
+import { expectSignedInAs, signOut } from "./shell";
 
 const REFRESH = "**/api/v1/auth/token/refresh";
 const REPORT = "**/api/v1/hr/exit-cases";
@@ -160,7 +160,7 @@ test("exit-report draft survives close/reload, discards explicitly, and never cr
   // The changed shared cookie restores the sibling account after the sign-out transition.
   await expect(admin).toHaveURL(new URL("/", admin.url()).href);
   await routeReady(admin);
-  await expect(admin.getByRole("link", { name: "이임원", exact: true })).toBeVisible();
+  await expectSignedInAs(admin, "이임원");
   expect(await drafts(admin)).toHaveLength(0);
   await expect(admin.getByText(note)).toHaveCount(0);
   await sibling.getByRole("button", { name: "퇴직 보고", exact: true }).click();

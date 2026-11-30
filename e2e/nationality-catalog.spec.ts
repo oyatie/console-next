@@ -5,6 +5,7 @@ import { kstDate, registerEmployee } from "./flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { openTenant } from "./helpers/tenant";
 import { setupCompany, startOperations } from "./setup-flows";
+import { setTheme } from "./shell";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -15,8 +16,7 @@ test("nationality refuses unassigned country codes and saves an assigned code", 
   await startOperations(page);
   await registerEmployee(page, { name: "국적인", number: "NC-0001", hired: kstDate(-30), unit: "본사" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "어두운 화면으로 전환", exact: true }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await setTheme(page, "dark");
   const employee = new URL(page.url()).pathname.split("/").pop()!;
   const detail = await (await api(`/employees/${employee}`)).json() as { employee: { updated_at: string } };
   const refused = await api(`/employees/${employee}`, "PATCH", {

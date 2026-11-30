@@ -2,6 +2,11 @@
 import { loadCatalog, t } from "@console/i18n";
 import { expect, type Locator, type Page } from "@playwright/test";
 
+/** The screen's section links (insurance filings, the worker register), the current one aria-current. Needs the ko catalog. */
+export const statutorySections = (page: Page) => page.getByRole("main").getByRole("navigation", { name: t("statutory.title"), exact: true });
+export const statutorySection = (page: Page, view: "insurance" | "register") =>
+  statutorySections(page).getByRole("link", { name: t(`statutory.${view}`), exact: true });
+
 export async function filingRow(page: Page, insurer: string, kind: string, employee: string) {
   await loadCatalog("ko");
   const search = page.getByRole("searchbox", { name: t("statutory.search"), exact: true });
