@@ -40,8 +40,8 @@ function bearerOf(page: Page) {
 
 /** Registers `name` at `unit`, hired `hired`, and lands on their record; returns their id. */
 async function hire(admin: Page, name: string, unit: string, hired: string) {
-  // From the department just made, by a press, as a person opens it: the shell reveals rail entries a read has readied
-  // at the next navigation, and a navigation no input made (a pushed URL) leaves that growth looking like a load. Console
+  // By the department's register link on the chart, as a person opens it: the shell reveals rail entries a read has
+  // readied at the next navigation, and a navigation no input made (a pushed URL) leaves that growth looking like a load. Console
   // offers the link twice (the unit's actions and its panel); either opens the same screen.
   await revealUnit(admin, unit);
   await admin.getByRole("link", { name: t("orgTree.act.register", { name: unit }), exact: true }).first().click();
