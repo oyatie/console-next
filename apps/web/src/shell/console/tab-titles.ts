@@ -2,9 +2,9 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { i18n, t, type MessageId } from "@console/i18n";
 import { todayKst } from "../../lib/pure/today";
-import { useCachedRecordData } from "../../lib/react/cached-record";
+import { unavailableRecord, useCachedRecordData, useCachedRecordSnapshot } from "../../lib/react/cached-record";
 import { activeLink, type NavLink } from "../nav";
-import { canonicalViewTarget, normalizeAppPath } from "./tab-href";
+import { canonicalViewTarget, normalizeAppPath, splitHref } from "./tab-href";
 import { formatRecordTitle, monthOnly, resolveDynamicRouteMeta, type RouteTabMeta } from "./tab-record-format";
 
 /** Canonicalizes `pathname` + `searchStr`, keeping only view-distinguishing query params on multi-view routes. */
@@ -179,6 +179,40 @@ export function resolveRouteTabMeta({
   return { title: platform ? t("shell.link.tenants") : t("shell.link.home"), isFallback: false, recordSpec: null };
 }
 
+/** A record label can outlive its screen in tabs, but its data stays in the query cache. */
+export function recordTabMeta(href: string, locale?: string): RouteTabMeta | null {
+  const { path, search } = splitHref(href);
+  const meta = resolveRouteTabMeta({ pathname: path, searchStr: search, platform: false, allLinks: [], locale });
+  if (meta.recordSpec) return meta;
+  // An inbox link can also carry its item's private label into a route with no cached title source.
+  const selection = new URLSearchParams(search);
+  const recordLink = !STATIC_ROUTES[path] && resolveDynamicRouteMeta(path);
+  return recordLink || ["sel", "review", "event", "correction"].some(key => selection.has(key)) ? meta : null;
+}
+
+function namedTab(meta: RouteTabMeta, cached: unknown, locale: string) {
+  if (!meta.recordSpec || cached === undefined || cached === unavailableRecord) return null;
+  const name = formatRecordTitle(meta.recordSpec, cached, locale);
+  return name && meta.recordSpec.node ? t("shellRoutes.pair", { primary: meta.title, secondary: name }) : name;
+}
+
+/** Inactive tabs also respond to cache changes and never borrow a persisted record name. */
+export function useLabeledWorkspaceTabs<T extends { href: string; label: string }>(tabs: readonly T[]): T[] {
+  const locale = useSyncExternalStore(i18n.subscribe, () => i18n.locale, () => i18n.locale);
+  const metas = useMemo(() => tabs.map(tab => recordTabMeta(tab.href, locale)), [tabs, locale]);
+  const labels = useCachedRecordSnapshot(metas.map(meta => meta?.recordSpec ?? null), read =>
+    JSON.stringify(tabs.map((tab, i) => {
+      const meta = metas[i];
+      if (!meta) return tab.label;
+      return meta.recordSpec ? namedTab(meta, read(meta.recordSpec), locale) ?? meta.title : meta.title;
+    })),
+  );
+  return useMemo(() => {
+    const titles: string[] = JSON.parse(labels);
+    return tabs.map((tab, i) => ({ ...tab, label: titles[i] ?? tab.label }));
+  }, [tabs, labels]);
+}
+
 export function useResolvedTabTitle({
   pathname,
   searchStr = "",
@@ -196,12 +230,11 @@ export function useResolvedTabTitle({
     () => resolveRouteTabMeta({ pathname, searchStr, allLinks, platform, locale }),
     [pathname, searchStr, allLinks, platform, locale],
   );
-  const cached = useCachedRecordData<unknown>(meta.recordSpec);
-  const named = meta.recordSpec && cached !== undefined ? formatRecordTitle(meta.recordSpec, cached, locale) : null;
-  const recordTitle = named && meta.recordSpec?.node ? t("shellRoutes.pair", { primary: meta.title, secondary: named }) : named;
+  const cached = useCachedRecordData(meta.recordSpec);
+  const title = namedTab(meta, cached, locale);
   return {
-    title: recordTitle ?? meta.title,
-    isFallback: recordTitle ? false : meta.isFallback,
+    title: title ?? meta.title,
+    isFallback: !title && cached !== unavailableRecord && meta.isFallback,
     tabTarget,
   };
 }

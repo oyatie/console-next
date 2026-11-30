@@ -122,7 +122,7 @@ export function PersonCard({ id, month, head }: { id: string; month?: string; he
       q={q}
       tabs={<AttendanceTabNav tab={search.tab ?? "month"} />}
       head={{
-        title: p ? `${p.name} ${p.employee_number ?? ""}`.trim() : t("attendance.title"),
+        title: t("attendance.title"), recordTitle: p && `${p.name} ${p.employee_number ?? ""}`.trim(),
         titleId: "attendance-person-title",
         crumbs: [<Link key="b" to="/attendance" search={back}>{t(`attendance.tab.${search.tab ?? "month"}`)}</Link>],
         meta: p ? (

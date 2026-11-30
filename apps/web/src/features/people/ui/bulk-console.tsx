@@ -71,7 +71,7 @@ export function BulkConsole({
       q={q}
       back={{ to: "/people", label: t("people.title") }}
       head={{
-        title,
+        title: t("shellRoutes.peopleBulk"), recordTitle: title,
         crumbs: <Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("bulk.page.crumb")} />,
         meta: <PhaseLine phase={setup ? "setup" : "operating"}>{t(setup ? "bulk.page.phaseSetup" : "bulk.page.phaseOp")}</PhaseLine>,
         actions: (

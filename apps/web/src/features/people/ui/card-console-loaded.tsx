@@ -128,7 +128,7 @@ function buildCardMeta({
           )}
         </div>
       ),
-      title: e.name,
+      title: t("shellRoutes.peopleCard"), recordTitle: e.name,
       titleId: "person",
       meta: (
         <>

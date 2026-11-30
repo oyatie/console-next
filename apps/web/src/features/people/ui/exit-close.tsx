@@ -1,5 +1,7 @@
 import { retirementDate } from "../domain/employment";
 import { useEffect, useId, useState } from "react";
+import { QueryState } from "../../../lib/react/query-state";
+import { isRetiredRead } from "../../../lib/react/retired-read";
 import { useQuery } from "@tanstack/react-query";
 import { commitLabel, verbLabel } from "../../../ui/composer/actions";
 import { exitUndoVerb } from "../domain/exits";
@@ -23,7 +25,8 @@ const REASON_MAX = 1000;
  * scheduled exit withdraws it.
  */
 export function CloseForm({ c: opened, reject, onClose, onDone }: { c: Case; reject: boolean; onClose: () => void; onDone: (message: string, reference?: string) => void }) {
-  const { data, refetch } = useQuery({ ...caseQuery(opened.id), initialData: opened });
+  const query = useQuery({ ...caseQuery(opened.id), initialData: () => isRetiredRead(opened) ? undefined : opened });
+  const { data, refetch } = query;
   const c = data ?? opened;
   // Sheets hold list refreshes; this decision must still follow its case's SSE changes.
   useEffect(() => onRecordChange(({ type, id }) => {
@@ -45,6 +48,7 @@ export function CloseForm({ c: opened, reject, onClose, onDone }: { c: Case; rej
   const mode = exitUndoVerb(c, reject);
   const action = commitLabel({ kind: "exit", mode });
   const unavailable = !reject && c.status !== "REPORTED";
+  if ((!data && isRetiredRead(opened)) || query.isError) return <QueryState q={query} layout="record">{() => null}</QueryState>;
   return (
     <StepFrame
       formId={formId}

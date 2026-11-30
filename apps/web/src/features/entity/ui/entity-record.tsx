@@ -262,7 +262,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
                   back={back}
                   removed={removed}
                   head={{
-                    title: <EntityName entity={e} />,
+                    title: t("entity.list.title"), recordTitle: <EntityName entity={e} />,
                     crumbs: <Crumbs items={[<Link key="entities" to="/org/entities" search={point}>{t("entity.list.title")}</Link>]} current={entityName(e)} />,
                     asOf: band,
                     meta,
