@@ -531,6 +531,16 @@ impl PgCedarPolicyStore {
         command: ReviewDraftCommand,
     ) -> Result<DraftRecord, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
+        // The table's CHECK would otherwise answer an over-long note as `forbidden`.
+        if command
+            .note
+            .as_deref()
+            .is_some_and(|note| note.chars().count() > 1000)
+        {
+            return Err(
+                KernelError::validation("review note must be at most 1000 characters").into(),
+            );
+        }
         let event = audit_event(
             "cedar.draft.review",
             DRAFT_TARGET_TYPE,

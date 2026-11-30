@@ -18,11 +18,11 @@
 
 use console_kernel_core::{ErrorKind, OrgId, UserId};
 use console_platform_authz::cedar_pbac::authoring::{
-    self, AuthoredPolicy, Condition, ConditionOp, ConditionValue, Effect, NoCodeBlocks, SimEffect,
-    SimRequest, SimResource, SimSubject,
+    self, AuthoredPolicy, Condition, ConditionOp, ConditionValue, Effect, NoCodeBlocks,
+    ReviewDecision, SimEffect, SimRequest, SimResource, SimSubject,
 };
 use console_platform_authz_rest::{
-    CreateDraftCommand, PgCedarError, PgCedarPolicyStore, UpdateDraftCommand,
+    CreateDraftCommand, PgCedarError, PgCedarPolicyStore, ReviewDraftCommand, UpdateDraftCommand,
 };
 use console_platform_request_context::scope_org;
 use sqlx::PgPool;
@@ -173,6 +173,10 @@ async fn draft_fields_outside_the_table_rules_are_validation(pool: PgPool) {
     for (case, bad) in [
         ("hyphenated key", command("perf-probe", "Owner view", None)),
         (
+            "empty key segment",
+            command("ont..owner_view", "Owner view", None),
+        ),
+        (
             "single-segment key",
             command("owner_view", "Owner view", None),
         ),
@@ -228,6 +232,36 @@ async fn draft_fields_outside_the_table_rules_are_validation(pool: PgPool) {
             other => panic!("edit {case}: expected a validation refusal, got {other:?}"),
         }
     }
+
+    // The reviewer's note is the reviewer's input to correct, on the same table.
+    let reviewer = seed_user(&pool, ORG_A, "Reviewer").await;
+    scope_org(
+        OrgId::from_uuid(ORG_A),
+        store.submit_draft(author, limits.id),
+    )
+    .await
+    .unwrap();
+    let review = |note: String| ReviewDraftCommand {
+        reviewer,
+        draft_id: limits.id,
+        decision: ReviewDecision::Reject,
+        note: Some(note),
+    };
+    match scope_org(
+        OrgId::from_uuid(ORG_A),
+        store.review_draft(review("é".repeat(1001))),
+    )
+    .await
+    {
+        Err(PgCedarError::Domain(error)) => assert_eq!(error.kind, ErrorKind::Validation),
+        other => panic!("long review note: expected a validation refusal, got {other:?}"),
+    }
+    scope_org(
+        OrgId::from_uuid(ORG_A),
+        store.review_draft(review("é".repeat(1000))),
+    )
+    .await
+    .unwrap();
 }
 
 // (b) simulate returns Allow/Deny with determining-policy diagnostics.
