@@ -37,10 +37,12 @@ test("period locks: month lock, overlap blocked with fixes, unlock with a reason
   await c.click(nav.getByRole("link", { name: t("shell.link.settings"), exact: true }));
   await c.click(operator.getByRole("main").getByRole("link", { name: "기간 잠금", exact: true }));
   await expect(operator.getByText("잠긴 기간이 없습니다")).toBeVisible();
-  // Settings views keep 설정 current.
+  // Settings views keep 설정 current. The overflow is opened again: its folded links are hidden while it is closed.
+  await openNav(operator);
   await expect(nav.getByRole("link", { name: t("shell.link.settings"), exact: true })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "기간 잠금" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: t("shell.link.people"), exact: true })).not.toHaveAttribute("aria-current", "page");
+  await operator.keyboard.press("Escape");
   await expectAccessible(operator, "period locks (empty)");
 
   await go(admin, "/people/period-locks");

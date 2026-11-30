@@ -77,29 +77,32 @@ test("the rail grows from setup facts and keeps module navigation flat", async (
   await go(admin, "/org/entities");
   await expect(admin.getByRole("main").getByRole("link", { name: "법인·사업장", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(rail(admin).getByRole("link", { name: t("shell.link.org"), exact: true })).toHaveAttribute("aria-current", "page");
+  // Sections never become module links. The overflow is opened first: its folded links are hidden while it is closed.
+  await openNav(admin);
   await expect(rail(admin).getByRole("link", { name: "법인·사업장", exact: true })).toHaveCount(0);
   await expect(rail(admin).getByRole("link", { name: "퇴직 진행", exact: true })).toHaveCount(0);
-  await (await openNav(admin)).getByRole("link", { name: t("shell.link.people"), exact: true }).click();
+  await rail(admin).getByRole("link", { name: t("shell.link.people"), exact: true }).click();
   const exits = admin.getByRole("main").getByRole("navigation", { name: t("roster.head.title"), exact: true }).getByRole("link", { name: "퇴직 진행", exact: true });
   await exits.click();
   await expect(exits).toHaveAttribute("aria-current", "page");
   await expect(admin).toHaveURL(/\/people\?tab=exits$/);
   await expect(rail(admin).getByRole("link", { name: t("shell.link.people"), exact: true })).toHaveAttribute("aria-current", "page");
+  await openNav(admin);
   await expect(rail(admin).getByRole("link", { name: "퇴직 진행", exact: true })).toHaveCount(0);
   await expect(rail(admin).locator("ul ul")).toHaveCount(0);
   await expect(rail(admin).getByRole("link", { name: "법인·사업장", exact: true })).toHaveCount(0);
-  await (await openNav(admin)).getByRole("link", { name: t("shell.link.settings"), exact: true }).click();
+  await rail(admin).getByRole("link", { name: t("shell.link.settings"), exact: true }).click();
   await admin.getByRole("main").getByRole("link", { name: "기간 잠금", exact: true }).click();
   await expect(rail(admin).getByRole("link", { name: t("shell.link.settings"), exact: true })).toHaveAttribute("aria-current", "page");
   await expect(rail(admin).locator('[aria-current="page"]')).toHaveCount(1);
   await go(admin, "/requests");
   await expect(admin.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("요청 결과");
-  await expect(rail(admin).getByRole("link", { name: "요청 결과", exact: true })).toHaveCount(0);
+  await expect((await openNav(admin)).getByRole("link", { name: "요청 결과", exact: true })).toHaveCount(0);
 
   await exec.reload();
   await go(exec, "/");
   await expectTopLinks(exec, [todo(), t("shell.link.requests"), t("shell.link.approvals")]);
-  await rail(exec).getByRole("link", { name: "변경 요청", exact: true }).click();
+  await rail(exec).getByRole("link", { name: t("shell.link.requests"), exact: true }).click();
   await expect(exec).toHaveURL(/\/people\/requests$/);
   await expect(exec.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
   await expectAccessible(exec, "requester navigation");
