@@ -194,6 +194,10 @@ test('a commit an earlier night proved runs nothing, so a failed publish goes ou
 for (const [reason, change, expected] of [
   ['its platform run failed', fixture => { fixture.platform.conclusion = 'failure'; }, 'platform run 42 at ' + sha + ' is failure'],
   ['its platform run is unfinished', fixture => Object.assign(fixture.platform, {status:'in_progress', conclusion:null}), 'platform run 42 at ' + sha + ' is in_progress'],
+  // A person re-running a red platform run, recovery rehearsal included, must not choose which commit production gets.
+  ['its platform run was re-run to green', fixture => { fixture.platform.run_attempt = 2; }, `platform run 42 at ${sha} is a re-run`],
+  ['its platform run is being re-run', fixture => Object.assign(fixture.platform, {run_attempt:2, status:'in_progress', conclusion:null}),
+    `platform run 42 at ${sha} is a re-run`],
   ['it has no platform push run', fixture => { fixture.platform.head_sha = 'b'.repeat(40); }, `${sha} has no dev push platform run`],
   ['its platform run lacks the recovery rehearsal', fixture => {
     fixture.platformJobs.splice(fixture.platformJobs.findIndex(job => job.name === 'Platform recovery · ubuntu-24.04-arm · repetition 2'), 1);
@@ -269,4 +273,7 @@ test('production promotion follows only a green first-attempt scheduled nightly 
   const red = night();
   red.platform.conclusion = 'failure';
   assert.deepEqual(await nightlyProof(red.github, repository, 77, root), {reason:`platform run 42 at ${sha} is failure`});
+  const rerun = night();
+  rerun.platform.run_attempt = 2;
+  assert.deepEqual(await nightlyProof(rerun.github, repository, 77, root), {reason:`platform run 42 at ${sha} is a re-run`});
 });

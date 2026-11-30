@@ -89,6 +89,8 @@ async function headPlatformProof(github, repository, sha, root = '.') {
     event:'push', head_sha:sha, per_page:100});
   const [run] = data.workflow_runs.filter(run => run.head_sha === sha).sort((a, b) => b.id - a.id);
   if (!run) return {reason:`${sha} has no dev push platform run`};
+  // Re-running a red platform run, recovery rehearsal included, would let a person choose what production gets.
+  if (run.run_attempt !== 1) return {reason:`platform run ${run.id} at ${sha} is a re-run`};
   if (run.status !== 'completed' || run.conclusion !== 'success') {
     return {reason:`platform run ${run.id} at ${sha} is ${run.status === 'completed' ? run.conclusion : run.status}`};
   }
