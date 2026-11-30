@@ -8,7 +8,8 @@ use crate::Feature;
 
 /// The (domain, level) an operation key belongs to, or `None` when it is fenced
 /// (asset/maintenance and every other non-MVP module, AI, mail, the ops-only
-/// `tenant_offboard`, and `login`, which is a self action).
+/// `tenant_offboard`, `login`, which is a self action, and `evaluation_submit`,
+/// whose authority is the enrollment that names the reviewer).
 #[must_use]
 pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
     use Domain as D;
@@ -71,7 +72,6 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         F::PayrollRunManage => Some((D::Pay, L::Edit)),
         F::EvaluationRead => Some((D::Evaluation, L::View)),
         F::EvaluationManage => Some((D::Evaluation, L::Edit)),
-        F::EvaluationSubmit => Some((D::Evaluation, L::Approve)),
         F::NoticeManage => Some((D::Notice, L::Edit)),
         F::UserManage | F::SubordinateUserCreate | F::ElevatedRoleGrant | F::RoleManage => {
             Some((D::Access, L::Edit))
@@ -87,6 +87,7 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         F::RetainedRecordsRead => Some((D::Retention, L::View)),
         F::TodoAssign => Some((D::TodoRequest, L::Edit)),
         F::Login
+        | F::EvaluationSubmit
         | F::ApprovalFinalize
         | F::PrivacyRequestFile
         | F::TenantOffboard

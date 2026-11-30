@@ -32,7 +32,7 @@ export const enDenied = {
   "denied.capability.served_compliance_catalog": "Permission to read the compliance catalog is required.",
   "denied.capability.served_compliance_catalog_manage": "Permission to manage compliance records is required.",
   "denied.capability.served_evaluation_cycle_create": "Requires permission to create evaluation cycles.",
-  "denied.capability.served_evaluation_tasks": "Requires evaluation submission access.",
+  "denied.capability.served_evaluation_tasks": "Evaluation must be in use here, and the account must belong to a workplace.",
   "denied.capability.served_calendar": "Requires internal calendar access.",
   "denied.capability.documents": "Requires organization-wide evidence access.",
   "denied.capability.served_integrity_findings": "Requires access to integrity findings.",

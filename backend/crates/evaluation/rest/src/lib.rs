@@ -23,7 +23,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use console_evaluation_adapter_postgres::{PgEvaluationError, PgEvaluationStore, SubjectGate};
+use console_evaluation_adapter_postgres::{PgEvaluationError, PgEvaluationStore};
 use console_evaluation_application::{
     CreateCycleInput, CycleDetail, CyclePage, CycleQuery, EvidenceInput, GoalInput, LedgerPage,
     PreflightReport, ReviewDraftInput, ReviewView, SubjectDetail, TaskPage,
@@ -306,14 +306,7 @@ async fn get_subject(
     Path(subject_id): Path<Uuid>,
 ) -> Result<Json<SubjectDetail>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
-    let can_read = holds_feature(&principal, Feature::EvaluationRead);
-    let can_submit = holds_feature(&principal, Feature::EvaluationSubmit);
-    if !can_read && !can_submit {
-        return Err(RestError::from_kernel(KernelError::forbidden(
-            "evaluation access requires a granted capability",
-        )));
-    }
-    let detail = if can_read {
+    let detail = if holds_feature(&principal, Feature::EvaluationRead) {
         state
             .store
             .get_subject(subject_id)
@@ -321,6 +314,7 @@ async fn get_subject(
             .map_err(RestError::from_store)?
             .ok_or_else(not_found_subject)?
     } else {
+        require_reviewer(&principal)?;
         // The adapter locks the canonical users.employee_id row, evaluates the
         // SELF/MANAGER relationship, and loads this body in one transaction.
         state
@@ -341,17 +335,8 @@ async fn replace_goals(
 ) -> Result<Json<SubjectDetail>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let can_manage = holds_feature(&principal, Feature::EvaluationManage);
-    let can_submit = holds_feature(&principal, Feature::EvaluationSubmit);
-    if !can_manage && !can_submit {
-        return Err(RestError::from_kernel(KernelError::forbidden(
-            "goal management requires a granted capability",
-        )));
-    }
     if !can_manage {
-        let gate = subject_gate(&state, subject_id).await?;
-        if gate.manager_user_id != principal.user_id {
-            return Err(not_found_subject());
-        }
+        require_reviewer(&principal)?;
     }
     if body.goals.len() > GOALS_MAX {
         return Err(validation(format!(
@@ -374,7 +359,7 @@ async fn replace_goals(
     }
     let detail = state
         .store
-        .replace_goals(principal.user_id, subject_id, goals)
+        .replace_goals(principal.user_id, subject_id, goals, !can_manage)
         .await
         .map_err(RestError::from_store)?;
     Ok(Json(detail))
@@ -392,7 +377,7 @@ async fn save_review(
 ) -> Result<Json<ReviewView>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let kind = ReviewKind::from_path(&kind).map_err(RestError::from_kernel)?;
-    require_feature(&principal, Feature::EvaluationSubmit)?;
+    require_reviewer(&principal)?;
     if body.evidence_links.len() > EVIDENCE_MAX {
         return Err(validation(format!(
             "evidence_links must contain at most {EVIDENCE_MAX} entries"
@@ -435,7 +420,7 @@ async fn submit_review(
 ) -> Result<Json<ReviewView>, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let kind = ReviewKind::from_path(&kind).map_err(RestError::from_kernel)?;
-    require_feature(&principal, Feature::EvaluationSubmit)?;
+    require_reviewer(&principal)?;
     let view = state
         .store
         .submit_review(principal.user_id, subject_id, kind)
@@ -493,28 +478,19 @@ async fn employee_reviews(
 // ---------------------------------------------------------------------------
 
 fn require_feature(principal: &Principal, feature: Feature) -> Result<(), RestError> {
-    if feature == Feature::EvaluationSubmit {
-        authorize_capability(principal, feature.into())
-    } else {
-        authorize_org_wide(principal, feature.into())
-    }
-    .map_err(RestError::from_kernel)
+    authorize_org_wide(principal, feature.into()).map_err(RestError::from_kernel)
 }
 
 fn holds_feature(principal: &Principal, feature: Feature) -> bool {
     require_feature(principal, feature).is_ok()
 }
 
-async fn subject_gate(
-    state: &EvaluationRestState,
-    subject_id: Uuid,
-) -> Result<SubjectGate, RestError> {
-    state
-        .store
-        .subject_gate(subject_id)
-        .await
-        .map_err(RestError::from_store)?
-        .ok_or_else(not_found_subject)
+/// The door to personal review work. The enrollment that names a subject and
+/// their reviewer is the authority, checked under lock by the adapter, so no
+/// grant is asked: only a tenant member with a workplace, acting as itself (a
+/// support session never writes).
+fn require_reviewer(principal: &Principal) -> Result<(), RestError> {
+    authorize_capability(principal, Feature::Login.into()).map_err(RestError::from_kernel)
 }
 
 async fn principal_from_headers(

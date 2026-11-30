@@ -649,11 +649,6 @@ mod tests {
                 true,
             ),
             (
-                "evaluation: EvaluationSubmit",
-                Action::new(Feature::EvaluationSubmit),
-                true,
-            ),
-            (
                 "leave: EmployeeDirectoryRead",
                 Action::new(Feature::EmployeeDirectoryRead),
                 true,

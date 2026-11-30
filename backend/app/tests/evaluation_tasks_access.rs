@@ -23,10 +23,11 @@ async fn personal_task_navigation_agrees_with_the_mounted_handler(pool: PgPool) 
             .await
             .unwrap();
     }
+    // Personal reviews need no grant: every member with a workplace has the list, the enrollment decides what is on it.
     for (user, role, permitted) in [
         (admin, "ADMIN", true),
         (branchless, "ADMIN", false),
-        (member, "MEMBER", false),
+        (member, "MEMBER", true),
     ] {
         let ctx = http::ctx(&pool, org, user, &[role], None).await;
         let (status, projection) = ctx.call("GET", "/api/v1/me/authz", None).await;
@@ -44,6 +45,34 @@ async fn personal_task_navigation_agrees_with_the_mounted_handler(pool: PgPool) 
         };
         assert_eq!(status, expected, "{page}");
         assert_eq!(advertised, status == StatusCode::OK);
+        // Every review door is the same door: past it, a subject the caller is not enrolled with does not exist.
+        let nil = uuid::Uuid::nil();
+        for (method, uri, body) in [
+            ("GET", format!("/api/v1/evaluation/subjects/{nil}"), None),
+            (
+                "PUT",
+                format!("/api/v1/evaluation/subjects/{nil}/goals"),
+                Some(serde_json::json!({ "goals": [] })),
+            ),
+            (
+                "PUT",
+                format!("/api/v1/evaluation/subjects/{nil}/reviews/self"),
+                Some(serde_json::json!({ "evidence_links": [] })),
+            ),
+            (
+                "POST",
+                format!("/api/v1/evaluation/subjects/{nil}/reviews/self/submit"),
+                None,
+            ),
+        ] {
+            let (status, refused) = ctx.call(method, &uri, body).await;
+            let expected = if expected == StatusCode::FORBIDDEN {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::NOT_FOUND
+            };
+            assert_eq!(status, expected, "{role} {method} {uri}: {refused}");
+        }
     }
 }
 

@@ -644,19 +644,33 @@ async fn authorization_conceals_and_isolates_without_leakage(pool: PgPool) {
     let (status, _) = send(&router, "GET", CYCLES, None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // An ungranted MEMBER holds no evaluation feature: everything is 403.
-    for (method, uri) in [
-        ("GET", CYCLES.to_owned()),
-        ("GET", "/api/v1/evaluation/my-tasks".to_owned()),
-        ("GET", format!("{SUBJECTS}/{s1}")),
-    ] {
-        let (status, denied) = send(&router, method, &uri, Some(&f.outsider), None).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}: {denied}");
-        assert!(
-            denied["error"]["message"].is_string(),
-            "canonical envelope: {denied}"
-        );
-    }
+    // A member with no evaluation grant reads no cycle. Its review list is its
+    // own and empty, and a subject it is not enrolled with does not exist for it.
+    let (status, denied) = send(&router, "GET", CYCLES, Some(&f.outsider), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert!(
+        denied["error"]["message"].is_string(),
+        "canonical envelope: {denied}"
+    );
+    let (status, tasks) = send(
+        &router,
+        "GET",
+        "/api/v1/evaluation/my-tasks",
+        Some(&f.outsider),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{tasks}");
+    assert_eq!(tasks["items"], json!([]), "{tasks}");
+    let (status, concealed) = send(
+        &router,
+        "GET",
+        &format!("{SUBJECTS}/{s1}"),
+        Some(&f.outsider),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{concealed}");
     let (status, denied) = send(
         &router,
         "POST",
@@ -669,8 +683,9 @@ async fn authorization_conceals_and_isolates_without_leakage(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
 
-    // A Submit-only manager sees exactly their own subject; other subjects
-    // answer 404 (deny-by-omission), and cycle-level reads stay 403.
+    // The manager named for s1, holding no grant, sees exactly that subject;
+    // other subjects answer 404 (deny-by-omission) to every review door, and
+    // cycle-level reads stay 403.
     let (status, own) = send(
         &router,
         "GET",
@@ -706,8 +721,29 @@ async fn authorization_conceals_and_isolates_without_leakage(pool: PgPool) {
         StatusCode::NOT_FOUND,
         "review write concealed: {concealed}"
     );
+    for (method, uri, body) in [
+        (
+            "POST",
+            format!("{SUBJECTS}/{s2}/reviews/manager/submit"),
+            None,
+        ),
+        (
+            "PUT",
+            format!("{SUBJECTS}/{s2}/goals"),
+            Some(
+                json!({"goals": [{"title": "x", "metric_kind": "KPI", "target_label": "y", "weight_pct": 100}]}),
+            ),
+        ),
+    ] {
+        let (status, concealed) = send(&router, method, &uri, Some(&f.manager), body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {concealed}");
+    }
     let (status, _) = send(&router, "GET", CYCLES, Some(&f.manager), None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "submit does not grant read");
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a review does not read cycles"
+    );
     let (status, denied) = send(
         &router,
         "POST",
@@ -890,7 +926,7 @@ async fn review_identity_relationships_fail_closed_by_kind(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    // A capability holder without users.employee_id fails closed for either kind.
+    // A member without users.employee_id fails closed for either kind.
     let (status, _) = send(&router, "PUT", &self_path, Some(&f.unlinked), Some(draft)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
@@ -1164,9 +1200,7 @@ impl Fixture {
             "SUPER_ADMIN",
         )
         .await;
-        grant_feature(pool, org, manager_id, "evaluation_submit").await;
-        grant_feature(pool, org, subject_user_id, "evaluation_submit").await;
-        grant_feature(pool, org, unlinked_id, "evaluation_submit").await;
+        // No member holds an evaluation grant: the enrollment names who reviews.
         link_user_employee(pool, org, admin_id, employee_b).await;
         link_user_employee(pool, org, manager_id, manager_employee).await;
         link_user_employee(pool, org, subject_user_id, employee_a).await;
@@ -1356,38 +1390,6 @@ async fn link_user_employee(pool: &PgPool, org: OrgId, user: UserId, employee: U
         .bind(employee)
         .bind(*user.as_uuid())
         .bind(*org.as_uuid())
-        .execute(pool)
-        .await
-        .unwrap();
-}
-
-/// Grant one evaluation feature to a user through the declarative policy-role
-/// map (the deny-by-default feature catalog registered by migration 0190).
-async fn grant_feature(pool: &PgPool, org: OrgId, user: UserId, feature: &str) {
-    let role: Uuid = sqlx::query_scalar(
-        "INSERT INTO policy_roles (org_id, role_key, display_name, status, is_system, created_by, updated_by) \
-         VALUES ($1, $2, $3, 'ACTIVE', false, $4, $4) RETURNING id",
-    )
-    .bind(*org.as_uuid())
-    .bind(format!("evaluation_{}", Uuid::new_v4().simple()))
-    .bind("Evaluation submitter")
-    .bind(*user.as_uuid())
-    .fetch_one(pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO policy_role_permissions (org_id, role_id, feature_key, permission_level) VALUES ($1, $2, $3, 'allow')",
-    )
-    .bind(*org.as_uuid())
-    .bind(role)
-    .bind(feature)
-    .execute(pool)
-    .await
-    .unwrap();
-    sqlx::query("INSERT INTO user_role_assignments (org_id, user_id, role_id, assigned_by) VALUES ($1, $2, $3, $2)")
-        .bind(*org.as_uuid())
-        .bind(*user.as_uuid())
-        .bind(role)
         .execute(pool)
         .await
         .unwrap();

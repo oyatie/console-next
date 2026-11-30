@@ -39,16 +39,6 @@ impl From<sqlx::Error> for PgEvaluationError {
     }
 }
 
-/// Minimal per-subject facts the REST boundary needs for its deny-by-omission
-/// authorization decision, resolved under the request tenant (RLS conceals
-/// cross-org subjects entirely).
-#[derive(Debug, Clone, Copy)]
-pub struct SubjectGate {
-    pub cycle_id: Uuid,
-    pub manager_user_id: UserId,
-    pub cycle_stage: CycleStage,
-}
-
 #[derive(Debug, Clone)]
 pub struct PgEvaluationStore {
     pool: PgPool,
@@ -282,40 +272,8 @@ impl PgEvaluationStore {
         .await
     }
 
-    pub async fn subject_gate(
-        &self,
-        subject_id: Uuid,
-    ) -> Result<Option<SubjectGate>, PgEvaluationError> {
-        let org = current_org().map_err(KernelError::from)?;
-        with_org_conn(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let row = sqlx::query(
-                    "SELECT s.cycle_id, s.manager_user_id, c.stage \
-                     FROM evaluation_subjects s \
-                     JOIN evaluation_cycles c ON c.id = s.cycle_id \
-                     WHERE s.id = $1",
-                )
-                .bind(subject_id)
-                .fetch_optional(tx.as_mut())
-                .await?;
-                match row {
-                    None => Ok(None),
-                    Some(row) => {
-                        let stage: String = row.try_get("stage")?;
-                        Ok(Some(SubjectGate {
-                            cycle_id: row.try_get("cycle_id")?,
-                            manager_user_id: UserId::from_uuid(row.try_get("manager_user_id")?),
-                            cycle_stage: CycleStage::from_db(&stage)?,
-                        }))
-                    }
-                }
-            })
-        })
-        .await
-    }
-
-    /// Load a subject for a submit-capable actor only when that actor holds a
-    /// canonical, current relationship to it. The subject, identity, and
+    /// Load a subject for a reviewer only when that actor holds a canonical,
+    /// current relationship to it. The subject, identity, and
     /// detail are handled in one RLS-armed transaction: a concurrent employee
     /// relink or unlink cannot slip between the relationship predicate and
     /// the response body.
@@ -353,11 +311,14 @@ impl PgEvaluationStore {
         .await
     }
 
+    /// `as_reviewer`: the caller sets goals as the subject's named reviewer, not
+    /// as a cycle manager, so the relationship is checked under the same lock.
     pub async fn replace_goals(
         &self,
         actor: UserId,
         subject_id: Uuid,
         goals: Vec<GoalInput>,
+        as_reviewer: bool,
     ) -> Result<SubjectDetail, PgEvaluationError> {
         let org = current_org().map_err(KernelError::from)?;
         let now = OffsetDateTime::now_utc();
@@ -366,6 +327,9 @@ impl PgEvaluationStore {
                 let locked = lock_subject(tx, subject_id)
                     .await?
                     .ok_or_else(|| KernelError::not_found("evaluation subject was not found"))?;
+                if as_reviewer {
+                    require_review_relationship(tx, actor, &locked, ReviewKind::Manager).await?;
+                }
                 if !matches!(locked.cycle_stage, CycleStage::Draft | CycleStage::Open) {
                     return Err(KernelError::conflict(
                         "goals are editable only while the cycle is draft or open",

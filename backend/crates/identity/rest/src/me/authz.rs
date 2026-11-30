@@ -295,11 +295,8 @@ pub(crate) fn served_authz_projection(
             "served_evaluation_cycle_create",
             manage_cycles,
         ),
-        (
-            Feature::EvaluationSubmit,
-            "served_evaluation_tasks",
-            evaluation_tasks,
-        ),
+        // Personal reviews need no grant: the enrollment names the reviewer.
+        (Feature::Login, "served_evaluation_tasks", evaluation_tasks),
         (
             Feature::AuditLogRead,
             "served_location_consent_ledger",

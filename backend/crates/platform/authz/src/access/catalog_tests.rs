@@ -35,6 +35,7 @@ fn fenced_keys_are_untagged() {
         Feature::MailUse,
         Feature::TenantOffboard,
         Feature::Login,
+        Feature::EvaluationSubmit,
     ] {
         assert_eq!(tag(f), None, "{f:?} must stay fenced");
     }
