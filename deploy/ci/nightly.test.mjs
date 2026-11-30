@@ -38,11 +38,11 @@ test('the nightly run tests its own commit: the suites take no commit input and 
     // A called suite should build the caller's commit. Every step is read here, so no job may hide steps in a nested
     // workflow or a local action. Pinned: each remote action is one the suites run today, by name and commit, so a new
     // one or a bump is reviewed here; each shell, step or default, is bash; no job runs in a container image, and no
-    // service mounts anything or takes an option other than a health check, so no image reaches the tree; no checkout
-    // names another ref or repository; no artifact comes from another repository, nor from another run except the
-    // database timings, whose download is fixed as it is today; no run step names git or gh. Not pinned: a command
-    // reached through env or quoting indirection or a script the step runs, an image a run step starts with the tree
-    // mounted, or a download such as curl unpacked over the tree.
+    // service mounts anything or takes an option other than a health check, so no job or service image reaches the
+    // tree; no checkout names another ref or repository; no artifact comes from another repository, nor from another
+    // run except the database timings, whose download is fixed as it is today; no run step names git or gh. Not
+    // pinned: a command reached through env or quoting indirection or a script the step runs, an image a run step
+    // starts with the tree mounted, or a download such as curl unpacked over the tree.
     const workflow = read(suite);
     assert.ok([undefined, 'bash'].includes(workflow.defaults?.run?.shell), `${suite}: default shell`);
     for (const [id, called] of Object.entries(workflow.jobs)) {
@@ -50,7 +50,7 @@ test('the nightly run tests its own commit: the suites take no commit input and 
       assert.equal(called.container, undefined, `${suite} ${id}: job container`);
       for (const [name, service] of Object.entries(called.services ?? {})) {
         assert.equal(service.volumes, undefined, `${suite} ${id}: service ${name} volumes`);
-        assert.match(service.options ?? '', /^(--health-[a-z-]+ ("[^"]*"|[^\s"]+)( |$))*$/, `${suite} ${id}: service ${name} options`);
+        assert.match(service.options ?? '', /^(--health-[a-z-]+ ("[^"]*"|[^\s"-][^\s"]*)( |$))*$/, `${suite} ${id}: service ${name} options`);
       }
       for (const step of called.steps ?? assert.fail(`${suite} ${id}: nested workflow`)) {
         assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);
