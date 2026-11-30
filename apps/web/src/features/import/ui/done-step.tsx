@@ -17,7 +17,12 @@ import { JobStep } from "./job-step";
 import { RollbackPanel } from "./rollback-panel";
 
 /** What apply wrote. Differences import never writes stay with their own flows (appointment, exit, correction). */
-export function DoneStep({ report, runId }: { report?: ImportReport; runId: string }) {
+export function DoneStep({ report, runId, shellActions = false }: {
+  report?: ImportReport;
+  runId: string;
+  /** The Console wizard's action bar carries the restart and roster links, so the result does not repeat them. */
+  shellActions?: boolean;
+}) {
   const run = useQuery({ ...runQuery(runId), refetchOnMount: "always" });
   const navigate = useNavigate();
   const { refetch } = run;
@@ -41,8 +46,8 @@ export function DoneStep({ report, runId }: { report?: ImportReport; runId: stri
         </time> : t("importRollback.run.notApplied")}
         {r.apply_summary && <> · {t("import.summary", { inserted: r.apply_summary.inserted, updated: r.apply_summary.updated, skipped: r.apply_summary.skipped })}</>}
       </p>
-      <div className="form__actions">
-        <Link to="/people/import" search={{}} className="btn" reloadDocument>{t("import.again")}</Link>
+      {(!shellActions || skippedRows.length > 0) && <div className="form__actions">
+        {!shellActions && <Link to="/people/import" search={{}} className="btn" reloadDocument>{t("import.again")}</Link>}
         {skippedRows.length > 0 && (
           <Button
             onClick={() =>
@@ -63,8 +68,8 @@ export function DoneStep({ report, runId }: { report?: ImportReport; runId: stri
             {t("import.downloadSkippedCsv", { count: skippedRows.length })}
           </Button>
         )}
-        <Link to="/people" search={{}} className="btn btn--primary">{t("import.viewEmployees")}</Link>
-      </div>
+        {!shellActions && <Link to="/people" search={{}} className="btn btn--primary">{t("import.viewEmployees")}</Link>}
+      </div>}
     </section>
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}
     {["APPLIED", "ROLLBACK_REQUESTED", "ROLLBACK_RUNNING", "ROLLED_BACK"].includes(r.status) && (

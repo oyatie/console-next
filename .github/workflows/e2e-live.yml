@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 name: Full browser journeys
 on:
-  schedule:
-    - cron: "17 18 * * *"
+  # The nightly production run calls this suite at its own commit.
+  workflow_call:
   workflow_dispatch:
 permissions: {}
 concurrency:
-  group: e2e-live-${{ github.ref }}
+  # A called run sees its caller's schedule event, which this workflow never has on its own.
+  group: e2e-live-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: false
 
 jobs:
