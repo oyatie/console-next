@@ -179,7 +179,7 @@ test("narrowed to a phone, the bar still drawn until the phone bar replaces it n
     // A cold route whose module read failed: the bar keeps only what it can draw without it, first with the account's
     // own fallback link, then with the account menu.
     await page.evaluate(() => (window as unknown as { setBar: (p: unknown) => void }).setBar({ profilePending: false, navigationState: "ready",
-      menu: false, tenantName: "화면 검증 회사", tenantPhase: "OPERATING", displayName: "김담당" }));
+      menu: false, tenantName: "Saeon Works", tenantPhase: "OPERATING", displayName: "Dana" }));
     await element(page.locator('header[data-surface="chrome"] a[href="/account"]')).toBeVisible();
     expect(await sideways()).toBe(0);
     release();
