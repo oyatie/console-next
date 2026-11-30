@@ -198,7 +198,7 @@ const lateFacts = (late: FactsRead, wait: number) => {
 };
 
 // The sections draw from the person's facts. Drawn before those reads answered, a field read "missing" (or "none")
-// and 생년월일 then grew by its masked value and reveal button, pushing every row below it down under the reader.
+// and the birth date then grew by its masked value and reveal button, pushing every row below it down under the reader.
 test.each([
   { look: "baseline", late: "/employment-facts" },
   { look: "console", late: "/employment-facts" },
@@ -209,7 +209,7 @@ test.each([
   for (const [url, handler] of reads) await page.route(url, handler);
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}card-sections-test?person=${moveDetail.employee.id}&look=${look}`);
-    // The section's text and where the address row sits below its head: in the first frame that draws it, and once 생년월일 holds its value.
+    // The section's text and where the address row sits below its head: in the first frame that draws it, and once the birth date holds its value.
     const drawn = () => {
       const section = document.getElementById("s1");
       const row = document.getElementById("f-address");

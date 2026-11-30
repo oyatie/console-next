@@ -23,7 +23,7 @@ beforeAll(async () => {
       },
       resolveId: id => id === "/dock-test.js" ? "\0dock-test" : undefined,
       // The frame in miniature: #main between the bars and a receipt in the dock. `bar` places a sticky commit bar:
-      // `pane` in a workspace pane above a long list (the 발령 tab's embedded bulk editor), `page` at the end of a
+      // `pane` in a workspace pane above a long list (the assignment tab's embedded bulk editor), `page` at the end of a
       // page taller than #main (a full-page wizard), `foot` at the viewport foot outside #main; `none` has no bar.
       load: id => id === "\0dock-test" ? `
         import React from 'react';

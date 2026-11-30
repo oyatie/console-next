@@ -126,8 +126,8 @@ function ConsolePeek({
       search: { ...(act ? { act } : {}), ...(cardTab ? { tab: cardTab } : {}) },
     });
 
-  // The optional tabs come together once the reads that offer 근태 and 급여 have answered, so none lands before a tab
-  // already drawn; the 문서 count keeps its slot until its read answers.
+  // The optional tabs come together once the reads that offer attendance and pay have answered, so none lands before a
+  // tab already drawn; the documents count keeps its slot until its read answers.
   const offered = !access.isPending && !modules.isPending;
   const panelTabs: TabItem[] = [
     { id: "basic", label: t("people.panel.tab.basic") },

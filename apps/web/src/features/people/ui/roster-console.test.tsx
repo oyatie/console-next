@@ -66,12 +66,12 @@ test.each([
   expect(views[0]!.includes("disabled")).toBe(!offered);
 });
 
-// The 소속 tree heads the filter rail: its sections wait for the entities read, so the tree never lands above
+// The affiliation tree heads the filter rail: its sections wait for the entities read, so the tree never lands above
 // sections already drawn and pushes their checkboxes down under the pointer.
 test("the filter rail draws its sections together once the entities read answers", async () => {
   const sections = (html: string) => html.split("<aside>")[1]!.split("</aside>")[0]!.match(/<section\b/g)?.length ?? 0;
   expect(sections(await render(false, true))).toBe(0);
-  const entity = { id: "e1", name: "주식회사 하나", workplaces: [] };
+  const entity = { id: "e1", name: "Hana Corp", workplaces: [] };
   const read = await render(false, true, [entity]);
   expect(sections(read)).toBe(4);
   expect(read.split("<aside>")[1]).toContain(t("people.rail.org"));

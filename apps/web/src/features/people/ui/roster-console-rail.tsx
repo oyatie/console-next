@@ -32,7 +32,7 @@ export function RosterConsoleRail({
   resetAll,
   phoneTools,
 }: {
-  /** Undefined until the entities read answers: the rail's sections wait for it, so the 소속 tree heading them never
+  /** Undefined until the entities read answers: the rail's sections wait for it, so the affiliation tree heading them never
    * lands above sections already drawn. */
   entities: readonly LegalEntity[] | undefined;
   facets: EmployeeFacets | undefined;
