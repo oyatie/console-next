@@ -45,8 +45,10 @@ export function RenewalFields({ employeeId, contractEnd, start, today, bounds, e
   const options = useQuery({ ...fixedTermQuery(employeeId, end), enabled: over && !locked });
   const choices = (over && options.data?.available_exceptions) || [];
   const periods = periodPresets(contractEnd, bounds, limit);
-  // Until the start is a date, the end presets hold their place worded for the start the whole periods assume.
-  const presetStart = isDate(start) ? start : periods[0]?.start ?? "";
+  // Until the start is a date, the end presets hold their place worded for the start the whole periods assume (today
+  // without them). shortcut: a start that puts more or fewer of them past the limit changes their width and can still
+  // move what follows; hold that width too if such starts turn out common.
+  const presetStart = isDate(start) ? start : periods[0]?.start ?? today;
   const presets = endPresets(presetStart, limit).map((p) => ({ label: p.months % 12 ? t("lifecycle.preset.plusMonths", { months: p.months }) : t("lifecycle.preset.plusYears", { years: p.months / 12 }), date: p.date, disabledReason: p.disabledReason ? disabledReason : undefined }));
   return (
     <>

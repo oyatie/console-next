@@ -84,3 +84,12 @@ test.each([1440, 390])("a renewal's dates commit without moving what is below th
   expect(await convert.isVisible()).toBe(true);
   expect(await exception.isVisible()).toBe(true);
 });
+
+test.each([1440, 390])("a renewal with no current contract end keeps its end presets' place before the start is chosen at %s px", async (width) => {
+  const { page } = mounted;
+  await page.setViewportSize({ width, height: 1000 });
+  await page.evaluate(() => (window as unknown as Renewal).mountRenewal(null));
+  const before = await top("#below");
+  await set({ start: "2026-10-23" });
+  expect(await top("#below")).toBe(before);
+});
