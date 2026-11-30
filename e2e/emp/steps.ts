@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { go } from "../flows";
 import { rosterFind } from "../helpers/roster";
+import { reloadWithoutStream, restoreStream } from "../helpers/stream";
 import { HERO } from "./universe";
 
 // Steps the employee-record specs share: opening a person, the record's own sheets, the grade list.
@@ -26,14 +27,11 @@ export const savedToast = (page: Page) => expect(page.getByRole("status").filter
 
 /** A stale-write race the live stream cannot refresh away; settle the injected outage before measuring the edit. */
 export async function cutRecordUpdates(page: Page) {
-  await page.route("**/api/v1/events", (r) => r.abort());
-  await page.reload();
-  await expect(page.getByText("실시간 연결 끊김 · 재연결 중")).toBeVisible({ timeout: 15_000 });
+  await reloadWithoutStream(page);
   await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 400))))));
   await page.evaluate(() => void window.__shifts?.splice(0));
 }
 
 export async function restoreRecordUpdates(page: Page) {
-  await page.unroute("**/api/v1/events");
-  await expect(page.getByText("실시간 연결 끊김 · 재연결 중")).toHaveCount(0, { timeout: 60_000 });
+  await restoreStream(page, 60_000);
 }
