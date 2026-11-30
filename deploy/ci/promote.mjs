@@ -82,7 +82,9 @@ export function validatePredicate(predicate, sha, runUrl, environment) {
 // What an environment attests: the release-gate predicate, plus its suite gates and runs when its policy has suites.
 export function environmentPredicate(predicate, environment, suiteRuns) {
   const suites = gatesPolicy.environmentSuites[environment];
-  return suites.length ? {...predicate, gates:[...predicate.gates, ...suites.map(workflow => ({name:suiteGate(workflow), result:'pass'}))],
+  // A suite passes only with an accepted run; validation refuses the failed gate rather than this function assuming one.
+  const passed = workflow => suiteRuns.some(run => run.workflow === workflow);
+  return suites.length ? {...predicate, gates:[...predicate.gates, ...suites.map(workflow => ({name:suiteGate(workflow), result:passed(workflow) ? 'pass' : 'fail'}))],
     suites:suiteRuns.map(({workflow, id, run_attempt}) => ({workflow, id, run_attempt}))} : predicate;
 }
 
@@ -163,10 +165,14 @@ export async function publishEnvironment({github, proof, environment, predicate,
   if (environment === 'production' && !runUrl.endsWith('/attempts/1')) {
     return {published:false, code:'PROMOTE_ATTEMPT', summary:'production not published: a re-run promotion attempt'};
   }
-  const {runs:suiteRuns, refusals} = await collectSuiteRuns(github, environment, proof, {root:candidateRoot});
-  if (refusals.length) {
-    return {published:false, code:'PROMOTE_SUITES', summary:`${environment} not published: ${refusals.join(', ')}`};
+  const {runs:suiteRuns, refusals, pending} = await collectSuiteRuns(github, environment, proof, {root:candidateRoot});
+  const unfinished = pending.map(({workflow, id}) => `${workflow} (run ${id} unfinished)`);
+  if (refusals.length || unfinished.length) {
+    return {published:false, code:'PROMOTE_SUITES', summary:`${environment} not published: ${[...refusals, ...unfinished].join(', ')}`};
   }
+  // What will be attested is checked before any registry read or write, so no artifact is signed for a predicate it would refuse.
+  const attested = environmentPredicate(predicate, environment, suiteRuns);
+  validatePredicate(attested, proof.sha, runUrl, environment);
   // A platform run or a release-gate re-run at the commit since the nightly proof refuses it here too, before signing.
   const {reason} = environment === 'production' ? await headPlatformProof(github, proof.repository, proof.sha, root) : {};
   if (reason) return {published:false, code:'PROMOTE_NOT_GREEN', summary:`production not published: ${reason}`};
@@ -248,7 +254,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
       'PROMOTE_ARTIFACT: unsigned negative control unexpectedly verified');
   }
   execute('cosign', ['sign', '--yes', artifact]);
-  writeFileSync(join(directory, 'console-gates.json'), JSON.stringify(environmentPredicate(predicate, environment, suiteRuns), null, 2) + '\n');
+  writeFileSync(join(directory, 'console-gates.json'), JSON.stringify(attested, null, 2) + '\n');
   execute('cosign', ['attest', '--yes', '--type', type, '--predicate', join(directory, 'console-gates.json'), artifact]);
   execute('cosign', ['verify', issuer, identity('promote'), artifact]);
   assert.throws(() => execute('cosign', ['verify', issuer, identity('platform'), artifact]), signatureRefusal,

@@ -760,6 +760,15 @@ for (const [reason, change, environment] of [
   assert.throws(() => validatePredicate(change(production), sha, runUrl, environment), /PROMOTE_GATES/);
 });
 
+test('a suite without an accepted run is attested as failed, and production refuses that predicate', async () => {
+  const {environmentPredicate, validatePredicate} = await api();
+  for (const workflow of ['db-tests.yml', 'e2e-live.yml', 'route-load.yml']) {
+    const value = environmentPredicate(predicate(), 'production', acceptedRuns.filter(run => run.workflow !== workflow));
+    assert.deepEqual(value.gates.filter(gate => gate.result !== 'pass'), [{name:workflow.replace(/\.yml$/, ''), result:'fail'}]);
+    assert.throws(() => validatePredicate(value, sha, runUrl, 'production'), /PROMOTE_GATES/);
+  }
+});
+
 test('republishing the SHA the channel already carries is a no-op', async () => {
   const fixture = await publishingFixture({current:sha});
   try {

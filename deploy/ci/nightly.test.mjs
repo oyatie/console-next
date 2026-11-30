@@ -74,6 +74,8 @@ test('called suites queue apart from every direct run and from the caller', () =
 test('nightly guards the repository and dev, and runs each suite only when the plan names it', () => {
   const {candidate, ...rest} = nightly.jobs;
   assert.deepEqual(nightly.permissions, {});
+  // Planning only reads: a write scope here could change the evidence it judges.
+  assert.deepEqual(candidate.permissions, {contents:'read', actions:'read'});
   assert.equal(candidate.if, "github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev'");
   const {repository} = JSON.parse(readFileSync(join(root, '.github/release-admission-policy.json'), 'utf8'));
   assert.ok(candidate.if.includes(`'${repository}'`));
