@@ -326,7 +326,7 @@ test('a planning run ignores only its own unfinished run', async () => {
 for (const [direct, called, refused] of [
   ['green', 'green', []],
   ['red', 'green', ['db-tests.yml (failure)']],
-  ['green', 'red', ['nightly.yml (run 4: job Nightly database tests / Database tests · shard 1: failure)']],
+  ['green', 'red', [caller => `nightly.yml (run ${caller.id}: job ${callerName('db-tests.yml')} / Database tests · shard 1: failure)`]],
   ['missing', 'green', []],
   // The nightly run skips a suite already green at the candidate; the skipped calling job is no evidence either way.
   ['green', 'skipped', []],
@@ -336,12 +336,11 @@ for (const [direct, called, refused] of [
   // Only the nightly run can prove the other two suites; their dispatches never count.
   for (const workflow of ['nightly.yml', 'e2e-live.yml', 'route-load.yml']) fixture.runs[workflow] = [];
   const caller = fixture.addCaller({skip:called === 'skipped' ? ['db-tests.yml'] : []});
-  assert.equal(caller.id, 5);
   if (direct === 'red') fixture.database.conclusion = 'failure';
   if (direct === 'missing') fixture.runs['db-tests.yml'] = [];
   if (called === 'red') fixture.callerJobs(caller, 'db-tests.yml')[1].conclusion = 'failure';
   const {runs, refusals} = await suiteGate(fixture);
-  assert.deepEqual(refusals, refused.map(refusal => refusal.replace('run 4', `run ${caller.id}`)));
+  assert.deepEqual(refusals, refused.map(refusal => typeof refusal === 'function' ? refusal(caller) : refusal));
   if (!refused.length) assert.deepEqual(runs.filter(run => run.workflow === 'db-tests.yml').map(run => run.id),
     direct === 'missing' ? [caller.id] : called === 'skipped' ? [fixture.database.id] : [fixture.database.id, caller.id]);
 });
