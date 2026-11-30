@@ -23,12 +23,32 @@ async fn offered(ctx: &http::Ctx) -> (bool, StatusCode) {
     (ready.unwrap()["ready"] == true, route)
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn dispatch_offers_are_ready_only_while_the_tenant_serves_work_orders(pool: PgPool) {
+async fn ready_only_while_the_tenant_serves_work_orders(pool: PgPool) {
     let (org, user) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
     let ctx = http::ctx(&pool, org, user, &["SUPER_ADMIN"], None).await;
     assert_eq!(offered(&ctx).await, (false, StatusCode::FORBIDDEN));
-    sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) VALUES($1,'work_orders',true,'test-enrollment')")
-        .bind(org).execute(&pool).await.unwrap();
-    assert_eq!(offered(&ctx).await, (true, StatusCode::OK));
+    for (enabled, change_ref, expected) in [
+        (true, "test-enrollment", (true, StatusCode::OK)),
+        (false, "test-withdrawal", (false, StatusCode::FORBIDDEN)),
+    ] {
+        sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) VALUES($1,'work_orders',$2,$3)")
+            .bind(org).bind(enabled).bind(change_ref).execute(&pool).await.unwrap();
+        assert_eq!(offered(&ctx).await, expected, "{change_ref}");
+    }
+}
+
+// Two names on purpose: the database runner runs a test under the default
+// features the release image ships only when the `full` build lacks it.
+#[cfg(feature = "full")]
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn dispatch_offers_are_ready_only_while_the_tenant_serves_work_orders(pool: PgPool) {
+    ready_only_while_the_tenant_serves_work_orders(pool).await;
+}
+
+#[cfg(not(feature = "full"))]
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_shipped_build_offers_dispatch_offers_only_while_the_tenant_serves_work_orders(
+    pool: PgPool,
+) {
+    ready_only_while_the_tenant_serves_work_orders(pool).await;
 }
