@@ -148,6 +148,8 @@ for (const event of ['push', 'schedule', 'workflow_dispatch']) test(`a green pus
   const {runs, refusals} = await suiteGate(fixture);
   assert.deepEqual(refusals, []);
   assert.deepEqual(runs.map(run => run.id), [pushed.id, fixture.caller.id, fixture.caller.id]);
+  // Whether the cancelled run started any job is read from its first attempt, the only one the gate accepts.
+  assert.ok(fixture.requests.every(({params}) => params.attempt_number === undefined || params.attempt_number === 1));
 });
 
 test('the database push run and the nightly run at the candidate prove production; a red fork run is ignored', async () => {
@@ -323,6 +325,10 @@ for (const [reason, change, refused] of [
     const [build] = fixture.callerJobs(fixture.caller, 'route-load.yml');
     fixture.jobs.get(fixture.caller.id).push({...build, name:`${callerName('route-load.yml')} / Extra route probe`});
   }, 'route-load.yml (unexpected job Extra route probe)'],
+  ['an added live browser job', fixture => {
+    const [build] = fixture.callerJobs(fixture.caller, 'e2e-live.yml');
+    fixture.jobs.get(fixture.caller.id).push({...build, name:`${callerName('e2e-live.yml')} / Chromium journeys · 9`});
+  }, 'e2e-live.yml (unexpected job Chromium journeys · 9)'],
   ['a missing live browser shard', fixture => {
     const jobs = fixture.jobs.get(fixture.caller.id);
     jobs.splice(jobs.findIndex(job => job.name.endsWith(' / Firefox UI states · shard 8')), 1);
