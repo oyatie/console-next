@@ -32,8 +32,9 @@ jobs:
   proof:
     name: Verify platform promotion proof
     # A dispatch or a caller names its platform run; a called workflow sees its caller's event, so decide by input.
+    # It also sees its caller's repository: any public caller would sign as this file, so only this repository runs it.
     if: >-
-      github.ref == 'refs/heads/dev' &&
+      github.repository == 'oyatie/console-next' && github.ref == 'refs/heads/dev' &&
       (inputs.platform_run_id ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.head_repository.full_name == github.repository))

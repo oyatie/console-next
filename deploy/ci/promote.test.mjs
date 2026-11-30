@@ -81,19 +81,27 @@ test('proof emits the requested environment on dispatch or call and only preview
   });
 });
 
-test('proof runs on dev for a named platform run or a green same-repository dev push, whatever the calling event', () => {
+test('proof runs on dev in this repository for a named platform run or a green dev push, whatever the calling event', () => {
+  const home = JSON.parse(readFileSync(join(root, '.github/release-admission-policy.json'), 'utf8')).repository;
   // GitHub expressions read a missing property as null.
   const condition = workflow.jobs.proof.if.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replace(/\.(?=[a-z_])/g, '?.');
-  const push = {conclusion:'success', event:'push', head_branch:'dev', head_repository:{full_name:repository}};
-  const evaluate = (github, inputs = {}) => Boolean(runInNewContext(condition, {github:{repository, ref:'refs/heads/dev', event:{}, ...github}, inputs}));
+  const push = {conclusion:'success', event:'push', head_branch:'dev', head_repository:{full_name:home}};
+  const evaluate = (github, inputs = {}) => Boolean(runInNewContext(condition, {github:{repository:home, ref:'refs/heads/dev', event:{}, ...github}, inputs}));
   for (const event_name of ['schedule', 'workflow_dispatch']) {
     assert.equal(evaluate({event_name}, {platform_run_id:'42'}), true, `called from ${event_name}`);
     assert.equal(evaluate({event_name, ref:'refs/heads/feature'}, {platform_run_id:'42'}), false);
     assert.equal(evaluate({event_name}), false, `${event_name} without a platform run`);
+    // A public reusable workflow can be called from any repository, whose dev run would sign as this file.
+    assert.equal(evaluate({event_name, repository:'other/console'}, {platform_run_id:'42'}), false, `${event_name} from another repository`);
   }
   assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:push}}), true);
   for (const change of [{conclusion:'failure'}, {event:'pull_request'}, {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}])
     assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...change}}}), false, JSON.stringify(change));
+  const other = {conclusion:'success', event:'push', head_branch:'dev', head_repository:{full_name:'other/console'}};
+  assert.equal(evaluate({event_name:'workflow_run', repository:'other/console', event:{workflow_run:other}}), false);
+  // Every other job, including the signing one, waits for a successful proof.
+  assert.doesNotMatch(workflow.jobs.publish.if, /always\(\)|cancelled\(\)|failure\(\)/);
+  assert.equal(workflow.jobs.gates.needs, 'proof');
 });
 
 test('discovers channel and target from environment configuration, without promoting templates', async () => {
