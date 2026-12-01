@@ -155,7 +155,7 @@ test("no anchor on any route renders the browser's default link style", { tag: [
 });
 
 test("no anchor on an optional module's route or an API-made record renders the browser's default link style", { tag: ["@smoke", "@regression"] }, async ({ browser, storageState }) => {
-  test.setTimeout(900_000);
+  test.setTimeout(600_000);
   const found: string[] = [];
   const { admin } = await staffedTenant(browser, "module-links", "모듈링크상사");
   await registerEmployee(admin, { name: "한모듈", number: "LM-0001", position: "사원" });
