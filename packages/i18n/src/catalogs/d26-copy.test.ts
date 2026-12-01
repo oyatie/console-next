@@ -18,6 +18,8 @@ const NONE_PATH = [
   "enum.changeMode.GOVERNED",
   "enum.changeMode.SOLE_HOLDER",
   "tenants.next.setup",
+  "orgChange.field.author",
+  "orgChange.field.writtenOn",
 ] as const;
 
 const ROUTED = ["setup.golive.becomes.org_structure_changes_need_approval"] as const;

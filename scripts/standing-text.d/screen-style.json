@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/settings/ui/screen-style-sheet.tsx#ScreenStyleSheet": 35
+    "apps/web/src/features/settings/ui/screen-style-sheet.tsx#ScreenStyleSheet": 33
   },
   "newScreens": {
     "apps/web/src/features/settings/ui/screen-style-sheet.tsx#ScreenStyleSheet": {

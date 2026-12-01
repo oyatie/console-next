@@ -75,7 +75,8 @@ test("legal rules appear before submit: protected dismissal, notice pay, renewal
   await confirm.click();
   await expect(sheet).toBeHidden();
   const head = admin.locator("header").filter({ has: admin.getByRole("heading", { name: "예고직원", exact: true }) });
-  await expect(head).toContainText("보존 기한");
+  // The Console record states the exit and its retention in a warning band under the head, not in the head itself.
+  await expect(admin.getByRole("note").filter({ hasText: "보존 기한" })).toBeVisible();
   await expect(admin.getByRole("heading", { name: "고용 기록", exact: true })).toBeVisible();
   await expect(admin.getByRole("main")).not.toContainText("열람 권한 없음");
   await expect(admin.getByRole("button", { name: "고용 기록 수정", exact: true })).toHaveCount(0);

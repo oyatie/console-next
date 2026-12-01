@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/audit/ui/evidence-vault.tsx#EvidenceVault": 32
+    "apps/web/src/features/audit/ui/evidence-vault.tsx#EvidenceVault": 30
   },
   "newScreens": {
     "apps/web/src/features/audit/ui/evidence-vault.tsx#EvidenceVault": {

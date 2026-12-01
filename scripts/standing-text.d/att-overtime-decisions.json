@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/attendance/ui/overtime-decision-sheet.tsx#OvertimeDecisionSheet": 19
+    "apps/web/src/features/attendance/ui/overtime-decision-sheet.tsx#OvertimeDecisionSheet": 17
   },
   "newScreens": {
     "apps/web/src/features/attendance/ui/overtime-decision-sheet.tsx#OvertimeDecisionSheet": {

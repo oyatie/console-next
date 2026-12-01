@@ -1,9 +1,9 @@
 {
   "baseline": {
-    "apps/web/src/features/company-domain/ui/company-domain-console.tsx#CompanyDomainConsole": 24,
+    "apps/web/src/features/company-domain/ui/company-domain-console.tsx#CompanyDomainConsole": 22,
     "apps/web/src/features/payroll/ui/run-attendance-blocker.tsx#RunAttendanceBlocker": 2,
-    "apps/web/src/features/settings/ui/overtime-attestation-panel.tsx#OvertimeAttestationPanel": 18,
-    "apps/web/src/features/settings/ui/rollout-panel.tsx#RolloutPanel": 21,
+    "apps/web/src/features/settings/ui/overtime-attestation-panel.tsx#OvertimeAttestationPanel": 16,
+    "apps/web/src/features/settings/ui/rollout-panel.tsx#RolloutPanel": 19,
     "apps/web/src/features/settings/ui/settings-summary-strip.tsx#SettingsSummaryStrip": 1
   },
   "newScreens": {

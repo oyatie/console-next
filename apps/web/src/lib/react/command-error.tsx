@@ -11,7 +11,6 @@ import { catalogRefusal, failureText, readFailureText } from "../refusal";
 import { SupportReference } from "./support-reference";
 import { outcomeUnknown, recoveryOf } from "./command";
 import { OutcomeLink } from "./outcome-link";
-import s from "./command-error.module.css";
 
 type FieldRefusal = {
   field: string;
@@ -24,7 +23,8 @@ const focusedErrors = new WeakMap<ApiError, string>();
 function CommandReference({ requestKey, api }: { requestKey?: string; api?: ApiError }) {
   return (
     <>
-      {requestKey && <p className={s.alone}><OutcomeLink id={requestKey} /></p>}
+      {/* A standalone link, not words in a sentence: `.link` keeps its own 24 px target in the stacked text (WCAG 2.5.8). */}
+      {requestKey && <OutcomeLink id={requestKey} className="link" />}
       {api && !api.code.startsWith("http_") && <details><summary>{t("common.denied.why")}</summary><code translate="no">{api.code}</code></details>}
       <SupportReference reference={api?.supportRef ?? api?.operationId} at={api?.supportRefAt} compact={Boolean(api?.supportRef)} />
     </>
@@ -141,7 +141,7 @@ export function CommandError({
           {change.actor_kind === "SUPPORT_OPERATOR" && <Chip>{t("timeline.state.operator")}</Chip>}
         </p>
         {change.fields.length > 0 && <p>{t("requestOutcome.fields", { fields: labels.join(", ") })}</p>}
-        {historyHref && change.audit_id && <p className={s.alone}><Link to={historyHref as "/"}>{t("requestOutcome.history")}</Link></p>}
+        {historyHref && change.audit_id && <Link className="link" to={historyHref as "/"}>{t("requestOutcome.history")}</Link>}
       </>)}
       {children}
       <CommandReference requestKey={key} api={api} />

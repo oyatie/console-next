@@ -43,3 +43,7 @@ export function valueGroups(dry: ImportDryRun): ValueGroup[] {
     };
   }).filter((g) => g.rows.length > 0);
 }
+
+/** The value row's item by its id, a served question's or one memory or the catalog answered, so each opens and is answered alike. */
+export const valueItem = (dry: ImportDryRun, id: string | null) =>
+  id === null ? undefined : valueGroups(dry).flatMap((g) => g.rows).find((r) => r.item.id === id)?.item;

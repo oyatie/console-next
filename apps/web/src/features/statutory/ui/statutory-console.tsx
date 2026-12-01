@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -115,14 +115,7 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
     placeholderData: keepPreviousData,
   });
 
-  const openedRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const linked = search.filing && tasks.data?.items.find((task) => task.filing_obligation_id === search.filing);
-    if (linked && linked.state !== "LEGAL_REVIEW" && openedRef.current !== search.filing) {
-      openedRef.current = search.filing;
-      setInspectedId(taskKey(linked));
-    }
-  }, [search.filing, tasks.data]);
+  const [openedFiling, setOpenedFiling] = useState<string>();
 
   const undo = useCommand({
     run: (task: FilingTask, key) => recordFiling(task, { expected_version: task.version, action: "UNDO" }, key),
@@ -134,6 +127,17 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
   const allItems = tasks.data?.items ?? [];
   const visibleRows = urgentOnly ? allItems.filter((r) => r.due_in_days != null && r.due_in_days <= 7) : allItems;
   const inspectedTask = visibleRows.find((r) => taskKey(r) === inspectedId) ?? allItems.find((r) => taskKey(r) === inspectedId) ?? null;
+  // A settled read that no longer lists the open filing (an undo takes it out of the done view) ends its inspection: kept, the
+  // pane would open again by itself on the next read that lists it, and narrow the list under the reader.
+  if (inspectedId && !inspectedTask && tasks.data && !tasks.isPlaceholderData) setInspectedId(null);
+  // A linked filing opens once, in the render its row first appears in: opened a frame later, the pane would narrow a
+  // list already drawn wide. It is set after the check above, so a link whose read answers at once (from the cache)
+  // opens over the inspection it replaces.
+  const linked = search.filing && openedFiling !== search.filing ? tasks.data?.items.find((task) => task.filing_obligation_id === search.filing) : undefined;
+  if (linked && linked.state !== "LEGAL_REVIEW") {
+    setOpenedFiling(search.filing);
+    setInspectedId(taskKey(linked));
+  }
 
   const [regAfter, setRegAfter] = useState<string>();
   const [purpose, setPurpose] = useState<string | null>(null);

@@ -1,14 +1,14 @@
 {
   "baseline": {
-    "apps/web/src/features/org/OrgChange.tsx#OrgChange": 113,
-    "apps/web/src/features/people/ui/bulk-page.tsx#BulkPage": 76,
-    "apps/web/src/features/people/ui/card-page.tsx#EmployeeCard": 406,
-    "apps/web/src/features/people/ui/exit-page.tsx#ExitCasePage": 72,
-    "apps/web/src/features/people/ui/people-route.tsx#PeopleRoute": 193,
-    "apps/web/src/routes/home-screen.tsx#HomeScreen": 49,
-    "apps/web/src/routes/org-screen.tsx#OrgScreen": 277,
+    "apps/web/src/features/org/OrgChange.tsx#OrgChange": 111,
+    "apps/web/src/features/people/ui/bulk-page.tsx#BulkPage": 74,
+    "apps/web/src/features/people/ui/card-page.tsx#EmployeeCard": 404,
+    "apps/web/src/features/people/ui/exit-page.tsx#ExitCasePage": 70,
+    "apps/web/src/features/people/ui/people-route.tsx#PeopleRoute": 191,
+    "apps/web/src/routes/home-screen.tsx#HomeScreen": 47,
+    "apps/web/src/routes/org-screen.tsx#OrgScreen": 275,
     "apps/web/src/ui/composer/composer.tsx#Composer": 19,
-    "apps/web/src/features/people/ui/register-route.tsx#RegisterRoute": 71
+    "apps/web/src/features/people/ui/register-route.tsx#RegisterRoute": 69
   },
   "newScreens": {
     "apps/web/src/ui/composer/composer.tsx#Composer": {

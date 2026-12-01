@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/audit/ui/findings.tsx#Findings": 27
+    "apps/web/src/features/audit/ui/findings.tsx#Findings": 25
   },
   "newScreens": {
     "apps/web/src/features/audit/ui/findings.tsx#Findings": {

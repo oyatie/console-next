@@ -10,6 +10,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { shortMonthDay } from "../../../lib/pure/kst-day";
 import { unitsQuery } from "../../../reference/org/api";
 import { describeOp } from "../../../reference/org/present";
+import { authorLabels } from "../present";
 import { ChangeRows } from "../../../ui/change-rows/change-rows";
 import { TurnChip } from "../../../ui/chip";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -138,8 +139,8 @@ export function OrgChangeWorklistBody({
             <WorklistSection padded>
               <KeyValue
                 items={[
-                  ...(d.draftedByName ? [{ key: "drafter", label: t("approvals.field.requester"), value: d.draftedByName }] : []),
-                  { key: "created", label: t("approvals.field.requestedAt"), value: fmtDate(d.createdAt.slice(0, 10)) },
+                  ...(d.draftedByName ? [{ key: "drafter", label: authorLabels(d).by, value: d.draftedByName }] : []),
+                  { key: "created", label: authorLabels(d).on, value: fmtDate(d.createdAt.slice(0, 10)) },
                   { key: "effective", label: t("orgChange.date"), value: <strong>{fmtDate(d.effectiveDate)}</strong> },
                   ...(d.reason ? [{ key: "reason", label: t("home.inbox.record.reason"), value: d.reason }] : []),
                 ]}

@@ -1,11 +1,11 @@
 {
   "baseline": {
-    "apps/web/src/features/equipment/ui/cases.tsx#RentalCases": 35,
-    "apps/web/src/features/equipment/ui/import.tsx#EquipmentImport": 29,
-    "apps/web/src/features/equipment/ui/record.tsx#EquipmentRecord": 29,
-    "apps/web/src/features/equipment/ui/register.tsx#EquipmentRegister": 35,
-    "apps/web/src/features/equipment/ui/rental.tsx#RentalRecord": 28,
-    "apps/web/src/features/equipment/ui/units.tsx#RentalUnits": 35
+    "apps/web/src/features/equipment/ui/cases.tsx#RentalCases": 33,
+    "apps/web/src/features/equipment/ui/import.tsx#EquipmentImport": 27,
+    "apps/web/src/features/equipment/ui/record.tsx#EquipmentRecord": 27,
+    "apps/web/src/features/equipment/ui/register.tsx#EquipmentRegister": 33,
+    "apps/web/src/features/equipment/ui/rental.tsx#RentalRecord": 26,
+    "apps/web/src/features/equipment/ui/units.tsx#RentalUnits": 33
   },
   "newScreens": {
     "apps/web/src/features/equipment/ui/cases.tsx#RentalCases": {

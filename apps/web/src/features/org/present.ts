@@ -84,13 +84,23 @@ export function eventTitle(e: components["schemas"]["OrgChangeEvent"]): { title:
 // the chain is the server's fixed hr → finance → legal → executive; read it from the change once routes exist (BW-01).
 const CHAIN = 4;
 
+/** A change goes through approval when it has steps or is, or was, in approval; otherwise (the default) it is written and applied. */
+const isRouted = (d: Pick<Detail, "approvalSteps" | "status">) =>
+  d.approvalSteps.length > 0 || d.status === "IN_APPROVAL" || d.status === "REJECTED";
+
+/** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
+export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
+  isRouted(d)
+    ? { by: t("approvals.field.requester"), on: t("approvals.field.requestedAt") }
+    : { by: t("orgChange.field.author"), on: t("orgChange.field.writtenOn") };
+
 /**
  * The lifecycle rail. A change that goes through approval (it has steps): draft, approval n/4, approved, applied. Without
  * approval (decisions #26, the pilot default) there is no approval step: written, scheduled for its date, applied. A legacy
  * dissolution stored before org-05 still shows its settlement. No fake precheck step (D6).
  */
 export function changeRail(d: Detail): { steps: { key: string; label: string }[]; current: string; failed: boolean } {
-  const routed = d.approvalSteps.length > 0 || d.status === "IN_APPROVAL" || d.status === "REJECTED";
+  const routed = isRouted(d);
   const total = d.approvalSteps.length || CHAIN;
   const approved = d.approvalSteps.filter((s) => s.decision === "APPROVED").length;
   const settled = d.settlementItems.filter((i) => i.done).length;

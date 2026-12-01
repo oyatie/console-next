@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "apps/web/src/features/home/ui/snooze.tsx#SnoozeMenu": 25,
-    "apps/web/src/features/home/ui/snooze.tsx#SnoozedList": 19
+    "apps/web/src/features/home/ui/snooze.tsx#SnoozeMenu": 23,
+    "apps/web/src/features/home/ui/snooze.tsx#SnoozedList": 17
   },
   "newScreens": {
     "apps/web/src/features/home/ui/snooze.tsx#SnoozeMenu": {

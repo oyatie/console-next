@@ -15,8 +15,10 @@ test("a legal hold refusal keeps the tenant and explains who can resolve it", { 
   await takeCode(page);
   const panel = page.getByRole("complementary", { name });
   await expect(panel).toBeVisible();
-  const row = page.getByRole("grid").getByRole("row").filter({ has: page.getByRole("gridcell", { name, exact: true }) });
-  const readSize = () => row.evaluate(el => [el.clientWidth, el.clientHeight]);
+  // The name cell also names the tenant's group under it: the row is the one whose cell shows this name.
+  const row = page.getByRole("grid").getByRole("row").filter({ has: page.getByRole("gridcell").filter({ has: page.getByText(name, { exact: true }) }) });
+  // The Console list gives the open record its own column, so the row follows the list's width; its height holds.
+  const readSize = () => row.evaluate(el => el.clientHeight);
   const selectedSize = await readSize();
   await panel.getByRole("button", { name: bootKo["common.closePanel"], exact: true }).click();
   await expect(panel).toBeHidden();

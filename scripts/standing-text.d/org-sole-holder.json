@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/org/ui/sole-holder-decision.tsx#SoleHolderDecisionCard": 25
+    "apps/web/src/features/org/ui/sole-holder-decision.tsx#SoleHolderDecisionCard": 23
   },
   "newScreens": {
     "apps/web/src/features/org/ui/sole-holder-decision.tsx#SoleHolderDecisionCard": {

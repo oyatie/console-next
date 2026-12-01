@@ -104,7 +104,7 @@ const OWN_LISTENERS = [
   "features/people/ui/grid-columns.tsx",
   "features/people/ui/masked-value.tsx",
   "features/structure/ui/use-drag-move.ts",
-  // Not a shortcut: any key cancels a focus move that is still waiting.
+  // Not a shortcut: any key cancels a focus move that is still waiting, and ends a receipt's hold on heading reads.
   "lib/react/announce.ts",
   "lib/react/use-keys.ts",
   "shell/baseline/shell.tsx",

@@ -43,7 +43,7 @@ test("one 법인명: ① edits the name every surface shows, and the 약칭 and 
   await setName(p, "법인명(단체명)", "주식회사 다온테크");
   const title = p.getByRole("heading", { level: 1 });
   await expect(title).toHaveText("주식회사 다온테크 · NURI · Nuri Co., Ltd.");
-  const cert = p.locator("section.card").filter({ has: p.getByRole("button", { name: "법인명(단체명) 수정", exact: true }) });
+  const cert = p.getByRole("region", { name: ko["entityRecord.cert.titleHead"], exact: true }).filter({ has: p.getByRole("button", { name: "법인명(단체명) 수정", exact: true }) });
   await expect(cert).toContainText("주식회사 다온테크");
   await expect(cert).not.toContainText("주식회사 누리");
 

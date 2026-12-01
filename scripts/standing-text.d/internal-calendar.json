@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/calendar/ui/calendar-page.tsx#CalendarPage": 27
+    "apps/web/src/features/calendar/ui/calendar-page.tsx#CalendarPage": 25
   },
   "newScreens": {
     "apps/web/src/features/calendar/ui/calendar-page.tsx#CalendarPage": {

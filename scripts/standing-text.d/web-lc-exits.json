@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/people/ui/exit-board.tsx#ExitBoard": 23
+    "apps/web/src/features/people/ui/exit-board.tsx#ExitBoard": 21
   },
   "newScreens": {
     "apps/web/src/features/people/ui/exit-board.tsx#ExitBoard": {
