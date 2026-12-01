@@ -116,6 +116,10 @@ function ConsolePeek({
         what: label(LIFECYCLE_EVENT, e.next_event.event_type),
       };
 
+  // The end actions sit under the tab body, so they are drawn once every read that adds a row above them has answered:
+  // drawn earlier, each row that landed (an address, a resident number, the history) pushed them down under a press.
+  const settled = [c.events, c.register, c.personal, rrnRead, certs, attMonth, payDraft].every(q => !q.isLoading);
+
   const events = (c.events.data?.items ?? []).filter(x => x.state !== "CANCELLED");
   const recentEvents = [...events].sort((a, b) => b.effective_date.localeCompare(a.effective_date)).slice(0, 3);
 
@@ -232,9 +236,9 @@ function ConsolePeek({
             />
           )}
         </Tabs>
-        {/* Only the read's failure is drawn here: a pending line would lift the end actions below it when it answers. */}
-        {c.manage ? <QueryState q={c.register} loading={null}>{() => null}</QueryState> : null}
-        {c.manage ? (
+        {/* Only the read's failure is drawn here, with the end actions: a pending line would lift them when it answered. */}
+        {c.manage && settled ? <QueryState q={c.register} loading={null}>{() => null}</QueryState> : null}
+        {c.manage && settled ? (
           <nav className="row" aria-label={t("crud.person.ends")}>
             <EndActions id={e.id} />
           </nav>

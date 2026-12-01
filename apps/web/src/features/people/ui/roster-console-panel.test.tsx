@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
@@ -6,14 +7,15 @@ import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { modulesQuery } from "../../../reference/onboarding/api";
-import { employeeQuery } from "../api";
+import { employeeQuery, eventsQuery } from "../api";
 import { certificatesQuery } from "../api/certificates";
-import { registerFactsQuery } from "../api/record";
+import { personalFactsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
 import { RosterConsolePanel } from "./roster-console-panel";
 
 vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   useNavigate: () => () => {},
+  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
 }));
 // Every optional tab and the record's end actions are granted; only whether a read has answered varies.
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (permission: string) => permission === "user_manage" || permission === "employee_directory_manage" }));
@@ -30,7 +32,16 @@ const detail = {
   warnings: [],
 } as unknown as components["schemas"]["EmployeeDetail"];
 
-async function pane({ modules, certificates, register }: { modules: boolean; certificates?: number; register?: boolean }) {
+// The reads that add a row above the record's end actions, answered for a person with an address, a nationality, a
+// resident number and a hire on record.
+const rows = {
+  register: [registerFactsQuery("emp-1"), { address: "1 Hangang-daero" }],
+  personal: [personalFactsQuery("emp-1"), { nationality: "KR" }],
+  rrn: [rrnStatusQuery("emp-1"), { recorded: true, masked: "900101-1******" }],
+  events: [eventsQuery("emp-1"), { items: [{ id: "ev-1", event_type: "ONBOARD", state: "APPLIED", effective_date: "2026-01-02" }] }],
+} as const;
+
+async function pane({ modules, certificates, answer = [] }: { modules: boolean; certificates?: number; answer?: readonly (keyof typeof rows)[] }) {
   const client = new QueryClient();
   // Each read answered as the server would, before the pane draws.
   const answered = (query: object, data: unknown) => client.fetchQuery({ ...query, queryFn: async () => data } as never);
@@ -38,7 +49,7 @@ async function pane({ modules, certificates, register }: { modules: boolean; cer
   await answered(myAccessQuery, {});
   if (modules) await answered(modulesQuery, {});
   if (certificates !== undefined) await answered(certificatesQuery("emp-1"), { items: Array.from({ length: certificates }, (_, n) => ({ id: `c${n}` })) });
-  if (register) await answered(registerFactsQuery("emp-1"), {});
+  for (const read of answer) await answered(...rows[read]);
   return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsolePanel id="emp-1" today="2026-12-01" /></QueryClientProvider>);
 }
 
@@ -56,12 +67,15 @@ test("the record pane's optional tabs come together and keep their count slots",
   expect(await tabs({ modules: true, certificates: 2 })).toEqual([basic, history, attendance, payroll, `${docs}2`, account]);
 });
 
-// The end actions stay where they are drawn: nothing above them grows or shrinks when the register read answers.
-test("the record pane's end actions keep their place while the register read is pending", async () => {
+// The end actions sit under the tab body. Drawn while a read that adds a row above them was pending, they moved down
+// under a press as the row landed (the register read's pending line once lifted them 16 px as it answered).
+test("the record pane draws its end actions once every row above them has landed, and only then", async () => {
   const ends = `<nav class="row" aria-label="${t("crud.person.ends")}"`;
-  const above = (html: string) => {
-    expect(html).toContain(ends);
-    return html.slice(0, html.indexOf(ends));
-  };
-  expect(above(await pane({ modules: true }))).toBe(above(await pane({ modules: true, register: true })));
+  const all = Object.keys(rows) as (keyof typeof rows)[];
+  const settled = await pane({ modules: true, certificates: 0, answer: all });
+  expect(settled).toContain(ends);
+  for (const pending of all) {
+    expect(await pane({ modules: true, certificates: 0, answer: all.filter(read => read !== pending) }), `${pending} pending`).not.toContain(ends);
+  }
+  expect(await pane({ modules: true, answer: all }), "certificates pending").not.toContain(ends);
 });
