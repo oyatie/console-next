@@ -134,6 +134,9 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
   const allItems = tasks.data?.items ?? [];
   const visibleRows = urgentOnly ? allItems.filter((r) => r.due_in_days != null && r.due_in_days <= 7) : allItems;
   const inspectedTask = visibleRows.find((r) => taskKey(r) === inspectedId) ?? allItems.find((r) => taskKey(r) === inspectedId) ?? null;
+  // A settled read that no longer lists the open filing (an undo takes it out of the done view) ends its inspection: kept, the
+  // pane would open again by itself on the next read that lists it, and narrow the list under the reader.
+  if (inspectedId && !inspectedTask && tasks.data && !tasks.isPlaceholderData) setInspectedId(null);
 
   const [regAfter, setRegAfter] = useState<string>();
   const [purpose, setPurpose] = useState<string | null>(null);
