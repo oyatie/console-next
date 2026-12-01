@@ -137,11 +137,13 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expect(fold).toHaveAttribute("aria-expanded", "false");
   await expect(fold.locator("xpath=ancestor::tr").getByRole("link", { name: open, exact: true })).toHaveCount(0);
   await fold.click();
-  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  // Opened, the fold's head names the task alone, in the place of its lead filing's name; the other rows name 김신고.
+  const head = queue.getByRole("button", { name: "4대보험 신고", exact: true });
+  await expect(head).toHaveAttribute("aria-expanded", "true");
   await expect(filings).toHaveCount(4);
+  await expect(filings.filter({ hasNot: head })).toContainText(["김신고", "김신고", "김신고"]);
   for (const insurer of ["국민연금", "건강보험", "고용보험", "산재보험"]) {
     const filing = filings.filter({ hasText: insurer });
-    await expect(filing).toContainText("김신고");
     await expect(filing).toContainText("취득 신고");
     await expect(filing.getByRole("link", { name: open, exact: true })).toBeVisible();
   }
