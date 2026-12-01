@@ -18,9 +18,9 @@ vi.mock("./chart-view", () => ({ ChartView: () => <div data-chart /> }));
 
 beforeAll(() => loadCatalog("ko"));
 
-const s = buildStructure({ tenant_name: "조직", phase: "OPERATING", entities: [], unplaced: [] });
-s.root.children.push({ id: "entity", kind: "entity", name: "법인", headcount: 0, chips: [], depth: 1, children: [] });
-const diff = { a: "2026-12-01", b: "2026-12-04", structure: { tenant_name: "조직", phase: "OPERATING", entities: [], unplaced: [] }, marks: [], changes: [] } as ComponentProps<typeof StructureConsole>["diff"];
+const s = buildStructure({ tenant_name: "Org", phase: "OPERATING", entities: [], unplaced: [] });
+s.root.children.push({ id: "entity", kind: "entity", name: "Entity", headcount: 0, chips: [], depth: 1, children: [] });
+const diff = { a: "2026-12-01", b: "2026-12-04", structure: { tenant_name: "Org", phase: "OPERATING", entities: [], unplaced: [] }, marks: [], changes: [] } as ComponentProps<typeof StructureConsole>["diff"];
 const read = (state: { data?: true; error?: unknown; isPending?: boolean; fetchStatus?: "paused" }) => ({ isPending: false, error: null, data: undefined, refetch: vi.fn(), ...state }) as ComponentProps<typeof StructureConsole>["pageRead"];
 const render = (pageRead: ComponentProps<typeof StructureConsole>["pageRead"], structure?: typeof s) => renderToStaticMarkup(
   <StructureConsole s={structure} cmd={{ readOnly: true } as Commands} pageRead={pageRead} dates={read({ data: true }) as never} diff={diff} find="" onFind={() => {}}
