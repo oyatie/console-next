@@ -26552,7 +26552,7 @@ export interface components {
             org_wide: boolean;
             /** @description AX-5: whether the caller holds this feature over part of the tenant through its access grants, so the per-resource doors admit it inside that scope (the server decides per person). Doors that stay whole-tenant refuse such a holder with `scope_tenant_wide_only`; gate those on `org_wide`. */
             scoped: boolean;
-            /** @description Why the caller is offered this entry. `grant`: a role or access grant the caller holds. `enrollment`: a record names the caller, such as an evaluation enrollment naming a reviewer for `served_evaluation_tasks`; no grant is held. Absent means `grant`, as sent by servers before this field. To ask whether the caller holds any grant, count `grant` entries only, and treat a value you do not know as not a grant. Unrelated to the response's top-level `source`. */
+            /** @description Why the caller is offered this entry. `grant`: a role or access grant the caller holds. `enrollment`: a record names the caller, such as an evaluation enrollment naming a reviewer for `served_evaluation_tasks`; the entry rests on no grant, even when the caller holds others. Absent means `grant`, as sent by servers before this field. To ask whether the caller holds any grant, count `grant` entries only, and treat a value you do not know as not a grant. Unrelated to the response's top-level `source`. */
             source?: string;
         };
         /** @description NON-AUTHORITATIVE authorization projection for the caller. A rendering hint only — the backend matrix is the sole enforcer. */

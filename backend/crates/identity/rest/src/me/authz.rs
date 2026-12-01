@@ -41,7 +41,8 @@ pub(crate) struct MeAuthzResponse {
 pub(crate) enum CapabilitySource {
     /// A role or access grant the caller holds.
     Grant,
-    /// A record names the caller (an evaluation enrollment); no grant is held.
+    /// A record names the caller (an evaluation enrollment); the entry rests on
+    /// no grant, even when the caller holds others.
     Enrollment,
 }
 
