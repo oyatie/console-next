@@ -27,7 +27,7 @@ import { headcount, officers, primaryRegistration } from "../domain/view";
 import { TABS, type Tab } from "../domain/tabs";
 import { entityName } from "../../../reference/entity/domain/names";
 import { LockNotice } from "./record-lock";
-import { lockOf, RecordLockProvider } from "./use-record-lock";
+import { lockOf, RecordLockProvider, useAnswered } from "./use-record-lock";
 import { FoundingCard } from "./record-founding";
 import { DocumentsTab } from "./documents-tab";
 import { HistoryTab } from "./history-tab";
@@ -89,6 +89,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
   // facts moved under the next click when the re-read landed.
   const q = useFreshOnArrival(useQuery({ ...read, placeholderData: keepPreviousData }), read);
   const docsQ = useQuery({ ...entityDocumentsQuery(id), retry: false });
+  const docsPending = !useAnswered(docsQ);
   const historyRead = entityHistoryQuery(id);
   const hist = useFreshOnArrival(useQuery({ ...historyRead, retry: false }), historyRead);
   const access = useQuery(myAccessQuery);
@@ -174,7 +175,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
         {selected === "overview" && (
           <div className={s.col}>
             {e.founding && <FoundingCard e={e} flat={flat} />}
-            {primary ? <CertCard e={e} r={primary} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} flat={flat} /> : <NoCertificate e={e} flat={flat} />}
+            {primary ? <CertCard e={e} r={primary} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} docsPending={docsPending} flat={flat} /> : <NoCertificate e={e} flat={flat} />}
             <RegistryCard e={e} act={act} flat={flat} />
             <WorkplacesCard e={e} flat={flat} />
             <VatCard e={e} act={act} flat={flat} />
@@ -182,7 +183,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
         )}
         {selected === "certificates" && (
           <div className={s.wide}>
-            {e.registrations.map((r) => <CertCard showCheck key={r.id} e={e} r={r} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} flat={flat} />)}
+            {e.registrations.map((r) => <CertCard showCheck key={r.id} e={e} r={r} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} docsPending={docsPending} flat={flat} />)}
             {e.registrations.length === 0 && <NoCertificate e={e} flat={flat} />}
           </div>
         )}
