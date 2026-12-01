@@ -23,10 +23,10 @@ beforeAll(() => loadCatalog("ko"));
 
 // A row opens its order from the row, and its number is a link to it: the address a person can open in a new tab,
 // copy or bookmark.
-test("each order's number links to the order", () => {
+test("each order's number links to the order", async () => {
   const client = new QueryClient();
   const order = { id: "order-1", request_no: "WO-2026-0001", equipment: { equipment_no: "EQ-0001" }, site: { name: "Synthetic site" }, priority: "NORMAL", status: "OPEN" };
-  client.setQueryData(ordersQuery(0, false).queryKey, { items: [order], total: 1 });
+  await client.fetchQuery({ ...ordersQuery(0, false), queryFn: async () => ({ items: [order], total: 1 }) });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><WorkOrders /></QueryClientProvider>);
   expect(html).toMatch(/<a href="\/work-orders\/order-1">WO-2026-0001<\/a>/);
 });

@@ -40,7 +40,7 @@ test("the register opens after the person card has read the same person's certif
 test("the settings sheet's reads draw nothing in the register while they are out", async () => {
   const client = new QueryClient();
   await client.fetchQuery({ ...certificatesQuery("emp-1"), queryFn: async () => ({ items: [certificate], next_cursor: null }) });
-  client.setQueryData(myAccessQuery.queryKey, { entries: [], decisions: { certificate_settings_manage: true } });
+  await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ entries: [], decisions: { certificate_settings_manage: true } }) });
   const page = () => renderToStaticMarkup(<QueryClientProvider client={client}><CertificatesPage /></QueryClientProvider>);
   const closed = page();
   at.hash = "certificate-settings";
