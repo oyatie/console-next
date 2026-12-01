@@ -49,10 +49,8 @@
     min-height: 0;
   }
 
-  /* The chart keeps this height: what follows it (a comparison's records) makes the page longer, never the chart shorter. */
   .consoleFrame:has([data-pattern="canvas"]) > [data-pattern="canvas"],
   .consoleFrame:has([data-pattern="canvas"]) > [data-read-region] > [data-pattern="canvas"] {
-    flex: 1 0 auto;
     height: calc(100dvh - var(--frame-top) - var(--frame-bottom) - var(--target) - var(--space-1-5) - 1px);
     min-height: 0;
     overflow: hidden;
