@@ -204,10 +204,10 @@ export const planningJob = 'Plan the nightly production candidate';
 
 // Every nightly caller run at the candidate except `ownRun`. Any rerun, or any job in it that neither succeeded nor was
 // skipped, refuses the candidate without reading a job name, so renaming a job never forgets a red result; the caller
-// files in `suiteCallers` only grow, so moving the caller does not either. Skipped jobs ran nothing: a night that tests
-// nothing, or skips a suite a dev push run proved, leaves them, and a skip caused by a failure carries that failure. A completed
-// run in which only its planning job ran, red, is the exception: every other job needs that job, so the run called no
-// suite and carries no suite result. While `ownRun` plans, another scheduled dev run in progress with no finished red job
+// files in `suiteCallers` only grow, so moving the caller does not either. Skipped jobs ran nothing: a run that tests
+// nothing, or skips a suite a dev push run proved, leaves them, and a skip caused by a failure carries that failure. A
+// completed run in which only its planning job ran, red, is the exception: every other job needs that job, so the run
+// called no suite and carries no suite result. While `ownRun` plans, another scheduled dev run in progress with no finished red job
 // is `covering` the candidate, and `proven` is the newest scheduled dev run that ended green after calling a suite.
 // Scheduled runs queue one at a time, so one still unfinished while a run is published started after that run ended:
 // until it has called a suite, publishing takes it as no evidence.

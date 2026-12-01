@@ -192,8 +192,8 @@ export async function planNightly(github, repository, sha, run, root = '.', now 
 }
 
 // Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit. A
-// run that called no suite, such as one that skipped or waited, proves nothing new: it is no fresh
-// green, and the run that called the suites was the one promotion acted on.
+// run that called no suite, such as one that skipped or waited, proves nothing new: it is no fresh green, and the run that
+// called the suites was the one promotion acted on.
 export async function nightlyProof(github, repository, runId, root = '.') {
   const [owner, repo] = repository.split('/');
   const {data:run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id:runId});
