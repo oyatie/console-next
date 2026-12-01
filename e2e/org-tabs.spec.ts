@@ -17,9 +17,9 @@ const pixelBox = (locator: Locator) => locator.evaluate(element => {
   return { x: pixel(x), y: pixel(y), width: pixel(width), height: pixel(height) };
 });
 
-async function fixture(page: Page) {
+async function fixture(page: Page, phase: "OPERATING" | "SETUP" = "OPERATING") {
   const shell = await mockEntityRecord(page, "populated");
-  const tree = structure(3);
+  const tree = { ...structure(3), phase };
   tree.entities[0]!.id = shell.entity.id;
   tree.entities[0]!.children[0]!.id = shell.entity.workplaces[0]!.id;
   await mockRoute(page, "get", "/api/v1/org-structure", { status: 200, json: tree });
@@ -113,10 +113,11 @@ test("record and creation deep links keep their existing screens", async ({ page
 });
 
 // The chart's tools reach the page head with the chart's code, after the head has painted: on a phone the head keeps
-// the size it painted with, so the chart under it (and a setup phase line) never drops when they land.
-test("on a phone the chart tab's head keeps its size while the chart's code arrives", async ({ page }) => {
+// the size it painted with, so the chart under it (and a setup phase line) never drops when they land. A tenant in
+// setup draws them without the operating chip.
+for (const phase of ["OPERATING", "SETUP"] as const) test(`on a phone the chart tab's head keeps its size while the chart's code arrives (${phase})`, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await fixture(page);
+  await fixture(page, phase);
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
   await page.route(url => /\/org-screen[.-]/.test(url.pathname), async route => { await held; await route.fallback(); });
@@ -177,7 +178,8 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`st
         await expect(page.locator("header [data-phase-band]")).toHaveCount(0);
         const canvas = await page.getByRole("region", { name: t("structure.chart.label"), exact: true }).boundingBox();
         // The Console canvas runs edge to edge of the page's column (the visually hidden title keeps the head's inset).
-        expect(canvas!.x).toBeGreaterThanOrEqual((await page.getByRole("main").boundingBox())!.x);
+        const column = await page.getByRole("main").evaluate(main => main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft));
+        expect(Math.round(canvas!.x), "the canvas starts at the page column's edge").toBe(Math.round(column));
         expect(canvas!.x + canvas!.width).toBeLessThanOrEqual(width);
         const root = await page.getByRole("region", { name: t("structure.chart.label"), exact: true }).getByRole("treeitem").first().boundingBox();
         expect(root!.x, "the chart's leading label starts inside the canvas").toBeGreaterThanOrEqual(canvas!.x);
