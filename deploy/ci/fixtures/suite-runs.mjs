@@ -76,7 +76,8 @@ export function suiteRunsFixture(sha, repository, firstId = 1) {
   }
   // A completed promotion run woken by the run `woken` of the workflow `name`, as promote.yml names it and its jobs. Its
   // production job published `published` when given, its last step ending at `at`; otherwise it refused, ending green.
-  // GitHub gives such a run the dev tip when it woke, not the commit it promotes.
+  // GitHub gives such a run the dev tip when it woke, not the commit it promotes, and lists an unnamed step as `Run <uses>`,
+  // which for a pinned action also ends in 40 hex digits.
   function addPromotion(woken, {published, at, status = 'completed', name = workflow('nightly.yml').name, created_at} = {}) {
     const id = nextId();
     const promote = workflow('promote.yml');
@@ -86,7 +87,7 @@ export function suiteRunsFixture(sha, repository, firstId = 1) {
     (runs['promote.yml'] ??= []).unshift(run);
     const context = {matrix:{environment:name === workflow('nightly.yml').name ? 'production' : 'preview'},
       needs:{proof:{outputs:{sha:published ?? sha}}}};
-    const steps = promote.jobs.publish.steps.filter(step => step.name).map((step, index, all) => ({name:rendered(step.name, context),
+    const steps = promote.jobs.publish.steps.map((step, index, all) => ({name:step.name ? rendered(step.name, context) : `Run ${step.uses}`,
       status:'completed', conclusion:index < all.length - 1 || published ? 'success' : 'skipped', completed_at:at}));
     jobs.set(id, (status === 'completed' ? [{name:promote.jobs.proof.name, steps:[]}, {name:rendered(promote.jobs.publish.name, context), steps}] : [])
       .map(job => ({...job, run_id:id, head_sha:run.head_sha, run_attempt:1, status:'completed', conclusion:'success'})));
@@ -101,9 +102,10 @@ export function suiteRunsFixture(sha, repository, firstId = 1) {
     requests.push({route, params});
     // Like the workflow listing, the repository listing leaves the commit check to the gate.
     if (route === 'GET /repos/{owner}/{repo}/actions/runs') return Object.values(runs).flat();
-    // Branch and event filters drop runs on the server, as the workflow listing does.
+    // Branch, event and creation filters drop runs on the server, as the workflow listing does.
     return params.workflow_id ? (runs[params.workflow_id] ?? []).filter(run =>
-      (!params.branch || run.head_branch === params.branch) && (!params.event || run.event === params.event))
+      (!params.branch || run.head_branch === params.branch) && (!params.event || run.event === params.event) &&
+      (!params.created || !run.created_at || Date.parse(run.created_at) >= Date.parse(params.created.slice(2))))
       : jobs.get(params.run_id);
   }};
   const testsJob = run => jobs.get(run.id).find(job => job.name === {'.github/workflows/db-tests.yml':'Database tests · shard 1',

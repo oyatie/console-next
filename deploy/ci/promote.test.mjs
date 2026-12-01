@@ -674,6 +674,11 @@ test('production publishes at most once a host night', async () => {
     // A second publish in the same host night is refused, from its first moment.
     [{published:other, at:'2026-12-02T14:00:00Z'}, '2026-12-02T20:00:00Z', false],
     [{published:other, at:'2026-12-02T21:00:00Z'}, '2026-12-02T21:30:00Z', false],
+    // So is one after a promotion created before 21:00 UTC that published after it.
+    [{published:other, at:'2026-12-02T21:10:00Z', created_at:'2026-12-02T20:50:00Z'}, '2026-12-02T22:00:00Z', false],
+    // A publish counts whatever its run did after it: the run failed, as when the summary failed, or has not finished.
+    [{published:other, at:'2026-12-02T14:00:00Z', run:{conclusion:'failure'}}, '2026-12-02T20:00:00Z', false],
+    [{published:other, at:'2026-12-02T19:50:00Z', run:{status:'in_progress', conclusion:null}}, '2026-12-02T20:00:00Z', false],
     // A publish after the 21:00 UTC boundary passes.
     [{published:other, at:'2026-12-02T20:59:59Z'}, '2026-12-02T21:00:00Z', true],
     [{published:other, at:'2026-12-02T14:00:00Z'}, '2026-12-03T02:00:00Z', true],
@@ -684,7 +689,7 @@ test('production publishes at most once a host night', async () => {
     [{published:other, at:'2026-12-02T14:00:00Z', name:'Platform validation and images'}, '2026-12-02T20:00:00Z', true],
   ]) {
     const suites = candidateEvidence();
-    const run = earlier && suites.addPromotion(90, earlier);
+    const run = earlier && Object.assign(suites.addPromotion(90, earlier), earlier.run);
     const fixture = await publishingFixture({github:suites.github, now:Date.parse(now)});
     try {
       const result = await fixture.publish();

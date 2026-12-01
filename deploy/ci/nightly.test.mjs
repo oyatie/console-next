@@ -30,6 +30,8 @@ test('the nightly run tests its own commit: the suites take no commit input and 
   // delay measured and every job runs to its timeout. The second is the backup when the first is dropped, and proves a
   // newer tip the same day when dev moved.
   assert.deepEqual(nightly.on, {schedule:[{cron:'7 1 * * *'}, {cron:'7 5 * * *'}]});
+  // A listed job with a slash in its name is one of a called suite, so a run that called no suite has none.
+  assert.deepEqual(Object.values(nightly.jobs).filter(job => job.name.includes('/')), []);
   for (const suite of suites) {
     assert.equal(callers[suite].length, 1, `${suite}: one calling job`);
     const [[, job]] = callers[suite];
