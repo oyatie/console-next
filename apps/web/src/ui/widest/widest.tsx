@@ -9,5 +9,5 @@ import s from "./widest.module.css";
  * face that paints the value, and never page text that reads as a value.
  */
 export function Widest({ children, widest, align = "start", reserve }: { children: ReactNode; widest: string; align?: "start" | "end"; reserve?: string }) {
-  return <span className={s.widest} data-align={align}><span>{children}</span><span aria-hidden className={reserve}>{widest.split(/(\d)/).map((part, i) => i % 2 ? <i key={i} /> : part)}</span></span>;
+  return <bdi className={s.widest} data-align={align}><bdi>{children}</bdi><bdi aria-hidden className={reserve}>{widest.split(/(\d)/).map((part, i) => i % 2 ? <i key={i} /> : part)}</bdi></bdi>;
 }

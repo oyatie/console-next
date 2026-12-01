@@ -70,15 +70,15 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
   const digits = /^[\d•-]+$/.test(masked) ? masked.replaceAll("•", "0") : null;
   const value = shown ? <code className={s.revealValue}>{shown.value}</code> : <Masked>{masked}</Masked>;
   // Both buttons carry both labels, one unseen: the show and hide buttons are one width, so the swap moves nothing.
-  const label = (hiding: boolean) => <span className={s.revealLabel}>
-    <span data-hidden={hiding || undefined} aria-hidden={hiding || undefined}><Eye size={13} aria-hidden />{t("empCard.reveal.show")}</span>
-    <span data-hidden={!hiding || undefined} aria-hidden={!hiding || undefined}><EyeOff size={13} aria-hidden />{t("empCard.reveal.hide")}</span>
-  </span>;
+  const label = (hiding: boolean) => <bdi className={s.revealLabel}>
+    <bdi data-hidden={hiding || undefined} aria-hidden={hiding || undefined}><Eye size={13} aria-hidden />{t("empCard.reveal.show")}</bdi>
+    <bdi data-hidden={!hiding || undefined} aria-hidden={!hiding || undefined}><EyeOff size={13} aria-hidden />{t("empCard.reveal.hide")}</bdi>
+  </bdi>;
   return (
     <span className={s.reveal} data-wrap-mask={wrapMask || undefined} id={scope} tabIndex={-1}>
       {digits ? <Widest widest={digits} reserve={s.revealValue}>{value}</Widest> : value}
       {/* The timer and the button wrap as one, so masked and shown the reveal breaks its lines alike in a narrow column. */}
-      <span className={s.revealActs}>
+      <bdi className={s.revealActs}>
       <output role={shown ? "timer" : undefined} data-hidden={!shown || undefined} aria-hidden={!shown}>{t("empCard.reveal.remaining", { seconds })}</output>
       {shown ? <Button variant="ghost" onClick={hide}>{label(true)}</Button> : (
       <PopoverButton wide label={t("empCard.reveal.open", { field })} trigger={label(false)} title={<><Eye size={14} aria-hidden />{t("empCard.reveal.title", { field, who })}</>}>
@@ -94,7 +94,7 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
         </>}
       </PopoverButton>
       )}
-      </span>
+      </bdi>
     </span>
   );
 }
