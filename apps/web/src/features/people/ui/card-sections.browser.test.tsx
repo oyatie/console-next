@@ -236,3 +236,42 @@ test.each(["baseline", "console"])("%s: a link to fix a field marks its row once
     for (const [url, handler] of reads) await page.unroute(url, handler);
   }
 }, 90_000);
+
+// The sections wait for the person's facts. Asked for only once the record was drawn, they were a third wait after the
+// person and the reader's grant, and a verb in the sections (퇴직 보고) came seconds after the record on a slow server.
+test.each(["baseline", "console"])("%s: the person's facts are asked for with the record's other reads, before it is drawn", async look => {
+  Object.assign(reader, { manage: true, restricted: false, placed: false });
+  const asked: string[] = [];
+  const listen = (request: { url: () => string }) => void asked.push(new URL(request.url()).pathname);
+  let release!: () => void;
+  const held = new Promise<void>(done => { release = done; });
+  const contracts = (url: URL) => url.pathname.endsWith("/contracts");
+  const hold = async (route: Route) => { await held; await route.fallback(); };
+  // The last test's page stops first, so none of its reads is counted here.
+  await page.goto("about:blank");
+  page.on("request", listen);
+  await page.route(contracts, hold);
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}card-sections-test?person=${moveDetail.employee.id}&look=${look}`);
+    await element.poll(() => asked.filter(path => /\/(personal-facts|register-facts|employment-facts)$/.test(path)).length).toBe(3);
+    await element(page.getByRole("heading", { level: 1, name: moveDetail.employee.name })).toHaveCount(0);
+  } finally {
+    release();
+    page.off("request", listen);
+    await page.unroute(contracts, hold);
+  }
+}, 90_000);
+
+// Read with the record, the facts are also waited for with it: the record is drawn once, its sections in place.
+test.each(["baseline", "console"])("%s: the first frame that names the person draws the sections too", async look => {
+  Object.assign(reader, { manage: true, restricted: false, placed: false });
+  const reads = lateFacts("/personal-facts", 1000);
+  for (const [url, handler] of reads) await page.route(url, handler);
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}card-sections-test?person=${moveDetail.employee.id}&look=${look}`);
+    const named = await page.waitForFunction(name => [...document.querySelectorAll("h1")].some(h => h.textContent?.includes(name)) && { sections: !!document.getElementById("s1") }, moveDetail.employee.name, { polling: "raf" });
+    expect(await named.jsonValue()).toEqual({ sections: true });
+  } finally {
+    for (const [url, handler] of reads) await page.unroute(url, handler);
+  }
+}, 90_000);
