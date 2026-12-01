@@ -13,12 +13,12 @@ await loadCatalog("ko");
 document.documentElement.dataset.experience = "console";
 const task = filingTask as FilingTask & { filing_obligation_id: string };
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-client.setQueryData(workplacesQuery(todayKst()).queryKey, [{ id: task.workplace_id, name: "Head office", entity_name: "Example Co." }]);
-const filings = filingsQuery({ filing_id: task.filing_obligation_id, search: "" }).queryKey;
-/** The filings read answers, listing the linked filing or not. */
-const answer = (listed: boolean) => client.setQueryData(filings, { items: listed ? [task] : [], pending: listed ? 1 : 0 });
+await client.fetchQuery({ ...workplacesQuery(todayKst()), queryFn: async () => [{ id: task.workplace_id, name: "Head office", entity_name: "Example Co." }] });
+/** The filings read answers again, listing the linked filing or not. */
+const answer = (listed: boolean) => client.fetchQuery({ ...filingsQuery({ filing_id: task.filing_obligation_id, search: "" }), staleTime: 0,
+  queryFn: async () => ({ items: listed ? [task] : [], pending: listed ? 1 : 0 }) });
 Object.assign(window, { answer });
-answer(true);
+await answer(true);
 
 const root = createRootRoute();
 const app = createRoute({ getParentRoute: () => root, id: "app" });

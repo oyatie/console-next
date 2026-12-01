@@ -36,22 +36,22 @@ test("the pending view holds its count slot until the filings answer", () => {
 
 // A linked filing (from a person's trail, `?filing=`) opens its pane in the same render its row first appears in: a
 // pane opened a frame later narrows a list already drawn wide, and every column slides under the reader.
-test("a linked filing's pane is open in the first render its read answers", () => {
+test("a linked filing's pane is open in the first render its read answers", async () => {
   const task = filingTask as FilingTask & { filing_obligation_id: string };
   search.filing = task.filing_obligation_id;
   const client = new QueryClient();
-  client.setQueryData(filingsQuery({ filing_id: task.filing_obligation_id, search: "" }).queryKey, { items: [task], pending: 1 });
+  await client.fetchQuery({ ...filingsQuery({ filing_id: task.filing_obligation_id, search: "" }), queryFn: async () => ({ items: [task], pending: 1 }) });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><StatutoryConsole baseline={() => null} /></QueryClientProvider>);
   delete search.filing;
   expect(html).toContain("data-record");
 });
 
 // A filing under legal review is not one to act on from a link: arriving at it opens no pane.
-test("a linked filing under legal review opens no pane", () => {
+test("a linked filing under legal review opens no pane", async () => {
   const task = { ...filingTask, state: "LEGAL_REVIEW" } as FilingTask & { filing_obligation_id: string };
   search.filing = task.filing_obligation_id;
   const client = new QueryClient();
-  client.setQueryData(filingsQuery({ filing_id: task.filing_obligation_id, search: "" }).queryKey, { items: [task], pending: 1 });
+  await client.fetchQuery({ ...filingsQuery({ filing_id: task.filing_obligation_id, search: "" }), queryFn: async () => ({ items: [task], pending: 1 }) });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><StatutoryConsole baseline={() => null} /></QueryClientProvider>);
   delete search.filing;
   expect(html).not.toContain("data-record");
