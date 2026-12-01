@@ -207,7 +207,9 @@ function ConsoleLayout({
   // Until its first answer only: a failed read is asked again on every navigation, and the bar must not drop its
   // controls (and the focus on one) each time it is out.
   const profilePending = Boolean(session.token) && !platform && profileRead.isPending && profileRead.errorUpdateCount === 0;
-  const holding = useDesktopChromeHeld(restoring, profilePending && !pending);
+  // Only the tenant's name holds the desk bars: it sets the brand's width, which places what follows it. A returning
+  // reader's is remembered, so their bar and its menu landmark draw without waiting for their own read.
+  const holding = useDesktopChromeHeld(restoring, profilePending && !pending && effectiveTenantName === undefined);
 
   return (
     <PagePhoneHeader value={phoneHeaderValue}>

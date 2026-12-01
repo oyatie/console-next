@@ -220,8 +220,9 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
               : undefined;
   return (<>
     <a className="skip" href="#main">{t("shell.skip")}</a>
-    <Layout platform={platform} restoring={restoring} pending={pending} tenantName={identity.data?.tenant?.name ?? displayed?.tenantName}
-      tenantPhase={identity.data?.tenant?.phase ?? phase ?? displayed?.context.phase} userProfile={profile} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
+    {/* The bar's tenant is the remembered one until the reader's own read names it: a stored phase only badges the brand. */}
+    <Layout platform={platform} restoring={restoring} pending={pending} tenantName={identity.data?.tenant?.name ?? savedRail.answer?.tenantName}
+      tenantPhase={identity.data?.tenant?.phase ?? phase ?? savedRail.answer?.context.phase} userProfile={profile} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
       navigationState={menuShown ? "ready" : !displayed && (supportOwnsFailure || railError) ? "failed" : "loading"} onSearch={() => setJump(true)}
       navigationNotice={!platform && !displayed ? (supportOwnsFailure
         ? <p role="status" className="muted">{t("shell.nav.failed")}</p>

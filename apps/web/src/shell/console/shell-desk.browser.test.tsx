@@ -74,6 +74,22 @@ test("on a desktop an operator's chrome draws without the tenant reader's read",
 
 const menu = () => page.getByRole("navigation", { name: t("shell.nav"), exact: true });
 
+test("on a desktop a returning reader's bar and its menu landmark draw while the reader's own read is out", async () => {
+  await (await openPhoneShell("LINKED", { width: 1440 })).getByRole("link").first().waitFor();
+  const asked = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
+  const opened = openPhoneShell("LINKED", { width: 1440, held: { path: "/api/v1/users/me", asked: asked.resolve, done: done.promise } });
+  opened.catch(() => {});
+  try {
+    await asked.promise;
+    // The remembered tenant names the brand, so nothing after it moves when the read lands (the no-move cases above).
+    await element(page.getByRole("banner").getByRole("link", { name: "Saeon", exact: true })).toBeVisible();
+    await element(menu()).toBeVisible();
+    await element(page.locator("#console-top-account")).toBeVisible();
+  } finally { done.resolve(); }
+  await opened;
+  await element(menu().getByRole("link").first()).toBeVisible();
+});
+
 test("on a desktop the to-do link says when its count is still loading or cannot be read, as Classic's does", async () => {
   const asked = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
   const opened = openPhoneShell("LINKED", { width: 1440, held: { path: "/api/v1/me/action-inbox", asked: asked.resolve, done: done.promise } });

@@ -307,6 +307,37 @@ test.describe("one state contract across console routes", () => {
     }
   });
 
+  test("Home draws the main menu while the reader's own read is out, and nothing in the bar moves when it lands", async () => {
+    const page = await admin.context().newPage();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/v1/users/me", async route => { await wait; await route.continue(); });
+    // Where each part of the bar sits, by its look: a part drawn while the read is out stays where it was.
+    const places = () => shell(page).banner.evaluate(bar => Object.fromEntries([...bar.children]
+      .map(el => [el.className || el.tagName, el.getBoundingClientRect()] as const).filter(([, r]) => r.width > 0)
+      .map(([key, r]) => [key, `${Math.round(r.x)},${Math.round(r.y)}`])));
+    try {
+      const asked = page.waitForRequest("**/api/v1/users/me");
+      await page.goto("/");
+      await asked;
+      await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
+      // A returning reader's bar names the tenant it remembers, setup badge included, and their account.
+      await expect(shell(page).banner.getByRole("link", { name: /^상태 확인/ })).toBeVisible();
+      await expect(shell(page).account).toBeVisible();
+      const before = await places();
+      release();
+      await expect(page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link").first()).toBeVisible();
+      await expect(shell(page).search).toBeVisible();
+      const after = await places();
+      expect(Object.fromEntries(Object.keys(before).map(key => [key, after[key] ?? "gone"]))).toEqual(before);
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+      await page.close();
+    }
+  });
+
   test("Home keeps the no-work card for a grantless account in setup and live phases", async () => {
     test.setTimeout(300_000);
     const checklistReads: string[] = [];
