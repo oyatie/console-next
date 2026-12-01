@@ -238,7 +238,7 @@ test.each(["baseline", "console"])("%s: a link to fix a field marks its row once
 }, 90_000);
 
 // The sections wait for the person's facts. Asked for only once the record was drawn, they were a third wait after the
-// person and the reader's grant, and a verb in the sections (퇴직 보고) came seconds after the record on a slow server.
+// person and the reader's grant, and the exit verb in the sections came seconds after the record on a slow server.
 test.each(["baseline", "console"])("%s: the person's facts are asked for with the record's other reads, before it is drawn", async look => {
   Object.assign(reader, { manage: true, restricted: false, placed: false });
   const asked: string[] = [];
