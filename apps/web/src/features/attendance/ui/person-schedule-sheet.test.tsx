@@ -3,9 +3,8 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
-import { ApiError } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
-import { patternsQuery } from "../api";
+import { ApiError, patternsQuery } from "../api";
 import { refusalText } from "../present";
 import { PersonScheduleSheet } from "./person-schedule-sheet";
 
