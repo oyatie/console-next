@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ListRecordProps } from "../../../ui/patterns/list-record-contract";
 import { AppointmentsContent } from "./appointments-content";
@@ -16,13 +16,17 @@ vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => ({}), useNavigate: () => vi.fn(), useRouteContext: () => ({ peopleAccess: { appointments: { domain: "hr_basic", level: "edit" } } }) }),
   useNavigate: () => vi.fn(),
 }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, error: null, data: { is_ops: true, items: [], capabilities: [{ feature: "employee_directory_manage", permission: "allow", org_wide: true }] } }) }));
+// One answered read serves every query on these heads: the reader's access, grants and the (empty) notices.
+const ALLOWED = { is_ops: true, entries: [], items: [], capabilities: [{ feature: "employee_directory_manage", permission: "allow", org_wide: true }] };
+const read = vi.hoisted(() => ({ data: {} as object }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, error: null, data: read.data }) }));
 // A static render reads the Classic look by default; these heads are the Console look's.
 vi.mock("../../../experience/dom", async original => ({ ...await original<object>(), useActiveExperienceId: () => "console" }));
 const heads = vi.hoisted(() => [] as ListRecordProps["head"][]);
 vi.mock("../../../ui/patterns/list-record", () => ({ ListRecord: ({ head }: ListRecordProps) => (heads.push(head), null) }));
 
 beforeAll(() => loadCatalog("ko"));
+beforeEach(() => { read.data = ALLOWED; });
 
 /** The page head's one primary action, drawn: a primary that goes somewhere is a link. */
 function primaryOf(page: ReactNode) {
@@ -41,4 +45,14 @@ test("the appointments tab opens the paste sheet through a link that keeps the t
   const html = primaryOf(<AppointmentsContent />);
   const search = JSON.stringify({ tab: "appointments", bulk: "paste" }).replaceAll('"', "&quot;");
   expect(html).toMatch(new RegExp(`^<span data-to="/people" data-search="${search}"[^>]*class="[^"]*btn--primary[^"]*">${t("bulk.openPaste")}</span>$`));
+});
+
+test("a reader who may neither manage notices nor make appointments is offered neither link", () => {
+  read.data = { is_ops: false, entries: [], items: [], capabilities: [] };
+  for (const page of [<NoticeListPage key="notices" />, <AppointmentsContent key="appointments" />]) {
+    heads.length = 0;
+    renderToStaticMarkup(page);
+    expect(heads, "the head was drawn").not.toHaveLength(0);
+    expect(heads.at(-1)?.primary).toBeUndefined();
+  }
 });
