@@ -361,6 +361,10 @@ test('a run after production was published this host night calls no suite', asyn
   const preview = fixture.suiteRuns.addPromotion(91, {name:'Platform validation and images', published:other, at:tonight});
   assert.deepEqual(await plan(fixture), fresh);
   assert.equal(fixture.suiteRuns.requests.some(({params}) => params.run_id === preview.id), false);
+  // Nor is one that ended skipped, having run no job.
+  const skipped = Object.assign(fixture.suiteRuns.addPromotion(92, {published:other, at:tonight}), {conclusion:'skipped'});
+  assert.deepEqual(await plan(fixture), fresh);
+  assert.equal(fixture.suiteRuns.requests.some(({params}) => params.run_id === skipped.id), false);
 });
 
 test('a run at a commit another scheduled run is still running calls no suite, unless that run already has a red job', async () => {

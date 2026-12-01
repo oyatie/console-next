@@ -132,7 +132,7 @@ function hostNight(now) {
 // The promotion runs woken since `since`, each with the nightly run that woke it (`nightly`, from the run name) and, when
 // its production job moved the channel, the commit (`sha`) and when (`at`). That job ends green when it refuses too, so
 // only its last step, which runs once the channel has moved and is named for the commit, counts as a publish. A run woken
-// by a platform run promotes preview alone and is not read.
+// by a platform run promotes preview alone, and one that ended skipped ran no job: their jobs are not read.
 async function promotions(github, repository, since) {
   const [owner, repo] = repository.split('/');
   const params = {owner, repo, per_page:100};
@@ -143,7 +143,8 @@ async function promotions(github, repository, since) {
     if (run?.path !== '.github/workflows/promote.yml' || run.event !== 'workflow_run' || run.head_repository?.full_name !== repository) continue;
     const woken = /^Environment promotion after (.+) run ([1-9]\d*)$/.exec(run.display_title ?? '');
     if (woken?.[1] === 'Platform validation and images') continue;
-    const job = (await attemptJobs(github, params, run.id, 1)).find(job => job.name === 'Promote environment · production');
+    const jobs = run.conclusion === 'skipped' ? [] : await attemptJobs(github, params, run.id, 1);
+    const job = jobs.find(job => job.name === 'Promote environment · production');
     const step = job?.steps?.find(step => step.conclusion === 'success' && /^Published production · [a-f0-9]{40}$/.test(step.name));
     // A publish whose time is unknown counts as this host night's.
     found.push({run, ...(woken?.[1] === 'Nightly production candidate' && {nightly:Number(woken[2])}),
