@@ -408,6 +408,25 @@ test('a planning run ignores its own unfinished run; another one in progress cov
   assert.deepEqual((await suiteGate(fixture)).refusals, [floor(fixture, 'job Plan the nightly production candidate: queued')]);
 });
 
+// The first run's promotion wakes as the backup run queued behind it starts. That run plans with the first covering the
+// commit and calls no suite, so publishing does not wait on it; one that has called a suite, or any other run, refuses.
+test('publishing takes an unfinished scheduled run that has called no suite as no evidence', async () => {
+  for (const status of ['queued', 'in_progress']) {
+    const fixture = suiteRunsFixture(sha, candidate.repository);
+    const backup = Object.assign(fixture.addCaller({skip:['db-tests.yml', 'e2e-live.yml', 'route-load.yml']}), {status, conclusion:null});
+    for (const job of fixture.jobs.get(backup.id)) Object.assign(job, {status:'queued', conclusion:null});
+    fixture.jobs.get(backup.id)[0].status = status;
+    const proven = [accepted('db-tests.yml', fixture.database), accepted('e2e-live.yml', fixture.caller), accepted('route-load.yml', fixture.caller)];
+    assert.deepEqual(await suiteGate(fixture), {runs:proven, refusals:[], pending:[]}, status);
+    for (const change of [{event:'workflow_dispatch'}, {head_branch:'feature'}]) {
+      Object.assign(backup, change);
+      assert.deepEqual((await suiteGate(fixture)).refusals,
+        [`nightly.yml (run ${backup.id}: job Plan the nightly production candidate: ${status})`], JSON.stringify(change));
+      Object.assign(backup, {event:'schedule', head_branch:'dev'});
+    }
+  }
+});
+
 // Planning that failed, timed out or was cancelled leaves its calling jobs skipped: the run called no suite, so it carries no
 // suite result. It refuses nothing when the next run plans or when that run's promotion publishes.
 test('a completed nightly run in which only a red job ran refuses nothing', async () => {
@@ -417,10 +436,11 @@ test('a completed nightly run in which only a red job ran refuses nothing', asyn
   const proven = [accepted('db-tests.yml', fixture.database), accepted('e2e-live.yml', fixture.caller), accepted('route-load.yml', fixture.caller)];
   assert.deepEqual(await suiteGate(fixture), {runs:proven, refusals:[], pending:[]});
   assert.deepEqual((await suiteGate(fixture, {ownRun:9999})).refusals, []);
-  // Unfinished, it may yet call a suite; and a red job beside any other job that ran still refuses, as it always has.
-  failed.status = 'in_progress';
+  // Only a completed run counts as one: unfinished, a run off the schedule may yet call a suite. A red job beside any
+  // other job that ran still refuses, as it always has.
+  Object.assign(failed, {status:'in_progress', event:'workflow_dispatch'});
   assert.deepEqual((await suiteGate(fixture)).refusals, [`nightly.yml (run ${failed.id}: job Plan the nightly production candidate: failure)`]);
-  failed.status = 'completed';
+  Object.assign(failed, {status:'completed', event:'schedule'});
   fixture.jobs.get(failed.id)[1].conclusion = 'success';
   assert.deepEqual((await suiteGate(fixture)).refusals, [`nightly.yml (run ${failed.id}: job Plan the nightly production candidate: failure)`]);
 });

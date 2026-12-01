@@ -205,7 +205,9 @@ export const calledSuite = jobs => jobs.some(job => typeof job?.name === 'string
 // nothing, or skips a suite already green, leaves them, and a skip caused by a failure carries that failure. A completed
 // run in which one job ran, red, is the exception: every other job needs its planning, so it called no suite and carries
 // no suite result. While `ownRun` plans, another scheduled dev run `covering` the candidate is one in progress with no
-// finished red job, or one that ended green after calling a suite.
+// finished red job, or one that ended green after calling a suite. Scheduled runs queue one at a time, so one still
+// unfinished while a run is published started after that run ended, and plans with it covering the candidate: until it
+// has called a suite, publishing takes it as no evidence.
 async function callerRuns(github, params, sha, ownRun) {
   const listed = await github.paginate('GET /repos/{owner}/{repo}/actions/runs', {...params, head_sha:sha});
   const runs = [];
@@ -219,14 +221,16 @@ async function callerRuns(github, params, sha, ownRun) {
     const jobs = await attemptJobs(github, params, run.id, 1);
     const ran = jobs.filter(job => job.conclusion !== 'skipped');
     if (run.status === 'completed' && ran.length === 1 && unsuccessful(ran[0])) continue;
-    const scheduled = ownRun !== undefined && run.event === 'schedule' && run.head_branch === 'dev';
-    if (scheduled && run.status === 'in_progress' && !ran.some(job => job.status === 'completed' && unsuccessful(job))) {
+    const scheduled = run.event === 'schedule' && run.head_branch === 'dev';
+    const planning = ownRun !== undefined;
+    if (!planning && scheduled && run.status !== 'completed' && !calledSuite(jobs)) continue;
+    if (planning && scheduled && run.status === 'in_progress' && !ran.some(job => job.status === 'completed' && unsuccessful(job))) {
       covering ??= run;
       continue;
     }
     const red = ran.find(unsuccessful);
     if (red) return {refusal:`${caller} (run ${run.id}: job ${red.name}: ${unsuccessful(red)})`};
-    if (scheduled && run.status === 'completed' && run.conclusion === 'success' && calledSuite(jobs)) covering ??= run;
+    if (planning && scheduled && run.status === 'completed' && run.conclusion === 'success' && calledSuite(jobs)) covering ??= run;
     runs.push({run, jobs});
   }
   return {runs, covering};
