@@ -429,7 +429,10 @@ test('a run that failed while planning, before calling any suite, neither covers
   }
 });
 
-test('a red suite run at a commit an earlier run proved is refused by the gate', async () => {
+test('a red suite run at a commit an earlier run proved is refused by the gate before any wait', async () => {
+  // Without one, the run waits for the promotion after run 103.
+  assert.deepEqual(await plan(night({promotion:{status:'in_progress'}})),
+    {suites:[], pending:true, skip:'nightly run 103 proved this commit, and its promotion run 104 is in_progress'});
   for (const change of [
     fixture => { fixture.suiteRuns.liveBrowser.conclusion = 'failure'; return 'e2e-live.yml (failure)'; },
     fixture => {
