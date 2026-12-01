@@ -132,9 +132,14 @@
     padding: 0;
   }
 
+  /* The pager keeps to the line's end and the readout to its start, so the pager is where it was drawn when the readout
+     arrives. */
   .end {
     width: 100%;
-    justify-content: space-between;
     margin-inline-start: 0;
+  }
+
+  .range {
+    margin-inline-end: auto;
   }
 }

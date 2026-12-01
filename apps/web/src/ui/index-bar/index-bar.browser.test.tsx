@@ -69,3 +69,19 @@ test("the range readout arrives and grows without moving the bar's end group, it
     }
   }
 });
+
+// At phone width the end group spans its own line with the readout at its start: a pager drawn before the readout sat at
+// the line's start and jumped to its end when the readout arrived.
+test("at phone width the pager keeps its place when the range readout arrives", async () => {
+  const { page } = mounted;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("[data-width]").evaluateAll(bars => bars.forEach(bar => ((bar as HTMLElement).style.width = "390px")));
+  const setRange = (r: object) => page.evaluate(r => (window as unknown as { setRange: (r: object) => void }).setRange(r), r);
+  const pager = () => page.locator("[data-width] [role=region] > :last-child button").evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().x)));
+  await setRange({});
+  await expect.poll(() => page.locator("[data-value]").count()).toBe(0);
+  const before = await pager();
+  await setRange({ total: 3002, end: 100 });
+  await expect.poll(() => page.locator("[data-value]").count()).toBe(2);
+  expect(await pager()).toEqual(before);
+});
