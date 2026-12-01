@@ -15,7 +15,6 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { Crumbs } from "../../../ui/page-head/crumbs";
 import { PageHead } from "../../../ui/page-head/page-head";
 import { Composer } from "../../../ui/composer/composer";
-import { Sheet } from "../../../ui/sheet/sheet";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { cursorPages, freshOnOpen } from "../../../lib/query";
@@ -158,9 +157,9 @@ function Settings({ onClose }: { onClose: () => void }) {
   const [entity, setEntity] = useState<string | null>(null);
   // The reads wait inside the sheet: drawn in the register's flow, their placeholder pushed the list down and pulled it
   // back up under the pointer when they landed.
-  if (!q.data || !entities.data) return <Sheet open title={t("empDoc.certificate.settings")} onClose={onClose} consequence={null} actions={null}>
+  if (!q.data || !entities.data) return <Composer open action={{ kind: "certificate", mode: "save" }} title={t("empDoc.certificate.settings")} onClose={onClose} loading={q.isPending || entities.isPending}>
     <QueryState q={q} own={certificateError} layout="form">{() => <QueryState q={entities} layout="form">{() => null}</QueryState>}</QueryState>
-  </Sheet>;
+  </Composer>;
   return <QueryState q={q} own={certificateError}>{(d) => <QueryState q={entities}>{(list) => <>
     <SettingsForm key={entity} entity={entity} settings={d.settings.find((row) => row.legal_entity_id === entity) ?? null} maxBytes={d.seal_max_bytes} onClose={onClose}
       picker={<PickOne label={t("placement.entity")} group={t("placement.entity")} empty={t("placement.noMatch")} required options={list.items.filter((e) => e.current).map((e) => ({ value: e.id, label: entityNameText(e), content: <EntityName entity={e} /> }))} value={entity} onChange={setEntity} />} />
