@@ -55,8 +55,9 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const month = search.month ?? todayKst().slice(0, 7);
   const days = useMemo(() => daysOf(month), [month]);
   const gridRead = monthGridPages(month, search.wp, search.unit);
-  // A month a command changed since it was read (a schedule just assigned) is drawn once re-read, not swapped under input.
-  const grid = useFreshOnArrival(useInfiniteQuery({ ...gridRead, placeholderData: keepPreviousData }), gridRead);
+  // A month a command changed since it was read (a schedule just assigned) is drawn once re-read, not swapped under
+  // input; stepped onto, the month on screen stays until then.
+  const grid = useFreshOnArrival(useInfiniteQuery({ ...gridRead, placeholderData: keepPreviousData }), gridRead, true);
   const firstPage = grid.data?.pages[0];
   const rows: GridRow[] = useMemo(() => grid.data?.pages.flatMap((p) => p.rows) ?? [], [grid.data]);
   const total = firstPage?.people_total ?? 0;

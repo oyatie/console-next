@@ -13,9 +13,9 @@ const query = new URLSearchParams(location.search);
 if (query.get("look") !== "baseline") document.documentElement.dataset.experience = "console";
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
 await client.fetchQuery({ ...treeQuery(), queryFn: async () => ({ date: "2026-12-01", nodes: [{ kind: "WORKPLACE" as const, id: "00000000-0000-4000-8000-0000000000a1", name: "Head office", people: 2 }], people_total: 2, people_unscheduled: 0, holidays_loaded: true }) });
-// The month as this tab last read it (the server's first answer).
-await client.prefetchInfiniteQuery(monthGridPages("2026-12"));
-// What a command (a schedule assigned) does to the month: re-read now if shown, else marked stale.
+// The months as this tab last read them (the server's first answers): the one it opens on and the one before.
+await Promise.all(["2026-12", "2026-11"].map((m) => client.prefetchInfiniteQuery(monthGridPages(m))));
+// What a command (a schedule assigned) does to every month: re-read now if shown, else marked stale.
 const changeMonth = () => invalidatePaths(client, ["/api/v1/attendance/month"]);
 // `?arrival=changed`: the month changed while no screen showed it.
 if (query.get("arrival") === "changed") await Promise.all(changeMonth());

@@ -11,20 +11,20 @@ import { browserEngine, browserTestOptimizeDeps, type Browser } from "../../../l
 const [fixtureUrl] = Object.values(import.meta.glob<string>("./month-tab.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 
 type Month = components["schemas"]["AttendanceMonthGrid"];
-const DAYS = Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+const days = (m: string) => Array.from({ length: new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate() }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`);
 const weekday = (date: string) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
-const person = (n: number, name: string, number: string, scheduled: boolean): Month["rows"][number] => ({
+const person = (m: string, n: number, name: string, number: string, scheduled: boolean): Month["rows"][number] => ({
   employee_id: `00000000-0000-4000-8000-00000000000${n}`, employee_number: number, name, own: false, month_state: { state: "OPEN" },
-  cells: DAYS.map((date) => scheduled
+  cells: days(m).map((date) => scheduled
     ? { date, plan_kind: weekday(date) ? "WORK" : "WEEKLY_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0 }
     : { date, plan_kind: "NO_SCHEDULE", recognised: 0, unrecognised: 0, not_worked: 0, marks: ["NO_SCHEDULE"] }),
-  totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: scheduled ? 0 : DAYS.length, decision: 0 },
+  totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: scheduled ? 0 : days(m).length, decision: 0 },
 });
-// The month read before Kim's schedule was assigned, and after. Kim was hired on the 1st and sorts first by number, so
-// their exceptions lead the list only in the old read.
-const month = (assigned: boolean): Month => ({
-  month: "2026-12", people_total: 2, work_pattern_summary: assigned ? "Office 09-18" : null,
-  rows: [person(1, "Kim", "E-000001", assigned), person(2, "Lee", "GN-0101", false)],
+// A month read before Kim's schedule was assigned, and after. Kim sorts first by number, so their exceptions lead the
+// list only in the old read.
+const month = (m: string, assigned: boolean): Month => ({
+  month: m, people_total: 2, work_pattern_summary: assigned ? "Office 09-18" : null,
+  rows: [person(m, 1, "Kim", "E-000001", assigned), person(m, 2, "Lee", "GN-0101", false)],
 });
 
 let server: ViteDevServer;
@@ -48,51 +48,81 @@ afterAll(async () => {
   await server?.close();
 });
 
-/** The tab over a held server: its first month read answers the old month; every later one waits for `answer`. */
+/** The tab over a held server: each month's first read answers the old month; later ones wait for `release`. */
 async function open(search: string) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  const reads: Route[] = [];
-  let answer!: () => void;
-  const answered = new Promise<void>((resolve) => (answer = resolve));
+  const reads: string[] = [];
+  const held: (() => void)[] = [];
+  const release = () => held.splice(0).forEach((go) => go());
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
-  await page.route("**/api/v1/attendance/month?*", async (route) => {
-    reads.push(route);
-    if (reads.length > 1) await answered;
-    await route.fulfill({ json: month(reads.length > 1) });
+  await page.route("**/api/v1/attendance/month?*", async (route: Route) => {
+    const m = new URL(route.request().url()).searchParams.get("month")!;
+    reads.push(m);
+    const again = reads.filter((r) => r === m).length > 1;
+    if (again) await new Promise<void>((go) => held.push(go));
+    await route.fulfill({ json: month(m, again) });
   });
   await page.route("**/month-tab-test*", (route) => route.fulfill({
     contentType: "text/html",
     body: `<html lang="ko"><div id="root"></div><script type="module" src="${fixtureUrl}"></script></html>`,
   }));
   await page.goto(`${server.resolvedUrls!.local[0]}month-tab-test?${search}`);
-  return { reads, answer };
+  const readsOf = (m: string) => reads.filter((r) => r === m).length;
+  return { readsOf, release };
 }
 
 const grid = () => page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
 const issues = () => page.getByRole("grid", { name: t("attendance.monthConsole.bottom.issuesTitle"), exact: true });
+const day = (name: string, date: string) => grid().getByRole("gridcell", { name: new RegExp(`^${name} ${date}`) });
+const unscheduled = () => new RegExp(t("attendanceRecords.mark.NO_SCHEDULE"));
+const ready = (look: string) => browserExpect(look === "console"
+  ? page.getByRole("heading", { level: 1, name: t("attendance.title") })
+  : page.getByRole("toolbar", { name: t("attendanceRecords.toolbar.label") })).toBeVisible();
+const looks = ["console", "baseline"];
 
-test.each(["console", "baseline"])("in %s, a month a command changed is drawn from its re-read, never from the old read", async (look) => {
-  const { reads, answer } = await open(`arrival=changed&look=${look}`);
+test.each(looks)("in %s, a month a command changed is drawn from its re-read, never from the old read", async (look) => {
+  const { readsOf, release } = await open(`arrival=changed&look=${look}`);
   // The page is up (Console's head, Classic's toolbar, as on a first visit) and has asked for the month again.
-  await browserExpect(look === "console" ? page.getByRole("heading", { level: 1, name: t("attendance.title") }) : page.getByRole("toolbar", { name: t("attendanceRecords.toolbar.label") })).toBeVisible();
-  await browserExpect.poll(() => reads.length).toBe(2);
+  await ready(look);
+  await browserExpect.poll(() => readsOf("2026-12")).toBe(2);
   // The old read (Kim unscheduled, their exceptions first in the list) would be drawn now and swapped when the
   // re-read lands, moving the rows under whatever the person is pressing.
   await browserExpect(grid()).toHaveCount(0);
-  answer();
-  await browserExpect(grid()).toBeVisible();
-  await browserExpect(grid().getByRole("gridcell", { name: /^Kim 2026-12-01/ })).not.toHaveAccessibleName(new RegExp(t("attendanceRecords.mark.NO_SCHEDULE")));
+  release();
+  await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
+  await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(unscheduled());
   if (look === "console") await browserExpect(issues().getByRole("row").nth(1)).toContainText("Lee");
-  expect(reads).toHaveLength(2);
+  expect(readsOf("2026-12")).toBe(2);
 });
 
 test("a month no command changed draws at once, and keeps its rows while a later change re-reads", async () => {
-  const { reads, answer } = await open("arrival=clean");
+  const { readsOf, release } = await open("arrival=clean&look=console");
   await browserExpect(issues().getByRole("row").nth(1)).toContainText("Kim");
-  expect(reads).toHaveLength(1);
+  expect(readsOf("2026-12")).toBe(1);
   await page.evaluate(() => void (window as unknown as { changeMonth: () => unknown }).changeMonth());
-  await browserExpect.poll(() => reads.length).toBe(2);
+  await browserExpect.poll(() => readsOf("2026-12")).toBe(2);
   await browserExpect(issues().getByRole("row").nth(1)).toContainText("Kim");
-  answer();
+  release();
   await browserExpect(issues().getByRole("row").nth(1)).toContainText("Lee");
+});
+
+test.each(looks)("in %s, stepping onto a month a command changed keeps the month on screen until its re-read lands", async (look) => {
+  const { readsOf, release } = await open(`arrival=clean&look=${look}`);
+  await browserExpect(day("Kim", "2026-12-01")).toHaveAccessibleName(unscheduled());
+  // A command changes every month: the one on screen re-reads, the one before is marked stale.
+  await page.evaluate(() => void (window as unknown as { changeMonth: () => unknown }).changeMonth());
+  await browserExpect.poll(() => readsOf("2026-12")).toBe(2);
+  release();
+  await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(unscheduled());
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true }).click();
+  await browserExpect.poll(() => readsOf("2026-11")).toBe(2);
+  // Until November's re-read lands the grid keeps December's rows, busy, as for a month never read; November's old read
+  // (Kim unscheduled) is never drawn, nor the grid dropped to a loading placeholder.
+  await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
+  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
+  await browserExpect(day("Kim", "2026-11-02")).not.toHaveAccessibleName(unscheduled());
+  release();
+  await browserExpect(page.locator("[data-read-region][aria-busy]")).toHaveCount(0);
+  await browserExpect(day("Kim", "2026-11-02")).not.toHaveAccessibleName(unscheduled());
+  expect(readsOf("2026-11")).toBe(2);
 });
