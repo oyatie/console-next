@@ -16,6 +16,16 @@ export const bindAnnouncer = (fn: Speak) => {
   };
 };
 
+/** Calls `fn` at each key or pointer press the user makes, before the page handles it; the returned function stops. */
+export const onUserInput = (fn: () => void) => {
+  document.addEventListener("keydown", fn, true);
+  document.addEventListener("pointerdown", fn, true);
+  return () => {
+    document.removeEventListener("keydown", fn, true);
+    document.removeEventListener("pointerdown", fn, true);
+  };
+};
+
 /** Keeps an announced message only on the route pathname where it was issued; navigating to another pathname clears it. */
 export const announcementForPathname = (entry: { text: string; pathname: string } | null, pathname: string) =>
   entry?.pathname === pathname ? entry.text : "";

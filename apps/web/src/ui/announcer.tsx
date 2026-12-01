@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { announcementForPathname, useAnnouncerRoute, type Speak } from "../lib/react/announce";
+import { announcementForPathname, onUserInput, useAnnouncerRoute, type Speak } from "../lib/react/announce";
 
 /** The one polite live region; rendered once by the shell, which binds `announce` to it. */
 export function Announcer({ bind }: { bind: (say: Speak) => () => void }) {
@@ -21,14 +21,11 @@ export function Announcer({ bind }: { bind: (say: Speak) => () => void }) {
       setEntry((prev) => (prev && prev.pathname !== toLocation.pathname ? null : prev));
     });
     // The user's next key or pointer action ends the hold: a page they then retitle (a view, a selection) is theirs to hear.
-    const release = () => { receiptPath = undefined; };
-    document.addEventListener("keydown", release, true);
-    document.addEventListener("pointerdown", release, true);
+    const unlisten = onUserInput(() => { receiptPath = undefined; });
     return () => {
       unbind();
       unsub();
-      document.removeEventListener("keydown", release, true);
-      document.removeEventListener("pointerdown", release, true);
+      unlisten();
     };
   }, [bind, router]);
   return <div role="status" className="sr-only">{announcementForPathname(entry, pathname)}</div>;
