@@ -12,7 +12,10 @@ test("built optional subsets stay within the base font preload budget", async ()
     await build({ configFile: resolve("apps/web/vite.config.ts"), configLoader: "native", root: resolve("apps/web"), logLevel: "silent", build: { outDir: resolve(temp, "dist"), rollupOptions: { input } } });
     const dist = resolve(temp, "dist");
     const css = readdirSync(resolve(dist, "assets")).filter(f => f.endsWith(".css")).map(f => readFileSync(resolve(dist, "assets", f), "utf8")).join("\n");
-    const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(m => m[1]!).filter(face => face.includes("Pretendard Variable"));
+    const declared = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(m => m[1]!);
+    // No face of any family may swap into a painted screen: a face that misses the first paint is never used.
+    for (const face of declared) expect(face).toMatch(/font-display:optional/);
+    const faces = declared.filter(face => face.includes("Pretendard Variable"));
     // Keep all 92 optional faces for names outside the UI catalogs.
     expect(faces).toHaveLength(93);
     for (const face of faces) {
