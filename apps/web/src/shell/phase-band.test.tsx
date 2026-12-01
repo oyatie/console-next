@@ -19,6 +19,8 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryP
     : state.phase ? { phase: state.phase, is_ops: state.effectiveRead, entries: [] } : undefined,
   isSuccess: !state.accessError, failureCount: state.accessError ? 1 : 0,
 }) }));
+// The band's page is the router's presented leaf match.
+vi.mock("@tanstack/react-router", () => ({ useMatches: () => "/" }));
 vi.mock("../features/onboarding/ui/use-setup", () => ({ useSetupChecklist: () => {
   const q = { data: state.data, dataUpdatedAt: 0, isPending: state.checklistPending && state.data === undefined, isError: !!state.error, failureCount: state.error ? 1 : 0, error: state.error };
   return { q, phaseQ: q, readable: state.capabilityRead };

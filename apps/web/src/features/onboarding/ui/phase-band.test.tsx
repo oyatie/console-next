@@ -5,6 +5,8 @@ import { PageHead } from "../../../ui/page-head/page-head";
 import { PhaseBand } from "../../../shell/phase-band";
 
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { phase: "OPERATING", items: [{ key: "onboarding.receipt_days", value: 2 }] }, isPending: false, isError: false }) }));
+// The band's page is the router's presented leaf match.
+vi.mock("@tanstack/react-router", () => ({ useMatches: () => "/" }));
 
 // Model the timestamp captured by the mounted setup shell, before its go-live response arrives.
 const times = vi.hoisted(() => ({ mounted: Date.parse("2026-10-09T00:00:00Z"), updatedAfter: 2000 }));

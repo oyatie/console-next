@@ -153,3 +153,44 @@ test("the hold deadline releases a hung checklist once and stays settled on navi
     await element(pending).toHaveCount(0);
   } finally { held.resolve(); await browser.close(); await server.close(); }
 }, 60_000);
+
+for (const late of ["onboarding/checklist", "access/me"]) test(`a band whose read (${late}) misses the hold's deadline stays out of the page drawn without it, and the next page draws it`, async () => {
+  const { server, browser, page } = await navFixture();
+  const held = Promise.withResolvers<void>();
+  const goLiveAt = new Date().toISOString();
+  await page.route("**/api/v1/me/authz", route => route.fulfill({ json: authz }));
+  await page.route("**/api/v1/settings", route => route.fulfill({ json: { can_change: false, items: [{ key: "onboarding.receipt_days", value: 2 }] } }));
+  await page.route("**/api/v1/onboarding/checklist", async route => {
+    if (late === "onboarding/checklist") await held.promise;
+    await route.fulfill({ json: { ...checklist, go_live_at: goLiveAt } });
+  });
+  if (late === "access/me") await page.route("**/api/v1/access/me", async route => { await held.promise; await route.fallback(); });
+  try {
+    await page.clock.install();
+    await page.clock.pauseAt(new Date());
+    await page.goto(server.resolvedUrls!.local[0]!);
+    const heading = page.getByRole("heading", { name: "Setup", exact: true });
+    const band = page.locator("header [data-phase-band]");
+    await element(page.locator("[data-phase-pending]")).toHaveAttribute("inert", "");
+    await page.clock.runFor(2_000);
+    await element(heading).toBeVisible();
+    await page.clock.resume();
+    const head = heading.locator("xpath=ancestor::header");
+    const before = await head.boundingBox();
+    const answered = page.waitForResponse(`**/api/v1/${late}`);
+    held.resolve();
+    await (await answered).finished();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await element(band).toHaveCount(0);
+    expect(await head.boundingBox()).toEqual(before);
+    // The same page under another search, as an as-of change, keeps its look.
+    await page.evaluate(() => window.navigateNav("/?asOf=2026-01-01"));
+    await element(page).toHaveURL(/asOf=2026-01-01/);
+    await element(heading).toBeVisible();
+    await element(band).toHaveCount(0);
+    expect(await head.boundingBox()).toEqual(before);
+    // The next page draws it.
+    await page.getByRole("link", { name: "Period locks", exact: true }).click();
+    await element(band.filter({ hasText: t("setup.receipt.started.title") })).toBeVisible();
+  } finally { held.resolve(); await browser.close(); await server.close(); }
+}, 60_000);

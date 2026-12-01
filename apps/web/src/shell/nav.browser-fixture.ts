@@ -13,7 +13,7 @@ export const navModules = (phase: string): components["schemas"]["OnboardingModu
 ];
 
 declare global {
-  interface Window { __refetchChecklist: () => Promise<void>; refetchNavModules: () => Promise<void>; refetchNavDecisions: () => Promise<void>; switchNavPrincipal: () => void; __navFacts: { phase?: string; state?: string } }
+  interface Window { __refetchChecklist: () => Promise<void>; refetchNavModules: () => Promise<void>; refetchNavDecisions: () => Promise<void>; switchNavPrincipal: () => void; navigateNav: (to: string) => Promise<void>; __navFacts: { phase?: string; state?: string } }
 }
 
 export async function navFixture(engine = chromium, style: "baseline" | "console" = "baseline") {
@@ -54,6 +54,7 @@ export async function navFixture(engine = chromium, style: "baseline" | "console
           session.set({access_token:'h.'+btoa(JSON.stringify({...session.claims,sub:'other-principal',name:'Test operator'}))+'.s',token_type:'Bearer',refresh_expires_at:'2099-01-01T00:00:00Z',requires_passkey_setup:false,privacy_consent_accepted:true});
           void router.navigate({to:'/org'});
         };
+        window.navigateNav=href=>router.navigate({href});
         window.__refetchChecklist=async()=>{await invalidateWhere(client,path=>path===queryPath(checklistQuery));};
         window.refetchNavModules=async()=>{await invalidateWhere(client,path=>path==='/api/v1/onboarding/modules');};
         window.refetchNavDecisions=async()=>{await invalidateWhere(client,path=>path==='/api/v1/access/me'||path==='/api/v1/support-sessions/active');};
