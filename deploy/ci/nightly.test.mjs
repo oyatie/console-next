@@ -141,6 +141,12 @@ test('the planning step names the suites it runs, or writes why the night ships 
     'export const planNightly = async (github, repository, sha, run) => github.plan(repository, sha, run);');
   const sha = 'a'.repeat(40);
   const minute = 60 * 1000;
+  // Each wait only advances a fake clock, and the clock refuses to pass the job's timeout: a loop that never meets its
+  // deadline fails here at once. A test timeout cannot catch it, since the loop never yields and never lets the process end.
+  const wait = advance => (resolve, delay) => {
+    if (advance(delay) > candidate['timeout-minutes'] * minute) throw new Error('planning outlived the job timeout');
+    resolve();
+  };
   const pending = {suites:[], reason:'platform run 9 at x is in_progress', pending:true};
   for (const [plans, outputs, summary, waited] of [
     [[{suites:['e2e-live.yml', 'route-load.yml']}], '["e2e-live.yml","route-load.yml"]', `Nightly candidate ${sha}: runs e2e-live.yml, route-load.yml`, 0],
@@ -159,6 +165,10 @@ test('the planning step names the suites it runs, or writes why the night ships 
     [[pending, new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 4],
     [[pending, ...Array(60).fill(new Error('actions unavailable'))], '[]',
       'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
+    // The first plan waits on the same way: one failed read must not refuse the commit until dev moves.
+    [[new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 2],
+    [[new Error('actions unavailable'), new Error('actions unavailable'), pending, {suites:[], reason:'platform run 9 at x is failure'}], '[]',
+      'production not published: platform run 9 at x is failure', 6],
   ]) {
     const values = {}, notices = [], warnings = [], summaries = [];
     const core = {setOutput:(key, value) => { values[key] = value; }, notice:message => notices.push(message), warning:message => warnings.push(message),
@@ -170,18 +180,25 @@ test('the planning step names the suites it runs, or writes why the night ships 
       if (plan instanceof Error) throw plan;
       return plan;
     }}, core, {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:'example/console', GITHUB_SHA:sha, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
-    {now:() => now}, (resolve, delay) => { now += delay; resolve(); });
+    {now:() => now}, wait(delay => now += delay));
     assert.deepEqual(values, {suites:outputs});
     assert.deepEqual(summaries, [summary]);
     assert.deepEqual(notices, summary.startsWith('production not published') ? [summary] : []);
     assert.equal(now, waited * minute, summary);
     assert.equal(warnings.length, plans.slice(0, calls).filter(plan => plan instanceof Error).length);
   }
-  // The first plan is not a poll: its errors fail the job.
-  const error = new Error('actions unavailable');
-  await assert.rejects(run({plan:async () => { throw error; }}, {}, {env:{GITHUB_WORKSPACE:workspace, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
-    {now:() => 0}, resolve => resolve()), actual => actual === error);
-  assert.ok(candidate['timeout-minutes'] >= 100 + 15, 'the job outlasts the wait and the plan after it');
+  // Planning that never succeeds within the wait fails the job with its last error, so a lasting fault stays loud.
+  const errors = Array.from({length:60}, (_, n) => new Error(`actions unavailable ${n}`));
+  let now = 0, calls = 0;
+  const warnings = [];
+  await assert.rejects(run({plan:async () => { throw errors[calls++]; }}, {warning:message => warnings.push(message)},
+    {env:{GITHUB_WORKSPACE:workspace, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
+    {now:() => now}, wait(delay => now += delay)), actual => actual === errors[calls - 1]);
+  assert.equal(now, 100 * minute);
+  assert.equal(warnings.length, calls - 1);
+  // The last plan starts before the deadline plus one 2-minute wait; 15 minutes cover setup and that plan, so the step's own
+  // error, not the job timeout, ends planning that never succeeds.
+  assert.ok(candidate['timeout-minutes'] >= 100 + 2 + 15, 'the job outlasts the wait and the plan after it');
 });
 
 // Planning and promotion read the head's platform proof and the same suite gate.

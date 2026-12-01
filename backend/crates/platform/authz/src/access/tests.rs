@@ -71,7 +71,7 @@ pub(super) fn grant(scope: NodePath, lines: Vec<RoleLine>, branches: BranchScope
     }
 }
 
-fn all_grant(scope: NodePath, lines: Vec<RoleLine>) -> HeldGrant {
+pub(super) fn all_grant(scope: NodePath, lines: Vec<RoleLine>) -> HeldGrant {
     grant(scope, lines, BranchScope::All)
 }
 
@@ -85,7 +85,7 @@ pub(super) fn subject(t: &Tree, is_ops: bool, grants: Vec<HeldGrant>) -> AccessS
     }
 }
 
-fn allows(slice: &AccessSlice, action: &str, at: &NodePath) -> bool {
+pub(super) fn allows(slice: &AccessSlice, action: &str, at: &NodePath) -> bool {
     slice.allows(action, at).expect("decides")
 }
 
