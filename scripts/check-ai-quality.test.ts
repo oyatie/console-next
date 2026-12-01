@@ -245,7 +245,13 @@ test("dependency control: notes bind added/changed requirements to exact lock ve
 });
 
 test("CLI control: pass fixture → planted refusal → baseline laundering refusal → restored pass", () => {
-  const root = fixture({});
+  // The gate hands dead-code every program module: an export read only through an alias in an unscanned generated file stays live.
+  const main = 'import "./values"; import * as gen from "./routes.gen"; void gen.aliasGen;\n';
+  const root = fixture({
+    "apps/web/src/main.tsx": main,
+    "apps/web/src/values.ts": "export const viaGen = 1;",
+    "apps/web/src/routes.gen.ts": 'export { viaGen as aliasGen } from "./values";',
+  });
   const cli = (args: string[] = []) => run(["--root", root, "--base", "fixture-base", ...args]);
   expect(cli().status).toBe(0);
   put(root, "apps/web/src/main.tsx", "try { write(); } catch {}\n");
@@ -256,7 +262,7 @@ test("CLI control: pass fixture → planted refusal → baseline laundering refu
   expect(report.status).toBe(0);
   put(root, "scripts/quality/baseline.json", report.stdout);
   expect(cli().stderr).toContain("baseline must only shrink");
-  put(root, "apps/web/src/main.tsx", "export {};\n");
+  put(root, "apps/web/src/main.tsx", main);
   put(root, "scripts/quality/baseline.json", "{}");
   expect(cli().status).toBe(0);
   expect(cli(["--base", "missing-ref"]).status).toBe(1);
