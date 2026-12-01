@@ -20,7 +20,7 @@ test.beforeAll(() => loadCatalog("ko"));
 async function mount(page: Page, allowed: boolean) {
   const screen = await mockScreen(page, screens[0], "empty");
   const cap = { feature: "served_evaluation_tasks", permission: "allow" as const, org_wide: true,
-    branch_scope: { kind: "all" as const }, scoped: false };
+    branch_scope: { kind: "all" as const }, scoped: false, source: "enrollment" as const };
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: { ...authz, capabilities: allowed ? [cap] : [] } });
   return screen;
 }
