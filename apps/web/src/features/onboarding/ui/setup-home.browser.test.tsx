@@ -31,8 +31,8 @@ const step = (key: string, group: ChecklistStep["group"], state: ChecklistStep["
   key, group, state, action: "register", can_act: true, needs: key === "passkey" ? "own_account" : "org::edit", skippable: false,
   counts: { entities: 1, workplaces: 1, units: 1, people: 0, unplaced: 0, entity_unknown: 0 }, paths: ["one"], ...extra,
 } as ChecklistStep);
-// A tenant registering its first department, as another session finishes it: 조직 구성 (no reason under its reference)
-// hands the open step to the passkey step (a reason under its reference).
+// A tenant registering its first department, as another session finishes it: the org step (no reason under its
+// reference) hands the open step to the passkey step (a reason under its reference).
 const checklist = (org: ChecklistStep["state"]): Checklist => {
   const steps = [
     step("entity", "company", "done"), step("workplace", "company", "done"), step("org", "operations", org),
