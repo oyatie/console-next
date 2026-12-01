@@ -48,7 +48,8 @@ export function ServerPicker(p: {
   /**
    * The search failed: the message stands in for the count, and the list shows neither its empty state nor the
    * no-match escape. An empty list closes, so it never covers the caller's recovery below the field, and the
-   * field's message then alerts the failure. An element brings its own alert, as `CommandError` does.
+   * field's message alerts the failure in the list's place. A failure that arrives with the list closed is the
+   * caller's to report, as a page reports its own read. An element brings its own alert, as `CommandError` does.
    */
   readError?: ReactElement | string;
   /** What is wrong with the pick, such as none made: the list, its count and the no-match escape stay. */
@@ -61,6 +62,8 @@ export function ServerPicker(p: {
   const input = useRef<HTMLInputElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const onOpenChange = useNonModalSurroundings(input, popover);
+  const [open, setOpen] = useState(false);
+  const [alerted, setAlerted] = useState(false);
   const homonyms = homonymOf(p.options, pending);
   const picked = useRef<string | null>(null);
   const pick = (key: string | null) => {
@@ -99,9 +102,11 @@ export function ServerPicker(p: {
   const none = p.value === null && !pending && p.query.trim() !== "" && !p.loading && p.readError == null && p.options.length === 0;
   const problem = p.readError ?? p.error;
   const truncated = !p.loading && p.total != null && p.options.length > 0 && p.total > p.options.length;
-  // While results remain, the list's header reports the failure. An alert is spoken when it is inserted, so the
-  // message's line is keyed to mount anew as one; a status region mounted together with its text is not spoken.
-  const alert = typeof p.readError === "string" && p.options.length === 0;
+  // While results remain, the list's header reports the failure. A failure that empties the open list closes it, so
+  // the message alerts it instead, held after the close; its line is keyed to mount anew as an alert, since a status
+  // region mounted together with its text is not spoken.
+  const alert = typeof p.readError === "string" && p.options.length === 0 && (alerted || open);
+  if (alert !== alerted) setAlerted(alert);
 
   return (
     <div className={css.picker} data-readonly={p.readOnly || undefined}>
@@ -110,7 +115,7 @@ export function ServerPicker(p: {
         items={p.options}
         inputValue={p.query}
         onInputChange={p.onQueryChange}
-        onOpenChange={onOpenChange}
+        onOpenChange={(next) => { setOpen(next); onOpenChange(next); }}
         selectedKey={pending ? pending.id : (p.value ?? null)}
         onSelectionChange={(k) => pick(k === null ? null : String(k))}
         menuTrigger={p.readOnly ? "manual" : "input"}

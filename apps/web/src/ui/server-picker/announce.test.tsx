@@ -33,25 +33,40 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-async function fail() {
+const picker = (name: string) => page.getByRole("combobox", { name, exact: true });
+
+async function fail(open?: string) {
   await page.goto(`${server.resolvedUrls!.local[0]}picker-announce`);
-  await expectElement(page.getByRole("combobox", { name: "Results", exact: true })).toBeVisible();
+  await expectElement(picker("Results")).toBeVisible();
+  if (open) {
+    await picker(open).press("ArrowDown");
+    await expectElement(page.locator(".popover")).toHaveCount(1);
+  }
   const spoken = await listen(page);
   await page.evaluate(() => (window as unknown as { fail: () => void }).fail());
-  await expectElement(page.getByRole("combobox", { name: "Results", exact: true })).toHaveAccessibleDescription("Results failed");
+  await expectElement(picker("Results")).toHaveAccessibleDescription("Results failed");
   return spoken;
 }
 
-test("a failure that closes the list is spoken once, given as text or as its own alert", async () => {
+for (const name of ["Text", "Element"]) test(`a failure that closes the open list is spoken once, in the list's place: ${name}`, async () => {
+  const spoken = await fail(name);
+  await expectElement(page.locator(".popover")).toHaveCount(0);
+  await expectElement(page.locator(".field").filter({ has: picker(name) }).getByRole("alert")).toHaveText(`${name} failed`);
+  expect((await spoken()).filter(said => said.startsWith(name))).toEqual([`${name} failed`]);
+});
+
+test("a failure that arrives with the list closed is the caller's to report, unless it is its own alert", async () => {
   const spoken = await fail();
-  expect((await spoken()).filter(text => text.includes("failed")).sort()).toEqual(["Element failed", "Text failed"]);
+  await expectElement(picker("Text")).toHaveAccessibleDescription("Text failed");
+  await expectElement(page.locator(".field").filter({ has: picker("Text") }).getByRole("alert")).toHaveCount(0);
+  expect((await spoken()).filter(said => said.includes("failed"))).toEqual(["Element failed"]);
 });
 
 test("while results remain, only the open list's header reports the failure", async () => {
   await fail();
   const live = page.getByRole("status", { includeHidden: true }).or(page.getByRole("alert", { includeHidden: true })).filter({ hasText: "Results failed" });
   await expectElement(live).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Results", exact: true }).press("ArrowDown");
+  await picker("Results").press("ArrowDown");
   await expectElement(page.getByRole("option")).toHaveCount(3);
   await expectElement(page.locator(".popover").getByRole("status")).toHaveText("Results failed");
   await expectElement(live).toHaveCount(1);
