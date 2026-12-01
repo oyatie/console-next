@@ -122,7 +122,9 @@ test("pilot roles: no presets, a role made in setup, granted for go-live, enforc
   await expect(admin.getByRole("row", { name: /김인사/ })).toContainText("적용 중");
   await go(hr, "/people");
   await expect(hr.getByRole("heading", { name: t("roster.head.title"), level: 1, exact: true })).toBeVisible();
-  await expect(hr.getByRole("link", { name: "권한" })).toHaveCount(0);
+  // The main menu offers the roster, and no link opens access management (the bar's 권한상사 link is the company).
+  await expect(hr.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
+  await expect(hr.getByRole("link", { name: "권한", exact: true })).toHaveCount(0);
   await go(hr, "/access/roles");
   await expect(hr.getByRole("main").getByRole("heading", { name: t("common.denied.title.plain"), exact: true })).toBeVisible();
 });

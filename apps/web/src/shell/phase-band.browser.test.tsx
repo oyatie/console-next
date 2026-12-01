@@ -3,6 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { authz, checklist, failure, user } from "../../../../e2e/mock/fixtures";
+import { chromium } from "../lib/browser-test";
 import { navFixture } from "./nav.browser-fixture";
 
 beforeAll(() => loadCatalog("ko"));
@@ -193,4 +194,59 @@ for (const late of ["onboarding/checklist", "access/me"]) test(`a band whose rea
     await page.getByRole("link", { name: "Period locks", exact: true }).click();
     await element(band.filter({ hasText: t("setup.receipt.started.title") })).toBeVisible();
   } finally { held.resolve(); await browser.close(); await server.close(); }
+}, 60_000);
+
+for (const style of ["baseline", "console"] as const) {
+  test(`${style}: go-live seen from another session leaves the page head as drawn until the next page`, async () => {
+    const { server, browser, page } = await navFixture(chromium, style);
+    let phase = "SETUP";
+    // An account that cannot read the setup checklist: its band is the setup line, with no receipt to replace it.
+    await page.route("**/api/v1/access/me", route => route.fulfill({ json: { account_id: user.id, is_ops: false, phase, as_of: user.created_at, entries: [] } }));
+    try {
+      await page.goto(new URL("/people", server.resolvedUrls!.local[0]!).href);
+      const head = page.getByRole("heading", { name: "Setup", exact: true }).locator("xpath=ancestor::header");
+      await element(head.locator('[data-phase-band="setup"]')).toBeVisible();
+      const before = await head.boundingBox();
+      const link = await page.getByRole("link", { name: "Period locks", exact: true }).boundingBox();
+      phase = "OPERATING";
+      const reread = page.waitForResponse("**/api/v1/access/me");
+      await page.evaluate(() => window.refetchNavDecisions());
+      await reread;
+      // The setup line is gone; its row stays, empty, and nothing under it moves.
+      await element(head.locator("[data-phase-band]")).toHaveCount(0);
+      expect(await head.boundingBox()).toEqual(before);
+      expect(await page.getByRole("link", { name: "Period locks", exact: true }).boundingBox()).toEqual(link);
+      // The next page draws the operating head, without the row.
+      await page.getByRole("link", { name: "Period locks", exact: true }).click();
+      await element(page).toHaveURL(/\/people\/period-locks$/);
+      await element(head.locator("[data-phase-slot]")).toHaveCount(0);
+      expect((await head.boundingBox())!.height).toBeLessThan(before!.height);
+    } finally { await browser.close(); await server.close(); }
+  }, 60_000);
+}
+
+test("a reader's setup line gives way in place to the go-live receipt", async () => {
+  const { server, browser, page } = await navFixture(chromium, "console");
+  let operating = false;
+  const goLiveAt = new Date().toISOString();
+  await page.route("**/api/v1/me/authz", route => route.fulfill({ json: authz }));
+  await page.route("**/api/v1/settings", route => route.fulfill({ json: { can_change: false, items: [{ key: "onboarding.receipt_days", value: 2 }] } }));
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { account_id: user.id, is_ops: true, phase: operating ? "OPERATING" : "SETUP", as_of: user.created_at, entries: [] } }));
+  await page.route("**/api/v1/onboarding/checklist", route => route.fulfill({ json: operating ? { ...checklist, go_live_at: goLiveAt } : { ...checklist, phase: "SETUP", go_live_at: null } }));
+  try {
+    await page.goto(new URL("/people", server.resolvedUrls!.local[0]!).href);
+    const head = page.getByRole("heading", { name: "Setup", exact: true }).locator("xpath=ancestor::header");
+    await element(head.locator('[data-phase-band="setup"]')).toBeVisible();
+    const before = await head.boundingBox();
+    const link = await page.getByRole("link", { name: "Period locks", exact: true }).boundingBox();
+    operating = true;
+    // Access first, as the go-live hint reaches it at once; the checklist follows.
+    await page.evaluate(() => window.refetchNavDecisions());
+    await element(head.locator("[data-phase-band]")).toHaveCount(0);
+    expect(await head.boundingBox()).toEqual(before);
+    await page.evaluate(() => window.__refetchChecklist());
+    await element(head.locator('[data-phase-band="started"]')).toBeVisible();
+    expect(await head.boundingBox()).toEqual(before);
+    expect(await page.getByRole("link", { name: "Period locks", exact: true }).boundingBox()).toEqual(link);
+  } finally { await browser.close(); await server.close(); }
 }, 60_000);

@@ -81,7 +81,13 @@ export function PhaseBand({ children, operatingSince }: { children: ReactNode; o
   const autoCancelled = useSyncExternalStore(subscribeCancelledRecovery, cancelledRecoveryNotice, () => false);
   // Access can observe go-live before the matching checklist refresh supplies its receipt.
   const transitioning = access.data?.phase === "OPERATING" && data?.phase === "SETUP" && q.isFetching;
-  const slot = late ? null : transitioning ? <div className={s.band} aria-hidden="true" /> : <PhaseSlot phase={band === "started" && dismissed === receipt ? null : band} text={text} dismiss={dismiss} />;
+  // Go-live seen from another session ends setup between inputs: the page drawn in setup keeps its band's row, empty,
+  // until the next page, as the main menu keeps its entries. A receipt that follows takes the row.
+  const [setupOn, setSetupOn] = useState<string>();
+  const keep = band === "setup" ? page : band === null && access.data?.phase === "OPERATING" && setupOn === page ? setupOn : undefined;
+  if (keep !== setupOn) setSetupOn(keep);
+  const ended = band === null && keep !== undefined;
+  const slot = late ? null : transitioning || ended ? <div className={s.band} data-phase-slot aria-hidden="true" /> : <PhaseSlot phase={band === "started" && dismissed === receipt ? null : band} text={text} dismiss={dismiss} />;
   return <PagePhase value={{ slot, settled: decided }}>
     {!decided && <div className="page"><Skeleton bones={["crumb", "title", "line", "row", "row", "row"]} label={t("common.loading")} /></div>}
     <div className={s.content} data-phase-pending={!decided || undefined} inert={!decided} aria-hidden={!decided || undefined}>
