@@ -144,7 +144,10 @@ export function useView(viewport: RefObject<HTMLElement | null>, size: { w: numb
     padding.current = i;
     // Only bars settling on the same canvas: a canvas that changed size is the resize effect's (it keeps the view).
     if (!d.w || !size.w || d.w !== was.current.w || d.h !== was.current.h) return;
-    if (toggled) return void (auto.current = false);
+    if (toggled) auto.current = false;
+    // A bar that came (the crumbs, a drag's banner) is never cleared by moving the chart; one that went can leave a
+    // taller receipt below, which still keeps the cursor clear in the same commit.
+    if (toggled && i.top > before.top) return;
     if (auto.current) setView(initial(d.w));
     else if (keep && (i.top > before.top || i.bottom > before.bottom)) reveal(keep, keepAlso);
   };

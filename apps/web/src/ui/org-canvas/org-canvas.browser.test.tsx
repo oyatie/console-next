@@ -6,7 +6,8 @@ let mounted: MountedGallery;
 
 beforeAll(async () => {
   // The layer draws a mark at the top of the area it is given (`visible`), the area clear of the floating bars. The
-  // keyboard's box (`keep`) sits where the top bar lands over it.
+  // keyboard's box (`keep`) sits where the top bar lands over it; `low()` moves it near the bottom, where a receipt
+  // taller than the find's status lands over it when the top bar goes.
   mounted = await mountBrowserModule({
     slug: "org-canvas-bars",
     readySelector: "#edge",
@@ -21,14 +22,18 @@ beforeAll(async () => {
       document.documentElement.dataset.experience = 'console';
       function Screen() {
         const [top, setTop] = useState(false);
+        const [low, setLow] = useState(false);
+        window.low = () => setLow(true);
         return h('div', null,
           h('button', { id: 'toggle', onKeyDown: e => { if (e.key === 'Enter') setTop(v => !v); } }, 'crumbs'),
           h('div', { style: { display: 'flex', height: '600px' } },
             h(OrgCanvas, {
-              label: 'chart', resetKey: 'r', size: { w: 600, h: 1200 }, lines: [], minimap: false, keep: { x: 10, y: 10, w: 50, h: 20 },
+              label: 'chart', resetKey: 'r', size: { w: 600, h: 1200 }, lines: [], minimap: false, keep: { x: 10, y: low ? 480 : 10, w: 50, h: 20 },
               top: top ? h('p', { id: 'bar', style: { height: '60px', margin: 0 } }, 'crumbs') : undefined,
+              gutter: low && !top ? h('p', { id: 'receipt', style: { height: '120px', margin: 0 } }, 'receipt') : undefined,
               layer: (zoom, visible) => h('i', { id: 'edge', style: { position: 'absolute', left: 0, top: visible.y + 'px', width: '8px', height: '8px' } }),
-            }, h('b', { id: 'box', style: { position: 'absolute', left: '10px', top: '10px', width: '50px', height: '20px' } }))));
+            }, h('b', { id: 'box', style: { position: 'absolute', left: '10px', top: '10px', width: '50px', height: '20px' } }),
+              h('b', { id: 'low', style: { position: 'absolute', left: '10px', top: '480px', width: '50px', height: '20px' } }))));
       }
       createRoot(document.getElementById('root')).render(h(Screen));
     `,
@@ -76,4 +81,39 @@ test("a top bar that comes or goes is allowed for in the frame that draws it, an
       expect(f.box, `the chart under the bar: ${JSON.stringify(seen)}`).toBe(box);
     }
   }
+});
+
+// Find closing can swap its status for a taller receipt in the same commit: the keyboard's box is still brought clear
+// of the bottom bar in that commit, never a frame later.
+test("the keyboard's box is kept clear of a bottom bar that grows as the top bar goes", async () => {
+  const { page } = mounted;
+  await page.locator("#toggle").focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.locator("#bar").count()).toBe(1);
+  await page.evaluate(() => (window as unknown as { low: () => void }).low());
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const clear = () => page.evaluate(() => {
+    const low = document.getElementById("low")!.getBoundingClientRect();
+    const bar = document.querySelector("section")!.lastElementChild!.getBoundingClientRect();
+    return { low: low.bottom, bar: bar.top, receipt: !!document.getElementById("receipt") };
+  });
+  const before = await clear();
+  expect(before.low, "clear of the bottom bar before").toBeLessThanOrEqual(before.bar - 8);
+  await page.evaluate(() => {
+    const seen: { low: number; bar: number; receipt: boolean }[] = [];
+    (window as unknown as { lows: typeof seen }).lows = seen;
+    const tick = () => {
+      const low = document.getElementById("low")!.getBoundingClientRect();
+      const bar = document.querySelector("section")!.lastElementChild!.getBoundingClientRect();
+      seen.push({ low: low.bottom, bar: bar.top, receipt: !!document.getElementById("receipt") });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.locator("#receipt").count()).toBe(1);
+  await page.waitForTimeout(300);
+  const seen = await page.evaluate(() => (window as unknown as { lows: { low: number; bar: number; receipt: boolean }[] }).lows.splice(0));
+  expect(seen.filter(f => f.receipt).length).toBeGreaterThan(5);
+  for (const f of seen) expect(Math.round(f.low), `the box under a grown bottom bar: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(Math.round(f.bar - 8));
 });
