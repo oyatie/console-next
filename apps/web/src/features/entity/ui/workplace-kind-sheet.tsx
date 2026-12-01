@@ -5,7 +5,7 @@ import type { Workplace, WorkplaceKind } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { EntityError } from "./entity-error";
-import { ReadInSheet } from "./fresh-entity";
+import { ReadInSheet } from "../../../ui/sheet/read-in-sheet";
 import { STRUCTURE_READS } from "../../../reference/org/api";
 import { Button } from "../../../ui/button/button";
 import { Sheet } from "../../../ui/sheet/sheet";

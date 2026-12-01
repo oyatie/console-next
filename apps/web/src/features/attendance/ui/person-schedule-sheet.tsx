@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { ReadInSheet } from "../../entity/ui/fresh-entity";
+import { ReadInSheet } from "../../../ui/sheet/read-in-sheet";
 import { patternsQuery } from "../api";
 import { refusalText } from "../present";
 import { AssignSheet, type AssignTarget } from "./assign-sheet";
