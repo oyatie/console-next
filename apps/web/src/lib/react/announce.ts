@@ -62,12 +62,10 @@ const focusWhen = (allowed: () => boolean, ownsRestore: boolean, ...ids: string[
   };
   const stop = () => {
     cancelled = true;
-    document.removeEventListener("pointerdown", stop, true);
-    document.removeEventListener("keydown", stop, true);
+    unlisten();
     document.removeEventListener("react-aria-focus-scope-restore", ownRestore, true);
   };
-  document.addEventListener("pointerdown", stop, true);
-  document.addEventListener("keydown", stop, true);
+  const unlisten = onUserInput(stop);
   if (ownsRestore) document.addEventListener("react-aria-focus-scope-restore", ownRestore, true);
   const tick = () => {
     if (cancelled) return;
