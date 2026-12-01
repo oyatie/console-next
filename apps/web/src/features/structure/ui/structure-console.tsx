@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { QueryState } from "../../../lib/react/query-state";
-import type { ReadState } from "../../../lib/react/query-view";
+import { queryView, type ReadState } from "../../../lib/react/query-view";
 import { HeadcountBasis } from "../../../reference/org/ui/headcount-basis";
 import { Segmented } from "../../../ui/button/segmented";
 import { Chip } from "../../../ui/chip";
@@ -199,7 +199,6 @@ export function StructureConsole({
                 }
                 inspector={proposing ? proposal : stacked ? (side ? side.children : null) : side}
                 inspectorLabel={proposing ? t("structure.side") : stacked ? undefined : side ? side.label : t("structure.side")}
-                foot={diff ? <CompareResults result={diff} /> : undefined}
                 overlays={!cmd.readOnly ? sheets : undefined}
                 statusSegments={
                   s
@@ -210,6 +209,9 @@ export function StructureConsole({
                     : undefined
                 }
               />
+              {/* The period's records follow the chart, as a page continues, so they never take the chart's height; a
+                  refusal withholds them with the chart. */}
+              {diff && !["denied", "not-found"].includes(queryView(pageRead)) ? <CompareResults result={diff} /> : null}
             </>
           );
         }}
