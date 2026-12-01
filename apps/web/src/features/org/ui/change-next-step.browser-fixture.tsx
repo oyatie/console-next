@@ -23,7 +23,7 @@ const none = () => undefined;
 const flat = new URLSearchParams(location.search).has("flat");
 
 /** A rejected change's next step, offered to its drafter: redraft it. */
-function Fixture() {
+export function Fixture() {
   return (
     <main>
       <ChangeNextStep d={rejected} s={{ kind: "redraft", step }} title="Platform team" n={{ region: none, branch: none, unit: none }} today="2026-12-01"
