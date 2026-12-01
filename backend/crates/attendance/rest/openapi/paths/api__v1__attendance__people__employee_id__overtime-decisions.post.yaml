@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "entity", "engine": "cedar"}
+tags: [attendance]
+security: [{ bearerAuth: [] }]
+operationId: decideAttendanceOvertime
+summary: Record a signed decision on an overtime interval or reverse a specific decision
+parameters:
+  - { name: employee_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+  - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
+requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceOvertimeDecisionInput' } } } }
+responses:
+  '200': { description: Idempotent replay of the same intent, content: { application/json: { schema: { $ref: '#/components/schemas/Uuid' } } } }
+  '201': { description: Permanent decision identifier, content: { application/json: { schema: { $ref: '#/components/schemas/Uuid' } } } }
+  '409': { description: Decision has changed or the interval is already covered or lacks recorded excess work, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } } }
+  '401': { $ref: '#/components/responses/Unauthorized' }
+  '403': { $ref: '#/components/responses/Forbidden' }
+  '404': { $ref: '#/components/responses/NotFound' }
+  '422': { $ref: '#/components/responses/ValidationError' }

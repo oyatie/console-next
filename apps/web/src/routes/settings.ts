@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRoute, lazyRouteComponent, type AnyRoute } from "@tanstack/react-router";
 import { app, screen } from "./app";
-import { settingsRequirement } from "../shell/settings-views";
+import { overtimeReadAccess, benefitsAccess } from "./route-reads";
+import { settingsRequirement } from "../shell/settings-destinations";
 
 export const settingsRoute = createRoute({
   getParentRoute: () => app,
@@ -16,4 +17,18 @@ export const settingsRoute = createRoute({
     section: typeof search.section === "string" ? search.section : undefined,
   }),
   component: lazyRouteComponent(screen(() => import("../features/settings/ui/settings-hub")), "SettingsHub"),
+});
+
+export const overtimeSettingsRoute = createRoute({
+  getParentRoute: () => app,
+  path: "/settings/overtime",
+  staticData: { access: overtimeReadAccess, floorplan: "P-05", pattern: "settings" },
+  component: lazyRouteComponent(screen(() => import("../features/settings/ui/overtime-work-rule")), "OvertimeWorkRule"),
+});
+
+export const benefitsRoute = createRoute({
+  getParentRoute: () => app,
+  path: "/benefits",
+  staticData: { access: benefitsAccess, floorplan: "P-05", pattern: "settings" },
+  component: lazyRouteComponent(screen(() => import("../features/benefits/ui/benefits-page")), "BenefitsPage"),
 });

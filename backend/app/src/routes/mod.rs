@@ -6,7 +6,7 @@
 //! order-free (overlaps panic either way). Every layer below keeps its place.
 
 #[cfg(any(
-    feature = "support",
+    feature = "support-desk",
     feature = "messenger",
     feature = "notifications",
     feature = "inbox",
@@ -19,7 +19,7 @@ mod comms;
 mod e2e_fixtures;
 pub(crate) mod enrollment;
 #[cfg(any(
-    feature = "dispatch",
+    feature = "workorder-dispatch",
     feature = "logistics",
     feature = "inventory",
     feature = "equipment",
@@ -32,8 +32,8 @@ pub(crate) mod enrollment;
 mod field;
 #[cfg(any(
     feature = "financial",
-    feature = "sales",
-    feature = "reporting",
+    feature = "sales-internal",
+    feature = "reporting-boards",
     feature = "consulting",
     feature = "finance-gl",
     feature = "analytics-quant"
@@ -45,7 +45,7 @@ mod org;
 mod people;
 mod platform;
 pub(crate) mod surfaces;
-#[cfg(any(feature = "workspace", feature = "office"))]
+#[cfg(any(feature = "calendar", feature = "office"))]
 mod workflow;
 
 use std::sync::Arc;
@@ -195,7 +195,7 @@ pub fn build_router(state: AppState) -> Router {
             #[cfg(feature = "payroll")]
             let r = people::mount_payroll(r, &deps);
             // Governance and the ontology engine.
-            #[cfg(feature = "compliance")]
+            #[cfg(feature = "compliance-catalog")]
             let r = org::mount_compliance(r, &deps);
             #[cfg(feature = "integrity")]
             let r = org::mount_integrity(r, &deps);
@@ -208,9 +208,9 @@ pub fn build_router(state: AppState) -> Router {
             // Finance and business.
             #[cfg(feature = "financial")]
             let r = finance::mount_financial(r, &deps);
-            #[cfg(feature = "sales")]
+            #[cfg(feature = "sales-internal")]
             let r = finance::mount_sales(r, &deps);
-            #[cfg(feature = "reporting")]
+            #[cfg(feature = "reporting-boards")]
             let r = finance::mount_reporting(r, &deps);
             #[cfg(feature = "consulting")]
             let r = finance::mount_consulting(r, &deps);
@@ -219,12 +219,14 @@ pub fn build_router(state: AppState) -> Router {
             #[cfg(feature = "analytics-quant")]
             let r = finance::mount_analytics_quant(r, &deps);
             // Field operations, maintenance and assets.
-            #[cfg(feature = "dispatch")]
+            #[cfg(feature = "workorder-dispatch")]
             let r = field::mount_dispatch(r, &deps);
             #[cfg(feature = "logistics")]
             let r = field::mount_logistics(r, &deps);
             #[cfg(feature = "inventory")]
             let r = field::mount_inventory(r, &deps);
+            #[cfg(feature = "equipment-console")]
+            let r = field::mount_equipment_console(r, &deps);
             #[cfg(feature = "equipment")]
             let r = field::mount_equipment(r, &deps);
             #[cfg(feature = "inspection")]
@@ -238,7 +240,7 @@ pub fn build_router(state: AppState) -> Router {
             #[cfg(feature = "production")]
             let r = field::mount_production(r, &deps);
             // Communication.
-            #[cfg(feature = "support")]
+            #[cfg(feature = "support-desk")]
             let r = comms::mount_support(r, &deps);
             #[cfg(feature = "messenger")]
             let r = comms::mount_messenger(r, &deps);
@@ -268,6 +270,8 @@ pub fn build_router(state: AppState) -> Router {
                     .iter()
                     .any(|name| name == "approvals"),
             ));
+            #[cfg(feature = "calendar")]
+            let r = workflow::mount_collaboration(r, &deps);
             // Workflow studio and the workspace.
             #[cfg(feature = "workspace")]
             let r = workflow::mount_workspace(r, &deps, inbox.read_permits.clone());

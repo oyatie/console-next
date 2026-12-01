@@ -21,6 +21,9 @@ parameters:
     minimum: 1
     maximum: 100
     default: 30
+- name: offset
+  in: query
+  schema: {type: integer, format: int64, minimum: 0, default: 0}
 responses:
   '200':
     description: Polls visible to the caller.

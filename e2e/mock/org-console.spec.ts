@@ -150,6 +150,7 @@ async function setupConsoleOrg(
   await mockRoute(page, "get", "/api/v1/org-structure/batches", { status: 200, json: { items: [] } });
   await mockRoute(page, "get", "/api/v1/entity-setup/batches", { status: 200, json: { items: [] } });
   await mockRoute(page, "get", "/api/v1/access/grants", { status: 200, json: [] });
+  await mockRoute(page, "get", "/api/v1/me/requests", { status: 200, json: { items: [], total: 0, offset: 0, limit: 50 } });
   await mockRoute(page, "get", "/api/v1/onboarding/go-live/preview", {
     status: 200,
     json: saeonGoLivePreview(phase),
@@ -192,7 +193,7 @@ for (const width of [1440, 390] as const) {
         await page.goto("/org");
         await expect(page.locator('[data-pattern="canvas"]')).toBeVisible();
         await expect(page.locator("h1")).toHaveCount(1);
-        await expect(page.getByRole("button", { name: t(`structure.view.${width === 390 ? "list" : "chart"}`), exact: true })).toHaveAttribute("aria-pressed", "true");
+        await expect(page.getByRole("button", { name: t("structure.view.chart"), exact: true })).toHaveAttribute("aria-pressed", "true");
         await expectAxe(page, `/org/${width}/${theme}`);
         await fits(page, `/org/${width}/${theme}`);
         await capture(page, width, "org", theme, width === 1440);
@@ -371,6 +372,48 @@ test("Baseline experience parity remains intact on /org and /org/entities/$id", 
   }
 });
 
+// The as-of date is the way out of a failed first read, so the strip that holds it, and its focus, stay through the
+// read it starts and that read's failure.
+test("Console /org keeps the as-of strip and its focus through a failed first read and the read it starts", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture } = await setupConsoleOrg(page, { theme: "light" });
+  await mockRoute(page, "get", "/api/v1/org-structure", { status: 503, json: failure("service_unavailable") });
+  const held = Promise.withResolvers<void>();
+  try {
+    await page.goto("/org");
+    const main = page.getByRole("main");
+    const alert = main.getByRole("alert");
+    await expect(alert).toBeVisible({ timeout: 15_000 });
+    const strip = main.getByRole("group", { name: t("structure.toolbar"), exact: true });
+    await expect(strip).toBeVisible();
+    const trigger = strip.getByRole("button", { name: new RegExp(`^${t("asof.label")} · `) });
+    await expect(trigger).toBeVisible();
+
+    let requested = false;
+    await mockRoute(page, "get", "/api/v1/org-structure", async () => {
+      requested = true;
+      await held.promise;
+      return { status: 503, json: failure("service_unavailable") };
+    });
+    await trigger.click();
+    const field = page.getByRole("dialog", { name: t("asof.label"), exact: true }).getByRole("textbox", { name: t("asof.label"), exact: true });
+    await field.fill("2026-01-01");
+    await field.press("Tab");
+    await expect.poll(() => requested).toBe(true);
+    await expect(alert).toHaveCount(0);
+    await expect(strip).toBeVisible();
+    await expect(trigger).toBeFocused();
+    held.resolve();
+    await expect(alert).toBeVisible({ timeout: 15_000 });
+    await expect(trigger).toBeFocused();
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    held.resolve();
+    await page.close();
+    fixture.release();
+  }
+});
+
 test("PatternShell forwards keepOnLoss/back on /org/changes/$id and own/back on /requests/missing-req", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { fixture, change } = await setupConsoleOrg(page, { theme: "light", refusalOnChangeRefetch: true });
@@ -422,6 +465,36 @@ test("Console /org/move locks body, saveDraft, AddMore, and Ctrl+Enter on 403 re
     expect(await tree.evaluate((el) => Boolean(el.closest("[inert]")))).toBe(true);
     await submit.dispatchEvent("keydown", { key: "Enter", ctrlKey: true });
     expect(writes).toBe(1);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
+test("Console /org appoints workplace head via PUT /api/v1/workplaces/{workplaceId}/head", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture, entities } = await setupConsoleOrg(page, { theme: "light" });
+  const wp = entities.items[0]!.workplaces[0]!;
+  const emp = { ...baseEmployees(1)[0]!, id: "00000000-0000-4000-8350-000000000999", name: "Site Head", status: "ACTIVE" as const, legal_entity_id: entities.items[0]!.id, workplace_id: wp.id, org_unit_id: null };
+  await mockRoute(page, "get", "/api/v1/employees", { status: 200, json: { items: [emp], total: 1, limit: 20, offset: 0, next_cursor: null } });
+  await mockRoute(page, "get", "/api/v1/workplaces/{workplaceId}/end-options", { status: 200, json: { id: wp.id, phase: "OPERATING" as const, delete: { allowed: false }, close: { allowed: true }, open_exit_cases: [], can_manage: true } });
+  await mockRoute(page, "get", "/api/v1/workplaces/{workplaceId}/revisions", { status: 200, json: { items: [] } });
+  let putBody: unknown = null;
+  await mockRoute(page, "put", "/api/v1/workplaces/{workplaceId}/head", req => {
+    putBody = req.postDataJSON();
+    return { status: 200, json: { record: { ...wp, head: { employee_id: emp.id, name: emp.name, since: "2026-11-10", concurrent: false } }, warnings: [], change_mode: "GOVERNED" as const } };
+  });
+  try {
+    await page.goto(`/org?sel=${wp.id}&act=wp-head`);
+    const sheet = page.getByRole("dialog", { name: t("workplace.head.appoint"), exact: true });
+    await expect(sheet).toBeVisible();
+    const picker = sheet.getByRole("combobox", { name: t("workplace.head.field"), exact: true });
+    await picker.press("ArrowDown");
+    await page.getByRole("option", { name: /Site Head/ }).click();
+    await sheet.getByRole("button", { name: commitLabel({ kind: "orgHead", mode: "assign" }), exact: true }).click();
+    await expect(sheet).toBeHidden();
+    expect(putBody).toEqual({ head_employee_id: emp.id });
     expect(fixture.unexpected).toEqual([]);
   } finally {
     await page.close();

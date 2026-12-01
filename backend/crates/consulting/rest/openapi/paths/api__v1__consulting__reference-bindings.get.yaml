@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [consulting]
+operationId: getConsultingReviewedReference
+security: [{ bearerAuth: [] }]
+parameters:
+- { name: kind, in: query, required: true, schema: { type: string, enum: [DOCUMENT, EVIDENCE, KPI_DEFINITION, ONTOLOGY_INSTANCE] } }
+- { name: sourceId, in: query, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+- { name: sourceVersion, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+responses:
+  '200': { description: Previously reviewed revision, content: { application/json: { schema: { $ref: '#/components/schemas/ConsultingBoundReference' } } } }
+  '403': { description: Missing enrollment or source review permission }
+  '404': { description: No binding for this revision in the tenant }

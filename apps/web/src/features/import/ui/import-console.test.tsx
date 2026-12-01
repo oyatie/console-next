@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, expect, test } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import { loadCatalog, t } from "@console/i18n";
+import { runQuery, type ImportRun } from "../api";
+import type { ImportReport } from "../domain/contract";
+import { DoneStep } from "./done-step";
+import { ImportConsole } from "./import-console";
+
+beforeAll(() => loadCatalog("ko"));
+
+const appliedRun: ImportRun = {
+  id: "r1", source_filename: "synthetic-roster.xlsx", status: "APPLIED", apply_job_state: "done",
+  created_at: "2026-10-01T02:00:00Z", applied_at: "2026-10-01T02:00:00Z", applied_by: { id: "operator", name: "Synthetic operator" },
+  apply_summary: { input_rows: 3, inserted: 3, updated: 0, skipped: 0, companies: [] },
+  rolled_back_at: null, rolled_back_by: null, rollback_reason_code: null, rollback_note: null,
+  rollback: { job: null, refusal_code: null, mode: "GOVERNED", window_until: null, window_days: 14, pending_request: null }, allowed: [],
+};
+const labels = () => [t("import.again"), t("import.viewEmployees")];
+
+/** The applied run's page markup, and the result card inside it. */
+async function applied(component: () => ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, staleTime: Infinity } } });
+  await client.prefetchQuery({ ...runQuery(appliedRun.id), queryFn: async () => appliedRun });
+  const root = createRootRoute({ component: Outlet });
+  const app = createRoute({ getParentRoute: () => root, id: "app", component: Outlet });
+  const page = createRoute({ getParentRoute: () => app, path: "/people/import", validateSearch: (search: Record<string, unknown>) => search, component });
+  const router = createRouter({ routeTree: root.addChildren([app.addChildren([page])]), history: createMemoryHistory({ initialEntries: [`/people/import?run=${appliedRun.id}`] }) });
+  await router.load();
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  const card = html.match(/<section[^>]*aria-labelledby="import-done"[\s\S]*?<\/section>/)?.[0] ?? "";
+  expect(card).toContain(appliedRun.source_filename);
+  return { html, card };
+}
+
+test("the applied result offers each next step once, from the wizard's action bar", async () => {
+  const { html, card } = await applied(ImportConsole);
+  for (const label of labels()) {
+    expect(html.split(`>${label}</a>`), label).toHaveLength(2);
+    expect(card, label).not.toContain(`>${label}</a>`);
+  }
+});
+
+const skippedReport = { skipped_rows: [{ sheet: "Sheet1", row: 2, source_key: "synthetic-key", outcome: "skipped" }] } as ImportReport;
+
+test.each([[false, false], [false, true], [true, false], [true, true]] as const)("the result card keeps its own next steps only outside the Console shell (shell: %s, skipped rows: %s)", async (shell, skipped) => {
+  // Classic omits the prop, as its page does.
+  const { card } = await applied(() => <DoneStep runId={appliedRun.id} shellActions={shell || undefined} report={skipped ? skippedReport : undefined} />);
+  for (const label of labels()) expect(card.includes(`>${label}</a>`), label).toBe(!shell);
+  expect(card.includes(t("import.downloadSkippedCsv", { count: 1 }))).toBe(skipped);
+  expect(card.includes("form__actions"), "an empty action row").toBe(!shell || skipped);
+});

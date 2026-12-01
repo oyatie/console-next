@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { expectAccessible } from "./a11y";
-import { tenantOnboardSubmit, tenantSlugField, firstSignIn, go, kstDate, option, registerEmployee, routeReady, takeCode, unique, vendorPage } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, kstDate, option, registerEmployee, routeReady, takeCode, unique, vendorPage } from "./flows";
 import { REGISTRATION_FIXTURES, acceptSetupTerms, setupCompany, setupRail, brnDisplay } from "./setup-flows";
 import { signOff } from "./sheet";
 import { apiOf, bearerOf } from "./helpers/api";
@@ -20,7 +20,7 @@ test("a solo ops account registers a person and closes their exit alone, with no
   const v = await vendorPage(browser);
   await go(v, "/platform");
   await v.getByRole("button", { name: "고객 계정 개설" }).click();
-  await v.getByLabel("고객 이름").fill("혼자상사");
+  await tenantNameField(v).fill("혼자상사");
   await tenantSlugField(v).fill(unique("solo26"));
   await tenantOnboardSubmit(v).click();
   const admin = await firstSignIn(browser, await takeCode(v));
@@ -56,7 +56,8 @@ test("a solo ops account registers a person and closes their exit alone, with no
   const inbox = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
   await expect(inbox.locator("tbody tr")).toHaveCount(1);
   await expect(inbox.getByRole("button", { name: "패스키 등록", exact: true })).toBeVisible();
-  await expect(admin.getByRole("main")).not.toContainText(/결재|기안/);
+  await expect(inbox.getByRole("button", { name: t("home.worklist.strip.approval") + " 0", exact: true })).toBeVisible();
+  await expect(inbox.locator("tbody")).not.toContainText(/결재|기안/);
 
   // Register, report the exit, and confirm it for HR: the employee leaves at once.
   await registerEmployee(admin, { name: "홀로퇴직", number: "D26-0001", hired: "2024-03-04", unit: "본사" });

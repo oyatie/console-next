@@ -28,6 +28,7 @@ const REQUIRED_CONFIGURED_SURFACES: &[&str] = &[
     "workflow-studio",
     "collaboration",
     "sales",
+    "sales-internal",
     "workorder",
     "workorder-mobile",
     "comms",
@@ -48,7 +49,10 @@ struct RouteSource {
 
 #[path = "openapi_drift/route_sources.rs"]
 mod route_sources;
+#[path = "openapi_drift/surface_inventory.rs"]
+mod surface_inventory;
 use route_sources::{CONFIGURED_ROUTE_SOURCES, platform_route_operations};
+use surface_inventory::configured_source_inventory_paths;
 
 const APP_CARGO_TOML: &str = include_str!("../Cargo.toml");
 const APP_WIRING_DISPATCH_RS: &str = include_str!("../src/wiring/dispatch.rs");
@@ -605,28 +609,6 @@ fn is_openapi_method(value: &str) -> bool {
 struct RouteCall {
     argument: String,
     path: Option<String>,
-}
-
-fn configured_surface_paths(surface_name: &str) -> Option<&'static [&'static str]> {
-    CONFIGURED_ROUTE_SURFACES
-        .iter()
-        .find(|surface| surface.name == surface_name)
-        .map(|surface| surface.paths)
-}
-
-fn configured_source_inventory_paths(surface_name: &str) -> Option<BTreeSet<String>> {
-    let mut inventory = BTreeSet::new();
-    if surface_name == "workorder" {
-        for name in ["workorder", "workorder-mobile"] {
-            let paths = configured_surface_paths(name)?;
-            inventory.extend(paths.iter().map(|path| normalize_path_parameters(path)));
-        }
-        return Some(inventory);
-    }
-
-    let paths = configured_surface_paths(surface_name)?;
-    inventory.extend(paths.iter().map(|path| normalize_path_parameters(path)));
-    Some(inventory)
 }
 
 fn route_calls(source: &'static str, ignored_route_refs: &[&str]) -> Vec<RouteCall> {

@@ -66,6 +66,7 @@ export const enAccessLog = {
   "accessLog.filters": "Access-log filters",
   "accessLog.appliedFilters": "Applied filters",
   "accessLog.filterInvalid": "Check the filters",
+  "accessLog.actorNameUnconfirmed": "Name unconfirmed",
   "accessLog.actorUnavailable": "Unavailable actor",
   "accessLog.filtersUnavailable": "Filters are unavailable",
   "accessLog.filtersUnavailableReason": "Use actor or IP address search to find records.",
@@ -133,4 +134,5 @@ export const enAccessLog = {
   "accessLog.review.error.incomplete": "Review all flagged events before completing the monthly review.",
   "accessLog.review.error.tenantOnly": "Monthly access-log review requires tenant-wide audit permission.",
   "accessLog.review.inspectorTitle": "Audit evidence and review",
+  "accessLog.review.error.selfReview": "You cannot review or clear your own access-log events.",
 } as const;

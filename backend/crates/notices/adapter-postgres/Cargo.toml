@@ -20,9 +20,9 @@ thiserror = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+console-notifications-adapter-postgres = { workspace = true }
 time = { workspace = true }
 console-platform-test-support = { workspace = true }
-console-notifications-adapter-postgres = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]

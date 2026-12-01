@@ -188,6 +188,7 @@ fn app_state(pool: PgPool, public_pem: String) -> Result<AppState, console_app::
 }
 
 async fn seed_branch(pool: &PgPool) -> BranchId {
+    sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) SELECT $1,'work_orders',true,'work-order-fixture' WHERE NOT EXISTS(SELECT 1 FROM tenant_module_enrollments WHERE org_id=$1 AND module_key='work_orders')").bind(*OrgId::one().as_uuid()).execute(pool).await.unwrap();
     let region: uuid::Uuid = sqlx::query_scalar(
         "INSERT INTO regions (name, org_id) VALUES ('Dispatch API Region', $1) RETURNING id",
     )

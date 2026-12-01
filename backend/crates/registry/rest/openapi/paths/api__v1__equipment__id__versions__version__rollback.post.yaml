@@ -8,6 +8,12 @@ description: 'Admin-gated (EquipmentManage), audited. Re-applies the target vers
 security:
 - bearerAuth: []
 parameters:
+- in: header
+  name: If-Match
+  required: false
+  description: Strong validator containing the quoted revision field from the equipment detail.
+  schema:
+    type: string
 - $ref: '#/components/parameters/EquipmentId'
 - name: version
   in: path
@@ -16,6 +22,8 @@ parameters:
     type: integer
     format: int32
 responses:
+  '409':
+    description: Equipment changed since the supplied revision.
   '201':
     description: Rollback landed as a new version.
     content:

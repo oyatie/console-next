@@ -2,8 +2,7 @@ tags:
   - mail
 operationId: testMailAccountConnection
 summary: Test the SMTP connection with the stored credentials
-description: Authenticates to the tenant's configured SMTP server using the stored credentials and reports a structured
-  result. Never leaks the secret; the error_code is a stable, non-secret token. Requires the MailAccountManage feature.
+description: Tests the saved outgoing and incoming connections and returns a structured result. Never leaks the secret; the error_code is a stable, non-secret token. Requires the MailAccountManage feature.
 security:
 - bearerAuth: []
 responses:

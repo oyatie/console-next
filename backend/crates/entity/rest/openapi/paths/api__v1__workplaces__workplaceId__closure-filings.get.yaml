@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- entity
+operationId: workplaceClosureFilings
+summary: Read workplace closure filings and their history
+security:
+- bearerAuth: []
+parameters:
+- name: workplaceId
+  in: path
+  required: true
+  schema: { type: string, format: uuid }
+responses:
+  '200':
+    description: Registration-specific entries including superseded closures.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/WorkplaceClosureFilings'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Requires legal entity management for this workplace.
+  '404':
+    description: Workplace or checklist entry unavailable within scope.

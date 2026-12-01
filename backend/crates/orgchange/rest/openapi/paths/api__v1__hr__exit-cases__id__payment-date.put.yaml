@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- hr
+operationId: planExitPaymentDate
+summary: Record the company payment date for one exit settlement component
+description: Records a payment plan after HQ confirmation. Requires settlement management over this employee.
+  Refuses dates before the payment window and dates after a released statutory deadline. No disbursement is made.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [kind, planned_pay_date]
+        properties:
+          kind:
+            type: string
+            enum: [FINAL_PAY, SEVERANCE_PAY]
+          planned_pay_date:
+            type: string
+            format: date
+          expected_pay_date:
+            type: [string, 'null']
+            format: date
+            description: Previously observed plan. Omitted or null means no existing plan.
+responses:
+  '204':
+    description: Date saved.
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'

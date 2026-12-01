@@ -14,6 +14,10 @@
     "/api/v1/settings": [
       "get"
     ],
+    "/api/v1/settings/overtime-attestations": [
+      "get",
+      "post"
+    ],
     "/api/v1/settings/{key}": [
       "post"
     ],
@@ -22,6 +26,8 @@
     ]
   },
   "schemas": [
+    "CreateOvertimeAttestationRequest",
+    "OvertimeRuleAttestation",
     "ReasonCatalogEntry",
     "ReasonCode",
     "ReasonCodeAddRequest",

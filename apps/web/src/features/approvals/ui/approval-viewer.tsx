@@ -78,6 +78,7 @@ export function ApprovalViewerPage() {
   const decision = useApprovalDecisionCommand(approvalId, text => setReceiptState({ id: approvalId, text }));
   const queueCtx = useApprovalQueueContext(approvalId);
   const d = q.data;
+  const recordTitle = q.isSuccess && !q.isPlaceholderData ? d?.title : undefined;
   const receipt = d && receiptState?.id === d.id ? receiptState.text : undefined;
   // The panel stays through the command and its receipt, and to say so when a later read withdraws the decision.
   const showDecision = useDecisionOffered(d);
@@ -93,9 +94,9 @@ export function ApprovalViewerPage() {
     <DocumentDecision
       q={q}
       baseline={() => <Page floorplan="P-02" head={{
-        title: q.data?.title ?? t("approvals.document.title"), band: true,
-        meta: q.data && <><Chip>{q.data.source.label}</Chip><Chip tone={q.data.status.tone}>{q.data.status.label}</Chip></>,
-        tools: q.data && <SourceViewerLink viewer={q.data.viewer} />,
+        title: recordTitle ?? t("approvals.document.title"), band: true,
+        meta: d && <><Chip>{d.source.label}</Chip><Chip tone={d.status.tone}>{d.status.label}</Chip></>,
+        tools: d && <SourceViewerLink viewer={d.viewer} />,
       }} q={q} layout="record" back={{ to: "/approvals", label: t("approvals.title") }}>
         {document => <ApprovalDocumentView document={document} />}
       </Page>}

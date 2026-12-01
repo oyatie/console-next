@@ -26,7 +26,7 @@ test("deductions require both instruments, provenance and a settled amount", () 
 
 test("known blockers are localised without hiding an unknown blocker", () => {
   expect(blockerText("ATTENDANCE_INCOMPLETE: backend details")).toBe("근태 기록이 충분하지 않습니다.");
-  expect(blockerText("WITHHOLDING_NOT_COMPUTED")).toBe("원천징수를 계산하지 않았습니다.");
+  expect(blockerText("WITHHOLDING_NOT_COMPUTED")).toBe("급여 실행에서 월별 신고 자료 또는 검증된 세액을 입력하여 원천징수액을 계산하십시오.");
   expect(blockerText("CONTRACT_WAGE_NOT_IN_FORCE")).toBe("적용 중인 계약 임금이 없습니다");
   expect(blockerText("HOURLY_WAGE_NOT_SUPPORTED_IN_THIS_SLICE")).toBe("시급제 계약의 초안 계산을 지원하지 않습니다.");
   expect(blockerText("UNKNOWN")).toBe("확인 필요 · UNKNOWN");

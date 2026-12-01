@@ -3,6 +3,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Banknote, CalendarDays, FileText, Home, Search, UserRound } from "lucide-react";
 import { t } from "@console/i18n";
+import { SupportAccessIndicator } from "../../features/support-access/ui/support-access-status";
 import { chunk } from "../../lib/chunk-guard";
 import { Avatar } from "../../ui/avatar/avatar";
 import { PhoneBottomNav, PhoneTopBar, type PhoneNavItem } from "../../ui/phone-bars/phone-bars";
@@ -41,11 +42,13 @@ export function ConsolePhoneTop({
       trailing={
         hideActions ? undefined : (
           <div className={s.phoneActions}>
+            {!platform ? <SupportAccessIndicator /> : null}
             {!platform ? (
               <button
                 type="button"
                 className={s.phoneIconBtn}
                 aria-label={t("shell.jumpLabel")}
+                aria-haspopup="dialog"
                 onClick={onSearch}
               >
                 <Search size={18} aria-hidden="true" />
@@ -53,8 +56,9 @@ export function ConsolePhoneTop({
             ) : null}
             <Suspense
               fallback={
-                <Link to="/account" className={s.accountFallback} aria-label={displayName}>
+                <Link to="/account" id="console-phone-account" className={s.accountFallback}>
                   <Avatar name={displayName} size="sm" tone="accent" />
+                  <span className="sr-only">{displayName}</span>
                 </Link>
               }
             >
@@ -73,15 +77,23 @@ const CERTIFICATES = "/account?sheet=certificates";
 export function ConsolePhoneBottom({
   links,
   inboxCount,
+  inboxExact = true,
+  inboxName,
+  inboxDescription,
   approvalsCount,
   platform,
   mode,
   unlinked,
   activeId,
   onNavigate,
+  menuAway = false,
 }: {
   links: readonly NavLink[];
   inboxCount?: number;
+  inboxExact?: boolean;
+  /** The to-do link's name and count description, which say the count's state when the badge cannot. */
+  inboxName?: string;
+  inboxDescription?: string;
   approvalsCount?: number;
   platform: boolean;
   mode?: "self-service";
@@ -89,6 +101,11 @@ export function ConsolePhoneBottom({
   unlinked?: boolean;
   activeId?: string;
   onNavigate: (href: string) => void;
+  /**
+   * The menu is still loading, or its read failed: My profile takes the last of the bar's five places, where a
+   * five-place menu leaves it.
+   */
+  menuAway?: boolean;
 }) {
   const items: PhoneNavItem[] =
     !platform && mode === "self-service"
@@ -99,13 +116,11 @@ export function ConsolePhoneBottom({
           ...(unlinked ? [] : [{ id: CERTIFICATES, href: CERTIFICATES, label: t("shell.link.certificates"), icon: FileText }]),
           { id: "/account", href: "/account", label: t("shell.link.profile"), icon: UserRound },
         ]
-      : links.map(link => ({
-          id: link.to,
-          href: link.to,
-          label: t(link.label),
-          icon: link.icon,
-          count: link.countKey === "inbox" ? inboxCount : link.countKey === "approvals" ? approvalsCount : undefined,
-        }));
+      : links.map(link =>
+          link.countKey === "inbox"
+            ? { id: link.to, href: link.to, label: t(link.label), icon: link.icon, count: inboxCount, countMore: !inboxExact, name: inboxName, description: inboxDescription }
+            : { id: link.to, href: link.to, label: t(link.label), icon: link.icon, count: link.countKey === "approvals" ? approvalsCount : undefined },
+        );
   const here = useLocation({ select: location => location.href });
   if (!platform && mode !== "self-service" && !items.some(item => item.id === "/account")) {
     items.push({ id: "/account", href: "/account", label: t("shell.profile"), icon: UserRound });
@@ -113,6 +128,9 @@ export function ConsolePhoneBottom({
   return (
     <PhoneBottomNav
       items={items}
+      // shortcut: a shorter menu widens My profile's slot when it lands (the slot still covers this place), and a longer
+      // one puts More here with My profile inside; holding the right place needs the menu's size before the menu itself.
+      reserve={menuAway ? 5 : undefined}
       activeId={activeId}
       onNavigate={item => onNavigate(item.href)}
       renderLink={(item, props) => (
@@ -124,6 +142,8 @@ export function ConsolePhoneBottom({
           className={props.className}
           activeOptions={{ exact: item.href !== activeId }}
           aria-current={props["aria-current"]}
+          aria-label={props["aria-label"]}
+          aria-describedby={props["aria-describedby"]}
         >
           {props.children}
         </Link>

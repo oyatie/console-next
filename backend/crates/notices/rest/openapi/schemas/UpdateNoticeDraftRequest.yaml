@@ -1,5 +1,7 @@
 type: object
 properties:
+  expected_updated_at:
+    $ref: '#/components/schemas/Timestamp'
   title:
     type: string
     maxLength: 300

@@ -11,6 +11,8 @@ use console_kernel_core::{
 use serde::{Deserialize, Serialize};
 use time::Date;
 
+time::serde::format_description!(pub iso_date, Date, "[year]-[month]-[day]");
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateInspectionScheduleCommand {
     pub actor: UserId,
@@ -23,6 +25,29 @@ pub struct CreateInspectionScheduleCommand {
     pub note: Option<String>,
     pub trace: TraceContext,
     pub occurred_at: Timestamp,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RevisedSchedule {
+    pub mechanic_id: UserId,
+    pub cycle: InspectionCycle,
+    pub interval_days: i32,
+    #[serde(with = "iso_date")]
+    pub due_date: Date,
+    pub note: Option<String>,
+}
+
+pub struct ChangeInspectionSchedule {
+    pub actor: UserId,
+    pub schedule_id: InspectionScheduleId,
+    pub expected_updated_at: Timestamp,
+    pub reason: String,
+    pub change: ScheduleChange,
+}
+
+pub enum ScheduleChange {
+    Revise(RevisedSchedule),
+    Cancel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +72,8 @@ pub struct ListInspectionSchedulesQuery {
     pub limit: i64,
     /// Zero-based row offset into the date-range ordering for offset pagination.
     pub offset: i64,
+    #[serde(default)]
+    pub include_cancelled: bool,
 }
 
 /// A mechanic's own branch-scoped schedules. The caller identity is part of
@@ -60,10 +87,30 @@ pub struct ListMyInspectionSchedulesQuery {
     pub due_end: Date,
     pub limit: i64,
     pub offset: i64,
+    #[serde(default)]
+    pub include_cancelled: bool,
 }
 
-/// One page of inspection schedules plus the unpaged `total` for the matching
-/// date range, so the console can show an honest count and page beyond the cap.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScheduleOptionKind {
+    Equipment,
+    Mechanic,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ScheduleOption {
+    pub id: uuid::Uuid,
+    pub branch_id: BranchId,
+    pub label: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ScheduleOptions {
+    pub items: Vec<ScheduleOption>,
+    pub next_offset: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InspectionSchedulePage {
     pub items: Vec<InspectionScheduleSummary>,
@@ -84,12 +131,19 @@ pub struct InspectionScheduleSummary {
     pub mechanic_display_name: Option<String>,
     pub cycle: InspectionCycle,
     pub interval_days: i32,
+    #[serde(with = "iso_date")]
     pub due_date: Date,
     pub status: InspectionScheduleStatus,
+    #[serde(default)]
+    pub latest_round: Option<InspectionRoundSummary>,
+    #[serde(default)]
+    pub last_change_reason: Option<String>,
     #[serde(with = "time::serde::rfc3339::option")]
     pub completed_at: Option<Timestamp>,
     pub note: Option<String>,
     pub site_name: String,
+    #[serde(default)]
+    pub equipment_no: Option<String>,
     pub management_no: Option<String>,
     pub model: Option<String>,
     #[serde(with = "time::serde::rfc3339")]

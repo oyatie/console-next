@@ -271,25 +271,9 @@ fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_a
     AppState::new(config, DatabaseDependency::Postgres(pool))
 }
 
-async fn seed_branch(pool: &PgPool, region_name: &str, branch_name: &str) -> BranchId {
-    let region_id: uuid::Uuid =
-        sqlx::query_scalar("INSERT INTO regions (name, org_id) VALUES ($1, $2) RETURNING id")
-            .bind(region_name)
-            .bind(*OrgId::one().as_uuid())
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    let branch_id: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO branches (region_id, name, org_id) VALUES ($1, $2, $3) RETURNING id",
-    )
-    .bind(region_id)
-    .bind(branch_name)
-    .bind(*OrgId::one().as_uuid())
-    .fetch_one(pool)
-    .await
-    .unwrap();
-    BranchId::from_uuid(branch_id)
-}
+#[path = "support/workorder_api_branch.rs"]
+mod branch_fixture;
+use branch_fixture::seed_branch;
 
 async fn seed_user_with_branch(pool: &PgPool, user_id: UserId, role: &str, branch_id: BranchId) {
     sqlx::query("INSERT INTO users (id, display_name, roles, org_id) VALUES ($1, $2, $3, $4)")

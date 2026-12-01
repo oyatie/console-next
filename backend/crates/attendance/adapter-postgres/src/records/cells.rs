@@ -13,7 +13,7 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::day::{count, day_read, evaluate_day};
-use super::entries::current;
+use super::decisions::DayRecords;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use crate::schedule::org::load_org;
@@ -72,7 +72,7 @@ pub(crate) async fn judge(
         .into_iter()
         .map(|m| (m.id, m))
         .collect();
-    let current = current(tx, first, last, Some(&ids)).await?;
+    let records = DayRecords::load(tx, caller.org_id, first, last, &ids).await?;
     let settings = RecordSettings::load(
         tx,
         caller.org_id,
@@ -88,7 +88,7 @@ pub(crate) async fn judge(
     let mut out = Vec::with_capacity(cells.len());
     for cell in cells {
         let (id, date) = (cell.employee_id, cell.work_date);
-        let now = current.get(&(id, date));
+        let now = records.entries.get(&(id, date));
         let refused = |code| (Outcome::Refused(code), None);
         let person = members.get(&id).and_then(|m| m.on(date));
         let mut long_span_minutes = None;
@@ -144,7 +144,7 @@ pub(crate) async fn judge(
                             p,
                             date,
                             Some(&draft),
-                            &[],
+                            &records,
                             today,
                             settings.for_entity(p.legal_entity_id)?,
                         );
@@ -163,7 +163,7 @@ pub(crate) async fn judge(
                     p,
                     date,
                     now,
-                    &[],
+                    &records,
                     today,
                     settings.for_entity(p.legal_entity_id)?,
                 )

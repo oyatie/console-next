@@ -8,20 +8,12 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import yaml from "js-yaml";
+import { dockerfileStages } from "./quality/tooling-inventory.mjs";
 import { REQUIRED_SECURITY_JOBS } from "./check-workflow-hardening.mjs";
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 const workflow = yaml.load(read(".github/workflows/ci.yml"));
 
-test("web verifies installed npm registry signatures before running checks on PRs and merge groups", () => {
-  const web = workflow.jobs.web;
-  const install = web.steps.findIndex((s) => s.run === "npm ci --no-audit --no-fund");
-  const verify = web.steps.findIndex((s) => s.run === "npm audit signatures");
-  const checks = web.steps.findIndex((s) => s.run?.includes("npm run check"));
-  assert.ok(install >= 0 && verify > install && checks > verify);
-  assert.equal(web.steps[verify].if, undefined);
-  assert.equal(web.steps[verify]["continue-on-error"], undefined);
-});
 const security = () => {
   assert.ok(workflow.jobs["supply-chain"], "CI must run the supply-chain job");
   return workflow.jobs["supply-chain"];
@@ -179,9 +171,9 @@ test("each Rust gate propagates a tool failure", () => {
   try {
     const bin = path.join(root, "bin");
     mkdirSync(bin);
-    for (const tool of ["cargo-deny", "cargo-audit"]) {
+    for (const [name, tool] of [["cargo-deny", "cargo-deny"], ["Windows desktop dependency advisories", "cargo-deny"], ["cargo-audit", "cargo-audit"]]) {
       writeFileSync(path.join(bin, tool), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$COMMAND_LOG"\nexit "${TOOL_EXIT:-0}"\n', { mode: 0o755 });
-      const step = job.steps.find((s) => s.name === tool);
+      const step = job.steps.find((s) => s.name === name);
       assert.ok(step, `${tool} must run without continue-on-error`);
       assert.ok(!step["continue-on-error"]);
       if (tool === "cargo-audit") assert.equal(step.if, "${{ !cancelled() }}");
@@ -192,7 +184,9 @@ test("each Rust gate propagates a tool failure", () => {
         assert.equal(result.status, status, result.stderr);
       }
     }
-    assert.match(readFileSync(path.join(root, "calls"), "utf8"), /--manifest-path backend\/Cargo.toml --locked check/);
+    const calls = readFileSync(path.join(root, "calls"), "utf8");
+    assert.match(calls, /--manifest-path backend\/Cargo.toml --locked check/);
+    assert.match(calls, /--manifest-path apps\/desktop\/src-tauri\/Cargo.toml --locked check advisories/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -325,6 +319,16 @@ test("Node image digest stays paired with the reviewed upstream tag", () => {
   assert.equal(node.uses.find((u) => u.file === "deploy/versions.json").pin, versions.images.node);
 });
 
+test("the shipped image stage builds on images.runtime, the reviewed Distroless cc-debian13 nonroot digest", () => {
+  const versions = JSON.parse(read("deploy/versions.json"));
+  const file = "deploy/images/console.Dockerfile";
+  const runtime = dockerfileStages(read(file), file).at(-1);
+  assert.equal(runtime?.image, "${RUNTIME_IMAGE}", "the shipped stage must build on images.runtime");
+  assert.equal(runtime.platform, undefined, "the shipped stage must take the build's target platform");
+  // The image scan runs on dev pushes. Update this reviewed digest with the build pin so regressions fail before merge.
+  assert.equal(versions.images.runtime, "gcr.io/distroless/cc-debian13@sha256:532c7a94f9e96ba9db75eb9388f4227751131c7cb0a411d1a8521af4096135de");
+});
+
 test("security workflow templates use the shared Node major", () => {
   const pins = Object.values(REQUIRED_SECURITY_JOBS).flatMap((job) => job.steps)
     .filter((step) => step.uses?.startsWith("actions/setup-node@"))
@@ -336,7 +340,7 @@ test("security workflow templates use the shared Node major", () => {
 test("dependency/tool/image pin regeneration is current and refuses an unregistered image", () => {
   for (const [pins, status] of [["container:docker.io/library/node", 0], ["ci-tool:Node.js", 0], ["npm:qs", 0],
     ["npm:@axe-core/playwright", 0], ["npm:oxlint", 0], ["npm:@tanstack/react-query", 0], ["npm:lucide-react", 0],
-    ["container:unregistered/image", 1]]) {
+    ["container:gcr.io/distroless/cc-debian13", 0], ["container:unregistered/image", 1]]) {
     const result = spawnSync(process.execPath, ["scripts/quality/generate-tooling-ledger.mjs", `--pins=${pins}`], { encoding: "utf8" });
     assert.equal(result.status, status, result.stdout + result.stderr);
     if (status) assert.match(result.stderr, /unregistered tool\/image: container:unregistered\/image/);

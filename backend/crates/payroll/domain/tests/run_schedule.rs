@@ -205,3 +205,35 @@ fn calendar_errors_and_invalid_rules_are_never_defaulted() {
         .is_err()
     );
 }
+
+#[test]
+fn exit_payday_follows_the_final_base_period_and_company_business_calendar() {
+    use console_payroll_domain::pay_groups::run_schedule::exit_regular_pay_date;
+    // Payroll attributes Nov 16 – Dec 15 to December, and pays on Dec 18.
+    let pay = PayDateRule {
+        day: PayDay::Day(18),
+        month_offset: 0,
+        non_business_day: NonBusinessDay::Previous,
+    };
+    let base = period(PeriodStart::Day(16), -1);
+    let friday = date!(2026 - 12 - 18);
+    assert_eq!(
+        exit_regular_pay_date(date!(2026 - 12 - 14), pay, base, |day| Ok(day != friday)).unwrap(),
+        date!(2026 - 12 - 17)
+    );
+    assert_eq!(
+        exit_regular_pay_date(date!(2026 - 12 - 16), pay, base, |_| Ok(true)).unwrap(),
+        date!(2027 - 01 - 18)
+    );
+    // Advance payroll was already paid when the worker left; use the next cycle.
+    assert_eq!(
+        exit_regular_pay_date(
+            date!(2026 - 11 - 18),
+            pay,
+            period(PeriodStart::First, 0),
+            |_| Ok(true)
+        )
+        .unwrap(),
+        date!(2026 - 12 - 18)
+    );
+}

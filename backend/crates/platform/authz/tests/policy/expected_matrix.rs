@@ -3,7 +3,7 @@
 
 use console_platform_authz::{Feature, PermissionLevel};
 
-pub(crate) fn expected_matrix() -> [(Feature, [PermissionLevel; 6]); 114] {
+pub(crate) fn expected_matrix() -> [(Feature, [PermissionLevel; 6]); 118] {
     use Feature::{
         AiAssist, ApprovalFinalize, ApprovalRouteManage, AssigneeManage, AuditLogRead,
         AuditStreamAccessLogRead, AuditStreamRead, BenefitCatalogManage, BenefitCatalogRead,
@@ -62,6 +62,9 @@ pub(crate) fn expected_matrix() -> [(Feature, [PermissionLevel; 6]); 114] {
         (RoleManage, [D, D, D, D, D, A]),
         (RegionManage, [D, D, D, A, A, A]),
         (BranchManage, [D, D, D, A, A, A]),
+        (Feature::EquipmentRegisterRead, [D, D, D, D, D, D]),
+        (Feature::EquipmentRegisterEdit, [D, D, D, D, D, D]),
+        (Feature::EquipmentRegisterImport, [D, D, D, D, D, D]),
         (EquipmentManage, [D, D, D, A, A, A]),
         (MasterListImport, [D, D, D, A, D, A]),
         (RentalQuoteManage, [D, A, D, A, A, A]),
@@ -130,6 +133,7 @@ pub(crate) fn expected_matrix() -> [(Feature, [PermissionLevel; 6]); 114] {
         (ExitSettlementManage, [D, D, D, A, D, A]),
         (Feature::AttendanceExceptionManage, [D, D, D, A, D, A]),
         (Feature::AttendanceSubstitutionManage, [D, D, D, A, D, A]),
+        (Feature::AttendanceOvertimeDecide, [D, D, D, D, D, D]),
         // Covert audit stream actions are Cedar clearance-only: the legacy
         // role matrix intentionally denies every built-in role.
         (AuditStreamRead, [D, D, D, D, D, D]),

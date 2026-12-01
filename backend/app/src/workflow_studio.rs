@@ -10,8 +10,8 @@ use console_kernel_core::{
 };
 use console_platform_auth::{JwtVerifier, PasskeyAuthenticationCredential, PasskeyService};
 use console_platform_authz::{
-    Action, AuthorizationAuditEvent, AuthorizationRequest, AuthorizationResource, Feature,
-    PermissionLevel, Principal, RlsScopeProof, authorize_org_wide, permission_for,
+    Action, AuthorizationAuditEvent, AuthorizationResource, Feature, PermissionLevel, Principal,
+    authorize_org_wide, permission_for,
 };
 use console_platform_db::{DbError, with_audit, with_org_conn};
 use console_workflow_domain::{
@@ -20,7 +20,7 @@ use console_workflow_domain::{
 };
 use console_workflow_runtime::{
     AuditContext, ExecGraph, FinalizeMode, FinalizePolicyOutcome, NodeKind, StartRunRequest,
-    WAITING_COMPLETION_DOMAIN, build_guard_request, drive_from, guard, start_run,
+    WAITING_COMPLETION_DOMAIN, drive_from, guard, start_run_with_definition,
     workflow_coexistence_entry,
 };
 use console_workflow_runtime_adapter_postgres::{
@@ -34,6 +34,15 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::str::FromStr;
 use time::OffsetDateTime;
 use uuid::Uuid;
+
+#[path = "workflow_studio/approval_line_override.rs"]
+mod approval_line_override;
+#[path = "workflow_studio/submittable.rs"]
+mod submittable;
+use approval_line_override::{
+    ApprovalLineOverrideStep, apply_approval_line_overrides, resolve_start_definition,
+};
+use submittable::{SubmittableDefinitionListResponse, SubmittableDefinitionResponse};
 
 pub const WORKFLOW_STUDIO_CATALOG_PATH: &str = "/api/v1/workflow-studio/catalog";
 pub const WORKFLOW_STUDIO_DEFINITIONS_PATH: &str = "/api/v1/workflow-studio/definitions";
@@ -1049,6 +1058,8 @@ struct StartWorkflowRunRequest {
     input_payload: Value,
     #[serde(default = "empty_object")]
     context_payload: Value,
+    #[serde(default)]
+    approval_line_overrides: Vec<ApprovalLineOverrideStep>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1373,95 +1384,14 @@ async fn observe_task_decide_parity(
     .await;
 }
 
+pub(crate) use crate::workflow_authority::held_authority_role_keys;
 /// The workflow authority role keys resolved through the legacy matrix (security
 /// M3). All map to `completion_review` — the review/decide/approve tiers of the
 /// approval and completion lines — so "holds this role key" reuses the SAME guard
 /// `task_visible` runs, never a parallel role system.
-const WORKFLOW_AUTHORITY_ROLE_KEYS: [&str; 4] =
-    ["hr_reviewer", "manager_approver", "executive", "admin"];
-
-/// How a principal can "hold" a human-task `assignee_role_key` (security M3).
-enum RoleKeyKind {
-    /// Held when the principal passes the guard for this legacy feature key —
-    /// the same matrix guard `guard_policy`/`task_visible` already use.
-    Authority(&'static str),
-    /// Held only by the run's initiator (`workflow_runs.initiated_by == me`), a
-    /// fact the feature matrix cannot express. The task still carries a broad
-    /// policy (e.g. `approval_finalize`), so ownership — not policy — is the
-    /// addressee boundary.
-    Ownership,
-}
-
-/// Classify a human-task `assignee_role_key` (security M3). Authority keys reuse
-/// the matrix guard; ownership keys bind to the run initiator. An unknown key is
-/// held by no one (fail closed) — it surfaces only when claimed.
-///
-/// `receipt_subject` has no per-user binding column yet
-/// (`workflow_waiting_tasks.assignee_user_id` is never written on insert), so it
-/// cannot be scoped to its subject — it is left unclassified (deny) until a
-/// subject column exists. In-scope templates use only
-/// hr_reviewer/manager_approver/initiator.
-fn classify_role_key(role_key: &str) -> Option<RoleKeyKind> {
-    if WORKFLOW_AUTHORITY_ROLE_KEYS.contains(&role_key) {
-        return Some(RoleKeyKind::Authority("completion_review"));
-    }
-    match role_key {
-        "initiator" => Some(RoleKeyKind::Ownership),
-        _ => None,
-    }
-}
-
-/// Whether the principal passes the legacy guard for a bare feature capability
-/// (security M3), reusing the exact `build_guard_request`/`guard` path
-/// `task_visible` uses — no concrete resource, since role membership is a
-/// capability question, not a per-object one.
-fn principal_holds_feature(
-    principal: &Principal,
-    org: console_kernel_core::OrgId,
-    branch: Option<BranchId>,
-    feature_key: &str,
-) -> bool {
-    let Ok(feature) = Feature::from_str(feature_key) else {
-        return false;
-    };
-    let Ok(request) = spine_guard_request(
-        principal,
-        feature_key,
-        org,
-        branch,
-        "workflow_run",
-        "role_membership",
-        WAITING_COMPLETION_DOMAIN,
-    ) else {
-        return false;
-    };
-    let entry = workflow_coexistence_entry(
-        "workflow.waiting_task.role_membership",
-        WAITING_COMPLETION_DOMAIN,
-        feature,
-        "workflow_run".to_owned(),
-    );
-    guard(&request, &entry).is_allowed()
-}
-
-/// The authority role keys this principal holds (security M3), for the personal
-/// inbox's OPEN-task filter (`assignee_role_key = ANY(...)`).
-pub(crate) fn held_authority_role_keys(
-    principal: &Principal,
-    org: console_kernel_core::OrgId,
-    branch: Option<BranchId>,
-) -> Vec<String> {
-    WORKFLOW_AUTHORITY_ROLE_KEYS
-        .iter()
-        .filter(|role_key| match classify_role_key(role_key) {
-            Some(RoleKeyKind::Authority(feature)) => {
-                principal_holds_feature(principal, org, branch, feature)
-            }
-            _ => false,
-        })
-        .map(|role_key| (*role_key).to_owned())
-        .collect()
-}
+use crate::workflow_authority::{
+    RoleKeyKind, WORKFLOW_AUTHORITY_ROLE_KEYS, classify_role_key, principal_holds_feature,
+};
 
 /// Whether the principal may see the group (`role_key=`) inbox for `role_key`
 /// (security M3): an authority key requires the matrix guard; an ownership key has
@@ -1572,82 +1502,6 @@ fn parse_run_statuses(raw: Option<&str>) -> Result<Vec<RunStatus>, WorkflowStudi
 /// (`status = 'PUBLISHED'`), never a staged/pending `DRAFT` — that pin is
 /// rejected (422), so an initiator cannot execute a revision that never passed
 /// the second-actor approval.
-async fn resolve_start_definition(
-    pool: &PgPool,
-    org: console_kernel_core::OrgId,
-    definition_id: Uuid,
-    requested_version: Option<i32>,
-) -> Result<(i32, Value), WorkflowStudioError> {
-    let row = with_org_conn::<
-        _,
-        Option<(
-            String,
-            Option<Value>,
-            Option<i32>,
-            Option<String>,
-            Option<i32>,
-        )>,
-        DbError,
-    >(pool, org, move |tx| {
-        Box::pin(async move {
-            let row = sqlx::query(
-                "SELECT d.status, v.definition, v.version, v.status AS version_status, \
-                        d.active_version \
-                     FROM workflow_definitions d \
-                     LEFT JOIN workflow_definition_versions v \
-                       ON v.definition_id = d.id AND v.org_id = d.org_id \
-                      AND v.version = COALESCE($2, d.active_version) \
-                     WHERE d.id = $1",
-            )
-            .bind(definition_id)
-            .bind(requested_version)
-            .fetch_optional(tx.as_mut())
-            .await?;
-            let Some(row) = row else {
-                return Ok(None);
-            };
-            Ok(Some((
-                row.try_get("status")?,
-                row.try_get("definition")?,
-                row.try_get("version")?,
-                row.try_get("version_status")?,
-                row.try_get("active_version")?,
-            )))
-        })
-    })
-    .await
-    .map_err(WorkflowStudioError::from)?;
-
-    let Some((status, definition, version, version_status, active_version)) = row else {
-        return Err(WorkflowStudioError::from(KernelError::not_found(
-            "workflow definition not found",
-        )));
-    };
-    if status != "ACTIVE" {
-        return Err(WorkflowStudioError::from(KernelError::conflict(
-            "workflow definition is not active",
-        )));
-    }
-    let (Some(definition), Some(version), Some(version_status)) =
-        (definition, version, version_status)
-    else {
-        return Err(WorkflowStudioError::from(KernelError::conflict(
-            "workflow definition has no published version to start",
-        )));
-    };
-    // Four-eyes gate: a PINNED version that is NOT the current active version
-    // must be an already-approved (PUBLISHED) historical version — never a
-    // staged/pending DRAFT. The active version itself is always trusted (only
-    // publish/approve/rollback set it), so this does not touch the default
-    // (unpinned) or rollback-produced-active path.
-    if Some(version) != active_version && version_status != "PUBLISHED" {
-        return Err(WorkflowStudioError::validation(
-            "workflow definition version is not an approved (published) version",
-        ));
-    }
-    Ok((version, definition))
-}
-
 /// Load a run summary + its current OPEN/CLAIMED waiting task (the run's `next_task`).
 async fn load_run_view(
     pool: &PgPool,
@@ -1736,16 +1590,31 @@ async fn start_workflow_run(
     // legitimate approval payload; over that is a 422.
     check_payload_size("input_payload", &request.input_payload)?;
     check_payload_size("context_payload", &request.context_payload)?;
+    if !request.approval_line_overrides.is_empty() {
+        check_payload_size(
+            "approval_line_overrides",
+            &json!(&request.approval_line_overrides),
+        )?;
+    }
 
     let org = principal.org_id;
     let store = PgWorkflowRuntimeStore::new(state.pool.clone());
-    let (version, definition) = resolve_start_definition(
+    let (version, mut definition, allow_override, required_line) = resolve_start_definition(
         &state.pool,
         org,
         request.definition_id,
         request.definition_version,
     )
     .await?;
+    let mut context_payload = request.context_payload.clone();
+    apply_approval_line_overrides(
+        &mut definition,
+        &mut context_payload,
+        allow_override,
+        required_line,
+        &request.approval_line_overrides,
+    )?;
+    check_payload_size("context_payload", &context_payload)?;
     let graph = ExecGraph::parse(&definition).map_err(WorkflowStudioError::from)?;
     let entry = graph
         .entry_node_key()
@@ -1807,7 +1676,7 @@ async fn start_workflow_run(
         occurred_at: OffsetDateTime::now_utc(),
     };
 
-    let started = start_run(
+    let started = start_run_with_definition(
         &store,
         StartRunRequest {
             run_id,
@@ -1821,10 +1690,11 @@ async fn start_workflow_run(
             correlation_id,
             trace_id: None,
             input_payload: request.input_payload.clone(),
-            context_payload: request.context_payload.clone(),
+            context_payload: context_payload.clone(),
             initiated_by: Some(principal.user_id),
             schedule_id: None,
         },
+        (!request.approval_line_overrides.is_empty()).then_some(definition),
         &audit,
     )
     .await;
@@ -1841,7 +1711,7 @@ async fn start_workflow_run(
                 &graph,
                 &entry,
                 guard_audits,
-                &request.context_payload,
+                &context_payload,
                 &audit,
             )
             .await?;
@@ -2818,27 +2688,6 @@ async fn list_definitions_by_object_kind(
     }))
 }
 
-#[derive(Debug, Serialize)]
-struct SubmittableDefinitionListResponse {
-    items: Vec<SubmittableDefinitionResponse>,
-}
-
-/// A workflow definition the caller may START from the draft template gallery.
-/// Carries only the metadata definitions actually hold — no invented
-/// icon/desc/tone (those are frontend presentation keyed off `workflow_key` /
-/// `object_type`). `active_version` is the version a `POST /workflow-runs` start
-/// binds to.
-#[derive(Debug, Serialize)]
-struct SubmittableDefinitionResponse {
-    id: Uuid,
-    workflow_key: String,
-    display_name: String,
-    object_type: String,
-    active_version: i32,
-    required_approval_line: bool,
-    required_payment_line: bool,
-}
-
 /// Raw ACTIVE-definition row + its active-version graph, before the start-authority
 /// filter is applied in Rust.
 struct SubmittableCandidate {
@@ -2850,20 +2699,7 @@ struct SubmittableCandidate {
     definition: Value,
     required_approval_line: bool,
     required_payment_line: bool,
-}
-
-impl From<SubmittableCandidate> for SubmittableDefinitionResponse {
-    fn from(c: SubmittableCandidate) -> Self {
-        Self {
-            id: c.id,
-            workflow_key: c.workflow_key,
-            display_name: c.display_name,
-            object_type: c.object_type,
-            active_version: c.active_version,
-            required_approval_line: c.required_approval_line,
-            required_payment_line: c.required_payment_line,
-        }
-    }
+    allow_approval_line_override: bool,
 }
 
 /// `GET /api/v1/workflow-studio/submittable-definitions` — the all-employee draft
@@ -2898,7 +2734,8 @@ async fn list_submittable_definitions(
                         d.active_version,
                         v.definition,
                         COALESCE(v.required_approval_line, false) AS required_approval_line,
-                        COALESCE(v.required_payment_line, false) AS required_payment_line
+                        COALESCE(v.required_payment_line, false) AS required_payment_line,
+                        COALESCE(v.allow_approval_line_override, true) AS allow_approval_line_override
                     FROM workflow_definitions d
                     JOIN workflow_definition_versions v
                         ON v.definition_id = d.id
@@ -2921,6 +2758,8 @@ async fn list_submittable_definitions(
                             definition: row.try_get("definition")?,
                             required_approval_line: row.try_get("required_approval_line")?,
                             required_payment_line: row.try_get("required_payment_line")?,
+                            allow_approval_line_override: row
+                                .try_get("allow_approval_line_override")?,
                         })
                     })
                     .collect::<Result<Vec<_>, WorkflowStudioError>>()
@@ -2935,7 +2774,7 @@ async fn list_submittable_definitions(
         .map(SubmittableDefinitionResponse::from)
         .collect();
     record_workflow_studio_request("submittable_definitions", "success");
-    Ok(Json(SubmittableDefinitionListResponse { items }))
+    Ok(Json(SubmittableDefinitionListResponse::new(items)))
 }
 
 /// Read-only mirror of `start_workflow_run`'s start authority (no shadow-audit
@@ -7697,7 +7536,7 @@ fn empty_object() -> Value {
 /// the branch check is real.
 pub(crate) const WORKFLOW_SPINE_HAS_NO_BRANCH: Option<BranchId> = None;
 
-/// [`build_guard_request`] widened to the branch-less spine.
+/// [`console_workflow_runtime::build_guard_request`] widened to the branch-less spine.
 ///
 /// `Some(branch)` is the upstream helper verbatim. `None` builds the identical
 /// request against [`AuthorizationResource::branchless`] instead — same feature,
@@ -7712,35 +7551,7 @@ pub(crate) const WORKFLOW_SPINE_HAS_NO_BRANCH: Option<BranchId> = None;
 /// call `build_guard_request` directly once that lane lands the `Option`. See
 /// `docs/decisions/notes/DN-0004-adr-0028-branchless-capability-authorization.md`
 /// § "Handoff to the workflow lane".
-fn spine_guard_request(
-    principal: &Principal,
-    required_policy: &str,
-    org: console_kernel_core::OrgId,
-    branch: Option<BranchId>,
-    resource_type: &str,
-    object_id: &str,
-    domain: &str,
-) -> Result<AuthorizationRequest, KernelError> {
-    let Some(branch) = branch else {
-        let feature = Feature::from_str(required_policy)?;
-        let resource = AuthorizationResource::branchless(org, resource_type.to_owned())
-            .with_resource_id(object_id.to_owned());
-        return Ok(
-            AuthorizationRequest::new(principal.clone(), Action::new(feature), resource)
-                .with_policy_domain(domain.to_owned())
-                .with_rls_scope_proof(RlsScopeProof::runtime_role_guc(org)),
-        );
-    };
-    build_guard_request(
-        principal,
-        required_policy,
-        org,
-        branch,
-        resource_type,
-        object_id,
-        domain,
-    )
-}
+use crate::workflow_authority::spine_guard_request;
 
 /// `console_workflow_runtime::enforce_finalize_policy` for the branch-less spine.
 ///

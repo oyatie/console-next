@@ -3,8 +3,9 @@ import { josa } from "@console/i18n";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { OTP_LENGTH } from "@console/api";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
-import { tenantOnboardSubmit, acceptConsent, tenantSlugField, firstSignIn, go, newContext, option, stepUp, takeCode, unique, vendorPage, vendorStepUp } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, koDate, kstDate, acceptConsent, tenantSlugField, firstSignIn, go, newContext, option, stepUp, takeCode, unique, vendorPage, vendorStepUp } from "./flows";
 import { forgetResize } from "./stability";
+import { expectSignedIn, signOut as signOutOfShell } from "./shell";
 
 // AUTH-ID (decisions #33; docs/design/sign-in-identifier.md): the sign-in ID 아이디@도메인. It is handed over with the
 // one-time code; identifier-first sign-in names the account's passkeys (a security key without a resident credential
@@ -12,8 +13,8 @@ import { forgetResize } from "./stability";
 // unknown ID reads exactly like "no passkey here"; a rename keeps the old ID signing in, and the history shows both.
 
 const NO_PASSKEY = "이 기기에서 쓸 수 있는 패스키가 없습니다";
-const signedIn = (page: Page) => expect(page.getByRole("button", { name: "로그아웃" }).first()).toBeVisible();
-const signOut = async (page: Page) => (await page.getByRole("button", { name: "로그아웃" }).first().click(), expect(page).toHaveURL(/\/login$/));
+const signedIn = (page: Page) => expectSignedIn(page);
+const signOut = async (page: Page) => (await signOutOfShell(page), expect(page).toHaveURL(/\/login$/));
 const idField = (page: Page) => page.getByRole("textbox", { name: "아이디" });
 
 /** A fresh tenant and its admin; the domain is its slug. */
@@ -22,7 +23,7 @@ async function tenant(browser: Browser, slug: string) {
   const v = await vendorPage(browser);
   await go(v, "/platform");
   await v.getByRole("button", { name: "고객 계정 개설" }).click();
-  await v.getByLabel("고객 이름").fill(`${slug} 고객`);
+  await tenantNameField(v).fill(`${slug} 고객`);
   await tenantSlugField(v).fill(domain);
   await tenantOnboardSubmit(v).click();
   return { admin: await firstSignIn(browser, await takeCode(v)), domain };
@@ -37,9 +38,11 @@ async function invite(admin: Page, name: string, login: string, audit = false) {
   await sheet.getByRole("textbox", { name: /^이름/ }).fill(name);
   const id = sheet.getByRole("textbox", { name: /^아이디/ });
   await id.fill("홍");
-  await sheet.getByRole("button", { name: "패스키로 확인하고 계정 초대" }).click();
-  await expect(sheet).toContainText("한글이나 전각 문자는 쓸 수 없습니다");
+  const submit = sheet.getByRole("button", { name: "패스키로 확인하고 계정 초대" });
+  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveAccessibleDescription(/한글이나 전각 문자는 쓸 수 없습니다/);
   await id.fill(login);
+  await expect(submit).toBeEnabled();
   if (audit) await expectAccessible(admin, "invite sheet with a sign-in ID");
   await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
   const signInId = (await admin.getByRole("dialog").locator("dl .code").textContent())!.trim();
@@ -121,7 +124,9 @@ test("sign-in ID: a rename keeps the old ID signing in, the history shows both, 
   await expect(panel.getByRole("status")).toContainText(`이개명님의 아이디를 ${josa(`lee.new@${domain}`, "으로로")} 변경했습니다`);
   await panel.getByRole("button", { name: "아이디 이력" }).click();
   const history = panel.getByRole("table", { name: "아이디 이력" });
-  await expect(history.getByRole("row", { name: new RegExp(`lee.new@${domain}.*현재`) })).toBeVisible();
+  const current = history.getByRole("row", { name: new RegExp(`lee.new@${domain}.*현재`) });
+  await expect(current).toBeVisible();
+  await expect(current).toContainText(koDate(kstDate()));
   await expect(history.getByRole("row", { name: new RegExp(`lee.old@${domain}.*까지 로그인 가능`) })).toBeVisible();
   await expectAccessible(admin, "sign-in ID history");
 
@@ -164,7 +169,7 @@ test("sign-in ID: a security key without a resident credential enrols, signs in 
   const v = await vendorPage(browser);
   await go(v, "/platform");
   await v.getByRole("button", { name: "고객 계정 개설" }).click();
-  await v.getByLabel("고객 이름").fill("seckeyid 고객");
+  await tenantNameField(v).fill("seckeyid 고객");
   await tenantSlugField(v).fill(domain);
   await tenantOnboardSubmit(v).click();
   const code = await takeCode(v);

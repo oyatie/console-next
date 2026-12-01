@@ -60,7 +60,7 @@ function taskStatusChip(r: FilingTask) {
   return <Chip>{t("statutory.pending")}</Chip>;
 }
 
-export function buildFilingColumns(onInspect: (id: string) => void): LongColumn<FilingTask>[] {
+export function buildFilingColumns(onInspect: (id: string) => void, state: "PENDING" | "DONE"): LongColumn<FilingTask>[] {
   return [
     {
       id: "employee",
@@ -83,7 +83,7 @@ export function buildFilingColumns(onInspect: (id: string) => void): LongColumn<
     {
       id: "employee_number",
       header: t("statutory.employeeNumber"),
-      card: "omit",
+      card: "fact",
       minWidth: 96,
       cell: (r) => r.employee_number ?? "",
     },
@@ -112,27 +112,31 @@ export function buildFilingColumns(onInspect: (id: string) => void): LongColumn<
     {
       id: "deadline",
       header: t("statutory.deadline"),
-      card: "status",
+      card: state === "PENDING" ? "status" : "omit",
       minWidth: 140,
       cell: (r) => <DueCell days={r.due_in_days} fill />,
     },
     {
       id: "status",
       header: t("statutory.evidence"),
-      card: "omit",
+      card: state === "DONE" ? "status" : "omit",
       minWidth: 150,
       cell: (r) => <bdi className={s.nowrap}>{taskStatusChip(r)}</bdi>,
     },
     {
       id: "action",
-      header: t("statutory.action"),
+      type: "action",
+      header: <bdi className="sr-only">{t("statutory.openCol")}</bdi>,
       card: "action",
-      minWidth: 110,
+      minWidth: 72,
       cell: (r) => (
-        <Button size="sm" className={s.nowrap} onClick={() => onInspect(taskKey(r))}>
-          {r.state === "LEGAL_REVIEW" || r.record_action === "COMPLETE" || r.record_action === "NOT_APPLICABLE"
-            ? t("statutory.detailTitle")
-            : t("statutory.record")}
+        <Button
+          size="sm"
+          className={s.nowrap}
+          aria-label={t("statutory.openRow", { name: r.name, insurer: filingLabel(r.insurer), kind: filingLabel(r.kind) })}
+          onClick={() => onInspect(taskKey(r))}
+        >
+          {t("statutory.openCol")}
         </Button>
       ),
     },

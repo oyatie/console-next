@@ -9,13 +9,13 @@ use axum::body::{Body, to_bytes};
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{BranchId, OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
+use console_platform_test_support::runtime_role_pool;
 use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -30,6 +30,7 @@ async fn authenticated_runtime_role_completes_field_visit_story(pool: PgPool) {
     let keys = Keys::generate();
     let rt = runtime_role_pool(&pool).await;
     let org = OrgId::one();
+    enroll_support_desk(&pool, org).await;
     let branch = seed_branch(&pool, org, "field-main").await;
     let admin = seed_user(&pool, org, "ADMIN", branch).await;
     let mechanic = seed_user(&pool, org, "MECHANIC", branch).await;
@@ -407,6 +408,7 @@ async fn field_console_denies_without_leakage(pool: PgPool) {
     let keys = Keys::generate();
     let rt = runtime_role_pool(&pool).await;
     let org = OrgId::one();
+    enroll_support_desk(&pool, org).await;
     let branch_a = seed_branch(&pool, org, "field-a").await;
     let branch_b = seed_branch(&pool, org, "field-b").await;
     let admin_a = seed_user(&pool, org, "ADMIN", branch_a).await;
@@ -452,7 +454,7 @@ async fn field_console_denies_without_leakage(pool: PgPool) {
     );
 
     // Linking an out-of-scope site from an in-scope ticket is also a 404.
-    let (_, ticket) = send(
+    let (status, ticket) = send(
         &rt,
         &keys,
         "POST",
@@ -465,6 +467,7 @@ async fn field_console_denies_without_leakage(pool: PgPool) {
         None,
     )
     .await;
+    assert_eq!(status, StatusCode::CREATED, "create ticket: {ticket}");
     let ticket_id = ticket["id"].as_str().unwrap();
     let (status, denied) = send(
         &rt,
@@ -695,18 +698,15 @@ impl Keys {
     }
 }
 
-async fn runtime_role_pool(owner: &PgPool) -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .after_connect(|conn, _| {
-            Box::pin(async move {
-                sqlx::query("SET ROLE console_rt").execute(conn).await?;
-                Ok(())
-            })
-        })
-        .connect_with(owner.connect_options().as_ref().clone())
-        .await
-        .unwrap()
+async fn enroll_support_desk(pool: &PgPool, org: OrgId) {
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments(org_id, module_key, enabled, change_ref)
+         VALUES ($1, 'support_desk', true, 'field-visit-fixture')",
+    )
+    .bind(org.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 async fn send(

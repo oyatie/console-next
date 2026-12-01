@@ -95,6 +95,9 @@ pub(crate) fn projected_dispatch_registry(pool: PgPool) -> ProjectedDispatchRegi
     // panic here is the correct failure: a router built without one would fail
     // every canonical action at request time instead of at startup.
     let runtime = tokio::runtime::Handle::current();
+    let pay_run = PgPayRunPort::new(pool.clone(), runtime.clone());
+    #[cfg(feature = "payroll")]
+    let pay_run = pay_run.with_overtime_verifier(console_payroll_rest::OVERTIME_CHECKS);
     ProjectedDispatchRegistry::new()
         .register(
             "registry.update_equipment",
@@ -105,7 +108,7 @@ pub(crate) fn projected_dispatch_registry(pool: PgPool) -> ProjectedDispatchRegi
         .register_port(PgJobPositionPort::new(pool.clone(), runtime.clone()))
         .register_port(PgPersonPort::new(pool.clone(), runtime.clone()))
         .register_port(PgEmploymentPort::new(pool.clone(), runtime.clone()))
-        .register_port(PgPayRunPort::new(pool, runtime))
+        .register_port(pay_run)
 }
 
 /// The composition root is measured for COVERAGE, not for its shape: whatever

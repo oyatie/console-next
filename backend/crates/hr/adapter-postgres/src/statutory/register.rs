@@ -1,4 +1,4 @@
-use super::filing_query::non_employee_types;
+use super::filing_query::non_employee_types_sql;
 use crate::authz::push_reach_at_unit;
 use crate::authz::{Tier, hr_reach_in, out_of_scope, place_in_reach};
 use crate::clock::today_kst;
@@ -140,7 +140,7 @@ impl HrService {
                 .push_bind(*p.org_id.as_uuid()).push("::uuid AS org_id), filtered AS (").push(select)
                 .push(", count(*) OVER () AS total").push(FROM)
                 .push(" AND (p.employment_type IS NULL OR p.employment_type <> ALL(")
-                .push_bind(non_employee_types())
+                .push(non_employee_types_sql())
                 .push(")) AND ");
             let unit = "CASE WHEN later.id IS NOT NULL THEN later.from_org_unit_id ELSE e.org_unit_id END";
             push_reach_at_unit(&mut q, &reach, unit);

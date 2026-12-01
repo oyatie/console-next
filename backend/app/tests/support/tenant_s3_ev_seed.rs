@@ -87,6 +87,14 @@ pub async fn seed_all_nine_s3_tables(
     keys.push(("PRIMARY".into(), None, em_th));
     keys.push(("REPLICA".into(), None, em_key));
 
+    let pending_key = format!("orgs/{org_uuid}/wo/{wo_id}/pending.jpg");
+    sqlx::query( // rls-arming: ok owner fixture
+        "INSERT INTO evidence_media (org_id,work_order_id,stage,s3_key,content_type,size_bytes,uploaded_by,worm_replica_status)
+         VALUES ($1,$2,'AFTER',$3,'image/jpeg',100,$4,'PENDING')",
+    ).bind(org_uuid).bind(wo_id).bind(&pending_key).bind(actor).execute(owner).await.unwrap();
+    keys.push(("PRIMARY".into(), None, pending_key.clone()));
+    keys.push(("REPLICA".into(), None, pending_key));
+
     // 2. employee_photo_uploads
     let photo_key = format!("orgs/{org_uuid}/employees/{employee_id}/photo.jpg");
     sqlx::query("INSERT INTO employee_photo_uploads (org_id, id, employee_id, object_key, content_type, byte_size, issued_by) VALUES ($1,$2,$3,$4,'image/jpeg',128,$5)") // rls-arming: ok owner fixture
@@ -212,6 +220,30 @@ pub async fn seed_all_nine_s3_tables(
     )
     .bind(org_uuid).bind(ev_obj).bind("f".repeat(64)).bind(actor).bind(ce2).execute(owner).await.unwrap();
 
+    // A worker crash can leave either object in WORM before the final receipt
+    // is recorded. Both reserved keys must survive in the erase outbox.
+    let upload = Uuid::new_v4();
+    sqlx::query("INSERT INTO docs_retained_uploads(org_id,object_id,actor_id,request_sha256,bucket,retain_until)
+        VALUES($1,$2,$3,repeat('a',64),'replica-bkt',now()+interval '30 days')")
+        .bind(org_uuid).bind(upload).bind(actor).execute(owner).await.unwrap();
+    for kind in ["original", "timestamp"] {
+        keys.push((
+            "EXPLICIT".into(),
+            Some("replica-bkt".into()),
+            format!("evidence/{org_uuid}/{upload}/{kind}"),
+        ));
+    }
+    let run: Uuid = sqlx::query_scalar(
+        "INSERT INTO payroll_draft_runs(org_id,period_start,period_end,source_label)
+        VALUES($1,'2026-05-01','2026-05-31','professional-review-erase-fixture') RETURNING id",
+    )
+    .bind(org_uuid)
+    .fetch_one(owner)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO payroll_release_validations(org_id,run_id,revision,action,evidence_copy_id,pay_date,calculation_version,gate,actor_id,request_id,request_sha256)
+        VALUES($1,$2,1,'PROPOSE',$3,'2026-05-31',1,'{}',$4,gen_random_uuid(),repeat('c',64))")
+        .bind(org_uuid).bind(run).bind(copy_orig).bind(actor).execute(owner).await.unwrap();
     keys.push(("PRIMARY".into(), None, ev_orig_key));
     keys.push(("PRIMARY".into(), None, ev_deriv_key));
     keys.push(("PRIMARY".into(), None, ev_tsa_key));

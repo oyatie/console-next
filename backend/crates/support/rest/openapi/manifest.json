@@ -7,8 +7,14 @@
     "/api/v1/field/sites/{id}": [
       "get"
     ],
+    "/api/v1/support/customer-intake": [
+      "post"
+    ],
     "/api/v1/support/intake": [
       "post"
+    ],
+    "/api/v1/support/options": [
+      "get"
     ],
     "/api/v1/support/tickets": [
       "get",
@@ -23,11 +29,20 @@
     "/api/v1/support/tickets/{id}/assign": [
       "post"
     ],
+    "/api/v1/support/tickets/{id}/classification": [
+      "post"
+    ],
     "/api/v1/support/tickets/{id}/comments": [
+      "post"
+    ],
+    "/api/v1/support/tickets/{id}/comments/{comment_id}/corrections": [
       "post"
     ],
     "/api/v1/support/tickets/{id}/link": [
       "post"
+    ],
+    "/api/v1/support/tickets/{id}/revision-history": [
+      "get"
     ],
     "/api/v1/support/tickets/{id}/transition": [
       "post"
@@ -48,18 +63,23 @@
     "FieldWorkOrderRef",
     "LinkSupportTicketRequest",
     "RecordSupportTicketAcceptanceRequest",
+    "SupportCommentCorrectionRequest",
+    "SupportDeskOptions",
     "SupportIntakeAck",
     "SupportTicketAcceptance",
     "SupportTicketAcceptanceChannel",
     "SupportTicketAcceptanceKind",
     "SupportTicketCategory",
+    "SupportTicketClassificationRequest",
     "SupportTicketComment",
     "SupportTicketDetail",
     "SupportTicketOrigin",
     "SupportTicketPage",
     "SupportTicketPriority",
+    "SupportTicketRevisionPage",
     "SupportTicketStatus",
     "SupportTicketSummary",
+    "TenantSupportIntakeRequest",
     "TransitionTicketRequest"
   ],
   "external_schemas": [

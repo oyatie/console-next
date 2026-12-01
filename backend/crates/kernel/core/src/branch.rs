@@ -30,6 +30,16 @@ impl BranchScope {
         }
     }
 
+    /// Whether this scope grants at least every branch in the other scope.
+    #[must_use]
+    pub fn covers(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::All, _) => true,
+            (Self::Branches(_), Self::All) => false,
+            (Self::Branches(left), Self::Branches(right)) => right.is_subset(left),
+        }
+    }
+
     /// Return the scope both inputs allow.
     ///
     /// Used when a live DB membership scope is further narrowed by a

@@ -2,12 +2,16 @@
 //! capability grant; there is no inherited registry or work-order permission.
 //! Transition routes carry no `branchId`: the branch is read from the locked
 //! row and authorized in-transaction.
+mod registers;
+use registers::{list_cases, list_units, unit_history};
 mod openapi;
+mod rental_bodies;
 pub use openapi::OPENAPI_FRAGMENT;
+use rental_bodies::{ApprovalBody, AssessmentBody, InspectionBody, QuoteBody};
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -95,7 +99,9 @@ pub fn router(state: EquipmentRestState) -> Router {
             post(complete_disposition),
         )
         .with_state(state);
-    console_platform_request_context::with_request_context(r, verifier, pool)
+    console_platform_request_context::with_request_context(r, verifier, pool).layer(
+        axum::Extension(console_platform_request_context::tenant_module::TenantModule::Equipment),
+    )
 }
 
 #[derive(Deserialize)]
@@ -132,15 +138,6 @@ async fn register_unit(
     Ok((StatusCode::CREATED, Json(view)))
 }
 
-async fn list_units(
-    State(s): State<EquipmentRestState>,
-    h: HeaderMap,
-) -> Result<Json<Value>, RestError> {
-    let p = principal(&s, &h).await?;
-    authorize_org_wide(&p, Action::new(Feature::Equipment3rObserve)).map_err(RestError::kernel)?;
-    Ok(Json(s.store.list_units().await.map_err(RestError::store)?))
-}
-
 async fn unit_detail(
     State(s): State<EquipmentRestState>,
     h: HeaderMap,
@@ -156,32 +153,6 @@ async fn unit_detail(
     Ok(Json(view))
 }
 
-async fn unit_history(
-    State(s): State<EquipmentRestState>,
-    h: HeaderMap,
-    Path(unit_id): Path<Uuid>,
-) -> Result<Json<Value>, RestError> {
-    let p = principal(&s, &h).await?;
-    let (view, branch) = s
-        .store
-        .unit_history(unit_id)
-        .await
-        .map_err(RestError::store)?;
-    allow(&p, Feature::Equipment3rObserve, branch)?;
-    Ok(Json(view))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct QuoteBody {
-    branch_id: Uuid,
-    unit_id: Uuid,
-    customer_name: String,
-    site_reference: String,
-    monthly_rate_minor: i64,
-    duration_months: i32,
-    currency_code: String,
-}
 async fn quote_case(
     State(s): State<EquipmentRestState>,
     h: HeaderMap,
@@ -226,15 +197,6 @@ async fn quote_case(
     Ok((status, Json(view)))
 }
 
-async fn list_cases(
-    State(s): State<EquipmentRestState>,
-    h: HeaderMap,
-) -> Result<Json<Value>, RestError> {
-    let p = principal(&s, &h).await?;
-    authorize_org_wide(&p, Action::new(Feature::Equipment3rObserve)).map_err(RestError::kernel)?;
-    Ok(Json(s.store.list_cases().await.map_err(RestError::store)?))
-}
-
 async fn case_detail(
     State(s): State<EquipmentRestState>,
     h: HeaderMap,
@@ -250,12 +212,6 @@ async fn case_detail(
     Ok(Json(view))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ApprovalBody {
-    decision: String,
-    reason: Option<String>,
-}
 async fn decide_approval(
     State(s): State<EquipmentRestState>,
     h: HeaderMap,
@@ -340,13 +296,6 @@ async fn handover_case(
     Ok(Json(view))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct InspectionBody {
-    outcome: String,
-    findings: String,
-    maintenance_note: Option<String>,
-}
 async fn inspect_case(
     State(s): State<EquipmentRestState>,
     h: HeaderMap,
@@ -397,13 +346,6 @@ async fn return_case(
     Ok(Json(view))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct AssessmentBody {
-    condition_grade: String,
-    findings: String,
-    disposition: String,
-}
 async fn assess_return(
     State(s): State<EquipmentRestState>,
     h: HeaderMap,

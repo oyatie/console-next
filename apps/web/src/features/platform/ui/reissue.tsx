@@ -47,6 +47,7 @@ export function Reissue({
       <Button size={btnSize} aria-describedby="tenant-code-pre" disabled={reissue.isPending} onClick={() => reissue.mutate(undefined)}>{label}</Button>
     </>
   );
+  // The record pane's RecordPaneSection draws the heading and owns the named region.
   if (embedded) return <div className={s.embedded}>{body}</div>;
   return (
     <section className={s.section} aria-labelledby="tenant-code">

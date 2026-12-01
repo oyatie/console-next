@@ -6,6 +6,8 @@
 //! cross-branch rollups like reporting.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod options;
+mod revision;
 use console_kernel_core::{
     BranchId, BranchScope, CustomerId, ErrorKind, KernelError, SiteId, SupportTicketCommentId,
     SupportTicketId, UserId, WorkOrderId,
@@ -69,7 +71,7 @@ impl From<sqlx::Error> for PgSupportError {
 const TICKET_SUMMARY_SELECT: &str = "SELECT \
      id, branch_id, origin, category, priority, status, title, \
      requester_user_id, requester_name, assignee_user_id, \
-     (SELECT u.display_name FROM users u \
+     (SELECT u.display_name FROM person_accounts_current u \
        WHERE u.id = support_tickets.assignee_user_id) AS assignee_name, \
      due_at, created_at, updated_at, resolved_at, closed_at, \
      site_id, customer_id, work_order_id, \
@@ -99,7 +101,7 @@ const WORK_ORDER_TERMINAL_STATUSES: &str = "('FINAL_COMPLETED','REJECTED','ARCHI
 const ACCEPTANCE_SELECT: &str = "SELECT \
      a.id, a.ticket_id, a.kind, a.channel, a.accepted_by, a.note, \
      a.recorded_by_user_id, \
-     (SELECT u.display_name FROM users u \
+     (SELECT u.display_name FROM person_accounts_current u \
        WHERE u.id = a.recorded_by_user_id) AS recorded_by_name, \
      a.occurred_at, a.request_fingerprint \
      FROM support_ticket_acceptances a";
@@ -209,6 +211,13 @@ impl PgSupportStore {
         &self,
         command: CreateCustomerIntakeCommand,
     ) -> Result<TicketSummary, PgSupportError> {
+        self.customer_intake_for(command, None).await
+    }
+    pub async fn customer_intake_for(
+        &self,
+        command: CreateCustomerIntakeCommand,
+        actor: Option<UserId>,
+    ) -> Result<TicketSummary, PgSupportError> {
         let org = current_org().map_err(KernelError::from)?;
         let org_uuid = *org.as_uuid();
         let title = require_non_empty(&command.title, "support ticket title is required")?;
@@ -235,7 +244,7 @@ impl PgSupportStore {
         // contact — it is never copied into audit_events.
         let event = support_audit_event(
             "support.ticket.create_customer",
-            None,
+            actor,
             None,
             "support_ticket",
             ticket_id,
@@ -674,7 +683,10 @@ impl PgSupportStore {
         audience: CommentAudience,
     ) -> Result<TicketDetail, PgSupportError> {
         let mut builder =
-            QueryBuilder::<Postgres>::new(format!("{TICKET_SUMMARY_SELECT} WHERE id = "));
+            QueryBuilder::<Postgres>::new(format!("SELECT * FROM (SELECT t.*,s.body,s.requester_contact,b.name AS branch_name,w.request_no AS work_order_no,
+                EXISTS(SELECT 1 FROM support_disposition_receipts r WHERE r.org_id=s.org_id AND r.ticket_id=s.id AND r.disposition='SUPPORT_REDACT_CONTENT') AS content_disposed
+                FROM ({TICKET_SUMMARY_SELECT}) t JOIN support_tickets s ON s.id=t.id LEFT JOIN branches b ON b.id=t.branch_id
+                LEFT JOIN work_orders w ON w.id=t.work_order_id) detail WHERE id = "));
         builder.push_bind(*ticket_id.as_uuid());
         builder.push(" AND (");
         // A branch-less customer ticket is only visible to cross-branch staff.
@@ -689,7 +701,26 @@ impl PgSupportStore {
         let ticket = summary_from_row(&row)?;
 
         let comments = self.list_comments(ticket_id, audience).await?;
-        Ok(TicketDetail { ticket, comments })
+        let acceptances = if matches!(audience, CommentAudience::Internal) {
+            self.acceptance_history(ticket_id).await?
+        } else {
+            Vec::new()
+        };
+        Ok(TicketDetail {
+            content_disposed: row.try_get("content_disposed")?,
+            body: row.try_get("body")?,
+            branch_name: row.try_get("branch_name")?,
+            work_order_no: row.try_get("work_order_no")?,
+            requester_contact: if audience.shows_internal_notes() {
+                row.try_get("requester_contact")?
+            } else {
+                None
+            },
+
+            ticket,
+            comments,
+            acceptances,
+        })
     }
 
     async fn list_comments(
@@ -697,23 +728,14 @@ impl PgSupportStore {
         ticket_id: SupportTicketId,
         audience: CommentAudience,
     ) -> Result<Vec<CommentView>, PgSupportError> {
-        let mut builder = QueryBuilder::<Postgres>::new(
-            r#"
-            SELECT id, ticket_id, author_user_id, body, is_internal_note, created_at,
-                -- Same-org correlated lookup (RLS-scoped to app.current_org):
-                -- the comment author's display name, NULL when authorless/deleted.
-                (SELECT u.display_name FROM users u
-                  WHERE u.id = support_ticket_comments.author_user_id) AS author_name
-            FROM support_ticket_comments
-            WHERE ticket_id =
-            "#,
-        );
+        let mut builder = QueryBuilder::<Postgres>::new(revision::COMMENT_SELECT);
+        builder.push(" WHERE c.ticket_id = ");
         builder.push_bind(*ticket_id.as_uuid());
         if !audience.shows_internal_notes() {
             // Customer-visible path never returns internal staff notes.
-            builder.push(" AND is_internal_note = FALSE");
+            builder.push(" AND c.is_internal_note = FALSE");
         }
-        builder.push(" ORDER BY created_at, id");
+        builder.push(" ORDER BY c.created_at, c.id");
         let org = current_org().map_err(KernelError::from)?;
         let rows = with_org_conn::<_, _, PgSupportError>(&self.pool, org, move |tx| {
             Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
@@ -998,7 +1020,7 @@ impl PgSupportStore {
                     .await?;
                     let att_rows = sqlx::query(
                         "SELECT user_id, \
-                         (SELECT u.display_name FROM users u \
+                         (SELECT u.display_name FROM person_accounts_current u \
                            WHERE u.id = site_attendance_events.user_id) AS user_name, \
                          work_order_id, kind, occurred_at \
                          FROM site_attendance_events WHERE site_id = $1 \
@@ -1473,50 +1495,8 @@ struct LockedTicket {
     work_order_id: Option<WorkOrderId>,
 }
 
-async fn lock_ticket_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    ticket_id: SupportTicketId,
-) -> Result<LockedTicket, PgSupportError> {
-    let row = sqlx::query(
-        r#"
-        SELECT branch_id, origin, status, requester_user_id, assignee_user_id,
-               resolved_at, closed_at, site_id, customer_id, work_order_id
-        FROM support_tickets
-        WHERE id = $1
-        FOR UPDATE
-        "#,
-    )
-    .bind(*ticket_id.as_uuid())
-    .fetch_one(tx.as_mut())
-    .await?;
-
-    let origin_raw: String = row.try_get("origin")?;
-    let status_raw: String = row.try_get("status")?;
-    Ok(LockedTicket {
-        branch_id: row
-            .try_get::<Option<uuid::Uuid>, _>("branch_id")?
-            .map(BranchId::from_uuid),
-        origin: TicketOrigin::from_db_str(&origin_raw)?,
-        status: TicketStatus::from_db_str(&status_raw)?,
-        requester_user_id: row
-            .try_get::<Option<uuid::Uuid>, _>("requester_user_id")?
-            .map(UserId::from_uuid),
-        assignee_user_id: row
-            .try_get::<Option<uuid::Uuid>, _>("assignee_user_id")?
-            .map(UserId::from_uuid),
-        resolved_at: row.try_get("resolved_at")?,
-        closed_at: row.try_get("closed_at")?,
-        site_id: row
-            .try_get::<Option<uuid::Uuid>, _>("site_id")?
-            .map(SiteId::from_uuid),
-        customer_id: row
-            .try_get::<Option<uuid::Uuid>, _>("customer_id")?
-            .map(CustomerId::from_uuid),
-        work_order_id: row
-            .try_get::<Option<uuid::Uuid>, _>("work_order_id")?
-            .map(WorkOrderId::from_uuid),
-    })
-}
+mod locked_ticket;
+use locked_ticket::lock_ticket_tx;
 
 async fn ensure_active_user_in_branch(
     tx: &mut Transaction<'_, Postgres>,
@@ -1592,15 +1572,10 @@ async fn fetch_comment_tx(
     tx: &mut Transaction<'_, Postgres>,
     comment_id: SupportTicketCommentId,
 ) -> Result<CommentView, PgSupportError> {
-    let row = sqlx::query(
-        r#"
-        SELECT id, ticket_id, author_user_id, body, is_internal_note, created_at,
-            (SELECT u.display_name FROM users u
-              WHERE u.id = support_ticket_comments.author_user_id) AS author_name
-        FROM support_ticket_comments
-        WHERE id = $1
-        "#,
-    )
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{} WHERE c.id=$1",
+        revision::COMMENT_SELECT
+    )))
     .bind(*comment_id.as_uuid())
     .fetch_one(tx.as_mut())
     .await?;
@@ -2015,50 +1990,14 @@ fn acceptance_fingerprint(
     hex::encode(hasher.finalize())
 }
 
-fn summary_from_row(row: &sqlx::postgres::PgRow) -> Result<TicketSummary, PgSupportError> {
-    let origin_raw: String = row.try_get("origin")?;
-    let category_raw: String = row.try_get("category")?;
-    let priority_raw: String = row.try_get("priority")?;
-    let status_raw: String = row.try_get("status")?;
-    Ok(TicketSummary {
-        id: SupportTicketId::from_uuid(row.try_get("id")?),
-        branch_id: row
-            .try_get::<Option<uuid::Uuid>, _>("branch_id")?
-            .map(BranchId::from_uuid),
-        origin: TicketOrigin::from_db_str(&origin_raw)?,
-        category: TicketCategory::from_db_str(&category_raw)?,
-        priority: TicketPriority::from_db_str(&priority_raw)?,
-        status: TicketStatus::from_db_str(&status_raw)?,
-        title: row.try_get("title")?,
-        requester_user_id: row
-            .try_get::<Option<uuid::Uuid>, _>("requester_user_id")?
-            .map(UserId::from_uuid),
-        requester_name: row.try_get("requester_name")?,
-        assignee_user_id: row
-            .try_get::<Option<uuid::Uuid>, _>("assignee_user_id")?
-            .map(UserId::from_uuid),
-        assignee_name: row.try_get("assignee_name")?,
-        due_at: row.try_get("due_at")?,
-        created_at: row.try_get("created_at")?,
-        updated_at: row.try_get("updated_at")?,
-        resolved_at: row.try_get("resolved_at")?,
-        closed_at: row.try_get("closed_at")?,
-        site_id: row
-            .try_get::<Option<uuid::Uuid>, _>("site_id")?
-            .map(SiteId::from_uuid),
-        site_name: row.try_get("site_name")?,
-        customer_id: row
-            .try_get::<Option<uuid::Uuid>, _>("customer_id")?
-            .map(CustomerId::from_uuid),
-        customer_name: row.try_get("customer_name")?,
-        work_order_id: row
-            .try_get::<Option<uuid::Uuid>, _>("work_order_id")?
-            .map(WorkOrderId::from_uuid),
-    })
-}
+mod ticket_summary;
+use ticket_summary::summary_from_row;
 
 fn comment_from_row(row: &sqlx::postgres::PgRow) -> Result<CommentView, PgSupportError> {
     Ok(CommentView {
+        revision: row.try_get("revision")?,
+        staff_authored: row.try_get("staff_authored")?,
+        can_correct: false,
         id: SupportTicketCommentId::from_uuid(row.try_get("id")?),
         ticket_id: SupportTicketId::from_uuid(row.try_get("ticket_id")?),
         author_user_id: row

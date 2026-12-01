@@ -2,16 +2,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
+import type { EmployeeViewFilters } from "@console/api/pending";
 import { rosterWindowQuery } from "../api/roster";
-import { FOCUS_SETTLE_MS, editable, rowById } from "../../../ui/long-table/row-keys";
+import { editable, rowById } from "../../../ui/long-table/row-keys";
+import { whenRowsDrawn } from "../../../ui/long-table/rows-drawn";
 import { NO_SELECTION, type Selection } from "../../../ui/long-table/selection";
 import { focusSoon } from "../../../lib/react/announce";
 import { columnSelection } from "../../../lib/react/use-column-selection";
-import { usePrefetch } from "../../../lib/react/prefetch";
 import { todayKst } from "../../../lib/pure/today";
 import { useReasonCodesReady } from "../../../lib/reason-codes";
 import { unitsQuery } from "../../../reference/org/api";
-import { employeeQuery } from "../api";
 import { activeView, exactNumber, joinReview, parseIds, parseReview, parseStatus, type Review, type StatusView } from "../domain/roster";
 import { parseOrder, type RosterOrder } from "../domain/roster-order";
 import { useRoster } from "./use-roster";
@@ -63,7 +63,6 @@ export function useRosterScreen() {
   const rescindReady = useReasonCodesReady(batch ? "lifecycle_cancel" : null);
   const r = useRoster({ status, review, unit, ...(ids.length > 0 ? { ids } : {}), q, sort }, soonDays, !contractWindow.isPending);
   const view = useRosterColumns();
-  const prefetch = usePrefetch();
   // The memory always describes the current filters (a new filter starts at the top).
   useEffect(() => remember(key, q, { q }), [key, q]);
 
@@ -99,6 +98,14 @@ export function useRosterScreen() {
     setFilter({ status: "current", review: [], unit: null, ids: null });
     focusSoon("people-title");
   };
+  // A saved view holds the URL filters; applying one starts over from them, as a reset does.
+  const viewFilters: EmployeeViewFilters = { status, review: joinReview(review), unit, sort };
+  const applyView = (filters: EmployeeViewFilters) => {
+    setSel(NO_SELECTION);
+    find("");
+    setFilter({ status: parseStatus(filters.status), review: parseReview(filters.review), unit: filters.unit ?? null, ids: null, sort: parseOrder(filters.sort) });
+    focusSoon("people-title");
+  };
   const closePaste = () => void navigate({ search: (prev) => ({ ...prev, bulk: undefined }), replace: true });
   const bulkDone = (message: string, recordedBatch?: { id: string; count: number }) => {
     setSel(NO_SELECTION);
@@ -127,11 +134,14 @@ export function useRosterScreen() {
   useEffect(() => {
     const el = scroller.current;
     if (restored.current || !back || !rowCount || !el) return;
-    restored.current = true;
-    el.scrollTop = back.top;
-    if (back.row) requestAnimationFrame(() => {
-      // A delayed arrival read must not take focus from a search the user already started.
-      if (!editable(document.activeElement)) rowById(el, back.row!)?.focus();
+    // The row is focused a frame after the scroll, once the grid has seen it: focus re-applies the grid's last seen position.
+    return whenRowsDrawn(el, () => {
+      restored.current = true;
+      el.scrollTop = back.top;
+      if (back.row) requestAnimationFrame(() => {
+        // A delayed arrival read must not take focus from a search the user already started.
+        if (!editable(document.activeElement)) rowById(el, back.row!)?.focus();
+      });
     });
   }, [back, rowCount]);
   const scrollRef = (el: HTMLElement | null) => {
@@ -142,14 +152,7 @@ export function useRosterScreen() {
     scroller.current = el;
   };
 
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const onRowFocus = (id: string) => {
-    clearTimeout(settle.current);
-    settle.current = setTimeout(() => {
-      prefetch(employeeQuery(id));
-      remember(key, q, { row: id });
-    }, FOCUS_SETTLE_MS);
-  };
+  const onRowFocus = (id: string) => remember(key, q, { row: id });
 
   const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length);
   const customFilters = Boolean(q || unit || ids.length || !activeView(status, review));
@@ -160,7 +163,7 @@ export function useRosterScreen() {
     open, openUnit, select, selectRelated, full, expand, restore, unitTrigger, unitItems, selectedUnit,
     sort, q, exitView, setExitView, findSlot, setFindSlot, sel, setSel,
     recorded, batch, setBatch, rescinding, setRescinding, setRecorded, rescindReady,
-    r, view, prefetch, setFilter, find, reset, closePaste, bulkDone, openRecord,
+    r, view, setFilter, find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord,
     scroller, rowCount, scrollRef, onRowFocus, filtered, customFilters, sameName,
     onRowAction: (id: string) => (id === open ? openRecord(id) : (remember(key, q, { row: id }), select(id))),
   };

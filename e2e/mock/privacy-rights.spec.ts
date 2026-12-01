@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
+import { seededExperience } from "../experience";
 import { accountReads } from "./account";
 import { mockScreen } from "./screen";
 import { user } from "./fixtures";
@@ -61,8 +62,8 @@ for (const width of [1440, 390]) for (const state of ["populated", "empty", "loa
       if (!["decided", "without-delay", "clock-unknown"].includes(state)) await expect(page.getByText("D-6", { exact: true })).toBeVisible();
       else await expect(page.getByText("D-6", { exact: true })).toHaveCount(0);
       await page.getByText(receipt.receipt_no, { exact: true }).click();
-      const panel = page.locator("[data-side-panel]");
-      await expect(panel.getByText(t("account.privacy.controller.TENANT"), { exact: true })).toBeVisible();
+      const panel = page.getByRole("complementary", { name: receipt.receipt_no, exact: true });
+      await expect(panel.getByRole("definition").filter({ hasText: t("account.privacy.controller.TENANT") })).toBeVisible();
       await expect(panel.getByText(receipt.detail, { exact: true })).toBeVisible();
       await expect(panel.getByText(t("account.privacy.status"), { exact: true })).toBeVisible();
       await expect(panel.getByText(state === "decided" ? "결정 완료" : "접수됨", { exact: true })).toBeVisible();
@@ -83,13 +84,13 @@ for (const width of [1440, 390]) for (const state of ["populated", "empty", "loa
   });
 }
 
-for (const width of [1440, 390]) test(`account links to rights filing at ${width}px`, async ({ page }, testInfo) => {
+for (const width of [1440, 390]) test(`account links to rights filing at ${width}px`, async ({ page, storageState }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   const fixture = await mockScreen(page, screens[0], "populated");
     await filingOptions(page);
   await accountReads(page, "save-unchanged");
   await page.goto("/account");
-  await expect(page.getByRole("heading", { name: t("account.title"), exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: t(seededExperience(storageState) === "baseline" ? "account.title" : "shell.profile"), exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: t("account.privacy.title"), exact: true })).toHaveAttribute("href", "/account/privacy");
   for (const theme of ["light", "dark"]) {
     await page.locator("html").evaluate((element, value) => { element.dataset.theme = value; }, theme);

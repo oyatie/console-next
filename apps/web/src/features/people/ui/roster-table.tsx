@@ -15,6 +15,7 @@ import type { RosterOrder } from "../domain/roster-order";
 import type { ColumnId } from "../domain/columns";
 import { Meter } from "../../../ui/meter/meter";
 import { nextText } from "../present";
+import { missingLabel } from "./roster-console-data";
 import s from "./roster.module.css";
 import { Muted } from "../../../ui/muted/muted";
 
@@ -46,18 +47,7 @@ function splitPosition(pos?: string | null): { grade: string; role: string } {
 }
 
 function MissingBadge({ e }: { e: Employee }) {
-  const missingAddr = (e as Employee & { missing_code?: string | null }).missing_code;
-  const labelText = missingAddr === "GENDER"
-    ? t("people.missing.gender")
-    : missingAddr === "ADDRESS"
-      ? t("people.missing.address")
-      : e.register_review_required
-        ? t("people.missing.address")
-        : e.identity_review_required
-          ? t("people.identityReview")
-          : !e.employment_type
-            ? t("roster.type.missing")
-            : null;
+  const labelText = missingLabel(e);
   if (!labelText) return null;
   return (
     <Chip tone="warn">
@@ -77,9 +67,10 @@ function useColumns(
   shown: readonly ColumnId[],
   consoleMode: boolean,
   rowIndex: (e: Employee) => number,
+  rows: readonly Employee[],
 ): LongColumn<Employee>[] {
-  const units = useQuery(unitsQuery).data?.items ?? [];
-  const entities = useQuery(entitiesRef).data?.items ?? [];
+  const units = useQuery({ ...unitsQuery, enabled: rows.some(e => e.workplace_id && e.org_unit_id) }).data?.items ?? [];
+  const entities = useQuery({ ...entitiesRef, enabled: rows.some(e => e.legal_entity_id) }).data?.items ?? [];
   const entity = (e: Employee) => entities.find((x) => x.id === e.legal_entity_id);
   const place = (e: Employee) => {
     if (!e.workplace_id) return consoleMode ? "—" : t("roster.unplaced");
@@ -225,7 +216,7 @@ export function RosterTable({
   const indexById = new Map(p.rows.map((row, idx) => [row.id, idx + 1]));
   const resolveIndex = rowIndex ?? ((e: Employee) => indexById.get(e.id) ?? 1);
   const activeKey = SORTS.find(key => sort === key || sort === `-${key}`)!;
-  const columns = useColumns(today, soonDays, exited, shown, consoleMode, resolveIndex).map(column => ({ ...column, allowsSorting: Boolean(onSort) && Object.values(SORT_COLUMNS).includes(column.id) }));
+  const columns = useColumns(today, soonDays, exited, shown, consoleMode, resolveIndex, p.rows).map(column => ({ ...column, allowsSorting: Boolean(onSort) && Object.values(SORT_COLUMNS).includes(column.id) }));
   return <LongTable {...p} rowIndex={rowIndex} density={density} columns={columns} rowId={(e) => e.id}
     sortDescriptor={onSort ? { column: SORT_COLUMNS[activeKey], direction: sort.startsWith("-") ? "descending" : "ascending" } : undefined}
     onSortChange={onSort && (descriptor => {

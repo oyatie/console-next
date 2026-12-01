@@ -211,6 +211,14 @@ impl HrService {
             if item.opens_in_days.is_some_and(|days|days>0) || item.status=="PENDING_TRIGGER" {
                 return Err(refused("lifecycle.refuse.window_not_open"));
             }
+            if matches!(item.item_key.as_str(), "X6" | "X7") {
+                let current:i64=sqlx::query_scalar("SELECT i.version FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id WHERE i.org_id=$1 AND i.id=$2 FOR UPDATE OF c,i")
+                    .bind(p.org_id.as_uuid()).bind(item_id).fetch_one(tx.as_mut()).await?;
+                if current!=body.expected_version {return Err(HrError::validation("lifecycle item changed; reload the case"));}
+                let linked: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM payroll_exit_payment_statements s JOIN payroll_draft_runs r ON r.org_id=s.org_id AND r.id=s.run_id WHERE s.org_id=$1 AND s.case_id=$2 AND s.component=CASE WHEN $3='X6' THEN 'FINAL_PAY' ELSE 'SEVERANCE_PAY' END AND s.superseded_at IS NULL AND r.status<>'REJECTED')")
+                    .bind(p.org_id.as_uuid()).bind(id).bind(&item.item_key).fetch_one(tx.as_mut()).await?;
+                if linked { return Err(HrError::from_kernel(console_kernel_core::KernelError::conflict("the linked payroll disbursement records this settlement"))); }
+            }
             let attested=super::attest::mint(tx,&p,item,&mut body,passkeys.as_ref()).await?;
             evidence(tx,&p,&case,item,&body).await?;
             let observed=attested.map(|id|json!({"table":"governed_exception_attestations","id":id,"document":body.attestation.as_ref().map(|given| &given.document)})).or(body.observed_ref);

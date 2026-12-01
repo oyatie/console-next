@@ -10,6 +10,12 @@ required:
 - calculation_status
 - blockers
 properties:
+  legal_entity_id: {type: [string, 'null'], format: uuid}
+  workplace_id: {type: [string, 'null'], format: uuid}
+  employer_contributions:
+    oneOf:
+      - {$ref: '#/components/schemas/PayrollEmployerContributions'}
+      - {type: 'null'}
   id:
     $ref: '#/components/schemas/Uuid'
   employee_id:
@@ -80,6 +86,13 @@ properties:
   blockers:
     type: array
     items: {}
+  wage_source_revision:
+    type: [integer, 'null']
+    description: Current verified payroll input revision. Use zero for the first input.
+  overtime_reconciled: { type: boolean }
+  wage_source_ref:
+    type: [string, 'null']
+    description: Reference to the payroll source verified for this employee and run.
   calculation_version:
     type:
     - integer

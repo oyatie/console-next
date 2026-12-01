@@ -27,6 +27,30 @@ pub enum Domain {
     Tenant,
     SupportAccess,
     TodoRequest,
+    Consulting,
+    ConsultingActions,
+    InspectionScheduling,
+    InspectionRounds,
+    OrderRead,
+    OrderIntake,
+    OrderAssignment,
+    OrderWork,
+    OrderTarget,
+    OrderReview,
+    PlanRequest,
+    PlanReview,
+    EquipmentRegister,
+    EquipmentImport,
+    EquipmentLedger,
+    EquipmentQuotes,
+    RentalObservation,
+    RentalRegistration,
+    RentalQuoting,
+    RentalApproval,
+    RentalDelivery,
+    RentalInspection,
+    RentalAssessment,
+    RentalDisposition,
 }
 
 /// View · edit · approve · export.
@@ -68,7 +92,7 @@ const VIEW_EDIT_EXPORT: &[Level] = &[Level::View, Level::Edit, Level::Export];
 const VIEW_EDIT_APPROVE: &[Level] = &[Level::View, Level::Edit, Level::Approve];
 
 impl Domain {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 44] = [
         Self::Org,
         Self::HrBasic,
         Self::Appointment,
@@ -89,6 +113,30 @@ impl Domain {
         Self::Tenant,
         Self::SupportAccess,
         Self::TodoRequest,
+        Self::Consulting,
+        Self::ConsultingActions,
+        Self::InspectionScheduling,
+        Self::InspectionRounds,
+        Self::OrderRead,
+        Self::OrderIntake,
+        Self::OrderAssignment,
+        Self::OrderWork,
+        Self::OrderTarget,
+        Self::OrderReview,
+        Self::PlanRequest,
+        Self::PlanReview,
+        Self::EquipmentRegister,
+        Self::EquipmentImport,
+        Self::EquipmentLedger,
+        Self::EquipmentQuotes,
+        Self::RentalObservation,
+        Self::RentalRegistration,
+        Self::RentalQuoting,
+        Self::RentalApproval,
+        Self::RentalDelivery,
+        Self::RentalInspection,
+        Self::RentalAssessment,
+        Self::RentalDisposition,
     ];
 
     #[must_use]
@@ -114,6 +162,30 @@ impl Domain {
             Self::Tenant => "tenant",
             Self::SupportAccess => "support_access",
             Self::TodoRequest => "todo_request",
+            Self::Consulting => "consulting",
+            Self::ConsultingActions => "consulting_actions",
+            Self::InspectionScheduling => "inspection_scheduling",
+            Self::InspectionRounds => "inspection_rounds",
+            Self::OrderRead => "order_read",
+            Self::OrderIntake => "order_intake",
+            Self::OrderAssignment => "order_assignment",
+            Self::OrderWork => "order_work",
+            Self::OrderTarget => "order_target",
+            Self::OrderReview => "order_review",
+            Self::PlanRequest => "plan_request",
+            Self::PlanReview => "plan_review",
+            Self::EquipmentRegister => "equipment_register",
+            Self::EquipmentImport => "equipment_import",
+            Self::EquipmentLedger => "equipment_ledger",
+            Self::EquipmentQuotes => "equipment_quotes",
+            Self::RentalObservation => "rental_observation",
+            Self::RentalRegistration => "rental_registration",
+            Self::RentalQuoting => "rental_quoting",
+            Self::RentalApproval => "rental_approval",
+            Self::RentalDelivery => "rental_delivery",
+            Self::RentalInspection => "rental_inspection",
+            Self::RentalAssessment => "rental_assessment",
+            Self::RentalDisposition => "rental_disposition",
         }
     }
 
@@ -145,7 +217,31 @@ impl Domain {
             Self::Audit => &[Level::View, Level::Approve, Level::Export],
             Self::Settings | Self::Exceptions | Self::Retention => VIEW_EDIT_APPROVE,
             Self::Tenant | Self::SupportAccess => &[Level::Approve],
-            Self::TodoRequest => &[Level::Edit],
+            Self::TodoRequest
+            | Self::ConsultingActions
+            | Self::InspectionScheduling
+            | Self::InspectionRounds => &[Level::Edit],
+            Self::OrderRead => &[Level::View],
+            Self::OrderIntake => &[Level::Edit],
+            Self::OrderAssignment => &[Level::Edit],
+            Self::OrderWork => &[Level::Edit],
+            Self::OrderTarget => &[Level::Edit],
+            Self::OrderReview => &[Level::Approve],
+            Self::PlanRequest => &[Level::Edit],
+            Self::PlanReview => &[Level::Approve],
+            Self::EquipmentRegister => &[Level::View, Level::Edit],
+            Self::EquipmentImport => &[Level::Edit],
+            Self::EquipmentLedger => &[Level::View, Level::Edit],
+            Self::EquipmentQuotes => &[Level::Edit],
+            Self::RentalObservation => &[Level::View],
+            Self::RentalRegistration => &[Level::Edit],
+            Self::RentalQuoting => &[Level::Edit],
+            Self::RentalApproval => &[Level::Approve],
+            Self::RentalDelivery => &[Level::Edit],
+            Self::RentalInspection => &[Level::Edit],
+            Self::RentalAssessment => &[Level::Edit],
+            Self::RentalDisposition => &[Level::Edit],
+            Self::Consulting => &[Level::View],
             Self::Discipline => &[],
         }
     }
@@ -160,7 +256,10 @@ impl Domain {
     /// widens no read: no branch, legal entity, workplace or setup checklist.
     #[must_use]
     pub const fn reads(self) -> bool {
-        !matches!(self, Self::TodoRequest)
+        !matches!(
+            self,
+            Self::TodoRequest | Self::Consulting | Self::ConsultingActions
+        )
     }
 
     /// Live record clearance groups, independent of legacy operation keys.

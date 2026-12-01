@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [expected_updated_at, reason]
+properties:
+  expected_updated_at:
+    $ref: '#/components/schemas/Timestamp'
+  reason:
+    type: string
+    minLength: 1
+    maxLength: 1000

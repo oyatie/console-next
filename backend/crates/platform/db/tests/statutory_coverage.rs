@@ -285,6 +285,6 @@ async fn zero_row_codes_overlaps_expired_waivers_and_watches_are_red(pool: PgPoo
     )
     .await;
     assert!(gaps.iter().any(|g| g.0 == "LONG_TERM_CARE_TOTAL"
-        && g.1 == date!(2026 - 11 - 27)
+        && g.1 == date!(2026 - 11 - 01)
         && g.2 == "COVERAGE_COUNT=2"));
 }

@@ -8,9 +8,9 @@ test("perf is opt-in without hiding the performance CI probe", () => {
   for (const [spec, enabled, browser, project, count] of [
     ["e2e/performance/home-inbox.spec.ts", false, "chromium", "parallel", 1],
     ["e2e/perf/route-load.spec.ts", false, "chromium", "parallel", 0],
-    ["e2e/perf/route-load.spec.ts", true, "chromium", "parallel", 4],
+    ["e2e/perf/route-load.spec.ts", true, "chromium", "parallel", 5],
     ["e2e/perf/selection.test.ts", false, "firefox", "firefox", 0],
-    ["e2e/perf/route-load.spec.ts", true, "webkit", "webkit", 4],
+    ["e2e/perf/route-load.spec.ts", true, "webkit", "webkit", 5],
   ] as const) {
     const result = spawnSync(process.execPath, ["node_modules/@playwright/test/cli.js", "test", spec,
       `--project=${project}`, "--list", "--reporter=list", "--pass-with-no-tests"], {

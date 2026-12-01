@@ -64,6 +64,41 @@ fn path_and_library_variables_are_left_alone() {
 }
 
 #[test]
+fn evidence_intake_files_are_left_to_their_own_reader() {
+    // Their secret is mounted optionally: without it the files are absent and
+    // intake stays off, so the start-up resolver must neither require nor read them.
+    let absent = HashMap::from([
+        (
+            "CONSOLE_EVIDENCE_TSA_CA_FILE".to_owned(),
+            "/nonexistent/tsa-ca.pem".to_owned(),
+        ),
+        (
+            "CONSOLE_EVIDENCE_ATTESTOR_DATABASE_URL_FILE".to_owned(),
+            "/nonexistent/database-url".to_owned(),
+        ),
+    ]);
+    let mut vars = absent.clone();
+    resolve_file_vars(&mut vars).unwrap();
+    assert_eq!(vars, absent);
+
+    let ca = file("tsa-ca", "-----BEGIN-----\nAAA\n-----END-----\n");
+    let url = file("attestor", "postgres://attestor@db/console\n");
+    let present = HashMap::from([
+        ("CONSOLE_EVIDENCE_TSA_CA_FILE".to_owned(), ca.clone()),
+        (
+            "CONSOLE_EVIDENCE_ATTESTOR_DATABASE_URL_FILE".to_owned(),
+            url.clone(),
+        ),
+    ]);
+    let mut vars = present.clone();
+    resolve_file_vars(&mut vars).unwrap();
+    for path in [ca, url] {
+        std::fs::remove_file(path).unwrap();
+    }
+    assert_eq!(vars, present, "a mounted secret is not copied into the map");
+}
+
+#[test]
 fn a_direct_reader_gets_the_file_too() {
     let key = file("mail", "a2V5\r\n");
     let env = HashMap::from([("CONSOLE_MAIL_MASTER_KEY_FILE".to_owned(), key)]);

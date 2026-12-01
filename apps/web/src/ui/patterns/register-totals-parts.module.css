@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LicenseRef-Proprietary */
 .totalsGrid {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -11,9 +11,20 @@
 }
 
 @media (min-width: 961px) {
+  /* Figures do not wrap here, so no column may be narrower than its figure. */
+  .totalsStats dl {
+    grid-auto-columns: minmax(min-content, 1fr);
+  }
+
+  .totalsStats dd {
+    font-size: var(--text-lg);
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 1400px) {
   .totalsStats dd {
     font-size: var(--text-xl);
-    white-space: nowrap;
   }
 }
 

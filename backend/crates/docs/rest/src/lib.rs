@@ -6,7 +6,7 @@
 //!  * `GET  /api/v1/evidence/objects`            — RLS-scoped list with filters;
 //!  * `GET  /api/v1/evidence/objects/{id}`       — full detail: original-vs-derivative
 //!    copies (each with its stored SHA-256), the custody-event chain, TSA proof
-//!    state (nullable — RFC-3161 is a FUTURE lane, never faked), legal holds and
+//!    state backed by verified RFC 3161 intake when present, legal holds and
 //!    exports;
 //!  * `POST /api/v1/evidence/objects/{id}/verify`— REAL fixity check: for each copy
 //!    it HEADs the WORM object and compares the store's recorded SHA-256 against
@@ -22,6 +22,14 @@
 //! lane merges it into `build_router` (this crate does not touch that merge).
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod access;
+use access::EvidenceAccess;
+mod ingest;
+pub const TIMESTAMPED_PATH: &str = "/api/v1/evidence/objects/timestamped";
+mod register_read;
+#[cfg(test)]
+use register_read::{decode_register_cursor, encode_register_cursor};
+use register_read::{get_object, list_objects};
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
@@ -47,7 +55,6 @@ use console_kernel_core::{
     TraceContext, UserId,
 };
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Action, Feature, Principal, authorize_org_wide};
 use console_platform_db::{DbError, with_audits};
 use console_platform_request_context::current_org;
 use console_platform_storage::S3ObjectStore;
@@ -63,6 +70,8 @@ use uuid::Uuid;
 pub struct DocsRestState {
     docs: PgDocsStore,
     governance: PgGovernanceStore,
+    intake: Option<Arc<ingest::Intake>>,
+    version_store: Option<console_platform_storage::SeaweedS3Storage>,
     /// The WORM (compliance-locked) object store the fixity check HEADs. `None`
     /// when object storage is unconfigured — `verify` then 503s rather than
     /// green-lighting an unverifiable object.
@@ -87,7 +96,18 @@ impl DocsRestState {
             storage,
             worm_bucket,
             jwt_verifier,
+            intake: None,
+            version_store: None,
         }
+    }
+
+    pub fn with_timestamped_intake(
+        mut self,
+        storage: Option<console_platform_storage::SeaweedS3Storage>,
+    ) -> Self {
+        self.version_store = storage.clone();
+        self.intake = storage.and_then(ingest::Intake::configured);
+        self
     }
 
     /// The underlying evidence store (RLS + audit + WORM append-only). Exposed so
@@ -111,6 +131,7 @@ pub const OBJECT_HOLD_PATH: &str = "/api/v1/evidence/objects/{id}/hold";
 
 pub const EVIDENCE_ROUTE_PATHS: &[&str] = &[
     OBJECTS_PATH,
+    TIMESTAMPED_PATH,
     OBJECT_ID_PATH,
     OBJECT_VERIFY_PATH,
     OBJECT_HOLD_PATH,
@@ -121,6 +142,12 @@ pub fn router(state: DocsRestState) -> Router {
     let pool = state.docs.pool().clone();
     let router = Router::new()
         .route(OBJECTS_PATH, get(list_objects))
+        .route(
+            TIMESTAMPED_PATH,
+            get(ingest::capability)
+                .post(ingest::register)
+                .layer(axum::extract::DefaultBodyLimit::max(23 * 1024 * 1024)),
+        )
         .route(OBJECT_ID_PATH, get(get_object))
         .route(OBJECT_VERIFY_PATH, post(verify_object))
         .route(OBJECT_HOLD_PATH, post(hold_object))
@@ -131,140 +158,6 @@ pub fn router(state: DocsRestState) -> Router {
 // ---------------------------------------------------------------------------
 // Read surface
 // ---------------------------------------------------------------------------
-
-/// Query string for the list endpoint. Bare scalars so a browser can drive it;
-/// converted into the store's typed [`ListEvidenceObjectsQuery`].
-#[derive(Debug, Default, Deserialize)]
-struct ListQuery {
-    #[serde(default)]
-    q: Option<String>,
-    #[serde(default)]
-    source_type: Option<EvidenceSourceType>,
-    #[serde(default)]
-    source_id: Option<String>,
-    #[serde(default)]
-    admissibility_status: Option<AdmissibilityStatus>,
-    #[serde(default)]
-    legal_hold_state: Option<LegalHoldState>,
-    #[serde(default)]
-    custody_stage: Option<CustodyStage>,
-    #[serde(default)]
-    classification: Option<EvidenceClassification>,
-    #[serde(default)]
-    limit: Option<i64>,
-    #[serde(default)]
-    offset: Option<i64>,
-    #[serde(default)]
-    as_of: Option<String>,
-    #[serde(default)]
-    cursor: Option<String>,
-}
-
-impl TryFrom<ListQuery> for ListEvidenceObjectsQuery {
-    type Error = KernelError;
-
-    fn try_from(value: ListQuery) -> Result<Self, Self::Error> {
-        let as_of = value
-            .as_of
-            .as_deref()
-            .map(|raw| {
-                raw.parse::<i64>()
-                    .map_err(|_| KernelError::validation("as_of must be a register sequence"))
-            })
-            .transpose()?;
-        let cursor = value
-            .cursor
-            .as_deref()
-            .map(decode_register_cursor)
-            .transpose()?;
-        Ok(Self {
-            q: value.q,
-            source_type: value.source_type,
-            source_id: value.source_id,
-            admissibility_status: value.admissibility_status,
-            legal_hold_state: value.legal_hold_state,
-            custody_stage: value.custody_stage,
-            classification: value.classification,
-            limit: value.limit,
-            offset: value.offset,
-            as_of,
-            cursor,
-        })
-    }
-}
-
-fn decode_register_cursor(raw: &str) -> Result<EvidenceObjectCursor, KernelError> {
-    use base64::Engine as _;
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(raw)
-        .map_err(|_| KernelError::validation("cursor is not valid base64url"))?;
-    serde_json::from_slice(&bytes).map_err(|_| KernelError::validation("cursor payload is invalid"))
-}
-
-fn encode_register_cursor(cursor: &EvidenceObjectCursor) -> Result<String, KernelError> {
-    use base64::Engine as _;
-    let bytes = serde_json::to_vec(cursor)
-        .map_err(|_| KernelError::internal("EV cursor serialization failed"))?;
-    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
-}
-
-#[derive(Debug, Serialize)]
-struct EvidenceObjectPageResponse {
-    items: Vec<console_docs_application::EvidenceObjectView>,
-    limit: i64,
-    offset: i64,
-    total: i64,
-    as_of: i64,
-    next_cursor: Option<String>,
-}
-
-impl TryFrom<EvidenceObjectPage> for EvidenceObjectPageResponse {
-    type Error = KernelError;
-
-    fn try_from(page: EvidenceObjectPage) -> Result<Self, Self::Error> {
-        Ok(Self {
-            items: page.items,
-            limit: page.limit,
-            offset: page.offset,
-            total: page.total,
-            as_of: page.as_of,
-            next_cursor: page
-                .next_cursor
-                .as_ref()
-                .map(encode_register_cursor)
-                .transpose()?,
-        })
-    }
-}
-
-async fn list_objects(
-    State(state): State<DocsRestState>,
-    headers: HeaderMap,
-    Query(query): Query<ListQuery>,
-) -> Result<Json<EvidenceObjectPageResponse>, RestError> {
-    authorize(&state, &headers, Feature::EvidenceAttach).await?;
-    let page = state
-        .docs
-        .list_objects(query.try_into().map_err(RestError::from_kernel)?)
-        .await
-        .map_err(RestError::from_docs)?;
-    Ok(Json(page.try_into().map_err(RestError::from_kernel)?))
-}
-
-async fn get_object(
-    State(state): State<DocsRestState>,
-    headers: HeaderMap,
-    Path(id): Path<Uuid>,
-) -> Result<Json<EvidenceObjectDetail>, RestError> {
-    authorize(&state, &headers, Feature::EvidenceAttach).await?;
-    let detail = state
-        .docs
-        .get_object(EvidenceObjectId::from_uuid(id))
-        .await
-        .map_err(RestError::from_docs)?
-        .ok_or_else(|| RestError::from_kernel(KernelError::not_found("EV object was not found")))?;
-    Ok(Json(detail))
-}
 
 // ---------------------------------------------------------------------------
 // Verify (real WORM fixity check)
@@ -343,14 +236,35 @@ impl DocsRestState {
         let mut copies = Vec::with_capacity(detail.copies.len());
         for copy in &detail.copies {
             let recorded = copy.digest_sha256.as_str().to_owned();
-            let head = store
-                .head_object(self.worm_bucket.clone(), copy.storage.object_id.clone())
-                .await;
+            let head =
+                if copy.storage.provider == "worm-s3" && copy.source_evidence_media_id.is_none() {
+                    match (
+                        &self.version_store,
+                        &copy.storage.version_id,
+                        &copy.storage.key_ref,
+                    ) {
+                        (Some(s), Some(version), Some(bucket)) => {
+                            s.head_object_version(bucket, &copy.storage.object_id, version)
+                                .await
+                        }
+                        _ => Err(console_platform_storage::StorageError::Verification(
+                            "registered vault version cannot be read".into(),
+                        )),
+                    }
+                } else {
+                    store
+                        .head_object(self.worm_bucket.clone(), copy.storage.object_id.clone())
+                        .await
+                };
             let (storage_checksum, storage_size, status) = match head {
                 Ok(head) => {
                     let checksum = head.checksum_sha256.as_deref().and_then(normalize_sha256);
                     let status = match checksum.as_deref() {
-                        Some(actual) if actual == recorded => FixityStatus::Match,
+                        Some(actual)
+                            if actual == recorded && head.size_bytes == copy.size_bytes =>
+                        {
+                            FixityStatus::Match
+                        }
                         Some(_) => FixityStatus::Mismatch,
                         None => FixityStatus::ChecksumUnavailable,
                     };
@@ -452,7 +366,7 @@ async fn verify_object(
     headers: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Result<Json<EvidenceVerifyReport>, RestError> {
-    let principal = authorize(&state, &headers, Feature::EvidenceAttach).await?;
+    let principal = EvidenceAccess::Inspect.actor(&state, &headers).await?;
     let report = state
         .verify_object_fixity(
             principal.user_id,
@@ -542,7 +456,7 @@ async fn hold_object(
     Path(id): Path<Uuid>,
     Json(body): Json<HoldRequest>,
 ) -> Result<Response, RestError> {
-    let principal = authorize(&state, &headers, Feature::RoleManage).await?;
+    let principal = EvidenceAccess::ManageHold.actor(&state, &headers).await?;
     let object_id = EvidenceObjectId::from_uuid(id);
     let now = OffsetDateTime::now_utc();
     let trace = TraceContext::generate();
@@ -634,31 +548,6 @@ impl HoldError {
             }
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Auth
-// ---------------------------------------------------------------------------
-
-/// The console EvidenceCard is an org-scoped compliance surface. Reads + verify
-/// gate on `EvidenceAttach`; the legal-hold mutation gates on the org-admin
-/// `RoleManage` capability (a hold is governance-grade).
-// legacy role matrix is the sole enforcer today; the wire lane may
-// swap these for the granular `evidence_*` feature keys already in the catalog.
-async fn authorize(
-    state: &DocsRestState,
-    headers: &HeaderMap,
-    feature: Feature,
-) -> Result<Principal, RestError> {
-    let verifier = state.jwt_verifier.as_ref().ok_or_else(|| {
-        RestError::unavailable("JWT verification is not configured for evidence API")
-    })?;
-    let principal =
-        console_platform_request_context::resolve_principal(verifier, state.docs.pool(), headers)
-            .await
-            .map_err(rest_error_from_request_context)?;
-    authorize_org_wide(&principal, Action::new(feature)).map_err(RestError::from_kernel)?;
-    Ok(principal)
 }
 
 // ---------------------------------------------------------------------------

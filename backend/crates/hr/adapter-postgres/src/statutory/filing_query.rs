@@ -1,6 +1,6 @@
 #[path = "filing_query_page.rs"]
 mod page;
-use page::push_page_order;
+use page::{push_employee_join, push_page_order};
 
 use super::FilingQuery;
 use crate::HrError;
@@ -27,16 +27,18 @@ pub(super) fn non_employee_types() -> Vec<&'static str> {
         .map(EmploymentType::as_str)
         .collect()
 }
-// Keep employee and void lookups indexed before tenant statistics catch up.
-// Filter and order candidates before hydrating receipts, history and case links.
-const FROM: &str = " FROM sources l \
- JOIN LATERAL (SELECT * FROM person_employees_current WHERE org_id=l.org_id AND id=l.employee_id OFFSET 0) x ON true \
- LEFT JOIN LATERAL (SELECT a.workplace_id FROM employment_assignments a WHERE a.org_id=l.org_id AND a.employee_id=l.employee_id \
+/// The fixed list as a literal: a bound array hides it from a pooled connection's generic plan,
+/// which then estimates that almost no profile passes and re-reads every lifecycle event per person.
+pub(super) fn non_employee_types_sql() -> String {
+    format!("'{{{}}}'::text[]", non_employee_types().join(","))
+}
+const RULE_JOINS: &str = " LEFT JOIN LATERAL (SELECT a.workplace_id FROM employment_assignments a WHERE a.org_id=l.org_id AND a.employee_id=l.employee_id \
    AND a.superseded_at IS NULL AND a.valid_from<l.effective_date::date AND l.to_workplace_id IS NOT NULL ORDER BY a.valid_from DESC LIMIT 1) previous ON true \
  CROSS JOIN LATERAL (SELECT DISTINCT r.filing_kind AS k,r.insurer,r.recording_held, \
-   r.earliest_event_on FROM rules r \
-   WHERE ((r.effective_from<=l.effective_date::date+r.loss_days \
-     AND (r.effective_to_exclusive IS NULL OR l.effective_date::date+r.loss_days<r.effective_to_exclusive)) OR r.is_age) \
+   r.earliest_event_on,anchor.event_on FROM rules r \
+   CROSS JOIN LATERAL (SELECT l.effective_date::date-(l.event_type='GROUP_TRANSFER' AND r.filing_kind='LOSE')::int AS event_on) anchor \
+   WHERE ((r.event_from<=anchor.event_on \
+     AND (r.event_until IS NULL OR anchor.event_on<r.event_until)) OR r.is_age) \
      AND (NOT r.requires_workplace_change OR (previous.workplace_id IS DISTINCT FROM l.to_workplace_id AND l.to_workplace_id IS NOT NULL)) \
      AND (l.event_type=ANY(r.trigger_event_kinds) OR (l.event_type='STATUTORY_REQUEST' AND r.filing_kind=l.request_kind))) rule \
  CROSS JOIN LATERAL (SELECT rule.k) kind CROSS JOIN LATERAL (SELECT rule.insurer) agency \
@@ -46,16 +48,21 @@ const FROM: &str = " FROM sources l \
  LEFT JOIN employee_employment_profiles profile ON profile.org_id=x.org_id AND profile.employee_id=x.id \
  LEFT JOIN age_facts assessment ON assessment.source_id=l.id AND assessment.insurer=agency.insurer AND assessment.filing_kind=kind.k \
 ";
-const PLACEMENT: &str = " LEFT JOIN LATERAL (SELECT a.legal_entity_id, a.workplace_id FROM employment_assignments a \
+fn push_placement(q: &mut QueryBuilder<Postgres>, only_for_time_zone: bool) {
+    q.push(" LEFT JOIN LATERAL (SELECT a.legal_entity_id, a.workplace_id FROM employment_assignments a \
    WHERE a.org_id = l.org_id AND a.employee_id = l.employee_id AND a.superseded_at IS NULL \
      AND a.valid_from <= l.placement_date::date \
      AND (l.source_type <> 'GROUP_TRANSFER' OR kind.k NOT IN ('LOSE','SEPARATION_CERTIFICATE') OR a.valid_from < l.placement_date::date) \
-   ORDER BY a.valid_from DESC LIMIT 1) ea ON TRUE \
-";
+   ");
+    if only_for_time_zone {
+        q.push(" AND (SELECT shared_time_zone IS NULL FROM boundary)");
+    }
+    q.push(" ORDER BY a.valid_from DESC LIMIT 1) ea ON TRUE ");
+}
 const FILING: &str = " LEFT JOIN filing_obligations f ON f.org_id=l.org_id AND f.event_id=l.id AND f.filing_kind=kind.k AND f.insurer=agency.insurer \
 ";
 const WHERE: &str = " WHERE l.state IN ('APPLIED','SCHEDULED') AND x.voided_at IS NULL \
-   AND (rule.earliest_event_on IS NULL OR l.effective_date::date >= rule.earliest_event_on \
+   AND (rule.earliest_event_on IS NULL OR rule.event_on >= rule.earliest_event_on \
      OR (kind.k='ACQUIRE' AND agency.insurer='EI' AND EXISTS(SELECT 1 FROM insurance_filing_requests r WHERE r.org_id=l.org_id AND r.source_event_id=l.id AND r.filing_kind='ACQUIRE_REQUESTED'))) \
    AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v \
      WHERE v.org_id = l.org_id AND v.voids_event_id IS NOT NULL AND v.voids_event_id = l.voidable_event_id AND v.state = 'APPLIED')";
@@ -99,7 +106,8 @@ pub(super) async fn query_rows(
     // A constant lower bound across tenant zones avoids recalculating placement
     // for every excluded candidate. The exact check still uses the owning zone.
     let mut q = QueryBuilder::<Postgres>::new(
-        "WITH boundary AS MATERIALIZED (SELECT tenant.id AS org_id,COALESCE(phase.go_live_at,now()) AS go_live_at,min((COALESCE(phase.go_live_at,now()) AT TIME ZONE zones.time_zone)::date) AS go_live_on \
+        "WITH boundary AS MATERIALIZED (SELECT tenant.id AS org_id,COALESCE(phase.go_live_at,now()) AS go_live_at,min((COALESCE(phase.go_live_at,now()) AT TIME ZONE zones.time_zone)::date) AS go_live_on, \
+         CASE WHEN count(zones.time_zone)=1 THEN (SELECT time_zone FROM lifecycle_country_packs WHERE is_default) END AS shared_time_zone \
          FROM (SELECT ",
     );
     q.push_bind(*principal.org_id.as_uuid()).push(
@@ -116,23 +124,25 @@ pub(super) async fn query_rows(
            EXISTS(SELECT 1 FROM employee_lifecycle_events WHERE org_id=(SELECT org_id FROM boundary) AND event_type IN ('TERMINATE','OFFBOARD','GROUP_TRANSFER') AND state IN ('APPLIED','SCHEDULED')) AS exits), \
          sources AS (SELECT id,org_id,employee_id,event_type,state,effective_date,created_at,from_org_unit_id,to_org_unit_id,to_workplace_id,NULL::text AS request_kind,NULL::uuid AS source_event_id,effective_date AS placement_date,event_type AS source_type,id AS voidable_event_id FROM employee_lifecycle_events WHERE org_id=(SELECT org_id FROM boundary) UNION ALL \
            SELECT r.id,r.org_id,r.employee_id,'STATUTORY_REQUEST',p.state,r.anchor_on::text,r.created_at,p.from_org_unit_id,p.to_org_unit_id,p.to_workplace_id,r.filing_kind,r.source_event_id,p.effective_date,p.event_type,r.source_event_id FROM insurance_filing_requests r JOIN employee_lifecycle_events p ON p.org_id=r.org_id AND p.id=r.source_event_id WHERE r.filing_kind<>'ACQUIRE_REQUESTED' AND r.org_id=(SELECT org_id FROM boundary)), \
-         source_bounds AS MATERIALIZED (SELECT min(effective_date::date) AS first_on,max(effective_date::date) AS last_on FROM sources), \
-         rules AS MATERIALIZED (SELECT DISTINCT CASE WHEN r.filing_rule->>'age_trigger_years' IS NULL THEN r.effective_from END AS effective_from, \
-           CASE WHEN r.filing_rule->>'age_trigger_years' IS NULL THEN r.effective_to_exclusive END AS effective_to_exclusive, \
-           r.recording_held,r.requires_workplace_change,r.trigger_event_kinds, \
-           r.filing_rule->>'filing_kind' AS filing_kind,r.filing_rule->>'insurer' AS insurer, \
-           CASE WHEN r.filing_rule->>'age_trigger_years' IS NULL THEN COALESCE((r.filing_rule->>'loss_offset_days')::int,0) ELSE 0 END AS loss_days,r.filing_rule->>'age_trigger_years' IS NOT NULL AS is_age, \
-           cutoff.earliest_event_on \
-           FROM lifecycle_filing_rules r JOIN jsonb_to_recordset(",
+         rules AS MATERIALIZED (SELECT DISTINCT * FROM jsonb_to_recordset(",
     );
     q.push_bind(bounds).push(
-        ") AS cutoff(code text,effective_from date,earliest_event_on date) ON cutoff.code=r.code AND cutoff.effective_from=r.effective_from CROSS JOIN source_bounds b WHERE r.filing_rule IS NOT NULL \
-             AND (r.filing_rule->>'age_trigger_years' IS NOT NULL OR (r.effective_from<=b.last_on+COALESCE((r.filing_rule->>'loss_offset_days')::int,0) \
-               AND (r.effective_to_exclusive IS NULL OR b.first_on+COALESCE((r.filing_rule->>'loss_offset_days')::int,0)<r.effective_to_exclusive)))), \
+        ") AS r(event_from date,event_until date,recording_held boolean,requires_workplace_change boolean,\
+         trigger_event_kinds text[],filing_kind text,insurer text,is_age boolean,earliest_event_on date)",
+    );
+    if query.kind.as_deref() == Some("AGE60") {
+        q.push(" WHERE r.filing_kind = 'AGE60'");
+    } else if query.inbox_scan_limit.is_some() || lightweight {
+        // Birthday tasks use a companion read. Remove those historical versions
+        // once, before the lateral rule scan runs for each employee event.
+        q.push(" WHERE r.filing_kind <> 'AGE60'");
+    }
+    q.push(
+        "), \
       filtered AS (SELECT l.id,l.org_id,l.created_at AS source_created_at, \
       'insurance_filing_' || kind.k || '_' || agency.insurer || ':' || l.id AS inbox_id,l.employee_id, \
       kind.k AS kind,agency.insurer AS insurer,rule.recording_held, \
-      CASE WHEN l.event_type='GROUP_TRANSFER' AND kind.k='LOSE' THEN (l.effective_date::date-1)::text ELSE l.effective_date END AS effective_date, \
+      rule.event_on::text AS effective_date, \
       l.effective_date::date AS source_on,l.placement_date,l.source_type,l.source_event_id,l.event_type, \
       x.name,x.employee_number,x.birth_date::text,profile.employment_type, \
       CASE WHEN kind.k='AGE60' THEN COALESCE(x.birth_date::text,assessment.applicability_facts->>'birth_date') END AS assessment_birth_date",
@@ -140,16 +150,17 @@ pub(super) async fn query_rows(
     if placement_filter {
         q.push(",ea.legal_entity_id,ea.workplace_id");
     }
-    q.push(FROM);
+    push_employee_join(&mut q, lightweight);
+    q.push(RULE_JOINS);
     if placement_filter {
-        q.push(PLACEMENT);
+        push_placement(&mut q, false);
     }
     if query.filing_id.is_some() {
         q.push(FILING);
     }
     q.push(WHERE)
         .push(" AND (profile.employment_type IS NULL OR profile.employment_type <> ALL(")
-        .push_bind(non_employee_types())
+        .push(non_employee_types_sql())
         .push("))")
         .push(" AND ");
     q.push(" (kind.k='AGE60' OR ");
@@ -158,10 +169,6 @@ pub(super) async fn query_rows(
     // These candidates are absent under the shared assessment, including its stored-facts fallback.
     q.push(" AND (kind.k <> 'AGE60' OR (agency.insurer = 'NPS' \
       AND COALESCE(x.birth_date::text, assessment.applicability_facts->>'birth_date') IS NOT NULL))");
-    if (query.inbox_scan_limit.is_some() || lightweight) && query.kind.as_deref() != Some("AGE60") {
-        // Birthday tasks use their projected birthday key in the companion read.
-        q.push(" AND kind.k <> 'AGE60'");
-    }
     if let Some(id) = query.filing_id {
         q.push(" AND f.id = ").push_bind(id);
     }
@@ -221,7 +228,11 @@ pub(super) async fn query_rows(
         ..query.clone()
     };
     super::filing_age::candidates(&mut q, &candidate_query, register)?;
-    q.push("), paged AS MATERIALIZED (SELECT * FROM candidates");
+    q.push(if lightweight {
+        "), paged AS (SELECT * FROM candidates"
+    } else {
+        "), paged AS MATERIALIZED (SELECT * FROM candidates"
+    });
     let order = if lightweight {
         ""
     } else if let Some(selected) = selected {
@@ -233,8 +244,18 @@ pub(super) async fn query_rows(
         push_page_order(&mut q, query)
     };
     // Resolve each selected workplace once; unplaced legacy rows keep the employee fallback.
-    q.push("), hydrated AS MATERIALIZED (SELECT l.*,");
-    if !placement_filter {
+    q.push("), hydrated AS MATERIALIZED (SELECT ");
+    if lightweight {
+        // Keep only assessment, cursor and timezone inputs while grouping the
+        // whole cohort. The selected page below still projects every task field.
+        q.push(
+            "l.kind,l.insurer,l.effective_date,l.source_event_id,l.birth_date,l.employment_type,\
+            l.inbox_id,l.created_at,l.recording_held,l.employee_id,",
+        );
+    } else {
+        q.push("l.*,");
+    }
+    if !placement_filter || lightweight {
         q.push("ea.legal_entity_id,ea.workplace_id,");
     }
     q.push("l.placement_date::date AS placement_on,personal.nationality, ")
@@ -266,19 +287,17 @@ pub(super) async fn query_rows(
     if placement_filter {
         q.push(" CROSS JOIN LATERAL (SELECT l.legal_entity_id,l.workplace_id) ea ");
     } else {
-        q.push(PLACEMENT);
+        // Ranking needs the assignment only to distinguish local calendars in multi-zone tenants.
+        push_placement(&mut q, lightweight);
     }
     if !lightweight {
         q.push(FILING);
     }
     q.push(
         " LEFT JOIN employee_personal_facts personal ON personal.org_id=l.org_id AND personal.employee_id=l.employee_id LEFT JOIN LATERAL (SELECT r.* FROM insurance_filing_records r WHERE (SELECT receipts FROM presence) AND r.org_id=l.org_id AND (r.event_id=l.id OR r.request_id=l.id) AND r.insurer=l.insurer AND r.filing_kind=l.kind ORDER BY r.version DESC LIMIT 1) receipt ON true \
-      ), page_workplaces AS MATERIALIZED (SELECT DISTINCT workplace_id FROM hydrated WHERE workplace_id IS NOT NULL), \
-      page_zones AS MATERIALIZED (SELECT w.id,lifecycle_time_zone(w.org_id,NULL,current_date,w.id) AS time_zone \
-        FROM page_workplaces p JOIN workplaces w ON w.id=p.workplace_id AND w.org_id=(SELECT org_id FROM boundary) WHERE w.legal_entity_id IS NOT NULL), \
-      zoned AS MATERIALIZED (SELECT paged.*,COALESCE(z.time_zone,lifecycle_time_zone((SELECT org_id FROM boundary),paged.employee_id,paged.placement_on,paged.workplace_id)) AS time_zone \
-        FROM hydrated paged LEFT JOIN page_zones z ON z.id=paged.workplace_id) \
-      ");
+      )",
+    );
+    page::push_workplace_zones(&mut q, lightweight);
     q.push("SELECT ");
     if lightweight {
         q.push(ASSESSMENT_FIELDS)

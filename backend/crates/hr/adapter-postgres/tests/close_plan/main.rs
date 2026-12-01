@@ -71,6 +71,19 @@ async fn regression_a_staffed_workplace_closes_today_by_one_plan(owner: PgPool) 
     );
     assert_eq!(job.state, "APPLIED", "{job:?}");
 
+    let filings =
+        s.w.store
+            .closure_filings(&s.w.actor, s.w.branch)
+            .await
+            .unwrap();
+    let items = filings["items"].as_array().unwrap();
+    assert_eq!(items.len(), 4);
+    assert!(
+        items
+            .iter()
+            .all(|r| r["owner_user_id"] == s.w.actor.user.as_uuid().to_string())
+    );
+
     // The workplace is closed today: closed_on, a CLOSED revision, its SITE unit gone.
     assert_eq!(
         close_support::closed_on(&owner, "workplaces", s.w.branch).await,

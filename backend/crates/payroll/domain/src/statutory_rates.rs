@@ -72,7 +72,7 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
         // clause enters force.
         StatutoryRate {
             code: ContributionCode::LongTermCare,
-            period: EffectivePeriod::new(date!(2026 - 01 - 01), Some(date!(2026 - 11 - 27))),
+            period: EffectivePeriod::new(date!(2026 - 01 - 01), Some(date!(2026 - 11 - 01))),
             basis: ContributionBasis::HealthInsurancePremium,
             rate_num: 9_448,
             rate_den: 71_900,
@@ -105,7 +105,7 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
         },
         StatutoryRate {
             code: ContributionCode::LongTermCare,
-            period: EffectivePeriod::new(date!(2026 - 11 - 27), Some(date!(2027 - 01 - 01))),
+            period: EffectivePeriod::new(date!(2026 - 11 - 01), Some(date!(2027 - 01 - 01))),
             basis: ContributionBasis::HealthInsurancePremium,
             // 0.009448 / 0.0719 = 0.1314047287899… → 0.1314 at 4 dp.
             rate_num: 1_314,
@@ -120,14 +120,14 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
             clamp_required: false,
             instrument: Instrument {
                 name_ko: "노인장기요양보험법",
-                article_ko: "제9조제1항 (… 비율을 곱하여 산정 <소수점 이하 다섯째자리에서 반올림한다>)",
+                article_ko: "제9조제1항 및 부칙 제3조 (… 비율을 곱하여 산정 <소수점 이하 다섯째자리에서 반올림한다>)",
                 promulgation_ko: "법률 제21690호",
                 enforced_on: date!(2026 - 11 - 27),
-                url: "https://www.law.go.kr/법령/노인장기요양보험법",
-                retrieved_on: statutory_instruments_retrieved_on(),
+                url: "https://www.law.go.kr/LSW/lsInfoR.do?chrClsCd=010202&efYd=20261127&lsiSeq=286217",
+                retrieved_on: date!(2026 - 11 - 29),
             },
             share_instrument: Some(long_term_care_half_share_instrument()),
-            provenance: "동일 공포번호(제21690호)의 두 시행일 슬라이스 중 나중 것. target=law은 이 텍스트를 오늘 이미 반환하므로, 시행일 기준 선택이 없으면 4개월 앞당겨 적용되는 오류가 난다. 절사·분담은 준용 조문(제64조·제11조)을 인용하며, 이 행이 도는 20261127 슬라이스(MST 286217, 법률 제21690호)에서 제11조는 자구까지 동일하고 제64조는 제91조의2·제척기간이 추가되었을 뿐 「제107조 … 단수처리 … 준용한다」는 그대로다.",
+            provenance: "Act 21690, supplementary article 3 applies the amended ratio to premiums for the month containing commencement. The November 2026 assessment uses 0.1314 for the entire month.",
         },
         StatutoryRate {
             code: ContributionCode::EmploymentUnemployment,

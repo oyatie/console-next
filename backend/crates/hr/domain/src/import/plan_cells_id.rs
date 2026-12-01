@@ -10,7 +10,7 @@ use crate::profile::identity::{
     parse_id_type_import, validate_id_pair, validate_id_type_for_status,
 };
 
-use super::cells::{DateParseError, name_key, parse_import_date_checked};
+use super::cells::{DateParseError, parse_import_date_checked};
 use super::normalize::employee_number;
 use super::plan::{Decisions, ImportRow, PlanFacts};
 use super::sex::sex_of_text;
@@ -139,12 +139,11 @@ pub(super) fn resolve_new_person_id_type(
             return Err(("not_issued_secondary_key_required", "birth_date"));
         }
         if let Some(b) = birth {
-            let key = name_key(&row.name);
             let roster_conflict = facts.people.iter().any(|p| {
                 p.status == "PRE_HIRE"
                     && p.id_type.as_deref() == Some("NOT_ISSUED")
                     && p.birth_date == Some(b)
-                    && name_key(&p.name) == key
+                    && p.name_key == row.name_key
             });
             if roster_conflict {
                 return Err(("duplicate_in_file", "birth_date"));
@@ -197,7 +196,7 @@ pub(super) fn not_issued_key_counts(
             && let Some(raw_birth) = row.birth_date.as_deref()
             && let Ok(birth) = parse_import_date_checked(raw_birth)
         {
-            *counts.entry((name_key(&row.name), birth)).or_default() += 1;
+            *counts.entry((row.name_key.clone(), birth)).or_default() += 1;
         }
     }
     counts

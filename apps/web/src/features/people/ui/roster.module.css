@@ -6,7 +6,7 @@
 .band { gap: var(--space-1); padding: var(--space-2) var(--space-5) 0; }
 .views { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; padding-bottom: var(--space-2); }
 /* The table portals its search here after loading; its intrinsic size must not reflow the filter band. */
-.findSlot { display: flex; flex: 1 1 auto; justify-content: flex-end; min-width: min(100%, calc(var(--panel-w) / 1.6)); min-height: var(--field-h); }
+.findSlot { display: flex; flex: 1 1 0; justify-content: flex-end; min-width: min(100%, calc(var(--panel-w) / 1.6)); min-height: var(--field-h); }
 .scope { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--target) + var(--space-1) + var(--space-2) * 2); box-sizing: border-box; padding: var(--space-2) var(--space-5); flex-wrap: wrap; }
 .stats { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-5); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .stats[data-pending] .chips { visibility: hidden; }
@@ -70,11 +70,11 @@
 .exitTabs { display: flex; gap: var(--space-1); }
 .voided { gap: var(--space-2); padding: var(--space-3) var(--space-5); }
 .listError { margin: var(--space-2) var(--space-4); }
-.consoleTools { display: inline-flex; align-items: center; gap: var(--space-1-5); flex-wrap: nowrap; }
+.consoleTools { display: inline-flex; align-items: center; gap: var(--space-1-5); flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .consoleTools > * { white-space: nowrap; flex-shrink: 0; }
-.consoleDesktopSort { display: inline-flex; align-items: center; flex-shrink: 0; }
+.consoleDesktopTools { display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
 .consoleFind { flex: 1 1 auto; min-width: 0; max-width: 100%; }
-@media (max-width: 767px) { .consoleDesktopSort { display: none; } }
+@media (max-width: 767px) { .consoleDesktopTools { display: none; } }
 .peekConsole, .peekTabsWrap, .tabHost { min-width: 0; }
 .peekInlineRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); }
 .tabHost { flex: 1 1 0%; min-height: 0; }

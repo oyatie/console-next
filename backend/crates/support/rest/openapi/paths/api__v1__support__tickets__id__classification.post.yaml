@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [support]
+operationId: reclassifySupportTicket
+summary: Reclassify an open ticket and record the original and revised service deadline
+security:
+- bearerAuth: []
+parameters:
+- {name: id, in: path, required: true, schema: {$ref: '#/components/schemas/Uuid'}}
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema: {$ref: '#/components/schemas/SupportTicketClassificationRequest'}
+responses:
+  '200':
+    description: Current authorized record.
+    content:
+      application/json:
+        schema: {$ref: '#/components/schemas/SupportTicketDetail'}
+  '401': {$ref: '#/components/responses/Unauthorized'}
+  '403': {$ref: '#/components/responses/Forbidden'}
+  '404': {$ref: '#/components/responses/NotFound'}
+  '409': {$ref: '#/components/responses/Conflict'}
+  '422': {$ref: '#/components/responses/ValidationError'}

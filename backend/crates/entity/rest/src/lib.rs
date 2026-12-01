@@ -19,6 +19,7 @@ mod asof;
 mod auth;
 // --- lane: UX-R2 ENDS ---
 mod close_plan;
+mod closure_filings;
 mod corrections;
 mod docs;
 // --- lane: CRUD ---
@@ -69,6 +70,7 @@ pub const WORKPLACE_PATH: &str = "/api/v1/workplaces/{workplaceId}";
 pub const WORKPLACE_VOID_PATH: &str = "/api/v1/workplaces/{workplaceId}/void";
 pub const WORKPLACE_KIND_PATH: &str = "/api/v1/workplaces/{workplaceId}/kind";
 pub const WORKPLACE_CODE_PATH: &str = "/api/v1/workplaces/{workplaceId}/code";
+pub const WORKPLACE_HEAD_PATH: &str = "/api/v1/workplaces/{workplaceId}/head";
 pub const WORKPLACE_KINDS_PATH: &str = "/api/v1/workplace-kinds";
 pub const WORKPLACE_KINDS_ITEM_PATH: &str = "/api/v1/workplace-kinds/{code}";
 pub const ORG_STRUCTURE_DIFF_PATH: &str = "/api/v1/org-structure/diff";
@@ -120,6 +122,7 @@ pub const ORG_STRUCTURE_UNIT_DETAILS_PATH: &str = "/api/v1/org-structure/units/{
 pub const LEGAL_ENTITY_END_OPTIONS_PATH: &str = "/api/v1/legal-entities/{entityId}/end-options";
 pub const WORKPLACE_END_OPTIONS_PATH: &str = "/api/v1/workplaces/{workplaceId}/end-options";
 // --- lane: UX-R2 ENDS ---
+pub const WORKPLACE_CLOSURE_FILINGS_PATH: &str = "/api/v1/workplaces/{workplaceId}/closure-filings";
 pub const WORKPLACE_CLOSE_PLAN_PATH: &str = "/api/v1/workplaces/{workplaceId}/close-plan";
 pub const WORKPLACE_CLOSE_PLAN_CANCEL_PATH: &str =
     "/api/v1/workplaces/{workplaceId}/close-plan/cancel";
@@ -241,6 +244,7 @@ pub fn router(state: EntityRestState) -> Router {
         .route(WORKPLACE_VOID_PATH, post(h::void_workplace))
         .route(WORKPLACE_KIND_PATH, put(k::set_kind))
         .route(WORKPLACE_CODE_PATH, put(structure::set_code))
+        .route(WORKPLACE_HEAD_PATH, put(structure::set_head))
         .route(
             WORKPLACE_KINDS_PATH,
             get(k::list_kinds).post(k::create_kind),
@@ -312,6 +316,10 @@ pub fn router(state: EntityRestState) -> Router {
             get(close_plan::read).post(close_plan::plan),
         )
         .route(WORKPLACE_CLOSE_PLAN_CANCEL_PATH, post(close_plan::cancel))
+        .route(
+            WORKPLACE_CLOSURE_FILINGS_PATH,
+            get(closure_filings::read).post(closure_filings::update),
+        )
         .with_state(state);
     console_platform_request_context::with_request_context(router, verifier.clone(), pool.clone())
         .merge(

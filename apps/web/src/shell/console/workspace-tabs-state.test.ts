@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { t as translate } from "@console/i18n";
 import { resolveAppHref } from "../../ui/workspace-tabs/open-tab";
 import {
   canonicalHref,
   isViewQueryRoute,
   normalizeAppPath,
   sameCanonicalHref,
+  sameTabTarget,
 } from "./tab-href";
-import { MAX_WORKSPACE_TABS, readStoredActiveWorkspaceTab, readStoredWorkspaceTabs } from "./tab-storage";
+import { MAX_WORKSPACE_TABS, readStoredActiveWorkspaceTab, readStoredWorkspaceTabs, writeStoredWorkspaceTabs } from "./tab-storage";
 import {
   appendExplicitWorkspaceTab,
   closeWorkspaceTab,
@@ -138,6 +140,36 @@ test("resolveAppHref resolves query/hash against current pathname and rejects ex
   expect(resolveAppHref("   ", "/inbox")).toBeNull();
 });
 
+test("stored record tabs discard legacy private labels and persist only the public title", () => {
+  const key = "console.tabs.user";
+  const create = { id: "create", href: "/people/new", label: "New employee" };
+  const legacy = [
+    { id: "person", href: "/people/emp-1?tab=events", label: "Private name", pinned: true },
+    { id: "intake", href: "/account/privacy/intake/request-1", label: "Sensitive subject" },
+    { id: "deadline", href: "/statutory?event=event-1", label: "Sensitive event" },
+    create,
+  ];
+  const safe = [
+    { ...legacy[0], label: translate("shellRoutes.peopleCard") },
+    { ...legacy[1], label: translate("shellRoutes.privacyIntake") },
+    { ...legacy[2], label: translate("shell.link.statutory") },
+    create,
+  ];
+  const storage = new Map([[key, JSON.stringify(legacy)]]);
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => storage.set(k, v),
+  });
+  try {
+    expect(readStoredWorkspaceTabs(key)).toEqual(safe);
+    expect(writeStoredWorkspaceTabs(key, legacy, "person")).toBe(true);
+    expect(JSON.parse(storage.get(key)!)).toEqual(safe);
+    expect(readStoredActiveWorkspaceTab(key)).toBe("person");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("readStoredWorkspaceTabs filters out protocol-relative hrefs", () => {
   const store = new Map<string, string>();
   const origLocalStorage = globalThis.localStorage;
@@ -182,6 +214,8 @@ test("canonicalHref and normalizeAppPath deduplicate trailing slashes and query 
   expect(sameCanonicalHref("/people/exits/", "/people/exits")).toBe(true);
   expect(sameCanonicalHref("/org?filter=history&tab=changes", "/org?tab=changes&filter=history")).toBe(true);
   expect(canonicalHref("/people/10587/?b=2&a=1")).toBe("/people/10587?a=1&b=2");
+  expect(isViewQueryRoute("/evaluation/subjects/member?kind=SELF")).toBe(true);
+  expect(sameTabTarget("/evaluation/subjects/member?kind=SELF", "/evaluation/subjects/member?kind=MANAGER")).toBe(false);
   expect(isViewQueryRoute("/org?tab=entities")).toBe(true);
   expect(isViewQueryRoute("/org?sel=u1")).toBe(false);
   expect(isViewQueryRoute("/people?tab=2")).toBe(true);

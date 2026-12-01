@@ -28,14 +28,25 @@ test tiers in [testing/README.md](testing/README.md) and the browser-test strate
    it was checked, in plain words.
 5. Required checks run on the pull request and again in the merge queue.
 
-Green checks leave two kinds of test unrun. Database-backed backend tests run on pushes to `dev` and
-nightly; `.github/workflows/db-tests.yml` runs on a pull request only when the pull request changes that
-workflow or the test tooling it names. Releases currently ship without proof from the database tests: neither
-merge admission nor release promotion waits for this workflow. Of the journey specs, a pull request runs one
-(`e2e/performance/home-inbox.spec.ts`) and the merge queue adds three (`e2e/first-run-solo.spec.ts`,
-`e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run nightly
-(`.github/workflows/e2e-live.yml`). When you add or change a database test or a journey spec, run it
-locally before pushing (see the table), or its first failure shows on `dev` after the merge.
+Green checks leave two kinds of test unrun. Database-backed backend tests run on pushes to `dev`;
+`.github/workflows/db-tests.yml` runs on a pull request only when the pull request changes that workflow or the
+test tooling it names. After merging `dev` into your branch, run the full database suite with
+`gh workflow run db-tests.yml --ref <branch>`. The result proves only that ref at the tested commit; it never
+counts as a release green, and a red one refuses that commit for production. Production promotion requires
+first-attempt success for the database, live browser and route-load workflows on `dev` at the candidate SHA. Of
+the journey specs, a pull request runs one (`e2e/performance/home-inbox.spec.ts`) and the merge queue adds three
+(`e2e/first-run-solo.spec.ts`, `e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in
+the nightly production run (`.github/workflows/e2e-live.yml`).
+
+The nightly production run starts at 00:07 KST, often hours late, and tests the `dev` tip at that moment. Only its
+first attempt calls suites, and it calls a suite only when all of these hold: the tip has a green first-attempt
+`dev` push platform run, and no platform run there, from any event, is red or re-run (it waits up to 100 minutes for
+unfinished ones); the newest `dev` push run of each release-gate workflow at the tip is a first attempt; no earlier
+nightly or suite run refused the tip; and the suite has no green run there yet that production accepts. It leaves
+the database suite to a `dev` push run still in progress. So a quiet `dev` runs no suite, and a tip refused for a
+red or re-run result is not tested again until `dev` moves; one still waiting on an unfinished run is planned again
+the next night. When you add or change a database test or a journey spec, run it locally before pushing (see the
+table), or its first failure shows on `dev` after the merge.
 
 A check that keeps a baseline (bundle size, standing text, design-system usage and others) lets the baseline
 only go down. When `dev` lowers one, a branch cut earlier fails that check until it merges `dev`.
@@ -54,9 +65,11 @@ When renaming a check, inspect the active repository rulesets read-only and upda
 |---|---|
 | `deploy/ci/promote.mjs` | Promotion reads the platform workflow's explicit job names and renders declared matrix fields; ambiguous names, unsupported expressions, missing or duplicate proofs fail closed |
 | `deploy/gates.json` and `deploy/ci/gates.mjs` | Release evidence matches exact job display names and step names; native smoke checks use `Native image smoke test · amd64` and `Native image smoke test · arm64` |
+| `deploy/gates.json` environment suites | Production selects suite runs by exact workflow filename |
 | `scripts/pull-measured-evidence.sh` and `scripts/pull_measured_evidence_test.py` | Evidence ingestion matches **Collect release test evidence** and reports its job ID in diagnostics |
-| `.github/workflows/promote.yml` | `workflow_run.workflows` matches `Platform validation and images` |
-| `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The policy records `Candidate checks` as workflow metadata; admission matches required check contexts, which remain unchanged |
+| `.github/workflows/promote.yml` | `workflow_run.workflows` and the proof job's `workflow_run.name` conditions match `Platform validation and images` and `Nightly production candidate` |
+| `deploy/gates.json` `suiteCallers` and `.github/workflows/nightly.yml` | Production reads suite jobs under the calling job whose `uses:` names the suite, by its exact display name plus ` / `. Caller files are only added to `suiteCallers`, never removed |
+| `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The production signer binds dev pushes to the workflow name `ci` and path `.github/workflows/ci.yml`. Admission also checks the required job contexts |
 | `deploy/ci/promote.test.mjs`, `deploy/ci/gates.test.mjs`, `scripts/ci-backend.test.mjs` and `scripts/workflow-names.test.ts` | Fixtures and contract checks use the same display names, including reusable-workflow prefixes; dependency wiring still uses job IDs |
 
 The database workflow display name is `Database tests` (formerly `db-tests`), and shard checks are
@@ -69,7 +82,7 @@ artifact names and timing lookups remain stable. Repository settings are managed
 | A screen | also its state and mock specs: `npm run e2e:states -- e2e/states/<area>.spec.ts e2e/mock/<screen>.spec.ts`, or by test title, `npm run e2e:states -- --grep '<screen key>: '` (see below). Without a filter the command runs every mock and state spec, far more than its ten-minute limit allows on one machine; CI runs them in shards |
 | A journey | the spec you changed, against the [local stack](../deploy/dev/README.md) (Docker Compose and a backend built with `full,e2e-test-support`): `npx playwright test e2e/<spec>.spec.ts --project=parallel` |
 | Backend code | in `backend/`: `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings` for the touched packages, and their tests |
-| Database-backed tests | with `DATABASE_URL` set to the database from Set up: `node scripts/backend-tests.mjs --db`. It needs `cargo-nextest` and runs the whole database selection, which CI splits into shards; see [rust-testing.md](architecture/rust-testing.md) |
+| Database-backed tests | with `DATABASE_URL` set to the database from Set up: `bash scripts/with-test-seaweedfs.sh node scripts/backend-tests.mjs --db`. It needs `cargo-nextest` and runs the whole database selection, which CI splits into shards; see [rust-testing.md](architecture/rust-testing.md) |
 | A `sqlx::query!` macro, or a column one reads | in `backend/`: `cargo sqlx prepare --workspace` (from `sqlx-cli`) with `DATABASE_URL` pointing at a database that has every migration applied, then commit `backend/.sqlx`. CI compiles with `SQLX_OFFLINE=true`, so a query missing from the cache fails the build there even when it compiles locally against a live database. See [the database crate README](../backend/crates/platform/db/README.md) |
 | Backend structure | each gate under `backend/ci/gates`: `cargo run -q --locked -p console-gate-<name>` |
 | The API contract | the steps in "The API contract" |
@@ -178,7 +191,7 @@ Also required for a screen:
 - **Bundle budget.** A new route declares its page type in `scripts/bundle-budget.json`.
 - **Both widths, both themes, both browsers.** 1440 and 390 pixels, light and dark, Chromium and Firefox.
   The state suite runs in Chromium unless `E2E_XBROWSER=1` selects Firefox; CI runs it in Chromium on pull
-  requests and in Firefox nightly.
+  requests and in Firefox in the nightly production run when it calls the live browser suite.
 - **Honest states.** Loading, empty, failed and refused each say what happened and what to do next. No
   permission never looks like no data.
 

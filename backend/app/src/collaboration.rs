@@ -1,12 +1,25 @@
+mod state;
+pub(crate) use state::CollaborationState;
+mod calendar_access;
+pub(crate) use calendar_access::calendar_access;
+mod poll_manage;
+mod poll_read;
+use poll_read::list_polls;
+mod calendar_read;
+use calendar_read::list_calendar_events;
+#[cfg(feature = "workspace")]
+pub(crate) use calendar_read::read_workbench_calendar;
+
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Extension, Json, Router};
+use axum::{
+    Extension, Json, Router,
+    routing::{get, post},
+};
 use console_kernel_core::{AuditAction, AuditEvent, BranchScope, KernelError, TraceContext};
 use console_platform_auth::{
-    JwtVerifier, MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope,
-    MobilePasskeyStepUpVerificationError, PasskeyService,
+    MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope, MobilePasskeyStepUpVerificationError,
 };
 use console_platform_authz::{Feature, PermissionLevel, Principal, permission_for};
 use console_platform_db::{DbError, with_audit, with_org_conn};
@@ -17,13 +30,21 @@ use std::collections::BTreeSet;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub const CALENDAR_EVENTS_PATH: &str = "/api/v1/collaboration/calendar/events";
-pub const POLLS_PATH: &str = "/api/v1/collaboration/polls";
-pub const POLL_VOTE_PATH_TEMPLATE: &str = "/api/v1/collaboration/polls/{id}/vote";
-pub const MOBILE_POLL_VOTE_PATH_TEMPLATE: &str = "/api/v1/mobile/collaboration/polls/{id}/vote";
-pub const COLLABORATION_ROUTE_PATHS: &[&str] = &[
-    CALENDAR_EVENTS_PATH,
+pub(crate) const CALENDAR_EVENTS_PATH: &str = "/api/v1/collaboration/calendar/events";
+pub(crate) const POLL_DRAFT_PATH: &str = "/api/v1/collaboration/polls/{id}/draft";
+pub(crate) const POLL_STATUS_PATH: &str = "/api/v1/collaboration/polls/{id}/status";
+pub(crate) const POLL_HISTORY_PATH: &str = "/api/v1/collaboration/polls/{id}/history";
+pub(crate) const POLLS_PATH: &str = "/api/v1/collaboration/polls";
+pub(crate) const POLL_VOTE_PATH_TEMPLATE: &str = "/api/v1/collaboration/polls/{id}/vote";
+pub(crate) const MOBILE_POLL_VOTE_PATH_TEMPLATE: &str =
+    "/api/v1/mobile/collaboration/polls/{id}/vote";
+pub(crate) const CALENDAR_ROUTE_PATHS: &[&str] = &[CALENDAR_EVENTS_PATH];
+#[cfg(feature = "polls")]
+pub(crate) const COLLABORATION_ROUTE_PATHS: &[&str] = &[
     POLLS_PATH,
+    POLL_DRAFT_PATH,
+    POLL_STATUS_PATH,
+    POLL_HISTORY_PATH,
     POLL_VOTE_PATH_TEMPLATE,
     MOBILE_POLL_VOTE_PATH_TEMPLATE,
 ];
@@ -33,47 +54,44 @@ const MAX_LIST_LIMIT: i64 = 100;
 const DEFAULT_LIST_LIMIT: i64 = 30;
 const MAX_POLL_OPTIONS: usize = 20;
 
-#[derive(Clone)]
-pub struct CollaborationState {
-    pool: PgPool,
-    jwt_verifier: Option<JwtVerifier>,
-    passkey_step_up: Option<PasskeyService>,
-}
-
-impl CollaborationState {
-    #[must_use]
-    pub fn new(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> Self {
-        Self {
-            pool,
-            jwt_verifier,
-            passkey_step_up: None,
-        }
-    }
-
-    #[must_use]
-    pub fn with_passkey_step_up(mut self, passkey_step_up: Option<PasskeyService>) -> Self {
-        self.passkey_step_up = passkey_step_up;
-        self
-    }
-}
-
-pub fn router(state: CollaborationState) -> Router {
+pub(crate) fn router(state: CollaborationState) -> Router {
     let verifier = state.jwt_verifier.clone();
     let pool = state.pool.clone();
-    let router = Router::new()
+    let calendar = Router::new()
         .route(
             CALENDAR_EVENTS_PATH,
             get(list_calendar_events).post(create_calendar_event),
         )
+        .with_state(state.clone());
+    let calendar = console_platform_request_context::with_request_context(
+        calendar,
+        verifier.clone(),
+        pool.clone(),
+    )
+    .layer(Extension(
+        console_platform_request_context::tenant_module::TenantModule::Calendar,
+    ));
+    if !cfg!(feature = "polls") {
+        return calendar;
+    }
+    let router = Router::new()
         .route(POLLS_PATH, get(list_polls).post(create_poll))
+        .route(POLL_DRAFT_PATH, axum::routing::put(poll_manage::edit))
+        .route(POLL_STATUS_PATH, post(poll_manage::transition))
+        .route(POLL_HISTORY_PATH, get(poll_manage::history))
         .route(POLL_VOTE_PATH_TEMPLATE, post(vote_poll))
         .route(MOBILE_POLL_VOTE_PATH_TEMPLATE, post(vote_mobile_poll))
         .with_state(state);
     console_platform_request_context::with_request_context(router, verifier, pool)
+        .layer(Extension(
+            console_platform_request_context::tenant_module::TenantModule::Polls,
+        ))
+        .merge(calendar)
 }
 
 #[derive(Debug, Deserialize)]
 struct CalendarEventQuery {
+    cursor: Option<String>,
     #[serde(default, with = "time::serde::rfc3339::option")]
     from: Option<OffsetDateTime>,
     #[serde(default, with = "time::serde::rfc3339::option")]
@@ -83,6 +101,7 @@ struct CalendarEventQuery {
 
 #[derive(Debug, Serialize)]
 struct CalendarEventListResponse {
+    next_cursor: Option<String>,
     items: Vec<CalendarEventResponse>,
 }
 
@@ -135,12 +154,14 @@ struct CalendarEventResponse {
 
 #[derive(Debug, Deserialize)]
 struct PollQuery {
+    offset: Option<i64>,
     status: Option<PollStatus>,
     limit: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
 struct PollListResponse {
+    next_offset: Option<i64>,
     items: Vec<PollResponse>,
 }
 
@@ -352,159 +373,6 @@ fn default_anonymity() -> PollAnonymity {
     PollAnonymity::Named
 }
 
-async fn list_calendar_events(
-    State(state): State<CollaborationState>,
-    Extension(principal): Extension<Principal>,
-    Query(query): Query<CalendarEventQuery>,
-) -> Result<Json<CalendarEventListResponse>, CollaborationError> {
-    let limit = normalize_limit(query.limit);
-    let as_of = OffsetDateTime::now_utc();
-    let from = query
-        .from
-        .unwrap_or_else(|| as_of - time::Duration::days(1));
-    let to = query.to.unwrap_or_else(|| as_of + time::Duration::days(14));
-    if to < from {
-        return Err(CollaborationError::validation(
-            "calendar query end must be after start",
-        ));
-    }
-    let snapshot =
-        collect_calendar_events(&state.pool, &principal, from, to, limit, as_of, false).await?;
-    record_collaboration_request("calendar_list", "success");
-    Ok(Json(CalendarEventListResponse {
-        items: snapshot.items,
-    }))
-}
-
-struct CalendarEventSnapshot {
-    items: Vec<CalendarEventResponse>,
-    total: usize,
-    as_of: OffsetDateTime,
-}
-
-async fn collect_calendar_events(
-    pool: &PgPool,
-    principal: &Principal,
-    from: OffsetDateTime,
-    to: OffsetDateTime,
-    limit: i64,
-    as_of: OffsetDateTime,
-    half_open_range: bool,
-) -> Result<CalendarEventSnapshot, CollaborationError> {
-    authorize_collaboration_member(principal)?;
-    let org = principal.org_id;
-    let user_ref = principal.user_id.as_uuid().to_string();
-    let user_id = *principal.user_id.as_uuid();
-    let (branch_all, branch_refs) = audience_branch_binds(principal);
-    let audience = scope_visibility_sql(
-        "scope_type",
-        "scope_ref",
-        "created_by",
-        "$3",
-        "$4",
-        "$8",
-        "$9",
-    );
-    let sql = format!(
-        "SELECT id, scope_type, scope_ref, title, description, starts_at, ends_at, \
-                all_day, status, object_type, object_id, created_by, created_at, updated_at, \
-                COUNT(*) OVER() AS snapshot_total \
-         FROM collaboration_calendar_events \
-         WHERE status = 'ACTIVE' \
-           AND ( \
-               ($7 AND starts_at < $1 AND ends_at > $2) \
-               OR (NOT $7 AND starts_at <= $1 AND ends_at >= $2) \
-           ) \
-           AND {audience} \
-           AND created_at <= $5 \
-           AND updated_at <= $5 \
-         ORDER BY starts_at ASC, created_at DESC \
-         LIMIT $6"
-    );
-    let rows = with_org_conn::<_, _, CollaborationError>(pool, org, move |tx| {
-        Box::pin(async move {
-            Ok(sqlx::query(sqlx::AssertSqlSafe(sql))
-                .bind(to)
-                .bind(from)
-                .bind(user_ref)
-                .bind(user_id)
-                .bind(as_of)
-                .bind(limit)
-                .bind(half_open_range)
-                .bind(branch_all)
-                .bind(&branch_refs)
-                .fetch_all(tx.as_mut())
-                .await?)
-        })
-    })
-    .await?;
-    let total = rows
-        .first()
-        .map(|row| row.try_get::<i64, _>("snapshot_total"))
-        .transpose()?
-        .unwrap_or(0);
-    let total = usize::try_from(total)
-        .map_err(|_| CollaborationError::internal("calendar count exceeded supported range"))?;
-    let items = rows
-        .into_iter()
-        .map(calendar_event_from_row)
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(CalendarEventSnapshot {
-        items,
-        total,
-        as_of,
-    })
-}
-
-/// Native calendar-owner adapter for the workbench aggregate. It reuses the
-/// authenticated collaboration visibility predicate, applies the aggregate's
-/// exact half-open range and one request ceiling, and never persists a second
-/// calendar projection.
-pub(crate) async fn read_workbench_calendar(
-    pool: &PgPool,
-    principal: &Principal,
-    range: crate::workbench::WorkbenchRange,
-    limit: usize,
-    as_of: OffsetDateTime,
-) -> Result<crate::workbench::CalendarPage, crate::workbench::SourceFailure> {
-    let limit = i64::try_from(limit).map_err(|_| crate::workbench::SourceFailure::Unavailable {
-        code: "calendar_limit_invalid",
-    })?;
-    let snapshot =
-        collect_calendar_events(pool, principal, range.from, range.to, limit, as_of, true)
-            .await
-            .map_err(|error| {
-                if error.status == StatusCode::FORBIDDEN {
-                    crate::workbench::SourceFailure::Denied {
-                        code: "calendar_access_denied",
-                    }
-                } else {
-                    crate::workbench::SourceFailure::Unavailable {
-                        code: "calendar_unavailable",
-                    }
-                }
-            })?;
-    let items = snapshot
-        .items
-        .into_iter()
-        .map(|item| crate::workbench::CalendarItem {
-            id: item.id,
-            title: item.title,
-            starts_at: item.starts_at,
-            ends_at: item.ends_at,
-            target: crate::workbench::WorkbenchTarget {
-                module: "overview".to_owned(),
-                id: item.id.to_string(),
-            },
-        })
-        .collect();
-    Ok(crate::workbench::CalendarPage {
-        as_of: snapshot.as_of,
-        total: snapshot.total,
-        items,
-    })
-}
-
 async fn create_calendar_event(
     State(state): State<CollaborationState>,
     Extension(principal): Extension<Principal>,
@@ -512,10 +380,12 @@ async fn create_calendar_event(
 ) -> Result<Json<CalendarEventResponse>, CollaborationError> {
     authorize_collaboration_member(&principal)?;
     let normalized = normalize_calendar_event(body, principal.user_id.as_uuid())?;
-    if let Err(denied) = authorize_scope_publisher(&principal, normalized.scope_type) {
-        record_collaboration_request("calendar_create", "denied_scope");
-        return Err(denied);
-    }
+    let target_branch = calendar_access::authorize_audience(
+        &principal,
+        normalized.scope_type,
+        normalized.scope_ref.as_deref(),
+    )
+    .inspect_err(|_| record_collaboration_request("calendar_create", "denied_scope"))?;
     let event_id = Uuid::new_v4();
     let org = principal.org_id;
     let actor = principal.user_id;
@@ -541,6 +411,9 @@ async fn create_calendar_event(
     .with_snapshots(None, Some(audit_after.clone()));
     let response = with_audit::<_, _, CollaborationError>(&state.pool, audit_event, move |tx| {
         Box::pin(async move {
+            if let Some(branch) = target_branch {
+                calendar_access::require_active_branch(tx, org, branch).await?;
+            }
             let row = sqlx::query(
                 r#"
                 INSERT INTO collaboration_calendar_events (
@@ -589,89 +462,6 @@ async fn create_calendar_event(
     Ok(Json(response))
 }
 
-async fn list_polls(
-    State(state): State<CollaborationState>,
-    Extension(principal): Extension<Principal>,
-    Query(query): Query<PollQuery>,
-) -> Result<Json<PollListResponse>, CollaborationError> {
-    authorize_collaboration_member(&principal)?;
-    let status = query.status.unwrap_or(PollStatus::Open);
-    let limit = normalize_limit(query.limit);
-    let org = principal.org_id;
-    let user_ref = principal.user_id.as_uuid().to_string();
-    let user_id = *principal.user_id.as_uuid();
-    let (branch_all, branch_refs) = audience_branch_binds(&principal);
-    let audience = scope_visibility_sql(
-        "p.target_scope_type",
-        "p.target_scope_ref",
-        "p.created_by",
-        "$2",
-        "$3",
-        "$5",
-        "$6",
-    );
-    let sql = format!(
-        "SELECT p.id, p.target_scope_type, p.target_scope_ref, p.title, p.question, \
-                p.status, p.anonymity, p.allow_multiple, p.closes_at, \
-                p.object_type, p.object_id, p.created_by, p.created_at, p.updated_at, \
-                COALESCE(( \
-                    SELECT jsonb_agg( \
-                        jsonb_build_object( \
-                            'id', o.id, \
-                            'label', o.label, \
-                            'position', o.position, \
-                            'vote_count', COALESCE(( \
-                                SELECT COUNT(*) \
-                                FROM collaboration_poll_votes v \
-                                WHERE v.poll_id = p.id \
-                                  AND v.org_id = p.org_id \
-                                  AND o.id = ANY(v.selected_option_ids) \
-                            ), 0) \
-                        ) \
-                        ORDER BY o.position \
-                    ) \
-                    FROM collaboration_poll_options o \
-                    WHERE o.poll_id = p.id \
-                      AND o.org_id = p.org_id \
-                ), '[]'::jsonb) AS options, \
-                COALESCE(( \
-                    SELECT COUNT(*) \
-                    FROM collaboration_poll_votes v \
-                    WHERE v.poll_id = p.id \
-                      AND v.org_id = p.org_id \
-                ), 0) AS vote_count, \
-                ( \
-                    SELECT v.selected_option_ids \
-                    FROM collaboration_poll_votes v \
-                    WHERE v.poll_id = p.id \
-                      AND v.org_id = p.org_id \
-                      AND v.voter_id = $3 \
-                ) AS my_selected_option_ids \
-         FROM collaboration_polls p \
-         WHERE p.status = $1 \
-           AND {audience} \
-         ORDER BY p.created_at DESC \
-         LIMIT $4"
-    );
-    let items = with_org_conn::<_, _, CollaborationError>(&state.pool, org, move |tx| {
-        Box::pin(async move {
-            let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
-                .bind(status.as_db())
-                .bind(user_ref)
-                .bind(user_id)
-                .bind(limit)
-                .bind(branch_all)
-                .bind(&branch_refs)
-                .fetch_all(tx.as_mut())
-                .await?;
-            rows.into_iter().map(poll_from_row).collect()
-        })
-    })
-    .await?;
-    record_collaboration_request("poll_list", "success");
-    Ok(Json(PollListResponse { items }))
-}
-
 async fn create_poll(
     State(state): State<CollaborationState>,
     Extension(principal): Extension<Principal>,
@@ -679,10 +469,12 @@ async fn create_poll(
 ) -> Result<Json<PollResponse>, CollaborationError> {
     authorize_collaboration_member(&principal)?;
     let normalized = normalize_poll(body, principal.user_id.as_uuid())?;
-    if let Err(denied) = authorize_scope_publisher(&principal, normalized.target_scope_type) {
-        record_collaboration_request("poll_create", "denied_scope");
-        return Err(denied);
-    }
+    let branch = calendar_access::authorize_audience(
+        &principal,
+        normalized.target_scope_type,
+        normalized.target_scope_ref.as_deref(),
+    )
+    .inspect_err(|_| record_collaboration_request("poll_create", "denied_scope"))?;
     let poll_id = Uuid::new_v4();
     let org = principal.org_id;
     let actor = principal.user_id;
@@ -710,6 +502,9 @@ async fn create_poll(
     .with_snapshots(None, Some(audit_after.clone()));
     let response = with_audit::<_, _, CollaborationError>(&state.pool, audit_event, move |tx| {
         Box::pin(async move {
+            if let Some(branch) = branch {
+                calendar_access::require_active_branch(tx, org, branch).await?;
+            }
             sqlx::query(
                 r#"
                 INSERT INTO collaboration_polls (
@@ -736,23 +531,7 @@ async fn create_poll(
             .execute(tx.as_mut())
             .await?;
 
-            for (position, label) in normalized.options.iter().enumerate() {
-                sqlx::query(
-                    r#"
-                    INSERT INTO collaboration_poll_options (org_id, poll_id, label, position)
-                    VALUES ($1, $2, $3, $4)
-                    "#,
-                )
-                .bind(*org.as_uuid())
-                .bind(poll_id)
-                .bind(label)
-                .bind(
-                    i32::try_from(position)
-                        .map_err(|_| CollaborationError::validation("too many poll options"))?,
-                )
-                .execute(tx.as_mut())
-                .await?;
-            }
+            poll_manage::append_options(tx, org, poll_id, 1, &normalized.options).await?;
 
             insert_poll_lifecycle_event(
                 tx,
@@ -856,7 +635,7 @@ async fn submit_poll_vote(
             }
             if poll
                 .closes_at
-                .is_some_and(|closes_at| closes_at < OffsetDateTime::now_utc())
+                .is_some_and(|closes_at| closes_at <= OffsetDateTime::now_utc())
             {
                 return Err(CollaborationError::validation("poll is closed"));
             }
@@ -1257,7 +1036,7 @@ async fn load_poll_response(
                    )
                    FROM collaboration_poll_options o
                    WHERE o.poll_id = p.id
-                     AND o.org_id = p.org_id
+                     AND o.org_id = p.org_id AND o.revision = p.option_revision
                ), '[]'::jsonb) AS options,
                COALESCE((
                    SELECT COUNT(*)
@@ -1308,7 +1087,7 @@ async fn load_poll_vote_policy(
     let sql = format!(
         "SELECT status, allow_multiple, closes_at \
          FROM collaboration_polls \
-         WHERE id = $1 AND {audience}"
+         WHERE id = $1 AND {audience} FOR SHARE"
     );
     let row = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(poll_id)
@@ -1338,6 +1117,7 @@ async fn ensure_options_belong_to_poll(
         FROM collaboration_poll_options
         WHERE poll_id = $1
           AND id = ANY($2)
+          AND revision=(SELECT option_revision FROM collaboration_polls WHERE id=$1)
         "#,
     )
     .bind(poll_id)
@@ -1437,7 +1217,7 @@ fn scope_policy(scope_type: ScopeType, scope_ref: Option<String>) -> Collaborati
 /// Bare tenant-membership gate (`Feature::Login`). This is deliberately only
 /// the OUTER door: row visibility is decided per row by
 /// [`scope_visibility_sql`], and creating rows above PERSONAL scope requires
-/// the separate [`authorize_scope_publisher`] grant.
+/// the separate [`calendar_access::authorize_audience`] grant.
 fn authorize_collaboration_member(principal: &Principal) -> Result<(), CollaborationError> {
     let allowed_by_role = principal
         .roles
@@ -1452,33 +1232,6 @@ fn authorize_collaboration_member(principal: &Principal) -> Result<(), Collabora
     }
     Err(CollaborationError::from_kernel(KernelError::forbidden(
         "collaboration requires an authenticated tenant member",
-    )))
-}
-
-/// Addressing an audience wider than yourself is the announcement tier, not
-/// bare login: TENANT/ORG/DEPARTMENT/TEAM creation requires
-/// [`Feature::NoticeManage`] from the built-in role matrix (ADMIN, EXECUTIVE,
-/// SUPER_ADMIN) or an explicit Allow custom grant. PERSONAL stays Login-tier;
-/// its `scope_ref` is pinned to the actor by [`normalize_scope_ref`].
-fn authorize_scope_publisher(
-    principal: &Principal,
-    scope_type: ScopeType,
-) -> Result<(), CollaborationError> {
-    if scope_type == ScopeType::Personal {
-        return Ok(());
-    }
-    let allowed_by_role = principal
-        .roles
-        .iter()
-        .any(|role| permission_for(*role, Feature::NoticeManage) == PermissionLevel::Allow);
-    let allowed_by_custom_grant = principal.effective_feature_grants.iter().any(|grant| {
-        grant.feature == Feature::NoticeManage && grant.permission == PermissionLevel::Allow
-    });
-    if allowed_by_role || allowed_by_custom_grant {
-        return Ok(());
-    }
-    Err(CollaborationError::from_kernel(KernelError::forbidden(
-        "creating shared-scope collaboration content requires notice-manage authority",
     )))
 }
 
@@ -1824,12 +1577,12 @@ mod tests {
         principal: &Principal,
     ) -> std::collections::BTreeSet<Uuid> {
         let now = OffsetDateTime::now_utc();
-        let snapshot = collect_calendar_events(
+        let snapshot = calendar_read::collect_calendar_events(
             pool,
             principal,
             now - time::Duration::hours(1),
             now + time::Duration::hours(2),
-            50,
+            (50, None),
             now + time::Duration::minutes(5),
             false,
         )
@@ -1947,7 +1700,9 @@ mod tests {
         let org = seed_org(&pool).await;
         let member_user = seed_user(&pool, org, "MEMBER", None).await;
         let admin_user = seed_user(&pool, org, "ADMIN", None).await;
-        let branch = BranchId::new();
+        let branch = BranchId::from_uuid(sqlx::query_scalar::<_, Uuid>(
+            "WITH r AS (INSERT INTO regions (org_id,name) VALUES ($1,'East') RETURNING id) INSERT INTO branches (org_id,region_id,name) SELECT $1,id,'Central' FROM r RETURNING id"
+        ).bind(org.as_uuid()).fetch_one(&pool).await.unwrap());
         let state = collab_state(&pool);
 
         let request =
@@ -2005,17 +1760,44 @@ mod tests {
             Role::Admin,
             console_kernel_core::BranchScope::single(branch),
         );
-        let created = create_calendar_event(
+        for (scope, target) in [
+            (ScopeType::Tenant, None),
+            (ScopeType::Org, None),
+            (ScopeType::Team, Some("Personnel".to_owned())),
+            (ScopeType::Department, Some(BranchId::new().to_string())),
+        ] {
+            let denied = create_calendar_event(
+                State(state.clone()),
+                Extension(admin.clone()),
+                Json(request(scope, target)),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(denied.status, StatusCode::FORBIDDEN);
+        }
+        let granted = create_calendar_event(
             State(state.clone()),
             Extension(admin.clone()),
-            Json(request(ScopeType::Tenant, Some("ignored".to_owned()))),
+            Json(request(ScopeType::Department, Some(branch.to_string()))),
         )
         .await
-        .expect("admin holds the notice-manage tier");
-        assert_eq!(
-            created.0.scope_ref, None,
-            "tenant/org rows must not store a decorative scope_ref"
+        .unwrap();
+        assert_eq!(granted.0.scope_ref, Some(branch.to_string()));
+
+        let executive = principal_of(
+            seed_user(&pool, org, "EXECUTIVE", None).await,
+            org,
+            Role::Executive,
+            BranchScope::All,
         );
+        let created = create_calendar_event(
+            State(state.clone()),
+            Extension(executive),
+            Json(request(ScopeType::Tenant, None)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(created.0.scope_ref, None);
 
         // A custom NoticeManage grant (not the built-in matrix) also qualifies.
         let mut granted_member = principal_of(
@@ -2103,6 +1885,7 @@ mod tests {
             State(state.clone()),
             Extension(member.clone()),
             Query(PollQuery {
+                offset: None,
                 status: None,
                 limit: None,
             }),
@@ -2143,8 +1926,8 @@ mod tests {
         let admin = principal_of(
             author,
             org,
-            Role::Admin,
-            console_kernel_core::BranchScope::single(branch_x),
+            Role::SuperAdmin,
+            console_kernel_core::BranchScope::All,
         );
         let _ = create_poll(
             State(state),

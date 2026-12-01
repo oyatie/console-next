@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - inspections
+operationId: reviseInspectionSchedule
+summary: Revise a scheduled inspection
+security:
+- bearerAuth: []
+parameters:
+- name: schedule_id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/ReviseInspectionScheduleRequest'
+responses:
+  '200':
+    description: Updated inspection schedule.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/InspectionScheduleSummary'
+  '400':
+    $ref: '#/components/responses/ValidationError'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '503':
+    description: JWT verification is not configured.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

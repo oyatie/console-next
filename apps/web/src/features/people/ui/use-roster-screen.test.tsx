@@ -6,7 +6,6 @@ import { useRosterScreen } from "./use-roster-screen";
 const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false }));
 vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate }) }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, isError: state.windowFailed, isPending: false }) }));
-vi.mock("../../../lib/react/prefetch", () => ({ usePrefetch: () => vi.fn() }));
 vi.mock("../../../lib/react/announce", () => ({ focusSoon: vi.fn() }));
 vi.mock("../../../lib/reason-codes", () => ({ useReasonCodesReady: () => false }));
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => false }));
@@ -64,4 +63,11 @@ test("URL ids filter exposes ids, marks filtered/customFilters, and clears ids o
   screen.reset();
   const navigation = state.navigate.mock.calls.at(-1)![0];
   expect(navigation.search(state.search)).toMatchObject({ ids: undefined, status: undefined, unit: undefined });
+});
+
+test("applying a saved view clears the previous roster's employee ID filter", () => {
+  state.search = { ids: "00000000-0000-4000-8000-000000000001" };
+  render().applyView({ status: "ON_LEAVE" });
+  const navigation = state.navigate.mock.calls.at(-1)![0];
+  expect(navigation.search(state.search)).toMatchObject({ ids: undefined, status: "ON_LEAVE" });
 });

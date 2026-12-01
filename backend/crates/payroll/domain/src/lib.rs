@@ -5,13 +5,21 @@
 //! silently estimate tax-table values. Production payroll release remains gated
 //! by licensed labor attorney / tax accountant validation artifacts.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+pub mod earned_withholding;
+pub mod employer_insurance;
 pub mod minimum_wage;
 pub mod pay_groups;
 mod premium_bands;
 mod statutory_component;
+pub const KR_RATE_TABLE_VERSION: &str = "statutory-rates-2026-11-30.1";
+
 mod statutory_rates;
-pub use premium_bands::{health_premium_band_on, health_premium_bands};
+mod withholding_annex;
+pub use premium_bands::{health_premium_band_on, health_premium_bands, national_pension_limit_on};
 pub use statutory_rates::{reference_value, statutory_contribution_rates};
+pub use withholding_annex::{
+    simplified_withholding_table_instruments, withholding_table_instrument_on,
+};
 mod severance;
 pub use severance::SeverancePayInput;
 pub mod severance_window;
@@ -200,7 +208,7 @@ pub struct StatutoryRate {
     pub period: EffectivePeriod,
     pub basis: ContributionBasis,
     /// Integer rate/ratio on the basis — NEVER a decimal literal. Long-term care
-    /// is exactly 9,448/71,900 of the health insurance premium amount before 2026-11-27.
+    /// is exactly 9,448/71,900 of the health insurance premium amount through the October 2026 assessment.
     pub rate_num: i64,
     pub rate_den: i64,
     pub total_rounding: Rounding,
@@ -875,74 +883,6 @@ pub fn national_pension_base_limits() -> Vec<MonthlyBaseLimit> {
     ]
 }
 
-/// Income Tax Act Enforcement Decree Annex 2 — the instrument step 1 refuses to guess at.
-///
-/// FOUR rows for one calendar year, because the Annex carries its OWN
-/// enforcement date, separate from the decree's, and the version anchor is the
-/// semantic Annex HWP file name rather than the unstable `flSeq` handle.
-///
-/// The 2026-02-27 boundary is the dangerous one. Across it the 646 × 11 bracket
-/// grid is BYTE-IDENTICAL; only note 3's child tax credit changed (one child
-/// 12,500 → 20,830 won). An engine that ingests the grid and hard-codes the
-/// credits withholds 8,330 won/month too much for a one-child employee — and
-/// gets a January 2026 recomputation wrong in the other direction. Watch the
-/// whole Annex, not the grid.
-#[must_use]
-pub fn simplified_withholding_table_instruments() -> Vec<(EffectivePeriod, Instrument)> {
-    vec![
-        (
-            EffectivePeriod::new(date!(2026 - 01 - 02), Some(date!(2026 - 02 - 27))),
-            Instrument {
-                name_ko: "소득세법 시행령 별표 2 (근로소득 간이세액표)",
-                article_ko: "별표 2 — 별표시행일자 2026-01-02, 별표HWP파일명 law0039562025123035947KC_000200E_20260102.hwp (주3 자녀세액공제 1명 12,500원)",
-                promulgation_ko: "대통령령 제35947호",
-                enforced_on: date!(2026 - 01 - 02),
-                url: "https://www.law.go.kr/법령/소득세법시행령",
-                retrieved_on: statutory_instruments_retrieved_on(),
-            },
-        ),
-        (
-            EffectivePeriod::new(date!(2026 - 02 - 27), Some(date!(2026 - 04 - 23))),
-            Instrument {
-                name_ko: "소득세법 시행령 별표 2 (근로소득 간이세액표)",
-                article_ko: "별표 2 — 별표시행일자 2026-02-27, 별표HWP파일명 law0039562026022736129KC_000200E_20260227.hwp (주3 자녀세액공제 1명 20,830원)",
-                promulgation_ko: "대통령령 제36129호",
-                enforced_on: date!(2026 - 02 - 27),
-                url: "https://www.law.go.kr/법령/소득세법시행령",
-                retrieved_on: statutory_instruments_retrieved_on(),
-            },
-        ),
-        (
-            EffectivePeriod::new(date!(2026 - 04 - 23), Some(date!(2026 - 07 - 01))),
-            Instrument {
-                name_ko: "소득세법 시행령 별표 2 (근로소득 간이세액표)",
-                article_ko: "별표 2 (근로소득 간이세액표, 제189조제1항 관련) — 별표시행일자 2026-04-23, 별표HWP파일명 law0039562026042336276KC_000200E_20260423.hwp",
-                // The HWP filename carries the promulgation number:
-                // `...36276KC...`. The decree in force on 2026-04-23 is
-                // Presidential Decree No. 36276 (promulgated and in force the
-                // same day), confirmed by eflaw. No. 36343 is enforced
-                // 2026-05-22 — a month AFTER this slice begins, so it cannot be
-                // what set this Annex.
-                promulgation_ko: "대통령령 제36276호",
-                enforced_on: date!(2026 - 04 - 23),
-                url: "https://www.law.go.kr/법령/소득세법시행령",
-                retrieved_on: statutory_instruments_retrieved_on(),
-            },
-        ),
-        (
-            EffectivePeriod::new(date!(2026 - 07 - 01), Some(date!(2027 - 01 - 01))),
-            Instrument {
-                name_ko: "소득세법 시행령 별표 2 (근로소득 간이세액표)",
-                article_ko: "별표 2 — 별표시행일자 2026-07-01, 별표HWP파일명 law0039562026052236343KC_000200E_20260701.hwp",
-                promulgation_ko: "대통령령 제36343호 (공포 2026. 5. 22.)",
-                enforced_on: date!(2026 - 07 - 01),
-                url: "https://www.law.go.kr/법령/소득세법시행령",
-                retrieved_on: statutory_instruments_retrieved_on(),
-            },
-        ),
-    ]
-}
-
 /// Special collection (withholding) of local income tax — served on **every**
 /// draft, so anchored at the earliest slice in force on the dates it is served.
 ///
@@ -1055,23 +995,6 @@ fn national_pension_standard_income(declared_won: i64, limit: MonthlyBaseLimit) 
     }
 }
 
-pub fn national_pension_limit_on(day: Date) -> Result<MonthlyBaseLimit, KernelError> {
-    national_pension_base_limits()
-        .into_iter()
-        .find(|limit| limit.period.contains(day))
-        .ok_or_else(|| KernelError::validation(format!("missing pension base limit for {day}")))
-}
-
-pub fn withholding_table_instrument_on(day: Date) -> Result<Instrument, KernelError> {
-    simplified_withholding_table_instruments()
-        .into_iter()
-        .find(|(period, _)| period.contains(day))
-        .map(|(_, instrument)| instrument)
-        .ok_or_else(|| {
-            KernelError::validation(format!("missing 간이세액표 별표 version for {day}"))
-        })
-}
-
 pub fn build_employee_payroll_draft(input: PayrollDraftInput) -> Result<PayrollDraft, KernelError> {
     if input.monthly_remuneration_won < 0 {
         return Err(KernelError::validation(
@@ -1090,6 +1013,7 @@ pub fn build_employee_payroll_draft(input: PayrollDraftInput) -> Result<PayrollD
     }
 
     let lines = employee_deduction_lines(
+        input.pay_date,
         input.pay_date,
         input.monthly_remuneration_won,
         input.pension_standard_monthly_income_won,
@@ -1148,6 +1072,15 @@ pub struct LineCalculation {
 /// tax verbatim from the supplied verified NTS row. Refuses (like the draft
 /// builder) to compute anything without that row.
 pub fn build_line_calculation(input: LineCalculationInput) -> Result<LineCalculation, KernelError> {
+    let assessment_date = input.pay_date;
+    build_line_calculation_for_assessment(input, assessment_date)
+}
+
+/// The premium belongs to the assessment month even if the company pays in another month.
+pub fn build_line_calculation_for_assessment(
+    input: LineCalculationInput,
+    assessment_date: Date,
+) -> Result<LineCalculation, KernelError> {
     if input.gross_won < 0 {
         return Err(KernelError::validation(
             "monthly remuneration must be non-negative",
@@ -1166,6 +1099,7 @@ pub fn build_line_calculation(input: LineCalculationInput) -> Result<LineCalcula
 
     let lines = employee_deduction_lines(
         input.pay_date,
+        assessment_date,
         input.gross_won,
         input.pension_standard_monthly_income_won,
         input.tax_row.monthly_income_tax_won,
@@ -1290,6 +1224,13 @@ const PIPELINE_ORDER: [(ContributionCode, &str); 5] = [
 pub fn build_statutory_insurance_draft(
     input: &StatutoryInsuranceInput,
 ) -> Result<StatutoryInsuranceDraft, KernelError> {
+    build_statutory_insurance_draft_for_assessment(input, input.pay_date)
+}
+
+pub fn build_statutory_insurance_draft_for_assessment(
+    input: &StatutoryInsuranceInput,
+    assessment_date: Date,
+) -> Result<StatutoryInsuranceDraft, KernelError> {
     if input.monthly_remuneration_won < 0 {
         return Err(KernelError::validation(
             "monthly remuneration must be non-negative",
@@ -1309,7 +1250,15 @@ pub fn build_statutory_insurance_draft(
     let mut health_total_won: Option<i64> = None;
 
     for (code, label_ko) in PIPELINE_ORDER {
-        let rate = contribution_rate_on(code, input.pay_date)?;
+        let rate_date = match code {
+            ContributionCode::EmploymentUnemployment | ContributionCode::IndustrialAccident => {
+                input.pay_date
+            }
+            ContributionCode::NationalPension
+            | ContributionCode::HealthInsurance
+            | ContributionCode::LongTermCare => assessment_date,
+        };
+        let rate = contribution_rate_on(code, rate_date)?;
         // Industrial accident insurance's per-industry rate lives in the
         // annexed form of Ministry of Employment and Labor Public Notice No.
         // 2025-91, which is NOT ingested. The employee rate is a true 0
@@ -1325,7 +1274,7 @@ pub fn build_statutory_insurance_draft(
                 input
                     .pension_standard_monthly_income_won
                     .unwrap_or(input.monthly_remuneration_won),
-                national_pension_limit_on(input.pay_date)?,
+                national_pension_limit_on(assessment_date)?,
             )),
             ContributionBasis::MonthlyRemuneration => Some(input.monthly_remuneration_won),
             // FAIL LOUD. If National Health Insurance has not been resolved by
@@ -1341,7 +1290,7 @@ pub fn build_statutory_insurance_draft(
         };
 
         let component =
-            statutory_component::statutory_component(input.pay_date, rate, label_ko, basis_won)?;
+            statutory_component::statutory_component(rate_date, rate, label_ko, basis_won)?;
         if code == ContributionCode::HealthInsurance {
             health_total_won = component.total_won;
         }
@@ -1375,7 +1324,7 @@ pub fn build_statutory_insurance_draft(
         NotComputed {
             code: DeductionCode::IncomeTax,
             label_ko: "근로소득세",
-            reason_ko: "간이세액표(별표 2) 미탑재 — 이 커널은 세액을 추정하지 않는다",
+            reason_ko: "계약 기본급만으로 원천징수 세액을 산출할 수 없다. 급여 실행에 해당 월급여와 근로자의 간이세액표 신고 자료 또는 검증된 세액을 입력한다.",
             instrument: withholding_table_instrument_on(input.pay_date)?,
         },
         NotComputed {
@@ -1401,13 +1350,6 @@ pub fn build_statutory_insurance_draft(
         issuable: blockers.is_empty(),
         blockers,
     })
-}
-
-fn rounding_unit_label(rounding: Rounding) -> &'static str {
-    match rounding {
-        Rounding::Resolved { unit, .. } | Rounding::Assumed { unit, .. } => unit.as_str(),
-        Rounding::Unresolved { question_id, .. } => question_id,
-    }
 }
 
 /// Minimum Wage Act Article 10 — the comparator `minimum_wage_on` never had.
@@ -1437,18 +1379,22 @@ pub fn check_minimum_wage(
 /// cannot disagree about a won.
 fn employee_deduction_lines(
     pay_date: Date,
+    assessment_date: Date,
     monthly_remuneration_won: i64,
     pension_standard_monthly_income_won: Option<i64>,
     monthly_income_tax_won: i64,
     local_income_tax_won: i64,
     tax_source_url: &'static str,
 ) -> Result<Vec<DeductionLine>, KernelError> {
-    let draft = build_statutory_insurance_draft(&StatutoryInsuranceInput {
-        pay_date,
-        monthly_remuneration_won,
-        pension_standard_monthly_income_won,
-        monthly_standard_hours: None,
-    })?;
+    let draft = build_statutory_insurance_draft_for_assessment(
+        &StatutoryInsuranceInput {
+            pay_date,
+            monthly_remuneration_won,
+            pension_standard_monthly_income_won,
+            monthly_standard_hours: None,
+        },
+        assessment_date,
+    )?;
 
     let mut lines = Vec::with_capacity(6);
     for component in &draft.components {
@@ -1506,10 +1452,10 @@ fn deduction_totals(lines: &[DeductionLine], gross_won: i64) -> Result<(i64, i64
                 .checked_add(amount)
                 .ok_or_else(|| KernelError::validation("deduction total overflow"))
         })?;
-    let net = gross_won
-        .checked_sub(total)
-        .ok_or_else(|| KernelError::validation("deductions exceed gross wage"))?;
-    Ok((total, net))
+    if total > gross_won {
+        return Err(KernelError::validation("deductions exceed gross wage"));
+    }
+    Ok((total, gross_won - total))
 }
 
 /// `None` is a statutory service exclusion, decided before requesting wage sources.
@@ -2874,6 +2820,23 @@ mod tests {
     }
 
     #[test]
+    fn november_ltc_uses_the_assessment_month_even_when_the_company_pays_later() {
+        let mut input = golden_case_input();
+        input.pay_date = date!(2026 - 12 - 10);
+        input.monthly_remuneration_won = 2_009_000;
+        for (assessment, expected_total) in [
+            (date!(2026 - 10 - 31), 18_980),
+            (date!(2026 - 11 - 01), 18_970),
+            (date!(2026 - 11 - 26), 18_970),
+            (date!(2026 - 11 - 27), 18_970),
+        ] {
+            let draft = build_statutory_insurance_draft_for_assessment(&input, assessment).unwrap();
+            let ltc = component(&draft, ContributionCode::LongTermCare);
+            assert_eq!(ltc.total_won, Some(expected_total), "{assessment}");
+        }
+    }
+
+    #[test]
     fn golden_case_survives_the_2026_11_27_ratio_amendment() {
         // From 2026-11-27 Article 9(1)'s rounding clause enters force and the
         // ratio becomes 1,314/10,000: 215,700 × 1,314 / 10,000 = 28,342 →
@@ -3155,15 +3118,14 @@ mod tests {
 
     #[test]
     fn the_withholding_table_version_is_resolved_per_pay_date_across_all_of_2026() {
-        // Four Annex slices in one calendar year. A missing slice would make the
-        // whole draft error for that month, so the coverage is the assertion.
+        // Pin earlier source identities so historical drafts keep their citations.
         for (pay_date, expected_hwp) in [
             (
                 date!(2026 - 01 - 15),
                 "law0039562025123035947KC_000200E_20260102.hwp",
             ),
             (
-                date!(2026 - 02 - 28),
+                date!(2026 - 03 - 01),
                 "law0039562026022736129KC_000200E_20260227.hwp",
             ),
             (
@@ -3189,21 +3151,20 @@ mod tests {
             .unwrap();
         }
 
-        // Note 3's child tax credit changed at 2026-02-27 while the 646 × 11
-        // grid stayed byte-identical. Pin BOTH figures so an ingest that reads
-        // only the grid cannot pass: it would withhold 8,330 won/month too much.
-        assert!(
-            withholding_table_instrument_on(date!(2026 - 01 - 15))
-                .unwrap()
-                .article_ko
-                .contains("12,500원")
-        );
-        assert!(
-            withholding_table_instrument_on(date!(2026 - 02 - 28))
-                .unwrap()
-                .article_ko
-                .contains("20,830원")
-        );
+        for (day, decree) in [
+            (date!(2026 - 01 - 01), "36000"),
+            (date!(2026 - 10 - 01), "36737"),
+        ] {
+            let annex = withholding_table_instrument_on(day).unwrap();
+            assert!(annex.promulgation_ko.contains(decree), "{day}");
+        }
+        for day in [date!(2026 - 02 - 27), date!(2026 - 02 - 28)] {
+            let annex = withholding_table_instrument_on(day).unwrap();
+            assert!(annex.article_ko.contains("12,500원"), "{day}");
+        }
+        let revised = withholding_table_instrument_on(date!(2026 - 03 - 01)).unwrap();
+        assert_eq!(revised.enforced_on, date!(2026 - 02 - 27));
+        assert!(revised.article_ko.contains("20,830원"));
     }
 
     #[test]
@@ -3233,6 +3194,14 @@ mod tests {
                 .iter()
                 .any(|rate| rate.instrument.url.contains("comwel.or.kr"))
         );
+    }
+
+    fn citation_applies_on(instrument: Instrument, date: Date) -> bool {
+        instrument.enforced_on <= date
+            || (instrument.url
+                == "https://www.law.go.kr/LSW/lsInfoR.do?chrClsCd=010202&efYd=20261127&lsiSeq=286217"
+                && instrument.enforced_on == date!(2026 - 11 - 27)
+                && date >= date!(2026 - 11 - 01))
     }
 
     /// The kernel half of `payroll_statutory_rates`'
@@ -3272,7 +3241,7 @@ mod tests {
             .flatten()
             {
                 assert!(
-                    instrument.enforced_on <= rate.period.from,
+                    citation_applies_on(instrument, rate.period.from),
                     "{:?}: 시행 {}부터인 행이 {}에 시행된 문서({} {})를 인용한다",
                     rate.code,
                     rate.period.from,
@@ -3333,7 +3302,7 @@ mod tests {
                     .flatten();
                 for instrument in emitted {
                     assert!(
-                        instrument.enforced_on <= pay_date,
+                        citation_applies_on(instrument, pay_date),
                         "지급일 {pay_date}의 초안이 {}에 시행된 문서({} {} {})를 인용한다",
                         instrument.enforced_on,
                         instrument.name_ko,
@@ -3344,10 +3313,7 @@ mod tests {
             }
             pay_date = pay_date.next_day().expect("2026 has a next day");
         }
-        assert!(
-            days_covered >= 300,
-            "sweep only produced {days_covered} drafts — it cannot be proving much"
-        );
+        assert_eq!(days_covered, 365, "every pay date must resolve its Annex");
     }
 
     #[test]

@@ -1,0 +1,33 @@
+{
+  "baseline": {
+    "apps/web/src/features/work-orders/ui/order.tsx#WorkOrderRecord": 36,
+    "apps/web/src/features/work-orders/ui/orders.tsx#WorkOrders": 36,
+    "apps/web/src/features/work-orders/ui/plans.tsx#WorkPlans": 31
+  },
+  "newScreens": {
+    "apps/web/src/features/work-orders/ui/order.tsx#WorkOrderRecord": {
+      "FACT": 13,
+      "REFUSAL": 15,
+      "EMPTY": 4,
+      "RECEIPT": 4,
+      "LEGAL": 0,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/work-orders/ui/orders.tsx#WorkOrders": {
+      "FACT": 14,
+      "REFUSAL": 15,
+      "EMPTY": 4,
+      "RECEIPT": 3,
+      "LEGAL": 0,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/work-orders/ui/plans.tsx#WorkPlans": {
+      "FACT": 10,
+      "REFUSAL": 15,
+      "EMPTY": 3,
+      "RECEIPT": 3,
+      "LEGAL": 0,
+      "EXPLANATION": 0
+    }
+  }
+}

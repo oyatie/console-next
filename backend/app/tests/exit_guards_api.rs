@@ -172,3 +172,27 @@ async fn a_valid_notice_does_not_bypass_grants_or_tenant_boundaries(pool: PgPool
         "REPORTED"
     );
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn payment_commands_require_confirmed_exit_and_hide_another_tenants_case(pool: PgPool) {
+    let (c, employee) = fixture(&pool).await;
+    let reported = report(&c, &employee, None).await;
+    let base = format!("/api/v1/hr/exit-cases/{}", reported["id"].as_str().unwrap());
+    let plan = json!({"kind":"FINAL_PAY","planned_pay_date":"2026-10-14","expected_pay_date":null});
+    let evidence = Uuid::new_v4();
+    let statement = json!({"kind":"FINAL_PAY","planned_pay_date":"2026-10-14","gross_entitlement_won":1000,"prior_gross_won":0,"prior_net_won":0,
+        "deductions_won":50,"net_won":950,"statutory_ref":"Reviewed withholding statement","statement_evidence_id":evidence,"destination_evidence_id":evidence});
+    let (foreign, actor) = tenant(&pool, &["SUPER_ADMIN"]).await;
+    go_live::go_live(&pool, foreign).await;
+    let outside = ctx(&pool, foreign, actor, &["SUPER_ADMIN"], None).await;
+    for (method, path, body) in [
+        ("PUT", "payment-date", plan),
+        ("POST", "payment-runs", statement),
+    ] {
+        let path = format!("{base}/{path}");
+        let (status, response) = c.call(method, &path, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{response}");
+        let (status, response) = outside.call(method, &path, Some(body)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{response}");
+    }
+}

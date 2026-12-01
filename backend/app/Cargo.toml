@@ -27,6 +27,42 @@ path = "src/bin/console_ops_config_check.rs"
 name = "console_app"
 path = "src/lib.rs"
 
+# The authenticated and public routers share a crate but ship independently.
+[package.metadata.console.route-features]
+"/api/v1/exports/" = "reporting"
+"/api/v1/ops/summary/" = "reporting"
+"/api/v1/support/intake/" = "support"
+"/api/v1/field/sites/" = "support"
+"/api/v1/storefront/" = "sales"
+"/api/v1/compliance/" = "compliance-catalog"
+"/api/v1/location-consent/" = "compliance"
+"/api/v1/location-consents/" = "compliance"
+"/api/v1/location-pings/" = "compliance"
+"/api/v1/location/" = "compliance"
+"/api/v1/audit-streams/" = "compliance"
+"/api/v1/statutory/insurance-loss-codes/" = "compliance"
+"/api/v1/collaboration/calendar/" = "calendar"
+"/api/v1/financial/purchase-requests/" = "financial"
+"/api/v1/equipment-by-location/" = "registry"
+"/api/v1/customers/" = "registry"
+"/api/v1/sites/" = "registry"
+"/api/v1/workflow-studio/" = "workspace"
+"/api/v1/workflow-runs/{run_id}/" = "workspace"
+"/api/v1/workflow-runs/mine/" = "workspace"
+"/api/v1/workflow-tasks/" = "workspace"
+"/api/v1/approval-inbox/bulk-tasks/" = "workspace"
+"/api/v1/console/dispatch/queue/" = "dispatch"
+"/api/v1/p1-dispatches/{dispatchId}/candidates/" = "dispatch"
+"/api/v1/p1-dispatches/{dispatchId}/force-assign/" = "dispatch"
+
+# The workflow object history and employee dispatch response have distinct mounts.
+[package.metadata.console.operation-features]
+"GET /api/v1/workflow-runs" = "workspace"
+"POST /api/v1/workflow-runs" = "workspace"
+"GET /api/v1/p1-dispatches/{dispatchId}" = "dispatch"
+"GET /api/v1/p1-dispatches/{dispatchId}/responses" = "dispatch"
+"POST /api/v1/p1-dispatches/{dispatchId}/responses" = "workorder-dispatch"
+
 [features]
 # Enables the inline PostgreSQL integration suite. This is intentionally inert
 # by default so normal unit tests need no database topology.
@@ -48,8 +84,8 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 # docs/ops/mvp-build.md. Migrations are never gated: one schema for every build.
 default = ["mvp"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
-# payroll, and inbox are enabled in the default MVP profile.
-mvp = ["attendance", "payroll", "leave", "inbox"]
+# payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
+mvp = ["workorder", "equipment-console", "support-desk", "polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices", "reporting-boards"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",
@@ -58,7 +94,7 @@ full = [
   # Finance and business
   "financial", "sales", "reporting", "consulting", "finance-gl", "analytics-quant",
   # Field operations, maintenance and assets
-  "dispatch", "logistics", "inventory", "equipment", "inspection", "registry", "workorder", "facilities", "production",
+  "dispatch", "logistics", "inventory", "equipment-console", "inspection", "registry", "workorder", "facilities", "production",
   # Communication
   "support", "messenger", "notifications", "inbox", "todos", "mail", "notices",
   # Workflow studio and the workspace
@@ -70,34 +106,42 @@ recruiting = ["dep:console-recruiting-adapter-postgres", "dep:console-recruiting
 evaluation = ["dep:console-evaluation-adapter-postgres", "dep:console-evaluation-rest"]
 benefit = ["dep:console-benefit-adapter-postgres", "dep:console-benefit-rest"]
 payroll = ["dep:console-payroll-adapter-postgres", "dep:console-payroll-rest"]
-compliance = ["dep:console-compliance-rest"]
+compliance-catalog = ["dep:console-compliance-rest"]
+compliance = ["compliance-catalog"]
 integrity = ["dep:console-integrity"]
 docs = ["dep:console-docs-adapter-postgres", "dep:console-docs-rest"]
 ontology = ["dep:console-ontology-rest", "dep:console-registry-adapter-postgres", "dep:console-registry-application", "dep:console-registry-domain", "dep:console-payroll-adapter-postgres"]
 governance = ["dep:console-governance-rest"]
 financial = ["dep:console-financial-adapter-postgres", "dep:console-financial-rest"]
-sales = ["dep:console-sales-adapter-postgres", "dep:console-sales-rest"]
-reporting = ["dep:console-reporting-adapter-postgres", "dep:console-reporting-rest"]
+sales-internal = ["dep:console-sales-adapter-postgres", "dep:console-sales-rest"]
+sales = ["sales-internal"]
+reporting = ["reporting-boards"]
+reporting-boards = ["dep:console-reporting-adapter-postgres", "dep:console-reporting-rest"]
 consulting = ["dep:console-consulting-rest"]
 finance-gl = ["dep:console-finance-gl-adapter-postgres", "dep:console-finance-gl-rest"]
 analytics-quant = ["dep:console-analytics-quant-rest"]
-dispatch = ["dep:console-dispatch-adapter-postgres", "dep:console-dispatch-rest", "dep:console-dispatch-worker"]
+dispatch = ["workorder-dispatch"]
+workorder-dispatch = ["dep:console-dispatch-adapter-postgres", "dep:console-dispatch-rest", "dep:console-dispatch-worker"]
 logistics = ["dep:console-logistics-adapter-postgres", "dep:console-logistics-rest"]
 inventory = ["dep:console-inventory-adapter-postgres", "dep:console-inventory-rest"]
+equipment-console = ["equipment", "dep:console-registry-adapter-postgres", "dep:console-registry-rest", "dep:console-workorder-rest", "dep:console-workorder-adapter-postgres", "dep:console-financial-rest", "dep:console-financial-adapter-postgres"]
 equipment = ["dep:console-equipment-adapter-postgres", "dep:console-equipment-rest"]
 inspection = ["dep:console-inspection-adapter-postgres", "dep:console-inspection-rest"]
 registry = ["dep:console-registry-adapter-postgres", "dep:console-registry-application", "dep:console-registry-domain", "dep:console-registry-rest"]
-workorder = ["dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-workorder-rest", "dep:console-workflow-domain", "dep:console-workflow-runtime-adapter-postgres", "dep:console-payroll-adapter-postgres"]
+workorder = ["workorder-dispatch", "dep:console-workflow-runtime", "dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-workorder-rest", "dep:console-workflow-domain", "dep:console-workflow-runtime-adapter-postgres", "dep:console-payroll-adapter-postgres"]
 facilities = ["dep:console-facilities-rest"]
 production = ["dep:console-production-rest"]
-support = ["dep:console-support-adapter-postgres", "dep:console-support-application", "dep:console-support-domain", "dep:console-support-rest"]
+support = ["support-desk", "dep:console-support-application", "dep:console-support-domain"]
+support-desk = ["dep:console-support-adapter-postgres", "dep:console-support-rest"]
 messenger = ["dep:console-messenger-rest"]
 notifications = ["dep:console-notifications-rest"]
 inbox = ["dep:console-inbox-rest"]
 todos = ["dep:console-todos-adapter-postgres", "dep:console-todos-rest"]
 mail = ["dep:console-comms-adapter-imap", "dep:console-comms-adapter-postgres", "dep:console-comms-application", "dep:console-comms-rest"]
 notices = ["dep:console-notices-adapter-postgres", "dep:console-notices-rest"]
-workspace = ["dep:console-workflow-domain", "dep:console-workflow-runtime", "dep:console-workflow-runtime-adapter-postgres", "dep:console-dispatch-adapter-postgres", "dep:console-support-adapter-postgres", "dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-payroll-adapter-postgres", "dep:console-todos-adapter-postgres", "dep:croner", "dep:chrono-tz"]
+calendar = []
+polls = ["calendar"]
+workspace = ["polls", "dep:console-workflow-domain", "dep:console-workflow-runtime", "dep:console-workflow-runtime-adapter-postgres", "dep:console-dispatch-adapter-postgres", "dep:console-support-adapter-postgres", "dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-payroll-adapter-postgres", "dep:console-todos-adapter-postgres", "dep:croner", "dep:chrono-tz"]
 office = []
 
 [dependencies]
@@ -265,6 +309,7 @@ url = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+console-registry-domain.workspace = true
 console-entity-domain = { workspace = true }
 console-platform-test-support = { path = "../crates/platform/test-support" }
 # auth_rest's financial step-up case compiles in every build (it runs with `financial`).
@@ -324,7 +369,7 @@ required-features = ["compliance"]
 
 [[test]]
 name = "compliance_catalog_api"
-required-features = ["compliance"]
+required-features = ["compliance-catalog"]
 
 [[test]]
 name = "consulting_engagement_api"

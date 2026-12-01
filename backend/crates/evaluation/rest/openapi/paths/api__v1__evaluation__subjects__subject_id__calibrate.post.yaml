@@ -1,6 +1,7 @@
 tags: [evaluation]
 operationId: calibrateEvaluationSubject
 summary: Record a calibrated grade for an evaluation subject
+description: Calibration requires four eyes. The calibrator must differ from the manager evaluator and must not be the subject (their linked employee, or another record of the same person); either case returns 409.
 security: [{ bearerAuth: [] }]
 parameters: [{ $ref: '#/components/parameters/EvaluationSubjectId' }]
 requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CalibrateEvaluationSubjectRequest' } } } }

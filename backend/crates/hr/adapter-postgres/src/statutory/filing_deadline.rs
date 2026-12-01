@@ -50,10 +50,12 @@ pub(super) async fn load(
             .filter_map(|rule| rule.age_trigger_years)
             .min();
         let has_birth = if let Some(years) = years {
-            sqlx::query_scalar::<_, bool>("WITH clock AS MATERIALIZED (SELECT max(EXTRACT(year FROM (COALESCE($2,now()) AT TIME ZONE z.time_zone))) AS year FROM (SELECT time_zone FROM lifecycle_country_packs WHERE is_default UNION SELECT time_zone FROM workplaces WHERE org_id=$1 UNION SELECT time_zone FROM legal_entities WHERE org_id=$1) z) \
-                SELECT EXISTS (SELECT 1 FROM person_employees_current x CROSS JOIN clock WHERE x.org_id=$1 AND EXTRACT(year FROM x.birth_date)+$3<=clock.year) \
-                OR EXISTS (SELECT 1 FROM insurance_filing_records r CROSS JOIN clock WHERE r.org_id=$1 AND EXTRACT(year FROM (r.applicability_facts->>'birth_date')::date)+$3<=clock.year)")
-                .bind(principal.org_id.as_uuid()).bind(query.inbox_as_of).bind(i32::from(years)).fetch_one(tx.as_mut()).await?
+            sqlx::query_scalar::<_, bool>(include_str!("filing_birthday_exists.sql"))
+                .bind(principal.org_id.as_uuid())
+                .bind(query.inbox_as_of)
+                .bind(i32::from(years))
+                .fetch_one(tx.as_mut())
+                .await?
         } else {
             false
         };
@@ -108,11 +110,10 @@ pub(super) async fn load(
             .as_ref()
             .is_none_or(|after| compare(position, after).is_gt())
     });
-    positions.sort_by(compare);
     let mut items = Vec::new();
     let mut exact = true;
     let mut scanned = 0;
-    for batch in positions.chunks(limit.saturating_add(1)) {
+    for batch in ranked_batches(&mut positions, limit.saturating_add(1)) {
         scanned += batch.len();
         let ids: Vec<_> = batch.iter().map(|(_, _, id)| id.clone()).collect();
         let rows = query_rows(
@@ -201,10 +202,47 @@ fn due(on: Option<&str>) -> Result<Option<OffsetDateTime>, HrError> {
     .transpose()
 }
 
+/// Rank the first hydration batch up front. Sort the rest only if hydration needs another batch.
+fn ranked_batches(positions: &mut [Position], size: usize) -> impl Iterator<Item = &[Position]> {
+    let split = size.min(positions.len());
+    if split < positions.len() {
+        positions.select_nth_unstable_by(split, compare);
+    }
+    let (first, rest) = positions.split_at_mut(split);
+    [first, rest].into_iter().flat_map(move |part| {
+        part.sort_unstable_by(compare);
+        part.chunks(size)
+    })
+}
+
 fn compare(a: &Position, b: &Position) -> std::cmp::Ordering {
     a.0.is_none()
         .cmp(&b.0.is_none())
         .then_with(|| a.0.cmp(&b.0))
         .then_with(|| a.1.cmp(&b.1))
         .then_with(|| a.2.cmp(&b.2))
+}
+
+#[test]
+fn hydration_batches_follow_the_full_cursor_order_even_when_the_first_batch_is_insufficient() {
+    let early = OffsetDateTime::UNIX_EPOCH;
+    let late = early + time::Duration::days(1);
+    let positions = vec![
+        (None, early, "a".to_owned()),
+        (Some(late), early, "b".to_owned()),
+        (Some(early), late, "c".to_owned()),
+        (Some(early), early, "e".to_owned()),
+        (Some(early), early, "d".to_owned()),
+    ];
+    let mut expected = positions.clone();
+    expected.sort_by(compare);
+    for size in [1, 2, positions.len(), positions.len() + 1] {
+        let mut input = positions.clone();
+        let actual: Vec<_> = ranked_batches(&mut input, size)
+            .flatten()
+            .cloned()
+            .collect();
+        assert_eq!(actual, expected);
+    }
+    assert!(ranked_batches(&mut [], 2).next().is_none());
 }

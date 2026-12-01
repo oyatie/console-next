@@ -9,7 +9,7 @@ import { useSetupChecklist } from "./use-setup";
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: vi.fn() }));
 
 const cached = { phase: "SETUP", steps: [{ key: "workplace", state: "blocked" }] };
-let capabilities: { permission: string }[] | undefined;
+let capabilities: { permission: string; feature?: string; source?: string }[] | undefined;
 const answer = (over = {}, access = {}) => vi.mocked(useQuery).mockImplementation((options) => (
   readIdentity(options) === readIdentity(authzQuery) ? { data: capabilities ? { capabilities } : undefined, isPending: capabilities === undefined, isError: false, ...access } : {
     data: cached, isSuccess: true, isError: false, isFetchedAfterMount: false, ...over,
@@ -20,7 +20,7 @@ beforeEach(() => { vi.restoreAllMocks(); capabilities = [{ permission: "allow" }
 test("Home holds cached checklist actions until its arrival read, then keeps them during background reads", () => {
   answer();
   expect(useSetupChecklist()).toMatchObject({ loaded: false, checklist: undefined });
-  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ refetchOnMount: "always" }));
+  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ retryOnMount: false, refetchOnMount: expect.any(Function) }));
 
   const current = { ...cached, steps: [{ key: "workplace", state: "done" }] };
   answer({ data: current, isFetchedAfterMount: true });
@@ -53,7 +53,7 @@ test("a pending authz read keeps the checklist pending instead of claiming no wo
   capabilities = undefined;
   answer({ isFetchedAfterMount: true });
   const result = useSetupChecklist();
-  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: false }));
   expect(result).toMatchObject({ checklist: undefined, loaded: false, q: { isPending: true } });
 });
 
@@ -61,35 +61,48 @@ test.each([500, 503])("an authz %s still reads the server-enforced setup checkli
   capabilities = undefined;
   answer({ isFetchedAfterMount: true }, { isPending: false, isError: true, error: new ApiError(status, "internal", "unavailable") });
   expect(useSetupChecklist()).toMatchObject({ loaded: true, checklist: cached });
-  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: true }));
+  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: true }));
 });
 
-test.each([{ caps: [] }, { caps: [{ permission: "request_only" }] }])("a successful authz read without a held grant skips the checklist: $caps", ({ caps }) => {
+test.each([
+  { caps: [] },
+  { caps: [{ permission: "request_only" }] },
+  { caps: [{ feature: "served_evaluation_tasks", permission: "allow", source: "enrollment" }] },
+  // Whatever the entry is called, one a record offers is not a grant, nor is a source this client does not know.
+  { caps: [{ feature: "served_work_plans", permission: "allow", source: "enrollment" }] },
+  { caps: [{ feature: "served_work_plans", permission: "allow", source: "assignment" }] },
+])("a successful authz read without a held grant skips the checklist: %j", ({ caps }) => {
   capabilities = caps;
   answer({ isFetchedAfterMount: true });
   const result = useSetupChecklist();
-  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: false }));
   expect(result.checklist).toBeUndefined();
   expect(result.q.isPending).toBe(false);
 });
 
-test.each(["allow", "limited"])("a Cedar-projected %s grant enables the checklist", permission => {
-  capabilities = [{ permission }];
+test.each([
+  { permission: "allow" },
+  { permission: "limited" },
+  { permission: "allow", source: "grant" },
+  // The source, not the name, decides: a held grant behind this entry reads the checklist.
+  { feature: "served_evaluation_tasks", permission: "allow", source: "grant" },
+])("a held grant enables the checklist: %j", cap => {
+  capabilities = [cap];
   answer({ isFetchedAfterMount: true });
   expect(useSetupChecklist().checklist).toEqual(cached);
-  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: true }));
+  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: true }));
 });
 
 test("the first authz failure reads the checklist in parallel with retries", () => {
   capabilities = undefined;
   answer({ isFetchedAfterMount: true }, { failureCount: 1, isPending: true });
   expect(useSetupChecklist()).toMatchObject({ checklist: cached, loaded: true });
-  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: true }));
+  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: true }));
 
   capabilities = [];
   answer({ isFetchedAfterMount: true }, { failureCount: 0 });
   expect(useSetupChecklist().checklist).toBeUndefined();
-  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: false }));
 });
 
 test("platform claims leave disabled authz and checklist reads settled", () => {
@@ -97,5 +110,5 @@ test("platform claims leave disabled authz and checklist reads settled", () => {
   capabilities = undefined;
   answer();
   expect(useSetupChecklist()).toMatchObject({ checklist: undefined, q: { isPending: false } });
-  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+  expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: false }));
 });

@@ -1,10 +1,10 @@
+use super::served_modules::ServedModules;
+#[path = "equipment_authz.rs"]
+mod equipment;
 use console_kernel_core::BranchScope;
-use console_platform_authz::Action;
-use console_platform_authz::Feature;
-use console_platform_authz::PermissionLevel;
-use console_platform_authz::Principal;
-use console_platform_authz::authorize_org_wide;
-use console_platform_authz::permission_for;
+use console_platform_authz::{
+    Action, Feature, PermissionLevel, Principal, authorize_org_wide, permission_for,
+};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -27,10 +27,23 @@ pub(crate) struct MeAuthzResponse {
     /// Roles as principal attributes (canonical role keys).
     pub(crate) roles: Vec<String>,
     pub(crate) branch_scope: BranchScope,
-    /// Capability grants the caller holds — deny-by-omission: a feature the
-    /// caller cannot use at all is OMITTED, so `capabilities` is exactly the
-    /// grant set the frontend checks against.
+    /// What the caller may use — deny-by-omission: a feature the caller cannot
+    /// use at all is OMITTED. Each entry says whether a held grant or a record
+    /// naming the caller puts it there (`source`).
     pub(crate) capabilities: Vec<MeAuthzCapability>,
+}
+
+/// Why a capability is offered. No default: every entry built by hand must
+/// name a source, and the tests check that name against an account holding
+/// nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CapabilitySource {
+    /// A role or access grant the caller holds.
+    Grant,
+    /// A record names the caller (an evaluation enrollment); the entry rests on
+    /// no grant, even when the caller holds others.
+    Enrollment,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -61,6 +74,7 @@ pub(crate) struct MeAuthzCapability {
     /// per-resource doors admit the caller inside that scope. Whole-tenant
     /// doors refuse it (`scope_tenant_wide_only`): gate those on `org_wide`.
     pub(crate) scoped: bool,
+    pub(crate) source: CapabilitySource,
 }
 
 pub(crate) fn permission_rank(level: PermissionLevel) -> u8 {
@@ -135,6 +149,7 @@ pub(crate) fn me_authz_projection(principal: &Principal) -> MeAuthzResponse {
                 branch_scope: scope,
                 scoped: !org_wide && principal.scopes_for(feature).next().is_some(),
                 org_wide,
+                source: CapabilitySource::Grant,
             })
         })
         .collect();
@@ -153,9 +168,36 @@ pub(crate) fn me_authz_projection(principal: &Principal) -> MeAuthzResponse {
     }
 }
 
-/// Served module capabilities inherit their owning Cedar permission.
-pub(crate) fn served_authz_projection(principal: &Principal, documents: bool) -> MeAuthzResponse {
+/// Project the enrollment and permission decisions supplied by each owning module.
+pub(crate) fn served_authz_projection(
+    principal: &Principal,
+    modules: ServedModules,
+) -> MeAuthzResponse {
+    let ServedModules {
+        work_orders,
+        equipment: (registry, rentals),
+        mail,
+        notification_center,
+        documents,
+        sales,
+        analytics_projection,
+        integrity: (read_findings, triage_findings),
+        ledger,
+        compliance: (read_compliance, manage_compliance),
+        consulting: (read_consulting, manage_consulting),
+        evidence: (read_evidence, propose_evidence, accept_evidence),
+        benefits: (read_benefits, manage_benefits),
+        support: (intake, desk, comment),
+        notices: (read_notices, manage_notices),
+        reporting: (kpi, diary),
+        inspections: (schedules, rounds),
+        calendar,
+        polls,
+        evaluation_tasks,
+        evaluation_cycles: (read_cycles, manage_cycles),
+    } = modules;
     let mut response = me_authz_projection(principal);
+    equipment::project_work(principal, work_orders, &mut response);
     if documents
         && let Some(cap) = response
             .capabilities
@@ -166,6 +208,151 @@ pub(crate) fn served_authz_projection(principal: &Principal, documents: bool) ->
         response.capabilities.push(MeAuthzCapability {
             feature: "documents".to_owned(),
             ..cap
+        });
+    }
+    for (feature, name, allowed) in [
+        (Feature::KpiRead, "served_reporting_kpi", kpi),
+        (Feature::DailyPlanReview, "served_work_diary", diary),
+        (
+            if read_consulting {
+                Feature::ConsultingRead
+            } else {
+                Feature::ConsultingManage
+            },
+            "served_consulting_entry",
+            read_consulting || manage_consulting,
+        ),
+        (
+            Feature::ConsultingRead,
+            "served_consulting",
+            read_consulting,
+        ),
+        (
+            Feature::ConsultingManage,
+            "served_consulting_manage",
+            manage_consulting,
+        ),
+        (
+            Feature::KpiRead,
+            "analytics_projection",
+            analytics_projection,
+        ),
+        (Feature::MailAccountManage, "served_mail_settings", mail),
+        (Feature::Login, "served_calendar", calendar),
+        (
+            Feature::Login,
+            "served_notification_center",
+            notification_center,
+        ),
+        (Feature::Login, "served_polls", polls),
+        (Feature::Login, "served_support_intake", intake),
+        (Feature::AssigneeManage, "served_support_desk", desk),
+        (Feature::WorkOrderStart, "served_support_comment", comment),
+        (Feature::Login, "served_notices", read_notices),
+        (
+            Feature::NoticeManage,
+            "served_notice_manage",
+            manage_notices,
+        ),
+        (Feature::SalesManage, "served_sales_manage", sales),
+        (
+            Feature::InspectionScheduleManage,
+            "served_inspection_schedules",
+            schedules,
+        ),
+        (
+            Feature::InspectionRoundComplete,
+            "served_inspection_rounds",
+            rounds,
+        ),
+        (
+            Feature::ComplianceDomainRead,
+            "served_compliance_evidence",
+            read_evidence,
+        ),
+        (
+            Feature::ComplianceEvidenceLink,
+            "served_compliance_evidence_link",
+            propose_evidence,
+        ),
+        (
+            Feature::ComplianceDomainManage,
+            "served_compliance_evidence_accept",
+            accept_evidence,
+        ),
+        (
+            Feature::ComplianceDomainRead,
+            "served_compliance_catalog",
+            read_compliance,
+        ),
+        (
+            Feature::ComplianceDomainManage,
+            "served_compliance_catalog_manage",
+            manage_compliance,
+        ),
+        (
+            Feature::BenefitCatalogRead,
+            "served_benefit_catalog",
+            read_benefits,
+        ),
+        (
+            Feature::BenefitCatalogManage,
+            "served_benefit_catalog_manage",
+            manage_benefits,
+        ),
+        (
+            Feature::EvaluationRead,
+            "served_evaluation_cycles",
+            read_cycles,
+        ),
+        (
+            Feature::EvaluationManage,
+            "served_evaluation_cycle_create",
+            manage_cycles,
+        ),
+        (
+            Feature::AuditLogRead,
+            "served_location_consent_ledger",
+            ledger,
+        ),
+        (
+            Feature::IntegrityFindingsRead,
+            "served_integrity_findings",
+            read_findings,
+        ),
+        (
+            Feature::IntegrityFindingTriage,
+            "served_integrity_triage",
+            triage_findings,
+        ),
+    ]
+    .into_iter()
+    .chain(equipment::served(principal, registry, rentals))
+    {
+        if allowed
+            && let Some(cap) = response
+                .capabilities
+                .iter()
+                .find(|cap| cap.feature == feature.as_str())
+                .cloned()
+        {
+            response.capabilities.push(MeAuthzCapability {
+                feature: name.to_owned(),
+                ..cap
+            });
+        }
+    }
+    // Personal reviews need no grant (the enrollment names the reviewer), so
+    // there is no held capability to copy: an invited employee holds none.
+    if evaluation_tasks {
+        let audience = principal.session_branches();
+        response.capabilities.push(MeAuthzCapability {
+            feature: "served_evaluation_tasks".to_owned(),
+            permission: PermissionLevel::Allow.as_str().to_owned(),
+            org_wide: audience.is_all(),
+            scoped: false,
+            branch_scope: audience.into(),
+            source: CapabilitySource::Enrollment,
         });
     }
     response
@@ -186,28 +373,116 @@ mod me_authz_org_wide_tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn documents_require_both_a_served_binary_and_the_owning_permission() {
+    fn documents_and_mail_settings_require_the_served_binary_and_owning_permission() {
         let admin = Principal::new(
             UserId::new(),
             OrgId::one(),
             BTreeSet::from([Role::SuperAdmin]),
             BranchScope::All,
         );
-        let contains = |p: &Principal, served| {
-            served_authz_projection(p, served)
-                .capabilities
-                .iter()
-                .any(|cap| cap.feature == "documents")
+        let contains = |p: &Principal, served, feature| {
+            served_authz_projection(
+                p,
+                ServedModules {
+                    documents: served,
+                    mail: served,
+                    ..Default::default()
+                },
+            )
+            .capabilities
+            .iter()
+            .any(|cap| cap.feature == feature)
         };
-        assert!(!contains(&admin, false));
-        assert!(contains(&admin, true));
         let no_roles = Principal::new(
             UserId::new(),
             OrgId::one(),
             BTreeSet::new(),
             BranchScope::All,
         );
-        assert!(!contains(&no_roles, true));
+        for feature in ["documents", "served_mail_settings"] {
+            assert!(!contains(&admin, false, feature));
+            assert!(contains(&admin, true, feature));
+            assert!(!contains(&no_roles, true, feature));
+        }
+    }
+
+    /// Every flag spelled out, so a new served module fails to compile here until
+    /// its entries are checked against a caller holding nothing.
+    fn every_module() -> ServedModules {
+        ServedModules {
+            work_orders: true,
+            equipment: (true, true),
+            mail: true,
+            notification_center: true,
+            documents: true,
+            analytics_projection: true,
+            integrity: (true, true),
+            ledger: true,
+            evidence: (true, true, true),
+            compliance: (true, true),
+            consulting: (true, true),
+            benefits: (true, true),
+            support: (true, true, true),
+            notices: (true, true),
+            reporting: (true, true),
+            inspections: (true, true),
+            calendar: true,
+            polls: true,
+            sales: true,
+            evaluation_tasks: true,
+            evaluation_cycles: (true, true),
+        }
+    }
+
+    /// `(feature, source)` of every entry, as the wire carries them.
+    fn offered(roles: BTreeSet<Role>) -> Vec<(String, String)> {
+        let principal = Principal::new(UserId::new(), OrgId::one(), roles, BranchScope::All);
+        let json =
+            serde_json::to_value(served_authz_projection(&principal, every_module())).unwrap();
+        let text = |value: &serde_json::Value| value.as_str().unwrap_or("unmarked").to_owned();
+        json["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|cap| (text(&cap["feature"]), text(&cap["source"])))
+            .collect()
+    }
+
+    /// A caller holding no grant is offered only what a record names it for; each
+    /// such entry must say so, or the console takes it for a grant and reads
+    /// screens the server refuses this caller.
+    #[test]
+    fn an_entry_offered_without_a_held_grant_says_enrollment() {
+        let unheld = offered(BTreeSet::new());
+        assert!(
+            unheld
+                .iter()
+                .any(|(feature, _)| feature == "served_evaluation_tasks"),
+            "{unheld:?}"
+        );
+        for (feature, source) in &unheld {
+            assert_eq!(source, "enrollment", "{feature}");
+        }
+    }
+
+    /// `enrollment` is exactly what a caller holding nothing is still offered;
+    /// every other entry a grant holder sees rests on a held grant.
+    #[test]
+    fn source_says_whether_an_entry_rests_on_a_held_grant() {
+        let unheld: BTreeSet<_> = offered(BTreeSet::new())
+            .into_iter()
+            .map(|(feature, _)| feature)
+            .collect();
+        let held = offered(BTreeSet::from([Role::SuperAdmin]));
+        assert!(held.len() > unheld.len(), "{held:?}");
+        for (feature, source) in held {
+            let expected = if unheld.contains(&feature) {
+                "enrollment"
+            } else {
+                "grant"
+            };
+            assert_eq!(source, expected, "{feature}");
+        }
     }
 
     fn period_lock(principal: &Principal) -> Option<bool> {

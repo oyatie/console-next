@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Ellipsis, Plus, X } from "lucide-react";
 import { t } from "@console/i18n";
-import { chunk } from "../../lib/chunk-guard";
+import { BarOverflowLinks } from "../bar-overflow-links";
 import { isImeKey } from "../../lib/pure/ime";
 import { partitionBarOverflow } from "../bar-overflow";
 import { Badge } from "../badge/badge";
 import s from "./workspace-tabs.module.css";
-
-const BarOverflowLinks = lazy(() =>
-  chunk(import("../bar-overflow-links")).then(m => ({ default: m.BarOverflowLinks })),
-);
 
 export type WorkspaceTab = {
   /** Stable identifier of the open workspace tab. */
@@ -25,6 +21,11 @@ export type WorkspaceTab = {
   count?: number;
   /** Whether the tab cannot be closed; the first tab (`index === 0`) is always pinned. */
   pinned?: boolean;
+  /**
+   * The tab shows a stand-in title until its record's own lands. Its close and the strip's new-tab button sit after
+   * that title and would move when it grows, so they wait for it.
+   */
+  pending?: boolean;
 };
 
 type WorkspaceTabLinkRenderProps = {
@@ -179,12 +180,13 @@ export function WorkspaceTabs({
           {tab.icon}
         </bdi>
       ) : null}
-      <bdi className={s.title}>{tab.label}</bdi>
+      <bdi className={s.title} title={tab.label}>{tab.label}</bdi>
       {tab.count !== undefined && tab.count > 0 ? <Badge count={tab.count} /> : null}
     </>
   );
 
   const isClosable = (tab: WorkspaceTab, index: number) => Boolean(onClose) && index > 0 && !tab.pinned;
+  const titlePending = tabs.some(tab => tab.pending);
 
   const handleClose = (tabId: string, visiblePosition: number) => {
     if (!onClose) return;
@@ -274,7 +276,7 @@ export function WorkspaceTabs({
                   {linkProps.children}
                 </a>
               )}
-              {closable ? (
+              {closable && !tab.pending ? (
                 <button
                   type="button"
                   className={s.close}
@@ -290,37 +292,35 @@ export function WorkspaceTabs({
       </ul>
 
       <div className={s.tail}>
-        {onAdd ? (
+        {onAdd && !titlePending ? (
           <button type="button" className={s.addBtn} aria-label={resolvedNewLabel} onClick={onAdd}>
             <Plus size={14} aria-hidden="true" />
           </button>
         ) : null}
-        {overflowIndices.length > 0 ? (
+        {overflowIndices.length > 0 && !titlePending ? (
           <div className={s.moreWrap}>
-            <Suspense fallback={null}>
-              <BarOverflowLinks
-                label={resolvedMoreLabel}
-                trigger={<Ellipsis size={16} aria-hidden="true" />}
-                entries={overflowIndices.map(idx => {
-                  const tab = tabs[idx]!;
-                  return {
-                    id: tab.id,
-                    label: tab.label,
-                    href: tab.href,
-                    count: tab.count,
-                    current: tab.id === activeId,
-                  };
-                })}
-                onSelect={
-                  onSelect
-                    ? entry => {
-                        const matched = tabs.find(tab => tab.id === entry.id);
-                        if (matched) onSelect(matched);
-                      }
-                    : undefined
-                }
-              />
-            </Suspense>
+            <BarOverflowLinks
+              label={resolvedMoreLabel}
+              trigger={<Ellipsis size={16} aria-hidden="true" />}
+              entries={overflowIndices.map(idx => {
+                const tab = tabs[idx]!;
+                return {
+                  id: tab.id,
+                  label: tab.label,
+                  href: tab.href,
+                  count: tab.count,
+                  current: tab.id === activeId,
+                };
+              })}
+              onSelect={
+                onSelect
+                  ? entry => {
+                      const matched = tabs.find(tab => tab.id === entry.id);
+                      if (matched) onSelect(matched);
+                    }
+                  : undefined
+              }
+            />
           </div>
         ) : null}
       </div>

@@ -61,10 +61,14 @@ const AUDIENCE: &str = "console-api";
 const SHA256_FIXTURE: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 include!("file_size_splits/run_lifecycle_journey.inc.rs");
+#[path = "support/employer_insurance.rs"]
+mod employer_insurance;
 #[path = "support/issue_revocation.rs"]
 mod issue_revocation;
 #[path = "support/pay_action_access.rs"]
 mod pay_action_access;
+#[path = "support/professional_validation.rs"]
+mod professional_validation;
 // ---------------------------------------------------------------------------
 // Close preflight is a TRUE read; close recomputes it (TOCTOU)
 // ---------------------------------------------------------------------------
@@ -596,12 +600,10 @@ async fn send(
         .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    let json = if bytes.is_empty() {
-        Value::Null
-    } else {
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-    };
-    (status, json)
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 async fn seed_org(pool: &PgPool, org: OrgId) {
@@ -737,41 +739,9 @@ async fn seed_period_lock(pool: &PgPool, org: OrgId) {
 /// Register a release-gate record that satisfies
 /// `console_payroll_domain::validate_release_gate` on the run's `legal_basis`.
 async fn register_release_gate(pool: &PgPool, run: Uuid) {
-    sqlx::query("UPDATE payroll_draft_runs SET legal_basis = legal_basis || $2 WHERE id = $1")
+    sqlx::query("UPDATE payroll_draft_runs SET legal_basis=legal_basis || $2 WHERE id=$1")
         .bind(run)
-        .bind(json!({
-            "release_gate": {
-                "rate_table_version": "statutory-rates-2026-06-27",
-                "official_source_urls": [
-                    "https://www.nps.or.kr/pnsinfo/ntpsklg/getOHAF0038M0.do",
-                ],
-                // The case carries its own kernel inputs because the gate now
-                // RE-EXECUTES it: 2026-06-30 is this run's period_end, which
-                // lifecycle.rs passes as pay_date, and it sits inside both the
-                // contribution-rate window and the pension base-limit window,
-                // so these figures are the same ones the domain fixture pins.
-                // The tax row matches seed_verified_import_row below.
-                "golden_cases": [{
-                    "case_id": "GC-2026-06-A",
-                    "rate_table_version": "statutory-rates-2026-06-27",
-                    "professionally_validated": true,
-                    "pay_date": "2026-06-30",
-                    "monthly_gross_pay_won": 3_000_000,
-                    "nts_tax_row": {
-                        "table_version": "NTS-간이세액표-fixture-row-v1",
-                        "monthly_income_tax_won": 74_350,
-                        "local_income_tax_won": 7_430,
-                    },
-                    "expected_total_employee_deductions_won": 373_300,
-                }],
-                "professional_validation": {
-                    "reviewer_kind": "labor_attorney",
-                    "reviewed_on": "2026-07-01",
-                    "artifact_sha256": SHA256_FIXTURE,
-                    "reviewer_reference": "노무법인 검증 2026-07",
-                },
-            },
-        }))
+        .bind(professional_validation::test_professional_record())
         .execute(pool)
         .await
         .unwrap();

@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::*;
 
-fn group(on: &str, workplace: Uuid, dims: Value) -> Value {
+pub(super) fn group(on: &str, workplace: Uuid, dims: Value) -> Value {
     let mut facts = json!({
         "group_service_start_date": HIRE,
         "consent_date": day(-10),
@@ -26,7 +26,7 @@ fn group(on: &str, workplace: Uuid, dims: Value) -> Value {
     )
 }
 
-fn settled() -> Value {
+pub(super) fn settled() -> Value {
     json!({ "continuity": "SETTLED", "annual_leave_continuity": "SETTLED", "seniority_continuity": "RESTART" })
 }
 

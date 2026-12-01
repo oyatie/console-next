@@ -1161,7 +1161,7 @@ dependencies = [
  "time",
  "tokio",
  "tokio-rustls",
- "webpki-roots 1.0.11",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -1370,6 +1370,7 @@ dependencies = [
  "console-platform-db",
  "console-platform-request-context",
  "console-platform-test-support",
+ "console-reporting-domain",
  "p256",
  "serde",
  "serde_json",
@@ -1529,6 +1530,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "sqlx 0.9.0",
  "time",
  "tokio",
@@ -1757,6 +1759,7 @@ dependencies = [
  "console-platform-authz",
  "console-platform-request-context",
  "serde",
+ "serde_json",
  "time",
  "uuid",
 ]
@@ -2302,6 +2305,7 @@ dependencies = [
 name = "console-inspection-adapter-postgres"
 version = "0.1.0"
 dependencies = [
+ "console-identity-domain",
  "console-inspection-application",
  "console-inspection-domain",
  "console-kernel-core",
@@ -2324,6 +2328,7 @@ dependencies = [
  "console-kernel-core",
  "serde",
  "time",
+ "uuid",
 ]
 
 [[package]]
@@ -2349,6 +2354,7 @@ dependencies = [
  "console-platform-db",
  "console-platform-request-context",
  "serde",
+ "serde_json",
  "sqlx 0.9.0",
  "time",
  "tracing",
@@ -2745,6 +2751,7 @@ dependencies = [
  "console-notifications-domain",
  "serde",
  "time",
+ "uuid",
 ]
 
 [[package]]
@@ -2994,6 +3001,8 @@ dependencies = [
 name = "console-ops-domain"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
  "proptest",
  "serde",
  "serde_json",
@@ -3088,6 +3097,7 @@ dependencies = [
 name = "console-payroll-adapter-postgres"
 version = "0.1.0"
 dependencies = [
+ "console-attendance-application",
  "console-kernel-core",
  "console-ontology-canonical-adapter-postgres",
  "console-ontology-canonical-domain",
@@ -3112,6 +3122,7 @@ name = "console-payroll-domain"
 version = "0.1.0"
 dependencies = [
  "console-kernel-core",
+ "serde",
  "time",
 ]
 
@@ -3120,6 +3131,9 @@ name = "console-payroll-rest"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "console-attendance-adapter-postgres",
+ "console-attendance-application",
+ "console-attendance-domain",
  "console-contracts",
  "console-inbox-adapter-postgres",
  "console-inbox-application",
@@ -3152,10 +3166,12 @@ version = "0.1.0"
 dependencies = [
  "console-identity-adapter-postgres",
  "console-identity-application",
+ "console-identity-domain",
  "console-kernel-core",
  "console-platform-auth",
  "console-platform-authz",
  "console-platform-db",
+ "console-platform-provisioning",
  "console-platform-request-context",
  "console-settings-adapter-postgres",
  "console-settings-domain",
@@ -3253,6 +3269,7 @@ dependencies = [
  "console-platform-auth",
  "console-platform-authz",
  "console-platform-db",
+ "console-platform-email",
  "console-platform-group",
  "console-platform-provisioning",
  "console-platform-request-context",
@@ -3343,6 +3360,7 @@ dependencies = [
  "console-kernel-core",
  "console-platform-authz",
  "console-platform-crypto",
+ "console-platform-test-support",
  "console-settings-domain",
  "hex",
  "secrecy",
@@ -3461,7 +3479,9 @@ dependencies = [
  "console-kernel-core",
  "console-platform-auth",
  "console-platform-authz",
+ "console-platform-crypto",
  "console-platform-db",
+ "console-platform-email",
  "console-platform-storage",
  "console-platform-test-support",
  "console-settings-domain",
@@ -3592,6 +3612,7 @@ dependencies = [
  "hex",
  "hmac 0.13.0",
  "infer",
+ "quick-xml",
  "reqwest",
  "serde",
  "sha2 0.11.1",
@@ -3829,6 +3850,7 @@ dependencies = [
  "console-reporting-application",
  "console-reporting-domain",
  "console-workorder-domain",
+ "futures",
  "serde_json",
  "sqlx 0.9.0",
  "thiserror 2.0.21",
@@ -5888,18 +5910,18 @@ dependencies = [
 
 [[package]]
 name = "jsonwebtoken"
-version = "11.1.0"
+version = "12.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e75fe14a82d81e5f5af639997db37d8b96045938a7ac6ab18cdbe1c7467e05e1"
+checksum = "f347a975eb5fa8f5c4eadce6c1152c11c326cf32cf839fb64ff12d5cb8f4ce8b"
 dependencies = [
  "aws-lc-rs",
- "base64 0.22.1",
- "getrandom 0.2.17",
+ "base64 0.23.1",
+ "getrandom 0.4.2",
  "js-sys",
  "pem",
  "serde",
  "serde_json",
- "signature 2.2.0",
+ "signature 3.0.0",
  "simple_asn1",
  "zeroize",
 ]
@@ -5995,7 +6017,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "url",
- "webpki-roots 1.0.11",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -6679,11 +6701,11 @@ checksum = "35fb2e5f958ec131621fdd531e9fc186ed768cbe395337403ae56c17a74c68ec"
 
 [[package]]
 name = "pem"
-version = "3.0.6"
+version = "4.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
+checksum = "d354a98a3d1251555de99e8fdd8afda05573c31b82f59063a7b0a29b5527f120"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "serde_core",
 ]
 
@@ -8609,7 +8631,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.2",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -9525,14 +9547,14 @@ version = "0.26.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
 dependencies = [
- "webpki-roots 1.0.11",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
 name = "webpki-roots"
-version = "1.0.11"
+version = "1.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5f280bbb2b287bc8e7de7e3852945a0ff50d1bbcb5ed42b6c7a568c546df171"
+checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
 ]
@@ -9581,7 +9603,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

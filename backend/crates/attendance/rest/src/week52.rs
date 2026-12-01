@@ -59,3 +59,16 @@ pub(super) async fn week52(
         items: items.into_iter().map(Week52RowDto::from).collect(),
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn week52_read_and_ack_reject_non_monday_week_starts() {
+        let sunday = parse_date("2026-07-19", "weekStart").unwrap();
+        assert!(validate_week52_start(sunday).is_err());
+        let monday = parse_date("2026-07-20", "weekStart").unwrap();
+        assert!(validate_week52_start(monday).is_ok());
+    }
+}

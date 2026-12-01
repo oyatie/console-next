@@ -27,6 +27,30 @@ properties:
     - tenant
     - support_access
     - todo_request
+    - consulting
+    - consulting_actions
+    - inspection_scheduling
+    - inspection_rounds
+    - order_read
+    - order_intake
+    - order_assignment
+    - order_work
+    - order_target
+    - order_review
+    - plan_request
+    - plan_review
+    - equipment_register
+    - equipment_import
+    - equipment_ledger
+    - equipment_quotes
+    - rental_observation
+    - rental_registration
+    - rental_quoting
+    - rental_approval
+    - rental_delivery
+    - rental_inspection
+    - rental_assessment
+    - rental_disposition
 
   levels:
     type: array

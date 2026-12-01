@@ -8,6 +8,8 @@ required:
 - is_internal_note
 - created_at
 properties:
+  can_correct: {type: boolean, description: True for the authorized original staff author.}
+  revision: {type: integer, format: int64, minimum: 0}
   id:
     $ref: '#/components/schemas/Uuid'
   ticket_id:

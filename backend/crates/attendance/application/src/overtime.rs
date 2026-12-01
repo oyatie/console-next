@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+use serde::{Deserialize, Serialize};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum OvertimeAction {
+    PriorApproved,
+    PriorRejected,
+    PostApproved,
+    NotWork,
+    Cancel,
+}
+impl OvertimeAction {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::PriorApproved => "PRIOR_APPROVED",
+            Self::PriorRejected => "PRIOR_REJECTED",
+            Self::PostApproved => "POST_APPROVED",
+            Self::NotWork => "NOT_WORK",
+            Self::Cancel => "CANCEL",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NonWorkEvidence {
+    pub entry_id: Uuid,
+    pub reason_code: String,
+    pub evidence_ref: String,
+    #[serde(with = "iso_date")]
+    pub written_notice_on: Date,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OvertimeDecisionInput {
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub from_minutes: i32,
+    pub to_minutes: i32,
+    pub action: OvertimeAction,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub non_work: Option<NonWorkEvidence>,
+    pub cancels_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OvertimeDecision {
+    pub id: Uuid,
+    pub employee_id: Uuid,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub from_minutes: i32,
+    pub to_minutes: i32,
+    pub action: String,
+    pub reason: Option<String>,
+    pub recorded_by: Uuid,
+    pub recorded_by_name: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub recorded_at: OffsetDateTime,
+    pub cancels_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub non_work: Option<NonWorkEvidence>,
+    pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum OvertimeEvidenceKind {
+    Decision,
+    ExceptionResolution,
+}
+
+/// A claimed portion of the current attendance entry, with the immutable
+/// decision that authorizes it. Minutes are relative to the local work date.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OvertimeWorkSource {
+    pub employee_id: Uuid,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub from_minutes: i32,
+    pub to_minutes: i32,
+    pub entry_id: Uuid,
+    pub evidence_kind: OvertimeEvidenceKind,
+    pub evidence_id: Uuid,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OvertimeRegister {
+    pub decisions: Vec<OvertimeDecision>,
+    pub sources: Vec<OvertimeSourceRow>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OvertimeSourceRow {
+    pub employee_id: Uuid,
+    #[serde(with = "iso_date")]
+    pub work_date: Date,
+    pub entry_id: Uuid,
+    pub from_minutes: u16,
+    pub to_minutes: u16,
+    pub attendance_category: console_attendance_domain::records::IntervalCategory,
+    pub reason_code: console_attendance_domain::records::IntervalReason,
+    pub recognised: bool,
+    pub settlement_state: &'static str,
+    pub pay_components: Vec<&'static str>,
+    pub evidence_kind: Option<OvertimeEvidenceKind>,
+    pub evidence_id: Option<Uuid>,
+    pub prior_rejection_id: Option<Uuid>,
+    pub prior_rejection_reason: Option<String>,
+}

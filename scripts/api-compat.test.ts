@@ -55,6 +55,13 @@ test("filing identity and opening countdown are additive response fields for N-1
   expect(filing.required).not.toContain("opens_in_days");
 });
 
+test("an authz capability's source is an additive, extensible response field older servers omit", () => {
+  const capability = schemas.MeAuthzCapability!;
+  expect(capability.required).not.toContain("source");
+  // No closed enum, and no default: a default would make the generated client type require the field.
+  expect(capability.properties!.source).toEqual({ type: "string", "x-extensible-enum": ["grant", "enrollment"], description: expect.any(String) });
+});
+
 test.each([
   ["step-up response action_kind", responseBinding.action_kind!, 17],
   ["step-up response reason_key", responseBinding.reason_key!, 17],
@@ -64,8 +71,10 @@ test.each([
   ["leave v2 leave_type", schemas.LeaveRequestV2View!.properties!.leave_type!, 2],
   ["change request kind", schemas.ChangeRequest!.properties!.kind!, 9],
   ["change request subject_type", schemas.ChangeRequest!.properties!.subject_type!, 5],
-  ["access domain", schemas.AccessDomain!, 20],
-  ["action inbox source", schemas.ActionInboxItem!.properties!.kind!, 49],
+  ["access domain", schemas.AccessDomain!, 44],
+  ["action inbox source", schemas.ActionInboxItem!.properties!.kind!, 50],
+  ["payroll preflight check key", schemas.PayrollPreflightCheck!.properties!.key!, 4],
+  ["setting entry source layer", schemas.SettingEntry!.properties!.source!.properties!.layer!, 7],
 ] as const)("%s permits future response values and retains every documented value", (_, schema, count) => {
   expect(schema.type).toBe("string");
   expect(schema.enum).toBeUndefined();

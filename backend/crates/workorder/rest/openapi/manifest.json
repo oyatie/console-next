@@ -56,6 +56,9 @@
     "/api/v1/sync": [
       "post"
     ],
+    "/api/v1/work-order-options": [
+      "get"
+    ],
     "/api/v1/work-orders": [
       "get"
     ],
@@ -64,6 +67,9 @@
     ],
     "/api/v1/work-orders/{workOrderId}/reject": [
       "post"
+    ],
+    "/api/v1/work-orders/{workOrderId}/related": [
+      "get"
     ],
     "/api/v1/work-orders/{workOrderId}/settlement": [
       "get",

@@ -17,6 +17,14 @@ required:
 - created_at
 - updated_at
 properties:
+  last_change_reason:
+    type: [string, 'null']
+    description: Reason supplied for the latest schedule revision or cancellation.
+  latest_round:
+    description: Recorded completion and findings for this schedule, when present.
+    anyOf:
+    - $ref: '#/components/schemas/InspectionRoundSummary'
+    - type: 'null'
   id:
     $ref: '#/components/schemas/Uuid'
   branch_id:
@@ -52,6 +60,9 @@ properties:
     - 'null'
   site_name:
     type: string
+  equipment_no:
+    type: [string, 'null']
+    description: Registry equipment number, usable when no management number has been assigned.
   management_no:
     type:
     - string

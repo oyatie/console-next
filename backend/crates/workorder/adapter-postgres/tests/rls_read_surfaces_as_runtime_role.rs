@@ -630,7 +630,7 @@ async fn list_daily_plan_ids(
         let store = PgWorkOrderStore::new(rt_pool.clone());
         store
             .list_daily_plans(DailyPlanListQuery {
-                branch_scope: scope,
+                audience: scope.into(),
                 plan_date,
             })
             .await

@@ -71,7 +71,7 @@ pub(super) fn grant(scope: NodePath, lines: Vec<RoleLine>, branches: BranchScope
     }
 }
 
-fn all_grant(scope: NodePath, lines: Vec<RoleLine>) -> HeldGrant {
+pub(super) fn all_grant(scope: NodePath, lines: Vec<RoleLine>) -> HeldGrant {
     grant(scope, lines, BranchScope::All)
 }
 
@@ -85,7 +85,7 @@ pub(super) fn subject(t: &Tree, is_ops: bool, grants: Vec<HeldGrant>) -> AccessS
     }
 }
 
-fn allows(slice: &AccessSlice, action: &str, at: &NodePath) -> bool {
+pub(super) fn allows(slice: &AccessSlice, action: &str, at: &NodePath) -> bool {
     slice.allows(action, at).expect("decides")
 }
 
@@ -95,7 +95,7 @@ fn the_schema_validates_and_names_every_offered_group() {
     assert!(src.contains("action \"hr_basic::edit\""));
     assert!(src.contains("action \"employee_directory_manage\" in [\"hr_basic::edit\"]"));
     assert!(
-        !src.contains("work_order_create"),
+        !src.contains("tenant_offboard"),
         "fenced keys stay out of the schema"
     );
     AccessSlice::compile(&subject(&tree(), false, vec![])).expect("empty slice compiles");
@@ -342,5 +342,5 @@ fn an_incomplete_or_foreign_chain_is_an_error_never_an_allow() {
             .is_err()
     );
     // An unknown action is refused, not allowed.
-    assert!(slice.allows("work_order_create", &t.tenant()).is_err());
+    assert!(slice.allows("tenant_offboard", &t.tenant()).is_err());
 }

@@ -50,3 +50,7 @@ properties:
     - 'null'
   updated_at:
     $ref: '#/components/schemas/Timestamp'
+  revision:
+    type: string
+    format: date-time
+    description: Exact RFC 3339 modification timestamp used in If-Match. Older responses can omit this field.

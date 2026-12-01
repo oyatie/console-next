@@ -54,11 +54,10 @@ test('exit tests require four proofs across both native architectures on every p
 
 test('the image ships the real API, worker and migrations without development features', () => {
   const dockerfile = read('deploy/images/console.Dockerfile');
-  assert.match(dockerfile, /cargo build --locked --release -p console-app --bin console-app/);
+  assert.match(dockerfile, /RUN cargo fetch --locked\nRUN --network=none cargo build --locked --release -p console-app --bin console-app --offline/);
   assert.doesNotMatch(dockerfile, /--features.*(?:dev-auth|e2e-test-support)/);
   assert.match(dockerfile, /COPY --from=web.*dist/);
-  // The context holds apps/web and packages only: the root build type-checks e2e/ and tests outside it.
-  assert.match(dockerfile, /npm run build -w @console\/web\n/);
+  assert.match(dockerfile, /RUN --network=none npm run build -w @console\/web -w @console\/ops\n/);
   assert.doesNotMatch(dockerfile, /npm run build\n/);
   assert.match(dockerfile, /USER 65532:65532/);
   assert.match(dockerfile, /COPY third-party\/rust\/vendor \/src\/third-party\/rust\/vendor/);
@@ -195,9 +194,17 @@ for (const environment of ['exit-test', 'template']) test(`${environment}: rende
     const groups = environment === 'exit-test' ? ['database', 'tests/restore'] : ['database'];
     for (const group of groups) {
       const clusters = yaml.loadAll(readFileSync(join(dir, group, 'resources.yaml'), 'utf8')).filter(doc => doc.kind === 'Cluster');
-      assert.equal(clusters.length, 1);
-      assert.equal(clusters[0].spec.imageName, JSON.parse(read('deploy/versions.json')).images.postgres);
-      cnpgVersion(clusters[0].spec.imageName);
+      assert.equal(clusters.length, group === 'tests/restore' ? 2 : 1);
+      for (const cluster of clusters) {
+        assert.equal(cluster.spec.imageName, JSON.parse(read('deploy/versions.json')).images.postgres);
+        cnpgVersion(cluster.spec.imageName);
+      }
+      if (group === 'tests/restore') {
+        const [current, stale] = clusters;
+        assert.deepEqual(current.spec.bootstrap.recovery, {source:'console-db'});
+        assert.equal(stale.spec.bootstrap.recovery.recoveryTarget.targetLSN, '${BEFORE_ERASURE_LSN}');
+        for (const cluster of clusters) assert.equal(cluster.spec.postgresql.pg_hba[0], 'host console all all reject');
+      }
     }
   } finally { rmSync(dir, {recursive:true,force:true}); }
 });

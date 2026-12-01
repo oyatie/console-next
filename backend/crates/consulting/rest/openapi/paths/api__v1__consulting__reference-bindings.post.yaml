@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [consulting]
+operationId: bindConsultingReference
+security: [{ bearerAuth: [] }]
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/ConsultingReferenceBindRequest' }
+responses:
+  '200': { description: Revision was already reviewed, content: { application/json: { schema: { $ref: '#/components/schemas/ConsultingBoundReference' } } } }
+  '201': { description: Reviewed revision bound to the tenant, content: { application/json: { schema: { $ref: '#/components/schemas/ConsultingBoundReference' } } } }
+  '403': { description: Missing enrollment or source review permission }
+  '409': { description: Source changed or is unavailable }
+  '422': { description: Invalid source revision }

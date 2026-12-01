@@ -16,7 +16,7 @@ pub async fn submit_run_in_tx(
         return Err(LifecycleError::ExceptionsOpen(open));
     }
     let calculated: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM payroll_line_calculations WHERE run_id = $1)",
+        "SELECT EXISTS (SELECT 1 FROM payroll_current_line_calculations WHERE run_id = $1)",
     )
     .bind(run_id)
     .fetch_one(tx.as_mut())
@@ -43,6 +43,17 @@ pub async fn decide_run_in_tx(
     decision: &str,
     reason: Option<&str>,
 ) -> Result<(), LifecycleError> {
+    decide_with_verification_in_tx(tx, run_id, actor, decision, reason, None).await
+}
+
+pub async fn decide_with_verification_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+    actor: Uuid,
+    decision: &str,
+    reason: Option<&str>,
+    verify: Option<overtime::OvertimeChecks>,
+) -> Result<(), LifecycleError> {
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
@@ -64,6 +75,8 @@ pub async fn decide_run_in_tx(
     }
     match decision {
         "APPROVE" => {
+            overtime::validate_for_approval(tx, run_id, verify).await?;
+            crate::pay_groups::exit_payment_receipts::validate_release(tx, run_id, None).await?;
             sqlx::query(
                 "UPDATE payroll_draft_runs \
                  SET status = 'APPROVED', decided_by = $2, decided_at = now(), \
@@ -101,5 +114,40 @@ pub async fn decide_run_in_tx(
             )));
         }
     }
+    Ok(())
+}
+
+pub async fn withdraw_run_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<(), LifecycleError> {
+    let Some(run) = run_head(tx, run_id, true).await? else {
+        return Err(LifecycleError::NotFound);
+    };
+    if run.status != "REJECTED" {
+        return Err(invalid_state("withdraw", &run.status));
+    }
+    let settlement: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM payroll_exit_payment_statements WHERE run_id=$1)",
+    )
+    .bind(run_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if settlement {
+        return Err(LifecycleError::InvalidState(
+            "replace a rejected settlement statement from its exit case".into(),
+        ));
+    }
+    // The rejection evidence lives in the audit trail; the columns reset so
+    // the SoD CHECK admits a fresh submit/decide pair.
+    sqlx::query(
+        "UPDATE payroll_draft_runs \
+         SET status = 'CALCULATED', submitted_by = NULL, submitted_at = NULL, \
+             decided_by = NULL, decided_at = NULL, decision_reason = NULL, updated_at = now() \
+         WHERE id = $1",
+    )
+    .bind(run_id)
+    .execute(tx.as_mut())
+    .await?;
     Ok(())
 }

@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use console_entity_adapter_postgres::employment_hire::{open_workplaces, unit_placement};
-use console_hr_domain::import::cells::{name_key, parse_import_date};
+use console_hr_domain::import::cells::parse_import_date;
 use console_hr_domain::import::plan::{ImportRow, OnFile};
 use sqlx::Postgres;
 use time::OffsetDateTime;
@@ -39,6 +39,7 @@ pub fn import_row(
         sheet: stored.source_sheet.clone(),
         row: stored.source_row,
         name: stored.name.trim().to_owned(),
+        name_key: String::new(),
         company: stored.company.trim().to_owned(),
         company_brn: text(&fields.company_brn),
         employee_number: text(&fields.employee_number),
@@ -87,6 +88,7 @@ struct PersonRow {
     id: Uuid,
     employee_number: Option<String>,
     name: String,
+    name_key: String,
     employment_status: String,
     company: String,
     workplace_id: Option<Uuid>,
@@ -110,17 +112,30 @@ struct PersonRow {
 /// The people the rows may be: every holder of an employee number in the file
 /// (current or as an alias), every person whose resident registration number
 /// hash a row carries, and every namesake (spaces ignored) of a row.
-/// Merged-away rows are not people.
+/// Also populates each source row’s identity key for the in-memory plan.
 pub async fn people_for_rows(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_uuid: Uuid,
-    rows: &[ImportRow],
+    rows: &mut [ImportRow],
 ) -> Result<Vec<OnFile>, HrError> {
+    // Match the partial unique index under the same database collation. The
+    // locale determines both regex whitespace and lowercasing.
+    let names: Vec<_> = rows.iter().map(|row| row.name.as_str()).collect();
+    let name_keys: Vec<String> = sqlx::query_scalar(
+        r"SELECT lower(regexp_replace(name, '\s', '', 'g'))
+          FROM unnest($1::text[]) WITH ORDINALITY AS n(name, ordinal) ORDER BY ordinal",
+    )
+    .bind(&names)
+    .fetch_all(tx.as_mut())
+    .await?;
+    for (row, key) in rows.iter_mut().zip(name_keys) {
+        row.name_key = key;
+    }
     let numbers: Vec<&str> = rows
         .iter()
         .filter_map(|row| row.employee_number.as_deref())
         .collect();
-    let names: Vec<String> = rows.iter().map(|row| name_key(&row.name)).collect();
+    let names: Vec<_> = rows.iter().map(|row| row.name_key.as_str()).collect();
     let mut hashes_v2: Vec<&[u8]> = rows.iter().flat_map(ImportRow::v2_hashes).collect();
     hashes_v2.sort_unstable();
     hashes_v2.dedup();
@@ -138,7 +153,7 @@ pub async fn people_for_rows(
     hashes_v1_no_v2.sort_unstable();
     hashes_v1_no_v2.dedup();
     let found: Vec<PersonRow> = sqlx::query_as(concat!(
-        "SELECT e.id, e.employee_number, e.name, e.employment_status, e.company, e.birth_date, \
+        "SELECT e.id, e.employee_number, e.name, lower(regexp_replace(e.name, '\\s', '', 'g')) AS name_key, e.employment_status, e.company, e.birth_date, \
                 e.hire_date::TEXT AS hire_date, e.exit_date::TEXT AS exit_date, e.org_unit, e.job, \
                 e.position, e.worksite_name, e.worksite_address, e.id_type, e.updated_at, \
                 ARRAY(SELECT l.effective_date::TEXT FROM employee_lifecycle_events l \
@@ -188,6 +203,7 @@ pub async fn people_for_rows(
                 id: p.id,
                 employee_number: p.employee_number,
                 name: p.name,
+                name_key: p.name_key,
                 status: p.employment_status,
                 company: p.company,
                 workplace_id: p.workplace_id,

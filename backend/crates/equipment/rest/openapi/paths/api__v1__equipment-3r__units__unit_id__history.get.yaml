@@ -2,7 +2,10 @@ tags: [equipment-3r]
 operationId: getEquipment3rUnitHistory
 summary: Transition history for the unit, its cases, and dispositions, newest first
 security: [{ bearerAuth: [] }]
-parameters: [{ name: unit_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }]
+parameters:
+  - { name: unit_id, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+  - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+  - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 200 } }
 responses:
   '200': { description: History entries, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Equipment3rHistoryEntry' } } } } }
   '401': { $ref: '#/components/responses/Unauthorized' }
