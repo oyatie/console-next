@@ -6,9 +6,9 @@ let mounted: MountedGallery;
 type Area = { x: number; y: number; w: number; h: number };
 /**
  * The area clear of the canvas's bars; `fresh` mounts the toolbar anew (another box hovered), `boxY` moves the box,
- * `panned` is the canvas's view after the user pans it by that much.
+ * `view` is the canvas's pan and zoom once the user has moved the chart.
  */
-type Shown = Area & { fresh?: boolean; boxY?: number; panned?: number };
+type Shown = Area & { fresh?: boolean; boxY?: number; view?: { x?: number; y?: number; zoom?: number } };
 
 beforeAll(async () => {
   // One workplace box at (400, 100) on a 1000 × 600 stage (or lower, by `boxY`), its toolbar placed inside the `visible` area the test sets.
@@ -32,7 +32,7 @@ beforeAll(async () => {
         const box = { node, lod: 'm', x: 400, y: shown?.visible.boxY ?? 100, w: 224, h: 56 };
         const layout = { boxes: [box], lines: [], w: 1000, h: 600, lod: 'near' };
         return h('div', { id: 'stage', style: { position: 'absolute', left: 0, top: 0, width: '1000px', height: '600px' } },
-          shown && h(NodeTools, { key: shown.n, box, layout, scale: 1, view: { zoom: 1, x: 0, y: shown.visible.panned ?? 0 }, visible: shown.visible, g: { add() {} }, canEdit: true }));
+          shown && h(NodeTools, { key: shown.n, box, layout, scale: 1, view: { zoom: 1, x: 0, y: 0, ...shown.visible.view }, visible: shown.visible, g: { add() {} }, canEdit: true }));
       }
       const root = createRootRoute();
       const app = createRoute({ getParentRoute: () => root, id: 'app' });
@@ -78,13 +78,13 @@ test("a toolbar drawn in its compact form keeps that form and place when room op
   expect(await show(whole)).toEqual(tight);
 });
 
-// The user moving the chart is the one time a kept toolbar may move: panned into room, it takes its full form above
-// its box again, so the detail and register actions come back.
-test("a toolbar kept in its compact form is placed again once the user pans the chart", async () => {
+// The user moving the chart is the one time a kept toolbar may move: panned or zoomed into room, it takes its full
+// form above its box again, so the detail and register actions come back.
+for (const [moved, view] of [["pans down", { y: 40 }], ["pans sideways", { x: -40 }], ["zooms", { zoom: 1.1 }]] as const) test(`a toolbar kept in its compact form is placed again once the user ${moved}`, async () => {
   const tight = await show({ x: 380, y: 90, w: 264, h: 76, fresh: true });
   expect(tight.buttons, "only the add action fits").toBe(1);
   expect(await show(whole)).toEqual(tight);
-  const panned = await show({ ...whole, panned: 40 });
-  expect(panned.buttons, "the full form: add, detail and register").toBe(3);
-  expect(panned.box!.y + panned.box!.height, "above its box").toBeLessThanOrEqual(100);
+  const placed = await show({ ...whole, view });
+  expect(placed.buttons, "the full form: add, detail and register").toBe(3);
+  expect(placed.box!.y + placed.box!.height, "above its box").toBeLessThanOrEqual(100);
 });
