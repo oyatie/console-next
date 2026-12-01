@@ -63,7 +63,7 @@
     min-height: 0;
   }
 
-  .consoleFrame > header:has(.headSlot > *) {
+  .consoleFrame > header:has(.headSlot) {
     padding-bottom: var(--space-1-5);
   }
 
@@ -77,13 +77,29 @@
     min-width: 0;
   }
 
+  /* The chart's tools land with its code, after the head has painted: one row, kept from that first paint, that
+     scrolls sideways, so neither their arrival nor a state that adds a chip or a link grows the head. */
   .headSlot {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: nowrap;
+    min-block-size: calc(var(--control-h) + var(--space-1));
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
+  .headSlot > * {
+    flex-shrink: 0;
+  }
+
+  .consoleFrame > header div:has(> .headSlot) {
+    min-width: 0;
+  }
+
+  /* Held at the row's start: centred, its box would follow every line the row gains or loses with the tab. */
   .consoleFrame > header h1 {
     position: absolute;
+    align-self: flex-start;
     width: 1px;
     height: 1px;
     overflow: hidden;
