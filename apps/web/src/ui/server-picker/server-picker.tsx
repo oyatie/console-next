@@ -45,7 +45,11 @@ export function ServerPicker(p: {
   total?: number;
   readOnly?: boolean;
   disabledReason?: string;
-  /** The search failed: the message stands in for the count, and the list shows neither its empty state nor the no-match escape. */
+  /**
+   * The search failed: the message stands in for the count, and the list shows neither its empty state nor the
+   * no-match escape. An empty list closes, so it never covers the caller's recovery below the field, and the
+   * field's message is then the status.
+   */
   readError?: ReactNode;
   /** What is wrong with the pick, such as none made: the list, its count and the no-match escape stay. */
   error?: ReactNode;
@@ -107,7 +111,7 @@ export function ServerPicker(p: {
         selectedKey={pending ? pending.id : (p.value ?? null)}
         onSelectionChange={(k) => pick(k === null ? null : String(k))}
         menuTrigger={p.readOnly ? "manual" : "input"}
-        allowsEmptyCollection
+        allowsEmptyCollection={p.readError == null}
         isRequired={p.isRequired}
         isDisabled={Boolean(p.disabledReason)}
         isReadOnly={p.readOnly}
@@ -120,7 +124,7 @@ export function ServerPicker(p: {
           <Input ref={input} className="field__input" placeholder={p.placeholder} onKeyDownCapture={leaveImeKey} />
         </div>
         {p.disabledReason && <Text slot="description" className={css.sub}>{p.disabledReason}</Text>}
-        {(p.reserveError || problem != null) && <div className={css.feedback} data-reserved={p.reserveError || undefined}>
+        {(p.reserveError || problem != null) && <div className={css.feedback} data-reserved={p.reserveError || undefined} role={p.readError != null ? "status" : undefined}>
           <FieldError className={css.error}>{problem}</FieldError>
         </div>}
         <Popover ref={popover} className={`popover ${css.pop}`}>

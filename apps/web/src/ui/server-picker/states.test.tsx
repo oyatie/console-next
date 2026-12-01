@@ -313,7 +313,8 @@ test("a failed account search in the grant dialog says it failed, not that no ac
   await failed;
   const failure = t("common.failed.status", { status: "500" });
   await expectElement(input).toHaveAccessibleDescription(failure);
-  await expectElement(page.locator(".popover").getByRole("status")).toHaveText(failure);
+  await expectElement(page.locator(".popover")).toHaveCount(0);
+  await expectElement(page.getByRole("status").filter({ hasText: failure })).toBeVisible();
   await expectElement(page.getByText(t("uiServerPicker.none"), { exact: true })).toHaveCount(0);
   await expectElement(page.getByText(t("access.grants.pick.none"), { exact: true })).toHaveCount(0);
 });
