@@ -47,7 +47,9 @@ beforeAll(async () => {
         return h(React.Fragment, null, h(TabNames),
           ...["ready","403","404","placeholder"].map(value => h("button", { key: value, onClick: () => setPhase(value) }, value)),
           h(RegisterTotals, { q: readGroup([record, detail]),
-            head: { title: "Voucher", titleId: "private-record-heading", recordTitle: record.data.name, meta: "Private branch" },
+            head: { title: "Voucher", titleId: "private-record-heading", recordTitle: record.data.name,
+              // A fact that reveals itself late, as a pending count does.
+              meta: h(React.Fragment, null, "Private branch", h("i", { style: { visibility: "visible" } }, "Late fact")) },
             back: { to: "/", label: "Return to register" }, register: h("div", null, "Voucher lines") }));
       }
       const router = createRouter({routeTree:createRootRoute({component:Screen}),history:createMemoryHistory({initialEntries:["/"]})});
@@ -75,6 +77,33 @@ test("a background refusal hides the record heading and metadata through placeho
     await page.getByText("Private branch").waitFor();
     await page.waitForFunction(() => document.title.includes("Confidential name"));
     expect(await heading.textContent()).toBe("Confidential name");
+  }
+}, 30_000);
+
+test("a placeholder read keeps the record's facts in their place but never shows them", async () => {
+  const { page } = app;
+  page.setDefaultTimeout(8_000);
+  // How the browser paints each text: Playwright counts text inside a `display: contents` box as visible whatever its style.
+  const painted = () => page.evaluate(() => {
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const seen: string[] = [];
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (/Private branch|Late fact/.test(n.textContent ?? "")) seen.push(`${n.textContent}: ${getComputedStyle(n.parentElement!).visibility}`);
+    }
+    return seen;
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  try {
+    await page.getByRole("button", { name: "ready", exact: true }).click();
+    await page.getByText("Late fact").waitFor();
+    expect(await painted()).toEqual(["Private branch: visible", "Late fact: visible"]);
+    await page.getByRole("button", { name: "placeholder", exact: true }).click();
+    // The facts belong to the last key: they hold their room for the controls beside them, unseen, late parts included.
+    await expect.poll(painted).toEqual(["Private branch: hidden", "Late fact: hidden"]);
+    await page.getByRole("button", { name: "ready", exact: true }).click();
+    await expect.poll(painted).toEqual(["Private branch: visible", "Late fact: visible"]);
+  } finally {
+    await page.setViewportSize({ width: 390, height: 844 });
   }
 }, 30_000);
 

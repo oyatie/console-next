@@ -18,10 +18,14 @@
   min-width: 0;
 }
 
-/* A placeholder read's head part: laid out as it was, never seen or reached. */
+/* A placeholder read's head part: laid out as it was, never seen or reached, a part that shows itself late included. */
 .unseen {
   display: contents;
-  visibility: hidden;
+}
+
+.unseen,
+.unseen * {
+  visibility: hidden !important;
 }
 
 .inlineFilters {
