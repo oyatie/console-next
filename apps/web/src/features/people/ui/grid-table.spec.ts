@@ -306,9 +306,7 @@ test("the selection preview shows one proposed value and each employee's previou
     preview_id: "preview-test", preview_digest: "digest-test", step_up_required: false,
     counts: { selected: 2, change: 2, pending: 0, unchanged: 0, refused: 0 },
     shared_fields: { job: { after: "Line lead", count: 2 } },
-    rows: ["Assembler", "Technician"].map((before, i) => ({
-      employee_id: `emp-${i + 1}`, outcome: "CHANGE", fields: [{ field: "job", before, path: "NOW" }],
-    })),
+    rows: ["Assembler", "Technician"].map((before, i) => ({ employee_id: `emp-${i + 1}`, outcome: "CHANGE", fields: [{ field: "job", before, path: "NOW" }] })),
   } }));
   await mount(page, true, "page");
   await page.locator("#grid-0-2").press("F2");
