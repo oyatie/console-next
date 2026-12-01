@@ -35,6 +35,12 @@
 :where([data-experience]:not([data-experience="baseline"])) .meta > * {
   min-block-size: 0;
 }
+/* A phase line is a sentence: in a band's command strip it takes the line under the row, so a count or a tool arriving
+   in the row cannot wrap the row and move the page under it. It keeps that line while held unseen through a read. */
+:where([data-experience]:not([data-experience="baseline"])) .head[data-band] .meta:has([data-phase]) {
+  flex-basis: 100%;
+  order: 1;
+}
 :where([data-experience]:not([data-experience="baseline"])) .row > :global(.btn),
 :where([data-experience]:not([data-experience="baseline"])) .tools > :global(.btn),
 :where([data-experience]:not([data-experience="baseline"])) .primary > :global(.btn) {

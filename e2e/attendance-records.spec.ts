@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { expectAccessible } from "./a11y";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
-import { cellOf, officeSchedule, openMonth, pastWorkDay, pasteText } from "./helpers/attendance-records";
+import { cellOf, expectDrafts, officeSchedule, openMonth, pastWorkDay, pasteText } from "./helpers/attendance-records";
 import { chooseRadio, go, kstDate, registerEmployee } from "./flows";
 import { staffedTenant } from "./setup-flows";
 import { openAsOf } from "./dates";
@@ -35,12 +36,17 @@ test("월간 근무표: type, refuse, fix, paste, save with 근거, undo, correc
   });
   // Overtime needs clock times: `+2` is refused with the pointer to recording times, and the
   // save stays disabled with its reason; nothing reaches the server.
+  // The head takes the draft's count and save without a new line, so the month under it stays where it was.
+  const summary = admin.getByRole("term").filter({ hasText: new RegExp(`^${t("attendance.monthConsole.summary.scope")}$`) });
+  const summaryTop = (await summary.boundingBox())!.y;
   await cellOf(admin, "윤하준", date).click();
   await admin.keyboard.type("+2");
   await admin.keyboard.press("Enter");
   await cellOf(admin, "윤하준", date).click();
   await expect(admin.getByText(/연장은 시각으로 기록합니다/).first()).toBeVisible();
   await expect(admin.getByRole("status").filter({ hasText: "초안을 이 탭에 보관하지 못했습니다" })).toBeVisible();
+  await expectDrafts(admin, 1);
+  expect((await summary.boundingBox())!.y).toBe(summaryTop);
   // A refused, focused cell keeps its solid danger outline in either theme (VL-BROKEN-REFS).
   const originalTheme = await admin.locator("html").getAttribute("data-theme");
   for (const theme of ["light", "dark"]) {
