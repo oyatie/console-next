@@ -6,7 +6,7 @@ description: >-
   The caller's authorization projection: org, branch scope,
   roles-as-principal-attributes, and the capabilities the console needs for
   deny-by-omission rendering, each from a held grant or from a record naming
-  the caller (its `source`). NON-AUTHORITATIVE
+  the caller (the capability's own `source`). NON-AUTHORITATIVE
   (`authority = "advisory_ui_only"`) — the server remains the sole
   enforcer; this is a rendering hint that lets the frontend gate on grants
   instead of hardcoded role lists. `source = "legacy_matrix"` today; the

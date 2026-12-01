@@ -33,8 +33,9 @@ pub(crate) struct MeAuthzResponse {
     pub(crate) capabilities: Vec<MeAuthzCapability>,
 }
 
-/// Why a capability is offered. No default: every entry built by hand names
-/// its source, so one offered from data can never pass for a held grant.
+/// Why a capability is offered. No default: every entry built by hand must
+/// name a source, and the tests check that name against an account holding
+/// nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum CapabilitySource {
