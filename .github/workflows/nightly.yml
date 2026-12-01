@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 # Prove this run's own commit, the dev tip when the schedule fires, with the database, live browser and route load suites.
 # It is scheduled at 12:07 and 16:07 KST: GitHub starts scheduled runs hours late, and the candidate should be proven
-# before the production host's 00:00-05:59 KST window. The second run is the backup when GitHub drops the first, and
+# before the production host's 00:00-05:59 KST window closes. The second run is the backup when GitHub drops the first, and
 # proves a newer tip the same day when dev moved. A run at a commit another scheduled run is still testing, or ended green
 # after calling its suites, calls no suite and names that run. Promotion starts when a run that called a suite completes
 # green and publishes production only from the evidence. Planning waits, reading only, for an unfinished platform run at
