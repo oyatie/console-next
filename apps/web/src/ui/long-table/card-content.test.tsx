@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, test } from "vitest";
+import { CardContent, CompactCardContent } from "./card-content";
+import type { LongColumn } from "./long-table";
+
+type Person = { name: string; number: string };
+const person: Person = { name: "오발령", number: "J2-0001" };
+const name: LongColumn<Person> = { id: "name", header: "성명", rowHeader: true, cell: p => p.name };
+const number: LongColumn<Person> = { id: "number", header: "사번", rowHeader: true, cell: p => p.number };
+
+/** The text of the element the card's row header is labelled by. */
+const title = (columns: LongColumn<Person>[]) =>
+  [CardContent, CompactCardContent].map(Content => renderToStaticMarkup(<Content row={person} columns={columns} titleId="t" />).match(/ id="t"[^>]*>([^<]*)</)?.[1]);
+
+test("a card is named by the column that names it, even when another row header follows it", () => {
+  expect(title([{ ...name, card: "title", cardName: true }, { ...number, card: "title" }])).toEqual(["오발령", "오발령"]);
+});
+
+test("without one, the last row header names the card: the name after its number", () => {
+  expect(title([number, name])).toEqual(["오발령", "오발령"]);
+});
