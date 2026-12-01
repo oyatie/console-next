@@ -214,9 +214,11 @@ test("J2 appointment: transfer and promotion from the server's allowed events; a
   await expect(applied).toContainText("인사부");
   await expect(applied).not.toContainText("채용팀");
   await expect(applied).toContainText("과장");
-  // Nothing is scheduled any more: once the pane shows the new unit, it names no planned change.
+  // Nothing is scheduled any more: once the pane shows the new unit, and its recent history (the read its planned
+  // band comes from) lists the transfer by its date, it names no planned change.
   await applied.getByRole("rowheader", { name: "오발령", exact: true }).click();
   await expect(recordPane(admin)).toContainText("인사부");
+  await expect(recordPane(admin)).toContainText(moveOn);
   await expect(recordPane(admin)).not.toContainText(/예정\s*전보/);
   await expectAccessible(admin, "J2: people list after the scheduled transfer applied");
 });
