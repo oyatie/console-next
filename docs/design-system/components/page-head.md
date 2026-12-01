@@ -20,7 +20,7 @@ Use `PageHead` once at the top of a screen (or with `PageHeadingLevel` set to `2
 - **Breadcrumb trail (`Crumbs`):** optional `<nav>` with an `<ol>` of ancestor links and `aria-current="page"` current text.
 - **Command row:**
   1. `<h1>` (or `<h2>` when `PageHeadingLevel` is `2`, including when `PagePhoneHeader` reports `shellOwnsH1: true`) with `tabIndex={-1}` for programmatic post-navigation focus.
-  2. `meta`: status chips, `PhaseLine`, or registration codes beside the title.
+  2. `meta`: status chips, `PhaseLine`, or registration codes beside the title. In a Console band head, a `PhaseLine` marked `below` (a sentence too long to share the row) takes the line under the command row instead.
   3. `filters`: inline filter controls (such as segmented toggles or quick find controls) before the flexible spacer.
   4. Flexible spacer pushing command slots to the trailing edge.
   5. `actions` (`PageHeadActions`), `tools`, and the single `primary` command.
@@ -108,6 +108,7 @@ At `--phone` (`<= 767px`), `.secondary` buttons in `PageHeadActions` collapse in
 | --- | --- | --- | --- | --- |
 | `children` | yes | `ReactNode` |  |  |
 | `phase` | yes | `"operating" \| "setup"` |  |  |
+| `below` | no | `boolean` |  |  |
 
 <!-- /ds:props -->
 
