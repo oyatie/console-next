@@ -22,7 +22,7 @@ beforeAll(async () => {
       import '/apps/web/src/app.css';
       await loadCatalog('ko');
       document.documentElement.dataset.experience = 'console';
-      const node = { id: 'a', kind: 'site', name: '본사', headcount: 0, chips: [], unitId: 'u', entityId: 'e', depth: 2, children: [] };
+      const node = { id: 'a', kind: 'site', name: 'HQ', headcount: 0, chips: [], unitId: 'u', entityId: 'e', depth: 2, children: [] };
       function Stage() {
         const [shown, setShown] = useState(null);
         window.show = (visible) => setShown(s => ({ n: s && visible.fresh ? s.n + 1 : (s?.n ?? 0), visible }));
@@ -50,7 +50,7 @@ async function show(visible: Shown) {
   const { page } = mounted;
   await page.evaluate(v => (window as unknown as { show: (v: Shown) => void }).show(v), visible);
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const tools = page.getByRole("toolbar", { name: "본사 작업" });
+  const tools = page.getByRole("toolbar", { name: /^HQ\b/ });
   await expect.poll(() => tools.getAttribute("data-ready")).toBe("true");
   return { box: await tools.boundingBox(), buttons: await tools.locator("button, a").count() };
 }
