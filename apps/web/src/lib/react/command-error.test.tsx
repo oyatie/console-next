@@ -21,8 +21,8 @@ test("a catalog-backed refusal keeps its diagnostic non-translatable inside the 
   const code = "lifecycle.refuse.close_blocked";
   const banner = await html(new ApiError(409, code, "internal diagnostic"));
   expect(banner).toContain(t(code));
-  expect(banner.replace(/<details>[\s\S]*?<\/details>/g, "")).not.toContain(`<code translate="no">${code}</code>`);
-  const details = banner.match(/<details>[\s\S]*?<\/details>/)?.[0];
+  expect(banner.replace(/<details[ >][\s\S]*?<\/details>/g, "")).not.toContain(`<code translate="no">${code}</code>`);
+  const details = banner.match(/<details[ >][\s\S]*?<\/details>/)?.[0];
   expect(details).toContain(t("common.denied.why"));
   expect(details).toContain(`<code translate="no">${code}</code>`);
   expect(banner).not.toContain("internal diagnostic");

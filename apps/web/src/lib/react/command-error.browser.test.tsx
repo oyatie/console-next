@@ -67,3 +67,11 @@ test.each(["light", "dark"])("a refusal's standalone links meet the 24 px target
   await expect.poll(() => links.count()).toBe(3);
   for (const box of await Promise.all((await links.all()).map(link => link.boundingBox()))) expect(box!.height).toBeGreaterThanOrEqual(24);
 });
+
+// The refusal's reason disclosure stands on its own line among those links: its summary is a target of its own too, whatever
+// a neighbour's spacing (axe only measured the spacing, which the fonts and the refusal's surroundings decide).
+test("a refusal's reason disclosure keeps a 24 px target in the Console look", async () => {
+  const summaries = page.getByText(t("common.denied.why"), { exact: true });
+  await expect.poll(() => summaries.count()).toBe(2);
+  for (const box of await Promise.all((await summaries.all()).map(summary => summary.boundingBox()))) expect(box!.height).toBeGreaterThanOrEqual(24);
+});
