@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import {
+  useEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -135,6 +136,20 @@ export function SidePane({
       ? backRef.current
       : titleRef.current ?? closeRef.current;
   });
+
+  // A turn of the device can stop drawing the control that has focus (the way back is drawn at one column only, the
+  // close button beside the list only): the browser then drops focus to the page, so it moves to the title, drawn at every width.
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el) return;
+    const keepFocus = (e: FocusEvent) => {
+      const left = e.target;
+      if (e.relatedTarget || !(left instanceof Element) || !left.isConnected || left.getClientRects().length) return;
+      if (titleRef.current?.getClientRects().length) titleRef.current.focus({ preventScroll: true });
+    };
+    el.addEventListener("focusout", keepFocus);
+    return () => el.removeEventListener("focusout", keepFocus);
+  }, [paneRef]);
 
   return (
     <aside ref={paneRef} className={s[kind]} aria-label={pane.label} data-pane={kind}>

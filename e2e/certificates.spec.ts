@@ -16,7 +16,8 @@ test("a solo HR operator configures, issues, recovers a lost answer, reissues an
   const read = apiAs(admin);
   await admin.reload();
   await go(admin, "/people/certificates");
-  await admin.getByRole("button", { name: "번호·직인 설정" }).click();
+  const settings = admin.getByRole("button", { name: "번호·직인 설정" });
+  await settings.click();
   await chooseRadio(admin.getByRole("dialog"), /주식회사 증명서시험/);
   await admin.getByLabel(/^번호 접두어/).fill("HR");
   await admin.getByLabel(/^일련번호 자릿수/).fill("6");
@@ -25,6 +26,8 @@ test("a solo HR operator configures, issues, recovers a lost answer, reissues an
   await admin.getByRole("dialog").getByRole("button", { name: "저장", exact: true }).click();
   expect((await saved).status()).toBe(200);
   await expect(admin.getByRole("dialog")).toBeHidden();
+  // The sheet hands focus back to the button that opened it, through its reads and the entity picked in it.
+  await expect(settings).toBeFocused();
   await expectAccessible(admin, "certificate register after settings save");
 
   await go(admin, "/people/new");

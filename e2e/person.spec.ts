@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
 import { go, kstDate, registerEmployee, shownDate } from "./flows";
-import { hrAct, openHistory } from "./record";
+import { hrAct, openCard, openHistory } from "./record";
 import { registerBranch, staffedTenant } from "./setup-flows";
 import { koDay } from "./dates";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
@@ -104,7 +104,10 @@ test("employee page: effective-date history, change a reservation, statutory pla
   // Budget: change, commit + the replacement's reason (BW-11); no statement to tick (A13).
   expect(c.done("change a reservation")).toBeLessThanOrEqual(3);
 
-  // 3. An act the server does not offer opens nothing and says so; the page stays usable.
+  // 3. An act the server does not offer opens nothing and says so; the page stays usable. A link to an act keeps the
+  // tab it is followed from (the page's own links do), so it is followed from the card, whose sections are checked after.
+  await openCard(admin);
+  await expect(admin.getByRole("region", { name: "재직·배치" })).toBeVisible();
   await go(admin, `${personPath}?act=RETURN_FROM_LEAVE`);
   const notice = admin.getByRole("status").filter({ hasText: "이 조치는 지금 할 수 없습니다." });
   await expect(notice).toBeVisible();
