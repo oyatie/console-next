@@ -226,8 +226,11 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   // In the inbox the redraft waits on others; the rejection it settles leaves my turn.
   await go(admin, "/inbox?tab=waiting");
   await expect(admin.getByRole("link", { name: "요청한 일 1" })).toHaveAttribute("aria-current", "page");
-  // The rejected original is no longer listed among my requests; the open-screens tab strip keeps it, as it was opened above.
-  await expect(admin.getByRole("main").locator(`a[href="${new URL(changeUrl).pathname}"]`)).toHaveCount(0);
+  // My requests list the redraft and no longer the rejected original. The open-screens tab strip outside them keeps
+  // the original, as it was opened above.
+  const requests = admin.getByRole("main");
+  await expect(requests.locator(`a[href="/org/changes/${redraft.id}"]`)).toHaveCount(1);
+  await expect(requests.locator(`a[href="${new URL(changeUrl).pathname}"]`)).toHaveCount(0);
 
   // IN_APPROVAL projections (661f066a32) include the pending redraft; neither proposal created a unit.
   const currentUnits = await api("/org-units");
