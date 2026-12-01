@@ -154,22 +154,20 @@ export function CertificatesPage() {
 function Settings({ onClose }: { onClose: () => void }) {
   const q = freshOnOpen(useQuery({ ...certificateSettingsQuery, retry: false, refetchOnMount: "always" }));
   const entities = useQuery(entitiesRef);
-  const [entity, setEntity] = useState<string | null>(null);
-  // The reads wait inside the sheet: drawn in the register's flow, their placeholder pushed the list down and pulled it
-  // back up under the pointer when they landed.
-  if (!q.data || !entities.data) return <Composer open action={{ kind: "certificate", mode: "save" }} title={t("empDoc.certificate.settings")} onClose={onClose} loading={q.isPending || entities.isPending}>
-    <QueryState q={q} own={certificateError} layout="form">{() => <QueryState q={entities} layout="form">{() => null}</QueryState>}</QueryState>
-  </Composer>;
-  return <QueryState q={q} own={certificateError}>{(d) => <QueryState q={entities}>{(list) => <>
-    <SettingsForm key={entity} entity={entity} settings={d.settings.find((row) => row.legal_entity_id === entity) ?? null} maxBytes={d.seal_max_bytes} onClose={onClose}
-      picker={<PickOne label={t("placement.entity")} group={t("placement.entity")} empty={t("placement.noMatch")} required options={list.items.filter((e) => e.current).map((e) => ({ value: e.id, label: entityNameText(e), content: <EntityName entity={e} /> }))} value={entity} onChange={setEntity} />} />
-  </>}</QueryState>}</QueryState>;
+  const list = entities.data;
+  // One sheet from the press to the close, so closing it hands focus back to the settings button. Its reads wait or fail
+  // inside it: drawn in the register's flow, their placeholder pushed the list down and pulled it back up when they landed.
+  return <SettingsForm all={q.data?.settings} maxBytes={q.data?.seal_max_bytes ?? 0} loading={q.isPending || entities.isPending} onClose={onClose}
+    reads={<QueryState q={q} own={certificateError} layout="form">{() => <QueryState q={entities} layout="form">{() => null}</QueryState>}</QueryState>}
+    picker={list && ((entity, pick) => <PickOne label={t("placement.entity")} group={t("placement.entity")} empty={t("placement.noMatch")} required options={list.items.filter((e) => e.current).map((e) => ({ value: e.id, label: entityNameText(e), content: <EntityName entity={e} /> }))} value={entity} onChange={pick} />)} />;
 }
-function SettingsForm({ entity, settings, maxBytes, onClose, picker }: { entity: string | null; settings: CertificateSettings | null; maxBytes: number; onClose: () => void; picker: ReactNode }) {
-  const [prefix, setPrefix] = useState(settings?.prefix ?? "");
-  const [width, setWidth] = useState(settings?.width.toString() ?? "");
-  const [seal, setSeal] = useState(settings?.seal_text ?? "");
-  const [png, setPng] = useState(settings?.seal_png ?? null);
+function SettingsForm({ all, maxBytes, loading, reads, onClose, picker }: { all: CertificateSettings[] | undefined; maxBytes: number; loading: boolean; reads: ReactNode; onClose: () => void; picker: ((entity: string | null, pick: (entity: string) => void) => ReactNode) | undefined }) {
+  const [entity, setEntity] = useState<string | null>(null);
+  const settings = all?.find((row) => row.legal_entity_id === entity) ?? null;
+  const [prefix, setPrefix] = useState("");
+  const [width, setWidth] = useState("");
+  const [seal, setSeal] = useState("");
+  const [png, setPng] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const save = useCommand({
     run: () => setCertificateSettings({ legal_entity_id: entity!, prefix: prefix.trim(), width: Number(width), seal_text: seal.trim(), seal_png: png, expected_version: settings?.version ?? 0 }),
@@ -177,18 +175,29 @@ function SettingsForm({ entity, settings, maxBytes, onClose, picker }: { entity:
     announce: () => t("empDoc.certificate.saved"),
     onSuccess: onClose,
   });
+  // A picked entity refills the same sheet with its own settings.
+  const pick = (next: string) => {
+    const row = all?.find((r) => r.legal_entity_id === next);
+    setEntity(next);
+    setPrefix(row?.prefix ?? "");
+    setWidth(row?.width.toString() ?? "");
+    setSeal(row?.seal_text ?? "");
+    setPng(row?.seal_png ?? null);
+    setFileError(null);
+    save.reset();
+  };
   const validWidth = Number(width) >= 1 && Number(width) <= 12 && Number.isInteger(Number(width));
   const ready = entity && prefix.trim() && seal.trim() && validWidth;
-  return <Composer open action={{ kind: "certificate", mode: "save" }} title={t("empDoc.certificate.settings")} onClose={onClose} pending={save.isSending} locked={save.isChecking}
+  return <Composer open action={{ kind: "certificate", mode: "save" }} title={t("empDoc.certificate.settings")} onClose={onClose} pending={save.isSending} locked={save.isChecking} loading={loading}
     consequence={t("empDoc.certificate.settingsEffect")}
     incomplete={!ready} dirty={prefix !== (settings?.prefix ?? "") || width !== (settings?.width.toString() ?? "") || seal !== (settings?.seal_text ?? "") || png !== (settings?.seal_png ?? null)}
     notice={<CommandError error={save.error} own={certificateError} />}
-    onSubmit={() => { if (ready && !save.isPending) save.mutate(undefined); }}><div className={s.form}>
-    {picker}
+    onSubmit={() => { if (ready && !save.isPending) save.mutate(undefined); }}>{all && picker ? <div className={s.form}>
+    {picker(entity, pick)}
     <Field label={t("empDoc.certificate.prefix")} required>{(p) => <TextInput {...p} maxLength={40} value={prefix} onChange={(e) => setPrefix(e.target.value)} />}</Field>
     <Field label={t("empDoc.certificate.width")} required error={width && !validWidth ? t("empDoc.certificate.widthInvalid") : undefined}>{(p) => <TextInput {...p} type="number" min={1} max={12} value={width} onChange={(e) => setWidth(e.target.value)} />}</Field>
     <Field label={t("empDoc.certificate.seal")} required hint={t("empDoc.certificate.sealHelp")}>{(p) => <TextInput {...p} maxLength={200} value={seal} onChange={(e) => setSeal(e.target.value)} />}</Field>
-    <FileDrop label={t("empDoc.certificate.sealImage")} accept={[{ mime: "image/png", ext: "PNG" }]} maxBytes={maxBytes} error={fileError} onFiles={([file]) => {
+    <FileDrop key={entity} label={t("empDoc.certificate.sealImage")} accept={[{ mime: "image/png", ext: "PNG" }]} maxBytes={maxBytes} error={fileError} onFiles={([file]) => {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => { if (typeof reader.result === "string") { setPng(reader.result); setFileError(null); } };
@@ -197,5 +206,5 @@ function SettingsForm({ entity, settings, maxBytes, onClose, picker }: { entity:
     }}>
       {png && <><PaperSeal label={t("empDoc.certificate.sealImage")} image={png} /><Button onClick={() => setPng(null)}>{t("empDoc.certificate.clearSeal")}</Button></>}
     </FileDrop>
-  </div></Composer>;
+  </div> : reads}</Composer>;
 }
