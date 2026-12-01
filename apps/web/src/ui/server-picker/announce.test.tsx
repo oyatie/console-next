@@ -3,6 +3,7 @@ import { chromium, expect as expectElement, type Browser, type Page } from "@pla
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { ViteDevServer } from "vite";
 import { listen, pickerTestServer } from "./browser-test";
+import type { ServerPicker } from "./server-picker";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -54,4 +55,13 @@ test("while results remain, only the open list's header reports the failure", as
   await expectElement(page.getByRole("option")).toHaveCount(3);
   await expectElement(page.locator(".popover").getByRole("status")).toHaveText("Results failed");
   await expectElement(live).toHaveCount(1);
+});
+
+test("a failure is an element or text, so a condition's false is never taken for one", () => {
+  type Props = Parameters<typeof ServerPicker>[0];
+  // @ts-expect-error `failed && <Message />` is false when nothing failed, and the picker would mark the field invalid.
+  const read: Props["readError"] = false;
+  // @ts-expect-error The pick error is read the same way.
+  const pick: Props["error"] = false;
+  expect([read, pick]).toEqual([false, false]);
 });
