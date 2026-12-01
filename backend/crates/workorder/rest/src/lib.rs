@@ -12,6 +12,7 @@ mod order_visibility;
 pub use equipment_console::{EQUIPMENT_CONSOLE_PATHS, equipment_router};
 mod openapi;
 mod storage_error;
+mod sync_payload;
 pub use openapi::OPENAPI_FRAGMENT;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -59,9 +60,11 @@ use console_workorder_domain::{
     SettlementLineKind, WorkOrderStatus, WorkResultType,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 use std::sync::Arc;
+use sync_payload::{SyncPayloadDigest, sync_payload_hash};
 use time::format_description::well_known::Rfc3339;
 
 // ISO calendar-date (`YYYY-MM-DD`) serde for `time::Date` request fields. The
@@ -918,7 +921,8 @@ struct SyncOperationRequest {
     operation: SyncOperationKind,
     #[serde(with = "time::serde::rfc3339")]
     created_at: time::OffsetDateTime,
-    payload: serde_json::Value,
+    /// Kept as sent until its operation decodes it: a parsed tree costs many times its text.
+    payload: Box<RawValue>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1294,7 +1298,16 @@ where
     // dropped by the idempotency cache.
     let mut seen_request_ids = BTreeSet::new();
     let mut results = Vec::with_capacity(body.operations.len());
-    for operation in body.operations {
+    // Hash every payload before the first claim, so one that cannot be parsed refuses the batch.
+    let operations = body
+        .operations
+        .into_iter()
+        .map(|operation| {
+            let digest = sync_payload_hash(principal.user_id, &sync_id, &operation)?;
+            Ok((operation, digest))
+        })
+        .collect::<Result<Vec<_>, RestError>>()?;
+    for (operation, digest) in operations {
         let request_id = normalize_non_empty(operation.request_id.clone(), "request_id")?;
         if !seen_request_ids.insert(request_id.clone()) {
             results.push(SyncOperationResult {
@@ -1319,37 +1332,13 @@ where
                 &sync_id,
                 request_id,
                 operation,
+                digest,
             )
             .await?,
         );
     }
 
     Ok(Json(SyncBatchResponse { sync_id, results }))
-}
-
-/// FIX 1: build the canonical, order-stable sha256 hash that binds an
-/// idempotency record to its operation content. `serde_json` sorts object keys
-/// (no `preserve_order` feature), so re-serializing the envelope is canonical.
-fn sync_payload_hash(
-    user_id: UserId,
-    sync_id: &str,
-    operation: SyncOperationKind,
-    client_created_at: time::OffsetDateTime,
-    payload: &serde_json::Value,
-) -> Result<(String, serde_json::Value), RestError> {
-    let created_at = client_created_at
-        .format(&Rfc3339)
-        .map_err(|err| RestError::internal(format!("invalid client_created_at: {err}")))?;
-    let envelope = serde_json::json!({
-        "user_id": user_id.to_string(),
-        "sync_id": sync_id,
-        "operation_type": operation.as_db_str(),
-        "client_created_at": created_at,
-        "payload": payload,
-    });
-    let canonical = serde_json::to_vec(&envelope)?;
-    let hash = hex::encode(Sha256::digest(&canonical));
-    Ok((hash, envelope))
 }
 
 async fn replay_sync_operation<S>(
@@ -1359,17 +1348,11 @@ async fn replay_sync_operation<S>(
     sync_id: &str,
     request_id: String,
     operation: SyncOperationRequest,
+    digest: SyncPayloadDigest,
 ) -> Result<SyncOperationResult, RestError>
 where
     S: S3ObjectStore + Clone + Send + Sync + 'static,
 {
-    let (payload_hash, payload_envelope) = sync_payload_hash(
-        principal.user_id,
-        sync_id,
-        operation.operation,
-        operation.created_at,
-        &operation.payload,
-    )?;
     match claim_sync_request(
         &state.pool,
         principal.user_id,
@@ -1378,8 +1361,7 @@ where
         &request_id,
         operation.operation,
         operation.created_at,
-        &payload_hash,
-        &payload_envelope,
+        digest,
     )
     .await?
     {
@@ -1430,7 +1412,7 @@ where
     let request_id = operation.request_id;
     match operation.operation {
         SyncOperationKind::WorkOrderStart => {
-            let parsed = serde_json::from_value::<SyncWorkOrderStartPayload>(operation.payload)
+            let parsed = serde_json::from_str::<SyncWorkOrderStartPayload>(operation.payload.get())
                 .map_err(|err| RestError::bad_request(format!("invalid start payload: {err}")));
             let payload = match parsed {
                 Ok(payload) => payload,
@@ -1502,8 +1484,11 @@ where
             }
         }
         SyncOperationKind::WorkOrderReport => {
-            let parsed = serde_json::from_value::<SyncWorkOrderReportPayload>(operation.payload)
-                .map_err(|err| RestError::bad_request(format!("invalid report payload: {err}")));
+            let parsed =
+                serde_json::from_str::<SyncWorkOrderReportPayload>(operation.payload.get())
+                    .map_err(|err| {
+                        RestError::bad_request(format!("invalid report payload: {err}"))
+                    });
             let payload = match parsed {
                 Ok(payload) => payload,
                 Err(error) => {
@@ -1661,8 +1646,7 @@ async fn claim_sync_request(
     request_id: &str,
     operation: SyncOperationKind,
     client_created_at: time::OffsetDateTime,
-    payload_hash: &str,
-    payload_envelope: &serde_json::Value,
+    digest: SyncPayloadDigest,
 ) -> Result<SyncClaim, RestError> {
     let org = current_org().map_err(|err| RestError::from_kernel(err.into()))?;
     let org_uuid = *org.as_uuid();
@@ -1681,7 +1665,7 @@ async fn claim_sync_request(
             "request_id": request_id,
             "sync_id": sync_id,
             "operation": operation.as_db_str(),
-            "payload_hash": payload_hash,
+            "payload_hash": digest.hash,
         })),
     );
 
@@ -1689,8 +1673,10 @@ async fn claim_sync_request(
         let device_hash = device_hash.to_owned();
         let sync_id = sync_id.to_owned();
         let request_id = request_id.to_owned();
-        let payload_hash = payload_hash.to_owned();
-        let payload_envelope = payload_envelope.clone();
+        let SyncPayloadDigest {
+            hash: payload_hash,
+            envelope: payload_envelope,
+        } = digest;
         Box::pin(async move {
             // Lock the existing row (if any) so a concurrent claim of the same
             // (device_hash, request_id) is serialized.
@@ -1744,7 +1730,7 @@ async fn claim_sync_request(
             .bind(operation.as_db_str())
             .bind(client_created_at)
             .bind(&payload_hash)
-            .bind(&payload_envelope)
+            .bind(sqlx::types::Json(payload_envelope))
             .bind(org_uuid)
             .fetch_one(tx.as_mut())
             .await?;
