@@ -29,8 +29,9 @@ const declared = readdirSync(ROUTES).filter((f) => f.endsWith(".ts")).flatMap(pa
 // 증명서 exists only after issuance (its register opens rows, not links); certificates.spec walks and audits it.
 // The record-routes journey creates the approval, privacy request and payroll run and audits their links.
 const ELSEWHERE = new Set(["/account/privacy/intake/$id", "/approvals/$approvalId", "/payroll/runs/$id", "/login", "/setup-passkey", "/platform", "/_gallery", "/people/notices/$noticeId", "/people/certificates/$certificateId"]);
-// The optional modules' routes are served only to an enrolled tenant, and a policy draft and a lifecycle are made
-// through the API alone: the second walk below covers them on a tenant that has them, the first walk the rest.
+// The optional modules' routes are served only to an enrolled tenant. The second walk below covers them on a tenant
+// that has them, with the policy draft the module fixture writes and a lifecycle, which only a governed hold starts;
+// the first walk covers the rest.
 const SEEDED = new Set([...["consulting.ts", "equipment.ts", "evaluation.ts", "notices.ts", "work-orders.ts"].flatMap(pathsIn), "/access/policies/$draftId", "/audit/lifecycles/$objectType/$objectId"]);
 const statics = new Set(declared.filter((p) => !p.includes("$")));
 /** A dynamic route's matcher: any value for its params, but never a static path (/people/new is not /people/$id). */
