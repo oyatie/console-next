@@ -3,7 +3,7 @@
 
 `PageHead` is the header and command strip of a screen or embedded section, accompanied by `PageHeadActions`, `Crumbs`, `PhaseLine`, and `AsOf`.
 
-It lives in `apps/web/src/ui/page-head`: the components in `page-head.tsx`, `page-head-actions.tsx`, `crumbs.tsx`, `phase-line.tsx`, and `as-of.tsx`, their styles in `page-head.module.css`, and their gallery entry in `page-head.gallery.tsx`.
+It lives in `apps/web/src/ui/page-head`: the components in `page-head.tsx`, `page-head-actions.tsx`, `crumbs.tsx`, `phase-line.tsx`, and `as-of.tsx`, their styles in `page-head.module.css` (`AsOf`'s in `as-of.module.css`), and their gallery entry in `page-head.gallery.tsx`.
 
 ## When to use it, and when not
 
@@ -126,12 +126,13 @@ At `--phone` (`<= 767px`), `.secondary` buttons in `PageHeadActions` collapse in
 
 ## Tokens it reads
 
+The page head's own stylesheet:
+
 <!-- ds:tokens apps/web/src/ui/page-head/page-head.module.css -->
 
 | Token | Read by |
 | --- | --- |
 | `--border` | `border-bottom` |
-| `--control-border` | `border` |
 | `--control-h` | `min-height` |
 | `--faint` | `color` |
 | `--fw-medium` | `font-weight` |
@@ -140,20 +141,38 @@ At `--phone` (`<= 767px`), `.secondary` buttons in `PageHeadActions` collapse in
 | `--lh-tight` | `line-height` |
 | `--ok-solid` | `background` |
 | `--primary` | `background` |
-| `--radius` | `border-radius` |
-| `--space-1` | `border-radius`, `gap`, `height` |
+| `--space-1` | `border-radius`, `gap` |
 | `--space-2` | `gap`, `height`, `width` |
 | `--space-3` | `gap`, `padding` |
 | `--space-4` | `padding` |
 | `--space-6` | `padding` |
 | `--steel` | `color` |
 | `--surface` | `background` |
-| `--target` | `height` |
 | `--text-lg` | `font-size` |
 | `--text-sm` | `font-size` |
 | `--text-xl` | `font-size` |
 | `--text-xs` | `font-size` |
 | `--toolbar-h` | `min-height` |
 | `--toolbar-py` | `padding` |
+
+<!-- /ds:tokens -->
+
+`AsOf`'s stylesheet:
+
+<!-- ds:tokens apps/web/src/ui/page-head/as-of.module.css -->
+
+| Token | Read by |
+| --- | --- |
+| `--control-border` | `border` |
+| `--fw-medium` | `font-weight` |
+| `--ink` | `color` |
+| `--radius` | `border-radius` |
+| `--space-1` | `height` |
+| `--space-2` | `gap` |
+| `--space-3` | `padding` |
+| `--steel` | `color` |
+| `--surface` | `background` |
+| `--target` | `height` |
+| `--text-sm` | `font-size` |
 
 <!-- /ds:tokens -->

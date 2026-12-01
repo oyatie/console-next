@@ -1,5 +1,6 @@
 // The workplace close job (UX-R2 ENDS): what a close must plan for, the plan itself and its withdrawal.
-import { api, ApiError, assertPasskey, hrWaterfallApi, unwrap } from "@console/api";
+import { api, ApiError, assertPasskey, unwrap } from "@console/api";
+import { hrWaterfallApi } from "@console/api/hr-waterfall";
 import type { components } from "@console/api/schema";
 import { get, read, type PathPrefix } from "../../lib/query";
 import type { ClosePlanRequest } from "./domain/plan";

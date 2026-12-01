@@ -22,7 +22,6 @@ vi.mock("@console/api", () => {
     ApiError,
     api: { GET: hoisted.getMock, POST: vi.fn() },
     assertPasskey: vi.fn(),
-    hrWaterfallApi: () => ({ bulkReportExitCases: hoisted.bulkMock }),
     unwrap: async <T>(p: Promise<{ data?: T; error?: unknown }>) => {
       const res = await p;
       if (res.error) throw res.error;
@@ -30,6 +29,7 @@ vi.mock("@console/api", () => {
     },
   };
 });
+vi.mock("@console/api/hr-waterfall", () => ({ hrWaterfallApi: () => ({ bulkReportExitCases: hoisted.bulkMock }) }));
 
 import { readIdentity } from "../../lib/query";
 import { entityPeopleQuery, reportCloseExits } from "./api";

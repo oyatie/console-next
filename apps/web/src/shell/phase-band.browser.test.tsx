@@ -134,8 +134,9 @@ test("the hold deadline releases a hung checklist once and stays settled on navi
     await route.fallback();
   });
   try {
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(start + 60_000);
     await page.goto(server.resolvedUrls!.local[0]!);
     const pending = page.locator("[data-phase-pending]");
     await element(pending).toHaveAttribute("inert", "");
@@ -167,8 +168,9 @@ for (const late of ["onboarding/checklist", "access/me"]) test(`a band whose rea
   });
   if (late === "access/me") await page.route("**/api/v1/access/me", async route => { await held.promise; await route.fallback(); });
   try {
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(start + 60_000);
     await page.goto(server.resolvedUrls!.local[0]!);
     const heading = page.getByRole("heading", { name: "Setup", exact: true });
     const band = page.locator("header [data-phase-band]");

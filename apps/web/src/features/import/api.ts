@@ -1,5 +1,6 @@
 // Employee import: preview → dry run → apply and stored run history (BW-10, MR-7).
-import { api, ApiError, assertBoundPasskey, peopleDataHealthApi, unwrap } from "@console/api";
+import { api, ApiError, assertBoundPasskey, unwrap } from "@console/api";
+import { peopleDataHealthApi } from "@console/api/people-data-health";
 import { get, read } from "../../lib/query";
 import { REFUSED_BEFORE_WRITE } from "../../lib/react/command";
 import type { ApplyJob, ImportDecisions, ImportPreview, ImportReport } from "./domain/contract";
