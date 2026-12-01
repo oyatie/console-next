@@ -200,6 +200,16 @@ describe.each([["classic", {}], ["console", { style: "console" }], ["console on 
     const leads = await grid.locator("tbody tr:not([aria-hidden])").first().locator("th").evaluateAll(cells => cells.map(cell => ({ position: getComputedStyle(cell).position, width: cell.getBoundingClientRect().width })));
     expect(leads.map(lead => lead.position)).toEqual(["sticky", "sticky", "static"]);
     expect(leads[2]!.width === 0).toBe(!!look.phone);
+    // A footer label wider than them (or the system font a slow web font leaves) does not widen them over the days.
+    expect(leads.slice(0, 2).map(lead => lead.width)).toEqual(look.phone ? [72, 56] : [96, 56]);
+    // It is cut short within them: the next cell drawn on the footer row is not under it.
+    const covered = await grid.evaluate(table => {
+      table.parentElement!.scrollTop = table.parentElement!.scrollHeight;
+      const next = [...table.querySelector("tfoot tr")!.children].slice(1).find(cell => cell.getBoundingClientRect().width > 0)!;
+      const box = next.getBoundingClientRect();
+      return !next.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    });
+    expect(covered).toBe(false);
   });
 
   test.runIf(look.style)("a paste while another grid on the screen, or a row of it, has the focus opens no paste preview", async () => {
