@@ -123,16 +123,14 @@ test("two minutes before the idle cut-off a warning shows, and staying signed in
   await streamed;
   await page.keyboard.press("Shift"); // real input
   const warning = page.getByRole("alert").filter({ hasText: "자동으로 로그아웃됩니다" });
-  // A jump past the stream's heartbeat check (two missed 25 s beats) ends it, and it opens again: a request that takes
-  // real time. Running the clock on first passes the 3 s the shell waits before calling the stream down in an instant,
-  // and draws that notice while the network is fine. As a waking device does, the page hears the network is back, and
-  // the stream is open again before the clock runs on.
+  // A jump past the stream's heartbeat check (two missed 25 s beats) ends it, and it opens again with a request that
+  // takes real time. From the jump on, the page's clock runs in real time, as on a woken device: running it on at once
+  // passed the 3 s the shell waits before calling the stream down before that request answered, and drew that notice
+  // while the network was fine.
   const jump = async (time: string) => {
     const reopened = page.waitForResponse((r) => new URL(r.url()).pathname === STREAM && r.status() === 200);
     await page.clock.fastForward(time);
-    await page.evaluate(() => dispatchEvent(new Event("online")));
     await reopened;
-    await page.clock.runFor(10_000);
   };
 
   // Finish the real reads, including the key's report, before advancing their request deadlines with the idle timer.
