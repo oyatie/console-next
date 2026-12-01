@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* Apart from live.module.css, which every shell loads: only the Classic shell shows the stream state. */
+.status { display: contents; }
+/* The bar's own flex item, shrinking last: its share beside the search field rounds to nothing until that field is at its minimum. */
+.status > .chip { flex-shrink: 0.00001; min-width: 0; }
+.text { overflow: hidden; text-overflow: ellipsis; }

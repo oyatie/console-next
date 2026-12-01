@@ -3,7 +3,7 @@ import { t } from "@console/i18n";
 import { liveStatus } from "../../lib/live/live";
 import { RECONNECTING_AFTER_MS } from "../../lib/freshness";
 import { Chip } from "../chip";
-import s from "./live.module.css";
+import s from "./live-status.module.css";
 
 /**
  * The shell's stream state (spec §5.4): silent while live and through a brief reconnect; once the stream has been
