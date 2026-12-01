@@ -67,6 +67,11 @@
 .reveal [data-hidden] { visibility: hidden; }
 .reveal > output[data-hidden] { order: 1; }
 .reveal > button { min-width: calc(var(--row-h) * 2.5); justify-content: center; }
+.revealSlot { display: inline-grid; }
+.revealSlot > * { grid-area: 1 / 1; white-space: nowrap; }
+.revealSlot > [data-sizer] { visibility: hidden; }
+.revealLabel { display: inline-grid; }
+.revealLabel > * { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); }
 .note { composes: t-xs muted from global; margin: 0; line-height: var(--lh-base); }
 .popActs { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
 .lockLine { composes: t-xs muted from global; display: inline-flex; align-items: center; gap: var(--space-1); }

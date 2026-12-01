@@ -88,8 +88,9 @@ test("solo: RRN and birth-date reveals use passkeys and remask on the card and i
       await layout.dispose();
       expect(shiftScore, `RRN reveal layout shift at ${width}px on ${suffix || "card"}`).toBe(0);
       await test.info().attach(`rrn-layout-${suffix || "card"}-${width}`, { body: JSON.stringify({ width, heightDelta, shiftScore }), contentType: "application/json" });
+      // Lines of text, not the box: on a phone the button is a 44 px target around one line.
       for (const item of [timer, admin.getByRole("button", { name: "가리기", exact: true })]) {
-        expect(await item.evaluate(el => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(2);
+        expect(await item.evaluate(el => { const text = document.createRange(); text.selectNodeContents(el); return text.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight); })).toBeLessThan(2);
       }
       await admin.clock.setSystemTime((await admin.evaluate(() => Date.now())) + display_seconds * 1000 + 1);
       await expect(admin.getByText(status.masked, { exact: true })).toBeVisible();

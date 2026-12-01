@@ -18,8 +18,8 @@ const read = file => readFileSync(resolve(root, file));
 const hash = data => createHash("sha256").update(data).digest("hex");
 
 export function catalogCharacters(files = catalogs) {
-  // Dynamic dates and counts can contain any decimal digit.
-  const characters = new Set(Array.from({ length: 10 }, (_, i) => String(i)));
+  // Dynamic dates and counts can contain any decimal digit; a masked number's slot is sized in figure spaces (one digit wide).
+  const characters = new Set([...Array.from({ length: 10 }, (_, i) => String(i)), "\u2007"]);
   for (const file of files) {
     const tree = ts.createSourceFile(file, read(file).toString(), ts.ScriptTarget.Latest, true);
     const visit = node => {

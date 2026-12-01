@@ -138,6 +138,22 @@ test.each([1440, 390])("%spx reveal reserves its size and keeps the timer and hi
   expect({ width: remasked!.width, height: remasked!.height }).toEqual({ width: masked!.width, height: masked!.height });
 });
 
+// The Console look sets values in the body face, where a bullet and a digit differ in width: the number swapped for its
+// mask grew the reveal and moved what follows it in the row.
+test.each([1440, 390])("Console: %spx reveal keeps the value's slot and its own size, and its button on one line", async (width) => {
+  await page.setViewportSize({ width, height: 844 });
+  await page.evaluate(() => { document.documentElement.dataset.experience = "console"; });
+  await page.route("**/api/v1/employees/person/rrn/reveal", (route) => route.fulfill({ json: { employee_id: "person", rrn: secret, display_seconds: 60 } }));
+  const parts = () => page.locator("#root > span, #root > span > :first-child").evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+  const masked = await parts();
+  await ask(); await page.getByRole("timer").waitFor();
+  expect(await parts()).toEqual(masked);
+  // Lines of text, not the box: on a phone the button is a 44 px target around one line.
+  for (const item of [page.getByRole("timer"), page.getByRole("button", { name: "가리기" })]) {
+    expect(await item.evaluate(el => { const text = document.createRange(); text.selectNodeContents(el); return text.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight); })).toBeLessThan(2);
+  }
+});
+
 
 test("failed passkey step-up never calls the reveal endpoint", async () => {
   let calls = 0;

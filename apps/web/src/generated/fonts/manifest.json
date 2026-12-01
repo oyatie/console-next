@@ -1,13 +1,13 @@
 {
   "inputs": {
-    "scripts/font-subsets.mjs": "9f2ceceb625226c3242f0464b747a3df881d6b34fbaeee6af47dcf9865983484",
+    "scripts/font-subsets.mjs": "81d15ae4c2a14844a5b51372b30deebf229011819e2f9b3fc5f93052ac150e98",
     "apps/web/font-subsets.requirements.txt": "99ab51dd72b2b9bf58e563871aeaf9aa0acdbe13354ffed39887e2dc25c46f1e",
     "node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2": "9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4",
     "node_modules/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css": "2973bcae80262dcb630cfb793fbf6af29bd986c769ee54953fb3e5b3e32323ca"
   },
   "outputs": {
-    "catalog.woff2": "76e0e48170d213d307cfb57144c98cc8b0109035a7d305ea00254527e8fa2b43",
-    "catalog.css": "d8ac959440a9450b465508224d74c7cbf1288782bf69f754b7f0e20eb19fa00f"
+    "catalog.woff2": "3c8eb932a73b609edf37f7e1277150256f28479f8e7980e06d8497daec8038ee",
+    "catalog.css": "8ace4513e6048bbcf913c588e8c076382d6a131a75c085d3c02610d3f9ef2da4"
   },
   "family": "Pretendard Variable Catalog",
   "codepoints": [
@@ -95,6 +95,7 @@
     125,
     183,
     215,
+    8199,
     8212,
     8217,
     8220,
@@ -535,6 +536,7 @@
     125,
     183,
     215,
+    8199,
     8212,
     8217,
     8220,
