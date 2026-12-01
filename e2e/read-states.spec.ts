@@ -268,7 +268,10 @@ test.describe("one state contract across console routes", () => {
     const page = await admin.context().newPage();
     await page.route("**/api/v1/me/authz", route => route.fulfill(failure(status)));
     try {
+      // Timed from the permission read, as the other rows time from their reads: the session's cold restore comes first.
+      const asked = page.waitForRequest("**/api/v1/me/authz");
       await page.goto("/");
+      await asked;
       await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
       const setup = page.getByRole("group", { name: "운영 준비", exact: true });
       await expect(setup).toBeVisible();
@@ -284,7 +287,9 @@ test.describe("one state contract across console routes", () => {
     const wait = new Promise<void>(resolve => { release = resolve; });
     await page.route("**/api/v1/me/authz", async route => { await wait; await route.continue(); });
     try {
+      const asked = page.waitForRequest("**/api/v1/me/authz");
       await page.goto("/");
+      await asked;
       await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
       await expect(page.getByRole("main").locator('[aria-busy="true"]').first()).toBeVisible({ timeout: 1500 });
       await expect(page.getByText("처리하거나 확인할 일이 없습니다", { exact: true })).toHaveCount(0);
