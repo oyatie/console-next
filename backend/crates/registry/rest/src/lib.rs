@@ -40,7 +40,7 @@ use console_registry_application::{
 };
 use console_registry_domain::{EquipmentNo, EquipmentStatus, MoneyWon, SubstituteMatchKind, Ton};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, value::RawValue};
 use time::Date;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -1241,7 +1241,9 @@ struct ExecuteObjectActionRequest {
     action_id: String,
     object_type: String,
     object_id: EquipmentId,
-    input: Value,
+    /// Kept as sent until the action is known and its step-up verified: a parsed tree costs
+    /// many times its text across those awaits.
+    input: Box<RawValue>,
     #[serde(default)]
     idempotency_key: Option<String>,
     #[serde(default)]
@@ -1345,7 +1347,7 @@ async fn execute_object_action_inner(
         console_platform_authz::equipment_edit_scope(principal).map_err(RestError::from_kernel)?;
     verify_object_action_step_up(state, principal, body.step_up).await?;
 
-    let input: UpdateEquipmentRequest = serde_json::from_value(body.input)
+    let input: UpdateEquipmentRequest = serde_json::from_str(body.input.get())
         .map_err(|_| RestError::validation("input does not match the equipment action schema"))?;
     let fields = equipment_fields_from_request(input)?;
     let trace = TraceContext::generate();
@@ -2171,5 +2173,27 @@ mod tests {
                 ),
             ]);
         assert!(authorize_master_list_import(&partial).is_err());
+    }
+
+    #[test]
+    fn an_action_request_keeps_its_input_as_sent_until_the_typed_decode() {
+        let nested = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+        for (input, decodes) in [
+            (
+                r#"{ "status" : "spare", "note": "\u0041" }"#.to_owned(),
+                true,
+            ),
+            (format!(r#"{{"status":{nested}}}"#), false),
+        ] {
+            let request: super::ExecuteObjectActionRequest = serde_json::from_str(&format!(
+                r#"{{"action_id":"equipment.update_profile","object_type":"equipment",
+                    "object_id":"00000000-0000-0000-0000-000000000001","input":{input}}}"#
+            ))
+            .unwrap();
+            assert_eq!(request.input.get(), input);
+            let decoded =
+                serde_json::from_str::<super::UpdateEquipmentRequest>(request.input.get());
+            assert_eq!(decoded.is_ok(), decodes, "{decoded:?}");
+        }
     }
 }
