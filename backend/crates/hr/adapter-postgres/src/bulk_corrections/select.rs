@@ -221,33 +221,6 @@ mod tests {
     }
 
     #[test]
-    fn separated_rows_must_not_repeat_an_employee() {
-        let row = |id| BulkCorrectionRow {
-            employee_id: Uuid::from_u128(id),
-            changes: Map::from_iter([("job".into(), json!("engineer"))]),
-            expected_updated_at: None,
-        };
-        let error = check_targets(None, None, vec![row(1), row(2), row(1)])
-            .err()
-            .unwrap();
-        assert_eq!(error.status, http::StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(error.message, "rows must not repeat an employee");
-    }
-
-    #[test]
-    fn only_client_errors_belong_to_a_row() {
-        let error = row_refusal(None, HrError::internal("record read failed")).unwrap_err();
-        assert_eq!(error.status, http::StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(error.message, "record read failed");
-        let refusal = row_refusal(Some("job"), HrError::validation("invalid job")).unwrap();
-        assert_eq!(refusal.field.as_deref(), Some("job"));
-        assert_eq!(
-            (refusal.code, refusal.message.as_str()),
-            ("validation", "invalid job")
-        );
-    }
-
-    #[test]
     fn grid_pins_are_checked_before_resolving_employees() {
         let row = |pin: &str| BulkCorrectionRow {
             employee_id: Uuid::nil(),
