@@ -38,3 +38,12 @@ test("a filing that a settled read no longer lists closes its pane, which does n
   await element(page.getByRole("grid", { name: t("statutory.insurance"), exact: true })).toContainText(t("statutory.NPS"));
   await element(pane).toHaveCount(0);
 });
+
+// Following a second filing's link while one is open opens the second, even when its read answers at once from the cache.
+test("a linked filing whose read is already answered opens its pane in place of the one open before", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}statutory-console-pane-test`);
+  const pane = page.getByRole("complementary", { name: t("statutory.detailTitle"), exact: true });
+  await element(pane).toContainText(t("statutory.NPS"));
+  await page.evaluate(() => { const w = window as unknown as { link: (filing: string) => void; other: string }; w.link(w.other); });
+  await element(pane).toContainText(t("statutory.NHIS"));
+});

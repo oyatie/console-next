@@ -115,14 +115,7 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
     placeholderData: keepPreviousData,
   });
 
-  // A linked filing opens once, in the render its row first appears in: opened a frame later, the pane would narrow a
-  // list already drawn wide.
   const [openedFiling, setOpenedFiling] = useState<string>();
-  const linked = search.filing && openedFiling !== search.filing ? tasks.data?.items.find((task) => task.filing_obligation_id === search.filing) : undefined;
-  if (linked && linked.state !== "LEGAL_REVIEW") {
-    setOpenedFiling(search.filing);
-    setInspectedId(taskKey(linked));
-  }
 
   const undo = useCommand({
     run: (task: FilingTask, key) => recordFiling(task, { expected_version: task.version, action: "UNDO" }, key),
@@ -137,6 +130,14 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
   // A settled read that no longer lists the open filing (an undo takes it out of the done view) ends its inspection: kept, the
   // pane would open again by itself on the next read that lists it, and narrow the list under the reader.
   if (inspectedId && !inspectedTask && tasks.data && !tasks.isPlaceholderData) setInspectedId(null);
+  // A linked filing opens once, in the render its row first appears in: opened a frame later, the pane would narrow a
+  // list already drawn wide. It is set after the check above, so a link whose read answers at once (from the cache)
+  // opens over the inspection it replaces.
+  const linked = search.filing && openedFiling !== search.filing ? tasks.data?.items.find((task) => task.filing_obligation_id === search.filing) : undefined;
+  if (linked && linked.state !== "LEGAL_REVIEW") {
+    setOpenedFiling(search.filing);
+    setInspectedId(taskKey(linked));
+  }
 
   const [regAfter, setRegAfter] = useState<string>();
   const [purpose, setPurpose] = useState<string | null>(null);

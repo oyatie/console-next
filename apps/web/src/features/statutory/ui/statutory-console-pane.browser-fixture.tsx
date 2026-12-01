@@ -17,7 +17,12 @@ await client.fetchQuery({ ...workplacesQuery(todayKst()), queryFn: async () => [
 /** The filings read answers again, listing the linked filing or not. */
 const answer = (listed: boolean) => client.fetchQuery({ ...filingsQuery({ filing_id: task.filing_obligation_id, search: "" }), staleTime: 0,
   queryFn: async () => ({ items: listed ? [task] : [], pending: listed ? 1 : 0 }) });
-Object.assign(window, { answer });
+/** A second filing, read before it is linked: following its link answers at once from the cache. */
+const other = { ...task, event_id: "00000000-0000-4000-8000-000000008200", filing_obligation_id: "00000000-0000-4000-8000-000000008201", insurer: "NHIS" } as typeof task;
+await client.fetchQuery({ ...filingsQuery({ filing_id: other.filing_obligation_id, search: "" }), queryFn: async () => ({ items: [other], pending: 1 }) });
+/** Follows a filing's link on the open page, as a person's trail does. */
+const link = (filing: string) => router.navigate({ to: "/statutory", search: { filing } });
+Object.assign(window, { answer, link, other: other.filing_obligation_id });
 await answer(true);
 
 const root = createRootRoute();
