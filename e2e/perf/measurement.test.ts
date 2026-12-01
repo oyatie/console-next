@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { describe, expect, test } from "vitest";
 import { budget, readBudget, readHarness, readYaml } from "./budget";
-import { registration } from "./fixture";
+import { evaluationTasksAccess, servedRouteReads } from "../../apps/web/src/routes/route-reads";
+import { registration, reviewerRoutes } from "./fixture";
 import { assertBudget, percentile, requestKey, summarize, type Sample } from "./measurement";
 
 const sample: Sample = { lcp_ms: 100, ttfb_ms: 20, longest_task_ms: null, ready_ms: 110, final_path: "/sample", protocol: "h2", waterfall: [], requests: {}, repeated_requests: [], errors: [] };
@@ -35,6 +36,11 @@ test("additional corporations keep unique, unallocated registration numbers", ()
   expect(new Set(ids.map(id => id.brn)).size).toBe(budget.shape.entities);
   expect(new Set(ids.map(id => id.crn)).size).toBe(budget.shape.entities);
   expect(ids.every(id => id.brn.startsWith("000") && id.crn.startsWith("000"))).toBe(true);
+});
+
+test("routes served only to an evaluation's reviewer are measured as that reviewer, not as the ops account's empty or denied state", () => {
+  const served = Object.entries(servedRouteReads).flatMap(([route, read]) => read.access === evaluationTasksAccess ? [route] : []);
+  expect(served.toSorted()).toEqual(reviewerRoutes.toSorted());
 });
 
 test("request keys retain the concrete URL and body", () => {

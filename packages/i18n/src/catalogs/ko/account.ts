@@ -295,6 +295,7 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.location.suspend": "위치 수집 일시 중지",
   "account.location.resume": "위치 수집 재개",
   "account.location.withdraw": "동의 회수 및 파기",
+  "account.location.noWorkplace": "이 계정에는 현재 근무 중인 사업장이 없어 위치정보 수집에 동의할 수 없습니다.",
   "account.location.done": "위치정보 동의 상태가 변경되었습니다.",
   "account.opsSecurity.groupInvites": "그룹 편입 초대",
   "account.opsSecurity.groupInviteMeta": "{group} ({slug}) · 만료 {at}",

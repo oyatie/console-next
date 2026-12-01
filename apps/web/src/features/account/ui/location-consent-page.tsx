@@ -34,11 +34,10 @@ export function LocationConsentPage() {
 
   const transition = useCommand({
     run: (action: "grant" | "suspend" | "resume" | "withdraw") => {
-      const branchId = current?.branch_id;
-      if (action === "grant") return grantLocationConsent(branchId);
-      if (action === "suspend") return suspendLocationConsent(branchId);
-      if (action === "resume") return resumeLocationConsent(branchId);
-      return withdrawLocationConsent(branchId);
+      if (action === "grant") return grantLocationConsent();
+      if (action === "suspend") return suspendLocationConsent();
+      if (action === "resume") return resumeLocationConsent();
+      return withdrawLocationConsent();
     },
     invalidates: ["/api/v1/location-consent/status"],
     onSuccess: () => announce(t("account.location.done")),
@@ -61,7 +60,9 @@ export function LocationConsentPage() {
               {
                 key: "collection",
                 label: t("account.location.collection"),
-                value: status.may_collect ? t("account.location.collectionOn") : t("account.location.collectionOff"),
+                value: status.may_collect
+                  ? t("account.location.collectionOn")
+                  : status.branch_id ? t("account.location.collectionOff") : t("account.location.noWorkplace"),
               },
               ...(latestAt
                 ? [
@@ -79,7 +80,7 @@ export function LocationConsentPage() {
           <h2>{t("account.location.noticeTitle")}</h2>
           <p className="muted">{t("account.location.noticeBody")}</p>
         </FormSection>
-        <CommandError error={transition.error} />
+        <CommandError error={transition.error} own={code => code === "location_consent_workplace_required" ? t("account.location.noWorkplace") : undefined} />
       </>
     );
   };
@@ -89,7 +90,8 @@ export function LocationConsentPage() {
       <Link to="/account" className={buttonClass("secondary")}>
         {t("common.back")}
       </Link>
-      {(status?.state === "NO_RECORD" || status?.state === "WITHDRAWN") && (
+      {/* A first consent is recorded at the account's workplace; without one there is nothing to grant here. */}
+      {((status?.state === "NO_RECORD" && status.branch_id) || status?.state === "WITHDRAWN") && (
         <Button variant="primary" disabled={transition.isPending} onClick={() => transition.mutate("grant")}>
           {t("account.location.grant")}
         </Button>

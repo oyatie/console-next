@@ -296,11 +296,6 @@ pub(crate) fn served_authz_projection(
             manage_cycles,
         ),
         (
-            Feature::EvaluationSubmit,
-            "served_evaluation_tasks",
-            evaluation_tasks,
-        ),
-        (
             Feature::AuditLogRead,
             "served_location_consent_ledger",
             ledger,
@@ -331,6 +326,18 @@ pub(crate) fn served_authz_projection(
                 ..cap
             });
         }
+    }
+    // Personal reviews need no grant (the enrollment names the reviewer), so
+    // there is no held capability to copy: an invited employee holds none.
+    if evaluation_tasks {
+        let audience = principal.session_branches();
+        response.capabilities.push(MeAuthzCapability {
+            feature: "served_evaluation_tasks".to_owned(),
+            permission: PermissionLevel::Allow.as_str().to_owned(),
+            org_wide: audience.is_all(),
+            scoped: false,
+            branch_scope: audience.into(),
+        });
     }
     response
 }

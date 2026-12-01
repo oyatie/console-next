@@ -58,7 +58,7 @@ pub(crate) fn catalog() -> Value {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn payroll_and_sensitive_pay_group_clearance_are_offered_without_unused_levels() {
+    fn payroll_sensitive_and_evaluation_are_offered_without_unused_levels() {
         let c = super::catalog();
         for (domain, operations) in [
             (
@@ -74,6 +74,14 @@ mod tests {
                     {"operation":"sensitive::view","level":"view"},
                     {"operation":"sensitive::edit","level":"edit"},
                     {"operation":"sensitive::export","level":"export"}
+                ]),
+            ),
+            // Reviewing is no level: the enrollment that names a reviewer is the authority.
+            (
+                "evaluation",
+                serde_json::json!([
+                    {"operation":"evaluation_read","level":"view"},
+                    {"operation":"evaluation_manage","level":"edit"}
                 ]),
             ),
         ] {

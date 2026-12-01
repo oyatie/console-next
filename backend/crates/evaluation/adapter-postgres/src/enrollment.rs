@@ -48,7 +48,7 @@ impl PgEvaluationStore {
         let id = Uuid::new_v4();
         with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let stage = cycle_stage(tx, cycle_id, true)
+                let stage = cycle_stage(tx, cycle_id, CycleLock::Share)
                     .await?
                     .ok_or_else(|| KernelError::not_found("evaluation cycle was not found"))?;
                 if !matches!(stage, CycleStage::Draft | CycleStage::Open) {
@@ -73,23 +73,12 @@ impl PgEvaluationStore {
                 if manager.is_none() {
                     return Err(KernelError::not_found("manager user was not found").into());
                 }
-                let duplicate: Option<i32> = sqlx::query_scalar(
-                    "SELECT 1 FROM evaluation_subjects WHERE cycle_id = $1 AND employee_id = $2",
-                )
-                .bind(cycle_id)
-                .bind(employee_id)
-                .fetch_optional(tx.as_mut())
-                .await?;
-                if duplicate.is_some() {
-                    return Err(KernelError::conflict(
-                        "employee is already enrolled in this cycle",
-                    )
-                    .into());
-                }
-                sqlx::query(
+                // The cycle is only shared here, so the key, not the lock, refuses a duplicate.
+                let inserted = sqlx::query(
                     "INSERT INTO evaluation_subjects \
                        (id, org_id, cycle_id, employee_id, manager_user_id, created_at, updated_at) \
-                     VALUES ($1, $2, $3, $4, $5, $6, $6)",
+                     VALUES ($1, $2, $3, $4, $5, $6, $6) \
+                     ON CONFLICT (cycle_id, employee_id) DO NOTHING",
                 )
                 .bind(id)
                 .bind(*org.as_uuid())
@@ -99,6 +88,12 @@ impl PgEvaluationStore {
                 .bind(now)
                 .execute(tx.as_mut())
                 .await?;
+                if inserted.rows_affected() == 0 {
+                    return Err(KernelError::conflict(
+                        "employee is already enrolled in this cycle",
+                    )
+                    .into());
+                }
                 let detail = load_subject_detail(tx, id)
                     .await?
                     .ok_or_else(|| KernelError::internal("enrolled subject did not load"))?;

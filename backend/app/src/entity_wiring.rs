@@ -140,17 +140,79 @@ pub(crate) fn router(
             exceptions::read_correction_outcome,
         ),
     ));
+    let (payroll, personal_tasks) = linked_module_routes();
     let onboarding = console_onboarding_rest::router(
         OnboardingRestState::new(PgOnboardingStore::new(pool), jwt, passkey)
-            .with_payroll(cfg!(feature = "payroll"))
-            .with_personal_tasks(PersonalTaskRoutes {
-                location: cfg!(feature = "compliance"),
-                dispatch: cfg!(feature = "dispatch"),
-                workspace: cfg!(feature = "workspace"),
-            })
+            .with_payroll(payroll)
+            .with_personal_tasks(personal_tasks)
             .with_approvals(approvals_released),
     );
     entity.merge(onboarding).merge(exceptions)
 }
 
+/// The modules read's entries this binary decides by its build: payroll and the personal task routes.
+/// Each takes the feature gate that mounts its route.
+fn linked_module_routes() -> (bool, PersonalTaskRoutes) {
+    (
+        cfg!(feature = "payroll"),
+        PersonalTaskRoutes {
+            location: cfg!(feature = "compliance"),
+            dispatch: cfg!(feature = "workorder-dispatch"),
+            workspace: cfg!(feature = "workspace"),
+        },
+    )
+}
+
 pub(crate) use corrections::{governance_kernel, min_grant_age_days};
+
+#[cfg(test)]
+mod linked_module_routes_tests {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    use super::PersonalTaskRoutes;
+
+    // The approvals entries also follow a release toggle; their routes are mounted in every build.
+    #[tokio::test]
+    async fn every_build_decided_module_entry_is_ready_only_where_the_router_serves_its_route() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(200))
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .unwrap();
+        let config = crate::AppConfig::from_pairs([("CONSOLE_HTTP_ADDR", "127.0.0.1:0")]).unwrap();
+        let app = crate::build_router(
+            crate::AppState::new(config, crate::DatabaseDependency::Postgres(pool)).unwrap(),
+        );
+        let (
+            payroll,
+            PersonalTaskRoutes {
+                location,
+                dispatch,
+                workspace,
+            },
+        ) = super::linked_module_routes();
+        for (key, linked, path) in [
+            ("payroll", payroll, "/api/v1/payroll/runs"),
+            (
+                "personal_location",
+                location,
+                "/api/v1/location-consent/status",
+            ),
+            ("dispatch_offers", dispatch, "/api/v1/me/dispatch-offers"),
+            (
+                "approval_submission",
+                workspace,
+                "/api/v1/workflow-studio/submittable-definitions",
+            ),
+        ] {
+            let request = Request::get(path).body(Body::empty()).unwrap();
+            let status = app.clone().oneshot(request).await.unwrap().status();
+            assert_eq!(
+                linked,
+                status != StatusCode::NOT_FOUND,
+                "{key} readiness and the router disagree on {path} ({status})"
+            );
+        }
+    }
+}

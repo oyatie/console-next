@@ -340,6 +340,8 @@ test("Capability-gated peek queries do not fire 403s for read-only users and EXI
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  // The attendance tab is titled with today's KST month; pin today inside the fixture's November 2026.
+  await page.clock.setFixedTime(new Date("2026-11-20T09:00:00+09:00"));
   const fixture = await setupConsoleSaeonPeople(page, { canManage: false });
   const forbiddenUrls: string[] = [];
   const directoryCalls: string[] = [];
