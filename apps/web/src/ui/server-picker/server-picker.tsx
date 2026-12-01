@@ -52,7 +52,7 @@ export function ServerPicker(p: {
    */
   readError?: ReactElement | string;
   /** What is wrong with the pick, such as none made: the list, its count and the no-match escape stay. */
-  error?: ReactNode;
+  error?: ReactElement | string;
   /** Page search controls keep one feedback line; form fields keep their natural height. */
   reserveError?: boolean;
 }) {
