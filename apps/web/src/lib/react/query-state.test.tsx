@@ -8,6 +8,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { QueryState } from "./query-state";
 import { queryView, readGroup } from "./query-view";
 import { SidePanel } from "../../ui/side-panel/side-panel";
+import type { ReadLayout } from "../../ui/skeleton/skeleton";
 
 beforeAll(() => loadCatalog("ko"));
 const network = vi.hoisted(() => ({ online: true }));
@@ -30,8 +31,8 @@ test("a missing read shows its catalog reason without a server fallback", async 
 });
 
 type Read = { isPending: boolean; error: unknown; data: string | undefined; refetch: () => unknown; fetchStatus?: "paused"; isPlaceholderData?: boolean };
-async function markup(q: Read, own?: (code: string) => string | undefined, keepOnLoss = false, panel = false, failedActions?: ReactNode, loading?: ReactNode) {
-  const content = <QueryState q={q} own={own} keepOnLoss={keepOnLoss} failedActions={failedActions} loading={loading}>{value => <span>{value}</span>}</QueryState>;
+async function markup(q: Read, own?: (code: string) => string | undefined, keepOnLoss = false, panel = false, failedActions?: ReactNode, loading?: ReactNode, layout?: ReadLayout) {
+  const content = <QueryState q={q} own={own} keepOnLoss={keepOnLoss} failedActions={failedActions} loading={loading} layout={layout}>{value => <span>{value}</span>}</QueryState>;
   const root = createRootRoute({ component: () => panel ? <SidePanel open title="Record" onClose={() => {}}>{content}</SidePanel> : content });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
@@ -63,6 +64,13 @@ test("an embedded held read is one announced line without a page layout", async 
 test("null loading suppresses the default skeleton", async () => {
   const html = await markup({ isPending: true, error: null, data: undefined, refetch: () => {} }, undefined, false, false, undefined, null);
   expect(html).toBe("");
+});
+
+test("a failed first read keeps its loading shape's room hidden from assistive tech and out of reach", async () => {
+  const html = await markup({ isPending: false, error: new ApiError(503, "service_unavailable", "unavailable", []), data: undefined, refetch: () => {} }, undefined, false, false, undefined, undefined, "form");
+  // The room is the loading shape itself, so nobody may read it as a status or reach into it.
+  expect(html).toMatch(/<div [^>]*aria-hidden="true" inert=""><div class="page" data-read-layout="form"/);
+  expect(html).toContain(t("common.retry"));
 });
 
 test("a failed read offers retry and its server support reference", async () => {

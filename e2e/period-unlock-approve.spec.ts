@@ -248,7 +248,8 @@ test("a sole close authority delivers separate inbox reviews before and after go
   await human.waitForTimeout(OWN_ECHO_MS);
   await go(operator, "/inbox");
   for (const exception of [outcome.exception, recorded.exception]) {
-    const review = operator.locator(`[data-id="period_unlock:${exception.id}"]`);
+    // The worklist row: the operations band under it lists the same review with the same button.
+    const review = worklist(operator).rows.and(operator.locator(`[data-id="period_unlock:${exception.id}"]`));
     await expect(review).toContainText("단독 해제 사후 검토");
     const receipt = operator.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(`/reviews/${exception.id}/acknowledge`));
     await review.getByRole("button", { name: "사후 검토 확인 기록", exact: true }).click();

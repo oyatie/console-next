@@ -186,7 +186,8 @@ test("sign-in ID: a security key without a resident credential enrols, signs in 
   await enroll.click();
   await signedIn(page);
   await go(page, "/account");
-  const signInId = (await page.locator("main").getByText(new RegExp(`@${domain}$`)).textContent())!.trim();
+  // The account's own 아이디 field; the ops-holder list on the same page names the holders' IDs too.
+  const signInId = (await page.getByRole("main").getByRole("definition").filter({ hasText: new RegExp(`@${domain}$`) }).textContent())!.trim();
 
   // The usernameless button cannot find it; the ID can.
   await signOut(page);

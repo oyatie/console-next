@@ -42,9 +42,11 @@ test("requester opens a submitted source change in the approval document viewer"
   expect(document.my_actions).toEqual({ kind: "none" });
   expect(document.route).toHaveLength(source.approvalSteps.length);
   await go(admin, `/approvals/org_change:${source.id}`);
-  await expect(admin.getByRole("heading", { level: 1, name: document.title, exact: true })).toBeVisible();
-  await expect(admin.getByRole("region", { name: "문서 내용", exact: true })).toContainText("문서확인부");
-  await expect(admin.getByRole("region", { name: "결재선", exact: true })).toContainText("인사");
+  // The page is titled by its module; the document's own title heads the document under it.
+  await expect(admin.getByRole("heading", { level: 1, name: t("approvals.console.title"), exact: true })).toBeVisible();
+  await expect(admin.getByRole("heading", { level: 2, name: document.title, exact: true })).toBeVisible();
+  await expect(admin.getByRole("region", { name: t("approvals.field.proposal"), exact: true })).toContainText("문서확인부");
+  await expect(admin.getByRole("region", { name: t("approvals.preview.route"), exact: true })).toContainText("인사");
   await expect(admin.getByRole("button", { name: /승인|반려|보완 요청/ })).toHaveCount(0);
   await admin.getByRole("link", { name: "원본 기록 열기", exact: true }).click();
   await expect(admin).toHaveURL(new RegExp(`/org/changes/${source.id}$`));

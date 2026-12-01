@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* A link on a line of its own is a target, not running text: it takes the target height (WCAG 2.5.8). */
+.alone { line-height: var(--target); }
+.alone > a { display: inline-block; }

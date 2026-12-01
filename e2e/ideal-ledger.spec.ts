@@ -67,6 +67,8 @@ test("BL-010 grant apply loses its response, preserves the receipt and is record
   await admin.getByRole("textbox", { name: /^역할 이름/ }).fill("원장 조회");
   await admin.getByRole("checkbox", { name: "인사기본 조회", exact: true }).click();
   await admin.getByRole("button", { name: "역할 추가", exact: true }).click();
+  // The save lands on the roles list, which lists the new role.
+  await expect(admin).toHaveURL(/\/access\/roles$/);
   await expect(admin.getByRole("row", { name: /원장 조회/ })).toBeVisible();
   await go(admin, "/access/grants");
   await admin.getByRole("button", { name: "권한 부여", exact: true }).click();

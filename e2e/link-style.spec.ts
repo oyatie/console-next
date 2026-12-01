@@ -44,13 +44,18 @@ async function walkTo(page: Page, path: string) {
   await settled(page);
 }
 
-/** Two reads of the page 250 ms apart agree and nothing is busy, so links drawn from its reads are on it. */
+/**
+ * Two reads of the page 250 ms apart agree and nothing is busy, so links drawn from its reads are on it. Busy is read
+ * as the router's readiness reads it: a failed read keeps its room with a hidden, inert loading shape, which tells
+ * no one anything.
+ */
 async function settled(page: Page) {
   let last = "";
   await expect
     .poll(async () => {
       const now = await page.locator("body").innerHTML();
-      const same = now === last && !now.includes('aria-busy="true"');
+      const busy = await page.evaluate(() => [...document.querySelectorAll('[aria-busy="true"]')].some((el) => !el.closest('[hidden],[inert],[aria-hidden="true"]')));
+      const same = now === last && !busy;
       last = now;
       return same;
     }, { intervals: [250] })

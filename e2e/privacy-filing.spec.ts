@@ -36,7 +36,8 @@ test("linked subject files an HR rights request with a real passkey during setup
   const receipt = await result.json();
   expect(receipt.receipt.identity_method).toBe("PASSKEY");
   expect(receipt.kinds.ACCESS.due.on).toBe(options.kinds.find((kind: { code: string }) => kind.code === "ACCESS").due_on);
-  await expect(subject.locator("[data-side-panel]").getByRole("heading", { name: receipt.receipt_no, exact: true })).toBeVisible();
+  // The filed receipt opens as its own record, headed by its number (the list's rows name it without a heading).
+  await expect(subject.getByRole("heading", { name: receipt.receipt_no, exact: true })).toBeVisible();
   await subject.reload();
   await expect(subject.getByRole("textbox", { name: /내용/ })).toHaveValue("");
   await expect(subject.getByRole("row").filter({ hasText: receipt.receipt_no })).toBeVisible();

@@ -94,7 +94,8 @@ test("the rail grows from setup facts and keeps module navigation flat", async (
   await rail(admin).getByRole("link", { name: t("shell.link.settings"), exact: true }).click();
   await admin.getByRole("main").getByRole("link", { name: "기간 잠금", exact: true }).click();
   await expect(rail(admin).getByRole("link", { name: t("shell.link.settings"), exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(rail(admin).locator('[aria-current="page"]')).toHaveCount(1);
+  // Of the rail's links: the rail also keeps a hidden copy of its items to measure what fits.
+  await expect(rail(admin).getByRole("link").and(admin.locator('[aria-current="page"]'))).toHaveCount(1);
   await go(admin, "/requests");
   await expect(admin.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("요청 결과");
   await expect((await openNav(admin)).getByRole("link", { name: "요청 결과", exact: true })).toHaveCount(0);

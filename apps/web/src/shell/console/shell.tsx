@@ -6,7 +6,7 @@ import { session } from "@console/api";
 import { i18n, t } from "@console/i18n";
 import { meQuery } from "../../features/account/api";
 import { healthStatus, pickLocalized, STATUS_PAGE_URL } from "../../features/health/api/active-status";
-import { chunk } from "../../lib/chunk-guard";
+import { chunk, localChunk } from "../../lib/chunk-guard";
 import { streamReady } from "../../lib/live/session-stream";
 import { useKeys } from "../../lib/react/use-keys";
 import { personName } from "../../reference/person/present";
@@ -42,7 +42,8 @@ function getPhoneSnapshot() {
 const ConsolePhoneTop = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneTop })));
 const ConsolePhoneBottom = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneBottom })));
 const OutageBanner = lazy(() => chunk(import("../../ui/live/outage-banner")).then(m => ({ default: m.OutageBanner })));
-const StalenessBar = lazy(() => chunk(import("../../ui/live/staleness-bar")).then(m => ({ default: m.StalenessBar })));
+const stalenessBar = () => import("../../ui/live/staleness-bar");
+const StalenessBar = lazy(() => chunk(stalenessBar()).then(m => ({ default: m.StalenessBar })));
 
 export function ConsoleShell(props: { children?: ReactNode; pending?: boolean }) {
   return <ShellFrame layout={ConsoleLayout} {...props} />;
@@ -72,7 +73,8 @@ function ConsoleLayout({
   const locale = useSyncExternalStore(i18n.subscribe, () => i18n.locale, () => i18n.locale);
   const noticesActive = !platform && !restoring && Boolean(session.token);
   const notices = useSyncExternalStore(healthStatus.subscribe, healthStatus.get, healthStatus.get);
-  useEffect(() => healthStatus.mount(noticesActive), [noticesActive]);
+  // The staleness notice's chunk is fetched while the network is there: the notice says it has gone, when none can be.
+  useEffect(() => { if (noticesActive) void localChunk(stalenessBar()).catch(() => undefined); return healthStatus.mount(noticesActive); }, [noticesActive]);
   const showOutage = noticesActive && notices.outage !== null;
   const showStale = noticesActive && notices.stale;
   // The count is a read like the frame's own: it waits for the session's event stream, so the stream opens first.

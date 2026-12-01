@@ -9,7 +9,9 @@ test.beforeAll(() => loadCatalog("ko"));
 
 test("a first-run tenant operator reaches the served settings pages from one hub", async ({ browser }) => {
   const page = await openTenant(browser, "settingshub", "설정 검증 회사");
+  // The overtime work-rule confirmation leads the hub while the operator can open it.
   const rows = [
+    ["/settings/overtime", "setup.step.overtime", "setup.step.overtime"],
     ["/settings/company-domain", "shell.settings.domain", "account.domain.title"],
     ["/people/numbering", "identifiers.numbering.title", "identifiers.numbering.title"],
     ["/people/job-titles", "shell.settings.titles", "titles.title"],

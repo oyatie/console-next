@@ -295,7 +295,8 @@ for (const different of [false, true]) {
       await recovery.getByRole("button", { name: "코드로 로그인" }).click();
       await user.reload();
       await expect(user.getByLabel("일회용 코드")).toBeFocused();
-      await expect(user.locator("summary")).not.toContainText("처음이면");
+      // The code screen has more than one disclosure; none offers the first-time hint.
+      await expect(user.locator("summary").filter({ hasText: "처음이면" })).toHaveCount(0);
       await recoveryScreenProof(user, "code-login");
     }
     await authenticatorOf(user).clear();

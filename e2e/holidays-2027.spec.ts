@@ -19,7 +19,8 @@ test("2027 official holidays are loaded in the calendar API and public holiday s
   expect(year.public).toHaveLength(24);
   expect(year.public.find((h: { date: string }) => h.date === "2027-05-03"))
     .toMatchObject({ kind: "SUBSTITUTE", substitute_for: "2027-05-01", basis: expect.stringContaining("제3조 제1항 제1호") });
-  await admin.getByRole("tab", { name: "공휴일 (읽기 전용)" }).click();
+  // The schedule's views are pressed buttons in its view bar (Console), not tabs.
+  await admin.getByRole("navigation", { name: "근무 일정 보기" }).getByRole("button", { name: "공휴일 (읽기 전용)" }).click();
   // The screen opens the current year; use its own year stepper to select the edition.
   const card = admin.getByRole("region", { name: "공휴일 (읽기 전용)" });
   const current = Number(kstDate().slice(0, 4));
