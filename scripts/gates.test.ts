@@ -25,6 +25,7 @@ test("release API comparison preserves extensible enums and refuses contract bre
 test("canary Service resolution, distinct N-1, deadline budgets and readiness diagnostics", () => run("node", ["--test", "deploy/ci/canary.test.mjs", "deploy/ci/previous-release.test.mjs", "deploy/ci/rollout-deadline.test.mjs", "deploy/ci/diagnostics.test.mjs"]), 120000);
 test("check-ds: no new raw controls, hand-written DS classes, control restyles or literal sizes (ratchet)", () => run("node", ["scripts/check-ds.mjs"]));
 test("tsconfig.pure: domain rings and neutral packages compile without DOM", () => run("node_modules/.bin/tsc", ["-p", "apps/web/tsconfig.pure.json"]), 60000);
+// Measured at 7-10 s alone (2 GB peak) and 56 s inside the full suite on a machine loaded well past its cores.
 test("ai-quality: clones, error masking, test behavior, dead code and dependency evidence (ratchet)", () => run("node", ["scripts/check-ai-quality.mjs"]), 120000);
 test("check-entity-names: an entity's name is read only through the one presentation (0h)", () => run("node", ["scripts/check-entity-names.mjs"]), 60000);
 // Planted control: the gate refuses an entity's name read straight off its state, in either form and off a response's

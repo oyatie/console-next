@@ -2,9 +2,25 @@ import ts from "typescript";
 import path from "node:path";
 import { actual, isTest, platformEntry } from "./project.mjs";
 
-export function deadCode(sources, checker, relative) {
+/** A name looked up on another value, type or namespace: `a.name`, `A.Name` in a type, `{ name: local } = a`. */
+const member = (node) => {
+  const parent = node.parent;
+  return ts.isPropertyAccessExpression(parent) && parent.name === node || ts.isQualifiedName(parent) && parent.right === node ||
+    ts.isBindingElement(parent) && parent.propertyName === node;
+};
+
+/** `modules` is every source file in the program, so an export alias declared outside `sources` still names its target. */
+export function deadCode(sources, checker, relative, modules) {
   const all = new Map(sources.map((s) => [relative(s.fileName), s]));
-  const edges = new Map(), uses = new Map(), exported = new Map();
+  const edges = new Map(), uses = new Map(), exported = new Map(), members = [];
+  const read = (node, references) => {
+    const symbol = actual(checker, checker.getSymbolAtLocation(node));
+    if (!symbol) return;
+    references.add(symbol);
+    // Passing a namespace as a value reads its exported surface, not just its module symbol.
+    if (symbol.flags & ts.SymbolFlags.Module && !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node))
+      checker.getExportsOfModule(symbol).forEach((s) => references.add(actual(checker, s)));
+  };
   for (const [file, source] of all) {
     const dependencies = new Set(), references = new Set();
     const module = checker.getSymbolAtLocation(source);
@@ -58,13 +74,8 @@ export function deadCode(sources, checker, relative) {
         const declaration = parent.name === node && ts.isDeclaration(parent);
         const importOrExport = ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isImportClause(parent) || ts.isNamespaceImport(parent);
         if (!declaration && !importOrExport) {
-          const symbol = actual(checker, checker.getSymbolAtLocation(node));
-          if (symbol) {
-            references.add(symbol);
-            // Passing a namespace as a value reads its exported surface, not just its module symbol.
-            if (symbol.flags & ts.SymbolFlags.Module && !(ts.isPropertyAccessExpression(parent) && parent.expression === node))
-              checker.getExportsOfModule(symbol).forEach((s) => references.add(actual(checker, s)));
-          }
+          if (member(node)) members.push([file, node]);
+          else read(node, references);
         }
       }
       ts.forEachChild(node, visit);
@@ -80,19 +91,33 @@ export function deadCode(sources, checker, relative) {
     edges.get(file)?.forEach(mark);
   };
   for (const file of all.keys()) if (["apps/web/src/main.tsx", "e2e/global-setup.ts"].includes(file) || isTest(file) || platformEntry(file)) mark(file);
-  const readers = new Map();
-  for (const file of live) for (const symbol of uses.get(file) ?? []) {
-    if (!readers.has(symbol)) readers.set(symbol, new Set());
-    readers.get(symbol).add(file);
+  const unreadBy = () => {
+    const readers = new Map();
+    for (const file of live) for (const symbol of uses.get(file) ?? []) {
+      if (!readers.has(symbol)) readers.set(symbol, new Set());
+      readers.get(symbol).add(file);
+    }
+    return (file, symbol) => ![...(readers.get(actual(checker, symbol)) ?? [])].some((reader) => reader !== file);
+  };
+  // Resolving a member name type-checks its receiver, nearly all of the gate's time. A member resolves to a property of
+  // that name, so only a name under which some module exports a still-unread export, or a namespace, can change a finding.
+  // shortcut: an alias declared inside a TypeScript namespace is not listed (none exist); a member read through one
+  // reports its export unused, a red rather than a false pass, so list namespace exports here if one is added.
+  let unread = unreadBy();
+  const targets = new Set(), names = new Set();
+  for (const [file, exports] of exported) if (live.has(file)) for (const symbol of exports) if (unread(file, symbol)) targets.add(actual(checker, symbol));
+  for (const module of modules.map((source) => checker.getSymbolAtLocation(source)).filter(Boolean)) for (const symbol of checker.getExportsOfModule(module)) {
+    const target = actual(checker, symbol);
+    if (targets.has(target) || target.flags & ts.SymbolFlags.Module) names.add(symbol.name);
   }
+  for (const [file, node] of members) if (live.has(file) && names.has(node.text)) read(node, uses.get(file));
+  unread = unreadBy();
   const findings = {};
   for (const [file, exports] of exported) {
     if (!live.has(file)) findings[`dead-file:${file}`] = 1;
     else for (const symbol of exports) {
       if (platformEntry(file) && symbol.name === "default") continue;
-      const target = actual(checker, symbol);
-      if (![...(readers.get(target) ?? [])].some((reader) => reader !== file))
-        findings[`unused-export:${file}:${symbol.name}`] = 1;
+      if (unread(file, symbol)) findings[`unused-export:${file}:${symbol.name}`] = 1;
     }
   }
   return findings;

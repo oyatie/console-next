@@ -16,11 +16,11 @@ export function findings(root) {
   files.push(...readdirSync(root).filter((f) => /\.config\.ts$/.test(f)));
   if (existsSync(path.join(root, "apps/web/vite.config.ts"))) files.push("apps/web/vite.config.ts");
   const relative = (file) => path.relative(root, file).split(path.sep).join("/");
-  const { sources, checker } = project(root, files);
+  const { program, sources, checker } = project(root, files);
   return {
     ...clones(sources.filter((s) => relative(s.fileName).startsWith("apps/web/src/")).map((s) => ({ file: relative(s.fileName), text: s.text }))),
     ...patterns(sources, checker, relative),
-    ...deadCode(sources, checker, relative),
+    ...deadCode(sources, checker, relative, program.getSourceFiles()),
   };
 }
 
