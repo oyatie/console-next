@@ -538,7 +538,7 @@ test('a plan waiting on a promotion carries its watch, and a light poll follows 
 // The planning step's reads share the token's 1,000 requests an hour with promotion and every other workflow. A realistic
 // wait: three earlier runs proved the commit and their promotions refused, platform runs woke preview promotions, and the
 // promotion after the proving run starts 10 minutes into the wait and refuses at 60.
-test('a plan waiting on a promotion makes one request a poll and two full plans, within 250 requests an hour', async t => {
+test('a plan waiting on a promotion or on an unfinished platform run stays within 250 requests an hour', async t => {
   const {run, workspace, wait} = planningStep(t);
   const fixture = night({promotion:null});
   const {suiteRuns} = fixture;
@@ -579,12 +579,15 @@ test('a plan waiting on a promotion makes one request a poll and two full plans,
   const hourly = 30 * Math.max(...requests('poll')) + 2 * Math.max(...requests('plan'));
   assert.equal(hourly, 72);
   assert.ok(hourly <= 250);
-  // An unfinished platform run at the commit ends each full plan at its first listing.
+  // An unfinished platform run at the commit ends each full plan at its first listing, and that wait plans at every poll.
   const platform = night();
   Object.assign(platform.platform, {status:'in_progress', conclusion:null});
   const platformCounter = counted(platform.github);
   assert.equal((await planNightly(platformCounter.github, repository, sha, {id:9999, attempt:1}, root, now)).pending, true);
   assert.equal(platformCounter.requests, 1);
+  const platformHourly = 30 * platformCounter.requests;
+  assert.equal(platformHourly, 30);
+  assert.ok(platformHourly <= 250);
 });
 
 // A plan that failed, timed out or was cancelled called no suite: running planning again is no suite re-run.
