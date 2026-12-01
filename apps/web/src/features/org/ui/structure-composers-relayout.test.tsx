@@ -17,7 +17,7 @@ import { NameBox } from '/apps/web/src/features/structure/ui/name-box.tsx';
 import { InlineUnitInput } from '/apps/web/src/features/structure/ui/outline-rows.tsx';
 import { DeptDetails } from '/apps/web/src/features/org/ui/dept-details.tsx';
 import { WorkplaceMoveSheet } from '/apps/web/src/features/entity/ui/workplace-move-sheet.tsx';
-import { ReadInSheet } from '/apps/web/src/features/entity/ui/fresh-entity.tsx';
+import { ReadInSheet } from '/apps/web/src/ui/sheet/read-in-sheet.tsx';
 import { Sheet } from '/apps/web/src/ui/sheet/sheet.tsx';
 import { ApiError } from '@console/api';
 import '/apps/web/src/app.css';

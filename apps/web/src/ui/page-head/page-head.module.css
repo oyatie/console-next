@@ -35,6 +35,14 @@
 :where([data-experience]:not([data-experience="baseline"])) .meta > * {
   min-block-size: 0;
 }
+/* A phase line marked `below` takes the line under a band's command strip, so a count or a tool arriving in the row
+   does not wrap it and move the page under it (the attendance heads keep that room at 1280 px and wider; narrower,
+   their row can still wrap). It keeps that line while held unseen through a read. Any other phase line stays beside
+   the title. */
+:where([data-experience]:not([data-experience="baseline"])) .head[data-band] .meta:has([data-phase][data-below]) {
+  flex-basis: 100%;
+  order: 1;
+}
 :where([data-experience]:not([data-experience="baseline"])) .row > :global(.btn),
 :where([data-experience]:not([data-experience="baseline"])) .tools > :global(.btn),
 :where([data-experience]:not([data-experience="baseline"])) .primary > :global(.btn) {

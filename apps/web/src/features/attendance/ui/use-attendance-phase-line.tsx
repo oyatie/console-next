@@ -13,5 +13,6 @@ import { PhaseLine } from "../../../ui/page-head/phase-line";
 export function useAttendancePhaseLine() {
   const access = useQuery({ ...myAccessQuery, refetchOnMount: false });
   const phase = access.error ? undefined : access.data?.phase;
-  return phase ? <PhaseLine phase={phase === "OPERATING" ? "operating" : "setup"}>{t(phase === "OPERATING" ? "attendance.phase.operating" : "attendance.phase.setup")}</PhaseLine> : null;
+  // Too long to share the head's row with the period, filters and tools, the sentence takes the line under it.
+  return phase ? <PhaseLine phase={phase === "OPERATING" ? "operating" : "setup"} below>{t(phase === "OPERATING" ? "attendance.phase.operating" : "attendance.phase.setup")}</PhaseLine> : null;
 }
