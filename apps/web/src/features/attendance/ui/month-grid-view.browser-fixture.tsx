@@ -33,7 +33,8 @@ const ROWS: GridRow[] = Array.from({ length: 12 }, (_, r) => ({
   })),
   totals: { recognised: 9600, approved: 90, unrecognised: 30, not_worked: 0, blocking: 2, decision: 1 },
 }));
-const FOOTER = [{ key: "worked", label: "Worked", day: () => ROWS.length, tail: ["1600:00", "15:00", "5:00", "36"] }];
+// A footer label longer than the name and number columns are wide, in any font.
+const FOOTER = [{ key: "worked", label: "Worked, and the approved overtime of each day in hours", day: () => ROWS.length, tail: ["1600:00", "15:00", "5:00", "36"] }];
 const ISSUES = ROWS.slice(0, 3).map((row) => ({ key: row.employee_id, name: row.name }));
 
 /** The month view over real drafts, on the route its name links start from. The loading page sizes `main`. */
