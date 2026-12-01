@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { chromium, expect as expectElement, type Browser, type Page } from "@playwright/test";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import type { ViteDevServer } from "vite";
+import { listen, pickerTestServer } from "./browser-test";
+
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+beforeAll(async () => {
+  server = await pickerTestServer("picker-announce", `
+    import { createElement as h, useState } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { loadCatalog } from '@console/i18n';
+    import { ServerPicker } from '/apps/web/src/ui/server-picker/server-picker.tsx';
+    import '/apps/web/src/app.css';
+    await loadCatalog('ko');
+    function Fixture() {
+      const [failed, setFailed] = useState(false);
+      window.fail = () => setFailed(true);
+      const results = Array.from({ length: 3 }, (_, i) => ({ id: String(i), name: 'Employee ' + i }));
+      const props = { group: 'People', empty: 'No people', query: 'Employee', onQueryChange: () => {}, value: null, onChange: () => {} };
+      return h('main', null,
+        h(ServerPicker, { ...props, label: 'Text', options: [], readError: failed ? 'Text failed' : undefined }),
+        h(ServerPicker, { ...props, label: 'Element', options: [], readError: failed ? h('span', { role: 'alert' }, 'Element failed') : undefined }),
+        h(ServerPicker, { ...props, label: 'Results', options: results, readError: failed ? 'Results failed' : undefined }));
+    }
+    createRoot(document.getElementById('root')).render(h(Fixture));
+  `);
+  browser = await chromium.launch();
+  page = await browser.newPage();
+}, 60_000);
+afterAll(async () => { await browser?.close(); await server?.close(); });
+
+async function fail() {
+  await page.goto(`${server.resolvedUrls!.local[0]}picker-announce`);
+  await expectElement(page.getByRole("combobox", { name: "Results", exact: true })).toBeVisible();
+  const spoken = await listen(page);
+  await page.evaluate(() => (window as unknown as { fail: () => void }).fail());
+  await expectElement(page.getByRole("combobox", { name: "Results", exact: true })).toHaveAccessibleDescription("Results failed");
+  return spoken;
+}
+
+test("a failure that closes the list is spoken once, given as text or as its own alert", async () => {
+  const spoken = await fail();
+  expect((await spoken()).filter(text => text.includes("failed")).sort()).toEqual(["Element failed", "Text failed"]);
+});
+
+test("while results remain, only the open list's header reports the failure", async () => {
+  await fail();
+  const live = page.getByRole("status", { includeHidden: true }).or(page.getByRole("alert", { includeHidden: true })).filter({ hasText: "Results failed" });
+  await expectElement(live).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Results", exact: true }).press("ArrowDown");
+  await expectElement(page.getByRole("option")).toHaveCount(3);
+  await expectElement(page.locator(".popover").getByRole("status")).toHaveText("Results failed");
+  await expectElement(live).toHaveCount(1);
+});
