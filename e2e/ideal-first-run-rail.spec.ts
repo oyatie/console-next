@@ -42,9 +42,9 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   await admin.reload();
   const rail = setupRail(admin);
   const steps = rail.locator("[data-step]");
-  await expect(steps).toHaveCount(7);
+  await expect(steps).toHaveCount(8);
   const checklist = await read<{ steps: { key: string }[] }>("/api/v1/onboarding/checklist");
-  expect(checklist.steps.map((s) => s.key)).toEqual(["entity", "workplace", "org", "passkey", "employees", "roles", "golive"]);
+  expect(checklist.steps.map((s) => s.key)).toEqual(["entity", "workplace", "org", "passkey", "employees", "roles", "overtime", "golive"]);
   const entity = steps.first();
   expect(await entity.getByRole("link").evaluateAll((els) => els.map((el) => el.className))).toEqual(["btn btn--primary", "btn", "btn"]);
   await entity.focus();

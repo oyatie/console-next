@@ -68,6 +68,8 @@ summary::marker { line-height: 1; }
 :where(p, .notice, .alert, .field__error, .prose) :where(a), .link { color: var(--primary); text-decoration: underline 1px var(--primary-bd); text-underline-offset: 0.2em; }
 :where(p, .notice, .alert, .field__error, .prose) :where(a:hover, a:focus-visible), .link:hover, .link:focus-visible { text-decoration-color: currentcolor; }
 .link { align-self: flex-start; min-height: var(--space-5); padding: 0; border: 0; background: none; font-weight: var(--fw-medium); cursor: pointer; }
+/* A refusal's reason disclosure stands on its own line among those links: its summary keeps the same 24 px target. */
+.refusal__why > summary { min-height: var(--space-5); }
 
 /* Frame surface scope: re-declares the surface, hover, selected, ink, border, focus and select chevron roles to the
    frame roles, plus every token in tokens.css whose value references a re-declared token, so controls placed on the

@@ -25,7 +25,7 @@ function CommandReference({ requestKey, api }: { requestKey?: string; api?: ApiE
     <>
       {/* A standalone link, not words in a sentence: `.link` keeps its own 24 px target in the stacked text (WCAG 2.5.8). */}
       {requestKey && <OutcomeLink id={requestKey} className="link" />}
-      {api && !api.code.startsWith("http_") && <details><summary>{t("common.denied.why")}</summary><code translate="no">{api.code}</code></details>}
+      {api && !api.code.startsWith("http_") && <details className="refusal__why"><summary>{t("common.denied.why")}</summary><code translate="no">{api.code}</code></details>}
       <SupportReference reference={api?.supportRef ?? api?.operationId} at={api?.supportRefAt} compact={Boolean(api?.supportRef)} />
     </>
   );

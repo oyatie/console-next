@@ -121,7 +121,7 @@ export function SetupPasskey() {
           </details>
         </>}
       </div>
-      {Recovery && <Recovery status={recovery.data?.status} busy={busy} setBusy={setBusy} onError={setError} />}
+      {Recovery && <Recovery status={recovery.data?.status} consented={confirmed} busy={busy} setBusy={setBusy} onError={setError} />}
       <Button variant="primary" disabled={busy || !ready || !confirmed} aria-describedby={!confirmed ? disabledDescription : undefined} onClick={enroll}>
         {!isAppSession && <KeyRound size={16} aria-hidden />} {t(isAppSession ? "auth.setup.consent.continue" : "auth.setup.register")}
       </Button>

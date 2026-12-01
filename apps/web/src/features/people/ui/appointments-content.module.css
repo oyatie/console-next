@@ -4,3 +4,15 @@
 .workspace:has([data-read-layout]) {
   min-block-size: 100svh;
 }
+
+/* Console: the composer's first-read shape is a page's and fills the list pane, which put the notice list below the
+   pane's fold where nothing focusable lets a keyboard scroll to it. The list is drawn once that read lands (a failed
+   read's kept shape is inert and does not hold it back). */
+.composer,
+.notices {
+  display: contents;
+}
+
+.composer:has([data-read-layout]:not([inert] *)) ~ .notices {
+  display: none;
+}
