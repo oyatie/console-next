@@ -17,9 +17,11 @@ import { ko } from "../packages/i18n/src/catalogs/ko";
 test.beforeAll(() => loadCatalog("ko"));
 
 const head = (page: Page, name: string) => page.getByRole("heading", { name: new RegExp(name), level: 1 }).locator("..");
-/** Home's worklist row for one step of a person's exit case: the row opens (열기) the case at the step its link names. */
-const exitWork = (page: Page, name: string, act: "confirm_exit_hq" | "prepare_settlement") =>
-  worklist(page).rows.filter({ hasText: name }).filter({ has: page.getByRole("link", { name: t("home.inbox.open"), exact: true }).and(page.locator(`[href$="act=${act}"]`)) });
+const EXIT_STEP = { confirm_exit_hq: ko["home.inbox.reason.hr_exit_confirm_hq"], prepare_settlement: ko["home.inbox.reason.hr_exit_settle"] };
+/** Home's worklist row for one step of a person's exit case: the row names the step, and 열기 opens the case at it. */
+const exitWork = (page: Page, name: string, act: keyof typeof EXIT_STEP) =>
+  worklist(page).rows.filter({ hasText: name }).filter({ hasText: EXIT_STEP[act] })
+    .filter({ has: page.getByRole("link", { name: t("home.inbox.open"), exact: true }).and(page.locator(`[href$="act=${act}"]`)) });
 // On the record the exit card sits inside the 휴직·퇴직 section (both named for 퇴직): the inner one is the exit card.
 const exitPanel = (page: Page) => new URL(page.url()).pathname.startsWith("/people/exits/") ? page.getByRole("main") : page.getByRole("region", { name: "퇴직" }).last();
 
