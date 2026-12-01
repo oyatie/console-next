@@ -128,20 +128,22 @@ export async function buildTenant(browser: Browser, storageState: Seed) {
     "/people/$id/identifiers": `/people/${person.id}/identifiers`,
     "/access/people/$accountId": `/access/people/${me.id}`,
   };
-  await recordRoutes(admin, urls, depts, units.find(u => u.name === depts.at(-1))!.id, storageState);
-  const colleague = await moduleRecords(admin, urls, (await get("/employees?limit=1&search=000-1-0002")).items[0].id);
+  const reviewer = await recordRoutes(admin, urls, depts, units.find(u => u.name === depts.at(-1))!.id, storageState);
+  const colleague = await moduleRecords(admin, urls, (await get("/employees?limit=1&search=000-1-0002")).items[0].id, reviewer);
   expect(await headcount(api)).toBe(budget.shape.employees);
-  return { admin, urls, colleague };
+  return { admin, urls, colleague, reviewer };
 }
 
 /** Routes a tenant-made grant reaches and the ops account never holds, so a granted colleague measures them. */
 export const colleagueRoutes = ["/consulting/engagements/$engagementId", "/equipment-3r/rental-cases/$caseId"];
+/** Routes served only to an account an evaluation names; the ops account is named by none, so the subject's manager measures them. */
+export const reviewerRoutes = ["/evaluation/subjects/$subjectId", "/me/evaluations"];
 
 /**
  * Enrolls the optional modules and writes one record each through the product's API. Enrollment is a release
  * decision with no tenant API: the release operator records it in the database (docs/ops/mvp-build.md).
  */
-async function moduleRecords(admin: Page, urls: Record<string, string>, subjectId: string) {
+async function moduleRecords(admin: Page, urls: Record<string, string>, subjectId: string, reviewer: Page) {
   const token = bearerOf(admin), api = apiOf(admin, token);
   await admin.reload();
   await expect.poll(token).not.toBe("");
@@ -172,9 +174,20 @@ COMMIT;`,
   urls["/notices/$id"] = `/notices/${(await created("/notices", { title: "Synthetic notice", body: "A notice for load measurement" })).id}`;
   const cycle = await created("/evaluation/cycles", { name: "Synthetic review", kind: "REGULAR", period_label: "Synthetic period", due_date: kstDate(30) });
   urls["/evaluation/cycles/$cycleId"] = `/evaluation/cycles/${cycle.id}`;
-  // A subject's manager is an account linked to an employee: the one the record journey invited.
+  // A subject's manager is an account linked to an employee: the one the record journey invited, the reviewer.
   const manager = ((await (await api("/users")).json()).items as { id: string; employee_id: string | null }[]).find(u => u.employee_id)!;
-  urls["/evaluation/subjects/$subjectId"] = `/evaluation/subjects/${(await created("/evaluation/subjects", { cycle_id: cycle.id, employee_id: subjectId, manager_user_id: manager.id })).id}`;
+  const subject = await created("/evaluation/subjects", { cycle_id: cycle.id, employee_id: subjectId, manager_user_id: manager.id });
+  // The review is listed to its reviewer only in an open cycle, which opens once the subject's goals weigh 100%.
+  const goals = await api(`/evaluation/subjects/${subject.id}/goals`, "PUT", { goals: [{ title: "Synthetic goal", metric_kind: "KPI", target_label: "Synthetic target", weight_pct: 100 }] }, { "Idempotency-Key": crypto.randomUUID() });
+  expect(goals.status(), await goals.text()).toBe(200);
+  const opened = await api(`/evaluation/cycles/${cycle.id}/open`, "POST", undefined, { "Idempotency-Key": crypto.randomUUID() });
+  expect(opened.status(), await opened.text()).toBe(200);
+  const review = `/evaluation/subjects/${subject.id}?kind=MANAGER`;
+  urls["/evaluation/subjects/$subjectId"] = review;
+  // Anyone the review is not listed for gets an empty or denied state, a different screen from the form.
+  await reviewer.goto(review);
+  await expect(reviewer.getByRole("combobox", { name: t("evaluation.grade") }), "the reviewer is measured on the review form").toBeVisible();
+  await expect(reviewer.getByText(t("evaluation.noAssignment"))).toHaveCount(0);
   const customer = await created("/customers", { name: "Synthetic consulting customer" });
   const colleague = await firstSignIn(admin.context().browser()!, await inviteAccount(admin, "Perf Colleague", "full"));
   const colleagueToken = bearerOf(colleague), asColleague = apiOf(colleague, colleagueToken);
@@ -285,7 +298,7 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
     await subject.getByRole("button", { name: t("account.privacy.submit"), exact: true }).click();
     expect((await filed).status()).toBe(200);
     urls["/account/privacy/intake/$id"] = `/account/privacy/intake/${(await (await filed).json()).id as string}`;
-  } finally { await subject.context().close(); }
+  } catch (error) { await subject.context().close(); throw error; }
 
   await go(admin, "/payroll/setup");
   // Console sets a pay group up inline on the page, not in a sheet.
@@ -320,4 +333,6 @@ export async function recordRoutes(admin: Page, urls: Record<string, string>, de
   await admin.waitForURL(`/payroll/runs/${run.id as string}`);
   urls["/payroll/runs/$id"] = new URL(admin.url()).pathname;
   urls["/payroll/employees/$employeeId"] = `${urls["/people/$id"]!.replace("/people/", "/payroll/employees/")}?${new URLSearchParams({ period: run.attribution_month, pay_date: run.pay_date })}`;
+  // The invited employee's session stays open: the route-load run measures the evaluation routes as this account.
+  return subject;
 }

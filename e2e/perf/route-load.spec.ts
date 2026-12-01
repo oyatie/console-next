@@ -8,7 +8,7 @@ import { vendorPage } from "../flows";
 import { routeList } from "../helpers/route-list";
 import { test } from "./transport";
 import { budget } from "./budget";
-import { buildTenant, colleagueRoutes } from "./fixture";
+import { buildTenant, colleagueRoutes, reviewerRoutes } from "./fixture";
 import { assertBudget, measure, observePaint, reportActivity, summarize, type Sample } from "./measurement";
 
 test("native collector rejects a held read; unsupported LCP stays unknown", { tag: "@perf" }, async ({ page }) => {
@@ -189,15 +189,16 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
   const save = () => writeFile(path.join(dir, "route-load.json"), JSON.stringify(report, null, 2) + "\n");
   let context: BrowserContext | undefined;
   try {
-    const { admin, urls, colleague } = await test.step("Build the synthetic tenant through product controls", () => buildTenant(browser, storageState), { timeout: 1_200_000 });
+    const { admin, urls, colleague, reviewer } = await test.step("Build the synthetic tenant through product controls", () => buildTenant(browser, storageState), { timeout: 1_200_000 });
     test.setTimeout(budget.run_ms);
     const vendor = await vendorPage(browser);
-    const states = { tenant: await admin.context().storageState(), vendor: await vendor.context().storageState(), colleague: await colleague.context().storageState() };
+    const states = { tenant: await admin.context().storageState(), vendor: await vendor.context().storageState(), colleague: await colleague.context().storageState(), reviewer: await reviewer.context().storageState() };
     const origin = new URL(admin.url()).origin;
     // A setup tab must not later rotate the cookie copied into the measured context.
     await admin.context().close();
     await vendor.context().close();
     await colleague.context().close();
+    await reviewer.context().close();
     const fresh = async (realm: keyof typeof states, engine = browser) => {
       context = await engine.newContext({ storageState: states[realm], baseURL: origin, ignoreHTTPSErrors: true, locale: "ko-KR", timezoneId: "Asia/Seoul", viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
       context.setDefaultTimeout(30_000);
@@ -224,7 +225,7 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
     context = undefined;
     const failures: string[] = [];
     let lastNavigation = 0;
-    const realmOf = (route: string) => route === "/platform" ? "vendor" : colleagueRoutes.includes(route) ? "colleague" : "tenant";
+    const realmOf = (route: string) => route === "/platform" ? "vendor" : colleagueRoutes.includes(route) ? "colleague" : reviewerRoutes.includes(route) ? "reviewer" : "tenant";
     // Visit the sessions the tenant routes leave unused before their idle cutoff.
     for (const { path: route } of [...routeList].sort((a, b) => Number(realmOf(b.path) !== "tenant") - Number(realmOf(a.path) !== "tenant"))) {
       const realm = realmOf(route);
