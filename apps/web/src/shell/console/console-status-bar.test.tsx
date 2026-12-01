@@ -68,3 +68,46 @@ describe("a screen's trailing fact", () => {
     await element(footer).toContainText("Home");
   });
 });
+
+describe("the shell's own facts", () => {
+  let mounted: MountedGallery;
+
+  beforeAll(async () => {
+    mounted = await mountBrowserModule({
+      slug: "console-status-bar-title",
+      readySelector: "footer[data-surface='chrome']",
+      viewport: { width: 1440, height: 900 },
+      moduleCode: `
+        import { createElement as h, useState } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { loadCatalog, t } from '@console/i18n';
+        import { ConsoleStatusBar } from '/apps/web/src/shell/console/console-status-bar.tsx';
+        import '/apps/web/src/app.css';
+        await loadCatalog('ko');
+        document.documentElement.dataset.experience = 'console';
+        // A record route names its record once the record's read answers; until then it names the kind of page.
+        function App() {
+          const [title, setTitle] = useState(t('shellRoutes.peopleCard'));
+          return h('main', null,
+            h('button', { type: 'button', onClick: () => setTitle(t('shellRoutes.pair', { primary: '한가람', secondary: 'HK-0001' })) }, 'Answer'),
+            h(ConsoleStatusBar, { tenantName: '한결물산', currentTitle: title, inboxCount: 14, inboxExact: true }));
+        }
+        createRoot(document.getElementById('root')).render(h(App));
+      `,
+    });
+  }, 60_000);
+  afterAll(async () => {
+    await mounted?.close();
+  });
+
+  // The to-do count sat after the page's name and moved 50 px when a person's record answered and named the page.
+  test("the to-do count stays put when the page's name resolves", async () => {
+    const { page } = mounted;
+    const count = page.locator("footer[data-surface='chrome']").getByText(t("shell.needsMe.count", { count: 14 }), { exact: true });
+    const x = async () => (await count.boundingBox())!.x;
+    const before = await x();
+    await page.getByRole("button", { name: "Answer", exact: true }).click();
+    await element(page.locator("footer[data-surface='chrome']")).toContainText("한가람");
+    expect(await x()).toBe(before);
+  });
+});

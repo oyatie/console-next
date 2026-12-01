@@ -15,7 +15,6 @@ export function ConsoleStatusBar({ platform, tenantName, currentTitle, inboxCoun
     }
     const segments: { id: string; content: ReactNode; tone?: "default" | "strong" | "attention" }[] = [
       { id: "scope", content: platform ? t("shell.hub.platform") : tenantName ?? t("app.name"), tone: "strong" },
-      { id: "module", content: currentTitle },
     ];
     if (!platform && inboxCount !== undefined && inboxCount > 0) {
       segments.push({
@@ -24,6 +23,8 @@ export function ConsoleStatusBar({ platform, tenantName, currentTitle, inboxCoun
         tone: "attention",
       });
     }
+    // The page's name comes last: a record page names its record only once the record's read answers.
+    segments.push({ id: "module", content: currentTitle });
     return segments;
   }, [publishedSegments, platform, tenantName, currentTitle, inboxCount, inboxExact]);
 
