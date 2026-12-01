@@ -54,8 +54,7 @@ export function suiteRunsFixture(sha, repository, firstId = 1) {
   };
   function addRun(workflow, event) {
     const run = newRun(workflow, event);
-    const expected = workflow === 'e2e-live.yml' ? liveBrowserJobs() : [{name:'build'}, {name:'tests'}];
-    jobs.set(run.id, expected.map(job => ({...job, run_id:run.id, head_sha:sha, run_attempt:1,
+    jobs.set(run.id, suiteJobs(workflow).map(job => ({...job, run_id:run.id, head_sha:sha, run_attempt:1,
       status:'completed', conclusion:'success'})));
     return run;
   }
@@ -84,7 +83,8 @@ export function suiteRunsFixture(sha, repository, firstId = 1) {
       (!params.branch || run.head_branch === params.branch) && (!params.event || run.event === params.event))
       : jobs.get(params.run_id);
   }};
-  const testsJob = run => jobs.get(run.id).find(job => job.name === (run === liveBrowser ? 'Chromium journeys · 1' : 'tests'));
+  const testsJob = run => jobs.get(run.id).find(job => job.name === {'.github/workflows/db-tests.yml':'Database tests · shard 1',
+    '.github/workflows/e2e-live.yml':'Chromium journeys · 1', '.github/workflows/route-load.yml':'Route load performance budgets'}[run.path]);
   const callerJobs = (run, suite) => jobs.get(run.id).filter(job => job.name.startsWith(`${callerName(suite)} / `));
   return {github, requests, runs, jobs, addRun, addCaller, callerJobs, database, liveBrowser, routeLoad, caller, testsJob};
 }
