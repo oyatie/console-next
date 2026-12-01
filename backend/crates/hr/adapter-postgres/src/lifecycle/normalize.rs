@@ -246,6 +246,7 @@ mod tests {
                 error.message,
                 format!("{field} must be 200 characters or fewer")
             );
+            assert_eq!(error.errors.unwrap()[0].field, field);
         }
     }
 

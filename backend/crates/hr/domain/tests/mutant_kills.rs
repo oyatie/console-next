@@ -57,6 +57,8 @@ fn limited_text_takes_exactly_max_characters() {
         Some("가나다")
     );
     assert!(normalize_optional_limited_text(Some("가나다라".into()), 3, "f").is_err());
+    let refusal = normalize_optional_limited_text(Some("abcd".into()), 3, "f").unwrap_err();
+    assert_eq!(refusal.field.as_deref(), Some("f"));
     assert_eq!(
         normalize_optional_limited_text(Some(" ".into()), 3, "f").unwrap(),
         None
