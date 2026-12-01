@@ -103,6 +103,8 @@ test("an HR admin imports a roster: preview → dry run → apply bound to it", 
   await expect(people).toBeHidden();
   await fits("people");
   await expectAccessible(admin, "people list at 390px");
+  // 조직 sits behind the same last place: the bar's first places are the work and approval links.
+  await menu.click();
   await nav.getByRole("link", { name: t("shell.link.org"), exact: true }).click();
   await expect(admin.getByRole("heading", { name: "조직 구조", level: 1 })).toBeVisible();
   await fits("org");
