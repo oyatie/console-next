@@ -93,7 +93,7 @@ test("on a desktop a returning reader's bar and its menu landmark draw while the
 test("on a desktop a returning employee's account grows from its end as their own read adds their unit and position, and the date beside it shows only then", async () => {
   await (await openPhoneShell("LINKED", { width: 1440 })).getByRole("link").first().waitFor();
   const asked = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
-  const opened = openPhoneShell("LINKED", { width: 1440, profile: { employee_org_unit: "인사팀", employee_position: "과장" },
+  const opened = openPhoneShell("LINKED", { width: 1440, profile: { employee_org_unit: "People Ops", employee_position: "associate" },
     held: { path: "/api/v1/users/me", asked: asked.resolve, done: done.promise } });
   opened.catch(() => {});
   const account = page.locator("#console-top-account");
@@ -110,7 +110,7 @@ test("on a desktop a returning employee's account grows from its end as their ow
     await frames(page);
     const before = await places();
     done.resolve();
-    await element(account).toContainText("인사팀 과장");
+    await element(account).toContainText("People Ops associate");
     await element(date).toBeVisible();
     await frames(page);
     const after: Record<string, unknown> = await places();
