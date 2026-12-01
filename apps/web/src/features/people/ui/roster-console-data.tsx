@@ -7,6 +7,7 @@ import { type StatRowItem } from "../../../ui/key-value/key-value";
 import { selectionCount, type Selection } from "../../../ui/long-table/selection";
 import type { Review, StatusView } from "../domain/roster";
 import type { RosterOrder } from "../domain/roster-order";
+import { Widest } from "../../../ui/widest/widest";
 
 type Employee = components["schemas"]["Employee"];
 export type EmpType = "REGULAR" | "CONTRACT" | "PART_TIME";
@@ -166,7 +167,7 @@ export function buildConsoleStatusSegments({
         count: rangeTotal,
       }),
     },
-    ...(displayedCount > 0 ? [{ id: "range", content: t("people.status.barRange", { start: rangeStart, end: rangeEnd }) }] : []),
+    ...(displayedCount > 0 ? [{ id: "range", content: <Widest widest={t("people.status.barRange", { start: rangeTotal, end: rangeTotal })}>{t("people.status.barRange", { start: rangeStart, end: rangeEnd })}</Widest> }] : []),
     ...(selectedStatusText ? [{ id: "selected", tone: "strong" as const, content: selectedStatusText }] : []),
     { id: "sort", content: `${t("people.status.barSort", { label: activeSortLabel })} ${order.direction === "desc" ? "↓" : "↑"}` },
   ];
