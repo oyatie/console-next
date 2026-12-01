@@ -4,6 +4,7 @@ import { UserPlus } from "lucide-react";
 import { t } from "@console/i18n";
 import { buttonClass } from "../../../ui/button/button-class";
 import { CanvasToolbar } from "../../../ui/org-canvas/node-actions";
+import type { View } from "../../../ui/org-canvas/use-view";
 import { keepsSpot, toolsSpot, type Box, type Layout, type ToolsSpot } from "../domain/layout";
 
 import { DetailLink } from "./detail-link";
@@ -13,18 +14,21 @@ import { AddUnit } from "./add-unit";
 type Size = { w: number; h: number };
 
 /** Measured full actions, or just add when space is tight, placed clear of every box. */
-export function NodeTools({ box, layout, scale, visible, g, canEdit }: {
+export function NodeTools({ box, layout, scale, view, visible, g, canEdit }: {
   box: Box;
   layout: Layout;
   scale: number;
+  /** The canvas's pan and zoom: the user moving the chart places the toolbar again. */
+  view: View;
   visible: Pick<Box, "x" | "y" | "w" | "h">;
   g: Gestures;
   canEdit: boolean;
 }) {
   const [sizes, setSizes] = useState<Partial<Record<"full" | "compact", Size>>>({});
-  // Where it was drawn, for this box at this zoom and size: kept (with its form) while it is placed no worse.
+  // Where it was drawn, for this box, view and size: kept (with its form) while it is placed no worse, so a bar coming
+  // or going never moves it; the user panning or zooming places it again.
   const [placed, setPlaced] = useState<{ at: string; compact: boolean; spot: ToolsSpot }>();
-  const at = [box.x, box.y, box.w, box.h, scale, sizes.full?.w, sizes.full?.h, sizes.compact?.w, sizes.compact?.h].join();
+  const at = [box.x, box.y, box.w, box.h, view.x, view.y, view.zoom, sizes.full?.w, sizes.full?.h, sizes.compact?.w, sizes.compact?.h].join();
   const kept = placed?.at === at && sizes[placed.compact ? "compact" : "full"];
   const held = kept && keepsSpot(layout, placed.spot, kept.w * scale, kept.h * scale, visible) ? placed : undefined;
   const full = !held && sizes.full && toolsSpot(layout, box, scale, sizes.full.w * scale, sizes.full.h * scale, visible);

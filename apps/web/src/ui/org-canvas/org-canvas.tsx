@@ -3,7 +3,7 @@ import { Maximize, Minus, Plus } from "lucide-react";
 import { t } from "@console/i18n";
 import { Minimap, type MiniRect } from "./minimap";
 import { place } from "./place";
-import { barInsets, unzoomOf, useView, ZOOM, type Insets, type Rect } from "./use-view";
+import { barInsets, unzoomOf, useView, ZOOM, type Insets, type Rect, type View } from "./use-view";
 import s from "./org-canvas.module.css";
 
 export type CanvasHandle = { fit: () => void; reveal: (r: Rect, also?: Rect) => void };
@@ -45,9 +45,10 @@ export const OrgCanvas = forwardRef<CanvasHandle, {
   children: ReactNode;
   /**
    * Positioned in stage coordinates over the boxes but outside the stage's role (toolbars, inline fields); given the
-   * zoom, so what it places can allow for controls scaled back up to their target size.
+   * zoom, so what it places can allow for controls scaled back up to their target size, and the view, so it can tell the
+   * user moving the chart from a bar coming or going.
    */
-  layer?: ReactNode | ((zoom: number, visible: Rect) => ReactNode);
+  layer?: ReactNode | ((zoom: number, visible: Rect, view: View) => ReactNode);
   /** Changes when a different chart is shown: its first view is computed again. */
   resetKey: string;
   stage?: HTMLAttributes<HTMLDivElement>;
@@ -154,7 +155,7 @@ export const OrgCanvas = forwardRef<CanvasHandle, {
           </svg>
           {p.children}
         </div>
-        {p.layer != null && <div ref={place({ width: p.size.w, height: p.size.h, transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` })} className={`${s.stage} ${s.layer}`}>{typeof p.layer === "function" ? p.layer(view.zoom, { x: -view.x / view.zoom, y: (padding.top - view.y) / view.zoom, w: vp.w / view.zoom, h: Math.max(0, vp.h - padding.top - padding.bottom) / view.zoom }) : p.layer}</div>}
+        {p.layer != null && <div ref={place({ width: p.size.w, height: p.size.h, transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` })} className={`${s.stage} ${s.layer}`}>{typeof p.layer === "function" ? p.layer(view.zoom, { x: -view.x / view.zoom, y: (padding.top - view.y) / view.zoom, w: vp.w / view.zoom, h: Math.max(0, vp.h - padding.top - padding.bottom) / view.zoom }, view) : p.layer}</div>}
       </div>
       {p.top != null && <div ref={topBar} className={s.top}>{p.top}</div>}
       <div ref={bottomBar} className={s.bottom}>
