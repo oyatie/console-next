@@ -141,7 +141,7 @@ test("a failed background account refetch drops the previous total as well as th
   await expect(f.search).toHaveAttribute("aria-invalid", "true", { timeout: 20_000 });
   await expect(page.getByRole("listbox").getByRole("option", { name: /검색계정/ })).toHaveCount(0);
   await expect(page.locator(".popover")).toHaveCount(0);
-  await expect(page.locator(".field").filter({ has: f.search }).getByRole("status")).toHaveText(t("common.read.failedReason"));
+  await expect(page.locator(".field").filter({ has: f.search }).getByRole("alert")).toHaveText(t("common.read.failedReason"));
   await expect(page.getByRole("status").filter({ hasText: /^(0|1,271)건$/ })).toHaveCount(0);
   await expect(page.getByText("처음 50건만 표시합니다. 검색어를 더 입력해 범위를 좁히십시오.", { exact: true })).toHaveCount(0);
   expect(f.unexpected).toEqual([]);

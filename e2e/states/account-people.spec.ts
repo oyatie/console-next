@@ -335,7 +335,7 @@ test("a failed person search reports the refusal without an empty-result claim @
   await expect(page.getByRole("option", { name: "일치하는 결과가 없습니다", exact: true })).toHaveCount(0);
   await expect(page.getByText("일치하는 직원이 없습니다. 직원 기록이 없으면 먼저 직원을 등록합니다.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "0건" })).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: t("common.read.failedReason") })).toBeVisible();
+  await expect(page.locator(".field").filter({ has: search }).getByRole("alert")).toHaveText(t("common.read.failedReason"));
   // An open list would cover the retry below the field.
   await expect(page.getByRole("listbox")).toHaveCount(0);
   f.recoverSearch();

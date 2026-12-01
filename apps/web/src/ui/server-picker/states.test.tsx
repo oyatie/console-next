@@ -3,7 +3,7 @@ import { chromium, expect as expectElement, type Browser, type Page } from "@pla
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { pickerTestServer } from "./browser-test";
+import { listen, pickerTestServer } from "./browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -40,11 +40,11 @@ beforeAll(async () => {
         mode === 'entity' ? h(PickOne, { label: 'Entity', required: true, options: choices, value, onChange: setValue, group: 'Entities', empty: 'No entities' }) :
         mode.startsWith('role') ? h(RolePick, { label: 'Role', roles: choices.map(o => ({ id: o.value, name_ko: o.label, lines: [] })), value, onChange: setValue, error: mode === 'role-missing' ? 'Choose a role' : undefined }) :
         h(ServerPicker, { label: 'Person', group: 'People', empty: 'No people', query, onQueryChange: setQuery,
-          options: ['empty', 'readonly-empty', 'disabled-empty', 'error-empty'].includes(mode) ? [] : options,
+          options: ['empty', 'readonly-empty', 'disabled-empty', 'error-empty', 'error-element'].includes(mode) ? [] : options,
           value, onChange: setValue, total: mode === 'complete' ? options.length : mode === 'unknown-total' ? undefined : 2000, loading, isRequired: true,
           readOnly: mode === 'readonly' || mode === 'readonly-empty',
           disabledReason: mode === 'disabled' || mode === 'disabled-empty' ? 'Approval required' : undefined,
-          readError: mode === 'error-empty' ? 'Search failed' : undefined,
+          readError: mode === 'error-element' ? h('span', { role: 'alert' }, 'Search failed') : mode.startsWith('error-') ? 'Search failed' : undefined,
           error: mode === 'error' ? 'Choose a person' : undefined,
           escape: { kind: 'request', label: 'Request addition', note: 'Ask the owner', onRequest: () => setValue('request') } }),
         h('input', { id: 'after', 'aria-label': 'After' }),
@@ -166,6 +166,13 @@ test("a failed empty search reports the error without a no-match escape", async 
   await expectElement(input).toHaveAccessibleDescription("Search failed");
   await expectElement(page.getByText("No people", { exact: true })).toHaveCount(0);
   await expectElement(page.getByRole("button", { name: "Request addition" })).toHaveCount(0);
+});
+
+for (const mode of ["error-empty", "error-element"]) test(`a failed empty search speaks its failure once (${mode})`, async () => {
+  const spoken = await listen(page);
+  const input = await open(mode);
+  await expectElement(input).toHaveAccessibleDescription("Search failed");
+  expect((await spoken()).filter(text => text.includes("Search failed"))).toEqual(["Search failed"]);
 });
 
 test("field states use the theme tokens and preserve the read-only focus ring", async () => {
@@ -308,13 +315,26 @@ test("above 15 roles a missing role marks the search invalid and is its descript
 test("a failed account search in the grant dialog says it failed, not that no account matched", async () => {
   await open("account");
   const input = page.getByRole("combobox", { name: t("access.grants.pick") });
+  const spoken = await listen(page);
   const failed = page.waitForResponse(response => response.status() === 500 && new URL(response.url()).searchParams.get("search") === "Nobody");
   await input.fill("Nobody");
   await failed;
   const failure = t("common.failed.status", { status: "500" });
   await expectElement(input).toHaveAccessibleDescription(failure);
   await expectElement(page.locator(".popover")).toHaveCount(0);
-  await expectElement(page.getByRole("status").filter({ hasText: failure })).toBeVisible();
+  expect((await spoken()).filter(text => text.includes(failure))).toEqual([failure]);
+  await expectElement(page.locator(".field").filter({ has: input }).getByRole("alert")).toHaveText(failure);
   await expectElement(page.getByText(t("uiServerPicker.none"), { exact: true })).toHaveCount(0);
   await expectElement(page.getByText(t("access.grants.pick.none"), { exact: true })).toHaveCount(0);
+});
+
+test("a failed search that keeps its results reports the failure only in the open list's header", async () => {
+  const input = await open("error-results");
+  const live = (options?: { includeHidden: true }) => page.getByRole("status", options).or(page.getByRole("alert", options)).filter({ hasText: "Search failed" });
+  await expectElement(input).toHaveAccessibleDescription("Search failed");
+  await expectElement(live()).toHaveCount(0);
+  await input.press("ArrowDown");
+  await expectElement(page.getByRole("option")).toHaveCount(20);
+  await expectElement(page.locator(".popover").getByRole("status")).toHaveText("Search failed");
+  await expectElement(live({ includeHidden: true })).toHaveCount(1);
 });

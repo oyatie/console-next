@@ -48,7 +48,7 @@ export function ServerPicker(p: {
   /**
    * The search failed: the message stands in for the count, and the list shows neither its empty state nor the
    * no-match escape. An empty list closes, so it never covers the caller's recovery below the field, and the
-   * field's message is then the status.
+   * field's message then alerts the failure. An element brings its own alert, as `CommandError` does.
    */
   readError?: ReactElement | string;
   /** What is wrong with the pick, such as none made: the list, its count and the no-match escape stay. */
@@ -99,6 +99,9 @@ export function ServerPicker(p: {
   const none = p.value === null && !pending && p.query.trim() !== "" && !p.loading && p.readError == null && p.options.length === 0;
   const problem = p.readError ?? p.error;
   const truncated = !p.loading && p.total != null && p.options.length > 0 && p.total > p.options.length;
+  // While results remain, the list's header reports the failure. An alert is spoken when it is inserted; a status
+  // region mounted together with its text is not.
+  const alert = typeof p.readError === "string" && p.options.length === 0;
 
   return (
     <div className={css.picker} data-readonly={p.readOnly || undefined}>
@@ -124,8 +127,8 @@ export function ServerPicker(p: {
           <Input ref={input} className="field__input" placeholder={p.placeholder} onKeyDownCapture={leaveImeKey} />
         </div>
         {p.disabledReason && <Text slot="description" className={css.sub}>{p.disabledReason}</Text>}
-        {(p.reserveError || problem != null) && <div className={css.feedback} data-reserved={p.reserveError || undefined} role={p.readError != null ? "status" : undefined}>
-          <FieldError className={css.error}>{problem}</FieldError>
+        {(p.reserveError || problem != null) && <div className={css.feedback} data-reserved={p.reserveError || undefined}>
+          <FieldError className={css.error}>{alert ? <span role="alert">{problem}</span> : problem}</FieldError>
         </div>}
         <Popover ref={popover} className={`popover ${css.pop}`}>
           <div className={css.group}>
