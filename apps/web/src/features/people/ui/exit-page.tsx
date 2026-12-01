@@ -100,7 +100,8 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
   const settings = useQuery({ ...settingsQuery, enabled: Boolean(c) });
   const dueSoonDays = settings.data?.items.find((item) => item.key === "display.deadline_due_soon_days")?.value;
   const ready = !authz.isPending || !authzApplies();
-  // The facts follow the reader's grants as last read (the menu's own): known, they are drawn with the case.
+  // The head's links and the facts follow the reader's grants as last read (the menu's own): known, they are drawn with
+  // the case; unknown, neither is drawn, so nothing turns into something else under the reader when they land.
   const grants = useQuery({ ...authzQuery, enabled: authzApplies() });
   const grantsKnown = !authzApplies() || grants.data !== undefined || grants.isError;
   const actions = useCaseActions(c ?? ({ employee_id: "", next_actions: [] } as unknown as Case));
@@ -139,7 +140,7 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
         title: t("exit.list.title"), recordTitle: c && t("exit.page.title", { name: c.employee_name }),
         titleId: "exit",
         meta: c ? <>{c.employee_number ? <bdi className="code">{c.employee_number}</bdi> : null}<StatusChips c={c} /></> : undefined,
-        actions: c ? (
+        actions: c && grantsKnown ? (
           <>
             {toList ? <Link to="/people/exits" className={buttonClass("secondary", { size: "sm" })}>{t("exit.list.title")}</Link> : <Link to="/" className={buttonClass("secondary", { size: "sm" })}>{t("home.title")}</Link>}
             {c.exit_reason_code === "GROUP_TRANSFER" && c.exit_event_state !== "APPLY_FAILED" && (
