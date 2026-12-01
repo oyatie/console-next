@@ -87,7 +87,7 @@ test('proof promotes preview for a dev push or a dispatch, and production only f
       assert.equal(JSON.parse(readFileSync('promotion-proof.json')).sha, sha);
     }
     // A nightly run that shipped nothing leaves promotion nothing to publish, and it says why without failing. A green run
-    // that called no suite, such as one skipped because another run covers its commit, is no fresh green.
+    // that called no suite, such as one that skipped or waited, is no fresh green.
     for (const [change, reason] of [
       [() => { nightly.conclusion = 'failure'; }, 'nightly run 77 is not green'],
       [() => { nightly.conclusion = 'success'; nightlyJobs.splice(1); }, 'nightly run 77 called no suite'],

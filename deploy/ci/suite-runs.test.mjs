@@ -408,8 +408,8 @@ test('a planning run ignores its own unfinished run; another one in progress cov
   assert.deepEqual((await suiteGate(fixture)).refusals, [floor(fixture, 'job Plan the nightly production candidate: queued')]);
 });
 
-// The first run's promotion wakes as the backup run queued behind it starts. That run plans with the first covering the
-// commit and calls no suite, so publishing does not wait on it; one that has called a suite, or any other run, refuses.
+// The first run's promotion wakes as the backup run queued behind it starts. That run waits for that promotion and calls
+// no suite, so publishing does not wait on it; one that has called a suite, or any other run, refuses.
 test('publishing takes an unfinished scheduled run that has called no suite as no evidence', async () => {
   for (const status of ['queued', 'in_progress']) {
     const fixture = suiteRunsFixture(sha, candidate.repository);
@@ -519,7 +519,7 @@ for (const [direct, called, refused] of [
   ['red', 'green', ['db-tests.yml (failure)']],
   ['green', 'red', [caller => `nightly.yml (run ${caller.id}: job ${callerName('db-tests.yml')} / Database tests · shard 1: failure)`]],
   ['missing', 'green', []],
-  // The nightly run skips a suite already green at the candidate; the skipped calling job is no evidence either way.
+  // The nightly run skips a suite a dev push run proved at the candidate; the skipped calling job is no evidence either way.
   ['green', 'skipped', []],
   ['missing', 'skipped', ['db-tests.yml (missing candidate run)']],
 ]) test(`direct ${direct} and nightly ${called} database evidence ${refused.length ? 'refuses' : 'qualifies'} production`, async () => {

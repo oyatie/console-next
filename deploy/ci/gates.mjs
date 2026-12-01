@@ -205,7 +205,7 @@ export const planningJob = 'Plan the nightly production candidate';
 // Every nightly caller run at the candidate except `ownRun`. Any rerun, or any job in it that neither succeeded nor was
 // skipped, refuses the candidate without reading a job name, so renaming a job never forgets a red result; the caller
 // files in `suiteCallers` only grow, so moving the caller does not either. Skipped jobs ran nothing: a night that tests
-// nothing, or skips a suite already green, leaves them, and a skip caused by a failure carries that failure. A completed
+// nothing, or skips a suite a dev push run proved, leaves them, and a skip caused by a failure carries that failure. A completed
 // run in which only its planning job ran, red, is the exception: every other job needs that job, so the run called no
 // suite and carries no suite result. While `ownRun` plans, another scheduled dev run in progress with no finished red job
 // is `covering` the candidate, and `proven` is the newest scheduled dev run that ended green after calling a suite.
@@ -249,7 +249,7 @@ function callerEvidence({run, jobs}, workflow, sha, root) {
   assert.equal(calling.length, 1, `PROMOTE_ENVIRONMENT: ${workflow} needs one calling job in ${run.path}`);
   const prefix = `${calling[0].name} / `;
   const suite = jobs.filter(({name}) => typeof name === 'string' && name.startsWith(prefix));
-  // A calling job skipped as a whole, because the suite was already green, tested nothing in this run.
+  // A calling job skipped as a whole, because a dev push run proved the suite, tested nothing in this run.
   if (!suite.length) return {refusal:missingRun};
   for (const job of suite) {
     if (job.run_id !== run.id || job.head_sha !== sha || job.run_attempt !== 1) return {refusal:'job identity mismatch'};

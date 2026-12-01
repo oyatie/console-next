@@ -127,7 +127,7 @@ test('nightly guards the repository and dev, and runs each suite only when the p
     // Re-running failed jobs keeps the first plan; the re-run tests nothing, since the floor already refuses its commit.
     assert.equal(evaluate(job.if, {suites:JSON.stringify(suites)}, '2'), false, `${suite}: a re-run attempt runs no suite`);
     assert.equal(evaluate(job.if, {suites:JSON.stringify(suites.filter(other => other !== suite))}), false,
-      `${suite}: a suite already green at the commit is not run again`);
+      `${suite}: a suite a dev push run proved at the commit is not run again`);
     assert.equal(evaluate(job.if, {suites:'[]'}), false, `${suite}: a refused or proven commit runs nothing`);
     assert.equal(evaluate(job.if, {suites:''}), false, `${suite}: a skipped plan has no outputs`);
   }
@@ -422,7 +422,7 @@ test('a run waits, calling no suite, while the promotion after a green run at it
 });
 
 // A plan that failed, timed out or was cancelled called no suite: running planning again is no suite re-run.
-test('a run that failed while planning, before calling any suite, neither covers the commit nor refuses it', async () => {
+test('a run that failed while planning, before calling any suite, neither proves the commit nor refuses it', async () => {
   for (const conclusion of ['failure', 'cancelled', 'timed_out']) {
     const fixture = night();
     fixture.suiteRuns.runs['nightly.yml'] = [];
