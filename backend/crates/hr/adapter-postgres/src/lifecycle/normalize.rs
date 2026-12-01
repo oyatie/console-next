@@ -173,7 +173,11 @@ pub fn normalize_lifecycle_transition(
         event_type,
         to_status,
         to_company: normalize_optional_limited_text(body.to_company, 200, "to_company")?,
-        to_org_unit: normalize_optional_limited_text(body.to_org_unit, 200, "to_org_unit")?,
+        // A unit id wins and its own name is projected when the event is prepared.
+        to_org_unit: match body.to_org_unit_id {
+            Some(_) => None,
+            None => normalize_optional_limited_text(body.to_org_unit, 200, "to_org_unit")?,
+        },
         to_org_unit_id: body.to_org_unit_id,
         to_position,
         expected_return_date,
@@ -248,6 +252,18 @@ mod tests {
             );
             assert_eq!(error.errors.unwrap()[0].field, field);
         }
+    }
+
+    #[test]
+    fn a_transfer_by_unit_id_drops_the_unit_name_the_client_sent() {
+        let body = serde_json::json!({
+            "event_type": "TRANSFER", "effective_date": "2026-10-19", "comment": "c",
+            "to_org_unit_id": "00000000-0000-0000-0000-000000000001",
+            "to_org_unit": "u".repeat(201),
+        });
+        let transition =
+            normalize_lifecycle_transition(serde_json::from_value(body).unwrap()).unwrap();
+        assert_eq!(transition.to_org_unit, None);
     }
 
     #[test]
