@@ -309,12 +309,11 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
         await expect.soft(rows).toHaveCount(2);
         expect.soft(heights[0]).toBeLessThanOrEqual(65);
         expect.soft(heights[1]).toBeLessThanOrEqual(137);
-        const event = cell(pending, `${t("statutory.NPS")} · ${t("statutory.ACQUIRE")}`);
-        const eventLines = await event.evaluate(element => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size;
-        });
+        const label = `${t("statutory.NPS")} · ${t("statutory.ACQUIRE")}`;
+        // The label block's height over its line height counts its lines. Text tops do not: a glyph drawn from a fallback
+        // font (an optional webfont that missed its load window) sits a pixel off the rest of its line.
+        const eventLines = await cell(pending, label).getByText(label, { exact: true })
+          .evaluate(element => Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)));
         expect.soft(eventLines).toBeLessThanOrEqual(2);
         const reason = await row.evaluate((element, text) => {
           const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
