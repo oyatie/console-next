@@ -1,7 +1,7 @@
 tags: [evaluation]
 operationId: getEvaluationSubject
 summary: Get an evaluation subject
-description: Submit-only callers receive 404 for subjects not assigned to them; read-capable callers can read visible subjects.
+description: Cycle readers read a whole subject, except their own (their linked employee, or another record of the same person), which they read as its reviewer does. Other callers read only a subject an enrollment names them on as the self or manager reviewer, and receive 404 otherwise. A reviewer's body carries the goals and the caller's own review; the other review, the calibration and the final grade are left out.
 security: [{ bearerAuth: [] }]
 parameters: [{ $ref: '#/components/parameters/EvaluationSubjectId' }]
 responses:

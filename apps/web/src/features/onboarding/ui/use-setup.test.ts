@@ -64,7 +64,7 @@ test.each([500, 503])("an authz %s still reads the server-enforced setup checkli
   expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: true }));
 });
 
-test.each([{ caps: [] }, { caps: [{ permission: "request_only" }] }])("a successful authz read without a held grant skips the checklist: $caps", ({ caps }) => {
+test.each([{ caps: [] }, { caps: [{ permission: "request_only" }] }, { caps: [{ feature: "served_evaluation_tasks", permission: "allow" }] }])("a successful authz read without a held grant skips the checklist: $caps", ({ caps }) => {
   capabilities = caps;
   answer({ isFetchedAfterMount: true });
   const result = useSetupChecklist();

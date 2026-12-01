@@ -120,6 +120,12 @@ pub(crate) async fn get_me_authz(
     let compliance = enabled.contains(&TenantModule::Compliance);
     let consulting = enabled.contains(&TenantModule::Consulting);
     let calendar = enabled.contains(&TenantModule::Calendar);
+    // The review list is open to every caller its door admits; the entry waits for an enrollment.
+    let tasks = evaluation
+        && tasks
+        && (state.evaluation_enrolled)(state.pool().clone(), principal.org_id, principal.user_id)
+            .await
+            .map_err(RestError::from_kernel)?;
     Ok(Json(served_authz_projection(
         &principal,
         ServedModules {
@@ -158,7 +164,7 @@ pub(crate) async fn get_me_authz(
                 consulting && manage_consulting,
             ),
             calendar,
-            evaluation_tasks: evaluation && tasks,
+            evaluation_tasks: tasks,
             evaluation_cycles: (evaluation && read_cycles, evaluation && create_cycles),
         },
     )))

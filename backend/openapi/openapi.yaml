@@ -14765,10 +14765,11 @@ paths:
     get:
       tags: [evaluation]
       operationId: listMyEvaluationTasks
-      summary: List the authenticated submitter's evaluation tasks
+      summary: List the caller's evaluation review tasks
+      description: Any account acting as itself may read the list. It holds the self and manager reviews, not yet submitted, that enrollments in open cycles name the caller for, and is empty when there are none.
       security: [{ bearerAuth: [] }]
       responses:
-        '200': { description: Submitter task page., content: { application/json: { schema: { $ref: '#/components/schemas/EvaluationTaskPage' } } } }
+        '200': { description: Review task page., content: { application/json: { schema: { $ref: '#/components/schemas/EvaluationTaskPage' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -14794,7 +14795,7 @@ paths:
       tags: [evaluation]
       operationId: getEvaluationSubject
       summary: Get an evaluation subject
-      description: Submit-only callers receive 404 for subjects not assigned to them; read-capable callers can read visible subjects.
+      description: Cycle readers read a whole subject, except their own (their linked employee, or another record of the same person), which they read as its reviewer does. Other callers read only a subject an enrollment names them on as the self or manager reviewer, and receive 404 otherwise. A reviewer's body carries the goals and the caller's own review; the other review, the calibration and the final grade are left out.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/EvaluationSubjectId' }]
       responses:
@@ -14809,6 +14810,7 @@ paths:
       tags: [evaluation]
       operationId: calibrateEvaluationSubject
       summary: Record a calibrated grade for an evaluation subject
+      description: Calibration requires four eyes. The calibrator must differ from the manager evaluator and must not be the subject (their linked employee, or another record of the same person); either case returns 409.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/EvaluationSubjectId' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CalibrateEvaluationSubjectRequest' } } } }
@@ -14825,7 +14827,8 @@ paths:
     put:
       tags: [evaluation]
       operationId: replaceEvaluationGoals
-      summary: Replace all typed goals for an assigned or managed subject
+      summary: Replace all typed goals for an evaluation subject
+      description: Cycle managers replace goals on any subject, and the subject's manager reviewer on that subject; others receive 404. The response is the subject as the caller reads it.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/EvaluationSubjectId' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReplaceEvaluationGoalsRequest' } } } }
@@ -14843,7 +14846,7 @@ paths:
       tags: [evaluation]
       operationId: saveEvaluationReview
       summary: Save a draft self or manager review
-      description: Review kind is lowercase `self` or `manager`; unassigned submitters receive 404.
+      description: Review kind is lowercase `self` or `manager`; a caller the enrollment does not name for that kind receives 404.
       security: [{ bearerAuth: [] }]
       parameters:
       - $ref: '#/components/parameters/EvaluationSubjectId'
@@ -14863,7 +14866,7 @@ paths:
       tags: [evaluation]
       operationId: submitEvaluationReview
       summary: Submit a saved self or manager review
-      description: Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays.
+      description: Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays; a caller the enrollment does not name for that kind receives 404.
       security: [{ bearerAuth: [] }]
       parameters:
       - $ref: '#/components/parameters/EvaluationSubjectId'
