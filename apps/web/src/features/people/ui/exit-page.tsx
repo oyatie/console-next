@@ -108,11 +108,13 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
   const [receipt, setReceipt] = useState<string | null>(null);
   const pageActive = usePageActive();
   const handled = useRef(false);
+  const settled = Boolean(c && ready && !trail.isPending);
+  // The step's form is drawn once the trail settles, however long that takes: focus it then, once.
   useEffect(() => {
-    if (!c || !act || !ready || handled.current) return;
+    if (!settled || !act || handled.current) return;
     handled.current = true;
     if (offered && act === actions.forward) focusSoon("exit-now");
-  }, [c, act, ready, offered, actions.forward]);
+  }, [settled, act, offered, actions.forward]);
   const clearAct = () => void navigate({ search: {}, replace: true });
   const close = () => { setClosing(null); clearAct(); };
   const done = (message: string) => {
@@ -122,7 +124,6 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
     clearAct();
     focusSoon("exit-receipt", "exit");
   };
-  const settled = Boolean(c && ready && !trail.isPending);
   const statusChip = c ? labeled(EXIT_CASE_STATUS, c.status) : null;
 
   return (
@@ -245,12 +246,12 @@ function CaseBody({ c }: { c: Case }) {
   const [receipt, setReceipt] = useState<string | null>(null);
   const pageActive = usePageActive();
   const handled = useRef(false);
-  // A forward step the link names is the inline form: focus it once.
+  // A forward step the link names is the inline form, drawn once the trail settles: focus it then, once.
   useEffect(() => {
-    if (!act || !ready || handled.current) return;
+    if (!act || !ready || trail.isPending || handled.current) return;
     handled.current = true;
     if (offered && act === forward) focusSoon("exit-now");
-  }, [act, ready, offered, forward]);
+  }, [act, ready, trail.isPending, offered, forward]);
   const clearAct = () => void navigate({ search: {}, replace: true });
   const close = () => {
     setClosing(null);
