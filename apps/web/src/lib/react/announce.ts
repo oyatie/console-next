@@ -129,8 +129,7 @@ export function useRoutePresentation(pathname: string, ready: boolean) {
     };
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(update); };
     const observer = new MutationObserver(schedule);
-    document.addEventListener("pointerdown", stopFocus, true);
-    document.addEventListener("keydown", stopFocus, true);
+    const unlisten = onUserInput(stopFocus);
     if (ready) {
       observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["data-console-scope", "data-phase-pending", "hidden"] });
       schedule();
@@ -139,8 +138,7 @@ export function useRoutePresentation(pathname: string, ready: boolean) {
       observer.disconnect();
       cancelAnimationFrame(frame);
       cancelFocus?.();
-      document.removeEventListener("pointerdown", stopFocus, true);
-      document.removeEventListener("keydown", stopFocus, true);
+      unlisten();
     };
   }, [pathname, ready]);
 }
