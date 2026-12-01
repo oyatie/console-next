@@ -56,13 +56,15 @@ export function AppointmentsContent({ tabs }: { tabs?: ReactNode } = {}) {
               : undefined,
           }}
           notes={
-            <AccessGate {...peopleAccess.appointments}>
-              {receipt && <Receipt state="recorded" message={receipt} />}
-              <BulkPage embedded />
-              {bulk === "paste" && <Suspense fallback={null}><BulkSheet source={{ paste: "" }} onClose={close} onDone={message => { setReceipt(message); close(); }} /></Suspense>}
-            </AccessGate>
+            <div className={s.composer}>
+              <AccessGate {...peopleAccess.appointments}>
+                {receipt && <Receipt state="recorded" message={receipt} />}
+                <BulkPage embedded />
+                {bulk === "paste" && <Suspense fallback={null}><BulkSheet source={{ paste: "" }} onClose={close} onDone={message => { setReceipt(message); close(); }} /></Suspense>}
+              </AccessGate>
+            </div>
           }
-          list={<AccessGate {...peopleAccess.notices} layout="list"><NoticeListPage embedded /></AccessGate>}
+          list={<div className={s.notices}><AccessGate {...peopleAccess.notices} layout="list"><NoticeListPage embedded /></AccessGate></div>}
           statusSegments={[{ id: "scope", tone: "strong", content: t("roster.page.appointments") }]}
         />
       )}
