@@ -153,9 +153,21 @@ for (const look of ["console", "baseline"] as const) test(`a chosen box's toolba
   await hq.getByText("본사", { exact: true }).first().click();
   const tools = page.getByRole("toolbar", { name: t("structure.tools.label", { name: "본사" }), exact: true });
   await expect(tools).toHaveAttribute("data-ready", "true");
-  const frames = (n: number) => page.evaluate(n => new Promise(done => { const next = () => (--n ? requestAnimationFrame(next) : done(null)); requestAnimationFrame(next); }), n);
-  await frames(2);
-  const placed = await tools.evaluate(el => { const { x, y, width, height } = el.getBoundingClientRect(); return `${x},${y},${width}x${height},${el.isConnected}`; });
+  const frames = (count: number) => page.evaluate(n => new Promise(done => { const next = () => (--n ? requestAnimationFrame(next) : done(null)); requestAnimationFrame(next); }), count);
+  // The click also opens the box's side panel, which narrows the canvas; a bottom bar that wraps then is measured a
+  // frame later and the toolbar is placed again. Wait that out (ten frames alike) before Find closes.
+  await expect(page.getByRole("complementary", { name: "본사", exact: true })).toBeVisible();
+  const placed = await tools.evaluate(el => new Promise<string>(done => {
+    let last = "", alike = 0;
+    const tick = () => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const now = `${x},${y},${width}x${height},${el.isConnected}`;
+      alike = now === last ? alike + 1 : 0;
+      last = now;
+      if (alike >= 10) done(now); else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
   // Every frame from the key press on, while the find's bars and status leave and the canvas measures what is left.
   await tools.evaluate(el => {
     const seen: string[] = [];
