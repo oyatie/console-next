@@ -219,6 +219,17 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   await routeReady(admin, changeUrl);
   await expect(admin.getByText("반려 사유: 시행일을 다음 달로 바꿔 다시 올려 주십시오")).toBeVisible();
   await expect(admin.getByRole("status").filter({ hasText: "다시 기안해 상신했습니다" })).toHaveCount(0);
+  // The approver opening the redraft cold, before any record is read, gets the same link once the original's read
+  // lands, and nothing on the page moves when it does.
+  const cold = await exec.context().newPage();
+  const redraftUrl = new URL(`/org/changes/${redraft.id}`, changeUrl).href;
+  await cold.bringToFront();
+  await cold.goto(redraftUrl);
+  await routeReady(cold, redraftUrl);
+  await expect(cold.getByRole("link", { name: t("orgChange.supersedes", { code: original.code }) })).toHaveAttribute("href", new URL(changeUrl).pathname);
+  await checkScreen(cold, "org change page (redraft opened cold)");
+  await cold.close();
+  await admin.bringToFront();
   // Once redrafted, the rejected original leaves the default view; the redraft is the one in progress.
   await go(admin, "/org/changes");
   await expect(admin.getByRole("button", { name: "진행 중 1" })).toBeVisible();
