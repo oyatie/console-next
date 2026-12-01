@@ -22,15 +22,15 @@ const screen = createRoute({
 /** Rows that open their record from the URL, as screens do: a record body far longer than the window. */
 export function Screen() {
   const { sel, note } = screen.useSearch();
-  const navigate = screen.useNavigate();
   const [renders, setRenders] = useState(0);
-  const open = (id?: string) => void navigate({ search: { sel: id }, replace: true });
+  // The app's own routes type `navigate`; this screen is not one, so it moves through the history the router follows.
+  const open = (id?: string) => router.history.replace(id ? `${screen.fullPath}?sel=${id}` : screen.fullPath);
   return (
     <PaneGrid
       main={<>
         {["a", "b"].map(id => <button key={id} type="button" onClick={() => open(id)}>{`Row ${id}`}</button>)}
         <button type="button" onClick={() => setRenders(renders + 1)}>Render</button>
-        <button type="button" onClick={() => void navigate({ search: { sel, note: (note ?? 0) + 1 }, replace: true })}>Note</button>
+        <button type="button" onClick={() => router.history.replace(`${screen.fullPath}?sel=${sel}&note=${(note ?? 0) + 1}`)}>Note</button>
       </>}
       record={sel ? { id: sel, label: `Record ${sel}`, onClose: () => open(), children: <>{Array.from({ length: 200 }, (_, line) => <p key={line}>{`Line ${line + 1}`}</p>)}</> } : null}
     />
