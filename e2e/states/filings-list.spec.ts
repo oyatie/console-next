@@ -314,7 +314,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
         // font (an optional webfont that missed its load window) sits a pixel off the rest of its line.
         const eventLines = await cell(pending, label).getByText(label, { exact: true })
           .evaluate(element => Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight)));
-        expect.soft(eventLines).toBeLessThanOrEqual(2);
+        expect.soft(eventLines, "the filing event stays on one line at desk width").toBe(1);
         const reason = await row.evaluate((element, text) => {
           const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
           while (walker.nextNode()) {
