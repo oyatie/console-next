@@ -6,6 +6,7 @@ import { failure, id, structure } from "./mock/fixtures";
 import { mockRoute } from "./mock/route";
 import { mockEntityRecord } from "./states/entity-record";
 import { routeReady } from "./flows";
+import { EXPERIENCE_KEY } from "../apps/web/src/lib/prefs";
 
 test.beforeAll(() => loadCatalog("ko"));
 const tabNav = (page: Page) => page.getByRole("navigation", { name: t("structure.tabs"), exact: true });
@@ -133,6 +134,41 @@ for (const phase of ["OPERATING", "SETUP"] as const) test(`on a phone the chart 
     await expect(views).toBeVisible();
     expect(await pixelBox(head)).toEqual(painted);
   } finally { release(); }
+});
+
+// A chosen box's toolbar is where the user aims next: Find closing (its crumbs and its status leave, room opens around
+// the toolbar) must not move it under the pointer, in either look.
+for (const look of ["console", "baseline"] as const) test(`a chosen box's toolbar holds when Find closes (${look})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [EXPERIENCE_KEY, look] as const);
+  await fixture(page);
+  await page.goto("/org");
+  await routeReady(page);
+  await expect(page.locator("html")).toHaveAttribute("data-experience", look);
+  const find = page.getByRole("searchbox", { name: t("structure.find.label"), exact: true });
+  await find.fill("본사");
+  await find.press("Enter");
+  const hq = page.getByRole("region", { name: t("structure.chart.label"), exact: true }).getByRole("treeitem", { name: /^본사,/ });
+  await expect(hq).toHaveAttribute("data-s", /\bnow\b/);
+  await hq.getByText("본사", { exact: true }).first().click();
+  const tools = page.getByRole("toolbar", { name: t("structure.tools.label", { name: "본사" }), exact: true });
+  await expect(tools).toHaveAttribute("data-ready", "true");
+  const frames = (n: number) => page.evaluate(n => new Promise(done => { const next = () => (--n ? requestAnimationFrame(next) : done(null)); requestAnimationFrame(next); }), n);
+  await frames(2);
+  const placed = await tools.evaluate(el => { const { x, y, width, height } = el.getBoundingClientRect(); return `${x},${y},${width}x${height},${el.isConnected}`; });
+  // Every frame from the key press on, while the find's bars and status leave and the canvas measures what is left.
+  await tools.evaluate(el => {
+    const seen: string[] = [];
+    (window as typeof window & { toolsSeen: string[] }).toolsSeen = seen;
+    const tick = () => { const { x, y, width, height } = el.getBoundingClientRect(); seen.push(`${x},${y},${width}x${height},${el.isConnected}`); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  await find.press("Escape");
+  await expect(find).toHaveValue("");
+  await frames(30);
+  const seen = await page.evaluate(() => (window as typeof window & { toolsSeen: string[] }).toolsSeen);
+  expect(seen.length).toBeGreaterThan(20);
+  expect(new Set(seen), "the toolbar's box in every frame after Escape").toEqual(new Set([placed]));
 });
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`stable page head and accessible panels at ${width} ${theme}`, async ({ page }) => {
