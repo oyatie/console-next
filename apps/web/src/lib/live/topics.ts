@@ -41,8 +41,8 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   import_run: { paths: [...EMPLOYEE_READS, "/api/v1/employee-import-runs", "/api/v1/org-units", "/api/v1/onboarding"] },
   console_rollout: { paths: ["/api/v1/console/rollout", "/api/v1/me/workspace"] },
   workspace: { paths: ["/api/v1/me/workspace"] },
-  // Tenant-wide policy (settings, module enrollment, go-live) reaches every session: it re-reads its own access, which
-  // the route gates and the screens' controls decide from.
+  // Tenant-wide policy (settings, module enrollment, go-live) reaches every session: it re-reads its own access, both the
+  // capability read the screens decide from and the effective access the main menu is drawn from at the next navigation.
   tenant_settings: { paths: ["/api/v1/settings", "/api/v1/me/authz", "/api/v1/access/me"] },
   user: { detail: "/api/v1/users", paths: ["/api/v1/me/authz", "/api/v1/users", "/api/v1/directory", "/api/v1/access", "/api/v1/onboarding", "/api/v1/me/action-inbox"] },
   // A role or its assignment changes who may do what, this user's own grants included.

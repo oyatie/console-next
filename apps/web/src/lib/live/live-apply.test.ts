@@ -159,7 +159,7 @@ test.each(["reset", "change"] as const)("a held view refreshes module access on 
   }
 });
 
-test("a tenant policy change re-reads the access the route gates decide from, even on a held view", async () => {
+test("a tenant policy change re-reads the effective access the main menu is drawn from, even on a held view", async () => {
   const release = holdLive(true);
   const access = vi.fn(async () => ({ entries: [] }));
   const stop = new QueryObserver(qc, { ...get("/api/v1/access/me"), queryFn: access }).subscribe(() => {});
