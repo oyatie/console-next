@@ -13,6 +13,8 @@ import { Button } from "../../../ui/button/button";
 import { TextInput } from "../../../ui/field/field";
 import { PopoverButton } from "../../../ui/popover/popover-button";
 import { Masked } from "../../../ui/record/masked";
+import { Widest } from "../../../ui/widest/widest";
+import { maskedDigits } from "../domain/card";
 import s from "./card.module.css";
 
 type Props = { masked: string; field: string; who: string; wrapMask?: boolean; reveal?: (reason: string, note: string) => Promise<{ value: string; displaySeconds: number }> };
@@ -64,12 +66,23 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
     return () => { clearTimeout(timer); document.removeEventListener("keydown", escape); };
   }, [shown, hide]);
   const ready = picked && (!picked.requiresNote || note.trim());
+  // A number's mask has the number's shape: its slot is also sized for the digits, so in a face where a bullet and a
+  // digit differ the value takes the mask's place moving nothing.
+  const digits = maskedDigits(masked);
+  const value = shown ? <code className={s.revealValue}>{shown.value}</code> : <Masked>{masked}</Masked>;
+  // Both buttons carry both labels, one unseen: the show and hide buttons are one width, so the swap moves nothing.
+  const label = (hiding: boolean) => <bdi className={s.revealLabel}>
+    <bdi data-hidden={hiding || undefined} aria-hidden={hiding || undefined}><Eye size={13} aria-hidden />{t("empCard.reveal.show")}</bdi>
+    <bdi data-hidden={!hiding || undefined} aria-hidden={!hiding || undefined}><EyeOff size={13} aria-hidden />{t("empCard.reveal.hide")}</bdi>
+  </bdi>;
   return (
     <span className={s.reveal} data-wrap-mask={wrapMask || undefined} id={scope} tabIndex={-1}>
-      {shown ? <code className={s.revealValue}>{shown.value}</code> : <Masked>{masked}</Masked>}
+      {digits ? <Widest widest={digits} reserve={s.revealValue}>{value}</Widest> : value}
+      {/* The timer and the button wrap as one, so masked and shown the reveal breaks its lines alike in a narrow column. */}
+      <bdi className={s.revealActs}>
       <output role={shown ? "timer" : undefined} data-hidden={!shown || undefined} aria-hidden={!shown}>{t("empCard.reveal.remaining", { seconds })}</output>
-      {shown ? <Button variant="ghost" onClick={hide}><EyeOff size={13} aria-hidden /> {t("empCard.reveal.hide")}</Button> : (
-      <PopoverButton wide label={t("empCard.reveal.open", { field })} trigger={<><Eye size={13} aria-hidden />{t("empCard.reveal.show")}</>} title={<><Eye size={14} aria-hidden />{t("empCard.reveal.title", { field, who })}</>}>
+      {shown ? <Button variant="ghost" onClick={hide}>{label(true)}</Button> : (
+      <PopoverButton wide label={t("empCard.reveal.open", { field })} trigger={label(false)} title={<><Eye size={14} aria-hidden />{t("empCard.reveal.title", { field, who })}</>}>
         {(close) => <>
           <ReasonCodeField domain="rrn_reveal" label={t("empCard.rrn.why")} value={why} onChange={setWhy} look="chips" />
           {picked?.requiresNote && <TextInput aria-label={t("empCard.rrn.note")} placeholder={t("empCard.rrn.note")} value={note} onChange={(e) => setNote(e.target.value)} />}
@@ -82,6 +95,7 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
         </>}
       </PopoverButton>
       )}
+      </bdi>
     </span>
   );
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog } from "@console/i18n";
 import { prepareFonts, screen } from "./fonts";
@@ -56,4 +57,24 @@ test("a boot screen waits for boot copy without loading the screen catalog", asy
     copy.resolve();
     await expect(loading).resolves.toBe(module);
   } finally { copy.resolve(); vi.doUnmock("@console/i18n"); }
+});
+
+// The face a screen is drawn in is chosen once, before the first paint: only prepareFonts sets the fallback flag (it never
+// clears it), it forces the one boot face, and the root is created after it. Anything else could swap a painted screen's face.
+test("the face is chosen once before the first paint and nothing swaps it after", () => {
+  const web = new URL("../../", import.meta.url);
+  const files = [...readdirSync(new URL("src", web), { recursive: true, encoding: "utf8" }).filter(f => /\.(tsx?|jsx?)$/.test(f) && !/\.test\./.test(f)).map(f => `src/${f}`), "index.html"];
+  const found: Record<string, string[]> = {};
+  for (const file of files) {
+    const lines = readFileSync(new URL(file, web), "utf8").split("\n").map(line => line.trim()).filter(line => /fontFallback|font-fallback|fonts\.(load|add|delete|clear)\(|new FontFace\(/.test(line));
+    if (lines.length) found[file] = lines;
+  }
+  expect(found).toEqual({
+    "src/lib/fonts.ts": [
+      'document.documentElement.dataset.fontFallback = "";',
+      "await document.fonts.load(`1em ${JSON.stringify(preload.dataset.uiFont)}`);",
+      'document.documentElement.dataset.fontFallback = "";',
+    ],
+  });
+  expect(readFileSync(new URL("src/main.tsx", web), "utf8")).toMatch(/void prepareFonts\(\)\.then\(\(\) => createRoot\(/);
 });

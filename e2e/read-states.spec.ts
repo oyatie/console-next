@@ -55,22 +55,15 @@ test.describe("one state contract across console routes", () => {
   // The vendor page is shared by the worker's other specs.
   test.afterAll(async () => { await Promise.all([admin?.context().close(), exec?.context().close()]); });
 
-  for (const width of [1440, 390]) test(`account-name font swap keeps top-bar controls in place at ${width}px`, async () => {
+  // A face never swaps after the first draw (every face is font-display: optional and the fallback flag is only ever set),
+  // which the font policy's own tests hold; this journey judges the name as drawn.
+  for (const width of [1440, 390]) test(`account name leaves the top-bar controls clear at ${width}px`, async () => {
     const page = await admin.context().newPage();
     await page.setViewportSize({ width, height: 900 });
     try {
       await page.goto("/attendance");
       await routeReady(page);
-      const positions = await shell(page).banner.evaluate(async (top, accountText) => {
-        await document.fonts.ready;
-        const name = top.querySelector<HTMLElement>(accountText)!;
-        const rects = () => [...top.querySelectorAll("button, a, select")].map(control => control.getBoundingClientRect().toJSON());
-        name.style.fontFamily = "sans-serif";
-        const fallback = rects();
-        name.style.removeProperty("font-family");
-        return { fallback, loaded: rects() };
-      }, shellSelectors().accountText);
-      expect(positions.loaded).toEqual(positions.fallback);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       if (width === 390) {
         // On a phone the name may shorten, but it never draws over the controls beside it.
         const overlaps = await shell(page).banner.evaluate((top, accountText) => {

@@ -121,7 +121,7 @@ export function CertCard({ e, r, act, operating, onOriginal, showCheck = false, 
         <FactRow no={11} label={t("entityRecord.field.email")} action={fix(f.email)}>{c?.e_invoice_email || none}</FactRow>
         <FactRow label={t("entityRecord.field.issued")} action={fix(f.issued)}>{f.issued.current}</FactRow>
       </div>
-      {showCheck && <NtsCheck flat={flat} historical={lock === "asof"} registration={r} entity={e} canManage={e.can_manage && !locked} onAttach={() => act.attach(r.id)} />}
+      {showCheck && <NtsCheck flat={flat} historical={lock === "asof"} registration={r} entity={e} canManage={e.can_manage && !locked} held={lock === "loading"} onAttach={() => act.attach(r.id)} />}
       {statusing && <RegistrationStatusSheet e={e} r={r} onClose={() => setStatusing(false)} />}
       {voiding && <VoidRegistration r={r} entityId={e.id} onClose={() => { setVoiding(false); requestAnimationFrame(() => voidTrigger.current?.focus()); }} />}
     </section>

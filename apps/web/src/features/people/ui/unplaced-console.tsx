@@ -40,7 +40,6 @@ export function UnplacedConsole() {
               crumbs={<Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("unplaced.crumbTodo")} />}
               title={t("unplaced.title")}
               meta={<PhaseLine phase={setup ? "setup" : "operating"}>{t(setup ? "unplaced.phaseSetup" : "unplaced.phaseOp")}</PhaseLine>}
-              tools={<span className={s.sum} aria-busy={queue.isPending}>{queue.isSuccess ? t("unplaced.sum", { left: queue.data.count, parts, done: placedCount }) : "—"}</span>}
               actions={<Link to="/people" search={{}} className={buttonClass("ghost")}>{t("unplaced.back")}</Link>}
             />
           </PageHeadingLevel>

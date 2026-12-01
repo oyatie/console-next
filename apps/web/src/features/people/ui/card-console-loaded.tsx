@@ -55,7 +55,7 @@ const PATH_SEP = " › ";
 function buildCardMeta({
   d, c, own, today, certsCount, documents, tab, act, jumpTo, onTab, go, open, pos, dismiss,
 }: {
-  d: Detail; c: ReturnType<typeof useCard>; own: boolean; today: string; certsCount?: number;
+  d: Detail; c: ReturnType<typeof useCard>; own: boolean; today: string; certsCount?: number | null;
   documents: boolean; tab: CardTab; act?: string; jumpTo: (id: string) => void;
   onTab: (t: CardTab) => void; go: (other: string) => void; open: (next: string, from?: string) => void;
   pos: UnitPosition | null; dismiss: () => void;
@@ -143,7 +143,7 @@ function buildCardMeta({
           {d.employment?.employment_type ? <Chip>{label(EMPLOYMENT_TYPE, d.employment.employment_type)}</Chip> : null}
           {next ? <Chip tone="info">{t("people.nextEvent.chip")}</Chip> : null}
           {c.manage ? <BindingReviewChip subjectId={e.id} required={e.identity_review_required} onOpen={() => open("identity")} /> : e.identity_review_required ? <Chip tone="warn">{t("people.identityReview")}</Chip> : null}
-          {certsCount !== undefined ? <Chip tone="outline">{t("people.panel.certsCount", { count: certsCount })}</Chip> : null}
+          {certsCount != null ? <Chip tone="outline">{t("people.panel.certsCount", { count: certsCount })}</Chip> : null}
         </>
       ),
       actions: c.editable ? (
@@ -167,7 +167,7 @@ function buildCardMeta({
 }
 
 export function LoadedConsoleCard(props: {
-  d: Detail; q: ReadState; act?: string; back?: string; tab: CardTab; documents: boolean; certsCount?: number;
+  d: Detail; q: ReadState; act?: string; back?: string; tab: CardTab; documents: boolean; certsCount?: number | null;
   actionsOpened: boolean; done: Done | null; setDone: (d: Done | null) => void; current: string;
   contract: ContractEdit; setContract: (c: ContractEdit) => void; open: (next: string, from?: string) => void;
   close: () => void; onTab: (t: CardTab) => void; go: (other: string) => void; jumpTo: (id: string) => void;

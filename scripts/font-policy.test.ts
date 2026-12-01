@@ -12,7 +12,10 @@ test("built optional subsets stay within the base font preload budget", async ()
     await build({ configFile: resolve("apps/web/vite.config.ts"), configLoader: "native", root: resolve("apps/web"), logLevel: "silent", build: { outDir: resolve(temp, "dist"), rollupOptions: { input } } });
     const dist = resolve(temp, "dist");
     const css = readdirSync(resolve(dist, "assets")).filter(f => f.endsWith(".css")).map(f => readFileSync(resolve(dist, "assets", f), "utf8")).join("\n");
-    const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(m => m[1]!).filter(face => face.includes("Pretendard Variable"));
+    const declared = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(m => m[1]!);
+    // No face of any family may swap into a painted screen: a face that misses the first paint is never used.
+    for (const face of declared) expect(face).toMatch(/font-display:optional/);
+    const faces = declared.filter(face => face.includes("Pretendard Variable"));
     // Keep all 92 optional faces for names outside the UI catalogs.
     expect(faces).toHaveLength(93);
     for (const face of faces) {
@@ -33,3 +36,16 @@ test("built optional subsets stay within the base font preload budget", async ()
     expect(css).not.toContain("Pretendard Fallback");
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }, 30_000);
+
+// The build check above sees the faces app.css brings in. A face declared in any other stylesheet, or a package's
+// stylesheet imported from one, would escape it and could swap into a painted screen.
+test("every face a source stylesheet declares is optional, and only app.css brings in a package's faces", () => {
+  const sheets = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+    entry.name === "node_modules" ? [] : entry.isDirectory() ? sheets(`${dir}/${entry.name}`) : entry.name.endsWith(".css") ? [`${dir}/${entry.name}`] : []);
+  const found = ["apps/web/src", "apps/web/public", "packages"].flatMap(sheets).map(file => ({ file, css: readFileSync(file, "utf8") }));
+  const faces = found.flatMap(({ file, css }) => [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(m => ({ file, face: m[1]! })));
+  expect(faces.length).toBeGreaterThan(0);
+  for (const { file, face } of faces) expect(face, file).toMatch(/font-display:\s*optional/);
+  const imports = found.flatMap(({ file, css }) => [...css.matchAll(/@import\s+(?:url\()?["']([^"']+)["']/g)].filter(m => !m[1]!.startsWith(".")).map(m => `${file} ${m[1]}`));
+  expect(imports.filter(line => !line.startsWith("apps/web/src/app.css "))).toEqual([]);
+});
