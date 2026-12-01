@@ -13,6 +13,7 @@ import { Button } from "../../../ui/button/button";
 import { TextInput } from "../../../ui/field/field";
 import { PopoverButton } from "../../../ui/popover/popover-button";
 import { Masked } from "../../../ui/record/masked";
+import { Widest } from "../../../ui/widest/widest";
 import s from "./card.module.css";
 
 type Props = { masked: string; field: string; who: string; wrapMask?: boolean; reveal?: (reason: string, note: string) => Promise<{ value: string; displaySeconds: number }> };
@@ -64,9 +65,9 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
     return () => { clearTimeout(timer); document.removeEventListener("keydown", escape); };
   }, [shown, hide]);
   const ready = picked && (!picked.requiresNote || note.trim());
-  // A number's mask has the number's shape: its slot is also sized for the digits, in figure spaces (one tabular digit wide,
-  // never a digit), so in a face where a bullet and a digit differ the value takes the mask's place moving nothing.
-  const digits = /^[\d•-]+$/.test(masked) ? masked.replaceAll("•", "\u2007") : null;
+  // A number's mask has the number's shape: its slot is also sized for the digits, so in a face where a bullet and a
+  // digit differ the value takes the mask's place moving nothing.
+  const digits = /^[\d•-]+$/.test(masked) ? masked.replaceAll("•", "0") : null;
   const value = shown ? <code className={s.revealValue}>{shown.value}</code> : <Masked>{masked}</Masked>;
   // Both buttons carry both labels, one unseen: the show and hide buttons are one width, so the swap moves nothing.
   const label = (hiding: boolean) => <span className={s.revealLabel}>
@@ -75,7 +76,9 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
   </span>;
   return (
     <span className={s.reveal} data-wrap-mask={wrapMask || undefined} id={scope} tabIndex={-1}>
-      {digits ? <span className={s.revealSlot}>{value}<span className={s.revealValue} data-sizer aria-hidden>{digits}</span></span> : value}
+      {digits ? <Widest widest={digits} reserve={s.revealValue}>{value}</Widest> : value}
+      {/* The timer and the button wrap as one, so masked and shown the reveal breaks its lines alike in a narrow column. */}
+      <span className={s.revealActs}>
       <output role={shown ? "timer" : undefined} data-hidden={!shown || undefined} aria-hidden={!shown}>{t("empCard.reveal.remaining", { seconds })}</output>
       {shown ? <Button variant="ghost" onClick={hide}>{label(true)}</Button> : (
       <PopoverButton wide label={t("empCard.reveal.open", { field })} trigger={label(false)} title={<><Eye size={14} aria-hidden />{t("empCard.reveal.title", { field, who })}</>}>
@@ -91,6 +94,7 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
         </>}
       </PopoverButton>
       )}
+      </span>
     </span>
   );
 }

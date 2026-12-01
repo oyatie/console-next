@@ -139,10 +139,11 @@ test.each([1440, 390])("%spx reveal reserves its size and keeps the timer and hi
 });
 
 // The Console look sets values in the body face, where a bullet and a digit differ in width: the number swapped for its
-// mask grew the reveal and moved what follows it in the row.
-test.each([1440, 390])("Console: %spx reveal keeps the value's slot and its own size, and its button on one line", async (width) => {
+// mask grew the reveal and moved what follows it in the row. On a phone the person card's value column is narrower than
+// the number, its timer and its button together, so the reveal wraps there: masked and shown, it must wrap alike.
+test.each([[1440, ""], [390, "260px"]])("Console: %spx reveal keeps the value's slot and its own size, and its button on one line", async (width, column) => {
   await page.setViewportSize({ width, height: 844 });
-  await page.evaluate(() => { document.documentElement.dataset.experience = "console"; });
+  await page.evaluate(narrow => { document.documentElement.dataset.experience = "console"; document.getElementById("root")!.style.width = narrow; }, column);
   await page.route("**/api/v1/employees/person/rrn/reveal", (route) => route.fulfill({ json: { employee_id: "person", rrn: secret, display_seconds: 60 } }));
   const parts = () => page.locator("#root > span, #root > span > :first-child").evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   const masked = await parts();
