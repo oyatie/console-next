@@ -209,9 +209,9 @@ export function StructureConsole({
                     : undefined
                 }
               />
-              {/* The period's records follow the chart, as a page continues, so they never take the chart's height; a
-                  refusal withholds them with the chart. */}
-              {diff && !["denied", "not-found"].includes(queryView(pageRead)) ? <CompareResults result={diff} /> : null}
+              {/* The period's records follow the chart, as a page continues, so they never take the chart's height. They
+                  show exactly when the chart does (the read's answered states), never under its refusal, failure or wait. */}
+              {diff && pageRead.data !== undefined && ["ready", "stale", "offline"].includes(queryView(pageRead)) ? <CompareResults result={diff} /> : null}
             </>
           );
         }}
