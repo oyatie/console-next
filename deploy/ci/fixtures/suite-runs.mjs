@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import yaml from 'js-yaml';
 
 const workflow = file => yaml.load(readFileSync(new URL(`../../../.github/workflows/${file}`, import.meta.url), 'utf8'));
@@ -38,6 +39,10 @@ export const platformJobNames = ['Platform contracts and admission', 'Native ima
 const suites = ['db-tests.yml', 'e2e-live.yml', 'route-load.yml'];
 export const callerName = suite => Object.values(workflow('nightly.yml').jobs).find(job => job.uses === `./.github/workflows/${suite}`).name;
 
+// A display name as GitHub renders it: each expression in it evaluated against `context`.
+const format = (text, ...args) => text.replace(/\{(\d+)\}/g, (_, index) => args[index]);
+export const rendered = (name, context) => name.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, expression) => runInNewContext(expression, {...context, format}));
+
 // By default the candidate has a green database push run, green dispatches of the other two suites (which never count
 // on their own) and one scheduled nightly run that skipped the database suite and proved the other two.
 export function suiteRunsFixture(sha, repository, firstId = 1) {
@@ -69,6 +74,24 @@ export function suiteRunsFixture(sha, repository, firstId = 1) {
     jobs.set(run.id, entries.map(job => ({status:'completed', conclusion:'success', ...job, run_id:run.id, head_sha:sha, run_attempt:1})));
     return run;
   }
+  // A completed promotion run woken by the run `woken` of the workflow `name`, as promote.yml names it and its jobs. Its
+  // production job published `published` when given, its last step ending at `at`; otherwise it refused, ending green.
+  // GitHub gives such a run the dev tip when it woke, not the commit it promotes.
+  function addPromotion(woken, {published, at, status = 'completed', name = workflow('nightly.yml').name, created_at} = {}) {
+    const id = nextId();
+    const promote = workflow('promote.yml');
+    const run = {id, event:'workflow_run', head_sha:'c'.repeat(40), head_branch:'dev', head_repository:{full_name:repository},
+      path:'.github/workflows/promote.yml', run_attempt:1, status, conclusion:status === 'completed' ? 'success' : null, created_at,
+      display_title:rendered(promote['run-name'], {github:{event_name:'workflow_run', event:{workflow_run:{name, id:woken}}}})};
+    (runs['promote.yml'] ??= []).unshift(run);
+    const context = {matrix:{environment:name === workflow('nightly.yml').name ? 'production' : 'preview'},
+      needs:{proof:{outputs:{sha:published ?? sha}}}};
+    const steps = promote.jobs.publish.steps.filter(step => step.name).map((step, index, all) => ({name:rendered(step.name, context),
+      status:'completed', conclusion:index < all.length - 1 || published ? 'success' : 'skipped', completed_at:at}));
+    jobs.set(id, (status === 'completed' ? [{name:promote.jobs.proof.name, steps:[]}, {name:rendered(promote.jobs.publish.name, context), steps}] : [])
+      .map(job => ({...job, run_id:id, head_sha:run.head_sha, run_attempt:1, status:'completed', conclusion:'success'})));
+    return run;
+  }
   const database = addRun('db-tests.yml', 'push');
   const liveBrowser = addRun('e2e-live.yml', 'workflow_dispatch');
   const routeLoad = addRun('route-load.yml', 'workflow_dispatch');
@@ -86,5 +109,5 @@ export function suiteRunsFixture(sha, repository, firstId = 1) {
   const testsJob = run => jobs.get(run.id).find(job => job.name === {'.github/workflows/db-tests.yml':'Database tests · shard 1',
     '.github/workflows/e2e-live.yml':'Chromium journeys · 1', '.github/workflows/route-load.yml':'Route load performance budgets'}[run.path]);
   const callerJobs = (run, suite) => jobs.get(run.id).filter(job => job.name.startsWith(`${callerName(suite)} / `));
-  return {github, requests, runs, jobs, addRun, addCaller, callerJobs, database, liveBrowser, routeLoad, caller, testsJob};
+  return {github, requests, runs, jobs, addRun, addCaller, addPromotion, callerJobs, database, liveBrowser, routeLoad, caller, testsJob};
 }

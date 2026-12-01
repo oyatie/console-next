@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { dump, load } from 'js-yaml';
-import { callerName, platformJobNames, suiteRunsFixture } from './fixtures/suite-runs.mjs';
+import { callerName, platformJobNames, rendered, suiteRunsFixture } from './fixtures/suite-runs.mjs';
 
 const root = resolve(process.env.PLATFORM_REPO_ROOT ?? '.');
 const workflow = load(readFileSync(join(root, '.github/workflows/promote.yml'), 'utf8'));
@@ -598,7 +598,7 @@ async function publishingFixture(options = {}) {
   const attemptUrl = runUrl.replace(/1$/, String(options.runAttempt ?? 1));
   const input = {proof:{...proof(), currentRevision:null}, environment, github:options.github ?? candidateEvidence().github,
     predicate:options.missingPredicate ? undefined : {...predicate(), runner:{kind:'gha', url:attemptUrl}}, runUrl:attemptUrl, root:historyRoot,
-    candidateRoot:options.candidateRoot, directory};
+    candidateRoot:options.candidateRoot, directory, ...(options.now && {now:options.now})};
   if (options.failedGate) input.predicate.gates[0].result = 'fail';
   let attempt = 0;
   const publish = () => {
@@ -662,6 +662,60 @@ test('a re-run production promotion publishes nothing; a re-run preview promotio
         assert.deepEqual(fixture.calls, []);
       } else assert.equal(result.published, true);
     } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
+});
+
+// Production moves at most once a host night, from 21:00 UTC, when the host's 00:00-05:59 KST window has closed, to the
+// next 21:00 UTC. An earlier promotion counts only when its production job ran the published step: one that refused also
+// ends green. The rule is read from the Actions API before any registry call.
+test('production publishes at most once a host night', async () => {
+  const other = 'e'.repeat(40);
+  for (const [earlier, now, published] of [
+    // A second publish in the same host night is refused, from its first moment.
+    [{published:other, at:'2026-12-02T14:00:00Z'}, '2026-12-02T20:00:00Z', false],
+    [{published:other, at:'2026-12-02T21:00:00Z'}, '2026-12-02T21:30:00Z', false],
+    // A publish after the 21:00 UTC boundary passes.
+    [{published:other, at:'2026-12-02T20:59:59Z'}, '2026-12-02T21:00:00Z', true],
+    [{published:other, at:'2026-12-02T14:00:00Z'}, '2026-12-03T02:00:00Z', true],
+    // So does one with no earlier publish, or after a promotion that refused.
+    [undefined, '2026-12-02T20:00:00Z', true],
+    [{at:'2026-12-02T14:00:00Z'}, '2026-12-02T20:00:00Z', true],
+    // A promotion woken by a platform run moves preview alone, and is not read.
+    [{published:other, at:'2026-12-02T14:00:00Z', name:'Platform validation and images'}, '2026-12-02T20:00:00Z', true],
+  ]) {
+    const suites = candidateEvidence();
+    const run = earlier && suites.addPromotion(90, earlier);
+    const fixture = await publishingFixture({github:suites.github, now:Date.parse(now)});
+    try {
+      const result = await fixture.publish();
+      const row = JSON.stringify([earlier, now]);
+      assert.equal(result.published, published, row);
+      if (!published) {
+        assert.deepEqual(result, {published:false, code:'PROMOTE_ONCE_A_NIGHT',
+          summary:`production not published: promotion run ${run.id} published ${other} this host night, and production moves at most once a night`});
+        assert.deepEqual(fixture.calls, [], row);
+      }
+      if (earlier?.name) assert.equal(suites.requests.some(({params}) => params.run_id === run.id), false, row);
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
+});
+
+test('a promotion names the run that woke it, and its publish job ends with a step only a moved channel runs', () => {
+  const named = github => rendered(workflow['run-name'], {github});
+  assert.equal(named({event_name:'workflow_run', event:{workflow_run:{name:'Nightly production candidate', id:77}}}),
+    'Environment promotion after Nightly production candidate run 77');
+  assert.equal(named({event_name:'workflow_dispatch', event:{inputs:{platform_run_id:'42'}}}), 'Environment promotion');
+  const {steps} = workflow.jobs.publish;
+  const publish = steps.findIndex(step => step.id === 'publish');
+  assert.ok(publish > 0 && steps[publish].with.script.includes("core.setOutput('published', result.published);"));
+  // The published step comes straight after publishing, names the environment and commit, and runs only when the channel
+  // moved, even if the summary then failed.
+  const marker = steps[publish + 1];
+  assert.equal(steps.at(-1), marker);
+  assert.equal(rendered(marker.name, {matrix:{environment:'production'}, needs:{proof:{outputs:{sha}}}}), `Published production · ${sha}`);
+  for (const [cancelled, output, runs] of [[false, 'true', true], [false, 'false', false], [false, '', false], [true, 'true', false]]) {
+    assert.equal(runInNewContext(marker.if.replace(/^\$\{\{\s*|\s*\}\}$/g, ''), {cancelled:() => cancelled,
+      steps:{publish:{outputs:{published:output}}}}), runs, JSON.stringify([cancelled, output]));
   }
 });
 
@@ -1049,8 +1103,10 @@ for (const outcome of ['reports a suite refusal', 'propagates a publisher error'
   }};
   const notices = [];
   const summaries = [];
+  const outputs = {};
   const core = {
     notice:message => notices.push(message),
+    setOutput:(key, value) => { outputs[key] = value; },
     summary:{addRaw:text => ({write:async () => { summaries.push(text); }})},
   };
   const result = runPublish(github, {serverUrl:'https://github.com', repo:{owner:'example', repo:'console'}, runId:7}, core, {env:{
@@ -1062,6 +1118,7 @@ for (const outcome of ['reports a suite refusal', 'propagates a publisher error'
     assert.deepEqual(summaries, []);
   } else {
     await result;
+    assert.deepEqual(outputs, {published:false});
     assert.deepEqual(notices, [`PROMOTE_SUITES: ${summary}`]);
     assert.deepEqual(summaries, [summary]);
   }

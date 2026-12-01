@@ -199,19 +199,22 @@ async function suiteEvidence(github, params, workflow, sha, planning, root) {
 // no caller job name has a slash, and a calling job skipped as a whole is listed under its own name.
 export const calledSuite = jobs => jobs.some(job => typeof job?.name === 'string' && job.name.includes(' / '));
 
+// The nightly run's planning job, which every other job of it needs.
+export const planningJob = 'Plan the nightly production candidate';
+
 // Every nightly caller run at the candidate except `ownRun`. Any rerun, or any job in it that neither succeeded nor was
 // skipped, refuses the candidate without reading a job name, so renaming a job never forgets a red result; the caller
 // files in `suiteCallers` only grow, so moving the caller does not either. Skipped jobs ran nothing: a night that tests
 // nothing, or skips a suite already green, leaves them, and a skip caused by a failure carries that failure. A completed
-// run in which one job ran, red, is the exception: every other job needs its planning, so it called no suite and carries
-// no suite result. While `ownRun` plans, another scheduled dev run `covering` the candidate is one in progress with no
-// finished red job, or one that ended green after calling a suite. Scheduled runs queue one at a time, so one still
-// unfinished while a run is published started after that run ended, and plans with it covering the candidate: until it
-// has called a suite, publishing takes it as no evidence.
+// run in which only its planning job ran, red, is the exception: every other job needs that job, so the run called no
+// suite and carries no suite result. While `ownRun` plans, another scheduled dev run in progress with no finished red job
+// is `covering` the candidate, and `proven` is the newest scheduled dev run that ended green after calling a suite.
+// Scheduled runs queue one at a time, so one still unfinished while a run is published started after that run ended:
+// until it has called a suite, publishing takes it as no evidence.
 async function callerRuns(github, params, sha, ownRun) {
   const listed = await github.paginate('GET /repos/{owner}/{repo}/actions/runs', {...params, head_sha:sha});
   const runs = [];
-  let covering;
+  let covering, proven;
   for (const run of listed) {
     if (run?.id === ownRun || run?.head_sha !== sha || run.head_repository?.full_name !== `${params.owner}/${params.repo}` ||
       !gatesPolicy.suiteCallers.some(file => run.path === `.github/workflows/${file}`)) continue;
@@ -220,7 +223,7 @@ async function callerRuns(github, params, sha, ownRun) {
     if (run.run_attempt !== 1) return {refusal:`${caller} (run ${run.id}: expected first attempt)`};
     const jobs = await attemptJobs(github, params, run.id, 1);
     const ran = jobs.filter(job => job.conclusion !== 'skipped');
-    if (run.status === 'completed' && ran.length === 1 && unsuccessful(ran[0])) continue;
+    if (run.status === 'completed' && ran.length === 1 && ran[0].name === planningJob && unsuccessful(ran[0])) continue;
     const scheduled = run.event === 'schedule' && run.head_branch === 'dev';
     const planning = ownRun !== undefined;
     if (!planning && scheduled && run.status !== 'completed' && !calledSuite(jobs)) continue;
@@ -230,10 +233,11 @@ async function callerRuns(github, params, sha, ownRun) {
     }
     const red = ran.find(unsuccessful);
     if (red) return {refusal:`${caller} (run ${run.id}: job ${red.name}: ${unsuccessful(red)})`};
-    if (planning && scheduled && run.status === 'completed' && run.conclusion === 'success' && calledSuite(jobs)) covering ??= run;
+    if (planning && scheduled && run.status === 'completed' && run.conclusion === 'success' && calledSuite(jobs) &&
+      !(proven?.id > run.id)) proven = run;
     runs.push({run, jobs});
   }
-  return {runs, covering};
+  return {runs, covering, proven};
 }
 
 // A scheduled first-attempt caller run on dev proves a suite when every job under the suite's calling job, named
@@ -258,9 +262,10 @@ function callerEvidence({run, jobs}, workflow, sha, root) {
   return {runs:[{workflow, id:run.id, run_attempt:run.run_attempt, html_url:run.html_url}]};
 }
 
-// `root` holds the candidate's tree; `ownRun` is a caller run planning its own commit before its suites run. A suite
-// whose only evidence is a dev push run still in progress is `pending` while planning, and `covering` names another
-// scheduled run that covers the commit.
+// `root` holds the candidate's tree; `ownRun` is a caller run planning its own commit before its suites run. While
+// planning, a suite whose only evidence is a dev push run still in progress is `pending`, a nightly run's green stands in
+// for no suite, since each run that calls a suite proves it afresh, and `covering` and `proven` name nightly runs at the
+// commit as `callerRuns` does.
 export async function collectSuiteRuns(github, environment, {sha, repository}, {root = '.', ownRun} = {}) {
   const suites = gatesPolicy.environmentSuites?.[environment];
   assert.ok(Array.isArray(suites), `PROMOTE_ENVIRONMENT: ${environment} has no suite policy`);
@@ -272,9 +277,11 @@ export async function collectSuiteRuns(github, environment, {sha, repository}, {
   if (!suites.length) return {runs, refusals, pending};
   const called = await callerRuns(github, params, sha, ownRun);
   if (called.refusal) return {runs, refusals:[called.refusal], pending};
+  const planning = ownRun !== undefined;
   for (const workflow of suites) {
-    const evidence = [await suiteEvidence(github, params, workflow, sha, ownRun !== undefined, root),
-      ...called.runs.map(entry => callerEvidence(entry, workflow, sha, root))];
+    const fromCallers = called.runs.map(entry => callerEvidence(entry, workflow, sha, root));
+    const evidence = [await suiteEvidence(github, params, workflow, sha, planning, root),
+      ...(planning ? fromCallers.filter(entry => entry.refusal) : fromCallers)];
     const refusal = evidence.find(entry => entry.refusal && entry.refusal !== missingRun)?.refusal;
     const accepted = evidence.flatMap(entry => entry.runs ?? []);
     const waiting = evidence.flatMap(entry => entry.pending ?? []);
@@ -283,7 +290,7 @@ export async function collectSuiteRuns(github, environment, {sha, repository}, {
     else if (waiting.length) pending.push(...waiting);
     else refusals.push(`${workflow} (${missingRun})`);
   }
-  return {runs, refusals, pending, ...(called.covering && {covering:called.covering})};
+  return {runs, refusals, pending, ...(called.covering && {covering:called.covering}), ...(called.proven && {proven:called.proven})};
 }
 
 // The newest dev push run at the candidate of each workflow the release gates read.

@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 # Prove this run's own commit, the dev tip when the schedule fires, with the database, live browser and route load suites.
-# It is scheduled at 12:07 and 16:07 KST: GitHub starts scheduled runs hours late, and the first run should be proven
+# It is scheduled at 10:07 and 14:07 KST: GitHub starts scheduled runs hours late, and the first run should be proven
 # before the production host's 00:00-05:59 KST window closes. The second run is the backup when GitHub drops the first, and
-# proves a newer tip the same day when dev moved. A run at a commit another scheduled run is still testing, or ended green
-# after calling its suites, calls no suite and names that run. Promotion starts when a run that called a suite completes
-# green and publishes production only from the evidence. Planning waits, reading only, for an unfinished platform run at
-# the commit rather than ship nothing that day.
+# proves a newer tip the same day when dev moved. A run calls no suite, and names why, when its commit is the one
+# production publishes, when production was already published this host night, or when another run at the commit is still
+# in progress; it waits while the promotion after a green run at the commit can still publish it. Promotion starts when a
+# run that called a suite completes green and publishes production, at most once a host night, only from the evidence.
+# Planning waits, reading only, for an unfinished platform run at the commit rather than ship nothing that day.
 name: Nightly production candidate
 on:
   schedule:
-    - cron: '7 3 * * *'
-    - cron: '7 7 * * *'
+    - cron: '7 1 * * *'
+    - cron: '7 5 * * *'
 permissions: {}
 concurrency:
   group: nightly-production
@@ -59,12 +60,12 @@ jobs:
             const {suites, reason, pending, waiting, skip} = planned;
             core.setOutput('suites', JSON.stringify(suites));
             const left = waiting ? `; ${waiting.join(', ')} still running, and promotion requires it green` : '';
-            // Only a pending plan is polled again, so a last poll that failed leaves the reason the last plan read.
+            // Only a pending plan is polled again, so a last poll that failed leaves what the last plan read.
             const waited = !pending ? '' : failure ? ` when last planned; the plans after it failed until the 100-minute wait ended (${failure.message}); the next run plans again`
               : ' after waiting 100 minutes; the next run plans again';
             // Promotion acts only on a run that called a suite, so a run that calls none never publishes.
             const outcome = reason ? `production not published: ${reason}${waited}`
-              : skip ? `Nightly candidate ${process.env.GITHUB_SHA}: skipped, calling no suite, because ${skip}; promotion does not act on this run`
+              : skip ? `Nightly candidate ${process.env.GITHUB_SHA}: skipped, calling no suite, because ${skip}${waited}; promotion does not act on this run`
               : suites.length ? `Nightly candidate ${process.env.GITHUB_SHA}: runs ${suites.join(', ')}${left}`
               : `Nightly candidate ${process.env.GITHUB_SHA}: runs no suite, and promotion acts only on a run that calls one`;
             if (reason) core.notice(outcome);
