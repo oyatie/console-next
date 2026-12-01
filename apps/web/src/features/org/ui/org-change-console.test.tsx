@@ -28,9 +28,9 @@ const routed: Detail = {
   approvalSteps: [{ id: "step-1", stepOrder: 1, roleKey: "hr", decision: "PENDING", decidedByName: null }],
 };
 
-async function render(record: Detail) {
+async function render(record: Detail, cached: Detail[] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
-  await client.fetchQuery({ ...changeQuery(record.id), queryFn: async () => record });
+  for (const other of [record, ...cached]) await client.fetchQuery({ ...changeQuery(other.id), queryFn: async () => other });
   await client.fetchQuery({ ...unitsQuery, queryFn: async () => ({ items: [] }) });
   const root = createRootRoute();
   const app = createRoute({ getParentRoute: () => root, id: "app" });
@@ -56,4 +56,23 @@ test("a routed change's Console record keeps the approval document's drafter and
   expect(html).toContain(t("approvals.field.requester"));
   expect(html).toContain(t("approvals.field.requestedAt"));
   expect(html).not.toContain(t("orgChange.field.author"));
+});
+
+// A redraft names the rejected change it replaces: the record links back to it, so the approver can read why it was rejected.
+const rejected: Detail = { ...written, id: "rejected-change", code: "OC-2026-0001", status: "REJECTED" };
+const redraft: Detail = { ...routed, id: "redraft-change", code: "OC-2026-0002", supersedesId: rejected.id };
+const recordLinks = (html: string) => [...html.matchAll(/<a [^>]*href="\/org\/changes\/([^"?]+)"[^>]*>(.*?)<\/a>/g)].map(([, id, body]) => ({ id, text: body!.replace(/<[^>]+>/g, " ") }));
+
+test("a redraft's Console record links to the rejected change it replaces, by that change's code", async () => {
+  const links = recordLinks(await render(redraft, [rejected]));
+  expect(links).toHaveLength(1);
+  expect(links[0]!.id).toBe(rejected.id);
+  expect(links[0]!.text).toContain(t("orgChange.supersedes", { code: rejected.code }));
+});
+
+test("until the replaced change is read, and for a change that replaces none, the record links to no other change", async () => {
+  for (const html of [await render(redraft), await render(routed, [rejected])]) {
+    expect(recordLinks(html)).toEqual([]);
+    expect(html).toContain(t("approvals.related.title"));
+  }
 });

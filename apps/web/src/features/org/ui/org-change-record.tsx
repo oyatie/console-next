@@ -45,7 +45,8 @@ export function OrgChange() {
         </div>
       )}
     >
-      {() => <OrgChangeConsole q={q} n={n} can={can} refetch={change.refetch} />}
+      {/* One record per change, as the baseline keys it: a receipt never follows a link to another change. */}
+      {() => <OrgChangeConsole key={id} q={q} n={n} can={can} refetch={change.refetch} />}
     </ExperienceSwitch>
   );
 }

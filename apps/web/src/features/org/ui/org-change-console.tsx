@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
@@ -15,6 +16,7 @@ import { PaneHead } from "../../../ui/pane-grid/pane-grid";
 import { DocumentDecision } from "../../../ui/patterns/document-decision";
 import { docLinkClass } from "../../../ui/patterns/document-decision-link";
 import { DocHeader, DocLinkContent, DocLinkList, DocRailBody, DocRailSection, DocSection } from "../../../ui/patterns/document-decision-parts";
+import { changeQuery } from "../api";
 import { authorLabels, type Names } from "../present";
 import { ChangeChain } from "./change-chain";
 import { ChangePreflight } from "./change-preflight";
@@ -42,6 +44,7 @@ export function OrgChangeConsole({
   const decidedCount = d ? d.approvalSteps.filter((x) => x.decision === "APPROVED").length : 0;
   const settledCount = d ? d.settlementItems.filter((x) => x.done).length : 0;
   const author = d ? authorLabels(d) : undefined;
+  const replaced = useQuery({ ...changeQuery(d?.supersedesId ?? ""), enabled: !!d?.supersedesId });
 
   return (
     <DocumentDecision
@@ -183,6 +186,12 @@ export function OrgChangeConsole({
                 <Link to="/org" search={{ tab: "changes" }} className={docLinkClass}>
                   <DocLinkContent kind={t("structure.tab.changes")} label={t("orgChange.list.title")} />
                 </Link>
+                {/* Last in the list: it waits on its own read, so nothing moves when it lands. */}
+                {d.supersedesId && replaced.data && (
+                  <Link to="/org/changes/$id" params={{ id: d.supersedesId }} className={docLinkClass}>
+                    <DocLinkContent kind={t("orgChange.subject")} label={t("orgChange.supersedes", { code: replaced.data.code })} />
+                  </Link>
+                )}
               </DocLinkList>
             </DocRailSection>
           </>
