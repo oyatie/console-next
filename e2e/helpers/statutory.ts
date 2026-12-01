@@ -31,11 +31,18 @@ export async function filingRow(page: Page, insurer: string, kind: string, emplo
 export const pendingView = (page: Page) =>
   page.getByRole("group", { name: t("statutory.action"), exact: true }).getByRole("button", { name: new RegExp(`^${t("statutory.pending")}`) });
 
-/**
- * A filing still to do, read with its pane open: listed under the pressed 해야 함 view, its pane offering 처리 기록 and
- * no 되돌리기. A card beside the open pane draws no state of its own.
- */
+/** A filing still to do in the wide list: listed under the pressed 해야 함 view, its row reading 해야 함. */
 export async function expectToDo(row: Locator) {
+  await loadCatalog("ko");
+  await expect(pendingView(row.page())).toHaveAttribute("aria-pressed", "true");
+  await expect(row).toContainText(t("statutory.pending"));
+}
+
+/**
+ * A filing still to do, read beside its open pane: listed under the pressed 해야 함 view, its pane offering 처리 기록
+ * and no 되돌리기. A card beside the open pane draws no state of its own.
+ */
+export async function expectToDoInPane(row: Locator) {
   await loadCatalog("ko");
   const page = row.page();
   await expect(pendingView(page)).toHaveAttribute("aria-pressed", "true");

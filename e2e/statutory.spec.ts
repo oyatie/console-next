@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { go, kstDate, registerEmployee } from "./flows";
-import { expectToDo, filingCommand, openFiling, pendingView, prepareFilingCompletion, selectFilingFact, statutorySection, statutorySections } from "./helpers/statutory";
+import { expectToDo, expectToDoInPane, filingCommand, openFiling, pendingView, prepareFilingCompletion, selectFilingFact, statutorySection, statutorySections } from "./helpers/statutory";
 import { staffedTenant } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -54,13 +54,13 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   expect(refusal.status()).toBe(422);
   expect((await refusal.json()).error.code).toBe("filing_applicability_unverified");
   await expect(dialog.getByRole("alert").last()).toContainText("신고 적용 사실을 확인하지 않아 저장하지 않았습니다");
-  await expectToDo(row);
+  await expectToDoInPane(row);
   await dialog.getByRole("button", { name: "수정", exact: true }).click();
   await prepareFilingCompletion(admin, dialog);
   await dialog.getByRole("textbox", { name: /^신고일/ }).fill("");
   await dialog.getByRole("button", { name: "미리보기" }).click();
   await expect(dialog).toContainText("신고일을 확인하십시오");
-  await expectToDo(row);
+  await expectToDoInPane(row);
   await dialog.getByRole("textbox", { name: /^신고일/ }).fill(kstDate());
   await dialog.getByLabel(/^접수번호/).fill("batch-101");
   await dialog.getByRole("button", { name: "미리보기" }).click();
@@ -152,8 +152,18 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await admin.getByRole("textbox", { name: /^기준일/ }).waitFor({ state: "visible" });
   await admin.getByRole("button", { name: `${t("statutory.pickWorkplace")} ${t("statutory.workplace")}`, exact: true }).click();
   await admin.getByRole("option", { name: /본사/ }).click();
-  await expect(admin.getByRole("table", { name: "근로자 명부" })).toContainText("S-1");
-  await expect(admin.getByRole("link", { name: /김신고 · 주소 확인 필요/ })).toHaveAttribute("href", /act=fix%3Aaddress/);
+  // The Console register is a grid. A row's gaps are one chip in its last column, past the legal columns, and the chip
+  // opens the person's fix for the first gap (성별 here). The reader scrolls the register sideways to reach it.
+  const register = admin.getByRole("grid", { name: "근로자 명부", exact: true });
+  const gaps = async () => {
+    await register.hover();
+    await admin.mouse.wheel(4000, 0);
+    const chip = register.getByRole("row", { name: "김신고" }).getByRole("link", { name: /^확인 필요 \d+건$/ });
+    await expect(chip).toBeVisible();
+    return chip;
+  };
+  await expect(register).toContainText("S-1");
+  await expect(await gaps()).toHaveAttribute("href", /act=fix%3Asex/);
   await expectAccessible(admin, "worker register with nonblocking gaps");
   await atPhoneWidth(admin, () => fits(admin, "worker register"));
   await admin.getByRole("button", { name: "xlsx 내보내기" }).click();
@@ -174,7 +184,7 @@ test("statutory filings and a dated worker register from an empty tenant", { tag
   await expect(admin.getByText("이 기준일의 근로자 명부가 없습니다", { exact: true })).toBeVisible();
   await admin.getByRole("textbox", { name: /^기준일/ }).fill(kstDate());
   await admin.getByRole("textbox", { name: /^기준일/ }).blur();
-  await admin.getByRole("link", { name: /김신고 · 주소 확인 필요/ }).click();
+  await (await gaps()).click();
   await expect(admin.getByRole("dialog")).toBeVisible();
-  await expect(admin.getByRole("dialog")).toContainText("주소");
+  await expect(admin.getByRole("dialog")).toContainText("성별");
 });
