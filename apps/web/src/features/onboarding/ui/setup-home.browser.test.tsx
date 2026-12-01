@@ -22,8 +22,7 @@ let page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   browser = await browserEngine().launch();
-  // The live suite's desktop: the rail spans Home's main at 1280 px.
-  page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page = await browser.newPage();
 }, 60_000);
 afterAll(async () => { await browser?.close(); });
 
@@ -32,8 +31,8 @@ const step = (key: string, group: ChecklistStep["group"], state: ChecklistStep["
   key, group, state, action: "register", can_act: true, needs: key === "passkey" ? "own_account" : "org::edit", skippable: false,
   counts: { entities: 1, workplaces: 1, units: 1, people: 0, unplaced: 0, entity_unknown: 0 }, paths: ["one"], ...extra,
 } as ChecklistStep);
-// A tenant registering its first department, as another session finishes it: 조직 구성 (no line under its reference)
-// hands the open step to the passkey step (whose reason is a line under its reference).
+// A tenant registering its first department, as another session finishes it: 조직 구성 (no reason under its reference)
+// hands the open step to the passkey step (a reason under its reference).
 const checklist = (org: ChecklistStep["state"]): Checklist => {
   const steps = [
     step("entity", "company", "done"), step("workplace", "company", "done"), step("org", "operations", org),
@@ -55,12 +54,14 @@ async function rows(c: Checklist) {
   }));
 }
 
-test("a step finished elsewhere hands the open step on without moving the rows below it", async () => {
+// The boards' desktop, the live suite's, and the narrowest desktop.
+for (const width of [1440, 1280, 1024]) test(`a step finished elsewhere hands the open step on without moving the rows below it at ${width}px`, async () => {
+  await page.setViewportSize({ width, height: 720 });
   const before = await rows(checklist("todo"));
   const after = await rows(checklist("done"));
   expect(before.find(r => r.open)?.step).toBe(after[2]!.step);
   expect(after.find(r => r.open)?.step).toBe(after[3]!.step);
-  // The open step is as tall with its reason line as without one, so the rows after it stay where they were.
+  // The open step is as tall with a reason as without one, so the rows after it stay where they were.
   expect(after[3]!.height).toBe(before[2]!.height);
   expect(after.slice(4).map(r => r.top)).toEqual(before.slice(4).map(r => r.top));
 }, 30_000);
