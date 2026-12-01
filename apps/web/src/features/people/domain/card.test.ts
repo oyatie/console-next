@@ -32,5 +32,6 @@ test("a number's mask reads as its widest digits; any other mask has none", () =
   expect(maskedDigits(maskedBirth())).toBe("0000-00-00");
   expect(maskedDigits("010-••••-1234")).toBe("010-0000-1234");
   expect(maskedDigits("withheld")).toBeNull();
+  expect(maskedDigits("••••")).toBeNull();
   expect(maskedDigits("Gangnam-gu ••")).toBeNull();
 });

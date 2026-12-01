@@ -35,7 +35,7 @@ beforeAll(async () => {
         window.privacyClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
         const router=createRouter({routeTree:createRootRoute(),history:createMemoryHistory({initialEntries:['/']})});
         createRoot(document.getElementById('root')).render(createElement(QueryClientProvider,{client:window.privacyClient},
-          createElement(RouterContextProvider,{router},createElement(card?RrnCard:entry?RrnEntry:fieldCode?FieldValue:RrnValue,{employeeId:'person',employeeStatus:'ACTIVE',who:'한기록',masked:fieldCode==='BIRTH_DATE'?maskedBirth():fieldCode?'가림':'••••••-•••••••',fieldCode,field:'생년월일',allowed:true}))));
+          createElement(RouterContextProvider,{router},createElement(card?RrnCard:entry?RrnEntry:fieldCode?FieldValue:RrnValue,{employeeId:'person',employeeStatus:'ACTIVE',who:'한기록',masked:fieldCode==='BIRTH_DATE'?maskedBirth():fieldCode?'••••':'••••••-•••••••',fieldCode,field:'생년월일',allowed:true}))));
       ` : undefined,
       configureServer: (vite) => { vite.middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] !== "/privacy-test") return next();
@@ -174,6 +174,19 @@ test.each([
   expect(await page.getByText(String(displayed),{exact:true}).count()).toBe(0);
   release(); await page.getByRole("timer").waitFor();
   expect(await page.getByText(String(displayed),{exact:true}).isVisible()).toBe(true);
+});
+
+// The server's mask of a long value (an address, an e-mail) has no number's shape: held at a number's width, the shown
+// address could not wrap and ran out of its column.
+test.each(["", "console"])("%s: a revealed address wraps inside its column", async (look) => {
+  await page.goto(`${server.resolvedUrls!.local[0]}privacy-test?field=ADDRESS`);
+  await page.evaluate((experience) => { if (experience) document.documentElement.dataset.experience = experience; document.getElementById("root")!.style.width = "220px"; }, look);
+  await page.route("**/api/v1/employees/person/reveal", route => route.fulfill({ json: { employee_id: "person", field: "ADDRESS", value: { as_printed: "경기도 평택시 새온로 118 101호 새온정밀 본관 3층" }, display_seconds: 15 } }));
+  await page.getByRole("button", { name: /생년월일 보기/ }).click();
+  await page.getByText("업무 확인", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "보기", exact: true }).click();
+  await page.getByRole("timer").waitFor();
+  expect(await page.locator("#root code").evaluate(el => el.getBoundingClientRect().right - document.getElementById("root")!.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
 });
 
 test("a generic field's log failure explains the refusal and keeps the field masked", async () => {
