@@ -516,6 +516,8 @@ test('a plan waiting on a promotion carries its watch, and a light poll follows 
   assert.deepEqual(watched(await plan(unstarted)), waits('has not started', since));
   unstarted.suiteRuns.addPromotion(42, {name:'Platform validation and images', status:'in_progress', created_at:'2026-12-02T11:00:00Z'});
   unstarted.suiteRuns.addPromotion(90, {status:'in_progress', created_at:'2026-12-02T11:30:00Z'});
+  // More than a page of promotion runs since the proving run: the poll still reads one page, newest first.
+  for (let n = 0; n < 99; n++) unstarted.suiteRuns.addPromotion(42, {name:'Platform validation and images', created_at:'2026-12-02T11:45:00Z'});
   assert.deepEqual(await light(unstarted, since), waits('has not started', since));
   assert.deepEqual(promotionListing(unstarted), {owner:'example', repo:'console', per_page:100, workflow_id:'promote.yml',
     event:'workflow_run', created:'>=2026-12-02T01:07:00Z'});
