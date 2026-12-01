@@ -99,8 +99,8 @@ export function ServerPicker(p: {
   const none = p.value === null && !pending && p.query.trim() !== "" && !p.loading && p.readError == null && p.options.length === 0;
   const problem = p.readError ?? p.error;
   const truncated = !p.loading && p.total != null && p.options.length > 0 && p.total > p.options.length;
-  // While results remain, the list's header reports the failure. An alert is spoken when it is inserted; a status
-  // region mounted together with its text is not.
+  // While results remain, the list's header reports the failure. An alert is spoken when it is inserted, so the
+  // message's line is keyed to mount anew as one; a status region mounted together with its text is not spoken.
   const alert = typeof p.readError === "string" && p.options.length === 0;
 
   return (
@@ -127,8 +127,8 @@ export function ServerPicker(p: {
           <Input ref={input} className="field__input" placeholder={p.placeholder} onKeyDownCapture={leaveImeKey} />
         </div>
         {p.disabledReason && <Text slot="description" className={css.sub}>{p.disabledReason}</Text>}
-        {(p.reserveError || problem != null) && <div className={css.feedback} data-reserved={p.reserveError || undefined}>
-          <FieldError className={css.error}>{alert ? <span role="alert">{problem}</span> : problem}</FieldError>
+        {(p.reserveError || problem != null) && <div key={String(alert)} className={css.feedback} data-reserved={p.reserveError || undefined} role={alert ? "alert" : undefined}>
+          <FieldError className={css.error}>{problem}</FieldError>
         </div>}
         <Popover ref={popover} className={`popover ${css.pop}`}>
           <div className={css.group}>
