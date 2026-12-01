@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { loadCatalog } from "@console/i18n";
+import { Button } from "../../ui/button/button";
 import { PaneGrid } from "../../ui/pane-grid/pane-grid";
 import "../../app.css";
 
@@ -28,9 +29,9 @@ export function Screen() {
   return (
     <PaneGrid
       main={<>
-        {["a", "b"].map(id => <button key={id} type="button" onClick={() => open(id)}>{`Row ${id}`}</button>)}
-        <button type="button" onClick={() => setRenders(renders + 1)}>Render</button>
-        <button type="button" onClick={() => router.history.replace(`${screen.fullPath}?sel=${sel}&note=${(note ?? 0) + 1}`)}>Note</button>
+        {["a", "b"].map(id => <Button key={id} onClick={() => open(id)}>{`Row ${id}`}</Button>)}
+        <Button onClick={() => setRenders(renders + 1)}>Render</Button>
+        <Button onClick={() => router.history.replace(`${screen.fullPath}?sel=${sel}&note=${(note ?? 0) + 1}`)}>Note</Button>
       </>}
       record={sel ? { id: sel, label: `Record ${sel}`, onClose: () => open(), children: <>{Array.from({ length: 200 }, (_, line) => <p key={line}>{`Line ${line + 1}`}</p>)}</> } : null}
     />
