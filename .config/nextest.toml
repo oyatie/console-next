@@ -47,6 +47,11 @@ slow-timeout = { period = "120s", terminate-after = 3 }
 filter = 'test(/budget/)'
 threads-required = "num-test-threads"
 
+# The inbox scale test's p95 lines are the evidence for its first-page budget: print them on a pass too.
+[[profile.ci.overrides]]
+filter = 'binary(inbox_journey) & test(=two_thousand_product_created_people_keep_first_page_under_budget_and_cursor_stable)'
+success-output = "final"
+
 [profile.ci.junit]
 path = "junit.xml"
 

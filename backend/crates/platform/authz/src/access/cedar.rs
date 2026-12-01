@@ -10,9 +10,9 @@
 //! ancestor chain is an error, never an allow. Only the subject's own grants
 //! are linked (the per-principal slice, §4.4).
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::str::FromStr;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, Policy,
@@ -56,6 +56,24 @@ const PLATFORM_POLICIES: [(&str, &str); 3] = [
         "permit (principal, action == Action::\"settings_runtime_read\", resource);",
     ),
 ];
+
+#[cfg(test)]
+thread_local! {
+    /// Policies, templates and links strictly validated on this thread: the work a compile does.
+    pub(super) static VALIDATED_POLICIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Role lines (template text, node kind) that passed strict validation in this
+/// process. Roles store normalized level sets, so this stays within the catalog's
+/// domains × level sets × node kinds.
+fn validated_lines<T>(f: impl FnOnce(&mut HashSet<(String, NodeKind)>) -> T) -> T {
+    static SEEN: OnceLock<Mutex<HashSet<(String, NodeKind)>>> = OnceLock::new();
+    // The set only ever holds passed lines, so a poisoned lock's contents stay sound.
+    f(&mut SEEN
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner))
+}
 
 fn schema() -> Result<&'static Schema, AccessEngineError> {
     static SCHEMA: OnceLock<Result<Schema, String>> = OnceLock::new();
@@ -108,12 +126,24 @@ impl AccessSlice {
         tracing::debug!(account = %subject.account, phase = ?subject.phase, "compiling Cedar access slice");
         crate::cedar_stack::with_cedar_stack(|| {
             let schema = schema()?;
+            // The validator checks each policy, template and link on its own, from its
+            // text and slot types alone, against a fixed schema. So the platform policies
+            // pass once per process and a role line once per (template text, node kind);
+            // only what this process has not yet seen pass is validated here.
+            static PLATFORM_VALIDATED: OnceLock<()> = OnceLock::new();
+            let platform_validated = PLATFORM_VALIDATED.get().is_some();
             let mut policies = PolicySet::new();
+            let mut unchecked = PolicySet::new();
+            let mut new_lines = Vec::new();
             for (id, src) in PLATFORM_POLICIES {
                 let policy = Policy::parse(Some(PolicyId::new(id)), src).map_err(compile_err)?;
+                if !platform_validated {
+                    unchecked.add(policy.clone()).map_err(compile_err)?;
+                }
                 policies.add(policy).map_err(compile_err)?;
             }
-            let mut templates = BTreeSet::new();
+            // Template id → the text its links run, so a line is keyed by what was linked.
+            let mut templates: BTreeMap<String, String> = BTreeMap::new();
             for grant in &subject.grants {
                 let target = grant.scope.node().ok_or_else(|| {
                     AccessEngineError::FactMissing(format!("grant {} has no scope", grant.grant_id))
@@ -125,12 +155,17 @@ impl AccessSlice {
                         grant.role_version,
                         line.domain.as_str()
                     );
-                    if templates.insert(template_id.clone()) {
+                    let src = if let Some(src) = templates.get(&template_id) {
+                        src.clone()
+                    } else {
                         let src = template_source(line.domain, &line.levels);
-                        let template = Template::parse(Some(PolicyId::new(&template_id)), src)
-                            .map_err(compile_err)?;
+                        let template =
+                            Template::parse(Some(PolicyId::new(&template_id)), src.clone())
+                                .map_err(compile_err)?;
                         policies.add_template(template).map_err(compile_err)?;
-                    }
+                        templates.insert(template_id.clone(), src.clone());
+                        src
+                    };
                     let slots = HashMap::from([
                         (
                             SlotId::principal(),
@@ -140,15 +175,38 @@ impl AccessSlice {
                     ]);
                     let link_id = format!("l:{}:{}", grant.grant_id, line.domain.as_str());
                     policies
-                        .link(PolicyId::new(&template_id), PolicyId::new(link_id), slots)
+                        .link(
+                            PolicyId::new(&template_id),
+                            PolicyId::new(&link_id),
+                            slots.clone(),
+                        )
                         .map_err(compile_err)?;
+                    let line_key = (src, target.kind);
+                    if validated_lines(|seen| seen.contains(&line_key)) {
+                        continue;
+                    }
+                    let id = PolicyId::new(&template_id);
+                    if unchecked.template(&id).is_none() {
+                        let template = policies.template(&id).cloned().ok_or_else(|| {
+                            compile_err(format!("template {template_id} is not in the slice"))
+                        })?;
+                        unchecked.add_template(template).map_err(compile_err)?;
+                    }
+                    unchecked
+                        .link(id, PolicyId::new(link_id), slots)
+                        .map_err(compile_err)?;
+                    new_lines.push(line_key);
                 }
             }
-            // Only the source-defined platform policy set can reuse validation.
-            static PLATFORM_VALIDATED: OnceLock<()> = OnceLock::new();
-            if !subject.grants.is_empty() || PLATFORM_VALIDATED.get().is_none() {
+            if !platform_validated || !new_lines.is_empty() {
+                #[cfg(test)]
+                VALIDATED_POLICIES.set(
+                    VALIDATED_POLICIES.get()
+                        + unchecked.templates().count()
+                        + unchecked.policies().count(),
+                );
                 let result =
-                    Validator::new(schema.clone()).validate(&policies, ValidationMode::Strict);
+                    Validator::new(schema.clone()).validate(&unchecked, ValidationMode::Strict);
                 if !result.validation_passed_without_warnings() {
                     let detail: Vec<String> = result
                         .validation_errors()
@@ -157,9 +215,8 @@ impl AccessSlice {
                         .collect();
                     return Err(AccessEngineError::Compile(detail.join("; ")));
                 }
-                if subject.grants.is_empty() {
-                    let _ = PLATFORM_VALIDATED.set(());
-                }
+                let _ = PLATFORM_VALIDATED.set(());
+                validated_lines(|seen| seen.extend(new_lines));
             }
             let org = subject.org.as_uuid().to_string();
             let principal = uid("Account", &subject.account.to_string())?;

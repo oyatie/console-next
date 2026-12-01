@@ -14765,10 +14765,11 @@ paths:
     get:
       tags: [evaluation]
       operationId: listMyEvaluationTasks
-      summary: List the authenticated submitter's evaluation tasks
+      summary: List the caller's evaluation review tasks
+      description: Any account acting as itself may read the list. It holds the self and manager reviews, not yet submitted, that enrollments in open cycles name the caller for, and is empty when there are none.
       security: [{ bearerAuth: [] }]
       responses:
-        '200': { description: Submitter task page., content: { application/json: { schema: { $ref: '#/components/schemas/EvaluationTaskPage' } } } }
+        '200': { description: Review task page., content: { application/json: { schema: { $ref: '#/components/schemas/EvaluationTaskPage' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -14794,7 +14795,7 @@ paths:
       tags: [evaluation]
       operationId: getEvaluationSubject
       summary: Get an evaluation subject
-      description: Submit-only callers receive 404 for subjects not assigned to them; read-capable callers can read visible subjects.
+      description: Cycle readers read a whole subject, except their own (their linked employee, or another record of the same person), which they read as its reviewer does. Other callers read only a subject an enrollment names them on as the self or manager reviewer, and receive 404 otherwise. A reviewer's body carries the goals and the caller's own review; the other review, the calibration and the final grade are left out.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/EvaluationSubjectId' }]
       responses:
@@ -14809,6 +14810,7 @@ paths:
       tags: [evaluation]
       operationId: calibrateEvaluationSubject
       summary: Record a calibrated grade for an evaluation subject
+      description: Calibration requires four eyes. The calibrator must differ from the manager evaluator and must not be the subject (their linked employee, or another record of the same person); either case returns 409.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/EvaluationSubjectId' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CalibrateEvaluationSubjectRequest' } } } }
@@ -14825,7 +14827,8 @@ paths:
     put:
       tags: [evaluation]
       operationId: replaceEvaluationGoals
-      summary: Replace all typed goals for an assigned or managed subject
+      summary: Replace all typed goals for an evaluation subject
+      description: Cycle managers replace goals on any subject, and the subject's manager reviewer on that subject; others receive 404. The response is the subject as the caller reads it.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/EvaluationSubjectId' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReplaceEvaluationGoalsRequest' } } } }
@@ -14843,7 +14846,7 @@ paths:
       tags: [evaluation]
       operationId: saveEvaluationReview
       summary: Save a draft self or manager review
-      description: Review kind is lowercase `self` or `manager`; unassigned submitters receive 404.
+      description: Review kind is lowercase `self` or `manager`; a caller the enrollment does not name for that kind receives 404.
       security: [{ bearerAuth: [] }]
       parameters:
       - $ref: '#/components/parameters/EvaluationSubjectId'
@@ -14863,7 +14866,7 @@ paths:
       tags: [evaluation]
       operationId: submitEvaluationReview
       summary: Submit a saved self or manager review
-      description: Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays.
+      description: Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays; a caller the enrollment does not name for that kind receives 404.
       security: [{ bearerAuth: [] }]
       parameters:
       - $ref: '#/components/parameters/EvaluationSubjectId'
@@ -20588,6 +20591,7 @@ paths:
         - location-consent
       operationId: grantLocationConsent
       summary: Grant GPS location collection consent
+      description: Consent is one record per person, and a grant to an existing record keeps its branch. Without branch_id, a first grant is recorded at the account's only branch, else at the open home branch of its linked active employee; an account with neither is refused with 422 `location_consent_workplace_required`.
       security:
       - bearerAuth: []
       requestBody:
@@ -20646,6 +20650,7 @@ paths:
         - location-consent
       operationId: getLocationConsentStatus
       summary: Read the authenticated user's location consent status
+      description: Consent is one record per person. Without branch_id the record is read whichever branch it was given in.
       security:
       - bearerAuth: []
       parameters:
@@ -21821,8 +21826,9 @@ paths:
       summary: Get the authenticated caller's authorization projection
       description: >-
         The caller's authorization projection: org, branch scope,
-        roles-as-principal-attributes, and the legacy-matrix capability grants
-        the console needs for deny-by-omission rendering. NON-AUTHORITATIVE
+        roles-as-principal-attributes, and the capabilities the console needs for
+        deny-by-omission rendering, each from a held grant or from a record naming
+        the caller (the capability's own `source`). NON-AUTHORITATIVE
         (`authority = "advisory_ui_only"`) — the server remains the sole
         enforcer; this is a rendering hint that lets the frontend gate on grants
         instead of hardcoded role lists. `source = "legacy_matrix"` today; the
@@ -55819,7 +55825,6 @@ components:
       required:
       - consent_id
       - user_id
-      - branch_id
       - state
       - may_collect
       properties:
@@ -55829,6 +55834,7 @@ components:
           $ref: '#/components/schemas/Uuid'
         branch_id:
           $ref: '#/components/schemas/Uuid'
+          description: The workplace branch the consent is recorded in. Absent only when there is no record and the account has no workplace to record a first consent in.
         state:
           $ref: '#/components/schemas/LocationConsentState'
         may_collect:
@@ -56330,6 +56336,20 @@ components:
             that scope (the server decides per person). Doors that stay whole-tenant
             refuse such a holder with `scope_tenant_wide_only`; gate those on
             `org_wide`.
+        source:
+          type: string
+          x-extensible-enum:
+          - grant
+          - enrollment
+          description: >-
+            Why the caller is offered this entry. `grant`: a role or access grant
+            the caller holds. `enrollment`: a record names the caller, such as an
+            evaluation enrollment naming a reviewer for `served_evaluation_tasks`;
+            the entry rests on no grant, even when the caller holds others. Absent
+            means `grant`, as sent by servers before this
+            field. To ask whether the caller holds any grant, count `grant` entries
+            only, and treat a value you do not know as not a grant. Unrelated to the
+            response's top-level `source`.
       required:
       - feature
       - scoped
@@ -56369,8 +56389,9 @@ components:
         capabilities:
           type: array
           description: >-
-            Capability grants the caller holds (deny-by-omission — a feature the
-            caller cannot use is omitted, never present at `deny`).
+            What the caller may use (deny-by-omission — a feature the caller cannot
+            use is omitted, never present at `deny`). Each entry's `source` says
+            whether a held grant or a record naming the caller puts it there.
           items:
             $ref: '#/components/schemas/MeAuthzCapability'
       required:

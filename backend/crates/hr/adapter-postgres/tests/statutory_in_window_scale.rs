@@ -132,7 +132,6 @@ async fn in_window_hydration_never_exceeds_the_keyset_page(pool: PgPool) {
     }
     let ids: Vec<_> = page.items.iter().map(|item| item.inbox_id()).collect();
     let plan: Value = q
-        .bind(vec!["DISPATCHED_IN", "OUTSOURCED_ON_SITE", "FREELANCE"])
         .bind(&ids)
         .bind(&ids)
         .bind(None::<time::OffsetDateTime>)

@@ -6685,7 +6685,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the authenticated submitter's evaluation tasks */
+        /**
+         * List the caller's evaluation review tasks
+         * @description Any account acting as itself may read the list. It holds the self and manager reviews, not yet submitted, that enrollments in open cycles name the caller for, and is empty when there are none.
+         */
         get: operations["listMyEvaluationTasks"];
         put?: never;
         post?: never;
@@ -6721,7 +6724,7 @@ export interface paths {
         };
         /**
          * Get an evaluation subject
-         * @description Submit-only callers receive 404 for subjects not assigned to them; read-capable callers can read visible subjects.
+         * @description Cycle readers read a whole subject, except their own (their linked employee, or another record of the same person), which they read as its reviewer does. Other callers read only a subject an enrollment names them on as the self or manager reviewer, and receive 404 otherwise. A reviewer's body carries the goals and the caller's own review; the other review, the calibration and the final grade are left out.
          */
         get: operations["getEvaluationSubject"];
         put?: never;
@@ -6741,7 +6744,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a calibrated grade for an evaluation subject */
+        /**
+         * Record a calibrated grade for an evaluation subject
+         * @description Calibration requires four eyes. The calibrator must differ from the manager evaluator and must not be the subject (their linked employee, or another record of the same person); either case returns 409.
+         */
         post: operations["calibrateEvaluationSubject"];
         delete?: never;
         options?: never;
@@ -6757,7 +6763,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace all typed goals for an assigned or managed subject */
+        /**
+         * Replace all typed goals for an evaluation subject
+         * @description Cycle managers replace goals on any subject, and the subject's manager reviewer on that subject; others receive 404. The response is the subject as the caller reads it.
+         */
         put: operations["replaceEvaluationGoals"];
         post?: never;
         delete?: never;
@@ -6776,7 +6785,7 @@ export interface paths {
         get?: never;
         /**
          * Save a draft self or manager review
-         * @description Review kind is lowercase `self` or `manager`; unassigned submitters receive 404.
+         * @description Review kind is lowercase `self` or `manager`; a caller the enrollment does not name for that kind receives 404.
          */
         put: operations["saveEvaluationReview"];
         post?: never;
@@ -6797,7 +6806,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a saved self or manager review
-         * @description Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays.
+         * @description Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays; a caller the enrollment does not name for that kind receives 404.
          */
         post: operations["submitEvaluationReview"];
         delete?: never;
@@ -9324,7 +9333,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Grant GPS location collection consent */
+        /**
+         * Grant GPS location collection consent
+         * @description Consent is one record per person, and a grant to an existing record keeps its branch. Without branch_id, a first grant is recorded at the account's only branch, else at the open home branch of its linked active employee; an account with neither is refused with 422 `location_consent_workplace_required`.
+         */
         post: operations["grantLocationConsent"];
         delete?: never;
         options?: never;
@@ -9356,7 +9368,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the authenticated user's location consent status */
+        /**
+         * Read the authenticated user's location consent status
+         * @description Consent is one record per person. Without branch_id the record is read whichever branch it was given in.
+         */
         get: operations["getLocationConsentStatus"];
         put?: never;
         post?: never;
@@ -10004,7 +10019,7 @@ export interface paths {
         };
         /**
          * Get the authenticated caller's authorization projection
-         * @description The caller's authorization projection: org, branch scope, roles-as-principal-attributes, and the legacy-matrix capability grants the console needs for deny-by-omission rendering. NON-AUTHORITATIVE (`authority = "advisory_ui_only"`) — the server remains the sole enforcer; this is a rendering hint that lets the frontend gate on grants instead of hardcoded role lists. `source = "legacy_matrix"` today; the Cedar enforce-flip later flips `source` to `"cedar"` with this shape unchanged. Capabilities are deny-by-omission: a feature the caller cannot use is omitted (never emitted at `deny`). Org and HR menu keys (same matrix the handlers enforce): `org_change_read` (org-change list/detail and the OrgUnit tree), `org_change_draft` (draft/submit org changes, OrgUnit create/rename/move/dissolve drafts), `org_change_approve`, `org_change_apply`, `employee_directory_read`, `employee_directory_manage` (employee create, lifecycle events), `exit_case_report`, `exit_case_hr_confirm`, `exit_case_hq_confirm`, `exit_settlement_manage`, `user_manage`, `subordinate_user_create`, `region_manage`, `branch_manage`.
+         * @description The caller's authorization projection: org, branch scope, roles-as-principal-attributes, and the capabilities the console needs for deny-by-omission rendering, each from a held grant or from a record naming the caller (the capability's own `source`). NON-AUTHORITATIVE (`authority = "advisory_ui_only"`) — the server remains the sole enforcer; this is a rendering hint that lets the frontend gate on grants instead of hardcoded role lists. `source = "legacy_matrix"` today; the Cedar enforce-flip later flips `source` to `"cedar"` with this shape unchanged. Capabilities are deny-by-omission: a feature the caller cannot use is omitted (never emitted at `deny`). Org and HR menu keys (same matrix the handlers enforce): `org_change_read` (org-change list/detail and the OrgUnit tree), `org_change_draft` (draft/submit org changes, OrgUnit create/rename/move/dissolve drafts), `org_change_approve`, `org_change_apply`, `employee_directory_read`, `employee_directory_manage` (employee create, lifecycle events), `exit_case_report`, `exit_case_hr_confirm`, `exit_case_hq_confirm`, `exit_settlement_manage`, `user_manage`, `subordinate_user_create`, `region_manage`, `branch_manage`.
          */
         get: operations["getCurrentUserAuthz"];
         put?: never;
@@ -26293,7 +26308,8 @@ export interface components {
         LocationConsentStatus: {
             consent_id: components["schemas"]["Uuid"];
             user_id: components["schemas"]["Uuid"];
-            branch_id: components["schemas"]["Uuid"];
+            /** @description The workplace branch the consent is recorded in. Absent only when there is no record and the account has no workplace to record a first consent in. */
+            branch_id?: components["schemas"]["Uuid"];
             state: components["schemas"]["LocationConsentState"];
             may_collect: boolean;
             /** Format: date-time */
@@ -26543,6 +26559,8 @@ export interface components {
             org_wide: boolean;
             /** @description AX-5: whether the caller holds this feature over part of the tenant through its access grants, so the per-resource doors admit it inside that scope (the server decides per person). Doors that stay whole-tenant refuse such a holder with `scope_tenant_wide_only`; gate those on `org_wide`. */
             scoped: boolean;
+            /** @description Why the caller is offered this entry. `grant`: a role or access grant the caller holds. `enrollment`: a record names the caller, such as an evaluation enrollment naming a reviewer for `served_evaluation_tasks`; the entry rests on no grant, even when the caller holds others. Absent means `grant`, as sent by servers before this field. To ask whether the caller holds any grant, count `grant` entries only, and treat a value you do not know as not a grant. Unrelated to the response's top-level `source`. */
+            source?: string;
         };
         /** @description NON-AUTHORITATIVE authorization projection for the caller. A rendering hint only — the backend matrix is the sole enforcer. */
         MeAuthzResponse: {
@@ -26561,7 +26579,7 @@ export interface components {
             /** @description Canonical role keys carried as principal attributes. */
             roles: string[];
             branch_scope: components["schemas"]["BranchScope"];
-            /** @description Capability grants the caller holds (deny-by-omission — a feature the caller cannot use is omitted, never present at `deny`). */
+            /** @description What the caller may use (deny-by-omission — a feature the caller cannot use is omitted, never present at `deny`). Each entry's `source` says whether a held grant or a record naming the caller puts it there. */
             capabilities: components["schemas"]["MeAuthzCapability"][];
         };
         MeProfileResponse: {
@@ -48240,7 +48258,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Submitter task page. */
+            /** @description Review task page. */
             200: {
                 headers: {
                     [name: string]: unknown;

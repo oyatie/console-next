@@ -57,7 +57,6 @@ use console_kernel_core::{
 use console_platform_auth::{AccessClaims, ActorSession, JwtVerifier, TenantAccessContext};
 use console_platform_authz::{
     PlatformPrincipal, Principal, Role, SubjectFreshness, effective_branch_scope_for_tenant,
-    resolve_effective_feature_grants_in_org,
 };
 use console_platform_group::group_admin_member_orgs;
 use http::{HeaderMap, StatusCode};

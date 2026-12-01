@@ -1759,6 +1759,7 @@ dependencies = [
  "console-platform-authz",
  "console-platform-request-context",
  "serde",
+ "serde_json",
  "time",
  "uuid",
 ]

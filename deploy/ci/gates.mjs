@@ -139,6 +139,11 @@ function inventoryRefusal(jobs, workflow, event, root) {
   if (extra) return `unexpected job ${extra.name}`;
 }
 
+// A suite run proves the suite only with its complete inventory: every planned live browser shard, or every job its
+// workflow file in the candidate's tree defines.
+const coverageRefusal = (jobs, workflow, event, root) =>
+  workflow === 'e2e-live.yml' ? liveBrowserCoverageRefusal(jobs) : inventoryRefusal(jobs, workflow, event, root);
+
 // Every same-repository run of a workflow at the candidate, whatever started it and on whichever branch. A rerun or red
 // run refuses the candidate, wherever it sits in the listing; a run cancelled before any job started is no evidence.
 // Otherwise the completed green runs and the unfinished ones come back for the caller to judge.
@@ -162,10 +167,11 @@ export async function candidateRuns(github, params, workflow, sha) {
 }
 
 // A red or rerun suite run at the candidate refuses it; a green one stands in for the nightly run only after a dev push,
-// which only the database suite has. A dispatched green never reaches production. An unfinished run refuses publishing.
-// While the nightly run plans, a dev push run in progress is that suite's evidence still being made, so the night leaves
-// the suite to it; a queued one can still lose its slot to a newer push, and no other unfinished run stands in.
-async function suiteEvidence(github, params, workflow, sha, planning) {
+// which only the database suite has, and only with the suite's complete inventory. A dispatched green never reaches
+// production. An unfinished run refuses publishing. While the nightly run plans, a dev push run in progress is that
+// suite's evidence still being made, so the night leaves the suite to it; a queued one can still lose its slot to a
+// newer push, and no other unfinished run stands in.
+async function suiteEvidence(github, params, workflow, sha, planning, root) {
   const {refusal, green, unfinished} = await candidateRuns(github, params, workflow, sha);
   if (refusal) return {refusal};
   const runs = [];
@@ -178,8 +184,11 @@ async function suiteEvidence(github, params, workflow, sha, planning) {
       const jobReason = unsuccessful(job);
       if (jobReason) return {refusal:`job ${job.name}: ${jobReason}`};
     }
+    if (run.event !== 'push' || run.head_branch !== 'dev') continue;
+    const coverage = coverageRefusal(jobs, workflow, run.event, root);
+    if (coverage) return {refusal:coverage};
     const {id, run_attempt, html_url} = run;
-    if (run.event === 'push' && run.head_branch === 'dev') runs.push({workflow, id, run_attempt, html_url});
+    runs.push({workflow, id, run_attempt, html_url});
   }
   if (unfinished.length && !planning) return {refusal:unsuccessful(unfinished[0])};
   const pending = planning ? unfinished.filter(run => run.status === 'in_progress' && run.event === 'push' && run.head_branch === 'dev') : [];
@@ -224,7 +233,7 @@ function callerEvidence({run, jobs}, workflow, sha, root) {
     if (reason) return {refusal:`job ${job.name}: ${reason}`};
   }
   const called = suite.map(job => ({...job, name:job.name.slice(prefix.length)}));
-  const coverage = workflow === 'e2e-live.yml' ? liveBrowserCoverageRefusal(called) : inventoryRefusal(called, workflow, run.event, root);
+  const coverage = coverageRefusal(called, workflow, run.event, root);
   if (coverage) return {refusal:coverage};
   return {runs:[{workflow, id:run.id, run_attempt:run.run_attempt, html_url:run.html_url}]};
 }
@@ -243,7 +252,7 @@ export async function collectSuiteRuns(github, environment, {sha, repository}, {
   const called = await callerRuns(github, params, sha, ownRun);
   if (called.refusal) return {runs, refusals:[called.refusal], pending};
   for (const workflow of suites) {
-    const evidence = [await suiteEvidence(github, params, workflow, sha, ownRun !== undefined),
+    const evidence = [await suiteEvidence(github, params, workflow, sha, ownRun !== undefined, root),
       ...called.runs.map(entry => callerEvidence(entry, workflow, sha, root))];
     const refusal = evidence.find(entry => entry.refusal && entry.refusal !== missingRun)?.refusal;
     const accepted = evidence.flatMap(entry => entry.runs ?? []);

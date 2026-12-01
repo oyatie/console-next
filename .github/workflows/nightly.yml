@@ -36,16 +36,27 @@ jobs:
             const plan = () => planNightly(github, process.env.GITHUB_REPOSITORY, process.env.GITHUB_SHA,
               {id:Number(process.env.GITHUB_RUN_ID), attempt:Number(process.env.GITHUB_RUN_ATTEMPT)});
             const deadline = Date.now() + 100 * 60 * 1000;
-            let {suites, reason, pending, waiting} = await plan();
-            while (pending && Date.now() < deadline) {
+            let planned, failure;
+            for (;;) {
+              // A failed plan, the first included, waits on: a red planning job refuses the commit until dev moves.
+              // Only planning that never succeeds within the wait fails the job, so a lasting fault stays loud.
+              failure = undefined;
+              try { planned = await plan(); } catch (error) { failure = error; }
+              const late = Date.now() >= deadline;
+              if (failure) {
+                if (!planned && late) throw failure;
+                core.warning(`Nightly plan failed; waiting on: ${failure.message}`);
+              }
+              if ((planned && !planned.pending) || late) break;
               await new Promise(resolve => setTimeout(resolve, 2 * 60 * 1000));
-              // A failed poll waits on: a red planning job would refuse the commit for good, not only tonight.
-              try { ({suites, reason, pending, waiting} = await plan()); }
-              catch (error) { core.warning(`Nightly plan poll failed; waiting on: ${error.message}`); }
             }
+            const {suites, reason, pending, waiting} = planned;
             core.setOutput('suites', JSON.stringify(suites));
             const left = waiting ? `; ${waiting.join(', ')} still running, and promotion requires it green` : '';
-            const outcome = reason ? `production not published: ${reason}${pending ? ' after waiting 100 minutes; the next night plans again' : ''}`
+            // Only a pending plan is polled again, so a last poll that failed leaves the reason the last plan read.
+            const waited = !pending ? '' : failure ? ` when last planned; the plans after it failed until the 100-minute wait ended (${failure.message}); the next night plans again`
+              : ' after waiting 100 minutes; the next night plans again';
+            const outcome = reason ? `production not published: ${reason}${waited}`
               : suites.length ? `Nightly candidate ${process.env.GITHUB_SHA}: runs ${suites.join(', ')}${left}`
               : left ? `Nightly candidate ${process.env.GITHUB_SHA}: runs no suite${left}`
               : `Nightly candidate ${process.env.GITHUB_SHA}: every suite is already green; promotion publishes it`;

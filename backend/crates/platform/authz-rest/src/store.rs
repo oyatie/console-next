@@ -18,8 +18,8 @@
 
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext, UserId};
 use console_platform_authz::cedar_pbac::authoring::{
-    self, AuthoredPolicy, DeclaredAttr, DraftValidation, NoCodeBlocks, ReviewDecision,
-    ReviewStatus, SimRequest, SimulationOutcome,
+    self, AuthoredPolicy, DeclaredAttr, DraftValidation, NoCodeBlocks, ReviewStatus, SimRequest,
+    SimulationOutcome,
 };
 use console_platform_db::{DbError, with_audit, with_org_conn};
 use console_platform_request_context::current_org;
@@ -92,28 +92,8 @@ pub struct DraftRecord {
     pub updated_at: time::OffsetDateTime,
 }
 
-pub struct CreateDraftCommand {
-    pub actor: UserId,
-    pub draft_key: String,
-    pub title: String,
-    pub author_note: Option<String>,
-    pub blocks: NoCodeBlocks,
-}
-
-pub struct UpdateDraftCommand {
-    pub actor: UserId,
-    pub draft_id: Uuid,
-    pub title: Option<String>,
-    pub author_note: Option<String>,
-    pub blocks: NoCodeBlocks,
-}
-
-pub struct ReviewDraftCommand {
-    pub reviewer: UserId,
-    pub draft_id: Uuid,
-    pub decision: ReviewDecision,
-    pub note: Option<String>,
-}
+mod draft_commands;
+pub use draft_commands::{CreateDraftCommand, ReviewDraftCommand, UpdateDraftCommand};
 
 /// One org-authored object policy, on its way to becoming an enforced catalog
 /// row plus the attachment that binds it to an object-type version.
@@ -316,6 +296,7 @@ impl PgCedarPolicyStore {
         command: CreateDraftCommand,
     ) -> Result<DraftRecord, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
+        command.check()?;
         let validation = authoring::validate_blocks(org, &command.blocks);
         let draft_id = Uuid::new_v4();
         let event = audit_event(
@@ -369,6 +350,7 @@ impl PgCedarPolicyStore {
         command: UpdateDraftCommand,
     ) -> Result<DraftRecord, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
+        command.check()?;
         let validation = authoring::validate_blocks(org, &command.blocks);
         let event = audit_event(
             "cedar.draft.update",
@@ -521,6 +503,7 @@ impl PgCedarPolicyStore {
         command: ReviewDraftCommand,
     ) -> Result<DraftRecord, PgCedarError> {
         let org = current_org().map_err(KernelError::from)?;
+        command.check()?;
         let event = audit_event(
             "cedar.draft.review",
             DRAFT_TARGET_TYPE,

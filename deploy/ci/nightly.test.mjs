@@ -19,6 +19,9 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const expression = value => value.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
 const callers = Object.fromEntries(suites.map(suite =>
   [suite, Object.entries(nightly.jobs).filter(([, job]) => job.uses === `./.github/workflows/${suite}`)]));
+// The remote actions the called suites run today, each pinned to a full commit.
+const suiteActions = ['step-security/harden-runner', 'actions/checkout', 'actions/setup-node', 'actions/download-artifact',
+  'actions/upload-artifact'];
 
 test('the nightly run tests its own commit: the suites take no commit input and check out no other ref', () => {
   assert.deepEqual(gatesPolicy.suiteCallers, ['nightly.yml']);
@@ -31,11 +34,43 @@ test('the nightly run tests its own commit: the suites take no commit input and 
     assert.equal(job.needs, 'candidate');
     assert.equal(read(suite).on.workflow_call, null, `${suite}: callable without inputs`);
     assert.equal(read(suite).on.schedule, undefined, `${suite}: only the nightly run schedules it`);
-    // A called suite builds the caller's commit only when no checkout names another ref or repository.
-    for (const [id, called] of Object.entries(read(suite).jobs)) for (const step of called.steps ?? []) {
-      if (!step.uses?.startsWith('actions/checkout@')) continue;
-      assert.equal(Object.hasOwn(step.with ?? {}, 'ref'), false, `${suite} ${id}: checkout ref`);
-      assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: checkout repository`);
+    // A called suite should build the caller's commit. Every step is read here, so no job may hide steps in a nested
+    // workflow or a local action. Pinned: each remote action is one the suites run today, by name, at a full commit, so
+    // a new action is reviewed here while a version bump of one of them is not; each shell, step or default, is bash; no job runs in a container image, and no
+    // service mounts anything or takes an option other than a health check, so no job or service image reaches the
+    // tree; no checkout names another ref or repository; no artifact comes from another repository, nor from another
+    // run except the database timings, whose download is fixed as it is today; no run step names git or gh. Not
+    // pinned: a command reached through env or quoting indirection or a script the step runs, an image a run step
+    // starts with the tree mounted, or a download such as curl unpacked over the tree.
+    const workflow = read(suite);
+    assert.ok([undefined, 'bash'].includes(workflow.defaults?.run?.shell), `${suite}: default shell`);
+    for (const [id, called] of Object.entries(workflow.jobs)) {
+      assert.ok([undefined, 'bash'].includes(called.defaults?.run?.shell), `${suite} ${id}: default shell`);
+      assert.equal(called.container, undefined, `${suite} ${id}: job container`);
+      for (const [name, service] of Object.entries(called.services ?? {})) {
+        assert.equal(service.volumes, undefined, `${suite} ${id}: service ${name} volumes`);
+        assert.match(service.options ?? '', /^(--health-[a-z-]+ ("[^"]*"|[^\s"-][^\s"]*)( |$))*$/, `${suite} ${id}: service ${name} options`);
+      }
+      for (const step of called.steps ?? assert.fail(`${suite} ${id}: nested workflow`)) {
+        assert.equal(step.uses?.startsWith('./') ?? false, false, `${suite} ${id}: local action`);
+        if (step.uses) {
+          const [action, ref] = step.uses.split('@');
+          assert.ok(suiteActions.includes(action) && /^[0-9a-f]{40}$/.test(ref ?? ''), `${suite} ${id}: action ${step.uses}`);
+        }
+        assert.ok([undefined, 'bash'].includes(step.shell), `${suite} ${id}: shell ${step.shell}`);
+        assert.doesNotMatch(step.run ?? '', /\b(git|gh)\b/, `${suite} ${id}: a step runs git or gh`);
+        if (step.uses?.startsWith('actions/download-artifact@')) {
+          assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: artifact from another repository`);
+          if (!(suite === 'db-tests.yml' && step.with?.name === 'db-test-timings'))
+            assert.equal(Object.hasOwn(step.with ?? {}, 'run-id'), false, `${suite} ${id}: artifact from another run`);
+          // The one exemption reads the run the trusted timings lookup names, into its own cache directory.
+          else assert.deepEqual(step.with, {name:'db-test-timings', 'run-id':'${{ needs.db-test-timing-source.outputs.run-id }}',
+            'github-token':'${{ github.token }}', path:'.cache/db-test-timings'}, `${suite} ${id}: timings download`);
+        }
+        if (!step.uses?.startsWith('actions/checkout@')) continue;
+        assert.equal(Object.hasOwn(step.with ?? {}, 'ref'), false, `${suite} ${id}: checkout ref`);
+        assert.equal(Object.hasOwn(step.with ?? {}, 'repository'), false, `${suite} ${id}: checkout repository`);
+      }
     }
   }
   // Code scanning treats a checkout of a ref taken from inputs or the event payload as cache poisoning.
@@ -141,6 +176,12 @@ test('the planning step names the suites it runs, or writes why the night ships 
     'export const planNightly = async (github, repository, sha, run) => github.plan(repository, sha, run);');
   const sha = 'a'.repeat(40);
   const minute = 60 * 1000;
+  // Each wait only advances a fake clock, and the clock refuses to pass the job's timeout: a loop that never meets its
+  // deadline fails here at once. A test timeout cannot catch it, since the loop never yields and never lets the process end.
+  const wait = advance => (resolve, delay) => {
+    if (advance(delay) > candidate['timeout-minutes'] * minute) throw new Error('planning outlived the job timeout');
+    resolve();
+  };
   const pending = {suites:[], reason:'platform run 9 at x is in_progress', pending:true};
   for (const [plans, outputs, summary, waited] of [
     [[{suites:['e2e-live.yml', 'route-load.yml']}], '["e2e-live.yml","route-load.yml"]', `Nightly candidate ${sha}: runs e2e-live.yml, route-load.yml`, 0],
@@ -157,8 +198,17 @@ test('the planning step names the suites it runs, or writes why the night ships 
     [Array(60).fill(pending), '[]', 'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
     // A poll that fails waits on, because a red planning job would refuse the commit for good.
     [[pending, new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 4],
+    // When the last poll failed, the night names the reason the last plan read and the failure that followed it.
     [[pending, ...Array(60).fill(new Error('actions unavailable'))], '[]',
+      'production not published: platform run 9 at x is in_progress when last planned; the plans after it failed until the 100-minute wait ended (actions unavailable); the next night plans again', 100],
+    [[pending, new Error('actions unavailable'), ...Array(48).fill(pending), new Error('runner lost its network')], '[]',
+      'production not published: platform run 9 at x is in_progress when last planned; the plans after it failed until the 100-minute wait ended (runner lost its network); the next night plans again', 100],
+    [[new Error('actions unavailable'), ...Array(60).fill(pending)], '[]',
       'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
+    // The first plan waits on the same way: one failed read must not refuse the commit until dev moves.
+    [[new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 2],
+    [[new Error('actions unavailable'), new Error('actions unavailable'), pending, {suites:[], reason:'platform run 9 at x is failure'}], '[]',
+      'production not published: platform run 9 at x is failure', 6],
   ]) {
     const values = {}, notices = [], warnings = [], summaries = [];
     const core = {setOutput:(key, value) => { values[key] = value; }, notice:message => notices.push(message), warning:message => warnings.push(message),
@@ -170,18 +220,25 @@ test('the planning step names the suites it runs, or writes why the night ships 
       if (plan instanceof Error) throw plan;
       return plan;
     }}, core, {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:'example/console', GITHUB_SHA:sha, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
-    {now:() => now}, (resolve, delay) => { now += delay; resolve(); });
+    {now:() => now}, wait(delay => now += delay));
     assert.deepEqual(values, {suites:outputs});
     assert.deepEqual(summaries, [summary]);
     assert.deepEqual(notices, summary.startsWith('production not published') ? [summary] : []);
     assert.equal(now, waited * minute, summary);
     assert.equal(warnings.length, plans.slice(0, calls).filter(plan => plan instanceof Error).length);
   }
-  // The first plan is not a poll: its errors fail the job.
-  const error = new Error('actions unavailable');
-  await assert.rejects(run({plan:async () => { throw error; }}, {}, {env:{GITHUB_WORKSPACE:workspace, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
-    {now:() => 0}, resolve => resolve()), actual => actual === error);
-  assert.ok(candidate['timeout-minutes'] >= 100 + 15, 'the job outlasts the wait and the plan after it');
+  // Planning that never succeeds within the wait fails the job with its last error, so a lasting fault stays loud.
+  const errors = Array.from({length:60}, (_, n) => new Error(`actions unavailable ${n}`));
+  let now = 0, calls = 0;
+  const warnings = [];
+  await assert.rejects(run({plan:async () => { throw errors[calls++]; }}, {warning:message => warnings.push(message)},
+    {env:{GITHUB_WORKSPACE:workspace, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
+    {now:() => now}, wait(delay => now += delay)), actual => actual === errors[calls - 1]);
+  assert.equal(now, 100 * minute);
+  assert.equal(warnings.length, calls - 1);
+  // The last plan starts before the deadline plus one 2-minute wait; 15 minutes cover setup and that plan, so the step's own
+  // error, not the job timeout, ends planning that never succeeds.
+  assert.ok(candidate['timeout-minutes'] >= 100 + 2 + 15, 'the job outlasts the wait and the plan after it');
 });
 
 // Planning and promotion read the head's platform proof and the same suite gate.
@@ -256,6 +313,9 @@ for (const [reason, change, expected] of [
   // Production reads the release gates only from first attempts, so a flaky gate re-run to green refuses the commit.
   ...['ci.yml', 'api-compat.yml'].map(workflow => [`its ${workflow} push run was re-run to green`,
     fixture => fixture.gateRun(workflow, {run_attempt:2}), `${workflow} run 50 at ${sha} is a re-run`]),
+  // Only a known first attempt counts.
+  ...[0, undefined].map(attempt => [`its ci.yml push run reports attempt ${attempt}`,
+    fixture => fixture.gateRun('ci.yml', {run_attempt:attempt}), `ci.yml run 50 at ${sha} is a re-run`]),
   ['an earlier night refused it', fixture => {
     fixture.suiteRuns.callerJobs(fixture.suiteRuns.caller, 'route-load.yml')[1].conclusion = 'failure';
   }, `nightly.yml (run 103: job ${callerName('route-load.yml')} / Route load performance budgets: failure)`],
@@ -278,9 +338,19 @@ test('evidence that does not refuse: a fork run, a run cancelled before its jobs
   fixture.gateRun('ci.yml', {event:'pull_request', head_branch:'feature', run_attempt:2});
   fixture.gateRun('ci.yml', {event:'merge_group', head_branch:'gh-readonly-queue/dev/pr-7-b', run_attempt:2});
   fixture.gateRun('ci.yml');
+  // A re-run of another workflow file, should a listing return one, is not the gate's run.
+  fixture.gateRun('api-compat.yml', {path:'.github/workflows/old-api-compat.yml', run_attempt:2});
   const {paginate} = fixture.github;
   fixture.github.paginate = async (route, params) => params.run_id === 48 ? [] : paginate(route, params);
   assert.deepEqual(await plan(fixture), {suites:[]});
+});
+
+test('a newer green platform run that is not a dev push neither refuses nor stands in as the proof', async () => {
+  for (const change of [{event:'workflow_dispatch'}, {head_branch:'feature'}]) {
+    const fixture = night();
+    fixture.platformRuns.unshift({...fixture.platform, id:49, ...change});
+    assert.deepEqual(await plan(fixture), {suites:[]}, JSON.stringify(change));
+  }
 });
 
 // An unfinished cause is asked again: the planning step waits for it, and the next night plans once it has finished.
@@ -314,6 +384,8 @@ test('a re-run nightly run tests nothing', async () => {
   const fixture = night();
   fixture.suiteRuns.runs['nightly.yml'] = [];
   assert.deepEqual(await plan(fixture, {id:9999, attempt:2}), {suites:[], reason:'nightly run 9999 is a re-run'});
+  // Only a known first attempt plans; an unset attempt reaches the script as NaN.
+  for (const attempt of [0, NaN]) assert.deepEqual(await plan(fixture, {id:9999, attempt}), {suites:[], reason:'nightly run 9999 is a re-run'});
 });
 
 test('the planning run does not refuse its own commit while it runs', async () => {
@@ -339,12 +411,18 @@ test('production promotion follows only a green first-attempt scheduled nightly 
   assert.deepEqual([proof.sha, proof.run.id], [sha, 42]);
   for (const [change, expected] of [
     [{path:'.github/workflows/platform.yml'}, 'run 77 is not a nightly production run'],
+    [{path:'.github/workflows/pre-nightly.yml'}, 'run 77 is not a nightly production run'],
     [{event:'workflow_dispatch'}, 'run 77 is not a nightly production run'],
     [{head_branch:'feature'}, 'run 77 is not a nightly production run'],
+    [{head_branch:'dev-hotfix'}, 'run 77 is not a nightly production run'],
     [{head_repository:{full_name:'other/console'}}, 'run 77 is not a nightly production run'],
     [{id:78}, 'run 77 is not a nightly production run'],
     [{run_attempt:2}, 'nightly run 77 is a re-run'],
+    [{run_attempt:0}, 'nightly run 77 is a re-run'],
+    [{run_attempt:undefined}, 'nightly run 77 is a re-run'],
     [{conclusion:'failure'}, 'nightly run 77 is not green'],
+    [{conclusion:'cancelled'}, 'nightly run 77 is not green'],
+    [{status:'in_progress', conclusion:null}, 'nightly run 77 is not green'],
   ]) {
     const changed = night();
     Object.assign(changed.nightlyRun, change);

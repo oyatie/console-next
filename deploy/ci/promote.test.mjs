@@ -114,7 +114,8 @@ test('proof runs on dev for a dispatch, a green platform push or a green nightly
     {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}])
     assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...change}}}), false, JSON.stringify(change));
   // Every other job, including the signing one, waits for a proof that named a commit.
-  assert.doesNotMatch(workflow.jobs.publish.if, /always\(\)|cancelled\(\)|failure\(\)/);
+  // Neither case nor a space before the parenthesis hides a status function.
+  assert.doesNotMatch(workflow.jobs.publish.if, /\b(always|cancelled|failure|success)\s*\(/i);
   assert.equal(workflow.jobs.gates.needs, 'proof');
   const jobIf = (job, needs) => runInNewContext(expression(workflow.jobs[job].if), {needs, always:() => true});
   const expression = value => value.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
@@ -122,6 +123,11 @@ test('proof runs on dev for a dispatch, a green platform push or a green nightly
     const proof = {result:'success', outputs:{sha}};
     assert.equal(jobIf('gates', {proof}), Boolean(sha));
     assert.equal(jobIf('refused', {proof, gates:{result:'skipped', outputs:{}}}), Boolean(sha), 'a proof that named no commit is not a gate refusal');
+    // With no status function in its condition, the signing job also needs proof and gates to have succeeded.
+    for (const result of ['pass', 'fail', '', undefined]) {
+      const gates = sha ? {result:'success', outputs:{result}} : {result:'skipped', outputs:{}};
+      assert.equal(jobIf('publish', {proof, gates}), Boolean(sha) && result === 'pass', `publish for ${JSON.stringify({sha, result})}`);
+    }
   }
   const upload = workflow.jobs.proof.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
   assert.equal(upload.if, "steps.proof.outputs.sha != ''");
@@ -300,6 +306,7 @@ for (const [reason, change] of [
   ['fork', input => { input.run.head_repository.full_name = 'fork/console'; }],
   ['non-push', input => { input.run.event = 'pull_request'; }],
   ['non-dev', input => { input.run.head_branch = 'feature'; }],
+  ['a branch whose name contains dev', input => { input.run.head_branch = 'dev-hotfix'; }],
   ['missing repository', input => { delete input.run.head_repository; }],
   ['missing both repositories', input => { delete input.repository; delete input.run.head_repository; }],
 ]) test(`PROMOTE_FORK: refuses ${reason}`, async () => {
@@ -637,8 +644,9 @@ test('publisher moves preview without reading production suites', async () => {
 });
 
 test('a re-run production promotion publishes nothing; a re-run preview promotion still publishes', async () => {
-  for (const environment of ['production', 'preview']) {
-    const fixture = await publishingFixture({environment, runAttempt:2});
+  // The URL of attempt 10 contains the URL of the first attempt.
+  for (const environment of ['production', 'preview']) for (const runAttempt of [2, 10]) {
+    const fixture = await publishingFixture({environment, runAttempt});
     try {
       const result = await fixture.publish();
       if (environment === 'production') {
@@ -738,6 +746,17 @@ test('production attests its suite gates and runs; preview attests the release g
   }
 });
 
+test('production attests every accepted run, including two for a suite proven by a push run and a nightly run', async () => {
+  const suites = candidateEvidence();
+  const nightly = suites.addCaller();
+  const fixture = await publishingFixture({github:suites.github});
+  try {
+    assert.equal((await fixture.publish()).published, true);
+    assert.deepEqual(fixture.attested().suites, [['db-tests.yml', 1], ['db-tests.yml', nightly.id], ['e2e-live.yml', nightly.id],
+      ['e2e-live.yml', 4], ['route-load.yml', nightly.id], ['route-load.yml', 4]].map(([workflow, id]) => ({workflow, id, run_attempt:1})));
+  } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
 for (const [reason, change, environment] of [
   ['a release predicate carrying suite gates', value => value, undefined],
   ['a release predicate carrying suite runs', value => ({...value, gates:value.gates.slice(0, 5)}), undefined],
@@ -751,6 +770,8 @@ for (const [reason, change, environment] of [
   ['a suite without its run', value => ({...value, suites:value.suites.filter(run => run.workflow !== 'route-load.yml')}), 'production'],
   ['a suite run from another workflow', value => ({...value, suites:[...value.suites, {workflow:'other.yml', id:9, run_attempt:1}]}), 'production'],
   ['a re-run suite run', value => ({...value, suites:value.suites.map(run => ({...run, run_attempt:2}))}), 'production'],
+  ...[0, undefined].map(attempt => [`a suite run with attempt ${attempt}`,
+    value => ({...value, suites:value.suites.map(run => ({...run, run_attempt:attempt}))}), 'production']),
   ['an invalid suite run ID', value => ({...value, suites:value.suites.map(run => ({...run, id:0}))}), 'production'],
   ['a preview predicate carrying suite gates', value => value, 'preview'],
 ]) test(`PROMOTE_GATES: refuses ${reason}`, async () => {
@@ -1083,7 +1104,6 @@ test('promotion workflow binds reusable gates, proof, permissions and channel se
   assert.equal(workflow.jobs.gates.uses, './.github/workflows/gates.yml');
   assert.equal(workflow.jobs.gates.with.sha, '${{ needs.proof.outputs.sha }}');
   assert.deepEqual(workflow.jobs.publish.needs, ['proof', 'gates']);
-  assert.match(workflow.jobs.publish.if, /needs.gates.outputs.result == 'pass'/);
   const gates = load(readFileSync(join(root, '.github/workflows/gates.yml'), 'utf8')).jobs.predicate;
   assert.equal(gates.outputs.result, '${{ steps.predicate.outputs.verdict }}', 'github-script owns its own result output');
   const baseline = gates.steps.find(step => step.run?.includes('GATES_BASE'));

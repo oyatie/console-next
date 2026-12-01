@@ -129,9 +129,7 @@ async fn resolve_group_admin_tenant_context_principal(
     let branch_scope = effective_branch_scope_for_tenant(BranchScope::All, access_scope, org_id)
         .map_err(RequestContextError::AccessScope)?;
     let effective_feature_grants =
-        resolve_effective_feature_grants_in_org(pool, org_id, user_id, &branch_scope)
-            .await
-            .map_err(|err| RequestContextError::EffectivePolicy(err.to_string()))?;
+        access::effective_feature_grants(pool, org_id, user_id, &branch_scope).await?;
 
     Ok(
         Principal::new(user_id, org_id, expected_roles, branch_scope)
