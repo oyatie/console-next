@@ -123,16 +123,25 @@ test("two minutes before the idle cut-off a warning shows, and staying signed in
   await streamed;
   await page.keyboard.press("Shift"); // real input
   const warning = page.getByRole("alert").filter({ hasText: "자동으로 로그아웃됩니다" });
+  // A jump past the stream's heartbeat check (two missed 25 s beats) ends it, and it opens again: a request that takes
+  // real time. Running the clock on first passes the 3 s the shell waits before calling the stream down in an instant,
+  // and draws that notice while the network is fine. As a waking device does, the page hears the network is back, and
+  // the stream is open again before the clock runs on.
+  const jump = async (time: string) => {
+    const reopened = page.waitForResponse((r) => new URL(r.url()).pathname === STREAM && r.status() === 200);
+    await page.clock.fastForward(time);
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    await reopened;
+    await page.clock.runFor(10_000);
+  };
 
   // Finish the real reads, including the key's report, before advancing their request deadlines with the idle timer.
   await settled(page);
-  await page.clock.fastForward("27:00");
-  await page.clock.runFor(10_000);
+  await jump("27:00");
   await expect(warning).toHaveCount(0);
 
-  await settled(page); // the stream may have reconnected and asked the open screen to read again
-  await page.clock.fastForward("01:30");
-  await page.clock.runFor(10_000);
+  await settled(page); // the stream reconnected and may have asked the open screen to read again
+  await jump("01:30");
   await expect(warning).toBeVisible();
   await expectAccessible(page, "idle warning");
 
