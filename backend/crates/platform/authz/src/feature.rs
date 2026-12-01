@@ -272,10 +272,11 @@ pub enum Feature {
     /// Mirrors the `EmployeeDirectoryManage` tier (ADMIN + SUPER_ADMIN); the
     /// calibration handler additionally enforces four-eyes SoD in code.
     EvaluationManage,
-    /// Record and submit self/manager review drafts and read one's own
-    /// evaluation task list. The per-subject check (caller is the subject's
-    /// assigned manager, or holds `EvaluationManage`) is enforced in code with
-    /// deny-by-omission 404s.
+    /// No longer a door: a self or manager review is authorized by the
+    /// enrollment that names the caller (checked under lock by the evaluation
+    /// adapter, deny-by-omission 404s), so no role line reaches this key.
+    // shortcut: the key stays in the catalog and matrix with no reader;
+    // retire it with a migration that drops its catalog row.
     EvaluationSubmit,
     /// Read org-change requests, the org-entity picker and the OrgUnit tree
     /// (`/api/v1/org-changes`, `/api/v1/org-units` GET). ADMIN + EXECUTIVE +

@@ -8,6 +8,7 @@
 //! transaction — the GET report is advisory, the transaction is the enforcer.
 
 mod enrollment;
+mod reviewers;
 use console_evaluation_application::{
     CreateCycleInput, CycleDetail, CyclePage, CycleQuery, CycleSummary, EvidenceInput,
     EvidenceLinkView, GoalInput, GoalView, LedgerEntry, LedgerPage, PreflightItem, PreflightReport,
@@ -20,6 +21,11 @@ use console_evaluation_domain::{
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, OrgId, TraceContext, UserId};
 use console_platform_db::{DbError, with_audits, with_org_conn};
 use console_platform_request_context::current_org;
+pub use reviewers::has_open_enrollment;
+use reviewers::{
+    is_own_subject, lock_actor_employee_id, lock_subject, read_subject, reader_view,
+    require_review_relationship, reviewer_kinds, reviewer_view,
+};
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Row, Transaction, postgres::PgRow};
 use time::{Date, OffsetDateTime};
@@ -37,16 +43,6 @@ impl From<sqlx::Error> for PgEvaluationError {
     fn from(value: sqlx::Error) -> Self {
         Self::Db(DbError::from(value))
     }
-}
-
-/// Minimal per-subject facts the REST boundary needs for its deny-by-omission
-/// authorization decision, resolved under the request tenant (RLS conceals
-/// cross-org subjects entirely).
-#[derive(Debug, Clone, Copy)]
-pub struct SubjectGate {
-    pub cycle_id: Uuid,
-    pub manager_user_id: UserId,
-    pub cycle_stage: CycleStage,
 }
 
 #[derive(Debug, Clone)]
@@ -180,7 +176,7 @@ impl PgEvaluationStore {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let Some(stage) = cycle_stage(tx, cycle_id, false).await? else {
+                let Some(stage) = cycle_stage(tx, cycle_id, CycleLock::None).await? else {
                     return Ok(None);
                 };
                 let report = compute_preflight(tx, cycle_id, stage).await?;
@@ -200,7 +196,7 @@ impl PgEvaluationStore {
         let now = OffsetDateTime::now_utc();
         with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let stage = cycle_stage(tx, cycle_id, true)
+                let stage = cycle_stage(tx, cycle_id, CycleLock::Exclusive)
                     .await?
                     .ok_or_else(|| KernelError::not_found("evaluation cycle was not found"))?;
                 transition.guard(stage)?;
@@ -271,54 +267,28 @@ impl PgEvaluationStore {
     // Subjects and goals
     // -----------------------------------------------------------------------
 
+    /// A cycle reader's read: the whole subject, unless it is the reader's own.
     pub async fn get_subject(
         &self,
+        actor: UserId,
         subject_id: Uuid,
     ) -> Result<Option<SubjectDetail>, PgEvaluationError> {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn(&self.pool, org, move |tx| {
-            Box::pin(async move { load_subject_detail(tx, subject_id).await })
-        })
-        .await
-    }
-
-    pub async fn subject_gate(
-        &self,
-        subject_id: Uuid,
-    ) -> Result<Option<SubjectGate>, PgEvaluationError> {
-        let org = current_org().map_err(KernelError::from)?;
-        with_org_conn(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let row = sqlx::query(
-                    "SELECT s.cycle_id, s.manager_user_id, c.stage \
-                     FROM evaluation_subjects s \
-                     JOIN evaluation_cycles c ON c.id = s.cycle_id \
-                     WHERE s.id = $1",
-                )
-                .bind(subject_id)
-                .fetch_optional(tx.as_mut())
-                .await?;
-                match row {
+                match load_subject_detail(tx, subject_id).await? {
+                    Some(detail) => reader_view(tx, actor, detail).await.map(Some),
                     None => Ok(None),
-                    Some(row) => {
-                        let stage: String = row.try_get("stage")?;
-                        Ok(Some(SubjectGate {
-                            cycle_id: row.try_get("cycle_id")?,
-                            manager_user_id: UserId::from_uuid(row.try_get("manager_user_id")?),
-                            cycle_stage: CycleStage::from_db(&stage)?,
-                        }))
-                    }
                 }
             })
         })
         .await
     }
 
-    /// Load a subject for a submit-capable actor only when that actor holds a
-    /// canonical, current relationship to it. The subject, identity, and
-    /// detail are handled in one RLS-armed transaction: a concurrent employee
-    /// relink or unlink cannot slip between the relationship predicate and
-    /// the response body.
+    /// Load a subject for a reviewer only when that actor holds a canonical,
+    /// current relationship to it. The identity and detail are read in one
+    /// RLS-armed transaction: a concurrent employee relink or unlink cannot
+    /// slip between the relationship predicate and the response body.
     pub async fn get_subject_for_review_actor(
         &self,
         actor: UserId,
@@ -327,37 +297,31 @@ impl PgEvaluationStore {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let Some(subject) = lock_subject(tx, subject_id).await? else {
+                let Some(subject) = read_subject(tx, subject_id).await? else {
                     return Ok(None);
                 };
                 let actor_employee_id = lock_actor_employee_id(tx, actor).await?;
-                let allowed = review_relationship_allows(
-                    actor,
-                    actor_employee_id,
-                    subject.employee_id,
-                    subject.manager_user_id,
-                    ReviewKind::SelfReview,
-                ) || review_relationship_allows(
-                    actor,
-                    actor_employee_id,
-                    subject.employee_id,
-                    subject.manager_user_id,
-                    ReviewKind::Manager,
-                );
-                if !allowed {
+                let manager = subject.manager_user_id;
+                let kinds = reviewer_kinds(actor, actor_employee_id, subject.employee_id, manager);
+                if kinds.is_empty() {
                     return Ok(None);
                 }
-                load_subject_detail(tx, subject_id).await
+                Ok(load_subject_detail(tx, subject_id)
+                    .await?
+                    .map(|detail| reviewer_view(detail, &kinds)))
             })
         })
         .await
     }
 
+    /// `as_reviewer`: the caller sets goals as the subject's named reviewer, not
+    /// as a cycle manager, so the relationship is checked under the same lock.
     pub async fn replace_goals(
         &self,
         actor: UserId,
         subject_id: Uuid,
         goals: Vec<GoalInput>,
+        as_reviewer: bool,
     ) -> Result<SubjectDetail, PgEvaluationError> {
         let org = current_org().map_err(KernelError::from)?;
         let now = OffsetDateTime::now_utc();
@@ -366,6 +330,11 @@ impl PgEvaluationStore {
                 let locked = lock_subject(tx, subject_id)
                     .await?
                     .ok_or_else(|| KernelError::not_found("evaluation subject was not found"))?;
+                let reviewer = if as_reviewer {
+                    Some(require_review_relationship(tx, actor, &locked, ReviewKind::Manager).await?)
+                } else {
+                    None
+                };
                 if !matches!(locked.cycle_stage, CycleStage::Draft | CycleStage::Open) {
                     return Err(KernelError::conflict(
                         "goals are editable only while the cycle is draft or open",
@@ -413,6 +382,14 @@ impl PgEvaluationStore {
                     Some(json!({ "goals": before })),
                     Some(json!({ "goals": detail.goals })),
                 )?;
+                let detail = match reviewer {
+                    Some(employee) => {
+                        let manager = locked.manager_user_id;
+                        let kinds = reviewer_kinds(actor, employee, locked.employee_id, manager);
+                        reviewer_view(detail, &kinds)
+                    }
+                    None => reader_view(tx, actor, detail).await?,
+                };
                 Ok((detail, vec![event]))
             })
         })
@@ -650,6 +627,12 @@ impl PgEvaluationStore {
                     )
                     .into());
                 }
+                if is_own_subject(tx, actor, subject_id).await? {
+                    return Err(KernelError::conflict(
+                        "calibration requires four eyes: nobody calibrates their own evaluation",
+                    )
+                    .into());
+                }
                 let manager_grade: Option<String> = manager_review.try_get("grade")?;
                 let manager_grade = manager_grade
                     .as_deref()
@@ -822,105 +805,23 @@ impl PgEvaluationStore {
 // Shared transaction helpers
 // ---------------------------------------------------------------------------
 
-struct LockedSubject {
-    cycle_stage: CycleStage,
-    employee_id: Uuid,
-    manager_user_id: UserId,
-}
-
-/// Lock the subject row and its owning cycle row together so a concurrent
-/// stage transition cannot slip between the guard and the write.
-async fn lock_subject(
-    tx: &mut Transaction<'_, Postgres>,
-    subject_id: Uuid,
-) -> Result<Option<LockedSubject>, PgEvaluationError> {
-    let row = sqlx::query(
-        "SELECT c.stage, s.employee_id, s.manager_user_id \
-         FROM evaluation_subjects s \
-         JOIN evaluation_cycles c ON c.id = s.cycle_id \
-         WHERE s.id = $1 FOR UPDATE",
-    )
-    .bind(subject_id)
-    .fetch_optional(tx.as_mut())
-    .await?;
-    match row {
-        None => Ok(None),
-        Some(row) => {
-            let stage: String = row.try_get("stage")?;
-            Ok(Some(LockedSubject {
-                cycle_stage: CycleStage::from_db(&stage)?,
-                employee_id: row.try_get("employee_id")?,
-                manager_user_id: UserId::from_uuid(row.try_get("manager_user_id")?),
-            }))
-        }
-    }
-}
-
-/// Resolve the canonical `users.employee_id` relation in the same RLS-armed
-/// transaction as the protected review write. A missing link is never
-/// inferred from names, roles, or client-provided identity.
-async fn require_review_relationship(
-    tx: &mut Transaction<'_, Postgres>,
-    actor: UserId,
-    subject: &LockedSubject,
-    kind: ReviewKind,
-) -> Result<(), PgEvaluationError> {
-    let actor_employee_id = lock_actor_employee_id(tx, actor).await?;
-    let permitted = review_relationship_allows(
-        actor,
-        actor_employee_id,
-        subject.employee_id,
-        subject.manager_user_id,
-        kind,
-    );
-    if permitted {
-        Ok(())
-    } else {
-        // Keep relationship denials indistinguishable from an RLS-hidden
-        // subject; a submit-capable caller must not enumerate review
-        // assignments by probing subject ids or review kinds.
-        Err(KernelError::not_found("evaluation subject was not found").into())
-    }
-}
-
-/// Lock the canonical actor identity with a mode that conflicts with the
-/// `UPDATE users SET employee_id = ...` path used for link/unlink changes.
-/// This keeps a review authorization decision and its protected operation
-/// serialized with identity relinking, without trusting a JWT employee claim.
-async fn lock_actor_employee_id(
-    tx: &mut Transaction<'_, Postgres>,
-    actor: UserId,
-) -> Result<Option<Uuid>, PgEvaluationError> {
-    sqlx::query_scalar("SELECT employee_id FROM users WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(*actor.as_uuid())
-        .fetch_optional(tx.as_mut())
-        .await
-        .map(|employee_id: Option<Option<Uuid>>| employee_id.flatten())
-        .map_err(Into::into)
-}
-
-fn review_relationship_allows(
-    actor: UserId,
-    actor_employee_id: Option<Uuid>,
-    subject_employee_id: Uuid,
-    manager_user_id: UserId,
-    kind: ReviewKind,
-) -> bool {
-    match kind {
-        ReviewKind::SelfReview => actor_employee_id == Some(subject_employee_id),
-        ReviewKind::Manager => actor_employee_id.is_some() && manager_user_id == actor,
-    }
+/// Only a stage change takes its cycle exclusively; other writes share it.
+#[derive(Clone, Copy)]
+enum CycleLock {
+    None,
+    Share,
+    Exclusive,
 }
 
 async fn cycle_stage(
     tx: &mut Transaction<'_, Postgres>,
     cycle_id: Uuid,
-    lock: bool,
+    lock: CycleLock,
 ) -> Result<Option<CycleStage>, PgEvaluationError> {
-    let query = if lock {
-        "SELECT stage FROM evaluation_cycles WHERE id = $1 FOR UPDATE"
-    } else {
-        "SELECT stage FROM evaluation_cycles WHERE id = $1"
+    let query = match lock {
+        CycleLock::None => "SELECT stage FROM evaluation_cycles WHERE id = $1",
+        CycleLock::Share => "SELECT stage FROM evaluation_cycles WHERE id = $1 FOR SHARE",
+        CycleLock::Exclusive => "SELECT stage FROM evaluation_cycles WHERE id = $1 FOR UPDATE",
     };
     let stage: Option<String> = sqlx::query_scalar(query)
         .bind(cycle_id)
@@ -1449,53 +1350,4 @@ fn audit_event(
     )
     .with_org(org)
     .with_snapshots(before, after))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn review_relationships_are_kind_aware_and_fail_closed_without_employee_link() {
-        let subject_employee = Uuid::new_v4();
-        let manager_employee = Uuid::new_v4();
-        let subject_user = UserId::new();
-        let manager_user = UserId::new();
-
-        assert!(review_relationship_allows(
-            subject_user,
-            Some(subject_employee),
-            subject_employee,
-            manager_user,
-            ReviewKind::SelfReview,
-        ));
-        assert!(!review_relationship_allows(
-            subject_user,
-            Some(subject_employee),
-            subject_employee,
-            manager_user,
-            ReviewKind::Manager,
-        ));
-        assert!(review_relationship_allows(
-            manager_user,
-            Some(manager_employee),
-            subject_employee,
-            manager_user,
-            ReviewKind::Manager,
-        ));
-        assert!(!review_relationship_allows(
-            manager_user,
-            Some(manager_employee),
-            subject_employee,
-            manager_user,
-            ReviewKind::SelfReview,
-        ));
-        assert!(!review_relationship_allows(
-            manager_user,
-            None,
-            subject_employee,
-            manager_user,
-            ReviewKind::Manager,
-        ));
-    }
 }

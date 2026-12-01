@@ -2,12 +2,15 @@
 #![allow(clippy::unwrap_used)]
 #[path = "support/http.rs"]
 mod http;
+#[cfg(feature = "evaluation")]
+#[path = "evaluation_tasks_access/invited.rs"]
+mod invited;
 
 use ::http::StatusCode;
 use sqlx::PgPool;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn personal_task_navigation_agrees_with_the_mounted_handler(pool: PgPool) {
+async fn the_review_list_answers_every_account_and_the_entry_waits_for_an_enrollment(pool: PgPool) {
     let (org, admin) = http::tenant(&pool, &["ADMIN"]).await;
     enroll(&pool, org).await;
     let member = http::add_user(&pool, org, &["MEMBER"]).await;
@@ -23,28 +26,62 @@ async fn personal_task_navigation_agrees_with_the_mounted_handler(pool: PgPool) 
             .await
             .unwrap();
     }
-    for (user, role, permitted) in [
-        (admin, "ADMIN", true),
-        (branchless, "ADMIN", false),
-        (member, "MEMBER", false),
-    ] {
+    // Personal reviews need no grant and no workplace: every account acting as itself
+    // reads its list, empty until an enrollment names it, and the entry waits for one.
+    for (user, role) in [(admin, "ADMIN"), (branchless, "ADMIN"), (member, "MEMBER")] {
         let ctx = http::ctx(&pool, org, user, &[role], None).await;
-        let (status, projection) = ctx.call("GET", "/api/v1/me/authz", None).await;
-        assert_eq!(status, StatusCode::OK, "{projection}");
-        let advertised = projection["capabilities"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|cap| cap["feature"] == "served_evaluation_tasks");
+        assert!(
+            !advertised(&ctx).await,
+            "{role}: no enrollment names this account"
+        );
         let (status, page) = ctx.call("GET", "/api/v1/evaluation/my-tasks", None).await;
-        let expected = match (cfg!(feature = "evaluation"), permitted) {
-            (false, _) => StatusCode::NOT_FOUND,
-            (true, false) => StatusCode::FORBIDDEN,
-            (true, true) => StatusCode::OK,
+        let expected = if cfg!(feature = "evaluation") {
+            StatusCode::OK
+        } else {
+            StatusCode::NOT_FOUND
         };
         assert_eq!(status, expected, "{page}");
-        assert_eq!(advertised, status == StatusCode::OK);
+        if status == StatusCode::OK {
+            assert_eq!(page["items"], serde_json::json!([]), "{page}");
+        }
+        // Every review door is the same door: past it, a subject the caller is not enrolled with does not exist.
+        let nil = uuid::Uuid::nil();
+        for (method, uri, body) in [
+            ("GET", format!("/api/v1/evaluation/subjects/{nil}"), None),
+            (
+                "PUT",
+                format!("/api/v1/evaluation/subjects/{nil}/goals"),
+                Some(serde_json::json!({ "goals": [] })),
+            ),
+            (
+                "PUT",
+                format!("/api/v1/evaluation/subjects/{nil}/reviews/self"),
+                Some(serde_json::json!({ "evidence_links": [] })),
+            ),
+            (
+                "POST",
+                format!("/api/v1/evaluation/subjects/{nil}/reviews/self/submit"),
+                None,
+            ),
+        ] {
+            let (status, refused) = ctx.call(method, &uri, body).await;
+            assert_eq!(
+                status,
+                StatusCode::NOT_FOUND,
+                "{role} {method} {uri}: {refused}"
+            );
+        }
     }
+}
+
+/// Whether `/me/authz` offers this account the review list's navigation entry.
+async fn advertised(ctx: &http::Ctx) -> bool {
+    let (status, projection) = ctx.call("GET", "/api/v1/me/authz", None).await;
+    assert_eq!(status, StatusCode::OK, "{projection}");
+    let capabilities = projection["capabilities"].as_array().unwrap();
+    capabilities
+        .iter()
+        .any(|cap| cap["feature"] == "served_evaluation_tasks")
 }
 
 async fn enroll(pool: &PgPool, org: uuid::Uuid) {

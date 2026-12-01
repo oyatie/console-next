@@ -8,12 +8,23 @@ use console_platform_auth::PasskeyService;
 use sqlx::PgPool;
 use std::sync::Arc;
 
+/// Whether an enrollment names the account for review work, asked only in a
+/// tenant using evaluation and of a caller its review door admits.
+pub type EnrollmentProbe = fn(
+    PgPool,
+    console_kernel_core::OrgId,
+    console_kernel_core::UserId,
+) -> std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<bool, console_kernel_core::KernelError>> + Send>,
+>;
+
 #[derive(Clone)]
 pub struct IdentityRestState {
     pub(crate) evidence_access: fn(&console_platform_authz::Principal) -> (bool, bool, bool),
     pub(crate) compliance_access: fn(&console_platform_authz::Principal) -> (bool, bool),
     pub(crate) integrity_access: fn(&console_platform_authz::Principal) -> (bool, bool),
     pub(crate) evaluation_tasks: fn(&console_platform_authz::Principal) -> bool,
+    pub(crate) evaluation_enrolled: EnrollmentProbe,
     pub(crate) evaluation_cycles: fn(&console_platform_authz::Principal) -> (bool, bool),
     pub(crate) calendar_access: fn(&console_platform_authz::Principal) -> bool,
     pub(crate) consulting_access: fn(&console_platform_authz::Principal) -> (bool, bool),
@@ -53,6 +64,7 @@ impl IdentityRestState {
     ) -> Self {
         Self {
             evaluation_tasks: |_| false,
+            evaluation_enrolled: |_, _, _| Box::pin(async { Ok(false) }),
             evaluation_cycles: |_| (false, false),
             calendar_access: |_| false,
             consulting_access: |_| (false, false),
@@ -172,8 +184,10 @@ impl IdentityRestState {
     pub fn with_evaluation_tasks(
         mut self,
         access: fn(&console_platform_authz::Principal) -> bool,
+        enrolled: EnrollmentProbe,
     ) -> Self {
         self.evaluation_tasks = access;
+        self.evaluation_enrolled = enrolled;
         self
     }
 

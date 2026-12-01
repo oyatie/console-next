@@ -6685,7 +6685,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the authenticated submitter's evaluation tasks */
+        /**
+         * List the caller's evaluation review tasks
+         * @description Any account acting as itself may read the list. It holds the self and manager reviews, not yet submitted, that enrollments in open cycles name the caller for, and is empty when there are none.
+         */
         get: operations["listMyEvaluationTasks"];
         put?: never;
         post?: never;
@@ -6721,7 +6724,7 @@ export interface paths {
         };
         /**
          * Get an evaluation subject
-         * @description Submit-only callers receive 404 for subjects not assigned to them; read-capable callers can read visible subjects.
+         * @description Cycle readers read a whole subject, except their own (their linked employee, or another record of the same person), which they read as its reviewer does. Other callers read only a subject an enrollment names them on as the self or manager reviewer, and receive 404 otherwise. A reviewer's body carries the goals and the caller's own review; the other review, the calibration and the final grade are left out.
          */
         get: operations["getEvaluationSubject"];
         put?: never;
@@ -6741,7 +6744,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a calibrated grade for an evaluation subject */
+        /**
+         * Record a calibrated grade for an evaluation subject
+         * @description Calibration requires four eyes. The calibrator must differ from the manager evaluator and must not be the subject (their linked employee, or another record of the same person); either case returns 409.
+         */
         post: operations["calibrateEvaluationSubject"];
         delete?: never;
         options?: never;
@@ -6757,7 +6763,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace all typed goals for an assigned or managed subject */
+        /**
+         * Replace all typed goals for an evaluation subject
+         * @description Cycle managers replace goals on any subject, and the subject's manager reviewer on that subject; others receive 404. The response is the subject as the caller reads it.
+         */
         put: operations["replaceEvaluationGoals"];
         post?: never;
         delete?: never;
@@ -6776,7 +6785,7 @@ export interface paths {
         get?: never;
         /**
          * Save a draft self or manager review
-         * @description Review kind is lowercase `self` or `manager`; unassigned submitters receive 404.
+         * @description Review kind is lowercase `self` or `manager`; a caller the enrollment does not name for that kind receives 404.
          */
         put: operations["saveEvaluationReview"];
         post?: never;
@@ -6797,7 +6806,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a saved self or manager review
-         * @description Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays.
+         * @description Submission is terminal; the backend enforces grade/evidence gates and returns conflicts for unmet gates or replays; a caller the enrollment does not name for that kind receives 404.
          */
         post: operations["submitEvaluationReview"];
         delete?: never;
@@ -48247,7 +48256,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Submitter task page. */
+            /** @description Review task page. */
             200: {
                 headers: {
                     [name: string]: unknown;
