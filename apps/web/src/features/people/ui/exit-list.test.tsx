@@ -14,10 +14,8 @@ vi.mock("@tanstack/react-router", async original => ({
   useNavigate: () => () => {},
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
-vi.mock("../../../ui/patterns/pattern-shell", async original => ({
-  ...await original<object>(),
-  ExperienceSwitch: ({ children }: { children: () => ReactNode }) => <>{children()}</>,
-}));
+// A static render reads the Classic look by default; these screens are the Console look's.
+vi.mock("../../../experience/dom", async original => ({ ...await original<object>(), useActiveExperienceId: () => "console" }));
 vi.mock("../../../ui/patterns/list-record", () => ({ ListRecord: ({ views }: ListRecordProps) => <header>{views}</header> }));
 
 beforeAll(() => loadCatalog("ko"));
