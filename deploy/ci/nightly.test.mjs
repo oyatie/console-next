@@ -26,8 +26,8 @@ const suiteActions = ['step-security/harden-runner', 'actions/checkout', 'action
 test('the nightly run tests its own commit: the suites take no commit input and check out no other ref', () => {
   assert.deepEqual(gatesPolicy.suiteCallers, ['nightly.yml']);
   // Only the schedule starts it, so the dev tip it starts at is the commit it tests and promotes: 12:07 and 16:07 KST, so
-  // the candidate is proven before the production host's 00:00-05:59 KST window closes even when GitHub starts it hours late.
-  // The second is the backup when the first is dropped, and proves a newer tip the same day when dev moved.
+  // the first run is usually proven inside the production host's 00:00-05:59 KST window even when GitHub starts it hours
+  // late. The second is the backup when the first is dropped, and proves a newer tip the same day when dev moved.
   assert.deepEqual(nightly.on, {schedule:[{cron:'7 3 * * *'}, {cron:'7 7 * * *'}]});
   for (const suite of suites) {
     assert.equal(callers[suite].length, 1, `${suite}: one calling job`);
