@@ -56,6 +56,8 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
     },
   ] : [] }] } : undefined,
 }) }));
+// The read above is the answer as given; arriving on a month a command changed is proven in month-tab.browser.test.tsx.
+vi.mock("../../../lib/react/arrival", () => ({ useFreshOnArrival: <T,>(q: T) => q }));
 vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts }) }));
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("./month-grid-view", () => ({ MonthGridView: () => null }));

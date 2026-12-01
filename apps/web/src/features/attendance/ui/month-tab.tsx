@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { QueryState } from "../../../lib/react/query-state";
 import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { modHint } from "../../../lib/mod-hint";
@@ -53,7 +54,9 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const navigate = route.useNavigate();
   const month = search.month ?? todayKst().slice(0, 7);
   const days = useMemo(() => daysOf(month), [month]);
-  const grid = useInfiniteQuery({ ...monthGridPages(month, search.wp, search.unit), placeholderData: keepPreviousData });
+  const gridRead = monthGridPages(month, search.wp, search.unit);
+  // A month a command changed since it was read (a schedule just assigned) is drawn once re-read, not swapped under input.
+  const grid = useFreshOnArrival(useInfiniteQuery({ ...gridRead, placeholderData: keepPreviousData }), gridRead);
   const firstPage = grid.data?.pages[0];
   const rows: GridRow[] = useMemo(() => grid.data?.pages.flatMap((p) => p.rows) ?? [], [grid.data]);
   const total = firstPage?.people_total ?? 0;
@@ -103,7 +106,7 @@ export function MonthTab({ head }: { head?: ReactNode }) {
     setRange(at(employee_id, work_date));
   };
   const saveWhy = !online ? t("attendanceRecords.save.offline") : null;
-  const empty = grid.isSuccess && total === 0;
+  const empty = grid.isSuccess && firstPage !== undefined && total === 0;
   const saveButton = (
     <Button variant={dock ? "secondary" : "primary"} disabled={!!saveWhy} onClick={() => setDock({ kind: "save" })}>
       {t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} />
