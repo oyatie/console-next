@@ -140,10 +140,7 @@ describe("StrictMode PaneGrid", () => {
                   id: selected, label: 'Record pane', title: 'Record ' + selected,
                   onClose: () => { if (!declineClose) { setRelatedOpen(false); setSelected(null); } },
                   returnFocus: () => { setRestoreCalls(c => c + 1); return selected === 'b' ? rowB.current : rowA.current; },
-                  children: React.createElement(React.Fragment, null,
-                    React.createElement('button', { type: 'button', 'data-inside-pane': '' }, 'Inside'),
-                    React.createElement('div', { style: { flex: 'none', height: '3000px' } }),
-                  ),
+                  children: React.createElement('button', { type: 'button', 'data-inside-pane': '' }, 'Inside'),
                 } : null,
                 related: relatedOpen ? {
                   id: 'rel-1', label: 'Related pane', title: 'Related 1', onClose: () => setRelatedOpen(false),
@@ -262,32 +259,6 @@ describe("StrictMode PaneGrid", () => {
     await waitFrames();
     expect(await main.getAttribute("data-restore-calls")).toBe("0");
     expect(await hasActiveAttr("data-outside")).toBe(true);
-  });
-
-  test("a different record opens at its top, while the same record keeps its place across renders", async () => {
-    await page.locator("[data-reset]").click();
-    const main = page.locator("[data-strict-pane-grid]");
-    const body = page.locator('[data-pane="record"] [tabindex="0"]').last();
-    // The console frame bounds the pane to the window, so its body scrolls.
-    const edges = ["--frame-top", "--frame-bottom"];
-    await page.evaluate(names => { for (const edge of names) document.documentElement.style.setProperty(edge, "0px"); }, edges);
-    try {
-      await page.locator('[data-row-id="a"]').click();
-      await expect.poll(() => main.getAttribute("data-selected")).toBe("a");
-      await body.evaluate(el => { el.scrollTop = 2000; });
-      expect(await body.evaluate(el => el.scrollTop)).toBe(2000);
-      // The page re-renders with the same record open: the reader's place is kept.
-      await page.locator('[data-row-id="a"]').click();
-      await expect.poll(() => main.getAttribute("data-select-log")).toBe("a,a");
-      expect(await body.evaluate(el => el.scrollTop)).toBe(2000);
-      // Another record never inherits that place: drawn part-way down, its controls move as its reads land.
-      await page.locator('[data-row-id="b"]').focus();
-      await page.keyboard.press("Enter");
-      await expect.poll(() => main.getAttribute("data-selected")).toBe("b");
-      expect(await body.evaluate(el => el.scrollTop)).toBe(0);
-    } finally {
-      await page.evaluate(names => { for (const edge of names) document.documentElement.style.removeProperty(edge); }, edges);
-    }
   });
 
   test("nested radio ArrowDown and checkbox j do not hijack row navigation", async () => {

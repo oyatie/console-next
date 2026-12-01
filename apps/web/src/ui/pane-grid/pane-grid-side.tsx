@@ -135,6 +135,8 @@ export function SidePane({
   // move under the pointer as its reads land and its height changes.
   useLayoutEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    // The record shown is the trigger, before it paints.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [pane.id]);
 
   useMountFocus(pane.id, () => {
