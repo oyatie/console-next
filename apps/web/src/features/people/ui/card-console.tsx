@@ -73,7 +73,8 @@ export function CardConsole({
       back={back}
       requestedTab={requestedTab}
       documents={documents}
-      certsCount={canCerts && certs.data ? certs.data.items.length : undefined}
+      // null holds the documents tab's count slot while the access or certificates read is out: drawn late, it moved the tabs after it.
+      certsCount={access.data && !canCerts ? undefined : canCerts && certs.data ? certs.data.items.length : null}
       baseline={baseline}
     />
   );
@@ -104,7 +105,7 @@ function ConsoleCardShell({
   back?: string;
   requestedTab: CardTab;
   documents: boolean;
-  certsCount?: number;
+  certsCount?: number | null;
   baseline: () => React.ReactNode;
 }) {
   const [actionsOpened, setActionsOpened] = useState(Boolean(act));
