@@ -195,13 +195,21 @@ async function suiteEvidence(github, params, workflow, sha, planning, root) {
   return runs.length ? {runs} : pending.length ? {pending:pending.map(({id}) => ({workflow, id}))} : {refusal:missingRun};
 }
 
+// A caller run called a suite when a job of a called workflow is listed in it: those are named `<calling job> / <job>`,
+// no caller job name has a slash, and a calling job skipped as a whole is listed under its own name.
+export const calledSuite = jobs => jobs.some(job => typeof job?.name === 'string' && job.name.includes(' / '));
+
 // Every nightly caller run at the candidate except `ownRun`. Any rerun, or any job in it that neither succeeded nor was
 // skipped, refuses the candidate without reading a job name, so renaming a job never forgets a red result; the caller
 // files in `suiteCallers` only grow, so moving the caller does not either. Skipped jobs ran nothing: a night that tests
-// nothing, or skips a suite already green, leaves them, and a skip caused by a failure carries that failure.
+// nothing, or skips a suite already green, leaves them, and a skip caused by a failure carries that failure. A completed
+// run in which one job ran, red, is the exception: every other job needs its planning, so it called no suite and carries
+// no suite result. While `ownRun` plans, another scheduled dev run `covering` the candidate is one in progress with no
+// finished red job, or one that ended green after calling a suite.
 async function callerRuns(github, params, sha, ownRun) {
   const listed = await github.paginate('GET /repos/{owner}/{repo}/actions/runs', {...params, head_sha:sha});
   const runs = [];
+  let covering;
   for (const run of listed) {
     if (run?.id === ownRun || run?.head_sha !== sha || run.head_repository?.full_name !== `${params.owner}/${params.repo}` ||
       !gatesPolicy.suiteCallers.some(file => run.path === `.github/workflows/${file}`)) continue;
@@ -209,11 +217,19 @@ async function callerRuns(github, params, sha, ownRun) {
     if (!Number.isSafeInteger(run.id) || run.id < 1) return {refusal:`${caller} (invalid run ID)`};
     if (run.run_attempt !== 1) return {refusal:`${caller} (run ${run.id}: expected first attempt)`};
     const jobs = await attemptJobs(github, params, run.id, 1);
-    const red = jobs.find(job => job.conclusion !== 'skipped' && unsuccessful(job));
+    const ran = jobs.filter(job => job.conclusion !== 'skipped');
+    if (run.status === 'completed' && ran.length === 1 && unsuccessful(ran[0])) continue;
+    const scheduled = ownRun !== undefined && run.event === 'schedule' && run.head_branch === 'dev';
+    if (scheduled && run.status === 'in_progress' && !ran.some(job => job.status === 'completed' && unsuccessful(job))) {
+      covering ??= run;
+      continue;
+    }
+    const red = ran.find(unsuccessful);
     if (red) return {refusal:`${caller} (run ${run.id}: job ${red.name}: ${unsuccessful(red)})`};
+    if (scheduled && run.status === 'completed' && run.conclusion === 'success' && calledSuite(jobs)) covering ??= run;
     runs.push({run, jobs});
   }
-  return {runs};
+  return {runs, covering};
 }
 
 // A scheduled first-attempt caller run on dev proves a suite when every job under the suite's calling job, named
@@ -239,7 +255,8 @@ function callerEvidence({run, jobs}, workflow, sha, root) {
 }
 
 // `root` holds the candidate's tree; `ownRun` is a caller run planning its own commit before its suites run. A suite
-// whose only evidence is a dev push run still in progress is `pending` while planning.
+// whose only evidence is a dev push run still in progress is `pending` while planning, and `covering` names another
+// scheduled run that covers the commit.
 export async function collectSuiteRuns(github, environment, {sha, repository}, {root = '.', ownRun} = {}) {
   const suites = gatesPolicy.environmentSuites?.[environment];
   assert.ok(Array.isArray(suites), `PROMOTE_ENVIRONMENT: ${environment} has no suite policy`);
@@ -262,7 +279,7 @@ export async function collectSuiteRuns(github, environment, {sha, repository}, {
     else if (waiting.length) pending.push(...waiting);
     else refusals.push(`${workflow} (${missingRun})`);
   }
-  return {runs, refusals, pending};
+  return {runs, refusals, pending, ...(called.covering && {covering:called.covering})};
 }
 
 // The newest dev push run at the candidate of each workflow the release gates read.

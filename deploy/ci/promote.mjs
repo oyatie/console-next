@@ -5,7 +5,7 @@ import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync 
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { readEnvironment } from './environment.mjs';
-import { attemptJobs, candidateRuns, collectSuiteRuns, jobNames, missingRun, rerunGate } from './gates.mjs';
+import { attemptJobs, calledSuite, candidateRuns, collectSuiteRuns, jobNames, missingRun, rerunGate } from './gates.mjs';
 import gatesPolicy from '../gates.json' with {type:'json'};
 
 export function discoverEnvironments(root = '.', environment) {
@@ -121,23 +121,28 @@ async function headPlatformProof(github, repository, sha, root = '.') {
 }
 
 // The nightly run tests its own commit: nothing when that commit's platform run is not green or it was refused before,
-// and otherwise only the suites still without green evidence there. A suite already green is not run again, because
-// that would be a retry; with none left, promotion publishes the commit from the evidence it has. A suite whose dev
-// push run is still in progress is left to that run (`waiting`), which publishing then requires green.
+// nothing (`skip`) when another scheduled run is still testing it or ended green after calling its suites, and otherwise
+// only the suites still without green evidence there. A suite already green is not run again, because that would be a
+// retry. A suite whose dev push run is still in progress is left to that run (`waiting`), which publishing then requires
+// green. Promotion acts only on a run that called a suite, so a run that calls none never publishes.
 export async function planNightly(github, repository, sha, run, root = '.') {
   // Re-running the nightly run would test its commit again; the rerun itself refuses that commit for good.
   if (run.attempt !== 1) return {suites:[], reason:`nightly run ${run.id} is a re-run`};
   const {proof, reason, pending} = await headPlatformProof(github, repository, sha, root);
   if (reason) return {suites:[], reason, ...(pending && {pending})};
-  const {runs, refusals, pending:waiting} = await collectSuiteRuns(github, 'production', proof, {root, ownRun:run.id});
+  const {runs, refusals, pending:waiting, covering} = await collectSuiteRuns(github, 'production', proof, {root, ownRun:run.id});
   const refused = refusals.filter(refusal => !refusal.endsWith(` (${missingRun})`));
   if (refused.length) return {suites:[], reason:refused.join(', ')};
+  const state = covering?.status === 'in_progress' ? 'is in_progress' : 'ended green after calling its suites';
+  if (covering) return {suites:[], skip:`nightly run ${covering.id} ${state}`};
   const covered = [...runs, ...waiting].map(({workflow}) => workflow);
   return {suites:gatesPolicy.environmentSuites.production.filter(suite => !covered.includes(suite)),
     ...(waiting.length && {waiting:waiting.map(({workflow, id}) => `${workflow} (dev push run ${id})`)})};
 }
 
-// Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit.
+// Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit. A
+// run that called no suite, such as one skipped because another run covers its commit, proves nothing new: it is no fresh
+// green, and the run that called the suites was the one promotion acted on.
 export async function nightlyProof(github, repository, runId, root = '.') {
   const [owner, repo] = repository.split('/');
   const {data:run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id:runId});
@@ -147,6 +152,7 @@ export async function nightlyProof(github, repository, runId, root = '.') {
   }
   if (run.run_attempt !== 1) return {reason:`nightly run ${runId} is a re-run`};
   if (run.status !== 'completed' || run.conclusion !== 'success') return {reason:`nightly run ${runId} is not green`};
+  if (!calledSuite(await attemptJobs(github, {owner, repo, per_page:100}, runId, 1))) return {reason:`nightly run ${runId} called no suite`};
   return headPlatformProof(github, repository, run.head_sha, root);
 }
 
@@ -161,7 +167,8 @@ export async function publishEnvironment({github, proof, environment, predicate,
   assertPromotion(proof, root);
   const {channel} = readEnvironment(environment, root);
   assert.ok(channel, 'PROMOTE_ENVIRONMENT: select a configured channel');
-  // Re-running a production promotion would let a person choose when production moves; the next night publishes instead.
+  // Re-running a production promotion would let a person choose when production moves; the next commit a run proves
+  // publishes instead.
   if (environment === 'production' && !runUrl.endsWith('/attempts/1')) {
     return {published:false, code:'PROMOTE_ATTEMPT', summary:'production not published: a re-run promotion attempt'};
   }
@@ -201,7 +208,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
     execute('flux', ['pull', 'artifact', `oci://${ref}`, `--output=${output}`]);
     return {output, revision:JSON.parse(readFileSync(join(output, 'revision.json'), 'utf8'))};
   };
-  // A manual rollback tags the commit it left, so the next night does not publish it again; a newer dev commit is tested
+  // A manual rollback tags the commit it left, so no later run publishes it again; a newer dev commit is tested
   // and published as usual. The tag is only read here.
   if (environment === 'production' && resolve(`${channel}-rolled-back-${proof.sha}`, true)) {
     return {published:false, code:'PROMOTE_ROLLED_BACK', summary:`production not published: ${proof.sha} was rolled back`};

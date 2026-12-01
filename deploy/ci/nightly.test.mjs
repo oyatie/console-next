@@ -25,8 +25,10 @@ const suiteActions = ['step-security/harden-runner', 'actions/checkout', 'action
 
 test('the nightly run tests its own commit: the suites take no commit input and check out no other ref', () => {
   assert.deepEqual(gatesPolicy.suiteCallers, ['nightly.yml']);
-  // Only the schedule starts it, so the dev tip it starts at is the commit it tests and promotes: 00:07 KST.
-  assert.deepEqual(nightly.on, {schedule:[{cron:'7 15 * * *'}]});
+  // Only the schedule starts it, so the dev tip it starts at is the commit it tests and promotes: 12:07 and 16:07 KST, so
+  // the candidate is proven before the production host's 00:00-05:59 KST window even when GitHub starts it hours late.
+  // The second is the backup when the first is dropped, and proves a newer tip the same day when dev moved.
+  assert.deepEqual(nightly.on, {schedule:[{cron:'7 3 * * *'}, {cron:'7 7 * * *'}]});
   for (const suite of suites) {
     assert.equal(callers[suite].length, 1, `${suite}: one calling job`);
     const [[, job]] = callers[suite];
@@ -185,27 +187,33 @@ test('the planning step names the suites it runs, or writes why the night ships 
   const pending = {suites:[], reason:'platform run 9 at x is in_progress', pending:true};
   for (const [plans, outputs, summary, waited] of [
     [[{suites:['e2e-live.yml', 'route-load.yml']}], '["e2e-live.yml","route-load.yml"]', `Nightly candidate ${sha}: runs e2e-live.yml, route-load.yml`, 0],
-    [[{suites:[]}], '[]', `Nightly candidate ${sha}: every suite is already green; promotion publishes it`, 0],
+    // Promotion acts only on a run that called a suite, so a run that calls none never publishes on its own.
+    [[{suites:[]}], '[]', `Nightly candidate ${sha}: runs no suite, and promotion acts only on a run that calls one`, 0],
     [[{suites:[], reason:'platform run 9 at x is failure'}], '[]', 'production not published: platform run 9 at x is failure', 0],
     [[{suites:['e2e-live.yml'], waiting:['db-tests.yml (dev push run 5)']}], '["e2e-live.yml"]',
       `Nightly candidate ${sha}: runs e2e-live.yml; db-tests.yml (dev push run 5) still running, and promotion requires it green`, 0],
     [[{suites:[], waiting:['db-tests.yml (dev push run 5)']}], '[]',
-      `Nightly candidate ${sha}: runs no suite; db-tests.yml (dev push run 5) still running, and promotion requires it green`, 0],
+      `Nightly candidate ${sha}: runs no suite, and promotion acts only on a run that calls one`, 0],
+    // Another scheduled run covers the commit: the summary names it and its state, and the run is no refusal.
+    [[{suites:[], skip:'nightly run 5 is in_progress'}], '[]',
+      `Nightly candidate ${sha}: skipped, calling no suite, because nightly run 5 is in_progress; promotion does not act on this run`, 0],
+    [[pending, {suites:[], skip:'nightly run 5 ended green after calling its suites'}], '[]',
+      `Nightly candidate ${sha}: skipped, calling no suite, because nightly run 5 ended green after calling its suites; promotion does not act on this run`, 2],
     // An unfinished platform run is waited for, reading only, and the plan made once it finishes is the night's plan.
     [[pending, pending, {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 4],
     [[pending, {suites:[], reason:'platform run 9 at x is failure'}], '[]', 'production not published: platform run 9 at x is failure', 2],
-    // The wait is bounded; the night then says so, and the next night plans again.
-    [Array(60).fill(pending), '[]', 'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
-    // A poll that fails waits on, because a red planning job would refuse the commit for good.
+    // The wait is bounded; the run then says so, and the next run plans again.
+    [Array(60).fill(pending), '[]', 'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next run plans again', 100],
+    // A poll that fails waits on, so one failed read does not cost the run its suites.
     [[pending, new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 4],
     // When the last poll failed, the night names the reason the last plan read and the failure that followed it.
     [[pending, ...Array(60).fill(new Error('actions unavailable'))], '[]',
-      'production not published: platform run 9 at x is in_progress when last planned; the plans after it failed until the 100-minute wait ended (actions unavailable); the next night plans again', 100],
+      'production not published: platform run 9 at x is in_progress when last planned; the plans after it failed until the 100-minute wait ended (actions unavailable); the next run plans again', 100],
     [[pending, new Error('actions unavailable'), ...Array(48).fill(pending), new Error('runner lost its network')], '[]',
-      'production not published: platform run 9 at x is in_progress when last planned; the plans after it failed until the 100-minute wait ended (runner lost its network); the next night plans again', 100],
+      'production not published: platform run 9 at x is in_progress when last planned; the plans after it failed until the 100-minute wait ended (runner lost its network); the next run plans again', 100],
     [[new Error('actions unavailable'), ...Array(60).fill(pending)], '[]',
-      'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next night plans again', 100],
-    // The first plan waits on the same way: one failed read must not refuse the commit until dev moves.
+      'production not published: platform run 9 at x is in_progress after waiting 100 minutes; the next run plans again', 100],
+    // The first plan waits on the same way.
     [[new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 2],
     [[new Error('actions unavailable'), new Error('actions unavailable'), pending, {suites:[], reason:'platform run 9 at x is failure'}], '[]',
       'production not published: platform run 9 at x is failure', 6],
@@ -250,6 +258,9 @@ function night({suiteRuns = suiteRunsFixture(sha, repository, 100)} = {}) {
   const platformJobs = platformJobNames.map((name, job) => ({id:4200 + job, name, run_id:42, head_sha:sha, status:'completed', conclusion:'success'}));
   const nightlyRun = {id:77, path:'.github/workflows/nightly.yml', event:'schedule', head_branch:'dev', head_repository:{full_name:repository},
     head_sha:sha, status:'completed', conclusion:'success', run_attempt:1};
+  // The nightly run promotion follows called a suite: its jobs under a calling job are named `<calling job> / <job>`.
+  const nightlyJobs = [{name:nightly.jobs.candidate.name}, {name:`${callerName('route-load.yml')} / Route load performance budgets`}]
+    .map(job => ({...job, run_id:77, head_sha:sha, run_attempt:1, status:'completed', conclusion:'success'}));
   // Every dev commit also carries the green merge group platform run that admitted it.
   const merged = {...platform, id:41, event:'merge_group', head_branch:`gh-readonly-queue/dev/pr-7-${'b'.repeat(40)}`};
   // Workflow listings, platform and release gates included, apply the event and branch filters as the server does.
@@ -259,14 +270,16 @@ function night({suiteRuns = suiteRunsFixture(sha, repository, 100)} = {}) {
       // Run 77 is the nightly run, even when a test changes the ID the API reports for it.
       getWorkflowRun:async ({run_id}) => ({data:run_id === 77 ? nightlyRun : platformRuns.find(run => run.id === run_id)}),
     }},
-    paginate:async (route, params) => params.run_id === platform.id ? platformJobs
+    paginate:async (route, params) => params.run_id === platform.id ? platformJobs : params.run_id === nightlyRun.id ? nightlyJobs
       : params.run_id === merged.id ? [platformJobs[0]] : suiteRuns.github.paginate(route, params),
   };
   const gateRun = (workflow, change = {}) => (suiteRuns.runs[workflow] ??= []).unshift({...platform, id:50 + suiteRuns.runs[workflow].length,
     path:`.github/workflows/${workflow}`, ...change});
-  return {github, platform, platformRuns, platformJobs, nightlyRun, suiteRuns, gateRun};
+  return {github, platform, platformRuns, platformJobs, nightlyRun, nightlyJobs, suiteRuns, gateRun};
 }
 const plan = (fixture, own = {id:9999, attempt:1}) => planNightly(fixture.github, repository, sha, own, root);
+// By default the fixture's scheduled run 103 ended green after calling the suites the database push run does not prove.
+const proven = {suites:[], skip:'nightly run 103 ended green after calling its suites'};
 
 test('a fresh commit runs the suites without green evidence; the database push run stands in for its suite', async () => {
   const fixture = night();
@@ -282,15 +295,72 @@ test('a fresh commit runs the suites without green evidence; the database push r
   assert.deepEqual(await plan(fixture), {suites});
 });
 
-test('a commit an earlier night proved runs nothing, so a failed publish goes out the next night', async () => {
+// Another scheduled run at the commit covers it: calling a suite again would be a retry, so the run calls none and names
+// the run that covers it. Promotion acts only on a run that called a suite, so a skip publishes nothing.
+test('a run at a commit another scheduled run ended green on after calling its suites calls no suite', async () => {
   const fixture = night();
-  assert.deepEqual(await plan(fixture), {suites:[]});
-  // That proven night skipped every suite; its skipped calling jobs neither prove nor refuse.
+  const {caller} = fixture.suiteRuns;
+  fixture.suiteRuns.runs['nightly.yml'] = [];
+  // A run that ended green calling no suite, a skip or a refused plan, covers nothing.
   fixture.suiteRuns.addCaller({skip:suites});
-  assert.deepEqual(await plan(fixture), {suites:[]});
+  assert.deepEqual(await plan(fixture), {suites:['e2e-live.yml', 'route-load.yml']});
+  fixture.suiteRuns.runs['nightly.yml'].push(caller);
+  assert.deepEqual(await plan(fixture), proven);
+  // Only a scheduled run on dev covers it.
+  for (const change of [{event:'workflow_dispatch'}, {head_branch:'feature'}]) {
+    Object.assign(caller, change);
+    assert.deepEqual(await plan(fixture), {suites:['e2e-live.yml', 'route-load.yml']}, JSON.stringify(change));
+    Object.assign(caller, {event:'schedule', head_branch:'dev'});
+  }
 });
 
-// A red or re-run cause refuses the commit until dev moves: the next night reaches the same answer.
+test('a run at a commit another scheduled run is still running calls no suite, unless that run already has a red job', async () => {
+  const fixture = night();
+  const {caller} = fixture.suiteRuns;
+  Object.assign(caller, {status:'in_progress', conclusion:null});
+  const [build, budgets] = fixture.suiteRuns.callerJobs(caller, 'route-load.yml');
+  Object.assign(budgets, {status:'in_progress', conclusion:null});
+  assert.deepEqual(await plan(fixture), {suites:[], skip:'nightly run 103 is in_progress'});
+  // A job of it that already failed refuses the commit through the gate; the skip never hides it.
+  build.conclusion = 'failure';
+  assert.deepEqual(await plan(fixture),
+    {suites:[], reason:`nightly.yml (run 103: job ${callerName('route-load.yml')} / Build route performance application: failure)`});
+  build.conclusion = 'success';
+  // Only a scheduled run on dev covers it; any other unfinished run at the commit refuses it, as it always has.
+  caller.event = 'workflow_dispatch';
+  assert.deepEqual(await plan(fixture),
+    {suites:[], reason:`nightly.yml (run 103: job ${callerName('route-load.yml')} / Route load performance budgets: in_progress)`});
+});
+
+// A plan that failed, timed out or was cancelled called no suite: running planning again is no suite re-run.
+test('a run that failed while planning, before calling any suite, neither covers the commit nor refuses it', async () => {
+  for (const conclusion of ['failure', 'cancelled', 'timed_out']) {
+    const fixture = night();
+    fixture.suiteRuns.runs['nightly.yml'] = [];
+    const failed = fixture.suiteRuns.addCaller({skip:suites});
+    failed.conclusion = conclusion === 'timed_out' ? 'failure' : conclusion;
+    fixture.suiteRuns.jobs.get(failed.id)[0].conclusion = conclusion;
+    assert.deepEqual(await plan(fixture), {suites:['e2e-live.yml', 'route-load.yml']}, conclusion);
+  }
+});
+
+test('a red suite run at a commit another run covers is refused by the gate, not skipped', async () => {
+  for (const [change, reason] of [
+    [fixture => { fixture.suiteRuns.liveBrowser.conclusion = 'failure'; }, 'e2e-live.yml (failure)'],
+    [fixture => {
+      const red = Object.assign(fixture.suiteRuns.addCaller(), {conclusion:'failure'});
+      fixture.suiteRuns.callerJobs(red, 'route-load.yml')[1].conclusion = 'failure';
+    }, `nightly.yml (run 104: job ${callerName('route-load.yml')} / Route load performance budgets: failure)`],
+  ]) {
+    const fixture = night();
+    change(fixture);
+    assert.deepEqual(await plan(fixture), {suites:[], reason});
+  }
+  // Without the red run the commit is covered, and skipped.
+  assert.deepEqual(await plan(night()), proven);
+});
+
+// A red or re-run cause refuses the commit until dev moves: the next run reaches the same answer.
 for (const [reason, change, expected] of [
   ['its platform run failed', fixture => { fixture.platform.conclusion = 'failure'; }, 'platform run 42 at ' + sha + ' is failure'],
   // A person re-running a red platform run, recovery rehearsal included, must not choose which commit production gets.
@@ -342,18 +412,18 @@ test('evidence that does not refuse: a fork run, a run cancelled before its jobs
   fixture.gateRun('api-compat.yml', {path:'.github/workflows/old-api-compat.yml', run_attempt:2});
   const {paginate} = fixture.github;
   fixture.github.paginate = async (route, params) => params.run_id === 48 ? [] : paginate(route, params);
-  assert.deepEqual(await plan(fixture), {suites:[]});
+  assert.deepEqual(await plan(fixture), proven);
 });
 
 test('a newer green platform run that is not a dev push neither refuses nor stands in as the proof', async () => {
   for (const change of [{event:'workflow_dispatch'}, {head_branch:'feature'}]) {
     const fixture = night();
     fixture.platformRuns.unshift({...fixture.platform, id:49, ...change});
-    assert.deepEqual(await plan(fixture), {suites:[]}, JSON.stringify(change));
+    assert.deepEqual(await plan(fixture), proven, JSON.stringify(change));
   }
 });
 
-// An unfinished cause is asked again: the planning step waits for it, and the next night plans once it has finished.
+// An unfinished cause is asked again: the planning step waits for it, and the next run plans once it has finished.
 for (const [reason, change, finish] of [
   ['its platform push run is unfinished', fixture => Object.assign(fixture.platform, {status:'in_progress', conclusion:null}),
     fixture => Object.assign(fixture.platform, {status:'completed', conclusion:'success'})],
@@ -365,7 +435,7 @@ for (const [reason, change, finish] of [
   const run = fixture.platformRuns.find(run => run.status !== 'completed');
   assert.deepEqual(await plan(fixture), {suites:[], reason:`platform run ${run.id} at ${sha} is ${run.status}`, pending:true});
   finish(fixture);
-  assert.deepEqual(await plan(fixture), {suites:[]});
+  assert.deepEqual(await plan(fixture), proven);
 });
 
 test('a database push run in progress is left to finish; the night runs the other suites', async () => {
@@ -440,4 +510,8 @@ test('production promotion follows only a green first-attempt scheduled nightly 
   const schedule = night();
   schedule.platformRuns.push({...schedule.platform, id:43, event:'schedule', conclusion:'failure'});
   assert.deepEqual(await nightlyProof(schedule.github, repository, 77, root), {reason:`platform run 43 at ${sha} is failure`});
+  // A run that called no suite, a skip or a refused plan, proves nothing new: it never publishes, so a skip is no fresh green.
+  const quiet = night();
+  quiet.nightlyJobs.splice(1, 1, ...suites.map(suite => ({...quiet.nightlyJobs[0], name:callerName(suite), conclusion:'skipped'})));
+  assert.deepEqual(await nightlyProof(quiet.github, repository, 77, root), {reason:'nightly run 77 called no suite'});
 });

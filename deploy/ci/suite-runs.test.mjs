@@ -392,14 +392,37 @@ test('skipped calling jobs neither prove nor refuse: a later night with nothing 
   assert.deepEqual((await suiteGate(fixture)).refusals, ['e2e-live.yml (missing candidate run)', 'route-load.yml (missing candidate run)']);
 });
 
-test('a planning run ignores only its own unfinished run', async () => {
+test('a planning run ignores its own unfinished run; another one in progress covers the commit, and publishing refuses it', async () => {
   const fixture = suiteRunsFixture(sha, candidate.repository);
   Object.assign(fixture.caller, {status:'in_progress', conclusion:null});
   for (const job of fixture.jobs.get(fixture.caller.id)) Object.assign(job, {status:'queued', conclusion:null});
-  assert.deepEqual((await suiteGate(fixture, {ownRun:fixture.caller.id})).refusals,
-    ['e2e-live.yml (missing candidate run)', 'route-load.yml (missing candidate run)']);
-  assert.deepEqual((await suiteGate(fixture, {ownRun:fixture.caller.id + 1})).refusals,
-    [floor(fixture, 'job Plan the nightly production candidate: queued')]);
+  const missing = ['e2e-live.yml (missing candidate run)', 'route-load.yml (missing candidate run)'];
+  assert.deepEqual(await suiteGate(fixture, {ownRun:fixture.caller.id}),
+    {runs:[accepted('db-tests.yml', fixture.database)], refusals:missing, pending:[]});
+  const covered = await suiteGate(fixture, {ownRun:fixture.caller.id + 1});
+  assert.deepEqual([covered.refusals, covered.covering], [missing, fixture.caller]);
+  // A queued run waits for the planning run's concurrency slot, so it covers nothing.
+  fixture.caller.status = 'queued';
+  assert.equal((await suiteGate(fixture, {ownRun:fixture.caller.id + 1})).covering, undefined);
+  fixture.caller.status = 'in_progress';
+  assert.deepEqual((await suiteGate(fixture)).refusals, [floor(fixture, 'job Plan the nightly production candidate: queued')]);
+});
+
+// Planning that failed, timed out or was cancelled leaves its calling jobs skipped: the run called no suite, so it carries no
+// suite result. It refuses nothing when the next run plans or when that run's promotion publishes.
+test('a completed nightly run in which only a red job ran refuses nothing', async () => {
+  const fixture = suiteRunsFixture(sha, candidate.repository);
+  const failed = Object.assign(fixture.addCaller({skip:['db-tests.yml', 'e2e-live.yml', 'route-load.yml']}), {conclusion:'failure'});
+  fixture.jobs.get(failed.id)[0].conclusion = 'failure';
+  const proven = [accepted('db-tests.yml', fixture.database), accepted('e2e-live.yml', fixture.caller), accepted('route-load.yml', fixture.caller)];
+  assert.deepEqual(await suiteGate(fixture), {runs:proven, refusals:[], pending:[]});
+  assert.deepEqual((await suiteGate(fixture, {ownRun:9999})).refusals, []);
+  // Unfinished, it may yet call a suite; and a red job beside any other job that ran still refuses, as it always has.
+  failed.status = 'in_progress';
+  assert.deepEqual((await suiteGate(fixture)).refusals, [`nightly.yml (run ${failed.id}: job Plan the nightly production candidate: failure)`]);
+  failed.status = 'completed';
+  fixture.jobs.get(failed.id)[1].conclusion = 'success';
+  assert.deepEqual((await suiteGate(fixture)).refusals, [`nightly.yml (run ${failed.id}: job Plan the nightly production candidate: failure)`]);
 });
 
 // Publishing refuses any unfinished run at the candidate. While the nightly run plans, only a dev push run in progress

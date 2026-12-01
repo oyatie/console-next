@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# Once a night, prove this run's own commit, the dev tip when the schedule fires, with the database, live browser and
-# route load suites. Promotion starts when this run completes green and publishes production only from the evidence.
-# Planning waits, reading only, for an unfinished platform run at the commit rather than ship nothing that night.
+# Prove this run's own commit, the dev tip when the schedule fires, with the database, live browser and route load suites.
+# It is scheduled at 12:07 and 16:07 KST: GitHub starts scheduled runs hours late, and the candidate should be proven
+# before the production host's 00:00-05:59 KST window. The second run is the backup when GitHub drops the first, and
+# proves a newer tip the same day when dev moved. A run at a commit another scheduled run is still testing, or ended green
+# after calling its suites, calls no suite and names that run. Promotion starts when a run that called a suite completes
+# green and publishes production only from the evidence. Planning waits, reading only, for an unfinished platform run at
+# the commit rather than ship nothing that day.
 name: Nightly production candidate
 on:
   schedule:
-    - cron: '7 15 * * *'
+    - cron: '7 3 * * *'
+    - cron: '7 7 * * *'
 permissions: {}
 concurrency:
   group: nightly-production
@@ -38,8 +43,9 @@ jobs:
             const deadline = Date.now() + 100 * 60 * 1000;
             let planned, failure;
             for (;;) {
-              // A failed plan, the first included, waits on: a red planning job refuses the commit until dev moves.
-              // Only planning that never succeeds within the wait fails the job, so a lasting fault stays loud.
+              // A failed plan, the first included, waits on, so one failed read does not cost this run its suites. Only
+              // planning that never succeeds within the wait fails the job, so a lasting fault stays loud; having called
+              // no suite, that red run refuses nothing, and the next run plans the commit again.
               failure = undefined;
               try { planned = await plan(); } catch (error) { failure = error; }
               const late = Date.now() >= deadline;
@@ -50,16 +56,17 @@ jobs:
               if ((planned && !planned.pending) || late) break;
               await new Promise(resolve => setTimeout(resolve, 2 * 60 * 1000));
             }
-            const {suites, reason, pending, waiting} = planned;
+            const {suites, reason, pending, waiting, skip} = planned;
             core.setOutput('suites', JSON.stringify(suites));
             const left = waiting ? `; ${waiting.join(', ')} still running, and promotion requires it green` : '';
             // Only a pending plan is polled again, so a last poll that failed leaves the reason the last plan read.
-            const waited = !pending ? '' : failure ? ` when last planned; the plans after it failed until the 100-minute wait ended (${failure.message}); the next night plans again`
-              : ' after waiting 100 minutes; the next night plans again';
+            const waited = !pending ? '' : failure ? ` when last planned; the plans after it failed until the 100-minute wait ended (${failure.message}); the next run plans again`
+              : ' after waiting 100 minutes; the next run plans again';
+            // Promotion acts only on a run that called a suite, so a run that calls none never publishes.
             const outcome = reason ? `production not published: ${reason}${waited}`
+              : skip ? `Nightly candidate ${process.env.GITHUB_SHA}: skipped, calling no suite, because ${skip}; promotion does not act on this run`
               : suites.length ? `Nightly candidate ${process.env.GITHUB_SHA}: runs ${suites.join(', ')}${left}`
-              : left ? `Nightly candidate ${process.env.GITHUB_SHA}: runs no suite${left}`
-              : `Nightly candidate ${process.env.GITHUB_SHA}: every suite is already green; promotion publishes it`;
+              : `Nightly candidate ${process.env.GITHUB_SHA}: runs no suite, and promotion acts only on a run that calls one`;
             if (reason) core.notice(outcome);
             await core.summary.addRaw(outcome).write();
 

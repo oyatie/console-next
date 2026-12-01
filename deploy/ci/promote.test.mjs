@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { dump, load } from 'js-yaml';
-import { platformJobNames, suiteRunsFixture } from './fixtures/suite-runs.mjs';
+import { callerName, platformJobNames, suiteRunsFixture } from './fixtures/suite-runs.mjs';
 
 const root = resolve(process.env.PLATFORM_REPO_ROOT ?? '.');
 const workflow = load(readFileSync(join(root, '.github/workflows/promote.yml'), 'utf8'));
@@ -49,9 +49,12 @@ test('proof promotes preview for a dev push or a dispatch, and production only f
   input.run.run_attempt = 1;
   const nightly = {id:77, path:'.github/workflows/nightly.yml', event:'schedule', head_branch:'dev', head_repository:{full_name:repository},
     head_sha:sha, status:'completed', conclusion:'success', run_attempt:1};
+  const nightlyJobs = ['Plan the nightly production candidate', `${callerName('route-load.yml')} / Route load performance budgets`]
+    .map(name => ({name, run_id:77, head_sha:sha, run_attempt:1, status:'completed', conclusion:'success'}));
   const github = {rest:{actions:{
     getWorkflowRun:async ({run_id}) => ({data:run_id === nightly.id ? nightly : input.run}),
-  }}, paginate:async (route, params) => route.endsWith('/runs') ? params.workflow_id === 'platform.yml' ? [input.run] : [] : input.jobs};
+  }}, paginate:async (route, params) => route.endsWith('/runs') ? params.workflow_id === 'platform.yml' ? [input.run] : []
+    : params.run_id === nightly.id ? nightlyJobs : input.jobs};
   const rows = ['preview', 'production'].map(environment => ({environment, target:'host', channel:`release-${environment}`}));
   const workspace = mkdtempSync(join(tmpdir(), 'promotion-proof-'));
   t.after(() => rmSync(workspace, {recursive:true, force:true}));
@@ -83,16 +86,21 @@ test('proof promotes preview for a dev push or a dispatch, and production only f
       assert.equal(outputs.sha, sha);
       assert.equal(JSON.parse(readFileSync('promotion-proof.json')).sha, sha);
     }
-    // A nightly run that shipped nothing leaves promotion nothing to publish, and it says why without failing.
-    nightly.conclusion = 'failure';
-    rmSync('promotion-proof.json', {force:true});
-    const outputs = {}, notices = [], summaries = [];
-    await runProof(github, {setOutput:(key, value) => { outputs[key] = value; }, notice:message => notices.push(message),
-      summary:{addRaw:text => ({write:async () => { summaries.push(text); }})}},
-    {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:repository, ...env({event:{workflow_run:{event:'schedule', id:77}}})}});
-    assert.deepEqual([outputs, notices, summaries], [{}, ['production not published: nightly run 77 is not green'],
-      ['production not published: nightly run 77 is not green']]);
-    assert.equal(existsSync('promotion-proof.json'), false);
+    // A nightly run that shipped nothing leaves promotion nothing to publish, and it says why without failing. A green run
+    // that called no suite, such as one skipped because another run covers its commit, is no fresh green.
+    for (const [change, reason] of [
+      [() => { nightly.conclusion = 'failure'; }, 'nightly run 77 is not green'],
+      [() => { nightly.conclusion = 'success'; nightlyJobs.splice(1); }, 'nightly run 77 called no suite'],
+    ]) {
+      change();
+      rmSync('promotion-proof.json', {force:true});
+      const outputs = {}, notices = [], summaries = [];
+      await runProof(github, {setOutput:(key, value) => { outputs[key] = value; }, notice:message => notices.push(message),
+        summary:{addRaw:text => ({write:async () => { summaries.push(text); }})}},
+      {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:repository, ...env({event:{workflow_run:{event:'schedule', id:77}}})}});
+      assert.deepEqual([outputs, notices, summaries], [{}, [`production not published: ${reason}`], [`production not published: ${reason}`]]);
+      assert.equal(existsSync('promotion-proof.json'), false);
+    }
   } finally { process.chdir(cwd); }
   // No dispatch input can select production.
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), ['platform_run_id']);
