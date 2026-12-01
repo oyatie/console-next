@@ -15,6 +15,7 @@ import { KeyValue } from "../../../ui/key-value/key-value";
 import { Sheet } from "../../../ui/sheet/sheet";
 import { ApiError, checkRegistration, ENTITY_READS, registrationChecksQuery, type CheckEvidence, type CheckAnswer } from "../api";
 import { EntityError } from "./entity-error";
+import { held } from "./use-record-lock";
 import { Card } from "../../../ui/card/card";
 
 const UNAVAILABLE = {
@@ -23,9 +24,12 @@ const UNAVAILABLE = {
 } as const;
 
 /** One authority-check card, shared by the overview and each recorded certificate. */
-export function NtsCheck({ registration: r, entity, canManage = entity.can_manage, onAttach, historical = false, flat = false }: {
+export function NtsCheck({ registration: r, entity, canManage = entity.can_manage, held: holding = false, onAttach, historical = false, flat = false }: {
   registration: BusinessRegistration; entity: LegalEntity; canManage?: boolean; onAttach: () => void; historical?: boolean; flat?: boolean;
+  /** The reader's phase is unknown: the verbs a manager gets keep their place, unseen, instead of the no-permission note. */
+  held?: boolean;
 }) {
+  const hold = held(holding);
   const live = useQuery({ ...registrationChecksQuery(r.id), enabled: !historical });
   const stored = r.nts_check;
   const q = historical ? { ...live, isPending: false, error: null, data: { items: stored ? [stored] : [], latest_status: stored?.kind === "STATUS" ? stored : null, latest_validate: stored?.kind === "VALIDATE" ? stored : null, availability: { available: true, reason: null } } } : live;
@@ -40,7 +44,8 @@ export function NtsCheck({ registration: r, entity, canManage = entity.can_manag
   const opening = r.current?.opened_on?.replaceAll("-", "");
   const representative = entity.current?.representatives?.[0];
   const ended = Boolean(r.voided);
-  const allowed = !historical && canManage && number && !ended;
+  const verbs = canManage || !!hold;
+  const allowed = !historical && verbs && number && !ended;
   const validateReady = Boolean(opening && representative);
   const error = send.error instanceof ApiError ? send.error : undefined;
   const reportedReason = error?.code === "registration_check_unavailable" ? error.details.reason : null;
@@ -61,10 +66,10 @@ export function NtsCheck({ registration: r, entity, canManage = entity.can_manag
               </>}
               {!available && <>
                 <p>{t(UNAVAILABLE[reason])}{!ended && <><br />{t("nts.fallback")}</>}</p>
-                {canManage && !ended && <Button onClick={onAttach}>{t("nts.attach")}</Button>}
+                {verbs && !ended && <Button {...hold} onClick={onAttach}>{t("nts.attach")}</Button>}
               </>}
-              {!number ? <p>{t("nts.action.noNumber")}</p> : ended ? <p>{t("nts.action.ended")}</p> : !canManage && !historical ? <p>{t("nts.action.noPermission")}</p> : null}
-              {available && allowed && <div className="row wrap">
+              {!number ? <p>{t("nts.action.noNumber")}</p> : ended ? <p>{t("nts.action.ended")}</p> : !verbs && !historical ? <p>{t("nts.action.noPermission")}</p> : null}
+              {available && allowed && <div {...hold} className={hold ? `row wrap ${hold.className}` : "row wrap"}>
                 <Button aria-disabled={send.isPending || undefined} onClick={() => !send.isPending && send.mutate("STATUS")}>{t("nts.action.status")}</Button>
                 {validateReady
                   ? <Button aria-disabled={send.isPending || undefined} onClick={() => !send.isPending && setReviewing(true)}>{t("nts.action.validate")}</Button>
