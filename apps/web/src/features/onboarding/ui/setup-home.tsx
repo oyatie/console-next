@@ -105,8 +105,8 @@ export function SetupHome({ c }: { c: Checklist }) {
         {s.key === "roles" && <><Chip>{t("setup.roles.prepared")}</Chip>
           {(s.skippable || s.remedy === "roles_skipped") && <Chip>{t("setup.skip.rolesConsequence")}</Chip>}</>}
         {counts}
-        {/* Every open step keeps the line for its reason, held blank without one: a step handed on by a change made
-            elsewhere opens as tall as the step before it, so the rows below stay in place. */}
+        {/* Every open step keeps the line for its reason, held blank without one, so it is as tall without a reason as
+            with a one-line one: a change made elsewhere that hands the open step between two such steps moves no row. */}
         {s.state !== "blocked" && <><br /><span>{line ?? "\u00a0"}</span></>}
       </>,
       // Done with something to look at: the action is the fix (when it has a screen), not the step's first act again.
