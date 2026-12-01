@@ -20,6 +20,9 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* Firefox sets the disclosure triangle in its own bullet font, whose line can sit off the text's and make a summary
+   up to a pixel taller than a line of its text; a 1em marker line stays inside the text's, so nothing below moves. */
+summary::marker { line-height: 1; }
 /* design-language §5.3: a 2 px --primary outline at offset 2 on every focusable element; composite controls keep --focus. */
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 [data-focus-managed]:focus { outline: none; }
