@@ -1,7 +1,6 @@
 //! One HTTP intent -> one durable outcome. Only its business transaction says APPLIED.
 use super::{DEFAULT_REQUEST_BODY_BYTES, RequestAuditContext, RequestBodyLimit, conflict};
 mod execute;
-mod fingerprint;
 mod request;
 mod response;
 use axum::{
@@ -18,6 +17,7 @@ use console_platform_db::{
     idempotency::validate_idempotency_key,
 };
 use http::{Method, StatusCode};
+pub use request::fingerprint;
 use request::target;
 use response::{audited_refusal, refusal, with_operation};
 use serde_json::json;
@@ -144,17 +144,10 @@ pub(crate) async fn run(
     );
     let query = request.uri().query().map(str::to_owned);
     let fallback = target(request.uri().path());
-    let media = crate::body_media::BodyMedia::from_headers(request.headers());
     let max_body_bytes = request
         .extensions()
         .get::<RequestBodyLimit>()
         .map_or(DEFAULT_REQUEST_BODY_BYTES, |limit| limit.0);
-    // A multipart route's larger allowance must never feed an upload-sized JSON fingerprint.
-    let max_body_bytes = if media == crate::body_media::BodyMedia::Json {
-        max_body_bytes.min(DEFAULT_REQUEST_BODY_BYTES)
-    } else {
-        max_body_bytes
-    };
     let (parts, body) = request.into_parts();
     let bytes = match to_bytes(body, max_body_bytes).await {
         Ok(bytes) => bytes,
@@ -165,13 +158,12 @@ pub(crate) async fn run(
             return refusal(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large", None);
         }
     };
+    let mut fingerprint = fingerprint(&bytes);
     let query = query.unwrap_or_default();
-    let input = fingerprint::for_body(&bytes, media);
-    let mut fingerprint = Vec::with_capacity(size_of::<usize>() + query.len() + input.len());
-    fingerprint.extend_from_slice(&query.len().to_be_bytes());
-    fingerprint.extend_from_slice(query.as_bytes());
-    fingerprint.extend_from_slice(&input);
-    drop(input);
+    fingerprint.splice(
+        ..0,
+        query.len().to_be_bytes().into_iter().chain(query.bytes()),
+    );
     let request = Request::from_parts(parts, Body::from(bytes));
     let outcome_reader = request
         .extensions()

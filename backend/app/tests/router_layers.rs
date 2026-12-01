@@ -3,7 +3,7 @@
 //! (issue #20). Proves that, after the fix, the merged domain routes actually
 //! carry the body limit (and, by composition, the trace layer + timeout), while
 //! the long-lived realtime route is reachable and the 16 MiB import allowance
-//! overrides the ordinary JSON limit.
+//! still overrides the 2 MiB global default.
 //!
 //! The timeout-exclusion proof for the realtime route lives in the
 //! `router_layer_tests` unit module in `lib.rs` (it asserts the merge-order
@@ -24,11 +24,6 @@ use time::{Duration, OffsetDateTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower::ServiceExt;
 
-#[path = "router_layers/body_admission.rs"]
-mod body_admission;
-#[path = "support/json_body.rs"]
-mod json_fixture;
-
 const TEST_ISSUER: &str = "console-platform-auth";
 const TEST_AUDIENCE: &str = "console-api";
 #[cfg(any(feature = "equipment-console", feature = "registry"))]
@@ -47,23 +42,19 @@ fn keys() -> (String, String) {
     (private_pem, public_pem)
 }
 
-fn app_config(public_key_pem: String) -> AppConfig {
-    AppConfig::from_pairs([
+fn app_state(pool: PgPool, public_key_pem: String) -> AppState {
+    let config = AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
         ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
         ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
         ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_key_pem),
+        // A tiny request timeout proves the realtime WS route below is reachable
+        // regardless of the timeout (it is merged outside the timeout layer).
+        ("CONSOLE_REQUEST_TIMEOUT_SECS", "1".to_owned()),
     ])
-    .unwrap()
-}
-
-fn app_state(pool: PgPool, public_key_pem: String) -> AppState {
-    AppState::new(
-        app_config(public_key_pem),
-        DatabaseDependency::Postgres(pool),
-    )
-    .unwrap()
+    .unwrap();
+    AppState::new(config, DatabaseDependency::Postgres(pool)).unwrap()
 }
 
 async fn issue_token(
@@ -108,7 +99,9 @@ async fn issue_token(
     .await
 }
 
-/// A normal command must refuse its first excess byte before recording an outcome.
+/// Body limit (2 MiB) is now applied to the FULLY-merged router, so a normal
+/// JSON domain route rejects an oversized body with 413 — before the fix it was
+/// applied only to the base router and the merged domain routes had NO limit.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn oversized_json_to_a_domain_route_is_rejected_413(pool: PgPool) {
     let (private_pem, public_pem) = keys();
@@ -130,7 +123,11 @@ async fn oversized_json_to_a_domain_route_is_rejected_413(pool: PgPool) {
         public_pem,
     ));
 
-    let body = " ".repeat(console_platform_request_context::DEFAULT_REQUEST_BODY_BYTES + 1);
+    // 3 MiB JSON body, well over the 2 MiB global default, to a normal domain
+    // route (`POST /api/v1/org-changes`, in every build). The body limit rejects
+    // it with 413 before the handler ever runs.
+    let oversized = vec![b'a'; 3 * 1024 * 1024];
+    let body = format!("{{\"x\":\"{}\"}}", String::from_utf8(oversized).unwrap());
 
     let post = |body: String| {
         Request::builder()
@@ -146,7 +143,7 @@ async fn oversized_json_to_a_domain_route_is_rejected_413(pool: PgPool) {
     assert_eq!(
         response.status(),
         StatusCode::PAYLOAD_TOO_LARGE,
-        "the ordinary command body limit must win before JSON parsing"
+        "a >2 MiB JSON body to a merged domain route must be rejected 413 by the global body limit"
     );
     // R23: axum's plain-text rejections leave as the JSON error envelope.
     let error = json_body(response).await;
@@ -237,7 +234,8 @@ async fn import_route_keeps_16_mib_allowance_over_global_2_mib(pool: PgPool) {
         "the route limit must refuse the body before command admission"
     );
 
-    // A workbook may exceed the ordinary body limit while staying inside its upload allowance.
+    // 3 MiB upload: over the 2 MiB global default, under 16 MiB. If the global
+    // limit applied here it would be 413; instead the per-route 16 MiB wins.
     let payload = vec![b'a'; 3 * 1024 * 1024];
     assert!(payload.len() > TWO_MIB);
     assert!(matches!(
@@ -250,7 +248,7 @@ async fn import_route_keeps_16_mib_allowance_over_global_2_mib(pool: PgPool) {
     assert_ne!(
         response.status(),
         StatusCode::PAYLOAD_TOO_LARGE,
-        "a 3 MiB upload to the import route must NOT be 413: its per-route 16 MiB limit overrides the ordinary body limit"
+        "a 3 MiB upload to the import route must NOT be 413: its per-route 16 MiB limit overrides the 2 MiB global default"
     );
     // The inherited parser maps malformed workbooks to this opaque error.
     // Authentication/permission failure must not masquerade as limit proof.
@@ -270,9 +268,7 @@ async fn import_route_keeps_16_mib_allowance_over_global_2_mib(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn realtime_ws_route_is_reachable_under_a_short_timeout(pool: PgPool) {
     let (_private_pem, public_pem) = keys();
-    let mut config = app_config(public_pem);
-    config.request_timeout = std::time::Duration::from_secs(1);
-    let state = AppState::new(config, DatabaseDependency::Postgres(pool)).unwrap();
+    let state = app_state(pool, public_pem);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {

@@ -255,7 +255,6 @@ impl AppConfig {
             e2e_fixture_database_url,
             shutdown_timeout,
             request_timeout,
-            request_body_memory_bytes: crate::http::body_budget::DEFAULT_BODY_MEMORY_BYTES,
             db_pool,
             coldstart_otp,
             coldstart_otp_ttl,

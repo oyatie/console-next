@@ -80,7 +80,7 @@ crates/comms/adapter-postgres/tests/mail_account_rls_surfaces_as_runtime_role.rs
 crates/comms/adapter-postgres/tests/mail_sync_rls_surfaces_as_runtime_role.rs	689
 crates/comms/application/src/lib.rs	1359
 crates/comms/mailbox/src/lib.rs	493
-crates/comms/rest/src/lib.rs	867
+crates/comms/rest/src/lib.rs	873
 crates/comms/rest/tests/mox_webhook.rs	331
 crates/compliance/adapter-postgres/src/lib.rs	1884
 crates/compliance/adapter-postgres/tests/location_store.rs	746

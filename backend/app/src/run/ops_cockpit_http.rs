@@ -21,7 +21,6 @@ use time::OffsetDateTime;
 use crate::config::AppConfig;
 use crate::config::role::AppRole;
 use crate::error_i18n::buffer_small_body;
-use crate::http::body_budget::with_body_budget;
 use crate::http::cache_control::default_no_store;
 use crate::http::metrics::{
     StaticRoute, cardinality_safe_http_route, record_http_duration, render_metrics_body,
@@ -105,13 +104,10 @@ pub fn build_ops_router(
         .route("/healthz", get(ops_healthz))
         .route("/readyz", get(ops_readyz))
         .with_state(probe)
-        .merge(
-            console_ops_rest::router(ops_state, Some(config.request_timeout)).layer(
-                axum::middleware::from_fn(
-                    console_platform_request_context::body_media::require_json_body,
-                ),
-            ),
-        );
+        .merge(console_ops_rest::router(
+            ops_state,
+            Some(config.request_timeout),
+        ));
 
     let router = match config.web_dist.clone() {
         Some(dist) => {
@@ -126,10 +122,13 @@ pub fn build_ops_router(
         None => base,
     };
 
-    let router = with_body_budget(router, config.request_body_memory_bytes)
+    let router = router
         .layer(axum::middleware::from_fn_with_state(
             guard_cfg,
             origin_guard,
+        ))
+        .layer(axum::extract::DefaultBodyLimit::max(
+            crate::http::MAX_REQUEST_BODY_BYTES,
         ))
         .layer(tower_http::catch_panic::CatchPanicLayer::new())
         .layer(axum::middleware::from_fn(ops_error_normalizer))
@@ -222,7 +221,6 @@ async fn ops_error_normalizer(request: Request, next: Next) -> Response {
     let (code, message) = match status {
         StatusCode::NOT_FOUND => ("not_found", "no such route"),
         StatusCode::METHOD_NOT_ALLOWED => ("method_not_allowed", "method not allowed"),
-        StatusCode::SERVICE_UNAVAILABLE => ("unavailable", "service temporarily unavailable"),
         s if s.is_server_error() => ("internal", "internal server error"),
         _ => ("bad_request", "invalid request"),
     };

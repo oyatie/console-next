@@ -1,8 +1,5 @@
 use time::Duration;
 
-/// Auth requests carry small credential envelopes. Bound their wire size before decoding.
-pub(crate) const AUTH_BODY_BYTES: usize = 16 * 1024;
-
 pub(crate) const GROUP_ADMIN_TENANT_CONTEXT_TTL: Duration = Duration::minutes(15);
 
 /// Default admin-issued OTP lifetime when the issuer omits a TTL. Tightened to
