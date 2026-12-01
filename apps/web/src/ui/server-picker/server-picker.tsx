@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Button, ComboBox, FieldError, Input, Label, ListBox, ListBoxItem, Popover, Text, TextField } from "react-aria-components";
 import { Plus, Search, Send } from "lucide-react";
 import { t } from "@console/i18n";
@@ -50,7 +50,7 @@ export function ServerPicker(p: {
    * no-match escape. An empty list closes, so it never covers the caller's recovery below the field, and the
    * field's message is then the status.
    */
-  readError?: ReactNode;
+  readError?: ReactElement | string;
   /** What is wrong with the pick, such as none made: the list, its count and the no-match escape stay. */
   error?: ReactNode;
   /** Page search controls keep one feedback line; form fields keep their natural height. */
