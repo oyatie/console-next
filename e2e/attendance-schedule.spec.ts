@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { bearerOf, apiOf, codeOf } from "./helpers/api";
-import { draftWeekly, openSchedule } from "./helpers/attendance";
+import { draftWeekly, openSchedule, openScheduleView } from "./helpers/attendance";
 import { chooseRadio, kstDate, registerEmployee } from "./flows";
 import { staffedTenant } from "./setup-flows";
 import { sheet } from "./sheet";
@@ -25,7 +25,7 @@ test("근무 일정: first run → pattern → assign with preview → cancel be
   await expectAccessible(admin, "attendance first run");
 
   // A pattern with too short a break is refused as it is typed (§54), and the primary says why.
-  await admin.getByRole("tab", { name: /근무 유형/ }).click();
+  await openScheduleView(admin, "types");
   let s = await draftWeekly(admin, "공장 주간 08–17", ["08:00", "17:00", "12:00", "12:30"]);
   await expect(s.getByText(/휴게가 부족합니다/).first()).toBeVisible();
   await expect(s.getByRole("button", { name: "공장 주간 08–17 추가" })).toHaveAttribute("aria-disabled", "true");
@@ -54,7 +54,7 @@ test("근무 일정: first run → pattern → assign with preview → cancel be
 
   // Assign it to 본사 from the first of next month: the server previews 2 people moving before the primary.
   const next = `${kstDate(40).slice(0, 7)}-01`;
-  await admin.getByRole("tab", { name: "달력" }).click();
+  await openScheduleView(admin, "calendar");
   await admin.getByRole("button", { name: "이 범위에 근무 일정 지정" }).click();
   s = sheet(admin, "근무 일정 지정");
   await expect(s.getByRole("button", { name: "근무 일정 적용" })).toHaveAttribute("aria-disabled", "true");
@@ -95,7 +95,7 @@ test("근무 일정: first run → pattern → assign with preview → cancel be
   await expect(live).toContainText("적용 중");
 
   // The pattern now decides 2 people today, so it cannot be retired; the refusal names the fix, nothing changes.
-  await admin.getByRole("tab", { name: /근무 유형/ }).click();
+  await openScheduleView(admin, "types");
   await admin.getByRole("button", { name: "공장 주간 08–17 사용 중지" }).click();
   await expect(admin.getByText(/이 근무 유형을 따르는 범위가 있어 사용 중지할 수 없습니다/)).toBeVisible();
   await expect(admin.getByRole("row", { name: /공장 주간 08–17/ })).toContainText("사용 중");

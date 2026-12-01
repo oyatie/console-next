@@ -83,8 +83,9 @@ test("월간 근무표: type, refuse, fix, paste, save with 근거, undo, correc
   await admin.getByRole("button", { name: "1칸 일괄 취소" }).click();
   await expect(admin.getByText("1칸을 일괄 취소했습니다 · 이력에 남았습니다")).toBeVisible();
 
-  // A headerless clock-out continuation refuses the whole paste, leaving no partial drafts.
-  await cellOf(admin, "윤하준", date).click();
+  // A headerless clock-out continuation refuses the whole paste, leaving no partial drafts. It spans two days, so it
+  // starts on the earlier work day: from the last day of a month its second day would fall outside the month.
+  await cellOf(admin, "윤하준", other).click();
   await pasteText(admin, "R-0001\t09:00\t09:10\n\t18:00\t18:30");
   const paste = admin.getByRole("dialog", { name: "붙여넣기 미리보기" });
   await expect(paste.getByRole("alert")).toContainText("한 직원이 여러 행에 있습니다");
