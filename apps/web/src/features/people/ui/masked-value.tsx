@@ -14,6 +14,7 @@ import { TextInput } from "../../../ui/field/field";
 import { PopoverButton } from "../../../ui/popover/popover-button";
 import { Masked } from "../../../ui/record/masked";
 import { Widest } from "../../../ui/widest/widest";
+import { maskedDigits } from "../domain/card";
 import s from "./card.module.css";
 
 type Props = { masked: string; field: string; who: string; wrapMask?: boolean; reveal?: (reason: string, note: string) => Promise<{ value: string; displaySeconds: number }> };
@@ -67,7 +68,7 @@ function RevealValue({ masked, field, who, reveal, wrapMask }: Props & { reveal:
   const ready = picked && (!picked.requiresNote || note.trim());
   // A number's mask has the number's shape: its slot is also sized for the digits, so in a face where a bullet and a
   // digit differ the value takes the mask's place moving nothing.
-  const digits = /^[\d•-]+$/.test(masked) ? masked.replaceAll("•", "0") : null;
+  const digits = maskedDigits(masked);
   const value = shown ? <code className={s.revealValue}>{shown.value}</code> : <Masked>{masked}</Masked>;
   // Both buttons carry both labels, one unseen: the show and hide buttons are one width, so the swap moves nothing.
   const label = (hiding: boolean) => <bdi className={s.revealLabel}>

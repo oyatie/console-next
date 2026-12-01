@@ -126,7 +126,7 @@ test("reveal response is forgotten by the mutation and query caches", async () =
 // the number, its timer and its button together, so the reveal wraps there: masked and shown, it must wrap alike.
 test.each([["", 1440, ""], ["", 390, ""], ["console", 1440, ""], ["console", 390, "260px"]])("%s %spx reveal keeps its place and size, and its timer and hide button on one line", async (look, width, column) => {
   await page.setViewportSize({ width: Number(width), height: 844 });
-  await page.evaluate(([experience, cell]) => { if (experience) document.documentElement.dataset.experience = experience; document.getElementById("root")!.style.width = cell; }, [look, column]);
+  await page.evaluate(({ experience, cell }) => { if (experience) document.documentElement.dataset.experience = experience; document.getElementById("root")!.style.width = cell; }, { experience: String(look), cell: String(column) });
   await page.route("**/api/v1/employees/person/rrn/reveal", (route) => route.fulfill({ json: { employee_id: "person", rrn: secret, display_seconds: 60 } }));
   const parts = () => page.locator("#root > span, #root > span > :first-child").evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   const masked = await parts();

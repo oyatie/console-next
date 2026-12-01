@@ -15,6 +15,9 @@ export const maskedBirth = () => `${dots(4)}-${dots(2)}-${dots(2)}`;
 /** Whether a value is shown as a mask (ours or the server's), so it is not the value itself. */
 export const isMasked = (v: string) => v.includes(DOT);
 
+/** A number's mask with its dots as zeros, the widest the number can draw; null for a mask without a number's shape. */
+export const maskedDigits = (masked: string) => /^[\d•-]+$/.test(masked) ? masked.replaceAll(DOT, "0") : null;
+
 /** Default phone display keeps the local prefix and last four digits. */
 export function maskedPhone(e164: string): string {
   const d = e164.replace(/\D/g, "").replace(/^82/, "0");
