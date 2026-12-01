@@ -182,6 +182,31 @@ async fn every_mapped_audit_emits_its_change_in_the_same_transaction(pool: PgPoo
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn go_live_tells_a_session_with_nothing_in_force_to_reread_its_access(pool: PgPool) {
+    let org = OrgId::one();
+    let hub = Arc::new(PgRealtimeHub::new(
+        runtime_role_pool(&pool).await,
+        RealtimeHubConfig::default(),
+    ));
+    let _bridge = Arc::clone(&hub).start_postgres_listener().await.unwrap();
+    // A grant that waits for go-live is not in force when its holder's stream connects.
+    let mut grantee = hub
+        .connect_stream(reader(org, &[], BranchScope::All), StreamFrom::default())
+        .await;
+    hello(&mut grantee).await;
+    let tenant = org.as_uuid().to_string();
+    commit(
+        &pool,
+        org,
+        vec![event(org, ("tenant", &tenant), "tenant.go_live", None)],
+    )
+    .await;
+    let (_, kind, id) = change(&next(&mut grantee).await);
+    assert_eq!((kind.as_str(), id), ("tenant_settings", None));
+    quiet(&mut grantee).await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn reads_previews_rollbacks_and_the_migrator_emit_nothing(pool: PgPool) {
     let org = OrgId::one();
     let id = uuid::Uuid::new_v4().to_string();

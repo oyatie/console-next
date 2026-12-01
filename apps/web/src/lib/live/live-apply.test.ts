@@ -159,6 +159,23 @@ test.each(["reset", "change"] as const)("a held view refreshes module access on 
   }
 });
 
+test("a tenant policy change re-reads the access the route gates decide from, even on a held view", async () => {
+  const release = holdLive(true);
+  const access = vi.fn(async () => ({ entries: [] }));
+  const stop = new QueryObserver(qc, { ...get("/api/v1/access/me"), queryFn: access }).subscribe(() => {});
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    access.mockClear();
+    frame("change", { type: "tenant_settings" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(access).toHaveBeenCalledOnce();
+    expect(liveHeld.get()).toBe(0);
+  } finally {
+    stop();
+    release();
+  }
+});
+
 test.each(["user", "role"])("a held form refreshes grants once for a burst of %s changes and holds its other reads", async topic => {
   const release = holdLive(true);
   const grants = vi.fn(async () => ({ capabilities: [] }));
