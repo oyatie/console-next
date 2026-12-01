@@ -128,17 +128,26 @@ const openRecord = async (id: string, name: string) => {
   return opened;
 };
 
+// Each order answers a different side read last, and the documents before or after the access read.
+const ORDERS = [
+  ["access", "documents", "history", "end", "checks"],
+  ["documents", "access", "checks", "end", "history"],
+  ["access", "documents", "checks", "history", "end"],
+];
+// Every case has its own page, opened here with its reads still in flight; each case answers them.
+const latePages = new Map<string, Page>();
+let idle: Page;
+beforeAll(async () => {
+  for (const order of ORDERS) latePages.set(order.join(), await openRecord("late", "Late Co"));
+  idle = await openRecord("idle", "Idle Co");
+}, 60_000);
+
 // Drawn before its side reads answered, the record moved under the pointer as each landed: the documents read put the
 // original's verb beside the certificate's suspend verb (101 px), and the access read the other verbs around it; the
 // check card's loading block (144 px), the history's loading line and the close card's guess gave way to answers of
 // other heights, moving the side column's cards below them.
-// Each order answers a different side read last, and the documents before or after the access read.
-test.each([
-  ["access", "documents", "history", "end", "checks"],
-  ["documents", "access", "checks", "end", "history"],
-  ["access", "documents", "checks", "history", "end"],
-])("side reads answering after the record is drawn move nothing already on screen (%s, %s, %s, %s, %s)", async (...order) => {
-  const late = await openRecord("late", "Late Co");
+test.each(ORDERS)("side reads answering after the record is drawn move nothing already on screen (%s, %s, %s, %s, %s)", async (...order) => {
+  const late = latePages.get(order.join())!;
   try {
     // Where everything on screen is now; then, after each answer, what of it is still on screen but elsewhere.
     const shown = () => late.evaluate(() => {
@@ -174,7 +183,6 @@ test.each([
 });
 
 test("side reads not on the wire or failed hold nothing back, and a retry keeps the column drawn", async () => {
-  const idle = await openRecord("idle", "Idle Co");
   try {
     const close = idle.getByRole("heading", { name: t("entityRecord.close.title"), exact: true });
     await idle.getByRole("button", { name: t("entityOps.suspend.of", { name: "123-45-67890" }), exact: true }).waitFor();
