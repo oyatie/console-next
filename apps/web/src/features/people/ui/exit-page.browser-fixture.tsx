@@ -16,8 +16,8 @@ const act = search.get("act") ?? "confirm_exit_hq";
 await loadCatalog("ko");
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 // The case and the reader's grants have answered; the case's trail is read from the network, which the test holds.
-client.setQueryData(caseQuery("case").queryKey, { id: "case", employee_id: "person", employee_name: "Test Person", status: "HR_CONFIRMED", effective_exit_date: "2026-10-25", hr_confirmed_by: "someone-else", next_actions: [{ key: "confirm_exit_hq" }] } as never);
-client.setQueryData(authzQuery.queryKey, { capabilities: [{ feature: "exit_case_hq_confirm", permission: "allow", org_wide: true }] } as never);
+await client.fetchQuery({ ...caseQuery("case"), queryFn: async () => ({ id: "case", employee_id: "person", employee_name: "Test Person", status: "HR_CONFIRMED", effective_exit_date: "2026-10-25", hr_confirmed_by: "someone-else", next_actions: [{ key: "confirm_exit_hq" }] }) as never });
+await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "exit_case_hq_confirm", permission: "allow", org_wide: true }] }) as never });
 const root = createRootRoute();
 const app = createRoute({ getParentRoute: () => root, id: "app" });
 const exitCase = createRoute({ getParentRoute: () => app, path: "/people/exits/$id", component: ExitCasePage });

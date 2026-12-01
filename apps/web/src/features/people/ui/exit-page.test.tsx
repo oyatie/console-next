@@ -32,7 +32,7 @@ test("the exit case holds its facts rail beside the document while its other rea
 async function drawCase(capabilities?: readonly { feature: string; permission: string; org_wide: boolean }[]) {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   await client.fetchQuery({ ...caseQuery("case"), queryFn: async () => ({ id: "case", employee_id: "person", employee_name: "Test Person", status: "REPORTED", effective_exit_date: "2026-10-25", next_actions: [] }) });
-  if (capabilities) client.setQueryData(authzQuery.queryKey, { capabilities } as never);
+  if (capabilities) await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities }) as never });
   const router = createRouter({ routeTree: createRootRoute({ component: ExitCasePage }), history: createMemoryHistory() });
   await router.load();
   return renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
