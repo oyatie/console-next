@@ -55,6 +55,13 @@ test("filing identity and opening countdown are additive response fields for N-1
   expect(filing.required).not.toContain("opens_in_days");
 });
 
+test("an authz capability's source is an additive, extensible response field older servers omit", () => {
+  const capability = schemas.MeAuthzCapability!;
+  expect(capability.required).not.toContain("source");
+  // No closed enum, and no default: a default would make the generated client type require the field.
+  expect(capability.properties!.source).toEqual({ type: "string", "x-extensible-enum": ["grant", "enrollment"], description: expect.any(String) });
+});
+
 test.each([
   ["step-up response action_kind", responseBinding.action_kind!, 17],
   ["step-up response reason_key", responseBinding.reason_key!, 17],

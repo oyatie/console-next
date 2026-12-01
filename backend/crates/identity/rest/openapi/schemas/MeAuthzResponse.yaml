@@ -30,8 +30,9 @@ properties:
   capabilities:
     type: array
     description: >-
-      Capability grants the caller holds (deny-by-omission — a feature the
-      caller cannot use is omitted, never present at `deny`).
+      What the caller may use (deny-by-omission — a feature the caller cannot
+      use is omitted, never present at `deny`). Each entry's `source` says
+      whether a held grant or a record naming the caller puts it there.
     items:
       $ref: '#/components/schemas/MeAuthzCapability'
 required:

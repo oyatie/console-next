@@ -63,6 +63,7 @@ pub(super) fn project_work(principal: &Principal, enrolled: bool, response: &mut
                 org_wide: branch_scope.is_all(),
                 scoped: false,
                 branch_scope: branch_scope.into(),
+                source: CapabilitySource::Grant,
             });
         }
     }

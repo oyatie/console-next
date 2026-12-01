@@ -9,7 +9,7 @@ import { useSetupChecklist } from "./use-setup";
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: vi.fn() }));
 
 const cached = { phase: "SETUP", steps: [{ key: "workplace", state: "blocked" }] };
-let capabilities: { permission: string }[] | undefined;
+let capabilities: { permission: string; feature?: string; source?: string }[] | undefined;
 const answer = (over = {}, access = {}) => vi.mocked(useQuery).mockImplementation((options) => (
   readIdentity(options) === readIdentity(authzQuery) ? { data: capabilities ? { capabilities } : undefined, isPending: capabilities === undefined, isError: false, ...access } : {
     data: cached, isSuccess: true, isError: false, isFetchedAfterMount: false, ...over,
@@ -64,7 +64,14 @@ test.each([500, 503])("an authz %s still reads the server-enforced setup checkli
   expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: true }));
 });
 
-test.each([{ caps: [] }, { caps: [{ permission: "request_only" }] }, { caps: [{ feature: "served_evaluation_tasks", permission: "allow" }] }])("a successful authz read without a held grant skips the checklist: $caps", ({ caps }) => {
+test.each([
+  { caps: [] },
+  { caps: [{ permission: "request_only" }] },
+  { caps: [{ feature: "served_evaluation_tasks", permission: "allow", source: "enrollment" }] },
+  // Whatever the entry is called, one a record offers is not a grant, nor is a source this client does not know.
+  { caps: [{ feature: "served_work_plans", permission: "allow", source: "enrollment" }] },
+  { caps: [{ feature: "served_work_plans", permission: "allow", source: "assignment" }] },
+])("a successful authz read without a held grant skips the checklist: %j", ({ caps }) => {
   capabilities = caps;
   answer({ isFetchedAfterMount: true });
   const result = useSetupChecklist();
@@ -73,8 +80,14 @@ test.each([{ caps: [] }, { caps: [{ permission: "request_only" }] }, { caps: [{ 
   expect(result.q.isPending).toBe(false);
 });
 
-test.each(["allow", "limited"])("a Cedar-projected %s grant enables the checklist", permission => {
-  capabilities = [{ permission }];
+test.each([
+  { permission: "allow" },
+  { permission: "limited" },
+  { permission: "allow", source: "grant" },
+  // The source, not the name, decides: a held grant behind this entry reads the checklist.
+  { feature: "served_evaluation_tasks", permission: "allow", source: "grant" },
+])("a held grant enables the checklist: %j", cap => {
+  capabilities = [cap];
   answer({ isFetchedAfterMount: true });
   expect(useSetupChecklist().checklist).toEqual(cached);
   expect(useQuery).toHaveBeenLastCalledWith(expect.objectContaining({ subscribed: true }));

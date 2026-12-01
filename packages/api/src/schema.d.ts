@@ -10019,7 +10019,7 @@ export interface paths {
         };
         /**
          * Get the authenticated caller's authorization projection
-         * @description The caller's authorization projection: org, branch scope, roles-as-principal-attributes, and the legacy-matrix capability grants the console needs for deny-by-omission rendering. NON-AUTHORITATIVE (`authority = "advisory_ui_only"`) — the server remains the sole enforcer; this is a rendering hint that lets the frontend gate on grants instead of hardcoded role lists. `source = "legacy_matrix"` today; the Cedar enforce-flip later flips `source` to `"cedar"` with this shape unchanged. Capabilities are deny-by-omission: a feature the caller cannot use is omitted (never emitted at `deny`). Org and HR menu keys (same matrix the handlers enforce): `org_change_read` (org-change list/detail and the OrgUnit tree), `org_change_draft` (draft/submit org changes, OrgUnit create/rename/move/dissolve drafts), `org_change_approve`, `org_change_apply`, `employee_directory_read`, `employee_directory_manage` (employee create, lifecycle events), `exit_case_report`, `exit_case_hr_confirm`, `exit_case_hq_confirm`, `exit_settlement_manage`, `user_manage`, `subordinate_user_create`, `region_manage`, `branch_manage`.
+         * @description The caller's authorization projection: org, branch scope, roles-as-principal-attributes, and the capabilities the console needs for deny-by-omission rendering, each from a held grant or from a record naming the caller (the capability's own `source`). NON-AUTHORITATIVE (`authority = "advisory_ui_only"`) — the server remains the sole enforcer; this is a rendering hint that lets the frontend gate on grants instead of hardcoded role lists. `source = "legacy_matrix"` today; the Cedar enforce-flip later flips `source` to `"cedar"` with this shape unchanged. Capabilities are deny-by-omission: a feature the caller cannot use is omitted (never emitted at `deny`). Org and HR menu keys (same matrix the handlers enforce): `org_change_read` (org-change list/detail and the OrgUnit tree), `org_change_draft` (draft/submit org changes, OrgUnit create/rename/move/dissolve drafts), `org_change_approve`, `org_change_apply`, `employee_directory_read`, `employee_directory_manage` (employee create, lifecycle events), `exit_case_report`, `exit_case_hr_confirm`, `exit_case_hq_confirm`, `exit_settlement_manage`, `user_manage`, `subordinate_user_create`, `region_manage`, `branch_manage`.
          */
         get: operations["getCurrentUserAuthz"];
         put?: never;
@@ -26559,6 +26559,8 @@ export interface components {
             org_wide: boolean;
             /** @description AX-5: whether the caller holds this feature over part of the tenant through its access grants, so the per-resource doors admit it inside that scope (the server decides per person). Doors that stay whole-tenant refuse such a holder with `scope_tenant_wide_only`; gate those on `org_wide`. */
             scoped: boolean;
+            /** @description Why the caller is offered this entry. `grant`: a role or access grant the caller holds. `enrollment`: a record names the caller, such as an evaluation enrollment naming a reviewer for `served_evaluation_tasks`; the entry rests on no grant, even when the caller holds others. Absent means `grant`, as sent by servers before this field. To ask whether the caller holds any grant, count `grant` entries only, and treat a value you do not know as not a grant. Unrelated to the response's top-level `source`. */
+            source?: string;
         };
         /** @description NON-AUTHORITATIVE authorization projection for the caller. A rendering hint only — the backend matrix is the sole enforcer. */
         MeAuthzResponse: {
@@ -26577,7 +26579,7 @@ export interface components {
             /** @description Canonical role keys carried as principal attributes. */
             roles: string[];
             branch_scope: components["schemas"]["BranchScope"];
-            /** @description Capability grants the caller holds (deny-by-omission — a feature the caller cannot use is omitted, never present at `deny`). */
+            /** @description What the caller may use (deny-by-omission — a feature the caller cannot use is omitted, never present at `deny`). Each entry's `source` says whether a held grant or a record naming the caller puts it there. */
             capabilities: components["schemas"]["MeAuthzCapability"][];
         };
         MeProfileResponse: {
