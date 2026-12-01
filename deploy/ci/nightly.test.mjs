@@ -11,7 +11,7 @@ import { callerName, platformJobNames, suiteRunsFixture } from './fixtures/suite
 
 const root = resolve(process.env.PLATFORM_REPO_ROOT ?? '.');
 const read = file => load(readFileSync(join(root, '.github/workflows', file), 'utf8'));
-const {nightlyProof, planNightly} = await import(pathToFileURL(join(root, 'deploy/ci/promote.mjs')));
+const {nightlyProof, planNightly, pollNightly} = await import(pathToFileURL(join(root, 'deploy/ci/promote.mjs')));
 const gatesPolicy = JSON.parse(readFileSync(join(root, 'deploy/gates.json'), 'utf8'));
 const nightly = read('nightly.yml');
 const suites = gatesPolicy.environmentSuites.production;
@@ -169,7 +169,10 @@ test('one caller run never uploads two artifacts under the same name', () => {
   assert.deepEqual(names.filter((name, index) => names.indexOf(name) !== index), []);
 });
 
-test('the planning step names the suites it runs, or writes why the night ships nothing', async t => {
+const minute = 60 * 1000;
+// The planning step's script, importing a promote.mjs that hands each full plan to `github.plan` and each light poll to
+// `github.poll`.
+function planningStep(t) {
   const {candidate} = nightly.jobs;
   const step = candidate.steps.find(step => step.id === 'plan');
   // The clock and timer are parameters, so the wait is exercised without waiting.
@@ -178,18 +181,29 @@ test('the planning step names the suites it runs, or writes why the night ships 
   t.after(() => rmSync(workspace, {recursive:true, force:true}));
   mkdirSync(join(workspace, 'deploy/ci'), {recursive:true});
   writeFileSync(join(workspace, 'deploy/ci/promote.mjs'),
-    'export const planNightly = async (github, repository, sha, run) => github.plan(repository, sha, run);');
-  const sha = 'a'.repeat(40);
-  const minute = 60 * 1000;
+    'export const planNightly = async (github, repository, sha, run) => github.plan(repository, sha, run);\n' +
+    'export const pollNightly = async (github, repository, watch) => github.poll(repository, watch);');
   // Each wait only advances a fake clock, and the clock refuses to pass the job's timeout: a loop that never meets its
   // deadline fails here at once. A test timeout cannot catch it, since the loop never yields and never lets the process end.
   const wait = advance => (resolve, delay) => {
     if (advance(delay) > candidate['timeout-minutes'] * minute) throw new Error('planning outlived the job timeout');
     resolve();
   };
+  return {run, workspace, wait};
+}
+
+test('the planning step names the suites it runs, or writes why the night ships nothing', async t => {
+  const {candidate} = nightly.jobs;
+  const {run, workspace, wait} = planningStep(t);
+  const sha = 'a'.repeat(40);
   const pending = {suites:[], reason:'platform run 9 at x is in_progress', pending:true};
   const held = {suites:[], skip:'nightly run 5 proved this commit, and its promotion run 6 is in_progress', pending:true};
-  for (const [plans, outputs, summary, waited] of [
+  // A plan waiting on the promotion after nightly run 5, carrying the watch the step polls lightly.
+  const watching = status => ({suites:[], pending:true,
+    skip:`nightly run 5 proved this commit, and its promotion ${status ? `run 6 is ${status}` : 'has not started'}`,
+    watch:{nightly:5, since:'2026-12-02T01:07:00Z', expires:Date.parse('2026-12-02T16:00:00Z'), ...(status && {promotion:6})}});
+  const published = {suites:[], skip:`${sha} is the commit production publishes, from promotion run 6`};
+  for (const [plans, outputs, summary, waited, kinds] of [
     [[{suites:['e2e-live.yml', 'route-load.yml']}], '["e2e-live.yml","route-load.yml"]', `Nightly candidate ${sha}: runs e2e-live.yml, route-load.yml`, 0],
     // Promotion acts only on a run that called a suite, so a run that calls none never publishes on its own.
     [[{suites:[]}], '[]', `Nightly candidate ${sha}: runs no suite, and promotion acts only on a run that calls one`, 0],
@@ -228,18 +242,47 @@ test('the planning step names the suites it runs, or writes why the night ships 
     [[new Error('actions unavailable'), {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 2],
     [[new Error('actions unavailable'), new Error('actions unavailable'), pending, {suites:[], reason:'platform run 9 at x is failure'}], '[]',
       'production not published: platform run 9 at x is failure', 6],
+    // While a plan waits on a promotion, each poll is one light read; once the promotion has settled, a full plan is the run's.
+    [[watching('queued'), watching('in_progress'), null, {suites:['route-load.yml']}], '["route-load.yml"]',
+      `Nightly candidate ${sha}: runs route-load.yml`, 4, ['plan', 'poll', 'poll', 'plan']],
+    // A promotion that starts during the wait is followed lightly as well.
+    [[watching(), watching(), watching('queued'), watching('in_progress'), null, published], '[]',
+      `Nightly candidate ${sha}: skipped, calling no suite, because ${sha} is the commit production publishes, from promotion run 6; promotion does not act on this run`, 8,
+      ['plan', 'poll', 'poll', 'poll', 'poll', 'plan']],
+    // Only a full plan ends the wait: a light answer that is not pending is planned again in full.
+    [[watching('in_progress'), {suites:['e2e-live.yml']}, {suites:['route-load.yml']}], '["route-load.yml"]',
+      `Nightly candidate ${sha}: runs route-load.yml`, 2, ['plan', 'poll', 'plan']],
+    // A light poll that fails waits on as a failed plan does, and so does a failed full plan after a settled promotion.
+    [[watching('in_progress'), new Error('actions unavailable'), watching('in_progress'), null, new Error('actions unavailable'), null,
+      {suites:['route-load.yml']}], '["route-load.yml"]', `Nightly candidate ${sha}: runs route-load.yml`, 8,
+    ['plan', 'poll', 'poll', 'poll', 'plan', 'poll', 'plan']],
+    // At the bound the run names the status the last light poll read.
+    [[watching(), ...Array(60).fill(watching('in_progress'))], '[]',
+      `Nightly candidate ${sha}: skipped, calling no suite, because nightly run 5 proved this commit, and its promotion run 6 is in_progress after waiting 100 minutes; the next run plans again; promotion does not act on this run`, 100,
+      ['plan', ...Array(50).fill('poll')]],
   ]) {
-    const values = {}, notices = [], warnings = [], summaries = [];
+    const values = {}, notices = [], warnings = [], summaries = [], called = [];
     const core = {setOutput:(key, value) => { values[key] = value; }, notice:message => notices.push(message), warning:message => warnings.push(message),
       summary:{addRaw:text => ({write:async () => { summaries.push(text); }})}};
-    let now = 0, calls = 0;
-    await run({plan:async (repository, head, own) => {
-      assert.deepEqual([repository, head, own], ['example/console', sha, {id:7, attempt:1}]);
+    let now = 0, calls = 0, last;
+    // Plans and light polls take the row's answers in turn; a poll is handed the watch of the plan the step holds.
+    const answer = kind => {
+      called.push(kind);
       const plan = plans[calls++];
       if (plan instanceof Error) throw plan;
       return plan;
+    };
+    await run({plan:async (repository, head, own) => {
+      assert.deepEqual([repository, head, own], ['example/console', sha, {id:7, attempt:1}]);
+      return last = answer('plan');
+    }, poll:async (repository, watch) => {
+      assert.deepEqual([repository, watch], ['example/console', last.watch]);
+      const plan = answer('poll');
+      if (plan?.pending) last = plan;
+      return plan;
     }}, core, {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:'example/console', GITHUB_SHA:sha, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
     {now:() => now}, wait(delay => now += delay));
+    assert.deepEqual(called, kinds ?? called.map(() => 'plan'), summary);
     assert.deepEqual(values, {suites:outputs});
     assert.deepEqual(summaries, [summary]);
     assert.deepEqual(notices, summary.startsWith('production not published') ? [summary] : []);
@@ -286,10 +329,11 @@ function night({suiteRuns = suiteRunsFixture(sha, repository, 100), promotion = 
   const github = {
     rest:{actions:{
       // Run 77 is the nightly run, even when a test changes the ID the API reports for it.
-      getWorkflowRun:async ({run_id}) => ({data:run_id === 77 ? nightlyRun : platformRuns.find(run => run.id === run_id)}),
+      getWorkflowRun:async ({run_id}) => run_id === 77 ? {data:nightlyRun} : suiteRuns.github.rest.actions.getWorkflowRun({run_id}),
     }},
     paginate:async (route, params) => params.run_id === platform.id ? platformJobs : params.run_id === nightlyRun.id ? nightlyJobs
       : params.run_id === merged.id ? [platformJobs[0]] : suiteRuns.github.paginate(route, params),
+    request:(route, params) => suiteRuns.github.request(route, params),
   };
   const gateRun = (workflow, change = {}) => (suiteRuns.runs[workflow] ??= []).unshift({...platform, id:50 + suiteRuns.runs[workflow].length,
     path:`.github/workflows/${workflow}`, ...change});
@@ -299,6 +343,20 @@ const plan = (fixture, own = {id:9999, attempt:1}) => planNightly(fixture.github
 // A commit proven afresh: every suite but the database one, which its green dev push run proves.
 const fresh = {suites:['e2e-live.yml', 'route-load.yml']};
 const promotionListing = fixture => fixture.suiteRuns.requests.filter(({params}) => params.workflow_id === 'promote.yml').at(-1).params;
+// The HTTP requests made through `github`: one a call, and one a page of 100 for a listing read through every page.
+function counted(github) {
+  const counter = {requests:0};
+  counter.github = {
+    rest:{actions:{getWorkflowRun:async params => { counter.requests++; return github.rest.actions.getWorkflowRun(params); }}},
+    request:async (route, params) => { counter.requests++; return github.request(route, params); },
+    paginate:async (route, params) => {
+      const items = await github.paginate(route, params);
+      counter.requests += Math.max(1, Math.ceil(items.length / params.per_page));
+      return items;
+    },
+  };
+  return counter;
+}
 
 test('a fresh commit runs the suites without green evidence; the database push run stands in for its suite', async () => {
   const fixture = night();
@@ -421,6 +479,110 @@ test('a run waits, calling no suite, while the promotion after a green run at it
   assert.deepEqual(await plan(newer), {suites:[], pending:true, skip:`nightly run ${run.id} proved this commit, and its promotion has not started`});
   newer.suiteRuns.runs['nightly.yml'].reverse();
   assert.deepEqual(await plan(newer), {suites:[], pending:true, skip:`nightly run ${run.id} proved this commit, and its promotion has not started`});
+});
+
+// The planning step polls a waiting plan's watch lightly: one request, reading no job, that only says whether to wait on.
+test('a plan waiting on a promotion carries its watch, and a light poll follows the promotion in one request', async () => {
+  const proven = {created_at:'2026-12-02T01:07:00Z', updated_at:'2026-12-02T04:00:00Z'};
+  const expires = Date.parse('2026-12-02T16:00:00Z');
+  const waits = (detail, watch) => [{suites:[], pending:true, skip:`nightly run 103 proved this commit, and its promotion ${detail}`}, watch];
+  // The watch is no field of the plan, so it is compared beside it.
+  const watched = plan => plan && [plan, plan.watch];
+  const light = async (fixture, watch, at = now) => {
+    const counter = counted(fixture.github);
+    const listed = fixture.suiteRuns.requests.length;
+    const result = await pollNightly(counter.github, repository, watch, at);
+    assert.equal(counter.requests, 1);
+    assert.deepEqual(fixture.suiteRuns.requests.slice(listed).map(({params}) => params.workflow_id), watch.promotion ? [] : ['promote.yml'],
+      'the promotion by its ID once known, else one listing, and no job');
+    return watched(result);
+  };
+  // Once a plan has seen the promotion, the poll reads it by its ID, and waits on past the expiry as a full plan does.
+  const known = night({promotion:{status:'queued'}});
+  Object.assign(known.suiteRuns.caller, proven);
+  const watch = {nightly:103, since:proven.created_at, expires, promotion:104};
+  assert.deepEqual(watched(await plan(known)), waits('run 104 is queued', watch));
+  const [promotion] = known.suiteRuns.runs['promote.yml'];
+  promotion.status = 'in_progress';
+  assert.deepEqual(await light(known, watch), waits('run 104 is in_progress', watch));
+  assert.deepEqual(await light(known, watch, expires), waits('run 104 is in_progress', watch));
+  Object.assign(promotion, {status:'completed', conclusion:'success'});
+  assert.equal(await light(known, watch), undefined);
+  // Before one starts, it lists one page of promotion runs since the proving run was created, passing over those another
+  // run woke, and reads a promotion that starts during the wait by its ID from then on.
+  const unstarted = night({promotion:null});
+  Object.assign(unstarted.suiteRuns.caller, proven);
+  const since = {nightly:103, since:proven.created_at, expires};
+  assert.deepEqual(watched(await plan(unstarted)), waits('has not started', since));
+  unstarted.suiteRuns.addPromotion(42, {name:'Platform validation and images', status:'in_progress', created_at:'2026-12-02T11:00:00Z'});
+  unstarted.suiteRuns.addPromotion(90, {status:'in_progress', created_at:'2026-12-02T11:30:00Z'});
+  assert.deepEqual(await light(unstarted, since), waits('has not started', since));
+  assert.deepEqual(promotionListing(unstarted), {owner:'example', repo:'console', per_page:100, workflow_id:'promote.yml',
+    event:'workflow_run', created:'>=2026-12-02T01:07:00Z'});
+  const started = unstarted.suiteRuns.addPromotion(103, {status:'queued', created_at:'2026-12-02T12:01:00Z'});
+  assert.deepEqual(await light(unstarted, since), waits(`run ${started.id} is queued`, {...since, promotion:started.id}));
+  Object.assign(started, {status:'completed', conclusion:'success'});
+  assert.equal(await light(unstarted, since), undefined);
+  // With none started, the poll stops waiting at the expiry, the instant a full plan stops waiting too; a proving run with
+  // no end time has none, as for a full plan.
+  const expiring = night({promotion:null});
+  Object.assign(expiring.suiteRuns.caller, proven);
+  assert.deepEqual(await light(expiring, since, expires - 1), waits('has not started', since));
+  assert.equal(await light(expiring, since, expires), undefined);
+  assert.deepEqual(await planNightly(expiring.github, repository, sha, {id:9999, attempt:1}, root, expires), fresh);
+  assert.deepEqual(await light(expiring, {...since, expires:NaN}, expires), waits('has not started', {...since, expires:NaN}));
+});
+
+// The planning step's reads share the token's 1,000 requests an hour with promotion and every other workflow. A realistic
+// wait: three earlier runs proved the commit and their promotions refused, platform runs woke preview promotions, and the
+// promotion after the proving run starts 10 minutes into the wait and refuses at 60.
+test('a plan waiting on a promotion makes one request a poll and two full plans, within 250 requests an hour', async t => {
+  const {run, workspace, wait} = planningStep(t);
+  const fixture = night({promotion:null});
+  const {suiteRuns} = fixture;
+  const later = (time, minutes) => new Date(Date.parse(time) + minutes * minute).toISOString();
+  const runs = ['2026-11-30T01:07:00Z', '2026-12-01T01:07:00Z', '2026-12-01T05:07:00Z', '2026-12-02T01:07:00Z'].map((created_at, index) =>
+    Object.assign(index ? suiteRuns.addCaller({skip:['db-tests.yml']}) : suiteRuns.caller, {created_at, updated_at:later(created_at, 173)}));
+  const proven = runs.pop();
+  for (const {id, updated_at} of runs) suiteRuns.addPromotion(id, {created_at:updated_at});
+  for (const created_at of ['2026-11-30T22:00:00Z', '2026-12-01T10:00:00Z', '2026-12-01T16:00:00Z', '2026-12-02T08:00:00Z'])
+    suiteRuns.addPromotion(42, {name:'Platform validation and images', created_at});
+  let clock = 0, started;
+  const settle = () => {
+    if (!started && clock >= 10 * minute) started = Object.assign(suiteRuns.addPromotion(proven.id, {created_at:'2026-12-02T12:09:00Z'}), {status:'queued', conclusion:null});
+    if (clock >= 14 * minute) started.status = 'in_progress';
+    if (clock >= 60 * minute) Object.assign(started, {status:'completed', conclusion:'success'});
+  };
+  const counter = counted(fixture.github);
+  const reads = [];
+  const read = async (kind, call) => {
+    settle();
+    counter.requests = 0;
+    const result = await call(now + clock);
+    reads.push([kind, counter.requests]);
+    return result;
+  };
+  const values = {};
+  await run({plan:(repository, head, own) => read('plan', at => planNightly(counter.github, repository, head, own, root, at)),
+    poll:(repository, watch) => read('poll', at => pollNightly(counter.github, repository, watch, at))},
+  {setOutput:(key, value) => { values[key] = value; }, warning:assert.fail, summary:{addRaw:() => ({write:async () => {}})}},
+  {env:{GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:repository, GITHUB_SHA:sha, GITHUB_RUN_ID:'7', GITHUB_RUN_ATTEMPT:'1'}},
+  {now:() => clock}, wait(delay => clock += delay));
+  assert.deepEqual(values, {suites:JSON.stringify(fresh.suites)});
+  const requests = kind => reads.filter(([read]) => read === kind).map(([, count]) => count);
+  // A poll every 2 minutes for the hour the promotion takes, each one request; full plans only before the wait and after it.
+  assert.deepEqual(requests('poll'), Array(30).fill(1));
+  assert.deepEqual(requests('plan'), [20, 21]);
+  // At 30 polls an hour, the worst hour holds a light read at every poll and both full plans.
+  const hourly = 30 * Math.max(...requests('poll')) + 2 * Math.max(...requests('plan'));
+  assert.equal(hourly, 72);
+  assert.ok(hourly <= 250);
+  // An unfinished platform run at the commit ends each full plan at its first listing.
+  const platform = night();
+  Object.assign(platform.platform, {status:'in_progress', conclusion:null});
+  const platformCounter = counted(platform.github);
+  assert.equal((await planNightly(platformCounter.github, repository, sha, {id:9999, attempt:1}, root, now)).pending, true);
+  assert.equal(platformCounter.requests, 1);
 });
 
 // A plan that failed, timed out or was cancelled called no suite: running planning again is no suite re-run.

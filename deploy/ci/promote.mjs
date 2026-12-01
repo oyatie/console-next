@@ -129,29 +129,42 @@ function hostNight(now) {
   return start > now ? start - 24 * hour : start;
 }
 
-// The promotion runs woken since `since`, each with the nightly run that woke it (`nightly`, from the run name) and, when
-// its production job moved the channel, the commit (`sha`) and when (`at`). That job ends green when it refuses too, so
-// only its last step, which runs once the channel has moved and is named for the commit, counts as a publish. A run woken
-// by a platform run promotes preview alone, and one that ended skipped ran no job: their jobs are not read.
+const promotionRuns = 'GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs';
+const promotionsSince = (owner, repo, since) => ({owner, repo, per_page:100, workflow_id:'promote.yml', event:'workflow_run',
+  created:`>=${new Date(since).toISOString().replace(/\.\d+Z$/, 'Z')}`});
+
+// A listed run that is this repository's promotion, with the nightly run that woke it (`nightly`, from the run name); none
+// for a run a platform run woke, which promotes preview alone.
+function promotionRun(run, repository) {
+  if (run?.path !== '.github/workflows/promote.yml' || run.event !== 'workflow_run' || run.head_repository?.full_name !== repository) return;
+  const woken = /^Environment promotion after (.+) run ([1-9]\d*)$/.exec(run.display_title ?? '');
+  if (woken?.[1] === 'Platform validation and images') return;
+  return {run, ...(woken?.[1] === 'Nightly production candidate' && {nightly:Number(woken[2])})};
+}
+
+// The promotion runs woken since `since`, each with the nightly run that woke it and, when its production job moved the
+// channel, the commit (`sha`) and when (`at`). That job ends green when it refuses too, so only its last step, which runs
+// once the channel has moved and is named for the commit, counts as a publish. A run that ended skipped ran no job: its
+// jobs are not read.
 async function promotions(github, repository, since) {
   const [owner, repo] = repository.split('/');
-  const params = {owner, repo, per_page:100};
-  const listed = await github.paginate('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs', {...params,
-    workflow_id:'promote.yml', event:'workflow_run', created:`>=${new Date(since).toISOString().replace(/\.\d+Z$/, 'Z')}`});
+  const listed = await github.paginate(promotionRuns, promotionsSince(owner, repo, since));
   const found = [];
-  for (const run of listed) {
-    if (run?.path !== '.github/workflows/promote.yml' || run.event !== 'workflow_run' || run.head_repository?.full_name !== repository) continue;
-    const woken = /^Environment promotion after (.+) run ([1-9]\d*)$/.exec(run.display_title ?? '');
-    if (woken?.[1] === 'Platform validation and images') continue;
-    const jobs = run.conclusion === 'skipped' ? [] : await attemptJobs(github, params, run.id, 1);
+  for (const entry of listed.map(run => promotionRun(run, repository)).filter(Boolean)) {
+    const jobs = entry.run.conclusion === 'skipped' ? [] : await attemptJobs(github, {owner, repo, per_page:100}, entry.run.id, 1);
     const job = jobs.find(job => job.name === 'Promote environment · production');
     const step = job?.steps?.find(step => step.conclusion === 'success' && /^Published production · [a-f0-9]{40}$/.test(step.name));
     // A publish whose time is unknown counts as this host night's.
-    found.push({run, ...(woken?.[1] === 'Nightly production candidate' && {nightly:Number(woken[2])}),
-      ...(step && {sha:step.name.slice(-40), at:Date.parse(step.completed_at) || Infinity})});
+    found.push({...entry, ...(step && {sha:step.name.slice(-40), at:Date.parse(step.completed_at) || Infinity})});
   }
   return found;
 }
+
+// A plan that waits, calling no suite, on the promotion after the nightly run that proved the commit. Its `watch`, which
+// the planning step polls lightly until that promotion settles, is no field of the plan itself.
+const awaiting = (watch, promotion) => Object.defineProperty({suites:[], pending:true,
+  skip:`nightly run ${watch.nightly} proved this commit, and its promotion ${promotion ? `run ${promotion.id} is ${promotion.status}` : 'has not started'}`},
+  'watch', {value:{...watch, ...(promotion && {promotion:promotion.id})}});
 
 const lastPublish = found => found.filter(entry => entry.sha).sort((a, b) => b.at - a.at)[0];
 
@@ -180,15 +193,31 @@ export async function planNightly(github, repository, sha, run, root = '.', now 
   if (last?.at >= night) return {suites:[], skip:`promotion run ${last.run.id} published production this host night, and production moves at most once a night`};
   if (proven) {
     // A promotion not started 12 hours after its nightly run ended, longer than any schedule delay measured here, never will.
-    const after = found.find(entry => entry.nightly === proven.id);
-    if (after ? after.run.status !== 'completed' : !(now - Date.parse(proven.updated_at) >= 12 * hour)) {
-      return {suites:[], pending:true,
-        skip:`nightly run ${proven.id} proved this commit, and its promotion ${after ? `run ${after.run.id} is ${after.run.status}` : 'has not started'}`};
-    }
+    const watch = {nightly:proven.id, since:proven.created_at, expires:Date.parse(proven.updated_at) + 12 * hour};
+    const after = found.find(entry => entry.nightly === proven.id)?.run;
+    if (after ? after.status !== 'completed' : !(now >= watch.expires)) return awaiting(watch, after);
   }
   const covered = [...runs, ...waiting].map(({workflow}) => workflow);
   return {suites:gatesPolicy.environmentSuites.production.filter(suite => !covered.includes(suite)),
     ...(waiting.length && {waiting:waiting.map(({workflow, id}) => `${workflow} (dev push run ${id})`)})};
+}
+
+// One read while a plan waits on a promotion, so waiting stays far inside the token's hourly request limit: the awaited
+// run by its ID once a plan has seen it, else one page of the promotion runs since the proving run was created, reading no
+// job. It returns the plan that waits on, naming the promotion's status, or nothing once the promotion has completed or
+// the expiry has passed without one, when the planning step plans again. Only that full plan decides the run.
+export async function pollNightly(github, repository, watch, now = Date.now()) {
+  const [owner, repo] = repository.split('/');
+  let promotion;
+  if (watch.promotion) ({data:promotion} = await github.rest.actions.getWorkflowRun({owner, repo, run_id:watch.promotion}));
+  else {
+    // Listed newest first, one page holds the awaited run: it started after the full plan listed every page, and 100
+    // promotion runs do not start within the wait.
+    const {data} = await github.request(promotionRuns, promotionsSince(owner, repo, watch.since));
+    promotion = data.workflow_runs.map(run => promotionRun(run, repository)).find(entry => entry?.nightly === watch.nightly)?.run;
+    if (!promotion && now >= watch.expires) return;
+  }
+  if (promotion?.status !== 'completed') return awaiting(watch, promotion);
 }
 
 // Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit. A

@@ -38,9 +38,14 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
-            const {planNightly} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/promote.mjs`);
+            const {planNightly, pollNightly} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/promote.mjs`);
             const plan = () => planNightly(github, process.env.GITHUB_REPOSITORY, process.env.GITHUB_SHA,
               {id:Number(process.env.GITHUB_RUN_ID), attempt:Number(process.env.GITHUB_RUN_ATTEMPT)});
+            // While a plan waits on a promotion, one read a poll asks whether it has settled; only a full plan ends the wait.
+            const nextPlan = async () => {
+              const light = planned?.watch && await pollNightly(github, process.env.GITHUB_REPOSITORY, planned.watch);
+              return light?.pending ? light : plan();
+            };
             const deadline = Date.now() + 100 * 60 * 1000;
             let planned, failure;
             for (;;) {
@@ -48,7 +53,7 @@ jobs:
               // planning that never succeeds within the wait fails the job, so a lasting fault stays loud; having called
               // no suite, that red run refuses nothing, and the next run plans the commit again.
               failure = undefined;
-              try { planned = await plan(); } catch (error) { failure = error; }
+              try { planned = await nextPlan(); } catch (error) { failure = error; }
               const late = Date.now() >= deadline;
               if (failure) {
                 if (!planned && late) throw failure;

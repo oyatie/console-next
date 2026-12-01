@@ -107,7 +107,10 @@ export function suiteRunsFixture(sha, repository, firstId = 1) {
       (!params.branch || run.head_branch === params.branch) && (!params.event || run.event === params.event) &&
       (!params.created || !run.created_at || Date.parse(run.created_at) >= Date.parse(params.created.slice(2))))
       : jobs.get(params.run_id);
-  }};
+  },
+  // One page of a workflow listing, newest first as GitHub lists runs.
+  request:async (route, params) => ({data:{workflow_runs:(await github.paginate(route, params)).slice(0, params.per_page)}}),
+  rest:{actions:{getWorkflowRun:async ({run_id}) => ({data:Object.values(runs).flat().find(run => run.id === run_id)})}}};
   const testsJob = run => jobs.get(run.id).find(job => job.name === {'.github/workflows/db-tests.yml':'Database tests · shard 1',
     '.github/workflows/e2e-live.yml':'Chromium journeys · 1', '.github/workflows/route-load.yml':'Route load performance budgets'}[run.path]);
   const callerJobs = (run, suite) => jobs.get(run.id).filter(job => job.name.startsWith(`${callerName(suite)} / `));
