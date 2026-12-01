@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, peopleDataHealthApi } from "@console/api";
+import { api } from "@console/api";
+import { peopleDataHealthApi } from "@console/api/people-data-health";
 import { read } from "../../../lib/query";
 import type { DataHealthCategory } from "../domain/data-health";
 
