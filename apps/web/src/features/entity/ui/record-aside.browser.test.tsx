@@ -51,12 +51,13 @@ beforeAll(async () => {
         window.__answerAccess = () => seed(myAccessQuery, { phase: 'OPERATING', is_ops: false, entries: [] });
         // 'late': a record whose side reads and access are still on the wire when it is drawn, each answering when the
         // test says. 'idle': one whose documents and end reads are never asked (as offline), whose history failed and whose
-        // check failed once and waits out its retry.
+        // check failed once and waits out its retry. 'down': one whose kept original is listed and whose access read failed.
         const id = location.pathname.split('/').pop();
+        const doc = { id: 'doc-1', kind: 'OTHER', file_name: 'cert.pdf', content_type: 'application/pdf', byte_size: 100, uploaded_at: '2026-01-01T00:00:00Z', retention_key: 'retention.entity_registration_document', extraction_status: 'NONE' };
         if (id !== 'entity') {
           await seed(entityQuery(id), {
             id, biz_kind: 'CORPORATION', can_manage: true,
-            current: { name: id === 'late' ? 'Late Co' : 'Idle Co', representatives: ['Kim Rep'], directors: [] },
+            current: { name: { late: 'Late Co', idle: 'Idle Co', down: 'Down Co' }[id], representatives: ['Kim Rep'], directors: [] },
             registrations: [{ id: 'reg-' + id, closed_on: null, brn: { value: '1234567890', display: '123-45-67890' }, current: { opened_on: '2020-01-01', status: 'CONTINUING', business_types: [] }, verification: { status: 'UNVERIFIED' } }],
             workplaces: [], scheduled: [], identity_problems: [], name_reviews: [],
             regular_workers: { value: null, status: 'HOLD', live_headcount: 0, missing: [], basis: 'LSA_DECREE_7_2' },
@@ -69,14 +70,19 @@ beforeAll(async () => {
           await client.fetchQuery({ ...entityHistoryQuery('idle'), queryFn: down }).catch(() => {});
           void client.fetchQuery({ ...registrationChecksQuery('reg-idle'), retry: 1, retryDelay: 600_000, queryFn: down }).catch(() => {});
         }
+        if (id === 'down') {
+          await seed(entityDocumentsQuery('down'), { items: [doc] });
+          await client.fetchQuery({ ...myAccessQuery, queryFn: async () => { throw new Error('unavailable'); } }).catch(() => {});
+        }
         if (id === 'late') {
-          window.answerRead = { access: window.__answerAccess };
+          window.answerRead = {};
           const inFlight = (name, q, data) => {
             const answer = Promise.withResolvers();
             window.answerRead[name] = () => answer.resolve(data);
             void client.fetchQuery({ ...q, queryFn: () => answer.promise });
           };
-          inFlight('documents', entityDocumentsQuery('late'), { items: [{ id: 'doc-1', kind: 'OTHER', file_name: 'cert.pdf', content_type: 'application/pdf', byte_size: 100, uploaded_at: '2026-01-01T00:00:00Z', retention_key: 'retention.entity_registration_document', extraction_status: 'NONE' }] });
+          inFlight('access', myAccessQuery, { phase: 'OPERATING', is_ops: false, entries: [] });
+          inFlight('documents', entityDocumentsQuery('late'), { items: [doc] });
           inFlight('history', entityHistoryQuery('late'), { items: [1, 2].map(version => ({ version, effective_from: '2026-01-01', recorded_at: '2026-01-01T00:00:00Z', change_mode: 'SETUP', changes: [], actor_name: 'Kim' })) });
           inFlight('checks', registrationChecksQuery('reg-late'), unchecked);
           inFlight('end', entityEndQuery('late'), { delete: { allowed: false, refusal: 'record_has_history' } });
@@ -137,9 +143,11 @@ const ORDERS = [
 // Every case has its own page, opened here with its reads still in flight; each case answers them.
 const latePages = new Map<string, Page>();
 let idle: Page;
+let down: Page;
 beforeAll(async () => {
   for (const order of ORDERS) latePages.set(order.join(), await openRecord("late", "Late Co"));
   idle = await openRecord("idle", "Idle Co");
+  down = await openRecord("down", "Down Co");
 }, 60_000);
 
 // Drawn before its side reads answered, the record moved under the pointer as each landed: the documents read put the
@@ -194,4 +202,14 @@ test("side reads not on the wire or failed hold nothing back, and a retry keeps 
     await idle.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect(await close.isVisible()).toBe(true);
   } finally { await idle.close(); }
+});
+
+// The reader's phase never comes when the access read fails: the head's verbs waited on it, and the kept original's
+// verb, a read that needs no phase, was gone with the edit verbs.
+test("a failed access read leaves the certificate's original in reach and offers no edit verb", async () => {
+  try {
+    await down.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await down.getByRole("button", { name: t("entityRecord.cert.original"), exact: true }).isVisible()).toBe(true);
+    expect(await down.getByRole("button", { name: t("entityOps.suspend.of", { name: "123-45-67890" }), exact: true }).count()).toBe(0);
+  } finally { await down.close(); }
 });
