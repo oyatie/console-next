@@ -61,11 +61,14 @@ function harness(initialPath = "/access") {
   let queue: FrameRequestCallback[] = [];
   vi.stubGlobal("window", globalThis);
   vi.stubGlobal("self", globalThis);
+  const listeners = new Map<string, Set<() => void>>();
   vi.stubGlobal("document", {
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
+    addEventListener: (type: string, fn: () => void) => listeners.set(type, (listeners.get(type) ?? new Set()).add(fn)),
+    removeEventListener: (type: string, fn: () => void) => listeners.get(type)?.delete(fn),
     querySelector: () => null,
   });
+  /** The user's own key or pointer action on the page. */
+  const input = (type: "keydown" | "pointerdown") => listeners.get(type)?.forEach((fn) => fn());
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => queue.push(cb));
   const frame = () => {
     const run = queue;
@@ -104,7 +107,7 @@ function harness(initialPath = "/access") {
     }
     return html;
   };
-  return { router, render, frame };
+  return { router, render, frame, input };
 }
 
 beforeEach(() => hooks.reset());
@@ -182,6 +185,27 @@ test("a destination that retitles while it loads keeps its receipt through every
   announce("Org · Console", "route");
   frame();
   expect(render()).toContain("Org · Console");
+});
+
+test("the user's next key or pointer action on the receipt's page ends its hold on that page's heading reads", async () => {
+  const { router, render, frame, input } = harness("/access");
+  await router.load();
+  render();
+  await router.navigate({ to: "/org" });
+  announce("Registered Nuri");
+  announce("Nuri · Console", "route");
+  frame();
+  expect(render()).toContain("Registered Nuri");
+  // The user moves on within the page (a view, a selection): the page it then names is theirs to hear.
+  input("keydown");
+  announce("Nuri history · Console", "route");
+  frame();
+  expect(render()).toContain("Nuri history · Console");
+  announce("Saved Nuri");
+  input("pointerdown");
+  announce("Nuri · Console", "route");
+  frame();
+  expect(render()).toContain("Nuri · Console");
 });
 
 test("does not clear a fresh announcement on a search-param-only change on the same pathname", async () => {
