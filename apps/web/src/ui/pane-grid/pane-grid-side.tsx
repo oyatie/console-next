@@ -199,8 +199,10 @@ export function SidePane({
         </div>
       </header>
       <SidePanelReadContext value={true}>
+        {/* The router restores a scroll position by this id, else by the element's place in the page: one record's
+            position is never put on the next record shown in the same place. */}
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scrollable read content must be keyboard reachable (WCAG 2.1.1). */}
-        <div ref={bodyRef} className={s.paneBody} tabIndex={0}>
+        <div ref={bodyRef} className={s.paneBody} tabIndex={0} data-scroll-restoration-id={`${kind}-pane-${pane.id}`}>
           {pane.children}
         </div>
       </SidePanelReadContext>
