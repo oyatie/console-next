@@ -22,9 +22,10 @@ beforeAll(async () => {
       document.documentElement.dataset.experience = 'console';
       // The roster's fourteen initial consonants, by code point.
       const letters = [0x3131, 0x3134, 0x3137, 0x3139, 0x3141, 0x3142, 0x3145, 0x3147, 0x3148, 0x314a, 0x314b, 0x314c, 0x314d, 0x314e].map(c => String.fromCharCode(c)).map(ch => ({ id: ch, label: ch }));
-      // The roster's bar: the range readout arrives with the list's first page, then its total, and grows as pages land.
+      // The roster's bar: the range readout arrives with the list's first page, then its total, and grows as pages land,
+      // kept to the end of its held width against the pager, as the board draws it.
       const range = ({ total, end }) => total === undefined ? undefined
-        : h(Widest, { widest: t('people.index.range', { start: total, end: total, total }) }, h('bdi', { 'data-value': '' }, t('people.index.range', { start: 1, end, total })));
+        : h(Widest, { align: 'end', widest: t('people.index.range', { start: total, end: total, total }) }, h('bdi', { 'data-value': '' }, t('people.index.range', { start: 1, end, total })));
       const setters = new Set();
       window.setRange = range => setters.forEach(set => set(range));
       function Bar() {
@@ -43,9 +44,9 @@ afterAll(async () => {
   await mounted?.close();
 });
 
-// The readout arrived after the bar was drawn and pushed the end group's edge 128 px left; kept to the end of its width,
-// it then moved its start 10 px each time a page added a digit (layout shifts on /people).
-test("the range readout arrives and grows without moving the bar's end group, its pager or its own start", async () => {
+// The readout arrived after the bar was drawn and pushed the end group's edge 128 px left (a layout shift on /people). As
+// pages land it grows inside its held width, toward its start, and its end against the pager stays where it is.
+test("the range readout arrives and grows without moving the bar's end group, its pager or its own end", async () => {
   const { page } = mounted;
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const boxes = () => page.locator("[data-width]").evaluateAll(bars => bars.map(bar => {
@@ -55,16 +56,16 @@ test("the range readout arrives and grows without moving the bar's end group, it
   const set = (total: number, end: number) => page.evaluate(r => (window as unknown as { setRange: (r: object) => void }).setRange(r), { total, end });
   const shown = async (total: number, end: number) => {
     await expect.poll(() => page.getByText(t("people.index.range", { start: 1, end, total }), { exact: true }).count()).toBe(2);
-    return page.locator("[data-value]").evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().x)));
+    return page.locator("[data-value]").evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().right)));
   };
   const before = await boxes();
   for (const total of [429, 3002]) {
     await set(total, 100);
-    const start = await shown(total, 100);
+    const edge = await shown(total, 100);
     expect(await boxes(), `total ${total}`).toEqual(before);
     for (const end of [400, Math.min(1000, total), total]) {
       await set(total, end);
-      expect(await shown(total, end), `total ${total}, end ${end}`).toEqual(start);
+      expect(await shown(total, end), `total ${total}, end ${end}`).toEqual(edge);
       expect(await boxes(), `total ${total}, end ${end}`).toEqual(before);
     }
   }

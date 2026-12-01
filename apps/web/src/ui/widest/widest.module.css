@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: LicenseRef-Proprietary */
 .widest { display: inline-grid; justify-items: start; }
+.widest[data-align="end"] { justify-items: end; }
 .widest > * { grid-area: 1 / 1; white-space: nowrap; }
 .widest > :last-child { visibility: hidden; }
 .widest > :last-child > i { font-style: normal; }
