@@ -10,6 +10,7 @@ import { Button } from "../../ui/button/button";
 import { EmptyState } from "../../ui/empty-state";
 import { Denied, type ReadBack } from "./denied";
 import { ReadSkeleton, Skeleton, type ReadLayout } from "../../ui/skeleton/skeleton";
+import { isRetiredRead, readAuthorityGeneration } from "./retired-read";
 import { queryView, type ReadState } from "./query-view";
 import { ReadReference } from "./read-reference";
 import { ReadFailureContext } from "./read-failure-context";
@@ -20,8 +21,11 @@ import { SidePanelReadContext } from "../../ui/side-panel/read-context";
  * Invariant: page chrome (head, tabs, toolbar and the control just used) stays above read boundaries.
  * Refetches keep rendered content and focus; only a first load may show a layout placeholder.
  * Filter/date/search reads use keepPreviousData; the retained region is busy until the answer lands.
+ * A read that fills its whole pane passes `deniedTitle`: its refusal is the full card (who can grant, the request)
+ * headed for the item, where a pane's other reads keep the short note.
  */
-export function QueryState<T>({ q, empty, children, own, loading, denied, layout, back, removed, inline, keepOnLoss, need, failedTitle, failedActions, compact }: { q: ReadState<T>; own?: (code: string) => string | undefined; empty?: (d: T) => ReactNode | null; children: (d: T) => ReactNode; loading?: ReactNode; denied?: ReactNode; layout?: ReadLayout; back?: ReadBack; removed?: string; inline?: boolean; keepOnLoss?: boolean; need?: AccessRequirement; failedTitle?: string; failedActions?: ReactNode; compact?: boolean }) {
+export function QueryState<T>({ q, empty, children, own, loading, denied, deniedTitle, layout, back, removed, inline, keepOnLoss, need, failedTitle, failedActions, compact }: { q: ReadState<T>; own?: (code: string) => string | undefined; empty?: (d: T) => ReactNode | null; children: (d: T) => ReactNode; loading?: ReactNode; denied?: ReactNode; deniedTitle?: string; layout?: ReadLayout; back?: ReadBack; removed?: string; inline?: boolean; keepOnLoss?: boolean; need?: AccessRequirement; failedTitle?: string; failedActions?: ReactNode; compact?: boolean }) {
+  if (q.isPlaceholderData && isRetiredRead(q.data)) q = { ...q, data: undefined, isPending: true, isPlaceholderData: false };
   const online = useOnline();
   const panel = useContext(SidePanelReadContext);
   const recovery = useContext(ReadFailureContext);
@@ -39,11 +43,12 @@ export function QueryState<T>({ q, empty, children, own, loading, denied, layout
   const lost = !suppressed && keepOnLoss && q.data !== undefined && (view === "denied" || view === "not-found");
   const reference = <ReadReference error={q.error} />;
   const content = q.data !== undefined && (lost || view === "ready" || view === "stale" || offline) ? empty?.(q.data) ?? children(q.data) : null;
-  const [retained, setRetained] = useState<{ data: T | undefined; content: ReactNode }>({ data: undefined, content: null });
-  if (q.isPlaceholderData && !suppressed && retained.data !== q.data) setRetained({ data: q.data, content });
+  const generation = readAuthorityGeneration();
+  const [retained, setRetained] = useState<{ data: T | undefined; content: ReactNode; generation: number }>({ data: undefined, content: null, generation });
+  if (q.isPlaceholderData && !suppressed && retained.data !== q.data) setRetained({ data: q.data, content, generation });
   const waiting = view === "failed" || view === "loading" || (offline && q.data === undefined);
-  if ((!q.isPlaceholderData || suppressed) && !waiting && retained.data !== undefined) setRetained({ data: undefined, content: null });
-  const retainedRefetch = retained.content !== null && waiting;
+  if ((!q.isPlaceholderData || suppressed) && !waiting && retained.data !== undefined) setRetained({ data: undefined, content: null, generation });
+  const retainedRefetch = retained.content !== null && waiting && retained.generation === generation;
   const fullFailure = !inline && !retainedRefetch && (view === "failed" || offline && q.data === undefined);
   const registerFailure = recovery?.register;
   useEffect(() => {
@@ -57,10 +62,10 @@ export function QueryState<T>({ q, empty, children, own, loading, denied, layout
     </>}
   </Banner>;
   if (inline && q.error && !lost) return notice;
-  if (view === "denied" && !lost) return denied ?? (panel
+  if (view === "denied" && !lost) return denied ?? (panel && !deniedTitle
     ? <EmptyState title={t("common.denied.panel")} reason={e ? own?.(e.code) ?? readFailureText(e) : null} meta={<ReadReference error={e} />} />
-    : <Denied error={e} reason={e ? own?.(e.code) : undefined} back={back} need={need} />);
-  if (view === "not-found" && !lost) return <div className="page"><EmptyState title={t("common.read.notFound.title")} reason={q.data !== undefined && removed ? removed : e && own?.(e.code) || t("common.read.notFound.reason")} actions={<Link to={back?.to ?? "/"} className="btn">{back?.label ?? t("common.notFound.action")}</Link>} /></div>;
+    : <Denied error={e} title={deniedTitle} reason={e ? own?.(e.code) : undefined} back={back} need={need} />);
+  if (view === "not-found" && !lost) return <div className="page"><EmptyState title={t("common.read.notFound.title")} reason={q.data !== undefined && removed ? removed : e && own?.(e.code) || t("common.read.notFound.reason")} actions={<Link to={back?.to ?? "/"} search={back?.search} className="btn">{back?.label ?? t("common.notFound.action")}</Link>} /></div>;
   if (view === "loading" && !retainedRefetch) return loading !== undefined ? loading : (layout ? <ReadSkeleton layout={layout} /> : <Skeleton bones={["line"]} label={t("common.loading")} />);
   if ((view === "failed" && !retainedRefetch) || (offline && q.data === undefined && !retainedRefetch)) {
     const failure = (

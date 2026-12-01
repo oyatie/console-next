@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+console-attendance-application = { workspace = true }
 console-platform-authz = { workspace = true }
 console-kernel-core = { workspace = true }
 # The contract crate. It has no [workspace.dependencies] entry, so — exactly as

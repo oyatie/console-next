@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- entity
+operationId: updateWorkplaceClosureFiling
+summary: Claim a filing, confirm its due date, or record its disposition
+security:
+- bearerAuth: []
+parameters:
+- name: workplaceId
+  in: path
+  required: true
+  schema: { type: string, format: uuid }
+- name: Idempotency-Key
+  in: header
+  required: true
+  schema: { type: string, format: uuid }
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/WorkplaceClosureFilingUpdate'
+responses:
+  '200':
+    description: Registration-specific entries including superseded closures.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/WorkplaceClosureFilings'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Requires legal entity management for this workplace.
+  '404':
+    description: Workplace or checklist entry unavailable within scope.
+  '409':
+    description: The entry changed, was resolved, or belongs to a withdrawn closure.
+  '422':
+    description: Invalid action parameters or missing idempotency key.

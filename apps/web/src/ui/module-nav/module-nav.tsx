@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Ellipsis } from "lucide-react";
 import { t } from "@console/i18n";
-import { chunk } from "../../lib/chunk-guard";
+import { fmtNumber } from "@console/i18n/format";
+import { BarOverflowLinks } from "../bar-overflow-links";
 import { partitionBarOverflow } from "../bar-overflow";
 import { Badge } from "../badge/badge";
 import s from "./module-nav.module.css";
-
-const BarOverflowLinks = lazy(() =>
-  chunk(import("../bar-overflow-links")).then(m => ({ default: m.BarOverflowLinks })),
-);
 
 export type ModuleNavItem = {
   /** Stable identifier for the module destination. */
@@ -20,11 +17,21 @@ export type ModuleNavItem = {
   href: string;
   /** Positive actionable count shown beside the module label. */
   count?: number;
+  /** Keep adjacent destinations stationary while this count loads or changes. */
+  reserveCount?: boolean;
+  /** The count is a lower bound, so its badge reads with a plus. */
+  countMore?: boolean;
+  /** The link's name when the badge cannot say the count's state (loading, unreadable); it starts with the label. */
+  name?: string;
+  /** What the count means, read after the name. */
+  description?: string;
 };
 
 type ModuleNavLinkRenderProps = {
   className: string;
   "aria-current"?: "page";
+  "aria-label"?: string;
+  "aria-describedby"?: string;
   children: ReactNode;
 };
 
@@ -55,6 +62,7 @@ export function ModuleNavBar({
 }) {
   const navRef = useRef<HTMLElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
+  const descriptionId = useId();
   const activeIndex = activeId !== undefined ? items.findIndex(item => item.id === activeId) : -1;
   const [overflowState, setOverflowState] = useState<{
     count: number;
@@ -101,18 +109,22 @@ export function ModuleNavBar({
   const overflowIndices = partition.overflowIndices.filter(idx => idx >= 0 && idx < items.length);
   const resolvedMoreLabel = moreLabel ?? t("shell.nav.more");
 
-  const renderContent = (item: ModuleNavItem) => (
-    <>
+  const renderContent = (item: ModuleNavItem) => {
+    const count = item.count ?? 0;
+    const badge = count > 0 ? <Badge count={count} more={item.countMore} tone="attention" /> : null;
+    return <>
       <bdi>{item.label}</bdi>
-      {item.count !== undefined && item.count > 0 ? <Badge count={item.count} tone="attention" /> : null}
-    </>
-  );
+      {item.reserveCount ? <bdi className={s.countSlot} title={count > 0 ? `${fmtNumber(count)}${item.countMore ? "+" : ""}` : undefined}>{badge}</bdi> : badge}
+    </>;
+  };
 
-  const renderItem = (item: ModuleNavItem) => {
+  const renderItem = (item: ModuleNavItem, idx: number) => {
     const isCurrent = item.id === activeId;
     const linkProps: ModuleNavLinkRenderProps = {
       className: s.link!,
       "aria-current": isCurrent ? "page" : undefined,
+      "aria-label": item.name,
+      "aria-describedby": item.description ? `${descriptionId}-${idx}` : undefined,
       children: renderContent(item),
     };
     if (renderLink) return renderLink(item, linkProps);
@@ -121,6 +133,8 @@ export function ModuleNavBar({
         href={item.href}
         className={linkProps.className}
         aria-current={linkProps["aria-current"]}
+        aria-label={linkProps["aria-label"]}
+        aria-describedby={linkProps["aria-describedby"]}
         onClick={
           onNavigate
             ? event => {
@@ -155,37 +169,36 @@ export function ModuleNavBar({
           const item = items[idx]!;
           return (
             <li key={item.id} className={s.entry}>
-              {renderItem(item)}
+              {renderItem(item, idx)}
+              {item.description ? <bdi id={`${descriptionId}-${idx}`} className="sr-only">{item.description}</bdi> : null}
             </li>
           );
         })}
       </ul>
       {overflowIndices.length > 0 ? (
         <div className={s.more}>
-          <Suspense fallback={null}>
-            <BarOverflowLinks
-              label={resolvedMoreLabel}
-              trigger={<Ellipsis size={16} aria-hidden="true" />}
-              entries={overflowIndices.map(idx => {
-                const item = items[idx]!;
-                return {
-                  id: item.id,
-                  label: item.label,
-                  href: item.href,
-                  count: item.count,
-                  current: item.id === activeId,
-                };
-              })}
-              onSelect={
-                onNavigate
-                  ? entry => {
-                      const matched = items.find(item => item.id === entry.id);
-                      if (matched) onNavigate(matched);
-                    }
-                  : undefined
-              }
-            />
-          </Suspense>
+          <BarOverflowLinks
+            label={resolvedMoreLabel}
+            trigger={<Ellipsis size={16} aria-hidden="true" />}
+            entries={overflowIndices.map(idx => {
+              const item = items[idx]!;
+              return {
+                id: item.id,
+                label: item.label,
+                href: item.href,
+                count: item.count,
+                current: item.id === activeId,
+              };
+            })}
+            onSelect={
+              onNavigate
+                ? entry => {
+                    const matched = items.find(item => item.id === entry.id);
+                    if (matched) onNavigate(matched);
+                  }
+                : undefined
+            }
+          />
         </div>
       ) : null}
     </nav>

@@ -16,28 +16,8 @@ use time::{Duration, OffsetDateTime, macros::datetime};
 const PERIOD_START: OffsetDateTime = datetime!(2026-06-01 00:00 UTC);
 const PERIOD_END: OffsetDateTime = datetime!(2026-07-01 00:00 UTC);
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn completed_count_uses_approval_period_priority_weights_and_exclusions(pool: PgPool) {
-    console_platform_request_context::scope_org(console_kernel_core::OrgId::one(), async move {
-        let seeded = seed_golden_dataset(&pool).await;
-        let report = company_report(&pool).await;
-        let company = report.rollup(&KpiRollupScope::Company).unwrap();
-
-        assert_eq!(company.completed_count, 3);
-        assert_eq!(company.weighted_completed_points, 6);
-        assert!(company.work_order_ids.contains(&seeded.p1_completed));
-        assert!(
-            company
-                .work_order_ids
-                .contains(&seeded.p2_revoked_exclusion_completed)
-        );
-        assert!(company.work_order_ids.contains(&seeded.p3_completed));
-        assert!(!company.work_order_ids.contains(&seeded.p1_boolean_excluded));
-        assert!(!company.work_order_ids.contains(&seeded.p2_active_exclusion));
-        assert!(!company.work_order_ids.contains(&seeded.p1_outside_period));
-    })
-    .await;
-}
+#[path = "support/kpi_totals.rs"]
+mod kpi_totals;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn query_kpis_rejects_unknown_work_order_status(pool: PgPool) {
@@ -328,7 +308,7 @@ async fn p1_acceptance_rate_is_isolated_per_tenant(pool: PgPool) {
             .query_kpis(KpiQuery {
                 period: period(),
                 scope: KpiScope::Company,
-                branch_scope: BranchScope::All,
+                audience: BranchScope::All.into(),
             })
             .await
             .unwrap();
@@ -436,7 +416,7 @@ async fn rollups_respect_branch_scope_across_two_branches(pool: PgPool) {
             .query_kpis(KpiQuery {
                 period: period(),
                 scope: KpiScope::Company,
-                branch_scope: BranchScope::single(seeded.branch_a),
+                audience: BranchScope::single(seeded.branch_a).into(),
             })
             .await
             .unwrap();
@@ -478,7 +458,7 @@ async fn company_report_result(
     repo.query_kpis(KpiQuery {
         period: period(),
         scope: KpiScope::Company,
-        branch_scope: BranchScope::All,
+        audience: BranchScope::All.into(),
     })
     .await
 }

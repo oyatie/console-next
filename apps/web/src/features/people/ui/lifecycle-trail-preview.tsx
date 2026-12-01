@@ -8,7 +8,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { Chip } from "../../../ui/chip";
 import { lifecycleTemplateQuery, type TemplatePreviewQuery } from "../api/lifecycle-trail";
 import { lifecycleTrailError, trailItemLabel, ownerLabel, trailGroup } from "../present";
-import { ItemWindow } from "./lifecycle-trail";
+import { ItemWindow } from "./lifecycle-item-window";
 import { filingLabel } from "../../../reference/statutory/present";
 
 export type TemplateItem = components["schemas"]["LifecycleTemplateItem"];

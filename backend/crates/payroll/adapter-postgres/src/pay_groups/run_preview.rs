@@ -3,7 +3,9 @@ use console_kernel_core::{
     AuditAction, AuditCommandContext, AuditEvent, KernelError, OrgId, TenantPhase, TraceContext,
     UserId, WriteClass, tenant_phase::admit_write,
 };
-use console_payroll_domain::pay_groups::run_schedule::{derive_schedule, next_attribution_month};
+use console_payroll_domain::pay_groups::run_schedule::{
+    derive_cutoff_date, derive_schedule, next_attribution_month,
+};
 use console_platform_authz::{Feature, cedar_pbac::visible::load_facts};
 use console_platform_db::{audit_tx::with_audits, with_org_conn};
 use serde::{Deserialize, Serialize};
@@ -38,6 +40,12 @@ impl RunKind {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunRequest {
+    #[serde(
+        default,
+        deserialize_with = "roster_guard::expected_month",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub expected_attribution_month: Option<String>,
     pub pay_group_id: Uuid,
     pub kind: RunKind,
 }
@@ -59,46 +67,16 @@ pub struct RunPreview {
     pub variable_period_start: Date,
     #[serde(with = "date")]
     pub variable_period_end: Date,
+    #[serde(with = "date::option", skip_serializing_if = "Option::is_none")]
+    pub attendance_cutoff_date: Option<Date>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct PayrollRunSummary {
-    pub id: Uuid,
-    pub legal_entity_id: Option<Uuid>,
-    pub pay_group_id: Option<Uuid>,
-    pub kind: Option<String>,
-    pub attribution_month: Option<String>,
-    #[serde(with = "date::option")]
-    pub pay_date: Option<Date>,
-    #[serde(with = "date")]
-    pub period_start: Date,
-    #[serde(with = "date")]
-    pub period_end: Date,
-    #[serde(with = "date::option")]
-    pub variable_period_start: Option<Date>,
-    #[serde(with = "date::option")]
-    pub variable_period_end: Option<Date>,
-    pub source_label: String,
-    pub status: String,
-    pub calculation_enabled: bool,
-    pub created_by: Option<Uuid>,
-    pub approved_by: Option<Uuid>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub approved_at: Option<OffsetDateTime>,
-    pub close_receipt: Option<serde_json::Value>,
-    pub submitted_by: Option<Uuid>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub submitted_at: Option<OffsetDateTime>,
-    pub decided_by: Option<Uuid>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub decided_at: Option<OffsetDateTime>,
-    pub decision_reason: Option<String>,
-    pub approval_ref: Option<Uuid>,
-    #[serde(with = "time::serde::rfc3339")]
-    pub created_at: OffsetDateTime,
-    #[serde(with = "time::serde::rfc3339")]
-    pub updated_at: OffsetDateTime,
-}
+#[path = "run_preview_roster.rs"]
+mod roster_guard;
+pub(crate) use roster_guard::entity_roster_ambiguous_in_tx;
+#[path = "run_summary.rs"]
+mod run_summary;
+pub use run_summary::PayrollRunSummary;
 
 impl PgPayrollStore {
     pub async fn preview_run(
@@ -134,6 +112,9 @@ impl PgPayrollStore {
         with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let preview = loader.derive_run_in_tx(tx, org, actor, &input).await?;
+                if input.expected_attribution_month.as_ref().is_some_and(|expected| expected != &preview.attribution_month) {
+                    return Err(KernelError::conflict("payroll run preview month changed").with_code("payroll_preview_changed").into());
+                }
                 let phase: Option<String> = sqlx::query_scalar(
                     "SELECT phase FROM tenant_phase WHERE org_id=$1 FOR SHARE",
                 )
@@ -148,8 +129,8 @@ impl PgPayrollStore {
                 context.change_mode = Some(mode);
                 audit = audit.with_command_context(context);
                 let inserted = sqlx::query(
-                    "INSERT INTO payroll_draft_runs(org_id,id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label,created_by)
-                     VALUES ($1,$2,$3,$4,($5||'-01')::date,$6,$7,$8,$9,$10,$11,$12)",
+                    "INSERT INTO payroll_draft_runs(org_id,id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,attendance_cutoff_date,source_label,created_by)
+                     VALUES ($1,$2,$3,$4,($5||'-01')::date,$6,$7,$8,$9,$10,$11,$12,$13)",
                 )
                 .bind(org.as_uuid())
                 .bind(id)
@@ -161,6 +142,7 @@ impl PgPayrollStore {
                 .bind(preview.period_end)
                 .bind(preview.variable_period_start)
                 .bind(preview.variable_period_end)
+                .bind(preview.attendance_cutoff_date)
                 .bind(id.to_string())
                 .bind(actor.as_uuid())
                 .execute(tx.as_mut())
@@ -224,22 +206,6 @@ impl PgPayrollStore {
         .fetch_one(tx.as_mut())
         .await?
         .0;
-        // Counts groups the actor cannot see; the refusal says only that there are several.
-        let shared: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pay_groups WHERE org_id=$1 AND legal_entity_id=$2 AND id<>$3)",
-        )
-        .bind(org.as_uuid())
-        .bind(group.legal_entity_id)
-        .bind(group.id)
-        .fetch_one(tx.as_mut())
-        .await?;
-        if shared {
-            return Err(KernelError::conflict(
-                "the legal entity has more than one pay group, so who belongs to this one is not known",
-            )
-            .with_code("pay_group_roster_ambiguous")
-            .into());
-        }
         let today: Date = sqlx::query_scalar("SELECT entity_today()")
             .fetch_one(tx.as_mut())
             .await?;
@@ -254,44 +220,39 @@ impl PgPayrollStore {
         .fetch_all(tx.as_mut())
         .await?;
         let month = next_attribution_month(today, &occupied)?;
-        let weekends: Vec<i16> = sqlx::query_scalar(
-            "SELECT c.weekend_isodays FROM pay_groups g
-             JOIN legal_entities e ON e.org_id=g.org_id AND e.id=g.legal_entity_id
-             LEFT JOIN workplaces w ON w.org_id=e.org_id AND w.id=e.primary_workplace_id
-             JOIN lifecycle_country_packs p ON p.time_zone=COALESCE(w.time_zone,e.time_zone)
-               OR (COALESCE(w.time_zone,e.time_zone) IS NULL AND p.is_default)
-             JOIN access_log_review_calendar c ON c.time_zone=p.time_zone
-             WHERE g.org_id=$1 AND g.id=$2",
-        )
-        .bind(org.as_uuid())
-        .bind(group.id)
-        .fetch_optional(tx.as_mut())
-        .await?
-        .ok_or_else(|| {
-            KernelError::unavailable("work calendar is not loaded")
-                .with_code("holiday_calendar_missing")
-        })?;
-        let holidays: Vec<Date> = sqlx::query_scalar(
-            "SELECT holiday_date FROM attendance_public_holidays ORDER BY holiday_date",
-        )
-        .fetch_all(tx.as_mut())
-        .await?;
+        let calendar = super::work_calendar::WorkCalendar::load(tx, org, group.id)
+            .await?
+            .ok_or_else(|| {
+                KernelError::unavailable("work calendar is not loaded")
+                    .with_code("holiday_calendar_missing")
+            })?;
         let schedule = derive_schedule(
             month,
             group.pay_date_rule,
             group.base_period,
             group.variable_period,
-            |day| {
-                if !holidays.iter().any(|holiday| holiday.year() == day.year()) {
-                    return Err(
-                        KernelError::unavailable("holiday calendar year is not loaded")
-                            .with_code("holiday_calendar_missing"),
-                    );
-                }
-                let iso_day = i16::from(day.weekday().number_days_from_monday()) + 1;
-                Ok(!weekends.contains(&iso_day) && !holidays.contains(&day))
-            },
+            |day| calendar.business_day(day),
         )?;
+        if entity_roster_ambiguous_in_tx(
+            tx,
+            *org.as_uuid(),
+            group.legal_entity_id,
+            group.id,
+            schedule.base_start,
+            schedule.base_end,
+        )
+        .await?
+        {
+            return Err(KernelError::conflict(
+                "the legal entity has more than one pay group, so who belongs to this one is not known",
+            )
+            .with_code("pay_group_roster_ambiguous")
+            .into());
+        }
+        let attendance_cutoff_date = group
+            .attendance_cutoff_rule
+            .map(|rule| derive_cutoff_date(month, rule, schedule.pay_date))
+            .transpose()?;
         Ok(RunPreview {
             legal_entity_id: group.legal_entity_id,
             pay_group_id: group.id,
@@ -303,6 +264,7 @@ impl PgPayrollStore {
             period_end: schedule.base_end,
             variable_period_start: schedule.variable_start,
             variable_period_end: schedule.variable_end,
+            attendance_cutoff_date,
         })
     }
 }

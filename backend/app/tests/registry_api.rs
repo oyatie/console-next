@@ -1,5 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "registry_api/branches.rs"]
+mod branches;
+use branches::seed_branch;
+
 use axum::body::{Body, to_bytes};
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{BranchId, EquipmentId, OrgId, UserId, WorkOrderId};
@@ -446,26 +450,6 @@ impl EquipmentFixture {
         self.placement_location = Some(placement_location);
         self
     }
-}
-
-async fn seed_branch(pool: &PgPool, region_name: &str, branch_name: &str) -> BranchId {
-    let region_id: uuid::Uuid =
-        sqlx::query_scalar("INSERT INTO regions (name, org_id) VALUES ($1, $2) RETURNING id")
-            .bind(region_name)
-            .bind(*OrgId::one().as_uuid())
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    let branch_id: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO branches (region_id, name, org_id) VALUES ($1, $2, $3) RETURNING id",
-    )
-    .bind(region_id)
-    .bind(branch_name)
-    .bind(*OrgId::one().as_uuid())
-    .fetch_one(pool)
-    .await
-    .unwrap();
-    BranchId::from_uuid(branch_id)
 }
 
 async fn seed_user_with_branch(pool: &PgPool, role: &str, branch_id: BranchId) -> UserId {

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import yaml from "js-yaml";
 import * as backendTests from "./backend-tests.mjs";
 
@@ -91,6 +92,14 @@ test("ignored cases are explicitly accounted for; missing inventories fail close
   assert.throws(() => classifyTests(listing(), new Map()), /zero/);
 });
 
+test("default database builds select each planned Cargo target once across the workspace", () => {
+  const tests = [
+    ["one::shared", "first"], ["two::shared", "second"], ["one::bin/shared", "third"],
+    ["one", "fourth"], ["two", "fifth"], ["one::shared", "sixth"],
+  ];
+  assert.deepEqual(backendTests.defaultDatabaseTargets(tests), ["--test", "shared", "--bin", "shared", "--lib"]);
+});
+
 test("database shards use measured durations and cover each selected identity once", () => {
   const ids = Array.from({ length: 8 }, (_, i) => ["example::db", `case_${i}`]);
   const timings = { tests: Object.fromEntries(ids.map((id, i) => [JSON.stringify(id), i + 1])) };
@@ -174,19 +183,22 @@ test("runner propagates failures, refuses stale/missing JUnit and runs without d
 const fs = require('node:fs'), path = require('node:path');
 const root = process.env.FIXTURE_ROOT, args = process.argv.slice(2);
 if (Boolean(process.env.DATABASE_URL || process.env.PGHOST) !== (process.env.EXPECT_DATABASE === '1')) process.exit(91);
+if (process.env.EXPECT_DATABASE === '1' && args[0] === 'nextest') {
+  const defaultRun = args[1] === 'run' && !args.includes('--features');
+  const targetFlags = ['--test', '--bin', '--bins', '--lib'];
+  if (!args.includes('--workspace') || args.includes('-p') || (!defaultRun && targetFlags.some(flag => args.includes(flag)))) process.exit(95);
+}
 if (args[0] === 'metadata') {
   const metadata = JSON.parse(fs.readFileSync(path.join(root, 'metadata.json')));
   metadata.resolve = { nodes: [{ id: 'example', features: args[args.indexOf('--features') + 1] === 'console-app/full' ? ['full'] : [] }] };
   process.stdout.write(JSON.stringify(metadata));
 }
 else if (args[1] === 'list') {
-  if (process.env.EXPECT_DATABASE === '1' && (!args.includes('--workspace') || ['--test', '--lib', '--bins'].some(flag => args.includes(flag)))) process.exit(95);
   fs.writeFileSync(path.join(root, 'list-args.json'), JSON.stringify(args));
   process.stdout.write(fs.readFileSync(path.join(root, process.env.EXPECT_DATABASE === '1' && args.includes('--features') ? 'list-db.json' : 'list.json')));
   if (process.env.MODE === 'spawn-error') fs.unlinkSync(__filename);
 }
 else {
-  if (process.env.EXPECT_DATABASE === '1' && (!args.includes('--workspace') || ['--test', '--lib', '--bins'].some(flag => args.includes(flag)))) process.exit(95);
   fs.writeFileSync(path.join(root, 'args.json'), JSON.stringify(args));
   const callsFile = path.join(root, 'calls.json');
   const calls = fs.existsSync(callsFile) ? JSON.parse(fs.readFileSync(callsFile)) : [];
@@ -240,9 +252,10 @@ else {
     const dbCalls = JSON.parse(readFileSync(path.join(root, "calls.json"), "utf8")).slice(-2);
     assert.equal(dbCalls.length, 2);
     const dbArgs = dbCalls[0], defaultArgs = dbCalls[1];
+    assert.deepEqual(defaultArgs.slice(2, 5), ["--workspace", "--test", "mixed"]);
     assert.ok(!defaultArgs.includes("--features"));
     assert.match(defaultArgs.at(-1), /test\(=default_database\)/);
-    assert.equal(dbArgs[dbArgs.indexOf("--features") + 1], "test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth");
+    assert.equal(dbArgs[dbArgs.indexOf("--features") + 1], "test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth,console-docs-rest/test-seaweedfs");
     assert.equal(dbArgs[dbArgs.indexOf("--run-ignored") + 1], "default");
     for (const name of ["database", "feature_database", "feature_ordinary"]) assert.ok(dbArgs.at(-1).includes(name));
     for (const name of ["ordinary", "tooling", "ignored_database"]) assert.ok(!dbArgs.at(-1).includes(`test(=${name})`));
@@ -294,21 +307,60 @@ test("database result collection proves all shards and preserves measured durati
   assert.throws(() => backendTests.collectDatabaseResults(plan, [junit(ids).replace('tests="2"', 'tests="3"')]), /count/);
 });
 
+const dbWorkflowFile = readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8");
+const dbWorkflow = yaml.load(dbWorkflowFile);
+
+test("database runs keep separate queues for pull requests, dev pushes, nightly runs and each dispatched ref", () => {
+  const format = (template, ...args) => template.replace(/\{(\d+)\}/g, (_, index) => args[index]);
+  for (const [event_name, ref, expected] of [
+    ["pull_request", "refs/pull/7/merge", "db-tests-refs/pull/7/merge"],
+    ["push", "refs/heads/dev", "db-tests-trunk"],
+    // Only the nightly production run calls this workflow with a schedule event.
+    ["schedule", "refs/heads/dev", "db-tests-nightly"],
+    ["workflow_dispatch", "refs/heads/dev", "db-tests-dispatch-refs/heads/dev"],
+    ["workflow_dispatch", "refs/heads/feature", "db-tests-dispatch-refs/heads/feature"],
+    ["workflow_dispatch", "refs/tags/dev", "db-tests-dispatch-refs/tags/dev"],
+  ]) {
+    const github = { event_name, ref, ref_name: ref.split("/").slice(2).join("/") };
+    const group = dbWorkflow.concurrency.group.replace(/\$\{\{(.*?)\}\}/gs, (_, expression) =>
+      runInNewContext(expression, { github, format }));
+    assert.equal(group, expected, `${event_name} on ${ref}`);
+  }
+});
+
+test("an input-free branch dispatch runs the same three database jobs as automatic runs", () => {
+  assert.ok(Object.hasOwn(dbWorkflow.on, "workflow_dispatch"));
+  assert.deepEqual(Object.keys(dbWorkflow.on.workflow_dispatch?.inputs ?? {}), []);
+  for (const [event_name, ref] of [
+    ["workflow_dispatch", "refs/heads/feature"], ["push", "refs/heads/dev"],
+    ["schedule", "refs/heads/dev"], ["pull_request", "refs/pull/7/merge"],
+  ]) {
+    const github = { event_name, ref, ref_name: ref.split("/").slice(2).join("/") };
+    for (const id of ["db-test-timing-source", "db-tests", "db-test-timings"]) {
+      const job = dbWorkflow.jobs[id];
+      const needs = Object.fromEntries([job.needs ?? []].flat().map(name => [name, { result: "success" }]));
+      const condition = (job.if ?? "success()").replace(/^\$\{\{\s*|\s*\}\}$/g, "")
+        .replace(/needs\.([\w-]+)/g, 'needs["$1"]');
+      assert.ok(runInNewContext(condition, {
+        github, needs, success: () => true, always: () => true, cancelled: () => false, failure: () => false,
+      }), `${event_name}: ${id}`);
+    }
+  }
+});
+
 test("the database workflow is tiered, pinned and limited to four duration shards", () => {
-  const file = readFileSync(new URL("../.github/workflows/db-tests.yml", import.meta.url), "utf8");
-  const dbWorkflow = yaml.load(file);
-  assert.deepEqual(Object.keys(dbWorkflow.on).sort(), ["pull_request", "push", "schedule"]);
-  assert.doesNotMatch(file, /^\s*merge_group:/m);
-  assert.match(file, /merge_group.*database.*proof/);
-  assert.doesNotMatch(file, /60-minute queue/);
-  assert.doesNotMatch(file, /CI-[A-Z]+/);
-  assert.match(file, /push:\s*\n\s*branches: \[dev\]/);
-  assert.match(file, /schedule:\s*\n\s*- cron:/);
-  assert.equal(dbWorkflow.concurrency.group, "db-tests-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'schedule' && 'nightly' || 'trunk' }}");
+  assert.deepEqual(Object.keys(dbWorkflow.on).sort(), ["pull_request", "push", "workflow_call", "workflow_dispatch"]);
+  assert.doesNotMatch(dbWorkflowFile, /^\s*merge_group:/m);
+  assert.match(dbWorkflowFile, /merge_group.*database.*proof/);
+  assert.doesNotMatch(dbWorkflowFile, /60-minute queue/);
+  assert.doesNotMatch(dbWorkflowFile, /CI-[A-Z]+/);
+  assert.match(dbWorkflowFile, /push:\s*\n\s*branches: \[dev\]/);
+  assert.equal(dbWorkflow.on.workflow_call, null, "the nightly production run calls it at its own commit, with no inputs");
   assert.equal(dbWorkflow.concurrency["cancel-in-progress"], false);
   assert.deepEqual(dbWorkflow.on.pull_request.paths, [
     ".github/workflows/db-tests.yml",
     "scripts/backend-tests.mjs",
+    "scripts/with-test-seaweedfs.sh",
     "deploy/dev/postgres-init.sh",
     ".config/nextest.toml",
   ]);
@@ -409,6 +461,8 @@ test("cluster-wide role mutators and console_app migrations share exclusive exec
   assert.match(group, /test-group = 'cluster-global'/);
   assert.match(group, /threads-required = "num-test-threads"/);
   for (const name of [
+    "binary(owner_only_acl_postgres18)", "test(=corrects_stored_phones_and_preserves_revision_history)",
+    "test(=baseline_upgrade_preserves_keys_and_denies_unknown_codec)",
     "leave_migration_expand_contract", "key_revision_migration_upgrade",
     "attendance_console_migration_contract", "apalis_adapter", "apalis_schema_contract",
     "apalis_runtime_release", "group_of_one_expand_contract",

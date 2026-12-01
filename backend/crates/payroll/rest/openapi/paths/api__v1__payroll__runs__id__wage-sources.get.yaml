@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+tags: [payroll]
+operationId: listPayrollOvertimeReceipts
+summary: Read an employee’s current itemized overtime settlement for this run.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema: { $ref: '#/components/schemas/Uuid' }
+- name: employee_id
+  in: query
+  required: true
+  schema: { $ref: '#/components/schemas/Uuid' }
+responses:
+  '200':
+    description: Settlement receipts for the current wage source revision.
+    content:
+      application/json:
+        schema:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            required: [id, work_date, from_minutes, to_minutes, pay_component, entry_id, evidence_kind, evidence_id, imported_won, entitlement_won, prior_won, due_won, adjustment_won, prior_id, source_ref, source_revision]
+            properties:
+              id: { type: string, format: uuid }
+              work_date: { type: string, format: date }
+              from_minutes: { type: integer }
+              to_minutes: { type: integer }
+              pay_component: { type: string }
+              entry_id: { type: string, format: uuid }
+              evidence_kind: { type: string }
+              evidence_id: { type: string, format: uuid }
+              imported_won: { type: integer, format: int64 }
+              entitlement_won: { type: integer, format: int64 }
+              prior_won: { type: integer, format: int64 }
+              due_won: { type: integer, format: int64 }
+              adjustment_won: { type: integer, format: int64 }
+              prior_id: { type: [string, 'null'], format: uuid }
+              source_ref: { type: string }
+              source_revision: { type: integer }
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'

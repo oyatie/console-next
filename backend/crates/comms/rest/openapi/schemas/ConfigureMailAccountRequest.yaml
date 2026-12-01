@@ -1,6 +1,6 @@
 type: object
 description: Configure (create or replace) the mailbox. A password field that is absent or null leaves the stored secret
-  unchanged; a present value is re-sealed. A first-time configure requires both passwords.
+  unchanged for the same host, port, security mode and username. A changed connection requires its password. A first-time configure requires both passwords.
 required:
 - display_name
 - email_address

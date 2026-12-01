@@ -25,7 +25,7 @@ export function IdentifiersPage() {
   const person = useQuery(employeeRef(id));
   const view = queryView(person);
   const refused = view === "denied" || view === "not-found";
-  const d = refused ? undefined : person.data;
+  const d = refused || person.isPlaceholderData ? undefined : person.data;
   const status = d ? labeled(EMPLOYEE_STATUS, d.employee.status ?? "UNKNOWN") : null;
 
   const renderBaseline = () => (
@@ -56,7 +56,8 @@ export function IdentifiersPage() {
       back={{ to: "/people", label: t("peopleJump.keys.group.roster") }}
       baseline={renderBaseline}
       head={{
-        title: d ? t("identifiers.title", { name: d.employee.name }) : t("identifiers.title", { name: "" }).trim(),
+        title: t("identifiers.title", { name: "" }).trim(),
+        recordTitle: d && t("identifiers.title", { name: d.employee.name }),
         titleId: "identifiers-title",
         crumbs: d ? <Crumbs items={[<Link key="person" to="/people/$id" params={{ id }} search={{}}>{d.employee.name}</Link>]} /> : undefined,
         meta: d && status ? (

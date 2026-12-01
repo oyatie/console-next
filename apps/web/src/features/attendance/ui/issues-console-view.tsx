@@ -16,6 +16,7 @@ import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-
 import { exceptionDetailQuery, exceptionsQuery } from "../api";
 import { dateText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
+import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker } from "./scope-picker";
 import s from "./attendance-console.module.css";
@@ -41,6 +42,7 @@ export function IssuesConsoleView({ baseline }: { baseline: () => React.ReactNod
   const countKind = (kind: "LATE" | "NO_SHOW" | "UNAPPROVED_OVERTIME" | "EARLY_LEAVE") =>
     rows.filter(r => r.kind === kind).length;
 
+  const phaseLine = useAttendancePhaseLine();
   return (
     <ListRecord
       q={query}
@@ -48,6 +50,7 @@ export function IssuesConsoleView({ baseline }: { baseline: () => React.ReactNod
       head={{
         title: t("attendance.title"),
         titleId: "attendance-issues-title",
+        meta: phaseLine,
         actions: (
           <Button size="sm" variant="primary" className={s.nowrap} onClick={() => setSheet("raise")}>
             {t("attendance.issues.raiseButton")}
@@ -56,7 +59,7 @@ export function IssuesConsoleView({ baseline }: { baseline: () => React.ReactNod
       }}
       filters={
         <div className={s.filterPair}>
-          <PeriodStepper unit="month" variant="boxed" showCurrent={false} value={month} onChange={nextMonth => go({ month: nextMonth })} />
+          <PeriodStepper unit="month" variant="boxed" value={month} onChange={nextMonth => go({ month: nextMonth })} />
           <ScopePicker compact value={search.wp} onChange={wp => go({ wp, unit: undefined })} />
         </div>
       }
@@ -89,7 +92,21 @@ export function IssuesConsoleView({ baseline }: { baseline: () => React.ReactNod
             onRowAction={id => setSelectedId(id)}
             empty={t("attendance.issues.empty")}
             columns={[
-              { id: "person", header: t("attendance.col.person"), card: "title", rowHeader: true, cell: row => row.employee_name },
+              {
+                id: "person",
+                header: t("attendance.col.person"),
+                card: "title",
+                rowHeader: true,
+                cell: row => (
+                  <Link
+                    to="/attendance"
+                    search={{ tab: "day", date: row.work_date, month: search.month ?? row.work_date.slice(0, 7), wp: row.branch_id ?? search.wp, person: undefined }}
+                    className="link"
+                  >
+                    {row.employee_name}
+                  </Link>
+                ),
+              },
               { id: "date", header: t("attendance.col.date"), card: "fact", cell: row => dateText(row.work_date) },
               { id: "kind", header: t("attendance.col.kind"), card: "fact", cell: row => t(`attendance.exception.${row.kind}`) },
               {

@@ -84,12 +84,20 @@ test("조직's catalogued approve is offered before and after routing; 퇴직 �
 test("export is a column once an operation carries it; screenless domains move to not yet", () => {
   const hr = op("hr_basic", ["view", "edit", "export"]);
   expect(liveColumns([hr], new Set())).toEqual(["view", "edit", "export"]);
-  expect(["evaluation", "notice"].map((d) => sellable(op(d, ["view", "edit"]), new Set()))).toEqual([false, false]);
+  expect(sellable(op("notice", ["view", "edit"]), new Set())).toBe(false);
   for (const domain of ["audit", "settings", "retention"]) {
     expect(sellable(op(domain, ["view"]), new Set())).toBe(true);
     expect(liveLevels(op(domain, ["view"]), new Set())).toEqual(["view"]);
     expect(sellable(op(domain, []), new Set())).toBe(false);
   }
+});
+
+// Evaluation has its screens: a role can hold reading and running cycles. Reviewing is no level, since enrollment names the reviewer.
+test("evaluation is offered with the levels its operations carry", () => {
+  const evaluation = op("evaluation", ["view", "edit"]);
+  expect(sellable(evaluation, new Set())).toBe(true);
+  expect(liveLevels(evaluation, new Set())).toEqual(["view", "edit"]);
+  expect(liveColumns([evaluation], new Set())).toEqual(["view", "edit"]);
 });
 
 test("payroll and sensitive clearance offer only server-catalogued levels and round-trip separately", () => {

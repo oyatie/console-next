@@ -1,4 +1,8 @@
+import { koOperations } from "./operations/ko";
 import { koShellRoutes } from "./ko/shell-routes";
+import { koAccessCheck } from "./ko/access-check";
+import { koAuth } from "./ko/auth";
+import { koAccessPolicies } from "./ko/access-policies";
 import { koUiFlexibleColumns } from "./ko/ui-flexible-columns";
 import { koGovernanceRefusals } from "./ko/governance";
 import { koDirectoryViews } from "./ko/directory-views";
@@ -8,6 +12,8 @@ import { koPrivacyRefusals } from "./ko/privacy";
 import { koLeave } from "./ko/leave";
 import { koOrgChangeRefusals } from "./ko/org_change";
 import { koPayroll } from "./ko/payroll";
+import { koPayrollOutlook } from "./ko/payroll-outlook";
+import { koPayrollReview } from "./ko/payroll-review";
 import { koPayrollRun } from "./ko/payroll-run";
 import { koPayslip } from "./ko/payslip";
 import { koUiShiftBar } from "./ko/ui-shift-bar";
@@ -34,6 +40,8 @@ import { koAccounts } from "./ko/accounts";
 import { koAccess } from "./ko/access";
 import { koAccessReview } from "./ko/access-review";
 import { koAccessLog } from "./ko/access-log";
+import { koInternalCalendar } from "./ko/internal-calendar";
+import { koBenefits } from "./ko/benefits";
 import { koAudit } from "./ko/audit";
 import { koAccessCodes } from "./ko/access-codes";
 import { koDenied } from "./ko/denied";
@@ -47,11 +55,14 @@ import { koAttendanceHolidays } from "./ko/attendance-holidays";
 import { koAttendanceCrews } from "./ko/attendance-crews";
 import { koAttendanceOverview } from "./ko/attendance-overview";
 import { koAttendanceRecords } from "./ko/attendance-records";
+import { koCollaboration } from "./collaboration/ko";
+import { koEvaluation } from "./ko/evaluation";
 import { koMe } from "./ko/me";
 import { koTeam } from "./ko/team";
 import { koImport } from "./ko/import";
 import { koImportSheet } from "./ko/import-sheet";
 import { koImportReview } from "./ko/import-review";
+import { koBulletin } from "./ko/bulletin";
 import { koNotice } from "./ko/notice";
 import { koRenew } from "./ko/renew";
 import { koImportChanges } from "./ko/import-changes";
@@ -163,6 +174,8 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koAccess,
   ...koAccessReview,
   ...koAccessLog,
+  ...koInternalCalendar,
+  ...koBenefits,
   ...koAudit,
   ...koAccessCodes,
   ...koDenied,
@@ -181,6 +194,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koImportSheet,
   ...koImportReview,
   ...koNotice,
+  ...koBulletin,
   ...koRenew,
   ...koImportChanges,
   ...koImportValues,
@@ -270,7 +284,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koEmpDoc,
   ...koPeopleJump,
   ...koOpsRecovery,
-  ...koNts, ...koPayroll, ...koPayrollRun, ...koPayslip,
+  ...koNts, ...koPayroll, ...koPayrollOutlook, ...koPayrollRun, ...koPayrollReview, ...koPayslip,
   ...koCommon,
   ...koSupport,
   ...koSupportAccess,
@@ -278,7 +292,5 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koDirectoryViews,
   ...koUiWorklist,
   ...koUiLedger,
-  ...koMe,
-  ...koTeam,
-  ...koShellRoutes,
+  ...koOperations, ...koCollaboration, ...koEvaluation, ...koMe, ...koTeam, ...koShellRoutes, ...koAccessPolicies, ...koAccessCheck, ...koAuth,
 };

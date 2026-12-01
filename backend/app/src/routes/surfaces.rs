@@ -1,20 +1,16 @@
 //! The configured route surfaces: every mounted API path, grouped by the surface that owns it.
 //! A module compiled out of this build (docs/ops/mvp-build.md) lists no surface.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ConfiguredRouteSurface {
-    pub name: &'static str,
-    pub paths: &'static [&'static str],
-}
-
-const fn surface(name: &'static str, paths: &'static [&'static str]) -> ConfiguredRouteSurface {
-    ConfiguredRouteSurface { name, paths }
-}
+mod contract;
+mod equipment;
+pub use contract::ConfiguredRouteSurface;
+use contract::surface;
 
 pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     surface("support-reference", crate::http::support_reference::PATHS),
     surface("public-status", crate::http::status::STATUS_ROUTE_PATHS),
     surface("requests", crate::requests::REQUEST_ROUTE_PATHS),
+    surface("lifecycle", crate::lifecycle::LIFECYCLE_ROUTE_PATHS),
     surface("audit", crate::AUDIT_ROUTE_PATHS),
     #[cfg(feature = "attendance")]
     surface(
@@ -27,6 +23,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     surface("inbox", console_inbox_rest::INBOX_ROUTE_PATHS),
     #[cfg(feature = "inventory")]
     surface("inventory", console_inventory_rest::INVENTORY_ROUTE_PATHS),
+    #[cfg(all(feature = "workorder-dispatch", not(feature = "dispatch")))]
+    equipment::DISPATCH,
     #[cfg(feature = "dispatch")]
     surface("dispatch", console_dispatch_rest::DISPATCH_ROUTE_PATHS),
     #[cfg(feature = "benefit")]
@@ -36,8 +34,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "consulting",
         console_consulting_rest::CONSULTING_ROUTE_PATHS,
     ),
-    #[cfg(feature = "financial")]
-    surface("financial", console_financial_rest::FINANCIAL_ROUTE_PATHS),
+    #[cfg(any(feature = "financial", feature = "equipment-console"))]
+    equipment::FINANCIAL,
     #[cfg(feature = "evaluation")]
     surface(
         "evaluation",
@@ -48,28 +46,18 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "inspection",
         console_inspection_rest::INSPECTION_ROUTE_PATHS,
     ),
+    #[cfg(all(feature = "support-desk", not(feature = "support")))]
+    surface("support-desk", console_support_rest::desk::ROUTES),
     #[cfg(feature = "support")]
     surface("support", console_support_rest::SUPPORT_ROUTE_PATHS),
-    surface(
-        "action-inbox",
-        &[
-            crate::action_inbox::ME_ACTION_INBOX_PATH,
-            crate::action_inbox::tabs::ME_ACTION_INBOX_DONE_PATH,
-            crate::action_inbox::tabs::ME_ACTION_INBOX_REFERENCE_PATH,
-            crate::action_inbox::tabs::ME_ACTION_INBOX_REFERENCE_READ_PATH,
-            crate::action_inbox::tabs::ME_ACTION_INBOX_ITEM_ACTIVITY_PATH,
-            crate::action_inbox::tabs::ME_ACTION_INBOX_ITEM_SNOOZE_PATH,
-        ],
-    ),
-    surface(
-        "approvals",
-        &[
-            "/api/v1/approvals",
-            "/api/v1/approvals/{id}",
-            "/api/v1/approvals/{id}/decision",
-        ],
-    ),
+    surface("action-inbox", crate::action_inbox::ROUTE_PATHS),
+    surface("approvals", crate::approvals::ROUTE_PATHS),
     surface("identity", console_identity_rest::IDENTITY_ROUTE_PATHS),
+    #[cfg(feature = "compliance-catalog")]
+    surface(
+        "compliance-catalog",
+        console_compliance_rest::CATALOG_ROUTE_PATHS,
+    ),
     #[cfg(feature = "compliance")]
     surface(
         "compliance",
@@ -88,8 +76,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
     ),
     #[cfg(feature = "integrity")]
     surface("integrity", console_integrity::INTEGRITY_ROUTE_PATHS),
-    #[cfg(feature = "registry")]
-    surface("registry", console_registry_rest::REGISTRY_ROUTE_PATHS),
+    #[cfg(any(feature = "registry", feature = "equipment-console"))]
+    equipment::REGISTRY,
     surface("hr", crate::hr::HR_ROUTE_PATHS),
     surface(
         "hr-lifecycle-cases",
@@ -205,22 +193,33 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "hr-me-profile",
         console_hr_rest::me_profile::ME_PROFILE_ROUTE_PATHS,
     ),
+    #[cfg(all(feature = "workorder", not(feature = "workspace")))]
+    equipment::WORKFLOW,
     #[cfg(feature = "workspace")]
     surface(
         "workflow-studio",
         crate::workflow_studio::WORKFLOW_STUDIO_ROUTE_PATHS,
     ),
-    #[cfg(feature = "workspace")]
+    #[cfg(feature = "calendar")]
+    surface("calendar", crate::collaboration::CALENDAR_ROUTE_PATHS),
+    #[cfg(feature = "polls")]
     surface(
         "collaboration",
         crate::collaboration::COLLABORATION_ROUTE_PATHS,
     ),
+    #[cfg(feature = "sales-internal")]
+    surface(
+        "sales-internal",
+        console_sales_rest::SALES_INTERNAL_ROUTE_PATHS,
+    ),
     #[cfg(feature = "sales")]
-    surface("sales", console_sales_rest::SALES_ROUTE_PATHS),
+    surface("sales", console_sales_rest::STOREFRONT_ROUTE_PATHS),
+    #[cfg(feature = "reporting-boards")]
+    surface("reporting-boards", console_reporting_rest::BOARDS),
     #[cfg(feature = "reporting")]
-    surface("reporting", console_reporting_rest::KPI_ROUTE_PATHS),
-    #[cfg(feature = "workorder")]
-    surface("workorder", console_workorder_rest::WORKORDER_ROUTE_PATHS),
+    surface("reporting", console_reporting_rest::EXTENDED_REPORT_PATHS),
+    #[cfg(any(feature = "workorder", feature = "equipment-console"))]
+    equipment::WORKORDER,
     #[cfg(feature = "workorder")]
     surface(
         "workorder-mobile",
@@ -286,10 +285,7 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         console_analytics_quant_rest::ANALYTICS_QUANT_ROUTE_PATHS,
     ),
     #[cfg(feature = "equipment")]
-    surface(
-        "equipment-3r",
-        console_equipment_rest::EQUIPMENT_3R_ROUTE_PATHS,
-    ),
+    equipment::RENTALS,
     #[cfg(feature = "notifications")]
     surface(
         "notifications",

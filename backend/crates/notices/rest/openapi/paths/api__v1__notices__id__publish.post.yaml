@@ -5,6 +5,10 @@ summary: Publish a draft (NoticeManage only); issues the NT- code, snapshots rec
 security:
 - bearerAuth: []
 parameters:
+- name: expected_updated_at
+  in: query
+  schema:
+    $ref: '#/components/schemas/Timestamp'
 - name: id
   in: path
   required: true

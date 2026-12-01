@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [legal_entity_id, workplace_id, assessment_month, evidence_ref, employment_stabilization, workers_compensation]
+properties:
+  requires_placement_review: {type: boolean}
+  legal_entity_id: {type: string, format: uuid}
+  workplace_id: {type: string, format: uuid}
+  assessment_month: {type: string}
+  evidence_ref: {type: string}
+  employment_stabilization:
+    oneOf:
+      - {$ref: '#/components/schemas/PayrollEmployerPremium'}
+      - {type: 'null'}
+  workers_compensation:
+    oneOf:
+      - {$ref: '#/components/schemas/PayrollEmployerPremium'}
+      - {type: 'null'}

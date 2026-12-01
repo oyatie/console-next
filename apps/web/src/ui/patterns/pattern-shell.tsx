@@ -23,6 +23,8 @@ export type PatternHead = Pick<
   PageHeadProps,
   "title" | "titleId" | "crumbs" | "meta" | "filters" | "tools" | "asOf" | "actions" | "tabs"
 > & {
+  /** Record identity shown only while the governing read is authorized. `title` is the public fallback. */
+  recordTitle?: ReactNode;
   primary?: MenuAction & { disabled?: boolean; icon?: ReactNode };
   commands?: { label: string; items: readonly MenuAction[] };
 };
@@ -67,6 +69,8 @@ export function PatternShell({
   q,
   head,
   tabs,
+  toolbar,
+  toolbarOnInitialLoad = false,
   overlays,
   queryLayout,
   detailActive = false,
@@ -84,6 +88,11 @@ export function PatternShell({
   q: ReadState;
   head: PatternHead;
   tabs?: ReactNode;
+  /** A strip under the head that waits for the first answer, then stays through a failed read and the reads after it
+   * (its controls may be the way out, such as an as-of date). A refusal removes it with the rest of the page. */
+  toolbar?: ReactNode;
+  /** Render the toolbar during the initial pending read when steady controls are already known. */
+  toolbarOnInitialLoad?: boolean;
   overlays?: ReactNode;
   queryLayout: ReadLayout;
   detailActive?: boolean;
@@ -98,7 +107,6 @@ export function PatternShell({
 }) {
   const experience = useActiveExperienceId();
   const useBaselineFallback = Boolean(baseline && experience === "baseline");
-  useScreenStatusBar(useBaselineFallback ? null : statusSegments);
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);
   const { shellOwnsH1 } = useContext(PagePhoneHeader);
@@ -107,6 +115,12 @@ export function PatternShell({
   const refused = view === "denied" || view === "not-found";
   if (refused && latchedRefusal !== q.error) setLatchedRefusal(q.error);
   if (view === "ready" && !q.isPlaceholderData && latchedRefusal) setLatchedRefusal(null);
+  const verified = view === "ready" && !q.isPlaceholderData;
+  const withheld = refused || Boolean(latchedRefusal && !verified);
+  useScreenStatusBar(useBaselineFallback || withheld || q.isPlaceholderData ? null : statusSegments);
+  // A read started after a failure is "loading" again; the toolbar that started it (and its focus) stays.
+  const [answered, setAnswered] = useState(false);
+  if (view !== "loading" && !answered) setAnswered(true);
 
   if (useBaselineFallback && baseline) return <>{baseline()}</>;
 
@@ -132,7 +146,8 @@ export function PatternShell({
           back={back}
           own={own}
           removed={removed}
-          head={available => {
+          head={readAvailable => {
+            const available = readAvailable && !withheld && !q.isPlaceholderData;
             const hasExtra =
               available &&
               Boolean(
@@ -153,7 +168,7 @@ export function PatternShell({
                 <PageHeadingLevel value={headingLevel}>
                   <PageHead
                     band
-                    title={head.title}
+                    title={available && q.data !== undefined ? head.recordTitle ?? head.title : head.title}
                     titleId={head.titleId}
                     crumbs={available ? head.crumbs : undefined}
                     meta={available ? head.meta : undefined}
@@ -185,6 +200,7 @@ export function PatternShell({
           }}
         >
           {overlays}
+          {answered || toolbarOnInitialLoad ? toolbar : null}
           <PageHeadingLevel value={2}>
             <QueryState q={q} layout={queryLayout} keepOnLoss={keepOnLoss} back={back} own={own} removed={removed}>
               {children}

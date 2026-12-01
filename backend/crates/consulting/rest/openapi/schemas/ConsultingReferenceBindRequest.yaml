@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [kind, sourceId, sourceVersion]
+properties:
+  kind: { type: string, enum: [DOCUMENT, EVIDENCE, KPI_DEFINITION, ONTOLOGY_INSTANCE] }
+  sourceId: { $ref: '#/components/schemas/Uuid' }
+  sourceVersion: { type: string, minLength: 1, maxLength: 256 }

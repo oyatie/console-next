@@ -1,0 +1,60 @@
+{
+  "baseline": {
+    "apps/web/src/features/equipment/ui/cases.tsx#RentalCases": 35,
+    "apps/web/src/features/equipment/ui/import.tsx#EquipmentImport": 29,
+    "apps/web/src/features/equipment/ui/record.tsx#EquipmentRecord": 29,
+    "apps/web/src/features/equipment/ui/register.tsx#EquipmentRegister": 35,
+    "apps/web/src/features/equipment/ui/rental.tsx#RentalRecord": 28,
+    "apps/web/src/features/equipment/ui/units.tsx#RentalUnits": 35
+  },
+  "newScreens": {
+    "apps/web/src/features/equipment/ui/cases.tsx#RentalCases": {
+      "FACT": 14,
+      "REFUSAL": 15,
+      "EMPTY": 3,
+      "LEGAL": 0,
+      "RECEIPT": 3,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/equipment/ui/import.tsx#EquipmentImport": {
+      "FACT": 6,
+      "REFUSAL": 17,
+      "EMPTY": 2,
+      "LEGAL": 0,
+      "RECEIPT": 4,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/equipment/ui/record.tsx#EquipmentRecord": {
+      "FACT": 7,
+      "REFUSAL": 15,
+      "EMPTY": 3,
+      "LEGAL": 0,
+      "RECEIPT": 4,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/equipment/ui/register.tsx#EquipmentRegister": {
+      "FACT": 14,
+      "REFUSAL": 15,
+      "EMPTY": 3,
+      "LEGAL": 0,
+      "RECEIPT": 3,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/equipment/ui/rental.tsx#RentalRecord": {
+      "FACT": 6,
+      "REFUSAL": 16,
+      "EMPTY": 2,
+      "LEGAL": 0,
+      "RECEIPT": 4,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/equipment/ui/units.tsx#RentalUnits": {
+      "FACT": 14,
+      "REFUSAL": 15,
+      "EMPTY": 3,
+      "LEGAL": 0,
+      "RECEIPT": 3,
+      "EXPLANATION": 0
+    }
+  }
+}

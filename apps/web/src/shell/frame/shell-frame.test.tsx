@@ -25,6 +25,7 @@ vi.mock("@tanstack/react-router", () => ({
   Outlet: () => null,
   useNavigate: () => vi.fn(),
   useLocation: () => ({ pathname: locationState.pathname }),
+  useRouterState: ({ select }: { select: (state: { status: string }) => unknown }) => select({ status: "idle" }),
   useRouter: () => ({
     routesByPath: Object.fromEntries(
       [
@@ -155,6 +156,32 @@ test("ConsoleShell renders distinct sub-route tab titles for /people/exits while
     locationState.pathname = "/account";
     vi.stubGlobal("document", origDocument);
     session.set(null);
+    client.clear();
+  }
+});
+
+test.each(["already settled", "still pending"])("the rail finishes its identity read when its replacement is %s", async timing => {
+  const client = new QueryClient();
+  const original = Promise.withResolvers<string>();
+  const replacement = Promise.withResolvers<string>();
+  const read = vi.fn().mockReturnValueOnce(original.promise).mockReturnValue(replacement.promise);
+  const shared = vi.spyOn(client, "fetchQuery");
+  try {
+    renderToStaticMarkup(<QueryClientProvider client={client}><ShellFrame layout={() => null} /></QueryClientProvider>);
+    await client.fetchQuery({ ...meQuery, queryFn: async () => "previous" });
+    shared.mockClear();
+    const identity = client.fetchQuery({ ...meQuery, queryFn: read });
+    const rail = client.getQueryCache().find({ ...navigationRead(meQuery), exact: true })!;
+    const snapshot = rail.fetch();
+    const refreshing = client.refetchQueries({ ...meQuery, exact: true });
+    if (timing === "still pending") await vi.waitFor(() => expect(shared).toHaveBeenCalledTimes(3));
+    replacement.resolve("current");
+    original.resolve("previous");
+    await Promise.all([identity, refreshing]);
+    await expect(snapshot).resolves.toBe("current");
+    expect(rail.state.fetchStatus).toBe("idle");
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
     client.clear();
   }
 });

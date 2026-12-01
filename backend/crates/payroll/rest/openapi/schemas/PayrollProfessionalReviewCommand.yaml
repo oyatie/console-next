@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+oneOf:
+- type: object
+  additionalProperties: false
+  required: [action, expected_revision, calculation_version, pay_date, evidence_code, gate]
+  properties:
+    action: {type: string, enum: [PROPOSE]}
+    expected_revision: {type: integer, minimum: 0}
+    calculation_version: {type: integer, minimum: 1}
+    pay_date: {type: string, format: date}
+    evidence_code: {type: string}
+    gate: {$ref: '#/components/schemas/PayrollProfessionalGate'}
+- type: object
+  additionalProperties: false
+  required: [action, proposal_id, matches_professional_record, observed_sha256]
+  properties:
+    action: {type: string, enum: [APPROVE]}
+    proposal_id: {type: string, format: uuid}
+    matches_professional_record: {type: boolean}
+    observed_sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+- type: object
+  additionalProperties: false
+  required: [action, proposal_id, reason]
+  properties:
+    action: {type: string, enum: [REJECT]}
+    proposal_id: {type: string, format: uuid}
+    reason: {type: string, minLength: 1, maxLength: 2000}

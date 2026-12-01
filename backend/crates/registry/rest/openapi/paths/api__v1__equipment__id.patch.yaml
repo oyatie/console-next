@@ -7,6 +7,12 @@ description: Admin-gated (EquipmentManage). Only supplied fields are written; nu
 security:
 - bearerAuth: []
 parameters:
+- in: header
+  name: If-Match
+  required: false
+  description: Strong validator containing the quoted revision field from the equipment detail.
+  schema:
+    type: string
 - $ref: '#/components/parameters/EquipmentId'
 requestBody:
   required: true
@@ -15,6 +21,8 @@ requestBody:
       schema:
         $ref: '#/components/schemas/UpdateEquipmentRequest'
 responses:
+  '409':
+    description: Equipment changed since the supplied revision.
   '204':
     description: Equipment updated.
   '401':

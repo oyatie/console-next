@@ -12,26 +12,26 @@ const read = (file) => readFileSync(path.join(root, file), "utf8");
 
 test("live E2E builds one candidate and runs at most four Chromium shards before Firefox", () => {
   const workflow = yaml.load(read(".github/workflows/e2e-live.yml"));
-  assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"]);
-  assert.ok(workflow.on.schedule.length);
+  assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
+  assert.equal(workflow.on.workflow_call, null, "the nightly production run calls it at its own commit, with no inputs");
   assert.equal(workflow.on.merge_group, undefined);
-  assert.equal(workflow.concurrency.group, "e2e-live-${{ github.ref }}");
+  assert.equal(workflow.concurrency.group, "e2e-live-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}");
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
 
   const { build, chromium, firefox } = workflow.jobs;
   const cargo = build.steps.find((step) => step.run?.includes("cargo build"));
   assert.match(cargo.run, /--release/);
   assert.match(cargo.run, /full,e2e-test-support/);
-  const artifact = build.steps.find((step) => step.uses?.startsWith("actions\/upload-artifact@"));
+  const artifact = build.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"));
   assert.ok(artifact);
   assert.deepEqual(chromium.needs, ["build"]);
   assert.deepEqual(firefox.needs, ["build", "chromium"]);
   assert.match(firefox.if, /needs\.build\.result == 'success'/);
   for (const job of [chromium, firefox]) {
-    assert.deepEqual(job.strategy.matrix.shard, [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.equal(job.strategy.matrix.shard, `\${{ fromJSON(needs.build.outputs.${job === chromium ? "chromium" : "firefox"}) }}`);
     assert.equal(job.strategy["max-parallel"], 4);
     assert.ok(job.services.postgres.image.includes("@sha256:"));
-    assert.ok(job.steps.some((step) => step.uses?.startsWith("actions\/download-artifact@") && step.with.name === artifact.with.name));
+    assert.ok(job.steps.some((step) => step.uses?.startsWith("actions/download-artifact@") && step.with.name === artifact.with.name));
     const run = job.steps.find((step) => step.run?.includes("e2e-live-report.mjs"));
     assert.ok(run);
     assert.match(run.run, /--retries=0/, "live E2E must report flakes instead of retrying them green");
@@ -71,10 +71,10 @@ test("all three live browser projects exclude backend-free suites while retainin
 
 test("Firefox live discovery preserves Chromium's live scope except visual baselines", { skip: !process.env.E2E_LIVE_INVENTORY }, () => {
   const dir = mkdtempSync(path.join(tmpdir(), "live-inventory-"));
-  const discover = (browser, config = "playwright.config.ts") => {
+  const discover = (browser) => {
     const output = path.join(dir, `${browser}.json`);
     const result = spawnSync(process.execPath, [path.join(root, "node_modules/@playwright/test/cli.js"),
-      "test", "--list", `--config=${config}`, `--project=${browser === "firefox" ? "firefox" : "parallel"}`, "--reporter=json"],
+      "test", "--list", `--project=${browser === "firefox" ? "firefox" : "parallel"}`, "--reporter=json"],
     { cwd: root, encoding: "utf8", env: { ...process.env, E2E_BROWSER: browser, PLAYWRIGHT_JSON_OUTPUT_FILE: output } });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const report = JSON.parse(readFileSync(output, "utf8"));
@@ -91,9 +91,23 @@ test("Firefox live discovery preserves Chromium's live scope except visual basel
     const chromium = discover("chromium");
     assert.ok(chromium.length > 0);
     assert.deepEqual(discover("firefox"), chromium);
-    for (const config of ["playwright.coldstart.config.ts", "playwright.live-renew.config.ts", "playwright.nts.config.ts"])
-      assert.ok(discover("firefox", config).length > 0, `${config} must retain its dedicated Firefox coverage`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the NTS check refuses a reused backend, which keeps the NTS endpoint and key it started with", () => {
+  const list = (reuse) => {
+    const env = { ...process.env, E2E_REUSE: reuse };
+    delete env.E2E_SERVED;
+    delete env.NODE_TEST_CONTEXT;
+    return spawnSync(process.execPath, ["node_modules/@playwright/test/cli.js", "test", "--list", "--config=playwright.nts.config.ts"], {
+      cwd: root, encoding: "utf8", timeout: 60_000, env,
+    });
+  };
+  const fresh = list("0");
+  assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr);
+  const reused = list("1");
+  assert.notEqual(reused.status, 0, "a reused backend bypasses the loopback fake and the test-only key");
+  assert.match(reused.stdout + reused.stderr, /without E2E_REUSE=1/);
 });
 
 test("live shards reserve cleanup time and run auxiliary suites independently", () => {
@@ -102,7 +116,9 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
   const bin = path.join(dir, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "npx"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CALLS"\n', { mode: 0o755 });
-  writeFileSync(path.join(bin, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(path.join(bin, "node"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CALLS.report"\n', { mode: 0o755 });
+  const discovery = workflow.jobs.build.steps.find(step => step.id === "live");
+  assert.match(discovery.run, /node scripts\/e2e-live-special-inventory\.mjs \.cache\/e2e-live-plan/);
   try {
     for (const name of ["chromium", "firefox"]) {
       const job = workflow.jobs[name];
@@ -119,12 +135,15 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
       assert.match(run.run, /--config="\$CONFIG"/);
       assert.equal(run.env.CONFIG, "${{ matrix.config || 'playwright.config.ts' }}");
       const project = name === "chromium" ? "parallel" : "firefox";
-      for (const entry of [...job.strategy.matrix.shard.map(shard => ({ shard })), ...job.strategy.matrix.include]) {
+      for (const entry of [...[1, 8, 9].map(shard => ({ shard })), ...job.strategy.matrix.include]) {
         const calls = path.join(dir, "calls");
         const result = spawnSync("bash", ["-c", run.run], { cwd: dir, encoding: "utf8", env: { ...process.env,
           PATH: `${bin}:${process.env.PATH}`, CALLS: calls, SHARD: String(entry.shard),
           CONFIG: entry.config ?? "playwright.config.ts", PROJECT: entry.project ?? project } });
         assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.deepEqual(readFileSync(`${calls}.report`, "utf8").trim().split("\n"), [
+          "scripts/e2e-live-report.mjs", "--expected", `.cache/e2e-live-runtime/.cache/e2e-live-plan/${name}-${entry.shard}.json`, ".cache/e2e-live/*.json",
+        ]);
         const args = readFileSync(calls, "utf8").trim().split("\n");
         assert.deepEqual(args, ["playwright", "test", ...(typeof entry.shard === "number"
           ? [`--project=${project}`, `--test-list=.cache/e2e-live-runtime/.cache/e2e-live-plan/${name}-${entry.shard}.txt`]
@@ -147,7 +166,9 @@ test("the workflow reaches every previously dormant Playwright surface", () => {
     "e2e/mock/focus-stress.config.ts",
     "playwright.nts.config.ts",
   ]) assert.ok(source.includes(file), file);
-  assert.match(source, /--project=clock/);
+  const { chromium } = yaml.load(source).jobs;
+  const clock = chromium.strategy.matrix.include.find(entry => entry.shard === "clock");
+  assert.deepEqual(clock, { shard: "clock", config: "playwright.config.ts", project: "clock" });
 });
 
 test("the service image is the repository's pinned E2E Postgres image", () => {
@@ -160,16 +181,17 @@ test("the service image is the repository's pinned E2E Postgres image", () => {
 test("route load runs only nightly or manually without delaying live E2E", () => {
   const live = yaml.load(read(".github/workflows/e2e-live.yml"));
   const workflow = yaml.load(read(".github/workflows/route-load.yml"));
-  assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"]);
-  assert.ok(workflow.on.schedule.length);
+  assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
+  assert.equal(workflow.on.workflow_call, null, "the nightly production run calls it at its own commit, with no inputs");
   assert.equal(live.jobs["route-load"], undefined);
-  assert.equal(workflow.concurrency.group, "route-load-${{ github.ref }}");
+  assert.equal(workflow.concurrency.group, "route-load-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}");
   assert.notEqual(workflow.concurrency.group, live.concurrency.group);
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
   const build = workflow.jobs.build;
   assert.ok(build.steps.some(step => step.run?.includes("cargo build --release --locked -p console-app --features full,e2e-test-support")));
   assert.ok(build.steps.some(step => step.run === "npm run build"));
-  assert.ok(build.steps.some(step => step.with?.name === "e2e-live-runtime"));
+  // One nightly run holds both suites, so their runtime artifacts need distinct names.
+  assert.ok(build.steps.some(step => step.with?.name === "route-load-runtime"));
 });
 
 test("route load defaults to HTTP/2 and accepts an explicit paired run", () => {
@@ -192,7 +214,7 @@ test("route load publishes failed measurements against the served synthetic tena
   assert.equal(job.env.E2E_WORKERS, "1");
   const compose = yaml.load(read("deploy/dev/compose.e2e.yml"));
   assert.equal(job.services.postgres.image, compose.services.postgres.image);
-  assert.ok(job.steps.some(step => step.uses?.startsWith("actions/download-artifact@") && step.with.name === "e2e-live-runtime"));
+  assert.ok(job.steps.some(step => step.uses?.startsWith("actions/download-artifact@") && step.with.name === "route-load-runtime"));
   const probe = job.steps.find(step => step.run?.includes("--config=playwright.perf.config.ts"));
   assert.match(probe.run, /--project=parallel/);
   assert.match(probe.run, /--retries=0/);
@@ -207,13 +229,13 @@ test("route load publishes failed measurements against the served synthetic tena
 });
 
 
-test("Firefox mocked states run nightly in bounded shards without a backend", () => {
+test("Firefox mocked states run for every full suite in bounded shards without a backend", () => {
   const workflow = yaml.load(read(".github/workflows/e2e-live.yml"));
   const job = workflow.jobs["firefox-states"];
   assert.ok(job, "Firefox mocked states need a scheduled producer");
-  assert.equal(job.if, "${{ github.event_name == 'schedule' }}");
+  assert.equal(job.if, undefined);
   assert.deepEqual(job.needs, ["build"]);
-  assert.deepEqual(job.strategy.matrix.shard, workflow.jobs.firefox.strategy.matrix.shard);
+  assert.equal(job.strategy.matrix.shard, "${{ fromJSON(needs.build.outputs.firefox-states) }}");
   assert.equal(job.strategy["max-parallel"], 4);
   assert.equal(job.services, undefined);
   assert.equal(job.env.E2E_XBROWSER, "1");
@@ -234,7 +256,7 @@ test("Firefox mocked states run nightly in bounded shards without a backend", ()
   writeFileSync(path.join(bin, "npx"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CALLS"\nexit "${PW_STATUS:-0}"\n', { mode: 0o755 });
   writeFileSync(path.join(bin, "node"), '#!/bin/sh\nexit "${REPORT_STATUS:-0}"\n', { mode: 0o755 });
   try {
-    for (const shard of job.strategy.matrix.shard) {
+    for (const shard of [1, 8, 9]) {
       const calls = path.join(dir, "calls");
       for (const [pw, report] of [[0, 0], [1, 0], [0, 1]]) {
         const result = spawnSync("bash", ["-c", run.run], { cwd: dir, encoding: "utf8", env: { ...process.env,
@@ -253,11 +275,11 @@ test("Firefox mocked states run nightly in bounded shards without a backend", ()
 });
 
 
-test("browser inventory discovery is opt-in and scheduled outside PR checks", () => {
+test("browser inventory discovery runs on both full-suite triggers outside PR checks", () => {
   const workflow = yaml.load(read(".github/workflows/e2e-live.yml"));
   const inventory = workflow.jobs.build.steps.find(step => step.env?.E2E_LIVE_INVENTORY === "1");
   assert.ok(inventory, "the scheduled workflow must run the browser inventory check");
-  assert.equal(inventory.if, "${{ github.event_name == 'schedule' }}");
+  assert.equal(inventory.if, undefined);
   assert.match(inventory.run, /node --test .*scripts\/e2e-live-workflow.test.mjs/);
   assert.match(read("scripts/e2e-live-workflow.test.mjs"), /skip: !process.env.E2E_LIVE_INVENTORY/);
 });

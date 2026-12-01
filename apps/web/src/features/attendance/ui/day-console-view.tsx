@@ -20,9 +20,10 @@ import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { dayBoardQuery } from "../api";
 import { baseOf, ledgerParts } from "../domain/grid";
 import { pageState } from "../domain/month-state";
-import { dateText, dayPaneHead, monthText, type DayDockMode } from "../present";
+import { dateText, dayPaneHead, monthText, refusalText, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
+import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { DayBars } from "./day-bar";
 import { DayConsoleRail, DayGroupSections, DayLedgerStats, DayOpenPaneBody, DaySavePaneBody } from "./day-console-rail";
 import { DayDetail } from "./day-detail";
@@ -78,20 +79,23 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
     </Button>
   );
 
+  const phaseLine = useAttendancePhaseLine();
   return (
     <PatternShell
       pattern="worklist"
       floorplan="P-03"
       q={board}
+      own={refusalText}
       tabs={<AttendanceTabNav tab="day" />}
       queryLayout="grid"
       detailActive={Boolean(save || open)}
       head={{
         title: t("attendance.title"),
         titleId: "attendance-day-title",
+        meta: phaseLine,
         filters: !empty ? (
           <div className={s.filterPair}>
-            <PeriodStepper unit="day" variant="boxed" showCurrent={false} value={date} onChange={nextDate => go({ date: nextDate })} />
+            <PeriodStepper unit="day" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate })} />
             <ScopePicker compact value={search.wp} onChange={wp => go({ wp, unit: undefined })} />
             <Segmented
               label={t("attendance.dayConsole.filter.label")}
@@ -171,12 +175,12 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
         const openCount = b.marks.blocking + b.marks.decision;
         const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
         return (
-          <div className={s.dayMain}>
+          <div className={s.dayMain} data-day-board="">
             <DayLedgerStats ledger={b.ledger} />
 
             <PaneGrid
               main={
-                <div className={s.dayGroups}>
+                <div className={s.dayGroups} role="region" aria-label={t("attendance.tab.day")}>
                   {feedback ? <div role="status" aria-live="polite" className="muted t-sm">{feedback}</div> : null}
                   <MonthStateBanner state={pageState(b.groups.flatMap(g => g.rows.map(r => r.month_state)))} month={date.slice(0, 7)} />
                   {!b.judged && <RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>}
@@ -239,19 +243,17 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
                       />
                     </DayBars>
                   )}
+                  <DayConsoleRail
+                    peopleCount={b.ledger.people}
+                    openCount={openCount}
+                    blockingGroups={blockingGroups}
+                    date={date}
+                    drafts={store.drafts}
+                    onSetDrafts={store.set}
+                    onSetNote={setNote}
+                    onGoIssues={() => go({ issues: true, detail: undefined })}
+                  />
                 </div>
-              }
-              bottom={
-                <DayConsoleRail
-                  peopleCount={b.ledger.people}
-                  openCount={openCount}
-                  blockingGroups={blockingGroups}
-                  date={date}
-                  drafts={store.drafts}
-                  onSetDrafts={store.set}
-                  onSetNote={setNote}
-                  onGoIssues={() => go({ issues: true, detail: undefined })}
-                />
               }
               record={
                 save

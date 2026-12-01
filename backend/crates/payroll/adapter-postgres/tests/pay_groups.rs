@@ -18,6 +18,9 @@ mod person_fixtures;
 #[path = "support/sensitive_group_commands.rs"]
 mod sensitive_group_commands;
 
+#[path = "support/exit_payment.rs"]
+mod exit_payment;
+
 #[path = "support/sensitive_groups.rs"]
 mod sensitive_groups;
 
@@ -244,4 +247,53 @@ async fn pay_group_typed_choices_round_trip_without_invented_defaults(pool: PgPo
             "FILE_GENERIC"
         );
     }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn exit_paydays_resolve_the_historical_employee_group_and_deny_other_scopes(pool: PgPool) {
+    use time::macros::date;
+    let org = OrgId::from_uuid(Uuid::new_v4());
+    let admin = seed_org_and_super_admin(&pool, *org.as_uuid(), "exit-payday").await;
+    pay_access::grant_manage(&pool, org, admin, None).await;
+    let entity_id = entity(&pool, org).await;
+    let store = PgPayrollStore::new(runtime_role_pool(&pool).await);
+    let first = store
+        .create_pay_group(org, admin, input(entity_id))
+        .await
+        .unwrap();
+    let user = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "employee-exit-payday").await;
+    let (employee, _) = person_fixtures::bind_user_to_distinct_person(&pool, user).await;
+    sqlx::query("INSERT INTO employment_assignments(org_id,employee_id,legal_entity_id,valid_from,cause,command_id) VALUES ($1,$2,$3,'2026-01-01','MIGRATION',gen_random_uuid())")
+        .bind(org.as_uuid()).bind(employee).bind(entity_id).execute(&pool).await.unwrap();
+    let exit = date!(2026 - 11 - 10);
+    assert_eq!(
+        store.exit_payday(org, admin, employee, exit).await.unwrap(),
+        Some(date!(2026 - 11 - 30))
+    );
+    let mut second = input(entity_id);
+    second.name = "Second pay group".into();
+    second.pay_date_rule.day = console_payroll_domain::pay_groups::PayDay::Day(20);
+    let second = store.create_pay_group(org, admin, second).await.unwrap();
+    assert_eq!(
+        store.exit_payday(org, admin, employee, exit).await.unwrap(),
+        None
+    );
+    sqlx::query("INSERT INTO employee_pay_group_assignments(org_id,employee_id,pay_group_id,effective_from,effective_to_exclusive)
+       VALUES ($1,$2,$3,'2026-01-01','2026-11-15'),($1,$2,$4,'2026-11-15',NULL)")
+        .bind(org.as_uuid()).bind(employee).bind(first.id).bind(second.id).execute(&pool).await.unwrap();
+    assert_eq!(
+        store.exit_payday(org, admin, employee, exit).await.unwrap(),
+        Some(date!(2026 - 11 - 30))
+    );
+    assert_eq!(
+        store
+            .exit_payday(org, admin, employee, date!(2026 - 11 - 15))
+            .await
+            .unwrap(),
+        Some(date!(2026 - 11 - 20))
+    );
+    assert_eq!(
+        store.exit_payday(org, user, employee, exit).await.unwrap(),
+        None
+    );
 }

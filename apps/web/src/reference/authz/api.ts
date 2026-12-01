@@ -1,6 +1,7 @@
 export { ApiError } from "@console/api";
 import { api, session, unwrap, type components } from "@console/api";
-import { get } from "../../lib/query";
+import { watchRowAuthority } from "../../lib/react/row-authority";
+import { get, type QueryClient } from "../../lib/query";
 
 type Capability = components["schemas"]["MeAuthzCapability"];
 export type Feature =
@@ -25,7 +26,14 @@ export type Feature =
 /** Any step of the exit workflow: who the exit list and its cases are for. */
 export const EXIT_FEATURES = ["exit_case_report", "exit_case_hr_confirm", "exit_case_hq_confirm", "exit_settlement_manage"] as const satisfies readonly Feature[];
 
-export const authzQuery = get("/api/v1/me/authz");
+const projection = get("/api/v1/me/authz");
+export const authzQuery = {
+  ...projection,
+  queryFn: ({ client }: { client: QueryClient }) => {
+    watchRowAuthority(client);
+    return projection.queryFn();
+  },
+};
 
 /**
  * Advisory grant check from /me/authz. `caps` undefined = still loading: not granted (no flash of
@@ -49,6 +57,7 @@ export const granted = (caps: readonly Capability[] | undefined, failed = false)
 
 /** Platform tokens are refused by /me/authz; the vendor menu is fixed. */
 export const authzApplies = () => !session.claims?.platform;
+export const servedAuthzApplies = () => !!session.token && authzApplies();
 
 // What I may do, as the server decides it (governance-22): one effective read per account — Cedar over the grant set,
 // each line with its caveats. My access, the person-access view and every refused screen read it.

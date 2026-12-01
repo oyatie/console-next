@@ -57,7 +57,7 @@ export function CaseFacts({ c, full = false }: { c: Case; full?: boolean }) {
  * reader) the person's hire date, service to the exit date and last three records, and the settlement's
  * computed figures once a package exists.
  */
-export function CasePanel({ c, trailUnavailable, consoleMode }: { c: Case; trailUnavailable?: boolean; consoleMode?: boolean }) {
+export function CasePanel({ c, trailUnavailable, consoleMode, children }: { children?: import("react").ReactNode; c: Case; trailUnavailable?: boolean; consoleMode?: boolean }) {
   const can = useCan();
   const reader = can("employee_directory_read", "all");
   const person = useQuery({ ...employeeQuery(c.employee_id), enabled: reader });
@@ -79,6 +79,7 @@ export function CasePanel({ c, trailUnavailable, consoleMode }: { c: Case; trail
       </dl>
       <CaseFacts c={c} />
       {c.dismissal_notice && <NoticeRecord notice={c.dismissal_notice} />}
+      {children}
       {trailUnavailable && <ExitDeadlines deadlines={c.settlement_deadlines} />}
       {/* While this user prepares the settlement, the step's form shows the figures beside its inputs: once is enough. */}
       {c.settlement_package && forward !== "prepare_settlement" && <SettlementFigures pkg={c.settlement_package} />}

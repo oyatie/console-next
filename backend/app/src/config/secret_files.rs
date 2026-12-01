@@ -3,15 +3,20 @@
 //! and official-image convention): the file's content becomes `<NAME>`, so the
 //! value never sits in the container config or `docker inspect`. Setting both
 //! is an error; only trailing newlines are trimmed (a PEM keeps its inner ones).
+//! The few `*_FILE` variables that their own reader opens are left alone.
 
 use std::collections::HashMap;
 
 use crate::error::AppError;
 
-/// `*_FILE` variables that are paths in their own right, never secrets.
-const PATH_VARS: &[&str] = &[
+/// `*_FILE` variables their own reader opens, so start-up never reads them:
+/// paths in their own right, and evidence intake's CA bundle and attestor
+/// connection, which come from an optional mount and switch intake off when absent.
+const OWN_READER_VARS: &[&str] = &[
     "CONSOLE_DEV_LIFECYCLE_TODAY_FILE",
     "CONSOLE_AUDIT_CHAIN_CUSTODY_CA_FILE",
+    "CONSOLE_EVIDENCE_TSA_CA_FILE",
+    "CONSOLE_EVIDENCE_ATTESTOR_DATABASE_URL_FILE",
 ];
 
 /// Only the app's own names: `SSL_CERT_FILE` and friends belong to libraries.
@@ -29,11 +34,12 @@ fn both(name: &str) -> AppError {
     AppError::Config(format!("set {name} or {name}_FILE, not both"))
 }
 
-/// Replace every `<NAME>_FILE` in `vars` with `<NAME>` read from that file.
+/// Replace each app secret's `<NAME>_FILE` in `vars` with `<NAME>` read from
+/// that file, except the [`OWN_READER_VARS`].
 pub(crate) fn resolve_file_vars(vars: &mut HashMap<String, String>) -> Result<(), AppError> {
     let files: Vec<(String, String)> = vars
         .iter()
-        .filter(|(key, _)| !PATH_VARS.contains(&key.as_str()))
+        .filter(|(key, _)| !OWN_READER_VARS.contains(&key.as_str()))
         .filter_map(|(key, path)| Some((key.strip_suffix("_FILE")?.to_owned(), path.clone())))
         .filter(|(name, _)| app_secret(name))
         .collect();

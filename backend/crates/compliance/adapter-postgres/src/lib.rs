@@ -5,9 +5,12 @@
 //! transaction as the state mutation.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod evidence_review;
+mod own_consent;
 pub mod rights;
 mod store;
 pub use store::PgComplianceStore;
+mod catalog_page;
 pub mod statutory;
 mod tx_helpers;
 
@@ -783,17 +786,6 @@ impl PgComplianceStore {
             "SELECT COUNT(*)::BIGINT FROM compliance_regulation_impacts r WHERE TRUE",
         );
         push_regulation_filters(&mut count_builder, &query);
-        let org = current_org().map_err(KernelError::from)?;
-        let total: i64 = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(count_builder
-                    .build_query_scalar()
-                    .fetch_one(tx.as_mut())
-                    .await?)
-            })
-        })
-        .await?;
-
         let mut builder = QueryBuilder::<Postgres>::new(
             r#"
             SELECT id, code, title, jurisdiction, regulator, citation,
@@ -810,11 +802,7 @@ impl PgComplianceStore {
         builder.push(" OFFSET ");
         builder.push_bind(query.page.offset);
 
-        let org = current_org().map_err(KernelError::from)?;
-        let rows = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
-        })
-        .await?;
+        let (total, rows) = catalog_page::rows(&self.pool, count_builder, builder).await?;
         let items = rows
             .iter()
             .map(regulation_impact_from_row)
@@ -839,6 +827,15 @@ impl PgComplianceStore {
 
         with_audits::<_, ComplianceObligation, PgComplianceError>(&self.pool, org, move |tx| {
             Box::pin(async move {
+                if let (Some(site), Some(branch)) = (command.scope.site_id, command.scope.branch_id) {
+                    // The two tenant foreign keys do not prove that this site belongs to this branch.
+                    let selected = sqlx::query_scalar::<_, uuid::Uuid>(
+                        "SELECT id FROM registry_sites WHERE org_id=$1 AND id=$2 AND branch_id=$3 FOR SHARE",
+                    ).bind(org_uuid).bind(site.as_uuid()).bind(branch.as_uuid()).fetch_optional(tx.as_mut()).await?;
+                    if selected.is_none() {
+                        return Err(KernelError::validation("site must belong to the selected branch").into());
+                    }
+                }
                 let code = next_compliance_code_tx(tx, org_uuid, "CP").await?;
                 let row = sqlx::query(
                     r#"
@@ -940,17 +937,6 @@ impl PgComplianceStore {
             "SELECT COUNT(*)::BIGINT FROM compliance_obligations o WHERE",
         );
         push_obligation_filters(&mut count_builder, &query);
-        let org = current_org().map_err(KernelError::from)?;
-        let total: i64 = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(count_builder
-                    .build_query_scalar()
-                    .fetch_one(tx.as_mut())
-                    .await?)
-            })
-        })
-        .await?;
-
         let mut builder = QueryBuilder::<Postgres>::new(
             r#"
             SELECT id, code, title, description, obligation_type,
@@ -967,11 +953,7 @@ impl PgComplianceStore {
         builder.push_bind(query.page.limit);
         builder.push(" OFFSET ");
         builder.push_bind(query.page.offset);
-        let org = current_org().map_err(KernelError::from)?;
-        let rows = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
-        })
-        .await?;
+        let (total, rows) = catalog_page::rows(&self.pool, count_builder, builder).await?;
         let items = rows
             .iter()
             .map(compliance_obligation_from_row)
@@ -1087,16 +1069,6 @@ impl PgComplianceStore {
             "SELECT COUNT(*)::BIGINT FROM compliance_frameworks f WHERE TRUE",
         );
         push_framework_filters(&mut count_builder, &query);
-        let org = current_org().map_err(KernelError::from)?;
-        let total: i64 = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(count_builder
-                    .build_query_scalar()
-                    .fetch_one(tx.as_mut())
-                    .await?)
-            })
-        })
-        .await?;
         let mut builder = QueryBuilder::<Postgres>::new(
             r#"
             SELECT id, code, name, version_label, framework_kind, status,
@@ -1111,11 +1083,7 @@ impl PgComplianceStore {
         builder.push_bind(query.page.limit);
         builder.push(" OFFSET ");
         builder.push_bind(query.page.offset);
-        let org = current_org().map_err(KernelError::from)?;
-        let rows = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
-        })
-        .await?;
+        let (total, rows) = catalog_page::rows(&self.pool, count_builder, builder).await?;
         let items = rows
             .iter()
             .map(compliance_framework_from_row)
@@ -1193,16 +1161,6 @@ impl PgComplianceStore {
         );
         count_builder.push_bind(query.framework_id);
         push_control_filters(&mut count_builder, &query);
-        let org = current_org().map_err(KernelError::from)?;
-        let total: i64 = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(count_builder
-                    .build_query_scalar()
-                    .fetch_one(tx.as_mut())
-                    .await?)
-            })
-        })
-        .await?;
         let mut builder = QueryBuilder::<Postgres>::new(
             r#"
             SELECT id, framework_id, control_key, title, objective,
@@ -1218,11 +1176,7 @@ impl PgComplianceStore {
         builder.push_bind(query.page.limit);
         builder.push(" OFFSET ");
         builder.push_bind(query.page.offset);
-        let org = current_org().map_err(KernelError::from)?;
-        let rows = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
-        })
-        .await?;
+        let (total, rows) = catalog_page::rows(&self.pool, count_builder, builder).await?;
         let items = rows
             .iter()
             .map(compliance_control_from_row)
@@ -1297,151 +1251,6 @@ impl PgComplianceStore {
         .await
     }
 
-    // console-gate: state-changing-handler
-    pub async fn create_evidence_binding(
-        &self,
-        command: CreateEvidenceBindingCommand,
-    ) -> Result<EvidenceBinding, PgComplianceError> {
-        validate_create_evidence_binding(&command)?;
-        let org = current_org().map_err(KernelError::from)?;
-        let org_uuid = *org.as_uuid();
-        let id = uuid::Uuid::new_v4();
-        with_audits::<_, EvidenceBinding, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let row = sqlx::query(
-                    r#"
-                    INSERT INTO compliance_evidence_bindings (
-                        id, org_id, control_id, obligation_id, evidence_target_type,
-                        evidence_target_id, source_audit_event_id, status, confidence,
-                        collected_at, collected_by, valid_from, valid_to, hash_sha256,
-                        metadata, created_by, updated_by, created_at, updated_at
-                    )
-                    VALUES (
-                        $1, $2, $3, $4, $5,
-                        $6, $7, 'PROPOSED', $8,
-                        $9, $10, $11, $12, $13,
-                        $14, $15, $15, $16, $16
-                    )
-                    RETURNING id, control_id, obligation_id, evidence_target_type,
-                              evidence_target_id, source_audit_event_id, status,
-                              confidence, collected_at, collected_by, valid_from,
-                              valid_to, hash_sha256, metadata, created_by, updated_by,
-                              created_at, updated_at
-                    "#,
-                )
-                .bind(id)
-                .bind(org_uuid)
-                .bind(command.control_id)
-                .bind(command.obligation_id)
-                .bind(command.evidence_target_type.as_db_str())
-                .bind(command.evidence_target_id.trim())
-                .bind(command.source_audit_event_id)
-                .bind(command.confidence.as_db_str())
-                .bind(command.collected_at)
-                .bind(command.collected_by.map(|id| *id.as_uuid()))
-                .bind(command.valid_from)
-                .bind(command.valid_to)
-                .bind(command.hash_sha256.as_deref().map(str::trim))
-                .bind(command.metadata)
-                .bind(*command.actor.as_uuid())
-                .bind(command.occurred_at)
-                .fetch_one(tx.as_mut())
-                .await?;
-                let item = evidence_binding_from_row(&row)?;
-                let event = compliance_audit_event(
-                    "compliance.evidence_binding.create",
-                    command.actor,
-                    "compliance_evidence_bindings",
-                    item.id,
-                    command.trace,
-                    command.occurred_at,
-                    None,
-                    Some(relation_audit_snapshot(&item)?),
-                )?
-                .with_org(org);
-                Ok((item, vec![event]))
-            })
-        })
-        .await
-    }
-
-    /// Accept exactly one proposed binding under the current tenant scope.
-    ///
-    /// Evidence identity and provenance are never rewritten. The locked
-    /// PROPOSED → ACCEPTED transition records before/after snapshots in the
-    /// same transaction; a replay or raced decision is a truthful conflict.
-    pub async fn accept_evidence_binding(
-        &self,
-        command: AcceptEvidenceBindingCommand,
-    ) -> Result<EvidenceBinding, PgComplianceError> {
-        let org = current_org().map_err(KernelError::from)?;
-        with_audits::<_, EvidenceBinding, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                let before_row = sqlx::query(
-                    r#"
-                    SELECT id, control_id, obligation_id, evidence_target_type,
-                           evidence_target_id, source_audit_event_id, status,
-                           confidence, collected_at, collected_by, valid_from,
-                           valid_to, hash_sha256, metadata, created_by, updated_by,
-                           created_at, updated_at
-                    FROM compliance_evidence_bindings
-                    WHERE id = $1
-                    FOR UPDATE
-                    "#,
-                )
-                .bind(command.id)
-                .fetch_optional(tx.as_mut())
-                .await?
-                .ok_or_else(|| KernelError::not_found("evidence binding was not found"))?;
-                let before = evidence_binding_from_row(&before_row)?;
-                if before.status != EvidenceBindingStatus::Proposed {
-                    return Err(KernelError::conflict(
-                        "only a proposed evidence binding may be accepted",
-                    )
-                    .into());
-                }
-                validate_evidence_status_transition(
-                    before.status,
-                    EvidenceBindingStatus::Accepted,
-                )?;
-                let after_row = sqlx::query(
-                    r#"
-                    UPDATE compliance_evidence_bindings
-                    SET status = 'ACCEPTED', updated_by = $1, updated_at = $2
-                    WHERE id = $3 AND status = 'PROPOSED'
-                    RETURNING id, control_id, obligation_id, evidence_target_type,
-                              evidence_target_id, source_audit_event_id, status,
-                              confidence, collected_at, collected_by, valid_from,
-                              valid_to, hash_sha256, metadata, created_by, updated_by,
-                              created_at, updated_at
-                    "#,
-                )
-                .bind(*command.actor.as_uuid())
-                .bind(command.occurred_at)
-                .bind(command.id)
-                .fetch_optional(tx.as_mut())
-                .await?
-                .ok_or_else(|| {
-                    KernelError::conflict("evidence binding changed before it could be accepted")
-                })?;
-                let after = evidence_binding_from_row(&after_row)?;
-                let event = compliance_audit_event(
-                    "compliance.evidence_binding.accept",
-                    command.actor,
-                    "compliance_evidence_bindings",
-                    after.id,
-                    command.trace,
-                    command.occurred_at,
-                    Some(relation_audit_snapshot(&before)?),
-                    Some(relation_audit_snapshot(&after)?),
-                )?
-                .with_org(org);
-                Ok((after, vec![event]))
-            })
-        })
-        .await
-    }
-
     pub async fn list_evidence_bindings(
         &self,
         query: EvidenceBindingQuery,
@@ -1450,16 +1259,6 @@ impl PgComplianceStore {
             "SELECT COUNT(*)::BIGINT FROM compliance_evidence_bindings e WHERE TRUE",
         );
         push_evidence_filters(&mut count_builder, &query);
-        let org = current_org().map_err(KernelError::from)?;
-        let total: i64 = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(count_builder
-                    .build_query_scalar()
-                    .fetch_one(tx.as_mut())
-                    .await?)
-            })
-        })
-        .await?;
         let mut builder = QueryBuilder::<Postgres>::new(
             r#"
             SELECT id, control_id, obligation_id, evidence_target_type,
@@ -1476,11 +1275,7 @@ impl PgComplianceStore {
         builder.push_bind(query.page.limit);
         builder.push(" OFFSET ");
         builder.push_bind(query.page.offset);
-        let org = current_org().map_err(KernelError::from)?;
-        let rows = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(builder.build().fetch_all(tx.as_mut()).await?) })
-        })
-        .await?;
+        let (total, rows) = catalog_page::rows(&self.pool, count_builder, builder).await?;
         let items = rows
             .iter()
             .map(evidence_binding_from_row)
@@ -1498,43 +1293,10 @@ impl PgComplianceStore {
         user_id: UserId,
         branch_id: BranchId,
     ) -> Result<LocationConsent, PgComplianceError> {
-        let user_uuid = *user_id.as_uuid();
-        let org = current_org().map_err(KernelError::from)?;
-        let row = with_org_conn::<_, _, PgComplianceError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(sqlx::query!(
-                    r#"
-            SELECT id, user_id, branch_id, status,
-                   granted_at, suspended_at, resumed_at, withdrawn_at, updated_at
-            FROM location_consents
-            WHERE user_id = $1
-            "#,
-                    user_uuid,
-                )
-                .fetch_optional(tx.as_mut())
-                .await?)
-            })
-        })
-        .await?;
-
-        let Some(row) = row else {
-            return Ok(LocationConsent::unrecorded(user_id, branch_id));
-        };
-
-        // Consent is per-user (UNIQUE (user_id)); the stored branch is the branch
-        // the user consented in and is preserved as-is. A multi-branch user is not
-        // rejected when the queried branch differs from the consent's branch.
-        Ok(LocationConsent::from_persisted(PersistedLocationConsent {
-            id: ConsentId::from_uuid(row.id),
-            user_id: UserId::from_uuid(row.user_id),
-            branch_id: BranchId::from_uuid(row.branch_id),
-            state: LocationConsentState::from_db_str(&row.status)?,
-            granted_at: row.granted_at,
-            suspended_at: row.suspended_at,
-            resumed_at: row.resumed_at,
-            withdrawn_at: row.withdrawn_at,
-            updated_at: row.updated_at,
-        }))
+        Ok(self
+            .own_consent(user_id)
+            .await?
+            .unwrap_or_else(|| LocationConsent::unrecorded(user_id, branch_id)))
     }
 }
 

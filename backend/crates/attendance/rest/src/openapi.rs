@@ -20,6 +20,23 @@ const EXTERNAL_SCHEMAS: &[&str] = &["Uuid"];
 
 const PATHS: &[PathItem] = &[
     PathItem {
+        path: "/api/v1/attendance/people/{employee_id}/overtime-decisions",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__attendance__people__employee_id__overtime-decisions.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__attendance__people__employee_id__overtime-decisions.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/attendance/batches/{batch_id}/undo",
         operations: &[Operation {
             method: "post",
@@ -334,6 +351,18 @@ const PATHS: &[PathItem] = &[
 ];
 
 const SCHEMAS: &[NamedYaml] = &[
+    NamedYaml {
+        name: "AttendanceOvertimeRegister",
+        body: include_str!("../openapi/schemas/AttendanceOvertimeRegister.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceOvertimeDecision",
+        body: include_str!("../openapi/schemas/AttendanceOvertimeDecision.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceOvertimeDecisionInput",
+        body: include_str!("../openapi/schemas/AttendanceOvertimeDecisionInput.yaml"),
+    },
     NamedYaml {
         name: "AssignAttendanceSubstituteRequest",
         body: include_str!("../openapi/schemas/AssignAttendanceSubstituteRequest.yaml"),

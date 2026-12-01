@@ -34,12 +34,12 @@ test("PhoneTopBar renders chrome header, optional h1 or div title, back control,
   expect(withH1AndBack).toContain('aria-label="Go back"');
 });
 
-test("PhoneBottomNav renders five direct slots when <= 5 and folds excess into slot 5 when > 5", () => {
+test("PhoneBottomNav renders five direct links or a collapsed disclosure for the active overflow destination", () => {
   const five = html(<PhoneBottomNav label="Bottom menu" items={SIX_ITEMS.slice(0, 5)} activeId="account" />);
   expect(five).toContain('aria-current="page"');
   expect(five.match(/<li\b/g)).toHaveLength(5);
 
-  const six = html(
+  const overflow = html(
     <PhoneBottomNav
       label="Bottom menu"
       moreLabel="More modules"
@@ -47,9 +47,30 @@ test("PhoneBottomNav renders five direct slots when <= 5 and folds excess into s
       activeId="settings"
     />,
   );
-  expect(six.match(/<li\b/g)).toHaveLength(5);
-  expect(six).toContain('aria-label="More modules"');
-  expect(six).toContain('data-active="true"');
+  expect(overflow).toContain('aria-label="More modules"');
+  expect(overflow).toContain('aria-expanded="false"');
+  expect(overflow).toContain('data-active="true"');
+  expect(overflow).toContain('href="/settings"');
+});
+
+test("a slot names its label before its count, as the desk bar does, and carries a count's name and description", () => {
+  const markup = html(
+    <PhoneBottomNav
+      items={[
+        { id: "/", label: "To-dos", href: "/", icon: Home, count: 1234, countMore: true, name: "To-dos · loading", description: "1,234 or more to-dos" },
+        { id: "/approvals", label: "Approvals", href: "/approvals", icon: ClipboardCheck, count: 4 },
+      ]}
+      renderLink={(_, props) => <a {...props}>{props.children}</a>}
+    />,
+  );
+  const [todo = "", approvals = ""] = [...markup.matchAll(/<a [^>]*>[\s\S]*?<\/a>/g)].map(match => match[0]);
+  // The content reads label, then count: "Approvals 4", never "4 Approvals".
+  expect(approvals.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toBe("Approvals 4");
+  expect(todo).toContain('aria-label="To-dos · loading"');
+  expect(todo).toContain(">1,234+</data>");
+  const describedBy = todo.match(/aria-describedby="([^"]+)"/)?.[1];
+  expect(describedBy).toBeTruthy();
+  expect(markup).toContain(`<bdi id="${describedBy}" class="sr-only">1,234 or more to-dos</bdi>`);
 });
 
 test("PhoneTopBar and PhoneBottomNav add zero standing-text blocks to screens that import them", () => {

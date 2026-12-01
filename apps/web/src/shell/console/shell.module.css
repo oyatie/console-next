@@ -12,7 +12,14 @@
 .shell > :global(.main) {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
   min-height: 0;
+}
+
+.shell > :global(.main) > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .shell > :global(.main) > :global(.page) {
@@ -230,6 +237,10 @@
     background: var(--surface);
     border-block-start: 1px solid var(--border);
   }
+
+  .phoneNotice {
+    padding: var(--space-2) var(--space-4);
+  }
 }
 
 @media print {
@@ -238,6 +249,7 @@
   .noticesArea,
   .statusArea,
   .phoneTop,
+  .phoneNotice,
   .phoneNav {
     display: none;
   }

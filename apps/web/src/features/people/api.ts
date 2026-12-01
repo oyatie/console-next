@@ -57,6 +57,10 @@ export const exitCasesPagesQuery = (status: ExitFilter | undefined, limit: numbe
   getNextPageParam: (p: CasePage) => (p.offset + p.items.length < p.total ? p.offset + p.items.length : undefined),
 });
 
+export const submitExitPaymentRun = (id: string, body: paths["/api/v1/hr/exit-cases/{id}/payment-runs"]["post"]["requestBody"]["content"]["application/json"]) =>
+  unwrap(api.POST("/api/v1/hr/exit-cases/{id}/payment-runs", { params: { path: { id } }, body }));
+export const planExitPaymentDate = (id: string, kind: components["schemas"]["ExitSettlementDeadline"]["kind"], planned_pay_date: string, expected_pay_date: string | null) =>
+  unwrap(api.PUT("/api/v1/hr/exit-cases/{id}/payment-date", { params: { path: { id } }, body: { kind, planned_pay_date, expected_pay_date } }));
 export const caseQuery = (id: string) => get("/api/v1/hr/exit-cases/{id}", { params: { path: { id } } });
 
 /** Reports an employee's exit, opening an exit case (one per user intent: `key`). */
@@ -228,13 +232,16 @@ export type CorrectionChanges = components["schemas"]["CorrectEmployeeRequest"][
 export type Resolution = components["schemas"]["EmployeeIdentityResolution"];
 
 /** HR's lanes (org-wide manage): named to me, open to any HR person, or every request; anyone else reads `mine`, the requests they filed. */
-export type Lane = "me" | "role" | "all";
+export type Lane = "me" | "role" | "all" | "filed";
 export const REQUEST_PAGE = 20;
-export const requestsQuery = (q: { lane: Lane; mine?: boolean; status?: RequestStatus; offset: number }) =>
+export const requestsQuery = (q: { lane: Lane; status?: RequestStatus; offset: number }) =>
   get("/api/v1/change-requests", {
-    params: { query: { assignee: q.lane === "all" ? undefined : q.lane, requester: q.mine ? "me" : undefined, status: q.status, limit: REQUEST_PAGE, offset: q.offset } },
+    params: { query: { assignee: q.lane === "me" || q.lane === "role" ? q.lane : undefined, requester: q.lane === "filed" ? "me" : undefined, status: q.status, limit: REQUEST_PAGE, offset: q.offset } },
   });
-/** The organization's open requests for Home's queue (HR only; the server lists a requester's own otherwise). */
+/** A record link can point beyond the active lane, status and page. The server applies the same row visibility. */
+export const selectedRequestQuery = (id: string | undefined) => get("/api/v1/change-requests", {
+  params: { query: { id, limit: 1 } },
+});
 /** Single-scan OPEN counts per HR lane (`all`, `me`, `role`). */
 export const changeRequestCountsQuery = read(
   "/api/v1/change-requests/counts",

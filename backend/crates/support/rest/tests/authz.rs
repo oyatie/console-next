@@ -32,6 +32,8 @@ const TEST_AUDIENCE: &str = "console-api";
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn list_tickets_resolves_branch_scope_from_db_not_token_claim(pool: PgPool) {
     console_platform_request_context::scope_org(console_kernel_core::OrgId::one(), async move {
+        sqlx::query("INSERT INTO tenant_module_enrollments(org_id,module_key,enabled,change_ref) VALUES($1,'support_desk',true,$2)")
+            .bind(OrgId::one().as_uuid()).bind(uuid::Uuid::new_v4().to_string()).execute(&pool).await.unwrap();
         let signing_key = SigningKey::generate();
         let private_pem = signing_key.to_pkcs8_pem(LineEnding::LF).unwrap();
         let public_key_pem = signing_key
@@ -65,7 +67,7 @@ async fn list_tickets_resolves_branch_scope_from_db_not_token_claim(pool: PgPool
             private_pem.as_bytes(),
             public_key_pem.as_bytes(),
             user,
-            vec!["MECHANIC".to_owned()],
+            vec!["ADMIN".to_owned()],
             vec![claimed_branch],
         )
         .await;
@@ -205,7 +207,7 @@ async fn seed_user_in_branch(pool: &PgPool, name: &str, branch_id: BranchId) -> 
             )
             .bind(*user_id.as_uuid())
             .bind(name)
-            .bind(Vec::from(["MECHANIC".to_owned()]))
+            .bind(Vec::from(["ADMIN".to_owned()]))
             .bind(*OrgId::one().as_uuid())
             .execute(tx.as_mut())
             .await

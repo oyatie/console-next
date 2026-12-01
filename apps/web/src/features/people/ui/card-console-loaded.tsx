@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { ChevronLeft, ChevronRight, FileText, Lock, MoreHorizontal, MoveRight, Pencil, Printer } from "lucide-react";
-import { chunk } from "../../../lib/chunk-guard";
 import { EMPLOYEE_STATUS, EMPLOYMENT_TYPE, LIFECYCLE_EVENT, label, labeled } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { focusSoon } from "../../../lib/react/announce";
@@ -27,6 +26,7 @@ import { verbStates } from "../domain/lifecycle";
 import { plannedWhat, whyText } from "../present";
 import { BindingReviewChip } from "./binding-evidence";
 import { CardBar } from "./card-body";
+import { CardActionSheets } from "./card-action-sheets";
 import { CardConsoleNotes } from "./card-console-notes";
 import type { CardTab } from "./card-head";
 import { CardSpine } from "./card-spine";
@@ -46,7 +46,6 @@ import { useCard } from "./use-card";
 import { useLinkedAccount } from "./use-linked-account";
 import { useQuick } from "./use-quick";
 
-const CardActions = lazy(() => chunk(import("./person-act")).then(m => ({ default: m.CardActions })));
 type Detail = components["schemas"]["EmployeeDetail"];
 type UnitPosition = components["schemas"]["EmployeeUnitPosition"];
 const route = getRouteApi("/app/people/$id");
@@ -113,13 +112,23 @@ function buildCardMeta({
     status, facts, next, items, verbs, acts,
     head: {
       crumbs: (
-        <bdi className={s.crumb}>
-          <Link to="/people" search={{}}>{t("empCard.crumb")}</Link>
-          <bdi aria-hidden="true">{PATH_SEP}</bdi>
-          {e.workplace_id ? [c.place.workplace, ...c.place.path].filter(Boolean).join(" › ") || "—" : t("empCard.unplaced")}
-        </bdi>
+        <div className={s.top}>
+          <bdi className={s.crumb}>
+            <Link to="/people" search={{}}>{t("empCard.crumb")}</Link>
+            <bdi aria-hidden="true">{PATH_SEP}</bdi>
+            {e.workplace_id ? [c.place.workplace, ...c.place.path].filter(Boolean).join(" › ") || "—" : t("empCard.unplaced")}
+          </bdi>
+          {pos && (
+            <div className="row">
+              <bdi className={s.pos}><strong className={s.posAt}>{t("empCard.pos.at", { index: pos.index, total: pos.total })}</strong></bdi>
+              <Button size="sm" variant="ghost" aria-label={t("empCard.prev")} disabled={!pos.prev_id} onClick={() => pos.prev_id && go(pos.prev_id)}><ChevronLeft size={14} aria-hidden="true" /></Button>
+              <Button size="sm" variant="ghost" aria-label={t("empCard.next")} disabled={!pos.next_id} onClick={() => pos.next_id && go(pos.next_id)}><ChevronRight size={14} aria-hidden="true" /></Button>
+              {singleKeys ? <bdi className={s.pos}><Kbd k="J" /><Kbd k="K" /> {t("empCard.walk")}</bdi> : null}
+            </div>
+          )}
+        </div>
       ),
-      title: e.name,
+      title: t("shellRoutes.peopleCard"), recordTitle: e.name,
       titleId: "person",
       meta: (
         <>
@@ -135,15 +144,6 @@ function buildCardMeta({
           {certsCount !== undefined ? <Chip tone="outline">{t("people.panel.certsCount", { count: certsCount })}</Chip> : null}
         </>
       ),
-      // The walk keys show beside the position only: with no unit, J and K have no one to go to.
-      tools: pos ? (
-        <div className="row">
-          <bdi className={s.pos}><strong className={s.posAt}>{t("empCard.pos.at", { index: pos.index, total: pos.total })}</strong></bdi>
-          <Button size="sm" variant="ghost" aria-label={t("empCard.prev")} disabled={!pos.prev_id} onClick={() => pos.prev_id && go(pos.prev_id)}><ChevronLeft size={14} aria-hidden="true" /></Button>
-          <Button size="sm" variant="ghost" aria-label={t("empCard.next")} disabled={!pos.next_id} onClick={() => pos.next_id && go(pos.next_id)}><ChevronRight size={14} aria-hidden="true" /></Button>
-          {singleKeys ? <bdi className={s.pos}><Kbd k="J" /><Kbd k="K" /> {t("empCard.walk")}</bdi> : null}
-        </div>
-      ) : undefined,
       actions: c.editable ? (
         <div className="row" role="group" aria-label={t("empCard.verbs")}>
           {acts.length > 0 ? <MenuButton primary label={t("empCard.verb.act")} icon={<MoveRight size={14} aria-hidden="true" />} items={acts} onAction={a => open(a)} /> : null}
@@ -227,7 +227,7 @@ export function LoadedConsoleCard(props: {
       }
       spine={tab === "card" ? <CardSpine c={c} onAct={open} onLedger={() => onTab("ledger")} onHistory={() => onTab("events")} /> : undefined}
       foot={<>{quick.toast}<PeopleJump /></>}
-      overlays={actionsOpened ? <Suspense fallback={null}><CardActions c={c} act={act} back={back} onClose={close} onOpen={open} onRecorded={recorded} /></Suspense> : null}
+      overlays={actionsOpened ? <CardActionSheets c={c} act={act} back={back} onClose={close} onOpen={open} onRecorded={recorded} /> : null}
       statusSegments={[
         { id: "person", tone: "strong", content: `${e.name} ${e.employee_number ?? ""}`.trim() },
         { id: "status", content: m.status.label },

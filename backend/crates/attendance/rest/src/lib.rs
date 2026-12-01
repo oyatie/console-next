@@ -42,9 +42,10 @@ use week52::week52;
 // --- lane: ATT-BUILD ---
 mod auth;
 mod error;
+mod overtime;
 mod records;
 mod schedule;
-use auth::principal;
+use auth::{idempotency, principal};
 use error::RestError;
 
 pub const ATTENDANCE_EXCEPTIONS_PATH: &str = "/api/v1/attendance/exceptions";
@@ -90,6 +91,7 @@ pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     schedule::HOLIDAYS_PREVIEW_PATH,
     schedule::HOLIDAY_RETIRE_PATH,
     schedule::ME_SCHEDULE_PATH,
+    overtime::PATH,
     records::DAYS_PATH,
     records::MONTH_PATH,
     records::PERSON_MONTH_PATH,
@@ -193,6 +195,7 @@ pub fn router(state: AttendanceRestState) -> Router {
         )
         .merge(schedule::router())
         .merge(records::router())
+        .merge(overtime::router())
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             audit::read_refusal,
@@ -777,7 +780,7 @@ async fn resolve_exception(
     require_resource_branch(&p, EXCEPTION_MANAGE, resource_branch)?;
     let v = state
         .store
-        .resolve_exception(
+        .resolve_exception_with_access(
             &scope(&p),
             ResolveException {
                 exception_id,
@@ -786,6 +789,11 @@ async fn resolve_exception(
                 linked_work_ref: body.linked_work_ref,
                 overtime_minutes: body.ot_hours.map(|hours| (hours * 60.0).round() as i32),
             },
+            records::access::load!(
+                p.org_id,
+                *p.user_id.as_uuid(),
+                Feature::AttendanceOvertimeDecide
+            ),
         )
         .await
         .map_err(RestError::store)?;
@@ -1149,18 +1157,6 @@ async fn acknowledge_week52(
     Ok(Json(Week52RowDto::from(row)))
 }
 
-fn idempotency(headers: &HeaderMap) -> Result<String, RestError> {
-    headers
-        .get("Idempotency-Key")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned)
-        .ok_or_else(|| {
-            RestError::kernel(KernelError::validation(
-                "Idempotency-Key header is required",
-            ))
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1317,20 +1313,13 @@ mod tests {
     }
 
     #[test]
-    fn week52_read_and_ack_reject_non_monday_week_starts() {
-        let sunday = parse_date("2026-07-19", "weekStart").unwrap();
-        assert!(validate_week52_start(sunday).is_err());
-        let monday = parse_date("2026-07-20", "weekStart").unwrap();
-        assert!(validate_week52_start(monday).is_ok());
-    }
-
-    #[test]
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            13 + 13 + 8,
-            "13 manager paths, 13 근무 일정 (ATT S1) and 8 근태 기록 paths (ATT S2); some host two operations"
+            13 + 13 + 8 + 1,
+            "13 manager paths, 13 근무 일정 (ATT S1) and 8 근태 기록 paths (ATT S2) and one overtime decision resource; some host two operations"
         );
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_EXCEPTION_DETAIL_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH));

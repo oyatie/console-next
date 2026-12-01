@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [support]
+operationId: listSupportDeskOptions
+summary: Find branch, assignee, site or work order choices inside the operator's delegated branches
+security:
+- bearerAuth: []
+parameters:
+- {name: kind, in: query, required: true, schema: {type: string, enum: [branch, assignee, site, work_order]}}
+- {name: branch_id, in: query, schema: {type: string, format: uuid}}
+- {name: site_id, in: query, schema: {type: string, format: uuid}}
+- {name: q, in: query, schema: {type: string, maxLength: 200}}
+- {name: offset, in: query, schema: {type: integer, minimum: 0}}
+responses:
+  '200':
+    description: A page of named choices.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SupportDeskOptions'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '422':
+    $ref: '#/components/responses/ValidationError'

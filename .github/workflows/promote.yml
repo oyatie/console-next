@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
+# A green dev push promotes preview. A green nightly production run promotes production to its own commit; nothing
+# else, including a dispatch, can select production.
 name: Environment promotion
 on:
   workflow_run:
-    workflows: [Platform validation and images]
+    workflows: [Platform validation and images, Nightly production candidate]
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -14,10 +16,14 @@ permissions: {}
 jobs:
   proof:
     name: Verify platform promotion proof
+    # Only a platform push or a nightly run wakes it, not the weekly platform schedule. A nightly run is read back from the
+    # API, which names its workflow file, before it can select production.
     if: >-
       github.ref == 'refs/heads/dev' &&
       (github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      (github.event.workflow_run.conclusion == 'success' &&
+      ((github.event.workflow_run.event == 'push' && github.event.workflow_run.name == 'Platform validation and images') ||
+      (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.name == 'Nightly production candidate')) &&
       github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -36,21 +42,31 @@ jobs:
       - id: proof
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
-          PLATFORM_RUN_ID: ${{ github.event.workflow_run.id || inputs.platform_run_id }}
+          PLATFORM_RUN_ID: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.id || inputs.platform_run_id }}
+          NIGHTLY_RUN_ID: ${{ github.event.workflow_run.event == 'schedule' && github.event.workflow_run.id || '' }}
         with:
           script: |
             const {writeFileSync} = await import('node:fs');
-            const {collectPlatformProof, discoverEnvironments} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/promote.mjs`);
-            const proof = await collectPlatformProof(github, process.env.GITHUB_REPOSITORY, Number(process.env.PLATFORM_RUN_ID));
+            const {collectPlatformProof, discoverEnvironments, nightlyProof} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/promote.mjs`);
+            const nightly = Number(process.env.NIGHTLY_RUN_ID);
+            const {proof, reason} = nightly ? await nightlyProof(github, process.env.GITHUB_REPOSITORY, nightly)
+              : {proof:await collectPlatformProof(github, process.env.GITHUB_REPOSITORY, Number(process.env.PLATFORM_RUN_ID))};
+            if (reason) {
+              core.notice(`production not published: ${reason}`);
+              await core.summary.addRaw(`production not published: ${reason}`).write();
+              return;
+            }
             writeFileSync('promotion-proof.json', JSON.stringify(proof));
             core.setOutput('sha', proof.sha);
-            core.setOutput('matrix', {include:discoverEnvironments()});
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+            core.setOutput('matrix', {include:discoverEnvironments('.', nightly ? 'production' : 'preview')});
+      - if: steps.proof.outputs.sha != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: {name: promotion-proof, path: promotion-proof.json, if-no-files-found: error}
 
   gates:
     name: Release gate evidence
     needs: proof
+    if: needs.proof.outputs.sha != ''
     permissions: {contents: read, actions: read, packages: read, checks: read}
     uses: ./.github/workflows/gates.yml
     with:
@@ -59,7 +75,9 @@ jobs:
   refused:
     name: Report release gate refusal
     needs: [proof, gates]
-    if: always() && needs.proof.result == 'success' && (needs.gates.result != 'success' || needs.gates.outputs.result != 'pass')
+    if: >-
+      always() && needs.proof.result == 'success' && needs.proof.outputs.sha != '' &&
+      (needs.gates.result != 'success' || needs.gates.outputs.result != 'pass')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -130,8 +148,9 @@ jobs:
             const saved = JSON.parse(readFileSync(`${directory}/promotion-proof.json`));
             const proof = await collectPlatformProof(github, process.env.GITHUB_REPOSITORY, saved.run.id);
             if (proof.sha !== saved.sha || proof.run.run_attempt !== saved.run.run_attempt) throw new Error('PROMOTE_NOT_GREEN: platform attempt changed');
-            const artifact = publishEnvironment({proof, environment:process.env.PROMOTION_ENVIRONMENT, directory,
+            const result = await publishEnvironment({github, proof, environment:process.env.PROMOTION_ENVIRONMENT, directory,
               candidateRoot:`${process.env.GITHUB_WORKSPACE}/.tmp/candidate`,
               predicate:JSON.parse(readFileSync(`${directory}/console-gates.json`)),
               runUrl:`${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}/attempts/${process.env.GITHUB_RUN_ATTEMPT}`});
-            await core.summary.addRaw(`${process.env.PROMOTION_ENVIRONMENT}: ${artifact}\nVerified promotion signature, gates attestation and identity negative controls.\n`).write();
+            if (!result.published) core.notice(`${result.code}: ${result.summary}`);
+            await core.summary.addRaw(result.summary).write();

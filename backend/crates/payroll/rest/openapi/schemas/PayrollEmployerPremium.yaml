@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [method, assessment_base_won, rate_ppm, commuting_rate_ppm, amount_won, industry_code, employer_class, requires_agency_amount, statutory_source]
+properties:
+  method: {type: string, enum: [PUBLISHED, INDIVIDUAL, EXEMPT, AGENCY_AMOUNT]}
+  assessment_base_won: {type: [integer, 'null'], format: int64}
+  rate_ppm: {type: [integer, 'null']}
+  commuting_rate_ppm: {type: [integer, 'null']}
+  amount_won: {type: [integer, 'null'], format: int64}
+  industry_code: {type: [string, 'null']}
+  employer_class: {type: [string, 'null']}
+  requires_agency_amount: {type: boolean}
+  statutory_source: {type: string, format: uri}

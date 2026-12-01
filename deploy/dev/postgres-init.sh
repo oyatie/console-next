@@ -16,11 +16,12 @@ CREATE ROLE console_ontology_cmd LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREAT
 CREATE ROLE console_platform_force_cmd LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'force_password';
 CREATE ROLE console_leave_definer NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
 CREATE ROLE console_ontology_writer NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+CREATE ROLE console_evidence_attestor LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
 CREATE ROLE console_auth_cmd NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
 GRANT console_leave_definer, console_ontology_writer TO console_app WITH ADMIN FALSE, INHERIT TRUE, SET TRUE;
 ALTER DATABASE :"db" OWNER TO console_app;
 REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
-GRANT CONNECT ON DATABASE :"db" TO console_rt, console_leave_cmd, console_ontology_cmd, console_platform_force_cmd;
+GRANT CONNECT ON DATABASE :"db" TO console_rt, console_leave_cmd, console_ontology_cmd, console_platform_force_cmd, console_evidence_attestor;
 -- Serving-pool readback rejects missing budgets, including after RESET ALL.
 SELECT format('ALTER ROLE %I SET %I = %L', role_name, setting, value)
 FROM unnest(ARRAY['console_rt', 'console_leave_cmd', 'console_ontology_cmd', 'console_platform_force_cmd']) AS role_name

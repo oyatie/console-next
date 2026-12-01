@@ -165,6 +165,14 @@ async fn a_used_department_is_dissolved_not_erased_and_the_refusals_change_nothi
         .unwrap();
     assert_eq!(done.change_mode, "GOVERNED");
     assert_eq!(unit_head(&owner, used).await.1, "dissolved");
+    let filings: i64 = sqlx::query_scalar("SELECT count(*) FROM workplace_closure_filings")
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    assert_eq!(
+        filings, 0,
+        "an internal department dissolution has no statutory filings"
+    );
     assert_eq!(exists(&owner, &[used]).await, (1, 2));
 
     // A never-used unit after go-live is erased (not abolished), recorded GOVERNED.

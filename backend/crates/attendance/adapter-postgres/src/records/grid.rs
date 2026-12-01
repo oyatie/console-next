@@ -5,13 +5,14 @@ use console_attendance_application::records_read::{
     GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
 };
 use console_kernel_core::OrgId;
-use console_platform_db::with_org_conn;
+use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration, Month};
 use uuid::Uuid;
 
 use super::day::{add, day_read, evaluate_day, grid_cell};
-use super::entries::{current, history};
+use super::decisions::DayRecords;
+use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
@@ -60,7 +61,7 @@ impl PgAttendanceStore {
             + 'static,
     {
         let caller = caller.clone();
-        with_org_conn::<_, _, ScheduleStoreError>(
+        with_org_snapshot::<_, _, ScheduleStoreError>(
             &self.pool,
             OrgId::from_uuid(caller.org_id),
             move |tx| {
@@ -119,7 +120,8 @@ impl PgAttendanceStore {
                     )
                     .await?;
                     let ids: Vec<Uuid> = page.iter().map(|m| m.id).collect();
-                    let mut entries = current(tx, first, last, Some(&ids)).await?;
+                    let mut records =
+                        DayRecords::load(tx, caller.org_id, first, last, &ids).await?;
                     let closes = Closes::load(tx).await?;
                     let positions = load_positions(tx, &ids).await?;
                     let work_pattern_summary =
@@ -136,14 +138,14 @@ impl PgAttendanceStore {
                                 .iter()
                                 .filter_map(|d| {
                                     let p = m.on(*d)?;
-                                    let entry = entries.remove(&(m.id, *d));
+                                    let entry = records.entries.remove(&(m.id, *d));
                                     Some(settings.for_entity(p.legal_entity_id).map(|thresholds| {
                                         let e = evaluate_day(
                                             &u,
                                             &p,
                                             *d,
                                             entry.as_ref(),
-                                            &[],
+                                            &records,
                                             today,
                                             thresholds,
                                         );
@@ -196,7 +198,7 @@ impl PgAttendanceStore {
             + 'static,
     {
         let caller = caller.clone();
-        with_org_conn::<_, _, ScheduleStoreError>(
+        with_org_snapshot::<_, _, ScheduleStoreError>(
             &self.pool,
             OrgId::from_uuid(caller.org_id),
             move |tx| {
@@ -213,7 +215,8 @@ impl PgAttendanceStore {
                     let mut days = Vec::new();
                     let mut totals = GridTotals::default();
                     let mut branches = Vec::new();
-                    let mut entries = current(tx, first, last, Some(&[employee])).await?;
+                    let mut records =
+                        DayRecords::load(tx, caller.org_id, first, last, &[employee]).await?;
                     let settings =
                         RecordSettings::load(tx, caller.org_id, m.setting_entities()).await?;
                     let mut d = first;
@@ -225,13 +228,13 @@ impl PgAttendanceStore {
                                 return Err(ScheduleStoreError::Forbidden);
                             }
                             branches.push(branch_of(&u, &p));
-                            let entry = entries.remove(&(employee, d));
+                            let entry = records.entries.remove(&(employee, d));
                             let e = evaluate_day(
                                 &u,
                                 &p,
                                 d,
                                 entry.as_ref(),
-                                &[],
+                                &records,
                                 today,
                                 settings.for_entity(p.legal_entity_id)?,
                             );

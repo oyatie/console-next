@@ -189,16 +189,20 @@ fn intervals(
             (C::NotWork, R::ConfirmedNotWork)
         } else if day == DayKind::NoSchedule {
             (C::Disputed, R::ScheduleMissing)
-        } else if day != DayKind::Work {
-            (C::Holiday, R::HolidayWork)
         } else if scheduled.contains(start) {
             (C::Work, R::ScheduledWork)
-        } else if prior.contains(start) {
-            (C::Overtime, R::PriorApprovedOvertime)
-        } else if post.contains(start) {
-            (C::Overtime, R::PostApprovedOvertime)
         } else {
-            (C::Overtime, R::OpenOvertime)
+            let holiday = day != DayKind::Work;
+            let reason = if prior.contains(start) {
+                R::PriorApprovedOvertime
+            } else if post.contains(start) {
+                R::PostApprovedOvertime
+            } else if holiday {
+                R::HolidayWork
+            } else {
+                R::OpenOvertime
+            };
+            (if holiday { C::Holiday } else { C::Overtime }, reason)
         };
         if let Some(last) = out.last_mut()
             && last.end == start

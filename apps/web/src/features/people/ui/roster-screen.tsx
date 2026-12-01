@@ -7,27 +7,19 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { rowById } from "../../../ui/long-table/row-keys";
-import { NO_SELECTION } from "../../../ui/long-table/selection";
-import { focusSoon } from "../../../lib/react/announce";
 import { unitPath } from "../../../reference/org/present";
-import { employeeQuery } from "../api";
-import { joinReview, parseReview, parseStatus } from "../domain/roster";
-import { parseOrder } from "../domain/roster-order";
-import { BulkRescind } from "./bulk-rescind";
-import { BulkSheet } from "./bulk-sheet";
+import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
 import { RosterTable } from "./roster-table";
 import { RosterFilters } from "./roster-filters";
-import { RosterPanel } from "./roster-panel";
-import { RosterUnitPanel } from "./roster-unit-panel";
 import { BULK_MAX } from "./use-roster";
 import { PeopleJump } from "./people-jump";
 import { RosterFirstRun } from "./roster-first-run";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 
+const RosterPanel = lazy(() => chunk(import("./roster-panel")).then(m => ({ default: m.RosterPanel })));
 const RegisterExport = lazy(() => chunk(import("./register-export")).then(m => ({ default: m.RegisterExport })));
 import { QueryState } from "../../../lib/react/query-state";
 import { RosterEmpty } from "./roster-empty";
@@ -40,7 +32,6 @@ import type { useRosterScreen } from "./use-roster-screen";
 import { RosterFoot } from "./roster-foot";
 import { useRosterHead } from "./roster-head";
 import { ExitTabs, VoidedList } from "./exit-tabs";
-import { RosterConsole } from "./roster-console";
 import { RosterSavedViews } from "./roster-saved-views";
 
 type RosterScreenProps = { manage: boolean; scoped?: boolean; switcher?: ReactNode; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen> };
@@ -65,21 +56,13 @@ function TableScrollRestoration({ id, grid }: { id: string; grid: RefObject<HTML
 }
 
 /** The people list: status and attention chips, a virtualized server-paged table, and the selected person beside it. */
-export function RosterScreen(props: RosterScreenProps) {
-  return (
-    <ExperienceSwitch baseline={() => <BaselineRosterScreen {...props} />}>
-      {() => <RosterConsole manage={props.manage} scoped={props.scoped} notice={props.notice} actions={props.actions} tabs={props.tabs} screen={props.screen} />}
-    </ExperienceSwitch>
-  );
-}
-
-function BaselineRosterScreen({ manage, scoped = false, switcher, notice, screen, actions }: RosterScreenProps) {
+export function RosterScreen({ manage, scoped = false, switcher, notice, screen, actions }: RosterScreenProps) {
   const {
     contractWindow, soonDays, search, navigate, today, status, review, unit,
     open, openUnit, select, selectRelated, full, expand, restore, unitTrigger, unitItems, selectedUnit,
     sort, q, exitView, setExitView, findSlot, setFindSlot, sel, setSel,
     recorded, batch, setBatch, rescinding, setRescinding, setRecorded, rescindReady,
-    r, view, prefetch, setFilter, find, reset, closePaste, bulkDone, openRecord,
+    r, view, setFilter, find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord,
     scroller, rowCount, scrollRef, onRowFocus, filtered, customFilters, sameName, onRowAction,
   } = screen;
   const { tabs: views, ...head } = useRosterHead({ manage, soonDays, status, review, onView: v => setFilter({ status: v.status, review: v.review }), actions, switcher });
@@ -111,12 +94,7 @@ function BaselineRosterScreen({ manage, scoped = false, switcher, notice, screen
         onDensity={view.setDensity}
         tools={<><RosterColumns shown={view.shown} onChange={view.set} density={view.density} onDensity={view.setDensity} />
         {/* Kept in place when the list fails (its neighbours never slide), offered only with the list it filters. */}
-        <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={{ status, review: joinReview(review), unit, sort }} onApply={filters => {
-          setSel(NO_SELECTION);
-          find("");
-          setFilter({ status: parseStatus(filters.status), review: parseReview(filters.review), unit: filters.unit ?? null, sort: parseOrder(filters.sort) });
-          focusSoon("people-title");
-        }} /></>}
+        <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={viewFilters} onApply={applyView} /></>}
       />
       </>}
       notes={<>
@@ -132,7 +110,7 @@ function BaselineRosterScreen({ manage, scoped = false, switcher, notice, screen
           actions={batch && manage && rescindReady && <Button variant="ghost" onClick={() => setRescinding(true)}>{t("bulk.rescind.open", { count: batch.count })}</Button>}
         />
       )}
-      {rescinding && batch && <BulkRescind batchId={batch.id} count={batch.count} onClose={() => setRescinding(false)} onDone={(n) => (setRescinding(false), setBatch(null), setRecorded(t("bulk.rescind.done", { count: n })))} />}
+      {rescinding && batch && <Suspense fallback={null}><BulkRescind batchId={batch.id} count={batch.count} onClose={() => setRescinding(false)} onDone={(n) => (setRescinding(false), setBatch(null), setRecorded(t("bulk.rescind.done", { count: n })))} /></Suspense>}
       </div>
       </>}
       list={voided ? <VoidedList /> : firstRun ? <RosterFirstRun /> : (
@@ -157,7 +135,6 @@ function BaselineRosterScreen({ manage, scoped = false, switcher, notice, screen
               loading={r.loading}
               empty={r.list.error && !r.list.data ? null : empty}
               onRowAction={onRowAction}
-              onRowHover={(id) => prefetch(employeeQuery(id))}
               onRowFocus={onRowFocus}
               rowKeys={{ onOpen: openRecord }}
               find={{ label: t("roster.find"), onFind: find, defaultValue: q }}
@@ -179,8 +156,8 @@ function BaselineRosterScreen({ manage, scoped = false, switcher, notice, screen
         onSelect={select}
         onOpen={openRecord}
         onFind={() => findSlot?.querySelector("input")?.focus()}
-        record={!voided && !firstRun && open && { id: open, label: t("people.panel"), closeLabel: t("roster.panel.close"), onClose: () => select(undefined), returnFocus: () => rowById(scroller.current, open), children: <RosterPanel id={open} today={today} unitTriggerRef={unitTrigger} onOpenUnit={selectRelated} /> }}
-        related={!voided && !firstRun && open && openUnit && { id: openUnit, label: t("roster.panel.unit"), title: selectedUnit?.name ?? t("roster.panel.unit"), crumb: selectedUnit ? unitPath(unitItems, selectedUnit) : undefined, expand: <Link className={buttonClass("secondary", { size: "sm" })} to="/org" search={{ sel: openUnit, focus: openUnit }}>{t("roster.panel.openOrg")}</Link>, onClose: () => selectRelated(undefined), returnFocus: () => unitTrigger.current, children: <RosterUnitPanel unitId={openUnit} units={unitItems} /> }}
+        record={!voided && !firstRun && open && { id: open, label: t("people.panel"), closeLabel: t("roster.panel.close"), onClose: () => select(undefined), returnFocus: () => rowById(scroller.current, open), children: <Suspense fallback={<ReadSkeleton layout="record" />}><RosterPanel id={open} today={today} unitTriggerRef={unitTrigger} onOpenUnit={selectRelated} /></Suspense> }}
+        related={!voided && !firstRun && open && openUnit && { id: openUnit, label: t("roster.panel.unit"), title: selectedUnit?.name ?? t("roster.panel.unit"), crumb: selectedUnit ? unitPath(unitItems, selectedUnit) : undefined, expand: <Link className={buttonClass("secondary", { size: "sm" })} to="/org" search={{ sel: openUnit, focus: openUnit }}>{t("roster.panel.openOrg")}</Link>, onClose: () => selectRelated(undefined), returnFocus: () => unitTrigger.current, children: <Suspense fallback={<ReadSkeleton layout="record" />}><RosterUnitPanel unitId={openUnit} units={unitItems} /></Suspense> }}
       foot={<>
         <RosterFoot
           shown={rowCount}
@@ -192,7 +169,7 @@ function BaselineRosterScreen({ manage, scoped = false, switcher, notice, screen
         />
         <PeopleJump />
       </>}
-      overlays={manage && search.bulk === "paste" && <BulkSheet source={{ paste: "" }} onClose={closePaste} onDone={bulkDone} />}
+      overlays={manage && search.bulk === "paste" && <Suspense fallback={null}><BulkSheet source={{ paste: "" }} onClose={closePaste} onDone={bulkDone} /></Suspense>}
     />
   );
 }

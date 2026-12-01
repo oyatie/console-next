@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { get } from "../../lib/query";
+import { get, read } from "../../lib/query";
 import { api, unwrap, type components } from "@console/api";
 import type { operations } from "@console/api/schema";
-export { payGroupSchemas } from "@console/api";
+export { payGroupSchemas } from "@console/api/pay-group-schema";
 export type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "@console/api/pending";
 export type CreatePayGroup = components["schemas"]["CreatePayGroup"];
 export type CreatePayrollRun = components["schemas"]["CreatePayrollRun"];
@@ -58,8 +58,13 @@ export const payrollClosePreflightQuery = (id: string) =>
 export const closePayrollAttendance = (id: string) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/close-attendance", { params: { path: { id } }, body: { attest: true } }));
 
-export const calculatePayrollRun = (id: string) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/calculate", { params: { path: { id } } }));
+export const calculatePayrollRun = (id: string, rows: components["schemas"]["PayrollWageSourceInput"][] | undefined, key: string) =>
+  rows
+    ? unwrap(api.POST("/api/v1/payroll/runs/{id}/wage-sources", { params: { path: { id } }, headers: { "idempotency-key": key }, body: { wage_sources: rows } }))
+    : unwrap(api.POST("/api/v1/payroll/runs/{id}/calculate", { params: { path: { id } }, headers: { "idempotency-key": key } }));
+
+export const payrollOvertimeReceiptsQuery = (id: string, employee_id: string) =>
+  get("/api/v1/payroll/runs/{id}/wage-sources", { params: { path: { id }, query: { employee_id } } });
 
 export const payrollExceptionsQuery = (id: string, query?: { limit?: number; offset?: number }) =>
   ({ ...get("/api/v1/payroll/runs/{id}/exceptions", { params: { path: { id }, query } }), retry: false });
@@ -87,3 +92,30 @@ export const issuePayrollPayslips = (id: string) =>
 
 export const payrollPayslipDeliveryQuery = (id: string, query?: { limit?: number; offset?: number }) =>
   ({ ...get("/api/v1/payroll/runs/{id}/payslip-delivery", { params: { path: { id }, query } }), retry: false });
+
+type Membership = operations["assignPayGroupMember"]["requestBody"]["content"]["application/json"];
+export const payGroupCandidates = (query: operations["searchPayGroupMembers"]["parameters"]["query"]) =>
+  get("/api/v1/payroll/pay-group-memberships", { params: { query } });
+export const assignMembership = (body: Membership, key: string) =>
+  unwrap(api.POST("/api/v1/payroll/pay-group-memberships", { body, headers: { "idempotency-key": key } }));
+
+export type PayrollScenario = { series: number[]; horizon: number };
+export type Projection = components["schemas"]["ProjectionResult"];
+
+const projectPayroll = (request: PayrollScenario) => unwrap(api.POST("/api/v1/analytics/projection", { body: { ...request, kind: "money" } }));
+
+/** An opaque per-submit key keeps entered payroll amounts out of query keys and separates overlapping scenarios. */
+export const payrollProjectionQuery = (submitted: { key: string; request: PayrollScenario } | null) => ({
+  ...read("/api/v1/analytics/projection", async () => {
+    if (!submitted) throw new Error("No payroll scenario submitted");
+    return projectPayroll(submitted.request);
+  }, submitted?.key),
+  enabled: submitted !== null, retry: false, gcTime: 0, staleTime: Infinity,
+});
+
+export type ProfessionalGate = components["schemas"]["PayrollProfessionalGate"];
+export type ProfessionalCommand = components["schemas"]["PayrollProfessionalReviewCommand"];
+export const professionalReview = (id: string) =>
+  get("/api/v1/payroll/runs/{id}/professional-validation", {params:{path:{id}}});
+export const recordProfessionalReview = (id: string, body: ProfessionalCommand, key: string) =>
+  unwrap(api.POST("/api/v1/payroll/runs/{id}/professional-validation", {params:{path:{id},header:{"Idempotency-Key":key}},body}));

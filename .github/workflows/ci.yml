@@ -9,7 +9,8 @@
 # backend also runs non-database Rust tests, including full-feature OpenAPI drift, with nextest
 # and reconciles JUnit with a fresh test inventory.
 # Database tests remain INTEG's; solo journeys gate merge groups, mocked states run for affected web changes.
-name: Candidate checks
+# The production signer binds the dev push to this workflow name and path.
+name: ci
 on:
   push:
     branches: [dev]
@@ -34,6 +35,7 @@ jobs:
       backend: ${{ steps.paths.outputs.backend || steps.import.outputs.backend }}
       web: ${{ steps.paths.outputs.web || steps.import.outputs.web }}
       docs: ${{ steps.paths.outputs.docs }}
+      lockfile: ${{ steps.paths.outputs.lockfile }}
     steps:
       - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
         with: {egress-policy: audit}
@@ -137,6 +139,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Verify npm registry signatures and provenance
+        if: needs.affected.outputs.lockfile != 'false'
         run: npm audit signatures
       - &playwright-version
         name: Locked Playwright version
@@ -405,7 +408,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked --features console-platform-storage/test-seaweedfs -- -D warnings
       # Pull requests do not run the database tests, and only these features build them; lint them here so one that no longer compiles cannot merge.
       - name: Lint the database test targets
-        run: cargo clippy --workspace --all-targets --locked --features test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked --features test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth,console-docs-rest/test-seaweedfs -- -D warnings
       - &cache-collect
         name: Collect Rust cache changes
         if: github.event_name == 'merge_group'
@@ -509,8 +512,9 @@ jobs:
     needs: [affected]
     if: *backend-affected
     runs-on: ubuntu-24.04-arm
-    # Measured tests take 25m; reserve setup, result upload and bounded cache maintenance.
-    timeout-minutes: 40
+    # A cold build takes 37m and the tests 2m. Caches can be evicted at any time, so the budget holds a cold build,
+    # plus setup, result upload and bounded cache maintenance.
+    timeout-minutes: 50
     permissions: {contents: read}
     defaults: *backend-defaults
     env:
@@ -579,9 +583,16 @@ jobs:
         env:
           CACHE_PRIMARY: ${{ steps.rust-cache.outputs.cache-primary-key }}
           CACHE_MATCHED: ${{ steps.rust-cache.outputs.cache-matched-key }}
+          # A complete target is about 1.3 GB, and two retained copies at this cap fit the 10 GB repository cache.
+          # Beyond it, outputs left by earlier lockfiles are dropped.
+          TARGET_DISCARD_MB: "3072"
         run: |
-          if [[ -n "$CACHE_MATCHED" && "${CACHE_MATCHED%-*}" != "${CACHE_PRIMARY%-*}" ]]; then
-            rm -rf "$GITHUB_WORKSPACE/backend/target"
+          # The queue's deltas are relative to the target it restored, which is this one even across a lockfile
+          # change. Dropping it would save only the changed outputs and leave every later build cold.
+          target="$GITHUB_WORKSPACE/backend/target"
+          if [[ -n "$CACHE_MATCHED" && "${CACHE_MATCHED%-*}" != "${CACHE_PRIMARY%-*}" && -d "$target" ]] &&
+            (( $(du -sm "$target" | cut -f1) > TARGET_DISCARD_MB )); then
+            rm -rf "$target"
           fi
           shopt -s nullglob
           for archive in "$RUNNER_TEMP"/rust-cache/registry-*.tgz; do tar -xzf "$archive" -C "$HOME"; done
@@ -880,6 +891,9 @@ jobs:
         run: node --test scripts/supply-chain-fixtures.test.mjs
       - name: cargo-deny
         run: '"$TOOL_ROOT/bin/cargo-deny" --manifest-path backend/Cargo.toml --locked check'
+      - name: Windows desktop dependency advisories
+        if: ${{ !cancelled() }}
+        run: '"$TOOL_ROOT/bin/cargo-deny" --manifest-path apps/desktop/src-tauri/Cargo.toml --locked check advisories'
       - name: cargo-audit
         if: ${{ !cancelled() }}
         working-directory: backend

@@ -37,6 +37,15 @@ pub fn settlement_deadlines(
                 _ => (None, None, "UNKNOWN"),
             };
             ExitSettlementDeadline {
+                regular_pay_date: None,
+                planned_pay_date: None,
+                can_plan: None,
+                payment_timing: None,
+                payment_run_id: None,
+                can_submit_run: None,
+                payment_run_status: None,
+                disbursement_status: None,
+                paid_attested_at: None,
                 kind: w.due.as_str(),
                 opens_on: w.opens_on.map(|d| d.to_string()),
                 due_date,
@@ -50,4 +59,62 @@ pub fn settlement_deadlines(
             }
         })
         .collect())
+}
+
+impl ExitSettlementDeadline {
+    /// Compare the company payroll date with this component's released clock.
+    /// A held clock can inform review but cannot trigger off-cycle payment.
+    pub fn apply_company_schedule(&mut self, date: Option<time::Date>) {
+        self.regular_pay_date = date.map(|d| d.to_string());
+        self.payment_timing = Some(
+            match (&self.regular_pay_date, self.deadline_status, &self.due_date) {
+                (None, _, _) => "SCHEDULE_UNAVAILABLE",
+                (Some(pay), "RELEASED", Some(due)) if pay > due => "OFF_CYCLE_REQUIRED",
+                (Some(_), "RELEASED", Some(_)) => "REGULAR",
+                _ => "VERIFY_DEADLINE",
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use time::macros::date;
+    #[test]
+    fn released_limits_bound_the_company_date_without_defaulting_to_the_limit() {
+        let mut row = ExitSettlementDeadline {
+            kind: "FINAL_PAY",
+            opens_on: Some("2026-11-01".into()),
+            due_date: Some("2026-11-14".into()),
+            due_in_days: None,
+            deadline_status: "RELEASED",
+            article: None,
+            instrument: None,
+            regular_pay_date: None,
+            planned_pay_date: None,
+            can_plan: None,
+            payment_timing: None,
+            payment_run_id: None,
+            can_submit_run: None,
+            payment_run_status: None,
+            disbursement_status: None,
+            paid_attested_at: None,
+        };
+        for (payday, state) in [
+            (date!(2026 - 11 - 04), "REGULAR"),
+            (date!(2026 - 11 - 14), "REGULAR"),
+            (date!(2026 - 11 - 20), "OFF_CYCLE_REQUIRED"),
+        ] {
+            row.apply_company_schedule(Some(payday));
+            assert_eq!(row.payment_timing, Some(state));
+            assert_eq!(row.regular_pay_date, Some(payday.to_string()));
+        }
+        row.deadline_status = "HOLD";
+        row.apply_company_schedule(Some(date!(2026 - 11 - 20)));
+        assert_eq!(row.payment_timing, Some("VERIFY_DEADLINE"));
+        row.apply_company_schedule(None);
+        assert_eq!(row.payment_timing, Some("SCHEDULE_UNAVAILABLE"));
+        assert!(row.regular_pay_date.is_none());
+    }
 }

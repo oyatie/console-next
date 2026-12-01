@@ -40,4 +40,8 @@ fn non_employee_types_derives_dispatched_outsourced_and_freelance_only() {
         non_employee_types(),
         vec!["DISPATCHED_IN", "OUTSOURCED_ON_SITE", "FREELANCE"]
     );
+    assert_eq!(
+        non_employee_types_sql(),
+        "'{DISPATCHED_IN,OUTSOURCED_ON_SITE,FREELANCE}'::text[]"
+    );
 }

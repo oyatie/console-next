@@ -11,10 +11,11 @@ use uuid::Uuid;
 
 pub mod self_service;
 pub mod week52;
-pub use week52::{Week52Limits, Week52Read, Week52Tone, week52_tone};
+pub use week52::{Week52Limits, Week52Read, Week52Tone, validate_week52_start, week52_tone};
 // --- lane: ATT-BUILD ---
 pub mod calendar;
 mod inputs;
+pub mod overtime;
 pub mod records;
 pub mod records_read;
 pub mod schedule;
@@ -343,14 +344,6 @@ pub struct AttendancePage<T> {
     pub limit: i64,
     pub offset: i64,
 }
-pub fn validate_week52_start(week_start: Date) -> Result<Date, AttendanceApplicationError> {
-    if week_start.weekday() == time::Weekday::Monday {
-        Ok(week_start)
-    } else {
-        Err(AttendanceApplicationError::InvalidWeekStart)
-    }
-}
-
 pub fn normalize_optional_text(
     value: Option<String>,
     name: &'static str,

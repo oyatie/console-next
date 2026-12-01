@@ -58,12 +58,20 @@
   --chrome-danger-bg: var(--danger-bg); --chrome-danger-bd: var(--danger-bd); --chrome-danger-solid: var(--danger-solid); --chrome-on-danger: var(--on-danger);
   --chrome-warn-bg: var(--warn-bg); --chrome-warn-bd: var(--warn-bd);
   --chrome-scheme: light;
+  /* A select's chevron, and the one it takes on the frame. --select-chevron-on-dark is drawn for a dark ground in
+     either theme: the dark theme takes it, and so does a style whose frame is dark in light. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2355616d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-chevron-on-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23c3cdd8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chrome-chevron: var(--select-chevron);
   --scrim: rgba(20, 26, 33, 0.32);
 
   --space-half: 2px; --space-1: 4px; --space-1-5: 6px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
   --page-pad: var(--space-5); --cell-px: var(--space-3);
   --radius-sm: 4px; --radius: 6px; --radius-lg: 10px; --radius-full: 999px; --radius-avatar: 50%;
   --row-h: 40px; --rail-w: 220px; --topbar-h: 48px; --tabbar-h: 0px; --statusbar-h: 0px; --navbar-h: 0px; --panel-w: 440px;
+  /* --panel-top: where a standalone panel (sign-in, setup) holds its top edge, so screens that follow one another never move it.
+     200 px, as the boards draw it; a window too short to keep 500 px under it brings the edge up, to the panel's actions. */
+  --panel-top: clamp(var(--space-4), 100dvh - 500px, 200px);
   /* The frame's insets: what fixed overlays and full-height regions clear. Each shell sets them; only the shell reads
      its own sizes (--rail-w, --topbar-h, --tabbar-h, --statusbar-h, --navbar-h). */
   --frame-top: calc(var(--topbar-h) + var(--tabbar-h)); --frame-start: var(--rail-w); --frame-bottom: calc(var(--statusbar-h) + var(--navbar-h));
@@ -114,6 +122,7 @@
   --chart-cat-1: #29c1f6; --chart-cat-2: #ee9cad; --chart-cat-3: #b463fa; --chart-cat-4: #b1bb27; --chart-cat-5: #915f96;
   --chart-seq-1: #15304a; --chart-seq-2: #1d5585; --chart-seq-3: #2a7fc0; --chart-seq-4: #5aaee8; --chart-seq-5: #a6d6f7;
   --chrome-scheme: dark;
+  --select-chevron: var(--select-chevron-on-dark);
   --qr-bg: #ffffff; --qr-fg: #141a21;
   color-scheme: dark;
 }

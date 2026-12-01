@@ -16,13 +16,13 @@ use console_evaluation_adapter_postgres::PgEvaluationStore;
 use console_evaluation_rest::EvaluationRestState;
 use console_kernel_core::{BranchId, OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings, JwtVerifier};
+use console_platform_test_support::runtime_role_pool;
 use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -33,27 +33,14 @@ const CYCLES: &str = "/api/v1/evaluation/cycles";
 const SUBJECTS: &str = "/api/v1/evaluation/subjects";
 const ORG_B: Uuid = Uuid::from_u128(0xeb00_0000_0000_0000_0000_0000_0000_00b2);
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn evaluation_routes_are_mounted_by_the_authenticated_app_router(pool: PgPool) {
-    let fixture = Fixture::new(&pool).await;
-    let router = build_router(
-        app_state(runtime_role_pool(&pool).await, fixture.public_pem.clone()).unwrap(),
-    );
-
-    let (status, body) = send(&router, "GET", CYCLES, None, None).await;
-    assert_eq!(
-        status,
-        StatusCode::UNAUTHORIZED,
-        "app router must authenticate evaluation routes: {body}"
-    );
-    // A plain-text rejection leaves as the JSON error envelope (R23).
-    assert_eq!(body["error"]["code"], "unauthorized");
-
-    let (status, page) = send(&router, "GET", CYCLES, Some(&fixture.admin), None).await;
-    assert_eq!(status, StatusCode::OK, "authorized evaluation read: {page}");
-    assert_eq!(page["items"], json!([]));
-    assert_eq!(page["total"], 0);
-}
+#[path = "evaluation/enrollment.rs"]
+mod enrollment;
+#[path = "evaluation/locks.rs"]
+mod locks;
+#[path = "evaluation/own_subject.rs"]
+mod own_subject;
+#[path = "evaluation/relationships.rs"]
+mod relationships;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool) {
@@ -169,7 +156,7 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
         "PUT",
         &format!("{SUBJECTS}/{s2}/goals"),
         Some(&f.admin),
-        Some(goals),
+        Some(goals.clone()),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -246,6 +233,17 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
         subject["reviews"][0]["note"], "초안 메모",
         "draft survives refresh: {subject}"
     );
+    // The subject opens their own review, never the manager's draft.
+    let (status, own) = send(
+        &router,
+        "GET",
+        &format!("{SUBJECTS}/{s1}"),
+        Some(&f.subject),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    assert_eq!(review_kinds(&own), Vec::<&str>::new(), "{own}");
 
     // Submit gates: grade required; a MANAGER review needs ≥1 evidence link.
     let submit_path = format!("{review_path}/submit");
@@ -324,6 +322,28 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    // Each reviewer reads only their own review: the manager's goal edit does
+    // not hand back the subject's, nor the subject's read the manager's.
+    let (status, edited) = send(
+        &router,
+        "PUT",
+        &format!("{SUBJECTS}/{s1}/goals"),
+        Some(&f.manager),
+        Some(goals.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(review_kinds(&edited), ["MANAGER"], "{edited}");
+    let (status, own) = send(
+        &router,
+        "GET",
+        &format!("{SUBJECTS}/{s1}"),
+        Some(&f.subject),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    assert_eq!(review_kinds(&own), ["SELF"], "{own}");
     let (status, tasks) = send(
         &router,
         "GET",
@@ -498,6 +518,29 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
     assert_eq!(by_id(&s1)["state"], "FINALIZED");
     assert_eq!(by_id(&s2)["rv_code"], "RV-2501");
     assert_eq!(by_id(&s2)["final_grade"], "A");
+    // The calibration and the final grade stay with cycle readers: neither
+    // reviewer reads them back from the subject.
+    for (token, kind) in [(&f.subject, "SELF"), (&f.manager, "MANAGER")] {
+        let (status, view) = send(
+            &router,
+            "GET",
+            &format!("{SUBJECTS}/{s1}"),
+            Some(token),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert_eq!(review_kinds(&view), [kind], "{view}");
+        for field in [
+            "final_grade",
+            "calibrated_grade",
+            "calibration_reason",
+            "calibrated_by",
+            "calibrated_at",
+        ] {
+            assert!(view[field].is_null(), "{kind} reads {field}: {view}");
+        }
+    }
     let counter: i32 =
         sqlx::query_scalar("SELECT next_value FROM evaluation_code_counters WHERE org_id = $1")
             .bind(*OrgId::one().as_uuid())
@@ -613,7 +656,8 @@ async fn story_evaluation_001_walks_cycle_to_ledger_as_runtime_role(pool: PgPool
     // Remaining mutation classes: rejected requests (409/422) write nothing.
     for (action, expected) in [
         ("evaluation.subject.added", 2_i64),
-        ("evaluation.goals.replaced", 2),
+        // s1 and s2 before opening, then the manager's s1 edit while open.
+        ("evaluation.goals.replaced", 3),
         ("evaluation.review.saved", 5),
     ] {
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE action = $1")
@@ -663,19 +707,33 @@ async fn authorization_conceals_and_isolates_without_leakage(pool: PgPool) {
     let (status, _) = send(&router, "GET", CYCLES, None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // An ungranted MEMBER holds no evaluation feature: everything is 403.
-    for (method, uri) in [
-        ("GET", CYCLES.to_owned()),
-        ("GET", "/api/v1/evaluation/my-tasks".to_owned()),
-        ("GET", format!("{SUBJECTS}/{s1}")),
-    ] {
-        let (status, denied) = send(&router, method, &uri, Some(&f.outsider), None).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}: {denied}");
-        assert!(
-            denied["error"]["message"].is_string(),
-            "canonical envelope: {denied}"
-        );
-    }
+    // A member with no evaluation grant reads no cycle. Its review list is its
+    // own and empty, and a subject it is not enrolled with does not exist for it.
+    let (status, denied) = send(&router, "GET", CYCLES, Some(&f.outsider), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert!(
+        denied["error"]["message"].is_string(),
+        "canonical envelope: {denied}"
+    );
+    let (status, tasks) = send(
+        &router,
+        "GET",
+        "/api/v1/evaluation/my-tasks",
+        Some(&f.outsider),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{tasks}");
+    assert_eq!(tasks["items"], json!([]), "{tasks}");
+    let (status, concealed) = send(
+        &router,
+        "GET",
+        &format!("{SUBJECTS}/{s1}"),
+        Some(&f.outsider),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{concealed}");
     let (status, denied) = send(
         &router,
         "POST",
@@ -688,8 +746,9 @@ async fn authorization_conceals_and_isolates_without_leakage(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
 
-    // A Submit-only manager sees exactly their own subject; other subjects
-    // answer 404 (deny-by-omission), and cycle-level reads stay 403.
+    // The manager named for s1, holding no grant, sees exactly that subject;
+    // other subjects answer 404 (deny-by-omission) to every review door, and
+    // cycle-level reads stay 403.
     let (status, own) = send(
         &router,
         "GET",
@@ -725,8 +784,29 @@ async fn authorization_conceals_and_isolates_without_leakage(pool: PgPool) {
         StatusCode::NOT_FOUND,
         "review write concealed: {concealed}"
     );
+    for (method, uri, body) in [
+        (
+            "POST",
+            format!("{SUBJECTS}/{s2}/reviews/manager/submit"),
+            None,
+        ),
+        (
+            "PUT",
+            format!("{SUBJECTS}/{s2}/goals"),
+            Some(
+                json!({"goals": [{"title": "x", "metric_kind": "KPI", "target_label": "y", "weight_pct": 100}]}),
+            ),
+        ),
+    ] {
+        let (status, concealed) = send(&router, method, &uri, Some(&f.manager), body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {uri}: {concealed}");
+    }
     let (status, _) = send(&router, "GET", CYCLES, Some(&f.manager), None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "submit does not grant read");
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a review does not read cycles"
+    );
     let (status, denied) = send(
         &router,
         "POST",
@@ -825,304 +905,6 @@ async fn authorization_conceals_and_isolates_without_leakage(pool: PgPool) {
     assert_eq!(unarmed, 0, "unarmed GUC must read nothing under FORCE RLS");
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn review_identity_relationships_fail_closed_by_kind(pool: PgPool) {
-    let f = Fixture::new(&pool).await;
-    let router = f.router(&pool).await;
-
-    let (_, cycle) = send(
-        &router,
-        "POST",
-        CYCLES,
-        Some(&f.admin),
-        Some(json!({"name": "관계 검증", "kind": "REGULAR", "period_label": "2026-Q4", "due_date": "2026-12-31"})),
-    )
-    .await;
-    let cycle_id = cycle["id"].as_str().unwrap();
-    let (_, subject) = send(
-        &router,
-        "POST",
-        SUBJECTS,
-        Some(&f.admin),
-        Some(json!({"cycle_id": cycle_id, "employee_id": f.employee_a, "manager_user_id": f.manager_id})),
-    )
-    .await;
-    let subject_id = subject["id"].as_str().unwrap();
-    let (_, _) = send(
-        &router,
-        "PUT",
-        &format!("{SUBJECTS}/{subject_id}/goals"),
-        Some(&f.manager),
-        Some(json!({"goals": [{"title": "관계 검증", "metric_kind": "KPI", "target_label": "완료", "weight_pct": 100}]})),
-    )
-    .await;
-    let (status, _) = send(
-        &router,
-        "POST",
-        &format!("{CYCLES}/{cycle_id}/open"),
-        Some(&f.admin),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-
-    let self_path = format!("{SUBJECTS}/{subject_id}/reviews/self");
-    let manager_path = format!("{SUBJECTS}/{subject_id}/reviews/manager");
-    let draft = json!({"grade": "A", "evidence_links": []});
-
-    let (status, detail) = send(
-        &router,
-        "GET",
-        &format!("{SUBJECTS}/{subject_id}"),
-        Some(&f.subject),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "linked subject detail: {detail}");
-    let (status, _) = send(
-        &router,
-        "GET",
-        &format!("{SUBJECTS}/{subject_id}"),
-        Some(&f.unlinked),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-
-    // The assigned manager is linked, but cannot impersonate the subject.
-    let (status, _) = send(
-        &router,
-        "PUT",
-        &self_path,
-        Some(&f.manager),
-        Some(draft.clone()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    // The linked subject cannot impersonate their manager.
-    let (status, _) = send(
-        &router,
-        "PUT",
-        &manager_path,
-        Some(&f.subject),
-        Some(draft.clone()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    // A capability holder without users.employee_id fails closed for either kind.
-    let (status, _) = send(&router, "PUT", &self_path, Some(&f.unlinked), Some(draft)).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-
-    let (status, saved) = send(
-        &router,
-        "PUT",
-        &self_path,
-        Some(&f.subject),
-        Some(json!({"grade": "A", "evidence_links": []})),
-    )
-    .await;
-    assert_eq!(
-        status,
-        StatusCode::OK,
-        "linked subject self review: {saved}"
-    );
-    assert_eq!(saved["kind"], "SELF");
-    let (status, saved) = send(
-        &router,
-        "PUT",
-        &manager_path,
-        Some(&f.manager),
-        Some(json!({"grade": "A", "evidence_links": [{"object_kind": "KPI", "object_ref": "KPI-identity", "label": "identity proof"}]})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "linked manager review: {saved}");
-    assert_eq!(saved["kind"], "MANAGER");
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn identity_relinks_serialize_submit_detail_and_review_authorship(pool: PgPool) {
-    let f = Fixture::new(&pool).await;
-    let router = f.router(&pool).await;
-
-    let (_, cycle) = send(
-        &router,
-        "POST",
-        CYCLES,
-        Some(&f.admin),
-        Some(json!({"name": "신원 잠금", "kind": "REGULAR", "period_label": "2026-Q4", "due_date": "2026-12-31"})),
-    )
-    .await;
-    let cycle_id = cycle["id"].as_str().unwrap();
-    let (_, subject) = send(
-        &router,
-        "POST",
-        SUBJECTS,
-        Some(&f.admin),
-        Some(json!({"cycle_id": cycle_id, "employee_id": f.employee_a, "manager_user_id": f.manager_id})),
-    )
-    .await;
-    let subject_id = subject["id"].as_str().unwrap().to_owned();
-    let (_, _) = send(
-        &router,
-        "PUT",
-        &format!("{SUBJECTS}/{subject_id}/goals"),
-        Some(&f.manager),
-        Some(json!({"goals": [{"title": "신원 잠금", "metric_kind": "KPI", "target_label": "완료", "weight_pct": 100}]})),
-    )
-    .await;
-    let (status, _) = send(
-        &router,
-        "POST",
-        &format!("{CYCLES}/{cycle_id}/open"),
-        Some(&f.admin),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-
-    // A relink transaction holds the same update-conflicting user lock used by
-    // submit-only detail reads. The request cannot observe the pre-unlink
-    // relationship and then load a body after the unlink commits.
-    let mut relink = pool.begin().await.unwrap();
-    sqlx::query("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(*f.subject_user_id.as_uuid())
-        .fetch_one(&mut *relink)
-        .await
-        .unwrap();
-    let relink_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut *relink)
-        .await
-        .unwrap();
-    let detail_router = router.clone();
-    let detail_token = f.subject.clone();
-    let detail_path = format!("{SUBJECTS}/{subject_id}");
-    let detail = tokio::spawn(async move {
-        send(
-            &detail_router,
-            "GET",
-            &detail_path,
-            Some(&detail_token),
-            None,
-        )
-        .await
-    });
-    await_actor_identity_lock_wait(&pool, relink_pid).await;
-    sqlx::query("UPDATE users SET employee_id = NULL WHERE id = $1")
-        .bind(*f.subject_user_id.as_uuid())
-        .execute(&mut *relink)
-        .await
-        .unwrap();
-    relink.commit().await.unwrap();
-    let (status, _) = detail.await.unwrap();
-    assert_eq!(status, StatusCode::NOT_FOUND);
-
-    // Restore the canonical link, then prove the same serialization protects
-    // the review write itself: a relink that wins the lock race leaves no
-    // authored review behind.
-    link_user_employee(&pool, OrgId::one(), f.subject_user_id, f.employee_a).await;
-    let mut unlink = pool.begin().await.unwrap();
-    sqlx::query("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(*f.subject_user_id.as_uuid())
-        .fetch_one(&mut *unlink)
-        .await
-        .unwrap();
-    let unlink_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut *unlink)
-        .await
-        .unwrap();
-    let write_router = router.clone();
-    let write_token = f.subject.clone();
-    let write_path = format!("{SUBJECTS}/{subject_id}/reviews/self");
-    let write = tokio::spawn(async move {
-        send(
-            &write_router,
-            "PUT",
-            &write_path,
-            Some(&write_token),
-            Some(json!({"grade": "A", "evidence_links": []})),
-        )
-        .await
-    });
-    await_actor_identity_lock_wait(&pool, unlink_pid).await;
-    sqlx::query("UPDATE users SET employee_id = NULL WHERE id = $1")
-        .bind(*f.subject_user_id.as_uuid())
-        .execute(&mut *unlink)
-        .await
-        .unwrap();
-    unlink.commit().await.unwrap();
-    let (status, _) = write.await.unwrap();
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    let authored: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM evaluation_reviews WHERE subject_id = $1 AND kind = 'SELF'",
-    )
-    .bind(Uuid::parse_str(&subject_id).unwrap())
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(authored, 0, "unlinked actor must not author a review");
-
-    // Task discovery is an authorization result too. It must take the same
-    // update-conflicting canonical identity lock before deciding whether this
-    // caller has SELF work, so an unlink that wins the race cannot leak a
-    // stale task into the response.
-    link_user_employee(&pool, OrgId::one(), f.subject_user_id, f.employee_a).await;
-    let mut task_unlink = pool.begin().await.unwrap();
-    sqlx::query("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(*f.subject_user_id.as_uuid())
-        .fetch_one(&mut *task_unlink)
-        .await
-        .unwrap();
-    let task_unlink_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut *task_unlink)
-        .await
-        .unwrap();
-    let task_router = router.clone();
-    let task_token = f.subject.clone();
-    let tasks = tokio::spawn(async move {
-        send(
-            &task_router,
-            "GET",
-            "/api/v1/evaluation/my-tasks",
-            Some(&task_token),
-            None,
-        )
-        .await
-    });
-    await_actor_identity_lock_wait(&pool, task_unlink_pid).await;
-    sqlx::query("UPDATE users SET employee_id = NULL WHERE id = $1")
-        .bind(*f.subject_user_id.as_uuid())
-        .execute(&mut *task_unlink)
-        .await
-        .unwrap();
-    task_unlink.commit().await.unwrap();
-    let (status, task_page) = tasks.await.unwrap();
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(task_page["items"], json!([]));
-}
-
-/// Wait for an update-conflicting account identity lock blocked by this exact
-/// relink transaction in PostgreSQL's lock graph before committing the unlink.
-async fn await_actor_identity_lock_wait(pool: &PgPool, relink_pid: i32) {
-    for _ in 0..512 {
-        let waiting: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity a \
-               WHERE $1 = ANY(pg_blocking_pids(a.pid)) \
-                 AND (a.query LIKE '%SELECT employee_id FROM users WHERE id = $1 FOR NO KEY UPDATE%' \
-                   OR a.query LIKE '%SELECT is_active FROM users WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE%') \
-             )",
-        )
-        .bind(relink_pid)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if waiting {
-            return;
-        }
-        tokio::task::yield_now().await;
-    }
-    panic!("request did not reach the canonical actor identity lock");
-}
-
 // ---------------------------------------------------------------------------
 // Harness
 // ---------------------------------------------------------------------------
@@ -1136,6 +918,7 @@ struct Fixture {
     outsider: String,
     foreign_admin: String,
     admin_id: UserId,
+    admin2_id: UserId,
     manager_id: UserId,
     subject_user_id: UserId,
     employee_a: Uuid,
@@ -1153,6 +936,8 @@ impl Fixture {
             .unwrap();
         let org = OrgId::one();
         seed_org(pool, ORG_B, "evaluation-isolation").await;
+        sqlx::query("INSERT INTO tenant_module_enrollments (org_id,module_key,enabled,change_ref) VALUES ($1,'evaluation',true,'test-enrollment'), ($2,'evaluation',true,'test-enrollment')")
+            .bind(org.as_uuid()).bind(ORG_B).execute(pool).await.unwrap();
         let branch = seed_branch(pool, org, "평가-본점").await;
         let foreign_branch = seed_branch(pool, OrgId::from_uuid(ORG_B), "격리-지점").await;
 
@@ -1167,8 +952,8 @@ impl Fixture {
         let unlinked_id = UserId::new();
         let outsider_id = UserId::new();
         let foreign_admin_id = UserId::new();
-        seed_user(pool, org, admin_id, branch, "ADMIN").await;
-        seed_user(pool, org, admin2_id, branch, "ADMIN").await;
+        seed_user(pool, org, admin_id, branch, "SUPER_ADMIN").await;
+        seed_user(pool, org, admin2_id, branch, "SUPER_ADMIN").await;
         seed_user(pool, org, manager_id, branch, "MEMBER").await;
         seed_user(pool, org, subject_user_id, branch, "MEMBER").await;
         seed_user(pool, org, unlinked_id, branch, "MEMBER").await;
@@ -1178,12 +963,10 @@ impl Fixture {
             OrgId::from_uuid(ORG_B),
             foreign_admin_id,
             foreign_branch,
-            "ADMIN",
+            "SUPER_ADMIN",
         )
         .await;
-        grant_feature(pool, org, manager_id, "evaluation_submit").await;
-        grant_feature(pool, org, subject_user_id, "evaluation_submit").await;
-        grant_feature(pool, org, unlinked_id, "evaluation_submit").await;
+        // No member holds an evaluation grant: the enrollment names who reviews.
         link_user_employee(pool, org, admin_id, employee_b).await;
         link_user_employee(pool, org, manager_id, manager_employee).await;
         link_user_employee(pool, org, subject_user_id, employee_a).await;
@@ -1219,8 +1002,8 @@ impl Fixture {
             )
         };
         Self {
-            admin: token(admin_id, org, vec!["ADMIN"], Vec::new()).await,
-            admin2: token(admin2_id, org, vec!["ADMIN"], Vec::new()).await,
+            admin: token(admin_id, org, vec!["SUPER_ADMIN"], Vec::new()).await,
+            admin2: token(admin2_id, org, vec!["SUPER_ADMIN"], Vec::new()).await,
             manager: token(manager_id, org, vec!["MEMBER"], vec![branch]).await,
             subject: token(subject_user_id, org, vec!["MEMBER"], vec![branch]).await,
             unlinked: token(unlinked_id, org, vec!["MEMBER"], vec![branch]).await,
@@ -1228,11 +1011,12 @@ impl Fixture {
             foreign_admin: token(
                 foreign_admin_id,
                 OrgId::from_uuid(ORG_B),
-                vec!["ADMIN"],
+                vec!["SUPER_ADMIN"],
                 Vec::new(),
             )
             .await,
             admin_id,
+            admin2_id,
             manager_id,
             subject_user_id,
             employee_a,
@@ -1260,20 +1044,6 @@ fn jwt_settings() -> JwtSettings {
         audience: AUDIENCE.to_owned(),
         access_token_ttl: Duration::minutes(15),
     }
-}
-
-async fn runtime_role_pool(owner: &PgPool) -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .after_connect(|conn, _| {
-            Box::pin(async move {
-                sqlx::query("SET ROLE console_rt").execute(conn).await?;
-                Ok(())
-            })
-        })
-        .connect_with(owner.connect_options().as_ref().clone())
-        .await
-        .unwrap()
 }
 
 fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_app::AppError> {
@@ -1382,43 +1152,20 @@ async fn seed_employee(pool: &PgPool, org: OrgId, name: &str, org_unit: &str, ro
     .unwrap()
 }
 
+fn review_kinds(subject: &Value) -> Vec<&str> {
+    subject["reviews"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|review| review["kind"].as_str().unwrap())
+        .collect()
+}
+
 async fn link_user_employee(pool: &PgPool, org: OrgId, user: UserId, employee: Uuid) {
     sqlx::query("UPDATE users SET employee_id = $1 WHERE id = $2 AND org_id = $3")
         .bind(employee)
         .bind(*user.as_uuid())
         .bind(*org.as_uuid())
-        .execute(pool)
-        .await
-        .unwrap();
-}
-
-/// Grant one evaluation feature to a user through the declarative policy-role
-/// map (the deny-by-default feature catalog registered by migration 0190).
-async fn grant_feature(pool: &PgPool, org: OrgId, user: UserId, feature: &str) {
-    let role: Uuid = sqlx::query_scalar(
-        "INSERT INTO policy_roles (org_id, role_key, display_name, status, is_system, created_by, updated_by) \
-         VALUES ($1, $2, $3, 'ACTIVE', false, $4, $4) RETURNING id",
-    )
-    .bind(*org.as_uuid())
-    .bind(format!("evaluation_{}", Uuid::new_v4().simple()))
-    .bind("Evaluation submitter")
-    .bind(*user.as_uuid())
-    .fetch_one(pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO policy_role_permissions (org_id, role_id, feature_key, permission_level) VALUES ($1, $2, $3, 'allow')",
-    )
-    .bind(*org.as_uuid())
-    .bind(role)
-    .bind(feature)
-    .execute(pool)
-    .await
-    .unwrap();
-    sqlx::query("INSERT INTO user_role_assignments (org_id, user_id, role_id, assigned_by) VALUES ($1, $2, $3, $2)")
-        .bind(*org.as_uuid())
-        .bind(*user.as_uuid())
-        .bind(role)
         .execute(pool)
         .await
         .unwrap();

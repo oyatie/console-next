@@ -55,8 +55,8 @@ pub fn workflow_coexistence_entry(
 /// * `required_policy` — the waiting task's `required_policy` (or the node's
 ///   required feature). An unknown policy fails closed here (→ `Err`), which the
 ///   caller treats as a deny, matching the boundary's "unknown → deny" contract.
-/// * `resource` — `branch(org, branch_id, resource_type).with_resource_id(object_id)`
-///   from `workflow_runs.object_type/object_id`.
+/// * The resource binds the stored object type and ID to its actual branch;
+///   a branchless run retains a branchless resource for capability decisions.
 /// * the RLS scope proof witnesses that the DB reads used to build this request
 ///   ran under the armed `console_rt`/`app.current_org` scope for `org`; the boundary
 ///   rejects any org mismatch between principal, resource, and proof.
@@ -64,14 +64,17 @@ pub fn build_guard_request(
     principal: &Principal,
     required_policy: &str,
     org: OrgId,
-    branch_id: BranchId,
+    branch_id: impl Into<Option<BranchId>>,
     resource_type: &str,
     object_id: &str,
     domain: &str,
 ) -> Result<AuthorizationRequest, KernelError> {
     let feature = Feature::from_str(required_policy)?;
-    let resource = AuthorizationResource::branch(org, branch_id, resource_type.to_owned())
-        .with_resource_id(object_id.to_owned());
+    let resource = match branch_id.into() {
+        Some(branch) => AuthorizationResource::branch(org, branch, resource_type.to_owned()),
+        None => AuthorizationResource::branchless(org, resource_type.to_owned()),
+    }
+    .with_resource_id(object_id.to_owned());
     Ok(
         AuthorizationRequest::new(principal.clone(), Action::new(feature), resource)
             .with_policy_domain(domain.to_owned())
@@ -155,6 +158,30 @@ mod tests {
         assert_eq!(outcome.decision.mode, Some(DualEngineMode::LegacyOnly));
         // observation records exactly the enforced decision.
         assert_eq!(outcome.audit.decision, outcome.decision);
+    }
+
+    #[test]
+    fn a_branchless_guard_preserves_the_object_and_tenant() {
+        let principal = admin_principal(BranchId::new());
+        let request = build_guard_request(
+            &principal,
+            "completion_review",
+            principal.org_id,
+            None,
+            "workflow_run",
+            "waiting-task",
+            WAITING_COMPLETION_DOMAIN,
+        )
+        .unwrap();
+        assert_eq!(
+            request.resource,
+            AuthorizationResource::branchless(principal.org_id, "workflow_run")
+                .with_resource_id("waiting-task")
+        );
+        assert_eq!(
+            request.rls_scope_proof,
+            Some(RlsScopeProof::runtime_role_guc(principal.org_id))
+        );
     }
 
     #[test]

@@ -307,27 +307,9 @@ async fn count(pool: &PgPool, table: &str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
 }
 
-async fn seed_branch(pool: &PgPool, org: OrgId, tag: &str) -> BranchId {
-    let region: Uuid =
-        sqlx::query_scalar("INSERT INTO regions (name, org_id) VALUES ($1, $2) RETURNING id")
-            .bind(format!("workflow-context-{tag}"))
-            .bind(*org.as_uuid())
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    BranchId::from_uuid(
-        sqlx::query_scalar(
-            "INSERT INTO branches (region_id, name, org_id) VALUES ($1, $2, $3) RETURNING id",
-        )
-        .bind(region)
-        .bind(format!("workflow-context-{tag}"))
-        .bind(*org.as_uuid())
-        .fetch_one(pool)
-        .await
-        .unwrap(),
-    )
-}
-
+#[path = "support/workflow_object_context_api_branch.rs"]
+mod branch_fixture;
+use branch_fixture::seed_branch;
 async fn seed_org(pool: &PgPool, org: OrgId) {
     sqlx::query(
         "INSERT INTO organizations (id, slug, name) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING",

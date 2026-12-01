@@ -2,6 +2,9 @@ type: object
 required:
 - items
 properties:
+  next_offset:
+    type: [integer, 'null']
+    format: int64
   items:
     type: array
     items:

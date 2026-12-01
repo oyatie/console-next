@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [evaluation]
+operationId: listEvaluationEnrollmentCandidates
+summary: Search tenant employees or linked active manager accounts by name or employee number
+security: [{ bearerAuth: [] }]
+parameters:
+  - { in: query, name: search, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+  - { in: query, name: managers, schema: { type: boolean, default: false } }
+  - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 4294967295, default: 0 } }
+responses:
+  '200': { description: Thirty matching candidates and one lookahead for pagination., content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EvaluationEnrollmentCandidate' } } } } }
+  '422': { $ref: '#/components/responses/ValidationError' }
+  '400': { $ref: '#/components/responses/BadRequest' }
+  '401': { $ref: '#/components/responses/Unauthorized' }
+  '403': { $ref: '#/components/responses/Forbidden' }
+  '500': { $ref: '#/components/responses/InternalServerError' }
+  '503': { $ref: '#/components/responses/ServiceUnavailable' }

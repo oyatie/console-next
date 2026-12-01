@@ -55,7 +55,7 @@ pub(crate) async fn compose(
     let mut members = crate::asof::membership::load(tx, point).await?;
     let scheduled = crate::asof::projection::apply(tx, point, &mut tree, &mut members).await?;
     let represented = crate::asof::placements::represented(tx, point).await?;
-    let entities = crate::read::entities_at(tx, None, granted, false, point).await?;
+    let entities = crate::read::entity_records_at(tx, None, granted, false, point).await?;
     let counts = crate::asof::membership::count(
         &mut tree,
         &mut members,
@@ -100,7 +100,7 @@ pub(crate) async fn compose(
                 org_unit_id: site.copied(),
                 workplace_kind: w.kind_code.clone(),
                 code: w.code.clone(),
-                head: None,
+                head: w.head.clone(),
                 headcount: counts.workplaces.get(&w.id).map_or(0, |n| n.0),
                 direct_headcount: site.map_or(0, |s| tree.units[s].direct),
                 dispatched_headcount: counts.workplaces.get(&w.id).map_or(0, |n| n.1),

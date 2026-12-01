@@ -2,17 +2,23 @@
 //! copied here: observations retain KPI-definition and evidence references only.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod corrections;
+use corrections::{create_diagnostic, create_finding};
 mod openapi;
+mod options;
+mod references;
+mod validation;
 pub use openapi::OPENAPI_FRAGMENT;
+use validation::{allowed, required};
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use console_kernel_core::{AuditAction, AuditEvent, BranchScope, KernelError, OrgId, UserId};
+use console_kernel_core::{AuditAction, AuditEvent, KernelError, OrgId, UserId};
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Action, Feature, Principal, authorize_org_wide};
+use console_platform_authz::{Feature, Principal, permit_consulting, permit_organization};
 use console_platform_db::{DbError, with_audits, with_org_conn};
 use console_platform_request_context::{RequestContextError, current_audit_context, current_org};
 use serde::{Deserialize, Serialize};
@@ -21,6 +27,9 @@ use sqlx::{PgPool, Postgres, Row};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+pub const CONSULTING_REFERENCE_SOURCES: &str = "/api/v1/consulting/reference-sources";
+pub const CONSULTING_REFERENCES: &str = "/api/v1/consulting/reference-bindings";
+pub const CONSULTING_OPTIONS_PATH: &str = "/api/v1/consulting/options";
 pub const CONSULTING_ENGAGEMENTS_PATH: &str = "/api/v1/consulting/engagements";
 pub const CONSULTING_ENGAGEMENT_PATH: &str = "/api/v1/consulting/engagements/{engagement_id}";
 pub const CONSULTING_DIAGNOSTICS_PATH: &str =
@@ -35,6 +44,9 @@ pub const CONSULTING_OBSERVATIONS_PATH: &str =
     "/api/v1/consulting/engagements/{engagement_id}/observations";
 pub const CONSULTING_HISTORY_PATH: &str = "/api/v1/consulting/engagements/{engagement_id}/history";
 pub const CONSULTING_ROUTE_PATHS: &[&str] = &[
+    CONSULTING_REFERENCE_SOURCES,
+    CONSULTING_REFERENCES,
+    CONSULTING_OPTIONS_PATH,
     CONSULTING_ENGAGEMENTS_PATH,
     CONSULTING_ENGAGEMENT_PATH,
     CONSULTING_DIAGNOSTICS_PATH,
@@ -60,6 +72,12 @@ pub fn router(state: ConsultingRestState) -> Router {
     let verifier = state.jwt_verifier.clone();
     let pool = state.pool.clone();
     let router = Router::new()
+        .route(CONSULTING_REFERENCE_SOURCES, get(references::list))
+        .route(
+            CONSULTING_REFERENCES,
+            get(references::binding).post(references::bind),
+        )
+        .route(CONSULTING_OPTIONS_PATH, get(options::list_options))
         .route(
             CONSULTING_ENGAGEMENTS_PATH,
             get(list_engagements).post(create_engagement),
@@ -84,7 +102,9 @@ pub fn router(state: ConsultingRestState) -> Router {
         )
         .route(CONSULTING_HISTORY_PATH, get(list_history))
         .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool)
+    console_platform_request_context::with_request_context(router, verifier, pool).layer(
+        axum::Extension(console_platform_request_context::tenant_module::TenantModule::Consulting),
+    )
 }
 
 #[derive(Deserialize)]
@@ -137,54 +157,7 @@ struct Engagement {
 /// returning 0 in every deployed database. Until then this is live compatibility
 /// code, not dead code, and `legacy_component_array_replay_survives_rfc3339_switch`
 /// in `backend/app/tests/consulting_engagement_api.rs` proves it.
-mod engagement_timestamp {
-    use serde::de::Error as _;
-    use serde::{Deserialize, Deserializer, Serializer};
-    use time::format_description::well_known::Rfc3339;
-    use time::{Date, OffsetDateTime, Time, UtcOffset};
-
-    /// `time`'s two persisted shapes: RFC 3339 (current) and the component array
-    /// its non-human-readable `Serialize` impl emits (legacy, read-only).
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Stored {
-        Rfc3339(String),
-        LegacyComponents(i32, u16, u8, u8, u8, u32, i8, i8, i8),
-    }
-
-    pub(super) fn serialize<S: Serializer>(
-        value: &OffsetDateTime,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        time::serde::rfc3339::serialize(value, serializer)
-    }
-
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<OffsetDateTime, D::Error> {
-        match Stored::deserialize(deserializer)? {
-            Stored::Rfc3339(raw) => OffsetDateTime::parse(&raw, &Rfc3339).map_err(D::Error::custom),
-            Stored::LegacyComponents(
-                year,
-                ordinal,
-                hour,
-                minute,
-                second,
-                nanosecond,
-                offset_hours,
-                offset_minutes,
-                offset_seconds,
-            ) => {
-                let date = Date::from_ordinal_date(year, ordinal).map_err(D::Error::custom)?;
-                let time = Time::from_hms_nano(hour, minute, second, nanosecond)
-                    .map_err(D::Error::custom)?;
-                let offset = UtcOffset::from_hms(offset_hours, offset_minutes, offset_seconds)
-                    .map_err(D::Error::custom)?;
-                Ok(date.with_time(time).assume_offset(offset))
-            }
-        }
-    }
-}
+mod engagement_timestamp;
 
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -199,6 +172,8 @@ struct EngagementDetail {
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
 struct Diagnostic {
+    supersedes_id: Option<Uuid>,
+    correction_reason: Option<String>,
     id: Uuid,
     summary: String,
     document_id: Option<Uuid>,
@@ -208,6 +183,8 @@ struct Diagnostic {
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
 struct Finding {
+    supersedes_id: Option<Uuid>,
+    correction_reason: Option<String>,
     id: Uuid,
     diagnostic_id: Uuid,
     statement: String,
@@ -266,12 +243,16 @@ struct CreateEngagement {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CreateDiagnostic {
+    supersedes_id: Option<Uuid>,
+    correction_reason: Option<String>,
     summary: String,
     document_id: Option<Uuid>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CreateFinding {
+    supersedes_id: Option<Uuid>,
+    correction_reason: Option<String>,
     diagnostic_id: Uuid,
     statement: String,
     evidence_id: Uuid,
@@ -393,86 +374,6 @@ async fn get_engagement(
     })
 }
 
-async fn create_diagnostic(
-    State(state): State<ConsultingRestState>,
-    headers: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(body): Json<CreateDiagnostic>,
-) -> Result<(StatusCode, Json<Diagnostic>), RestError> {
-    let actor = principal(&state, &headers).await?;
-    require(&actor, true)?;
-    required(&body.summary, "summary")?;
-    let org = current_org().map_err(rest_error_from_request_context)?;
-    let actor_id = *actor.user_id.as_uuid();
-    let item = with_audits(&state.pool, org, |tx| Box::pin(async move {
-        ensure_writable_engagement(tx, id).await?;
-        require_reference_kind(tx, body.document_id, "DOCUMENT").await?;
-        let row = sqlx::query("INSERT INTO consulting_diagnostics (org_id, engagement_id, summary, document_id, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id, summary, document_id, created_at")
-            .bind(*org.as_uuid()).bind(id).bind(body.summary.trim()).bind(body.document_id).bind(actor_id)
-            .fetch_one(tx.as_mut()).await?;
-        let engagement_version = version(tx, id).await?;
-        let audit = insert_history(
-            tx,
-            *org.as_uuid(),
-            id,
-            actor_id,
-            "diagnostic.recorded",
-            None,
-            None,
-            engagement_version,
-            serde_json::json!({"diagnostic_id": row.try_get::<Uuid, _>("id")?}),
-        ).await?;
-        let item = diagnostic(&row).map_err(DbError::from)?;
-        Ok((item, vec![audit]))
-    })).await.map_err(RestError::conflict_or_db)?;
-    Ok((StatusCode::CREATED, Json(item)))
-}
-
-async fn create_finding(
-    State(state): State<ConsultingRestState>,
-    headers: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(body): Json<CreateFinding>,
-) -> Result<(StatusCode, Json<Finding>), RestError> {
-    let actor = principal(&state, &headers).await?;
-    require(&actor, true)?;
-    required(&body.statement, "statement")?;
-    let org = current_org().map_err(rest_error_from_request_context)?;
-    let actor_id = *actor.user_id.as_uuid();
-    let item = with_audits(&state.pool, org, |tx| Box::pin(async move {
-        ensure_writable_engagement(tx, id).await?;
-        require_reference_kind(tx, Some(body.evidence_id), "EVIDENCE").await?;
-        require_reference_kind(tx, body.document_id, "DOCUMENT").await?;
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM consulting_diagnostics WHERE id=$1 AND engagement_id=$2)")
-            .bind(body.diagnostic_id).bind(id).fetch_one(tx.as_mut()).await?;
-        if !exists {
-            return Err(DbError::Sqlx(sqlx::Error::RowNotFound));
-        }
-        let row = sqlx::query("INSERT INTO consulting_findings (org_id,engagement_id,diagnostic_id,statement,evidence_id,document_id,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,diagnostic_id,statement,evidence_id,document_id,created_at")
-            .bind(*org.as_uuid()).bind(id).bind(body.diagnostic_id).bind(body.statement.trim())
-            .bind(body.evidence_id).bind(body.document_id).bind(actor_id)
-            .fetch_one(tx.as_mut()).await?;
-        let engagement_version = version(tx, id).await?;
-        let audit = insert_history(
-            tx,
-            *org.as_uuid(),
-            id,
-            actor_id,
-            "finding.recorded",
-            None,
-            None,
-            engagement_version,
-            serde_json::json!({
-                "finding_id": row.try_get::<Uuid, _>("id")?,
-                "evidence_id": body.evidence_id,
-            }),
-        ).await?;
-        let item = finding(&row).map_err(DbError::from)?;
-        Ok((item, vec![audit]))
-    })).await.map_err(RestError::conflict_or_db)?;
-    Ok((StatusCode::CREATED, Json(item)))
-}
-
 async fn create_initiative(
     State(state): State<ConsultingRestState>,
     headers: HeaderMap,
@@ -491,9 +392,10 @@ async fn create_initiative(
     let org = current_org().map_err(rest_error_from_request_context)?;
     let actor_id = *actor.user_id.as_uuid();
     let item = with_audits(&state.pool, org, |tx| Box::pin(async move {
+        corrections::lock_revision_chain(tx, id).await?;
         ensure_writable_engagement(tx, id).await?;
         require_reference_kind(tx, Some(body.kpi_definition_id), "KPI_DEFINITION").await?;
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM consulting_findings WHERE id=$1 AND engagement_id=$2)")
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM consulting_findings f WHERE f.id=$1 AND f.engagement_id=$2 AND NOT EXISTS(SELECT 1 FROM consulting_findings newer WHERE newer.supersedes_id=f.id))")
             .bind(body.finding_id).bind(id).fetch_one(tx.as_mut()).await?;
         if !exists {
             return Err(DbError::Sqlx(sqlx::Error::RowNotFound));
@@ -532,6 +434,11 @@ async fn transition(
     let actor = principal(&state, &headers).await?;
     require(&actor, true)?;
     required(&body.reason, "reason")?;
+    if body.approval_id.is_some() && body.to_status != "APPROVED" {
+        return Err(RestError::kernel(KernelError::validation(
+            "approvalId applies only to approval",
+        )));
+    }
     let org = current_org().map_err(rest_error_from_request_context)?;
     let actor_id = *actor.user_id.as_uuid();
     let value = with_audits(&state.pool, org, |tx| Box::pin(async move {
@@ -614,7 +521,7 @@ async fn record_observation(
     let actor_id = *actor.user_id.as_uuid();
     let item = with_audits(&state.pool, org, |tx| Box::pin(async move {
         let engagement = ensure_writable_engagement(tx, id).await?;
-        if engagement.status != "IMPLEMENTED" {
+        if !matches!(engagement.status.as_str(), "IMPLEMENTED" | "MEASURED") {
             return Err(DbError::Sqlx(sqlx::Error::Protocol(
                 "implementation review must be completed before a benefit observation".into(),
             )));
@@ -671,8 +578,8 @@ async fn detail(
 ) -> Result<Option<EngagementDetail>, DbError> {
     let row=sqlx::query("SELECT id,customer_id,customer_document_id,ontology_instance_id,title,status,approval_id,workflow_execution_id,version,created_at,updated_at FROM consulting_engagements WHERE id=$1").bind(id).fetch_optional(tx.as_mut()).await?;
     let Some(row) = row else { return Ok(None) };
-    let diagnostics=sqlx::query("SELECT id,summary,document_id,created_at FROM consulting_diagnostics WHERE engagement_id=$1 ORDER BY created_at").bind(id).fetch_all(tx.as_mut()).await?.iter().map(diagnostic).collect::<Result<_,_>>()?;
-    let findings=sqlx::query("SELECT id,diagnostic_id,statement,evidence_id,document_id,created_at FROM consulting_findings WHERE engagement_id=$1 ORDER BY created_at").bind(id).fetch_all(tx.as_mut()).await?.iter().map(finding).collect::<Result<_,_>>()?;
+    let diagnostics=sqlx::query("SELECT id,summary,document_id,created_at,supersedes_id,correction_reason FROM consulting_diagnostics WHERE engagement_id=$1 ORDER BY created_at").bind(id).fetch_all(tx.as_mut()).await?.iter().map(diagnostic).collect::<Result<_,_>>()?;
+    let findings=sqlx::query("SELECT id,diagnostic_id,statement,evidence_id,document_id,created_at,supersedes_id,correction_reason FROM consulting_findings WHERE engagement_id=$1 ORDER BY created_at").bind(id).fetch_all(tx.as_mut()).await?.iter().map(finding).collect::<Result<_,_>>()?;
     let initiatives=sqlx::query("SELECT id,finding_id,title,hypothesis,kpi_definition_id,target_direction,created_at FROM consulting_initiatives WHERE engagement_id=$1 ORDER BY created_at").bind(id).fetch_all(tx.as_mut()).await?.iter().map(initiative).collect::<Result<_,_>>()?;
     let observations=sqlx::query("SELECT id,initiative_id,kpi_definition_id,evidence_id,observed_at,note,created_at FROM consulting_benefit_observations WHERE engagement_id=$1 ORDER BY observed_at").bind(id).fetch_all(tx.as_mut()).await?.iter().map(observation).collect::<Result<_,_>>()?;
     Ok(Some(EngagementDetail {
@@ -799,6 +706,8 @@ fn engagement(row: &sqlx::postgres::PgRow) -> Result<Engagement, sqlx::Error> {
 }
 fn diagnostic(row: &sqlx::postgres::PgRow) -> Result<Diagnostic, sqlx::Error> {
     Ok(Diagnostic {
+        supersedes_id: row.try_get("supersedes_id")?,
+        correction_reason: row.try_get("correction_reason")?,
         id: row.try_get("id")?,
         summary: row.try_get("summary")?,
         document_id: row.try_get("document_id")?,
@@ -807,6 +716,8 @@ fn diagnostic(row: &sqlx::postgres::PgRow) -> Result<Diagnostic, sqlx::Error> {
 }
 fn finding(row: &sqlx::postgres::PgRow) -> Result<Finding, sqlx::Error> {
     Ok(Finding {
+        supersedes_id: row.try_get("supersedes_id")?,
+        correction_reason: row.try_get("correction_reason")?,
         id: row.try_get("id")?,
         diagnostic_id: row.try_get("diagnostic_id")?,
         statement: row.try_get("statement")?,
@@ -848,42 +759,26 @@ fn history(row: &sqlx::postgres::PgRow) -> Result<History, sqlx::Error> {
         occurred_at: row.try_get("occurred_at")?,
     })
 }
-fn allowed(from: &str, to: &str) -> bool {
-    matches!(
-        (from, to),
-        ("DRAFT", "PROPOSED")
-            | ("PROPOSED", "APPROVED")
-            | ("APPROVED", "IMPLEMENTED")
-            | ("IMPLEMENTED", "MEASURED")
-            | ("MEASURED", "SUSTAINED")
-            | ("MEASURED", "CORRECTIVE")
+#[must_use]
+pub fn consulting_access(principal: &Principal) -> (bool, bool) {
+    (
+        require(principal, false).is_ok(),
+        require(principal, true).is_ok(),
     )
 }
-fn required(value: &str, field: &str) -> Result<(), RestError> {
-    if value.trim().is_empty() {
-        Err(RestError::kernel(KernelError::validation(format!(
-            "{field} is required"
-        ))))
-    } else {
-        Ok(())
-    }
+
+fn require_customer_read(principal: &Principal) -> Result<(), RestError> {
+    console_platform_authz::authorize_capability(principal, Feature::WorkOrderReadAll.into())
+        .map_err(RestError::kernel)
 }
+
 fn require(principal: &Principal, write: bool) -> Result<(), RestError> {
     let feature = if write {
         Feature::ConsultingManage
     } else {
         Feature::ConsultingRead
     };
-    let action = Action::new(feature);
-    let allowed = match &principal.branch_scope {
-        BranchScope::All => authorize_org_wide(principal, action),
-        // Engagements do not carry a branch/site key. Allowing any one branch to
-        // authorize an org-wide row would widen that branch's authority.
-        BranchScope::Branches(_) => Err(KernelError::forbidden(
-            "consulting engagements require organization-wide authority",
-        )),
-    };
-    allowed.map_err(RestError::kernel)
+    permit_consulting(principal, feature).map_err(RestError::kernel)
 }
 async fn principal(
     state: &ConsultingRestState,
@@ -1012,52 +907,4 @@ impl IntoResponse for RestError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn request_hash_is_stable_lowercase_sha256() {
-        let body = CreateEngagement {
-            customer_id: Uuid::from_u128(0x22222222_2222_2222_2222_222222222222),
-            customer_document_id: Some(Uuid::from_u128(0x11111111_1111_1111_1111_111111111111)),
-            ontology_instance_id: Some(Uuid::from_u128(0x33333333_3333_3333_3333_333333333333)),
-            title: " Stabilize operations ".to_owned(),
-            idempotency_key: "stable-hash-fixture".to_owned(),
-        };
-
-        let hash = request_hash(&body);
-
-        assert_eq!(
-            hash,
-            "9b6be0adc1d8155f7b4f54313c7039792b8b31638f411ae7f041233dbe7e672c"
-        );
-        assert_eq!(hash.len(), 64);
-        assert!(
-            hash.bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        );
-    }
-
-    #[test]
-    fn missing_org_request_context_fails_closed() {
-        let error = rest_error_from_request_context(RequestContextError::MissingOrg);
-
-        assert_eq!(error.status, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(error.code, "internal");
-        assert_eq!(error.message, "no tenant context is bound");
-    }
-
-    #[test]
-    fn idempotency_payload_mismatch_is_a_conflict() {
-        let error = RestError::conflict_or_db(DbError::Sqlx(sqlx::Error::Protocol(
-            "idempotency key was already used with a different request payload".into(),
-        )));
-
-        assert_eq!(error.status, StatusCode::CONFLICT);
-        assert_eq!(error.code, "conflict");
-        assert_eq!(
-            error.message,
-            "idempotency key was already used with a different request payload"
-        );
-    }
-}
+mod tests;

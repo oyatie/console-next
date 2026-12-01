@@ -67,6 +67,7 @@ export const koAccessLog: Record<keyof typeof enAccessLog, string> = {
   "accessLog.filters": "접속기록 필터",
   "accessLog.appliedFilters": "적용한 필터",
   "accessLog.filterInvalid": "필터를 확인하십시오",
+  "accessLog.actorNameUnconfirmed": "이름 미확인",
   "accessLog.actorUnavailable": "선택할 수 없는 접속자",
   "accessLog.filtersUnavailable": "필터를 사용할 수 없습니다",
   "accessLog.filtersUnavailableReason": "접속자·IP 주소 검색으로 기록을 확인하십시오.",
@@ -134,4 +135,5 @@ export const koAccessLog: Record<keyof typeof enAccessLog, string> = {
   "accessLog.review.error.incomplete": "점검을 완료하기 전에 확인 대상 소견을 먼저 기록하십시오.",
   "accessLog.review.error.tenantOnly": "월간 접속기록 점검에는 고객 전체 감사 권한이 필요합니다.",
   "accessLog.review.inspectorTitle": "접속 증적 · 점검 확인",
+  "accessLog.review.error.selfReview": "본인의 접속기록은 직접 점검하거나 종료할 수 없습니다.",
 };

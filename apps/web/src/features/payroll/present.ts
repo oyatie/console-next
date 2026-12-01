@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
+import { payrollErrorMessageKey } from "./domain/run-lifecycle";
 import { fmtNumber } from "@console/i18n/format";
 import { legacyPayrollBlockers } from "@console/i18n/payroll-blockers";
 import type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "./api";
 import {
-  buildCompactRunStages,
-  shortMonthDay,
   type PayrollLineSummary,
   type PayrollRunDetail,
 } from "./domain/run-register";
@@ -85,16 +84,9 @@ export function buildRunCsvHeader(): string[] {
 }
 
 export function buildRunStageSteps(run: PayrollRunDetail["run"]) {
-  return buildCompactRunStages(run.status).map(step => ({
+  return runStages(run.status).map(step => ({
     ...step,
-    label:
-      step.key === "calc"
-        ? t("payroll.run.CALCULATED")
-        : step.key === "approval"
-          ? run.status === "SUBMITTED"
-            ? t("payroll.run.SUBMITTED")
-            : t("payroll.run.stagePendingApproval")
-          : t("payroll.run.stagePayDate", { date: shortMonthDay(run.pay_date) }),
+    label: t(`payroll.stage.${step.key}`),
   }));
 }
 
@@ -151,5 +143,35 @@ export function buildRunStatusSegments({
           },
         ]
       : []),
+  ];
+}
+
+export function payrollLifecycleError(code: string) {
+  const key = payrollErrorMessageKey(code);
+  return key && isMessageId(key) ? t(key) : undefined;
+}
+
+type EmployerReceipt = NonNullable<PayrollLineSummary["employer_contributions"]>;
+type EmployerPremium = NonNullable<EmployerReceipt["workers_compensation"]>;
+function premiumLabel(p: EmployerPremium | null) {
+  if (!p) return t("payrollRun.employer.missing");
+  if (p.method === "EXEMPT") return t("payrollRun.employer.exempt");
+  if (p.amount_won === null) return t("payrollRun.employer.awaitAgency", { ppm: fmtNumber(p.rate_ppm ?? 0) });
+  const amount = t("payroll.employee.won", { amount: fmtNumber(p.amount_won) });
+  if (p.method === "AGENCY_AMOUNT") return t("payrollRun.employer.assessed", { amount });
+  const result = t("payrollRun.employer.computed", { amount, ppm: fmtNumber(p.rate_ppm!), base: fmtNumber(p.assessment_base_won!) });
+  if (p.industry_code) return t("payrollRun.employer.industry", { result, code: p.industry_code, commute: fmtNumber(p.commuting_rate_ppm ?? 0) });
+  return result;
+}
+
+export function employerPremiumRows(receipt?: EmployerReceipt | null) {
+  if (!receipt) return [{ key: "insurance-status", label: t("payrollRun.employer.evidence"), value: t("payrollRun.employer.missing") }];
+  if (receipt.requires_placement_review) return [{ key: "insurance-status", label: t("payrollRun.employer.evidence"),
+    value: t("payrollRun.employer.placementReview", { reference: receipt.evidence_ref }) }];
+  return [
+    { key: "stabilization", label: t("payrollRun.employer.stabilization"), value: premiumLabel(receipt.employment_stabilization) },
+    { key: "workers-compensation", label: t("payrollRun.employer.accident"), value: premiumLabel(receipt.workers_compensation) },
+    { key: "insurance-source", label: t("payrollRun.employer.evidence"), value: t("payrollRun.employer.reference",
+      { month: receipt.assessment_month, reference: receipt.evidence_ref }) },
   ];
 }

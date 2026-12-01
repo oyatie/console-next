@@ -48,6 +48,11 @@ export const closesQuery = (month: string, branch_id?: string) => get("/api/v1/a
 export const exceptionDetailQuery = (exception_id: string) =>
   get("/api/v1/attendance/exceptions/{exception_id}", { params: { path: { exception_id } } });
 export const week52Query = (date: string, branch_id?: string) => get("/api/v1/attendance/week52", { params: { query: { week_start: isDate(date) ? addDays(nextMonday(date), -7) : date, branch_id } } });
+export type OvertimeDecisionInput = S["AttendanceOvertimeDecisionInput"];
+export const overtimeDecisionsQuery = (employee_id: string, work_date: string) =>
+  get("/api/v1/attendance/people/{employee_id}/overtime-decisions", { params: { path: { employee_id }, query: { work_date } } });
+export const recordOvertimeDecision = (employee_id: string, body: OvertimeDecisionInput, key: string) =>
+  unwrap(api.POST("/api/v1/attendance/people/{employee_id}/overtime-decisions", { params: { path: { employee_id }, ...idem(key) }, body }));
 export type Week52Row = S["AttendanceWeek52Row"];
 
 // Previews write nothing: they answer what a command would do, and the server re-checks it at commit.

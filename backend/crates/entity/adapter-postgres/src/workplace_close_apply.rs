@@ -10,10 +10,11 @@ use console_kernel_core::{AuditEvent, OrgId, TraceContext, UserId, WriteClass};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::closure::{apply_workplace_status, close_one, per_record};
+use crate::closure::{apply_workplace_status, per_record};
 use crate::command::{Outcome, claim, finish};
 use crate::org_tree;
 use crate::org_units::{OrgUnitSetupWritePort, port_refusal};
+use crate::revision_copy::{Copy, RevisionAt, append_copy};
 use crate::workplace_close_plan::CloseScope;
 use crate::{PgEntityError, Tx, admit, audit, today_kst};
 
@@ -162,6 +163,20 @@ pub async fn close(
     let today = today_kst(tx).await?;
     let actor = who.actor();
     let id = scope.workplace_id;
+    // As in a direct revision, record the planner before the head transition captures the filing owner.
+    append_copy(
+        tx,
+        false,
+        id,
+        Copy::Closed(on),
+        console_entity_domain::SystemReason::WorkplaceClosed.as_str(),
+        RevisionAt {
+            admitted,
+            actor: who.user,
+            command: per_record(who.command, id),
+        },
+    )
+    .await?;
     apply_workplace_status(
         tx,
         &actor,
@@ -172,17 +187,6 @@ pub async fn close(
         today,
         admitted,
         port,
-    )
-    .await?;
-    close_one(
-        tx,
-        false,
-        id,
-        on,
-        console_entity_domain::SystemReason::WorkplaceClosed.as_str(),
-        admitted,
-        who.user,
-        per_record(who.command, id),
     )
     .await
 }

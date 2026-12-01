@@ -1,84 +1,30 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { installFaultClock } from "./fault-clock";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { expectAxe, fits } from "../a11y";
-import { AT, id } from "../mock/fixtures";
-import { mockScreen } from "../mock/screen";
-import { screens } from "./registry";
+import { seededDateStyle, seededExperience } from "../experience";
+import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
+import { failure, id } from "../mock/fixtures";
+import { mockRoute } from "../mock/route";
+import { filtersFixture } from "./access-log-filters-fixture";
 import { expectStable, recordShifts } from "../stability";
 
-async function filtersFixture(page: Page) {
-  const shell = await mockScreen(page, screens[0], "empty");
-  const requests: URLSearchParams[] = [];
-  await page.route(url => url.pathname === "/api/v1/access/access-log", async route => {
-    const query = new URL(route.request().url()).searchParams;
-    requests.push(query);
-    const items = query.get("action") === "employee.rrn_reveal" ? [] : [{
-      event_id: id(7100), created_at: AT, occurred_at: AT, actor_id: id(101), actor_name: "김민수",
-      principal_type: "TENANT_USER", action: "employee.export", target_type: "employee", subject_count: 1,
-      ip: "203.0.113.10", outcome: "ALLOWED", export_purpose: "급여 신고", row_count: 1, flags: ["download"],
-    }];
-    await route.fulfill({ json: {
-      period: { from: "2026-10-01", to: "2026-11-01", time_zone: "Asia/Seoul", closed: true },
-      totals: { events: items.length, flagged: items.length, by_flag: { download: items.length } },
-      items, next_cursor: null,
-      filter_options: {
-        actors: [{ id: id(101), label: "김민수" }],
-        actions: [{ id: "employee.export", label_key: "accessLog.action.employee.export" }, { id: "employee.rrn_reveal", label_key: "accessLog.action.employee.rrn_reveal" }],
-        target_types: [{ id: "employee", label_key: "accessLog.target.employee" }],
-      },
-    } });
-  });
-  return { ...shell, requests };
-}
+test.beforeAll(() => loadCatalog("ko"));
 
-for (const state of ["available", "absent", "failed", "search_invalid"] as const) {
-  test(`access-log actor availability waits for loaded choices: ${state} @ui-state`, async ({ page }, testInfo) => {
-    if (state === "failed") await installFaultClock(page);
-    await page.setViewportSize({ width: 390, height: 900 });
-    await page.addInitScript(() => localStorage.setItem("console.theme", "dark"));
-    const fixture = await filtersFixture(page);
-    let release!: () => void;
-    const response = new Promise<void>(resolve => { release = resolve; });
-    await page.route(url => url.pathname === "/api/v1/access/access-log", async route => {
-      await response;
-      if (state === "failed" || state === "search_invalid") {
-        await route.fulfill({ status: state === "failed" ? 503 : 422, json: { error: { code: state === "failed" ? "service_unavailable" : "search_invalid", message: "unavailable" } } });
-      } else await route.fallback();
-    });
-    try {
-      await page.goto(`/audit/access-log?period=2026-10&actor=${id(state === "absent" ? 102 : 101)}${state === "search_invalid" ? "&search=invalid" : ""}`);
-      await expect(page.getByRole("status", { name: /^불러오는 중/ })).toBeVisible();
-      await expect(page.getByText("선택할 수 없는 접속자", { exact: true })).toHaveCount(0);
-      await expect(page.getByLabel("적용한 필터", { exact: true })).toHaveCount(0);
-      release();
-      if (state === "failed" || state === "search_invalid") {
-        await expect(page.getByRole("button", { name: "다시 불러오기", exact: true })).toBeVisible();
-        await expect(page.getByText("선택할 수 없는 접속자", { exact: true })).toHaveCount(0);
-        await expect(page.getByLabel("적용한 필터", { exact: true })).toHaveCount(0);
-      } else {
-        await expect(page.getByRole("grid")).toBeVisible();
-        await expect(page.getByLabel("적용한 필터", { exact: true })).toHaveText(`접속자${state === "available" ? "김민수" : "선택할 수 없는 접속자"}`);
-      }
-      await fits(page, `audit actor ${state}`);
-      await expectAxe(page, `audit actor ${state}`);
-      await page.screenshot({ path: testInfo.outputPath(`actor-${state}.png`), fullPage: true });
-      expect(fixture.unexpected).toEqual([]);
-    } finally { release(); fixture.release(); }
-  });
-}
-
-test("access-log keeps filter selection disabled after the page read fails @ui-state", async ({ page }, testInfo) => {
-  await installFaultClock(page);
+for (const [status, code] of [[503, "service_unavailable"], [422, "search_invalid"]] as const) test(`access-log disables filters and explains unavailable monthly review after ${code} @ui-state`, async ({ page }, testInfo) => {
+  if (status === 503) await installFaultClock(page);
   await page.setViewportSize({ width: 390, height: 900 });
   await page.addInitScript(() => localStorage.setItem("console.theme", "dark"));
   const fixture = await filtersFixture(page);
-  await page.route(url => url.pathname === "/api/v1/access/access-log",
-    route => route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "unavailable" } } }));
+  await mockRoute(page, "get", "/api/v1/access/access-log", { status, json: failure(code) });
   try {
     await page.goto("/audit/access-log?period=2026-10");
-    await expect(page.getByRole("heading", { name: "불러오지 못했습니다", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "필터 선택", exact: true })).toBeDisabled();
+    await expect(page.getByRole("heading", { name: t("common.loadFailed.title"), exact: true })).toBeVisible();
+    const review = page.getByRole("button", { name: t("accessLog.review.open"), exact: true });
+    await expect(review).toBeDisabled();
+    await expect(review).toHaveAccessibleDescription(t(status === 503 ? "common.read.failedReason" : "common.failed.code.search_invalid"));
+    await expect(page.getByRole("button", { name: t("accessLog.chooseFilters"), exact: true })).toBeDisabled();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await fits(page, "audit page read failure");
     await expectAxe(page, "audit page read failure");
@@ -151,7 +97,7 @@ test("access-log date-only apply clears unavailable choices shown as All @ui-sta
   } finally { fixture.release(); }
 });
 
-test("access-log refusal offers recovery without retry and resolves actor names @ui-state", async ({ page }) => {
+test("access-log refusal offers recovery without retry and resolves actor names @ui-state", async ({ page, storageState }) => {
   const fixture = await filtersFixture(page);
   await page.route(url => url.pathname === "/api/v1/access/access-log" && url.searchParams.get("action") === "unavailable",
     route => route.fulfill({ status: 422, json: { error: { code: "filter_invalid", message: "choose an available option" } } }));
@@ -161,7 +107,11 @@ test("access-log refusal offers recovery without retry and resolves actor names 
     await expect(page.getByRole("button", { name: "다시 불러오기", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("적용한 필터", { exact: true })).toContainText("김민수");
     await expect(page.getByLabel("적용한 필터", { exact: true })).not.toContainText(id(101));
-    await expect(page.getByLabel("점검 기간", { exact: true })).toHaveValue("2026-10");
+    if (seededExperience(storageState) === "baseline") {
+      await expect(page.getByLabel("점검 기간", { exact: true })).toHaveValue("2026-10");
+    } else {
+      await expect(page.getByRole("group", { name: t("attendance.period.label"), exact: true })).toContainText(/2026.*10/);
+    }
     expect(fixture.requests.map(params => Object.fromEntries(params))).toEqual([{ flagged: "false", limit: "1" }]);
     await page.getByRole("button", { name: "검색 초기화", exact: true }).click();
     await expect(page.getByRole("grid")).toBeVisible();
@@ -209,7 +159,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
       await expect(actor).toHaveValue(id(101));
       await expect(page.getByLabel("종료일", { exact: true })).toHaveValue("2026. 10. 20.");
       await page.getByRole("button", { name: "닫기", exact: true }).click();
-      await page.getByRole("link", { name: /^확인 대상/ }).click();
+      await page.getByRole("button", { name: t("accessLog.flagged"), exact: true }).click();
       await expect.poll(() => fixture.requests.at(-1)!.get("flagged")).toBe("true");
       expect(fixture.requests.at(-1)!.get("action")).toBe("employee.export");
       await page.getByRole("button", { name: "필터 선택", exact: true }).click();
@@ -281,7 +231,7 @@ test("access-log explains an unavailable server filter @ui-state", async ({ page
 });
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
-  test(`access-log recovers filter choices after refusal at ${width}px in ${theme} @ui-state`, async ({ page }, testInfo) => {
+  test(`access-log recovers filter choices after refusal at ${width}px in ${theme} @ui-state`, async ({ page, storageState }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
     const fixture = await filtersFixture(page);
@@ -295,7 +245,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
       await expect(summary).not.toContainText("unavailable");
       await expect(summary).toContainText("직원 명부 내보내기");
       await expect(summary).toContainText("직원");
-      await expect(summary).toContainText("2026. 10. 05.");
+      await expect(summary).toContainText(fmtDate("2026-10-05", { style: seededDateStyle(storageState) }));
       await expect(page.getByRole("button", { name: "필터 선택", exact: true })).toHaveCount(1);
       await page.getByRole("button", { name: "필터 선택", exact: true }).click();
       await page.getByRole("combobox", { name: "접속자", exact: true }).selectOption({ label: "김민수" });
@@ -323,8 +273,17 @@ for (const state of ["unsupported", "failed", "refused"] as const) {
         : route.fulfill({ status: state === "failed" ? 503 : 403, json: { error: { code: state === "failed" ? "service_unavailable" : "access_denied", message: "unavailable" } } });
     });
     try {
-      await page.goto("/audit/access-log?period=2026-10&actor=unavailable");
-      await expect(page.getByText("필터의 선택 항목과 기간을 확인한 뒤 다시 조회하십시오.", { exact: true })).toBeVisible();
+      await page.goto("/audit/access-log?actor=unavailable");
+      const alert = page.getByRole("alert").filter({ has: page.getByRole("heading", { name: t("accessLog.filterInvalid") }) });
+      await expect(alert).toContainText(t("common.failed.code.filter_invalid"));
+      const review = page.getByRole("button", { name: t("accessLog.review.open"), exact: true });
+      if (state === "unsupported") await expect(review).toBeEnabled();
+      else {
+        await expect(review).toBeDisabled();
+        const reason = state === "failed" ? t("common.read.failedReason") : t("common.failed.permanent", { status: "403" });
+        await expect(review).toHaveAccessibleDescription(reason);
+        await expect(alert.getByText(reason, { exact: false })).toBeVisible();
+      }
       await page.getByRole("button", { name: "필터 선택", exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "접속기록 필터" });
       await expect(sheet.getByRole("combobox")).toHaveCount(0);
@@ -336,12 +295,16 @@ for (const state of ["unsupported", "failed", "refused"] as const) {
   });
 }
 
-test("access-log month changes clear choices from the previous month @ui-state", async ({ page }) => {
+test("access-log month changes clear choices from the previous month @ui-state", async ({ page, storageState }) => {
   const fixture = await filtersFixture(page);
   try {
     await page.goto(`/audit/access-log?period=2026-10&view=all&actor=${id(101)}&action=employee.export&target_type=employee&from=2026-10-05&to=2026-10-20`);
     await expect(page.getByRole("grid")).toBeVisible();
-    await page.getByLabel("점검 기간", { exact: true }).fill("2026-11");
+    if (seededExperience(storageState) === "baseline") {
+      await page.getByLabel("점검 기간", { exact: true }).fill("2026-11");
+    } else {
+      await page.getByRole("button", { name: t("attendanceRecords.toolbar.nextMonth"), exact: true }).click();
+    }
     await expect.poll(() => Object.fromEntries(fixture.requests.at(-1)!)).toEqual({ period: "2026-11", flagged: "false", limit: "200" });
     expect(new URL(page.url()).searchParams.has("actor")).toBe(false);
     expect(fixture.unexpected).toEqual([]);

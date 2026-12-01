@@ -122,7 +122,7 @@ export function PersonCard({ id, month, head }: { id: string; month?: string; he
       q={q}
       tabs={<AttendanceTabNav tab={search.tab ?? "month"} />}
       head={{
-        title: p ? `${p.name} ${p.employee_number ?? ""}`.trim() : t("attendance.title"),
+        title: t("attendance.title"), recordTitle: p && `${p.name} ${p.employee_number ?? ""}`.trim(),
         titleId: "attendance-person-title",
         crumbs: [<Link key="b" to="/attendance" search={back}>{t(`attendance.tab.${search.tab ?? "month"}`)}</Link>],
         meta: p ? (
@@ -149,29 +149,28 @@ export function PersonCard({ id, month, head }: { id: string; month?: string; he
                 />
               </DayBars>
             </RecordSection>
-            {p.history.length > 0 ? (
-              <RecordSection id="att-person-history" no={2} title={t("attendanceRecords.card.historyTitle")}>
-                <ItemList
-                  label={t("attendanceRecords.card.historyTitle")}
-                  items={p.history.map(h => ({
-                    key: h.entry.id,
-                    text: (
-                      <>
-                        {dateText(h.date)} ·{" "}
-                        {h.entry.kind === "VOID" || h.entry.undone ? (
-                          <s>{entryText(h.entry.kind, h.entry.segments)}</s>
-                        ) : (
-                          entryText(h.entry.kind, h.entry.segments)
-                        )}{" "}
-                        · <Chip>{t(`attendanceRecords.source.${h.entry.source}`)}</Chip>
-                        {h.entry.reason && <> · {h.entry.reason}</>}
-                      </>
-                    ),
-                    end: <bdi className="muted">{h.entry.created_by_name}</bdi>,
-                  }))}
-                />
-              </RecordSection>
-            ) : null}
+            <RecordSection id="att-person-history" no={2} title={t("attendanceRecords.card.historyTitle")}>
+              <ItemList
+                label={t("attendanceRecords.card.historyTitle")}
+                empty={t("attendanceRecords.day.noHistory")}
+                items={p.history.map(h => ({
+                  key: h.entry.id,
+                  text: (
+                    <>
+                      {dateText(h.date)} ·{" "}
+                      {h.entry.kind === "VOID" || h.entry.undone ? (
+                        <s>{entryText(h.entry.kind, h.entry.segments)}</s>
+                      ) : (
+                        entryText(h.entry.kind, h.entry.segments)
+                      )}{" "}
+                      · <Chip>{t(`attendanceRecords.source.${h.entry.source}`)}</Chip>
+                      {h.entry.reason && <> · {h.entry.reason}</>}
+                    </>
+                  ),
+                  end: <bdi className="muted">{h.entry.created_by_name}</bdi>,
+                }))}
+              />
+            </RecordSection>
           </>
         ) : null
       }

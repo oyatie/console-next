@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+use super::LifecycleError;
+use console_payroll_domain::employer_insurance::{AccidentAssessment, EmploymentAssessment};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::{Postgres, Transaction};
+use time::Date;
+use uuid::Uuid;
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmployerInsuranceSource {
+    pub legal_entity_id: Uuid,
+    pub workplace_id: Uuid,
+    pub assessment_month: String,
+    pub evidence_ref: String,
+    pub employment_stabilization: Option<EmploymentAssessment>,
+    pub workers_compensation: Option<AccidentAssessment>,
+}
+
+impl EmployerInsuranceSource {
+    pub(super) fn receipt(
+        &self,
+        placement: &(Option<Uuid>, Option<Uuid>),
+        month: &str,
+    ) -> Result<Value, LifecycleError> {
+        if self.assessment_month != month
+            || placement != &(Some(self.legal_entity_id), Some(self.workplace_id))
+            || !(1..=200).contains(&self.evidence_ref.trim().chars().count())
+            || (self.employment_stabilization.is_none() && self.workers_compensation.is_none())
+        {
+            return Err(LifecycleError::Validation("employer insurance requires a matching assessed month, legal entity, workplace and assessment evidence".into()));
+        }
+        let day = Date::parse(
+            &format!("{month}-01"),
+            time::macros::format_description!("[year]-[month]-[day]"),
+        )
+        .map_err(|_| LifecycleError::Validation("invalid insurance assessment month".into()))?;
+        let employment = self
+            .employment_stabilization
+            .as_ref()
+            .map(|item| item.premium(day))
+            .transpose()
+            .map_err(|e| LifecycleError::Validation(e.message))?;
+        let accident = self
+            .workers_compensation
+            .as_ref()
+            .map(|item| item.premium(day))
+            .transpose()
+            .map_err(|e| LifecycleError::Validation(e.message))?;
+        Ok(
+            json!({ "legal_entity_id":self.legal_entity_id,"workplace_id": self.workplace_id,
+            "assessment_month":month, "evidence_ref":self.evidence_ref.trim(),
+            "employment_stabilization":employment, "workers_compensation":accident }),
+        )
+    }
+}
+
+/// Serialize the single active monthly assessment across payroll runs. Voiding a line releases it.
+pub(super) async fn claim_month(
+    tx: &mut Transaction<'_, Postgres>,
+    run: Uuid,
+    employee: Uuid,
+    month: &str,
+) -> Result<(), LifecycleError> {
+    sqlx::query("UPDATE payroll_draft_lines SET employer_assessment_month=($3 || '-01')::date,
+        employer_assessment_entity_id=legal_entity_id, employer_assessment_workplace_id=workplace_id
+        WHERE run_id=$1 AND employee_id=$2 AND calculation_status <> 'VOID'")
+        .bind(run).bind(employee).bind(month).execute(tx.as_mut()).await.map_err(|err| {
+            if err.as_database_error().and_then(|e| e.constraint()) == Some("payroll_active_monthly_employer_assessment") {
+                LifecycleError::InvalidState("another active payroll line already carries this employee's employer assessment for this establishment and month".into())
+            } else { err.into() }
+        })?;
+    Ok(())
+}
+
+/// An employment placement can change after a source revision. Keep its receipt
+/// and claim, and require an amended declaration before using those amounts again.
+pub(super) fn for_calculation(source: Option<&Value>, matches_placement: bool) -> Option<Value> {
+    let mut receipt = source?.get("employer_contributions")?.clone();
+    if !matches_placement {
+        receipt["requires_placement_review"] = json!(true);
+        receipt["employment_stabilization"] = Value::Null;
+        receipt["workers_compensation"] = Value::Null;
+    }
+    Some(receipt)
+}

@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [legal_entity_id, workplace_id, assessment_month, evidence_ref]
+description: Include one or both of the verified employment stabilization and workers compensation assessments.
+properties:
+  legal_entity_id: {type: string, format: uuid}
+  workplace_id: {type: string, format: uuid}
+  assessment_month: {type: string, pattern: '^2026-(0[1-9]|1[0-2])$'}
+  evidence_ref: {type: string, minLength: 1, maxLength: 200}
+  employment_stabilization:
+    oneOf:
+      - type: object
+        additionalProperties: false
+        required: [method, assessment_base_won, employer_class]
+        properties:
+          method: {type: string, enum: [PUBLISHED]}
+          assessment_base_won: {type: integer, format: int64, minimum: 0}
+          employer_class: {type: string, enum: [BELOW150, PRIORITY_SUPPORT150_PLUS, NON_PRIORITY150_TO999, NON_PRIORITY1000_PLUS_OR_PUBLIC]}
+      - type: object
+        additionalProperties: false
+        required: [method, assessed_amount_won]
+        properties:
+          method: {type: string, enum: [AGENCY_AMOUNT]}
+          assessed_amount_won: {type: integer, format: int64, minimum: 0}
+      - type: object
+        additionalProperties: false
+        required: [method]
+        properties:
+          method: {type: string, enum: [EXEMPT]}
+  workers_compensation:
+    oneOf:
+      - type: object
+        additionalProperties: false
+        required: [method, assessment_base_won, industry_code, commuting_covered]
+        properties:
+          method: {type: string, enum: [PUBLISHED]}
+          assessment_base_won: {type: integer, format: int64, minimum: 0}
+          industry_code: {type: string, pattern: '^(000|100|103|200|202|204|206|209|210|218|219|224|226|229|300|400|500|501|510|600|700|800|901|905|907|910|911|913|OVERSEAS_DISPATCH)$'}
+          commuting_covered: {type: boolean}
+      - type: object
+        additionalProperties: false
+        required: [method, assessment_base_won, industry_code, commuting_covered, assigned_industry_rate_ppm]
+        properties:
+          method: {type: string, enum: [INDIVIDUAL]}
+          assessment_base_won: {type: integer, format: int64, minimum: 0}
+          industry_code: {type: string, pattern: '^(000|100|103|200|202|204|206|209|210|218|219|224|226|229|300|400|500|501|510|600|700|800|901|905|907|910|911|913|OVERSEAS_DISPATCH)$'}
+          commuting_covered: {type: boolean}
+          assigned_industry_rate_ppm: {type: integer, minimum: 0, maximum: 4294967295}
+      - type: object
+        additionalProperties: false
+        required: [method, assessed_amount_won]
+        properties:
+          method: {type: string, enum: [AGENCY_AMOUNT]}
+          assessed_amount_won: {type: integer, format: int64, minimum: 0}
+      - type: object
+        additionalProperties: false
+        required: [method]
+        properties:
+          method: {type: string, enum: [EXEMPT]}

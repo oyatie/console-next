@@ -1,4 +1,4 @@
-use console_kernel_core::{BranchId, UserId, WorkOrderId};
+use console_kernel_core::{BranchId, OrgId, UserId, WorkOrderId};
 use sqlx::PgPool;
 
 /// Seed a sync row that was claimed (IN_PROGRESS) but never completed — the
@@ -53,6 +53,7 @@ pub async fn seed_crashed_sync_request(
 }
 
 pub async fn seed_branch(pool: &PgPool, region_name: &str, branch_name: &str) -> BranchId {
+    seed_work_order_enrollment(pool).await;
     let region_id: uuid::Uuid =
         sqlx::query_scalar("INSERT INTO regions (name, org_id) VALUES ($1, '00000000-0000-0000-0000-0000000000a1') RETURNING id")
             .bind(region_name)
@@ -95,6 +96,7 @@ pub async fn seed_user_with_branch(
 /// Only meaningful for a role that is not `SUPER_ADMIN`/`EXECUTIVE`, since those
 /// short-circuit to `BranchScope::All` before the membership read.
 pub async fn seed_user_without_branch(pool: &PgPool, user_id: UserId, role: &str) {
+    seed_work_order_enrollment(pool).await;
     sqlx::query("INSERT INTO users (id, display_name, roles, org_id) VALUES ($1, $2, $3, '00000000-0000-0000-0000-0000000000a1')")
         .bind(*user_id.as_uuid())
         .bind(format!("Branchless {role}"))
@@ -102,6 +104,19 @@ pub async fn seed_user_without_branch(pool: &PgPool, user_id: UserId, role: &str
         .execute(pool)
         .await
         .unwrap();
+}
+
+async fn seed_work_order_enrollment(pool: &PgPool) {
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref)
+         SELECT $1, 'work_orders', true, 'mobile-work-order-fixture'
+         WHERE NOT EXISTS (SELECT 1 FROM tenant_module_enrollments
+                           WHERE org_id = $1 AND module_key = 'work_orders')",
+    )
+    .bind(OrgId::one().as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 pub async fn seed_equipment(pool: &PgPool, branch_id: BranchId, management_no: &str) -> uuid::Uuid {

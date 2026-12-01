@@ -166,8 +166,27 @@ pub async fn ensure_consent(
             org,
         ),
     };
+    if family_accepted(pool, home, family).await? {
+        Ok(())
+    } else {
+        Err(RequestContextError::AccessScope(
+            KernelError::forbidden(PRIVACY_CONSENT_REQUIRED_MESSAGE)
+                .with_code("privacy_consent_required"),
+        ))
+    }
+}
+
+/// Whether the session family accepted the current documents, read in the family's home tenant.
+/// A pool timeout on `begin` marks the request, so the app answers 503, not 500.
+pub(crate) async fn family_accepted(
+    pool: &PgPool,
+    home: OrgId,
+    family: uuid::Uuid,
+) -> Result<bool, RequestContextError> {
     let unavailable = |e: sqlx::Error| RequestContextError::EffectivePolicy(e.to_string());
-    let mut tx = pool.begin().await.map_err(unavailable)?;
+    let mut tx = pool.begin().await.map_err(|e| {
+        RequestContextError::EffectivePolicy(console_platform_db::DbError::begin(e).to_string())
+    })?;
     sqlx::query("SELECT set_config('app.current_org',$1,true)")
         .bind(home.to_string())
         .execute(tx.as_mut())
@@ -179,14 +198,7 @@ pub async fn ensure_consent(
         Err(error) => return Err(unavailable(error)),
     };
     tx.commit().await.map_err(unavailable)?;
-    if accepted {
-        Ok(())
-    } else {
-        Err(RequestContextError::AccessScope(
-            KernelError::forbidden(PRIVACY_CONSENT_REQUIRED_MESSAGE)
-                .with_code("privacy_consent_required"),
-        ))
-    }
+    Ok(accepted)
 }
 
 /// The one predicate used at token issuance, request enforcement and live document changes.
@@ -214,6 +226,14 @@ pub(super) async fn run_tenant(
         return error_response_for(&err);
     }
     let org = principal.org_id;
+    if let Some(module) = request
+        .extensions()
+        .get::<crate::tenant_module::TenantModule>()
+        .copied()
+        && let Some(response) = module.refusal(pool, org).await
+    {
+        return response;
+    }
     let session_id = session_family_id(verifier, request.headers());
     let audit_context = request_audit_context(&request, session_id);
     request.extensions_mut().insert(principal.clone());

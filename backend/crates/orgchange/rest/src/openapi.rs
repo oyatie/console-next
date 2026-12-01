@@ -986,6 +986,24 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/hr/exit-cases/{id}/payment-date",
+        operations: &[Operation {
+            method: "put",
+            body: include_str!(
+                "../openapi/paths/api__v1__hr__exit-cases__id__payment-date.put.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/hr/exit-cases/{id}/payment-runs",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__hr__exit-cases__id__payment-runs.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/hr/exit-cases/{id}/reject",
         operations: &[Operation {
             method: "post",

@@ -12,7 +12,7 @@ mod preview_digest;
 
 pub use checklist::{Checklist, Counts, Step, StepState, Summary, checklist};
 pub use details::{Account, Breakdown, PreviewDetails, RoleActivation, TermsVersion};
-pub use modules::{Module, readiness};
+pub use modules::{Module, ModulePrerequisites, readiness};
 pub use preview::{Item, Preview, Record, Records, backstop, preview};
 pub use preview_digest::{changed_codes, digest_lines};
 
@@ -80,6 +80,10 @@ pub struct SetupFacts {
     /// The actor's own passkeys: with one, a lost device ends the account
     /// (and, for the only ops holder, the tenant's way in).
     pub own_passkeys: i64,
+    /// Overtime rule confirmation step (`overtime`), shown when the attestation store is wired.
+    pub overtime_rule_store_available: bool,
+    pub overtime_rule_attested: bool,
+    pub overtime_step_skipped: bool,
 }
 
 impl SetupFacts {

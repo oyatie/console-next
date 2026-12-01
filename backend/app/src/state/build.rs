@@ -13,11 +13,15 @@ use crate::state::DatabaseDependency;
 use crate::state::db::migration::migration_database_pool_options;
 use crate::state::db::runtime_pool::connect_runtime_pool;
 use crate::state::db::serving::connect_command_pool;
-#[cfg(any(feature = "dispatch", feature = "support", feature = "mail"))]
+#[cfg(any(
+    feature = "workorder-dispatch",
+    feature = "support-desk",
+    feature = "mail"
+))]
 use crate::state::modules;
 use crate::wiring::realtime::realtime_hub_from_database;
 use console_platform_email::{DisabledEmailSender, EmailSender, LettreSmtpSender, StubEmailSender};
-#[cfg(any(feature = "dispatch", feature = "workorder"))]
+#[cfg(any(feature = "workorder-dispatch", feature = "workorder"))]
 use console_platform_jobs::ApalisPostgresJobQueue;
 use console_platform_storage::{EvidenceService, SeaweedS3Storage};
 use sqlx::PgPool;
@@ -60,7 +64,8 @@ impl AppState {
         };
         let otp_hmac_key = super::otp_key::resolve_otp_hmac_key(&config, &database)?;
         let auth_rest =
-            super::otp_key::build_auth_rest_state(&config, &database, otp_hmac_key.as_ref())?;
+            super::otp_key::build_auth_rest_state(&config, &database, otp_hmac_key.as_ref())?
+                .map(|state| state.with_email_sender(Arc::clone(&email_sender)));
         let audit_attestation_signer =
             audit_chain_signer::build_attestation_signer(config.audit_chain_external.as_ref())?;
         let realtime_hub = realtime_hub_from_database(&database, config.realtime.clone());
@@ -91,9 +96,9 @@ impl AppState {
             sales_media_storage: None,
             #[cfg(feature = "docs")]
             worm_evidence_storage: None,
-            #[cfg(any(feature = "dispatch", feature = "workorder"))]
+            #[cfg(any(feature = "workorder-dispatch", feature = "workorder"))]
             dispatch_job_queue: None,
-            #[cfg(any(feature = "dispatch", feature = "support"))]
+            #[cfg(any(feature = "workorder-dispatch", feature = "support-desk"))]
             push_notifier: None,
             email_sender,
             realtime_hub,
@@ -218,7 +223,7 @@ impl AppState {
                 storage_config.replica_bucket.clone(),
             ));
         }
-        #[cfg(any(feature = "dispatch", feature = "workorder"))]
+        #[cfg(any(feature = "workorder-dispatch", feature = "workorder"))]
         if let (DatabaseDependency::Postgres(_), Some(database_url)) =
             (&state.database, config.database_url.as_deref())
             && config.dispatch_jobs_enabled
@@ -228,7 +233,7 @@ impl AppState {
                 .map_err(|err| AppError::Config(format!("invalid dispatch job queue: {err}")))?;
             state.dispatch_job_queue = Some(Arc::new(queue));
         }
-        #[cfg(any(feature = "dispatch", feature = "support"))]
+        #[cfg(any(feature = "workorder-dispatch", feature = "support-desk"))]
         modules::attach_push_notifier(&mut state, &config)?;
         if let Some(email_config) = config.email.clone() {
             let sender = LettreSmtpSender::new(email_config)
@@ -244,6 +249,9 @@ impl AppState {
             tracing::warn!(
                 "CONSOLE_EMAIL_* unset and CONSOLE_EMAIL_STUB_MODE disabled: outbound OTP email fails closed without logging OTPs"
             );
+        }
+        if let Some(auth_rest) = state.auth_rest.take() {
+            state.auth_rest = Some(auth_rest.with_email_sender(Arc::clone(&state.email_sender)));
         }
         #[cfg(feature = "mail")]
         modules::attach_mail_cipher(&mut state)?;

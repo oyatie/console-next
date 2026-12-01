@@ -34,6 +34,10 @@ spec:
           env:
             - name: CONSOLE_APP_ROLE
               value: api
+            - name: CONSOLE_EVIDENCE_TSA_CA_FILE
+              value: /run/evidence-intake/tsa-ca.pem
+            - name: CONSOLE_EVIDENCE_ATTESTOR_DATABASE_URL_FILE
+              value: /run/evidence-intake/database-url
             - name: DATABASE_URL_FILE
               value: /run/console/DATABASE_URL
             - name: LEAVE_COMMAND_DATABASE_URL_FILE
@@ -56,6 +60,8 @@ spec:
               value: /run/console/CONSOLE_RRN_HMAC_KEYRING
             - name: CONSOLE_MAIL_KEYRING_FILE
               value: /run/console/CONSOLE_MAIL_KEYRING
+            - name: CONSOLE_RECOVERY_CONTACT_KEYRING_FILE
+              value: /run/console/CONSOLE_RECOVERY_CONTACT_KEYRING
           ports:
             - name: http
               containerPort: 8080
@@ -89,12 +95,15 @@ spec:
               port: http
             periodSeconds: 5
           volumeMounts:
+            - {name: evidence-intake, mountPath: /run/evidence-intake, readOnly: true}
             - name: credentials
               mountPath: /run/console
               readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
+        - name: evidence-intake
+          secret: {secretName: console-evidence-intake, optional: true, defaultMode: 0440}
         - name: credentials
           secret:
             secretName: console-api

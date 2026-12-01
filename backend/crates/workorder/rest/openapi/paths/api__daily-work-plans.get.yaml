@@ -7,6 +7,8 @@ description: Returns branch-scoped daily work plans (the approval queue) ordered
 security:
 - bearerAuth: []
 parameters:
+- {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+- {name: offset, in: query, schema: {type: integer, minimum: 0}}
 - name: plan_date
   in: query
   required: false

@@ -1,10 +1,11 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page, type Request } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
-import { tenantOnboardSubmit, tenantSlugField, firstSignIn, go, takeCode, unique, vendorPage } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, takeCode, unique, vendorPage } from "./flows";
 import { idleOnServer, psql, settled, sinceServerInput } from "./idle-fixture";
 import { tenantInSetup } from "./setup-flows";
 import { box, revealUnit } from "./structure-flows";
+import { expectSignedIn, signOut } from "./shell";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -22,7 +23,7 @@ async function tenantAdmin(browser: Browser, slug: string, name: string) {
   const v = await vendorPage(browser);
   await go(v, "/platform");
   await v.getByRole("button", { name: "고객 계정 개설" }).click();
-  await v.getByLabel("고객 이름").fill(name);
+  await tenantNameField(v).fill(name);
   const id = unique(slug);
   await tenantSlugField(v).fill(id);
   await tenantOnboardSubmit(v).click();
@@ -72,7 +73,7 @@ test("a session that ends in use signs back in over the same screen, the draft i
   // The session ends server-side (here: signed out in another tab; an idle timeout ends it the same way).
   const other = await page.context().newPage();
   await other.goto("/");
-  await other.getByRole("button", { name: "로그아웃" }).click();
+  await signOut(other);
   await expect(other).toHaveURL(/\/login$/);
   await other.close();
 
@@ -97,11 +98,13 @@ test("a refresh that fails for a server fault or a dropped connection never sign
     );
     // A reload restores the session by refresh: with the server unreachable it says so, and stays signed in.
     await page.reload();
-    await expect(page.getByRole("heading", { name: "화면을 표시하지 못했습니다" })).toBeVisible();
+    const failure = page.getByRole("alert");
+    await expect(failure.getByRole("heading", { name: t("common.loadFailed.title") })).toBeVisible();
+    await expect(failure).toContainText(t(fault === "503" ? "common.read.sessionRestoreReason" : "common.networkError"));
     await expect(page).not.toHaveURL(/\/login/);
     await page.unroute("**/api/v1/auth/token/refresh");
-    await page.getByRole("button", { name: "페이지 새로 고침" }).click();
-    await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+    await page.getByRole("button", { name: t("common.retry") }).click();
+    await expectSignedIn(page);
     await expect(page).not.toHaveURL(/\/login/);
   }
 });
@@ -121,10 +124,13 @@ test("two minutes before the idle cut-off a warning shows, and staying signed in
   await page.keyboard.press("Shift"); // real input
   const warning = page.getByRole("alert").filter({ hasText: "자동으로 로그아웃됩니다" });
 
+  // Finish the real reads, including the key's report, before advancing their request deadlines with the idle timer.
+  await settled(page);
   await page.clock.fastForward("27:00");
   await page.clock.runFor(10_000);
   await expect(warning).toHaveCount(0);
 
+  await settled(page); // the stream may have reconnected and asked the open screen to read again
   await page.clock.fastForward("01:30");
   await page.clock.runFor(10_000);
   await expect(warning).toBeVisible();
@@ -156,7 +162,7 @@ test("the event stream is not activity: an idle minute sends no request, and sig
   const streamed = page.waitForResponse((r) => new URL(r.url()).pathname === STREAM && r.status() === 200);
   await page.reload();
   await streamed;
-  await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+  await expectSignedIn(page);
 
   // Walk gate (decision #27): with the stream open and no input, a minute passes without one request: no poll,
   // no keep-alive, no reconnect. (The screen's own first reads land first, however slow the engine.)
@@ -166,7 +172,7 @@ test("the event stream is not activity: an idle minute sends no request, and sig
   expect(sent.slice(idle), "requests in an idle minute").toEqual([]);
 
   // Signing out closes the stream, and the signed-out bearer no longer opens one (BW-24 / INF-03).
-  await page.getByRole("button", { name: "로그아웃" }).click();
+  await signOut(page);
   await expect(page).toHaveURL(/\/login$/);
   const out = sent.length;
   const refused = await page.request.get(STREAM, { headers: { authorization: bearer, accept: "text/event-stream" }, timeout: 10_000 });
@@ -185,30 +191,42 @@ test("half an hour of typing with no save keeps reporting itself once a minute, 
   const warning = page.getByRole("alert").filter({ hasText: "자동으로 로그아웃됩니다" });
   // The screen's own reads finish first: one still in flight after the first key would carry it too (Firefox).
   await settled(page);
+  const report = (r: Request) => new URL(r.url()).pathname === "/api/v1/users/me" && r.method() === "GET" && Boolean(r.headers()["x-last-interaction"]);
   const pings: string[] = [];
-  page.on("request", (r) => {
-    const h = r.headers()["x-last-interaction"];
-    if (new URL(r.url()).pathname === "/api/v1/users/me" && r.method() === "GET" && h) pings.push(h);
-  });
+  page.on("request", r => { if (report(r)) pings.push(r.headers()["x-last-interaction"]!); });
 
-  // Typing (keys with no request of their own) for 30 minutes: each minute's input reaches the server once, so the
-  // server's idle cut (INF-03) never sees an idle session, and the warning never shows.
-  for (let m = 0; m < 30; m++) {
-    await page.keyboard.press("Shift");
-    await page.clock.fastForward("01:00");
+  // Advance the input clock independently of the real server's stream heartbeats. Driving the stream's watchdog a
+  // minute per key would force reconnects and ordinary /users/me reads alongside the activity reports under test.
+  const start = await page.evaluate(() => Date.now() + 1_000);
+  await page.clock.pauseAt(start);
+  for (let minute = 0; minute < 29; minute++) {
+    await page.clock.setSystemTime(start + minute * 60_000);
+    const [answer] = await Promise.all([page.waitForResponse(r => report(r.request())), page.keyboard.press("Shift")]);
+    expect(answer.ok()).toBe(true);
   }
-  await page.clock.runFor(10_000);
-  await expect(warning).toHaveCount(0);
-  expect(pings.length, "one report a minute").toBeGreaterThanOrEqual(29);
-  expect(pings.length, "never more than one a minute").toBeLessThanOrEqual(30);
-
-  // Then nothing: no report without input (decision #27), and the warning comes before the cut-off. (The cut itself
-  // is the server's, INF-03; refusing the signed-out stream is pinned above and in the backend's sse_session.)
-  const idle = pings.length;
-  await page.clock.fastForward("28:30");
-  await page.clock.runFor(10_000);
-  await expect(warning).toBeVisible();
-  expect(pings.slice(idle), "nothing reported while idle").toEqual([]);
+  // Let the last key's report finish after idle starts. Its arrival cannot turn that key into a new interaction.
+  const held = Promise.withResolvers<void>();
+  await page.route("**/api/v1/users/me", async route => { await held.promise; await route.continue(); }, { times: 1 });
+  try {
+    await page.clock.setSystemTime(start + 29 * 60_000);
+    const [last] = await Promise.all([page.waitForRequest(report), page.keyboard.press("Shift")]);
+    expect(pings, "one report per minute of typing").toHaveLength(30);
+    const idle = pings.length;
+    // A resumed tab checks the current wall clock immediately, including all 30 minutes of input.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.clock.runFor(16);
+    await expect(warning).toHaveCount(0);
+    const stamp = last.headers()["x-last-interaction"]!;
+    const delivered = page.waitForResponse(r => r.request() === last);
+    await page.clock.runFor(1_000);
+    held.resolve();
+    expect((await delivered).ok()).toBe(true);
+    await page.clock.fastForward("28:30");
+    await page.clock.runFor(10_000);
+    await expect(warning).toBeVisible();
+    // Reconnects may reread /users/me during this jump. Every read still carries just the last real key.
+    expect(pings.slice(idle).filter(value => value !== stamp), "no new interaction while idle").toEqual([]);
+  } finally { held.resolve(); }
 });
 
 const WARNED = "자동으로 로그아웃됩니다";
@@ -228,7 +246,7 @@ test("in use past the timeout the session slides: input moves the server's recor
   const rotated = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/auth/token/refresh");
   await page.reload();
   expect((await rotated).status()).toBe(200);
-  await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+  await expectSignedIn(page);
   await expect(page).not.toHaveURL(/\/login/);
 });
 
@@ -300,7 +318,7 @@ test("refresh and logout commit allowed audit rows tied to their session family"
   const rotation = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/auth/token/refresh");
   await page.reload();
   expect((await rotation).status()).toBe(200);
-  await page.getByRole("button", { name: "로그아웃" }).click();
+  await signOut(page);
   await expect(page).toHaveURL(/\/login$/);
   const rows = refreshAuditRows(slug);
   expect(rows.map((row) => row.action)).toEqual(expect.arrayContaining(["auth.refresh", "auth.logout"]));

@@ -153,8 +153,7 @@ async fn draft_visibility_publish_and_progress_as_runtime_role(owner_pool: PgPoo
     let recipient_b = seed_user(&owner_pool, *sae.as_uuid(), "직원 B").await;
 
     let notifications = PgNotificationStore::new(rt_pool.clone());
-    let store =
-        PgNoticeStore::new(rt_pool.clone()).with_notification_sink(Arc::new(notifications.clone()));
+    let store = PgNoticeStore::new(rt_pool.clone(), Arc::new(notifications.clone()));
 
     // Create a draft.
     let created = console_platform_request_context::scope_org(sae, async {
@@ -393,7 +392,8 @@ async fn branch_scoped_audience_publish_and_receipts_as_runtime_role(owner_pool:
     join_branch(&owner_pool, sae_uuid, member_a2, branch_a).await;
     join_branch(&owner_pool, sae_uuid, member_b, branch_b).await;
 
-    let store = PgNoticeStore::new(rt_pool.clone());
+    let notifications = Arc::new(PgNotificationStore::new(rt_pool.clone()));
+    let store = PgNoticeStore::new(rt_pool.clone(), notifications);
 
     // Draft targeted at branch B first, then re-targeted to branch A by a
     // draft edit (audience replaced whole) — drafts are mutable.

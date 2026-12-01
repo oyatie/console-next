@@ -24,6 +24,12 @@
     "/api/platform/groups/{id}/accounts/{user_id}/roles/{group_role}": [
       "delete"
     ],
+    "/api/platform/groups/{id}/invitations": [
+      "post"
+    ],
+    "/api/platform/groups/{id}/invitations/{invitation_id}": [
+      "delete"
+    ],
     "/api/platform/groups/{id}/organizations/{org_id}": [
       "delete",
       "put"
@@ -131,6 +137,12 @@
     "/api/v1/access/grants/{grantId}/notice": [
       "post"
     ],
+    "/api/v1/access/invites": [
+      "post"
+    ],
+    "/api/v1/access/invites/preview": [
+      "post"
+    ],
     "/api/v1/access/me": [
       "get"
     ],
@@ -140,6 +152,12 @@
     "/api/v1/access/ops-usage": [
       "get"
     ],
+    "/api/v1/access/ops/holders": [
+      "post"
+    ],
+    "/api/v1/access/ops/holders/release": [
+      "post"
+    ],
     "/api/v1/access/people/{id}": [
       "get"
     ],
@@ -148,6 +166,24 @@
       "post"
     ],
     "/api/v1/access/requests/{requestId}/close": [
+      "post"
+    ],
+    "/api/v1/access/reviews": [
+      "get"
+    ],
+    "/api/v1/access/reviews/{period}": [
+      "get"
+    ],
+    "/api/v1/access/reviews/{period}/complete": [
+      "post"
+    ],
+    "/api/v1/access/reviews/{period}/decisions": [
+      "post"
+    ],
+    "/api/v1/access/reviews/{period}/export.csv": [
+      "get"
+    ],
+    "/api/v1/access/reviews/{period}/start": [
       "post"
     ],
     "/api/v1/access/roles": [
@@ -223,6 +259,21 @@
     "/api/v1/auth/privacy-consent/status": [
       "post"
     ],
+    "/api/v1/auth/recovery/challenge": [
+      "post"
+    ],
+    "/api/v1/auth/recovery/codes/generate": [
+      "post"
+    ],
+    "/api/v1/auth/recovery/contact": [
+      "put"
+    ],
+    "/api/v1/auth/recovery/redeem": [
+      "post"
+    ],
+    "/api/v1/auth/recovery/status": [
+      "get"
+    ],
     "/api/v1/auth/token/refresh": [
       "post"
     ],
@@ -265,6 +316,9 @@
     "/api/v1/group-admin/tenant-context/exit": [
       "post"
     ],
+    "/api/v1/me/access-log": [
+      "get"
+    ],
     "/api/v1/me/action-inbox": [
       "get"
     ],
@@ -283,9 +337,6 @@
     ],
     "/api/v1/me/action-inbox/reference/{id}/read": [
       "post"
-    ],
-    "/api/v1/me/access-log": [
-      "get"
     ],
     "/api/v1/me/authz": [
       "get"
@@ -414,7 +465,17 @@
       "post"
     ],
     "/api/v1/tenant/company-domain/request": [
+      "delete",
       "get",
+      "post"
+    ],
+    "/api/v1/tenant/group-invitations": [
+      "get"
+    ],
+    "/api/v1/tenant/group-invitations/{invitation_id}/accept": [
+      "post"
+    ],
+    "/api/v1/tenant/group-invitations/{invitation_id}/decline": [
       "post"
     ],
     "/api/v1/tenant/ops-recovery": [
@@ -468,6 +529,7 @@
     ]
   },
   "schemas": [
+    "AcceptTenantGroupInvitationRequest",
     "AccessCatalog",
     "AccessCatalogDomain",
     "AccessCatalogScopeKind",
@@ -486,6 +548,7 @@
     "AccessGrantPreview",
     "AccessGrantPreviewItem",
     "AccessGranters",
+    "AccessInviteGrantLineInput",
     "AccessLevel",
     "AccessLogEvent",
     "AccessLogPage",
@@ -493,6 +556,10 @@
     "AccessPerson",
     "AccessRequest",
     "AccessRequestReason",
+    "AccessReviewDecisionInput",
+    "AccessReviewDetail",
+    "AccessReviewItem",
+    "AccessReviewSummary",
     "AccessRole",
     "AccessRoleLine",
     "AccessRoleLineInput",
@@ -525,11 +592,14 @@
     "ConsoleRouteTelemetryAccepted",
     "ConsoleRouteTelemetryEventKind",
     "ConsoleRouteTelemetryRequest",
+    "CreateAccessInviteRequest",
+    "CreateAccessInviteResponse",
     "CreateAccessRequest",
     "CreateAccessRoleRequest",
     "CreateBranchRequest",
     "CreatePlatformGroupAccountRequest",
     "CreatePlatformGroupAccountResponse",
+    "CreatePlatformGroupInvitationRequest",
     "CreatePlatformGroupRequest",
     "CreatePlatformOrgRequest",
     "CreatePolicyRoleRequest",
@@ -539,6 +609,7 @@
     "CurrentUser",
     "DecisionLogRow",
     "DeletePasskeyRequest",
+    "DesignateOpsHolderRequest",
     "DeviceLoginApproveRequest",
     "DeviceLoginApproveSessionRequest",
     "DeviceLoginPollRequest",
@@ -549,6 +620,8 @@
     "EmployeeView",
     "EnrollHandoffRequest",
     "EnrollHandoffResponse",
+    "GenerateRecoveryCodesRequest",
+    "GenerateRecoveryCodesResponse",
     "InvitePlatformOperatorRequest",
     "LogoutRequest",
     "MeAuthzCapability",
@@ -560,6 +633,7 @@
     "MyAccessLogPage",
     "MyWorkbenchResponse",
     "OpsAccount",
+    "OpsHolderSummary",
     "OpsRecoveryCancelRequest",
     "OpsRecoveryOpenRequest",
     "OpsRecoveryRequest",
@@ -580,6 +654,7 @@
     "PlatformAccountStatus",
     "PlatformGroup",
     "PlatformGroupAccount",
+    "PlatformGroupJoinInvitation",
     "PlatformGroupMember",
     "PlatformGroupRole",
     "PlatformOperatorInviteResponse",
@@ -619,11 +694,23 @@
     "PolicySimulateRequest",
     "PolicyUpdateDraftRequest",
     "PolicyVersionResponse",
+    "PreviewAccessInviteItem",
+    "PreviewAccessInviteRequest",
+    "PreviewAccessInviteResponse",
     "PrivacyConsentAcceptRequest",
     "PrivacyConsentStatusResponse",
+    "RecoveryChallengeRequest",
+    "RecoveryChallengeResponse",
+    "RecoveryChannel",
+    "RecoveryCodesSummary",
+    "RecoveryContactStatus",
+    "RecoveryRedeemRequest",
+    "RecoveryRedeemResponse",
+    "RecoveryStatusResponse",
     "RefreshTokenRequest",
     "RegionSummary",
     "ReissuePlatformOperatorInviteRequest",
+    "ReleaseOpsHolderRequest",
     "ReplacePolicyRoleAssignmentsRequest",
     "RevokePlatformOperatorRequest",
     "RouteAdoptionMetric",
@@ -656,17 +743,19 @@
     "Team",
     "TenantEraseRead",
     "TenantEraseRequest",
+    "TenantGroupInvitationListResponse",
     "TokenPairResponse",
     "UpdateAccessRoleRequest",
     "UpdateBranchRequest",
+    "UpdateMeProfileRequest",
     "UpdatePlatformGroupRequest",
     "UpdatePlatformOrgRequest",
     "UpdatePolicyRoleRequest",
     "UpdatePolicyRoleStatusRequest",
     "UpdateRegionRequest",
-    "UpdateMeProfileRequest",
     "UpdateSelfProfileRequest",
     "UpdateUserRequest",
+    "UpsertRecoveryContactRequest",
     "UserPage",
     "UserSummary",
     "UserTenant",

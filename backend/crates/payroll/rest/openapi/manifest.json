@@ -7,6 +7,10 @@
     "/api/v1/payroll/employees/{employeeId}/payslip-draft": [
       "get"
     ],
+    "/api/v1/payroll/pay-group-memberships": [
+      "get",
+      "post"
+    ],
     "/api/v1/payroll/pay-groups": [
       "get",
       "post"
@@ -54,10 +58,18 @@
     "/api/v1/payroll/runs/{id}/payslip-delivery": [
       "get"
     ],
+    "/api/v1/payroll/runs/{id}/professional-validation": [
+      "get",
+      "post"
+    ],
     "/api/v1/payroll/runs/{id}/schedule-disbursement": [
       "post"
     ],
     "/api/v1/payroll/runs/{id}/submit": [
+      "post"
+    ],
+    "/api/v1/payroll/runs/{id}/wage-sources": [
+      "get",
       "post"
     ],
     "/api/v1/payroll/runs/{id}/withdraw": [
@@ -90,6 +102,9 @@
     "PayrollPayslipDraft",
     "PayrollPayslipDraftDeduction",
     "PayrollPreflightCheck",
+    "PayrollProfessionalGate",
+    "PayrollProfessionalReview",
+    "PayrollProfessionalReviewCommand",
     "PayrollRate",
     "PayrollRates",
     "PayrollRunCalcSummary",
@@ -100,6 +115,10 @@
     "PayrollRunSummary",
     "PayrollStatutoryCitation",
     "PayrollStatutoryInstrument",
+    "PayrollEmployerInsuranceInput",
+    "PayrollEmployerContributions",
+    "PayrollEmployerPremium",
+    "PayrollWageSourceInput",
     "ResolvePayrollExceptionRequest",
     "SchedulePayrollDisbursementRequest"
   ],

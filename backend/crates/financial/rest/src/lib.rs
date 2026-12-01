@@ -1,6 +1,8 @@
 //! Financial REST API.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod equipment_console;
+pub use equipment_console::{EQUIPMENT_CONSOLE_PATHS, equipment_router};
 mod openapi;
 mod purchase_preferences;
 pub use openapi::OPENAPI_FRAGMENT;
@@ -108,6 +110,7 @@ pub const FINANCIAL_PURCHASE_REQUEST_RESTART_PATH_TEMPLATE: &str =
     "/api/v1/financial/purchase-requests/{purchase_request_id}/restart";
 pub const FINANCIAL_PURCHASE_REQUEST_EXECUTE_PATH_TEMPLATE: &str =
     "/api/v1/financial/purchase-requests/{purchase_request_id}/execute";
+
 pub const FINANCIAL_ROUTE_PATHS: &[&str] = &[
     FINANCIAL_RENTAL_QUOTES_COMPUTE_PATH,
     FINANCIAL_RENTAL_QUOTES_PATH,
@@ -133,22 +136,8 @@ pub const FINANCIAL_ROUTE_PATHS: &[&str] = &[
 pub fn router(state: FinancialRestState) -> Router {
     let verifier = state.jwt_verifier.clone();
     let pool = state.store.pool().clone();
+    let equipment = equipment_router(state.clone());
     let router = Router::new()
-        .route(FINANCIAL_RENTAL_QUOTES_COMPUTE_PATH, post(compute_quote))
-        .route(FINANCIAL_RENTAL_QUOTES_PATH, post(create_rental_quote))
-        .route(FINANCIAL_RENTAL_QUOTE_PATH_TEMPLATE, get(get_rental_quote))
-        .route(
-            FINANCIAL_EQUIPMENT_COST_LEDGER_PATH_TEMPLATE,
-            get(list_cost_ledger),
-        )
-        .route(
-            FINANCIAL_EQUIPMENT_LIFECYCLE_COST_PATH_TEMPLATE,
-            get(get_lifecycle_cost),
-        )
-        .route(
-            FINANCIAL_EQUIPMENT_COST_LEDGER_MANUAL_PATH_TEMPLATE,
-            post(append_manual_cost_ledger),
-        )
         .route(
             FINANCIAL_PURCHASE_REQUESTS_PATH,
             get(list_purchase_requests).post(create_purchase_request),
@@ -202,7 +191,7 @@ pub fn router(state: FinancialRestState) -> Router {
             post(execute_purchase),
         )
         .with_state(state);
-    console_platform_request_context::with_request_context(router, verifier, pool)
+    console_platform_request_context::with_request_context(router, verifier, pool).merge(equipment)
 }
 
 #[derive(Debug, Deserialize)]

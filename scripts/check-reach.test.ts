@@ -6,7 +6,20 @@ import { REACH } from "../e2e/record-actions/reach";
 import { spawnSync } from "node:child_process";
 import { expect, test } from "vitest";
 // @ts-expect-error: a plain .mjs script, typed by its use here
-import { check, editableLabels, required, operationGaps, checkOperations, lowerOperations, releasePackages, operationsAtBase } from "./check-reach.mjs";
+import { check, editableLabels, required, operationGaps, checkOperations, lowerOperations, releasePackages, releasePathFilter, operationsAtBase } from "./check-reach.mjs";
+
+test("a separately mounted router follows its Cargo feature even when it shares a shipped crate", () => {
+  const metadata = { console: { "route-features": { "/api/v1/storefront/": "sales" } } };
+  const app = { metadata, features: { default: ["internal"], internal: [], sales: ["internal"] } };
+  expect(releasePathFilter(app)("/api/v1/sales/listings")).toBe(true);
+  const mountedByApp = { ...app, metadata: { console: { "route-features": { "/api/v1/collaboration/calendar/": "internal" } } } };
+  expect(releasePathFilter(mountedByApp)("/api/v1/collaboration/calendar/events", false)).toBe(true);
+  expect(releasePathFilter(mountedByApp)("/api/v1/collaboration/polls", false)).toBe(false);
+  expect(releasePathFilter(app)("/api/v1/storefront/listings")).toBe(false);
+  expect(releasePathFilter(app)("/api/v1/storefront")).toBe(false);
+  expect(releasePathFilter(app)("/api/v1/storefront-settings")).toBe(true);
+  expect(releasePathFilter({ ...app, features: { ...app.features, default: ["sales"] } })("/api/v1/storefront/listings")).toBe(true);
+});
 
 test("a retired N-1 read stays served without requiring a product call", () => {
   const spec = { paths: { "/api/v1/employees/{id}/onboarding-checklist": { get: { deprecated: true } }, "/api/v1/lifecycle-cases/{id}": { get: {} } } };
@@ -198,12 +211,25 @@ test("operations: release packages follow default features and optional dependen
   expect([...releasePackages(app)]).toEqual(["console-hr-rest", "console-attendance-rest"]);
 });
 
-test("privacy self-service does not promote dormant compliance operations into the release", () => {
+test("the default catalog leaves personal location, covert access and statutory routes in the full build", () => {
   const result = spawnSync("cargo", ["metadata", "--offline", "--no-deps", "--format-version", "1", "--manifest-path", "backend/Cargo.toml"], { encoding: "utf8", maxBuffer: 1 << 26 });
   expect(result.status, result.stderr).toBe(0);
   const app = JSON.parse(result.stdout).packages.find((p: { name: string }) => p.name === "console-app");
-  expect(releasePackages(app).has("console-compliance-rest")).toBe(false);
-  expect(app.features.compliance).toContain("dep:console-compliance-rest");
+  expect(releasePackages(app).has("console-compliance-rest")).toBe(true);
+  const mounted = releasePathFilter(app);
+  for (const path of ["/api/v1/privacy/rights-requests/mine", "/api/v1/compliance/frameworks", "/api/v1/compliance/evidence-bindings"]) expect(mounted(path)).toBe(true);
+  for (const path of ["/api/v1/location-pings", "/api/v1/location-consent/status", "/api/v1/location/arrival-events", "/api/v1/audit-streams/ceo-covert/events", "/api/v1/statutory/insurance-loss-codes"]) expect(mounted(path)).toBe(false);
+  expect(app.features.compliance).toContain("compliance-catalog");
+  // The same URL has a dispatcher read and an employee response in different routers.
+  const responses = "/api/v1/p1-dispatches/{dispatchId}/responses";
+  expect(mounted(responses, true, "GET")).toBe(false);
+  expect(mounted(responses, true, "POST")).toBe(true);
+  expect(mounted("/api/v1/workflow-runs", true, "GET")).toBe(false);
+  expect(mounted("/api/v1/workflow-runs/for-object", true, "GET")).toBe(true);
+  expect(mounted("/api/v1/financial/purchase-requests")).toBe(false);
+  const full = releasePathFilter({ ...app, features: { ...app.features, default: ["full"] } });
+  expect(full(responses, true, "GET")).toBe(true);
+  expect(full("/api/v1/financial/purchase-requests")).toBe(true);
 });
 
 

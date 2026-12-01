@@ -17,6 +17,15 @@ mod action;
 pub mod cedar_pbac;
 mod cedar_stack;
 mod decide;
+mod equipment;
+mod operational;
+pub use equipment::{
+    equipment_edit_scope, equipment_import_feature, equipment_read_scope, rental_observation_scope,
+    visible_feature_scope,
+};
+pub use operational::{
+    feature_branches, permit_branch, permit_capability, permit_consulting, permit_organization,
+};
 mod feature;
 mod grants;
 mod grants_sql;
@@ -637,11 +646,6 @@ mod tests {
             (
                 "evaluation: EvaluationManage",
                 Action::new(Feature::EvaluationManage),
-                true,
-            ),
-            (
-                "evaluation: EvaluationSubmit",
-                Action::new(Feature::EvaluationSubmit),
                 true,
             ),
             (

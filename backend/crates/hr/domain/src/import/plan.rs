@@ -27,6 +27,8 @@ pub struct OnFile {
     pub id: Uuid,
     pub employee_number: Option<String>,
     pub name: String,
+    /// Identity key under the roster database collation.
+    pub name_key: String,
     pub status: String,
     pub company: String,
     pub workplace_id: Option<Uuid>,

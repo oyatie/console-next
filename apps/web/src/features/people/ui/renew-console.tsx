@@ -76,7 +76,7 @@ export function RenewConsole({
       q={q}
       back={{ to: "/people", label: t("people.title") }}
       head={{
-        title: t("renew.title", { n: peopleCount }),
+        title: t("renew.crumb"), recordTitle: t("renew.title", { n: peopleCount }),
         crumbs: <Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("renew.crumb")} />,
       }}
       steps={<StepLine steps={[...steps]} label={t("renew.steps")} />}

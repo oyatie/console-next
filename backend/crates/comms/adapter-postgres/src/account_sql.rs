@@ -108,7 +108,7 @@ pub(crate) async fn update_account_tx(
     tx: &mut Transaction<'_, Postgres>,
     upsert: &AccountUpsert,
 ) -> Result<(), PgMailError> {
-    sqlx::query(
+    let updated = sqlx::query(
         r#"
         UPDATE email_accounts
         SET display_name = $2, email_address = $3, from_name = $4,
@@ -116,6 +116,8 @@ pub(crate) async fn update_account_tx(
             smtp_host = $9, smtp_port = $10, smtp_security = $11, smtp_username = $12,
             updated_at = now()
         WHERE id = $1
+          AND ($13 OR (imap_host, imap_port, imap_security, imap_username) = ($5, $6, $7, $8))
+          AND ($14 OR (smtp_host, smtp_port, smtp_security, smtp_username) = ($9, $10, $11, $12))
         "#,
     )
     .bind(*upsert.id.as_uuid())
@@ -130,8 +132,16 @@ pub(crate) async fn update_account_tx(
     .bind(i32::from(upsert.smtp_port))
     .bind(upsert.smtp_security.as_db_str())
     .bind(&upsert.smtp_username)
+    .bind(upsert.imap_password.is_some())
+    .bind(upsert.smtp_password.is_some())
     .execute(tx.as_mut())
     .await?;
+    if updated.rows_affected() != 1 {
+        return Err(console_kernel_core::KernelError::validation(
+            "submit a new password for each changed mailbox connection",
+        )
+        .into());
+    }
 
     if let Some(smtp) = &upsert.smtp_password {
         sqlx::query(

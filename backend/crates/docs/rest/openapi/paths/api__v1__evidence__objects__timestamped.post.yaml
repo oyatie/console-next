@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [Evidence]
+security: [{ bearerAuth: [] }]
+operationId: registerTimestampedEvidence
+summary: Register supplied original bytes under verified timestamp and immutable storage.
+parameters:
+  - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+requestBody:
+  required: true
+  content: {application/json: {schema: {$ref: '#/components/schemas/TimestampedEvidenceUpload'}}}
+responses:
+  '200': {description: Registered evidence and custody history, content: {application/json: {schema: {$ref: '#/components/schemas/EvidenceObjectDetail'}}}}
+  '403': {$ref: '#/components/responses/Forbidden'}
+  '409': {$ref: '#/components/responses/Conflict'}
+  '422': {description: Invalid cryptographic evidence or source record, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorBody'}}}}
+  '503': {description: Evidence intake, verification or retained storage unavailable}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useMemo, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { modHint } from "../../../lib/mod-hint";
 import { Badge } from "../../../ui/badge/badge";
@@ -14,11 +15,13 @@ import { MonthGridPattern } from "../../../ui/patterns/month-grid";
 import type { GridFooterRow } from "../../../ui/person-day-grid/person-day-grid";
 import type { SidePaneSpec } from "../../../ui/pane-grid/pane-grid-side";
 import type { Range } from "../../../ui/sheet-grid/range";
-import type { GridRow } from "../api";
+import { treeQuery, type GridRow } from "../api";
 import { hours } from "../domain/day";
 import { duration } from "../domain/minutes";
 import type { PageState } from "../domain/month-state";
+import { refusalText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
+import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { MonthConsoleBottom } from "./month-console-bottom";
 import { summarizeDailyFooter, type MonthFilter, type OpenIssueRow, type summarizeMonth } from "../domain/month-console-summary";
 import { MonthGridView, type GridAct } from "./month-grid-view";
@@ -142,17 +145,21 @@ export function MonthConsoleView({
     </Button>
   );
 
+  useQuery(treeQuery());
+  const phaseLine = useAttendancePhaseLine();
   return (
     <MonthGridPattern
       q={grid}
+      own={refusalText}
       tabs={<AttendanceTabNav tab="month" />}
       head={{
         title: t("attendance.title"),
         titleId: "attendance-month-title",
-        filters: !empty ? (
+        meta: phaseLine,
+        filters: grid.data && !empty ? (
           <>
             <div className={s.filterPair}>
-              <PeriodStepper unit="month" variant="boxed" showCurrent={false} value={month} onChange={(m) => onGo({ month: m })} />
+              <PeriodStepper unit="month" variant="boxed" value={month} onChange={(m) => onGo({ month: m })} />
               <ScopePicker compact value={wp} onChange={(nextWp) => onGo({ wp: nextWp, unit: undefined })} />
             </div>
             <Segmented
@@ -168,7 +175,7 @@ export function MonthConsoleView({
             />
           </>
         ) : undefined,
-        tools: !empty ? (
+        tools: grid.data && !empty ? (
           <div className={s.headTools}>
             {draftCount > 0 && !grid.error && (
               <>

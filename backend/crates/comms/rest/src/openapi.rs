@@ -61,6 +61,33 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/collaboration/polls/{id}/draft",
+        operations: &[Operation {
+            method: "put",
+            body: include_str!(
+                "../openapi/paths/api__v1__collaboration__polls__id__draft.put.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/collaboration/polls/{id}/history",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__collaboration__polls__id__history.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/collaboration/polls/{id}/status",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__collaboration__polls__id__status.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/collaboration/polls/{id}/vote",
         operations: &[Operation {
             method: "post",
@@ -257,6 +284,14 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/PollAnonymity.yaml"),
     },
     NamedYaml {
+        name: "PollDraftEdit",
+        body: include_str!("../openapi/schemas/PollDraftEdit.yaml"),
+    },
+    NamedYaml {
+        name: "PollHistoryPage",
+        body: include_str!("../openapi/schemas/PollHistoryPage.yaml"),
+    },
+    NamedYaml {
         name: "PollListResponse",
         body: include_str!("../openapi/schemas/PollListResponse.yaml"),
     },
@@ -275,6 +310,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "PollStatus",
         body: include_str!("../openapi/schemas/PollStatus.yaml"),
+    },
+    NamedYaml {
+        name: "PollTransition",
+        body: include_str!("../openapi/schemas/PollTransition.yaml"),
     },
     NamedYaml {
         name: "SendMailRequest",

@@ -585,6 +585,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/workplaces/{workplaceId}/closure-filings",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__workplaces__workplaceId__closure-filings.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__workplaces__workplaceId__closure-filings.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/workplaces/{workplaceId}/code",
         operations: &[Operation {
             method: "put",
@@ -598,6 +615,13 @@ const PATHS: &[PathItem] = &[
             body: include_str!(
                 "../openapi/paths/api__v1__workplaces__workplaceId__end-options.get.yaml"
             ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/workplaces/{workplaceId}/head",
+        operations: &[Operation {
+            method: "put",
+            body: include_str!("../openapi/paths/api__v1__workplaces__workplaceId__head.put.yaml"),
         }],
     },
     PathItem {
@@ -1077,6 +1101,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/SetWorkplaceCodeRequest.yaml"),
     },
     NamedYaml {
+        name: "SetWorkplaceHeadRequest",
+        body: include_str!("../openapi/schemas/SetWorkplaceHeadRequest.yaml"),
+    },
+    NamedYaml {
         name: "SetWorkplaceKindRequest",
         body: include_str!("../openapi/schemas/SetWorkplaceKindRequest.yaml"),
     },
@@ -1155,6 +1183,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "WorkplaceClosePlanView",
         body: include_str!("../openapi/schemas/WorkplaceClosePlanView.yaml"),
+    },
+    NamedYaml {
+        name: "WorkplaceClosureFilingUpdate",
+        body: include_str!("../openapi/schemas/WorkplaceClosureFilingUpdate.yaml"),
+    },
+    NamedYaml {
+        name: "WorkplaceClosureFilings",
+        body: include_str!("../openapi/schemas/WorkplaceClosureFilings.yaml"),
     },
     NamedYaml {
         name: "WorkplaceInput",

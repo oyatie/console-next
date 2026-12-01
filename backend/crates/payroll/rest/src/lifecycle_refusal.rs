@@ -10,7 +10,7 @@ use serde_json::json;
 use crate::RestError;
 
 impl RestError {
-    pub(super) fn from_lifecycle(err: lifecycle::LifecycleError) -> Self {
+    pub(crate) fn from_lifecycle(err: lifecycle::LifecycleError) -> Self {
         use lifecycle::LifecycleError as E;
         match err {
             E::NotFound => Self::new(StatusCode::NOT_FOUND, "not_found", "run not found"),

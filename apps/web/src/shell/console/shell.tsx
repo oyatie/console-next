@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { session } from "@console/api";
 import { i18n, t } from "@console/i18n";
 import { meQuery } from "../../features/account/api";
 import { healthStatus, pickLocalized, STATUS_PAGE_URL } from "../../features/health/api/active-status";
 import { chunk } from "../../lib/chunk-guard";
+import { streamReady } from "../../lib/live/session-stream";
 import { useKeys } from "../../lib/react/use-keys";
 import { personName } from "../../reference/person/present";
 import type { ModuleNavItem } from "../../ui/module-nav/module-nav";
@@ -18,8 +19,9 @@ import { activeLink, PLATFORM_NAV, TENANT_NAV, type NavLink } from "../nav";
 import { ConsoleStatusBar } from "./console-status-bar";
 import { ConsoleTopBar } from "./console-top-bar";
 import { tabIconForHref } from "./tab-icon";
-import { useResolvedTabTitle } from "./tab-titles";
+import { useResolvedTabTitle, useLabeledWorkspaceTabs } from "./tab-titles";
 import { useConsoleCounts } from "./use-console-counts";
+import { useDesktopChromeHeld } from "./use-desktop-chrome-held";
 import { useWorkspaceTabs } from "./workspace-tabs-state";
 import s from "./shell.module.css";
 
@@ -50,6 +52,7 @@ function ConsoleLayout({
   children,
   platform,
   restoring,
+  pending,
   tenantName,
   tenantPhase,
   userProfile,
@@ -72,26 +75,35 @@ function ConsoleLayout({
   useEffect(() => healthStatus.mount(noticesActive), [noticesActive]);
   const showOutage = noticesActive && notices.outage !== null;
   const showStale = noticesActive && notices.stale;
-  const { inboxCount, inboxExact, approvalsCount } = useConsoleCounts(noticesActive);
+  // The count is a read like the frame's own: it waits for the session's event stream, so the stream opens first.
+  const stream = useSyncExternalStore(streamReady.subscribe, streamReady.get);
+  const { inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount } = useConsoleCounts(noticesActive && stream);
   // Watches the frame's own read of the reader without sending it again.
   const profileRead = useQuery({ ...meQuery, enabled: false });
+  const effectiveProfile = userProfile ?? profileRead.data;
+  const effectiveTenantName = tenantName ?? profileRead.data?.tenant?.name;
+  const effectiveTenantPhase = tenantPhase ?? profileRead.data?.tenant?.phase;
 
   const allLinks: readonly NavLink[] = useMemo(() => menu?.flatMap(group => group.links) ?? [], [menu]);
+  const showMyDesk = !platform && effectiveTenantPhase !== "SETUP" && effectiveProfile?.employee_link_status === "LINKED";
   const currentModuleTo = useMemo(
-    () => activeLink(pathname, allLinks) ?? (pathname === "/" && allLinks.some(l => l.to === "/") ? "/" : undefined),
-    [pathname, allLinks],
+    () =>
+      (showMyDesk && (pathname === "/me/desk" || pathname.startsWith("/me/"))
+        ? "/me/desk"
+        : undefined) ??
+      activeLink(pathname, allLinks) ??
+      (pathname === "/" && allLinks.some(l => l.to === "/") ? "/" : undefined),
+    [pathname, allLinks, showMyDesk],
   );
 
-  const navItems: readonly ModuleNavItem[] = useMemo(
-    () =>
-      allLinks.map(link => ({
-        id: link.to,
-        href: link.to,
-        label: t(link.label),
-        count: link.countKey === "inbox" ? inboxCount : link.countKey === "approvals" ? approvalsCount : undefined,
-      })),
-    [allLinks, inboxCount, approvalsCount],
-  );
+  const navItems: readonly ModuleNavItem[] = useMemo(() => {
+    const base = allLinks.map(link =>
+      link.countKey === "inbox"
+        ? { id: link.to, href: link.to, label: t(link.label), reserveCount: true, count: inboxCount, countMore: !inboxExact, name: inboxName, description: inboxDescription }
+        : { id: link.to, href: link.to, label: t(link.label), reserveCount: link.countKey === "approvals", count: link.countKey === "approvals" ? approvalsCount : undefined },
+    );
+    return showMyDesk ? [...base, { id: "/me/desk", href: "/me/desk", label: t("shell.link.meDesk") }] : base;
+  }, [allLinks, inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, showMyDesk]);
 
   const { title: currentTitle, isFallback, tabTarget } = useResolvedTabTitle({
     pathname,
@@ -121,11 +133,31 @@ function ConsoleLayout({
     onNavigate: navigateToHref,
   });
 
+  // A record tab shows a stand-in title until the record's own lands with the screen's first answer. It is settled once
+  // the screen stops reading (a refused record never names it), and stays settled for that tab while background reads
+  // come and go.
+  const routing = useRouterState({ select: state => state.status === "pending" });
+  const screenReading = useIsFetching({ type: "active" }) > 0 || routing;
+  const [titleSettled, setTitleSettled] = useState<string>();
+  if (!isFallback && titleSettled !== tabTarget) setTitleSettled(tabTarget);
+  // Checked a frame after the screen's own reads have started, which happens after this render.
+  useEffect(() => {
+    if (screenReading || titleSettled === tabTarget) return;
+    const frame = requestAnimationFrame(() => setTitleSettled(tabTarget));
+    return () => cancelAnimationFrame(frame);
+  }, [screenReading, titleSettled, tabTarget]);
+  const titlePending = isFallback && titleSettled !== tabTarget;
+
   // A tab's icon comes from the nav table, not the reader's menu, so the tab keeps its width when the menu lands.
+  const labeledTabs = useLabeledWorkspaceTabs(workspaceTabs.tabs);
   const tabsWithIcons = useMemo(() => {
     const iconLinks = (platform ? PLATFORM_NAV : TENANT_NAV).flatMap(group => group.links);
-    return workspaceTabs.tabs.map(tab => ({ ...tab, icon: tabIconForHref(tab.href, iconLinks) }));
-  }, [workspaceTabs.tabs, platform]);
+    return labeledTabs.map(tab => ({
+      ...tab,
+      icon: tabIconForHref(tab.href, iconLinks),
+      pending: titlePending && tab.id === workspaceTabs.activeId && tab.label === currentTitle,
+    }));
+  }, [labeledTabs, workspaceTabs.activeId, platform, titlePending, currentTitle]);
 
   useKeys(
     platform
@@ -144,12 +176,12 @@ function ConsoleLayout({
         },
   );
 
-  const rawName = (userProfile?.display_name?.trim() || claims?.name?.trim()) ?? "";
+  const rawName = (effectiveProfile?.display_name?.trim() || claims?.name?.trim()) ?? "";
   const shortName = personName(
     rawName,
     t(claims?.platform ? "account.name.unset.operator" : "account.name.unset"),
   );
-  const roleMeta = [userProfile?.employee_org_unit, userProfile?.employee_position]
+  const roleMeta = [effectiveProfile?.employee_org_unit, effectiveProfile?.employee_position]
     .map(part => part?.trim())
     .filter(Boolean)
     .join(" ");
@@ -158,18 +190,20 @@ function ConsoleLayout({
     ? pathname
     : phoneHeader?.phoneNav === "self-service" && pathname === "/account" && location.search.sheet === "certificates"
       ? "/account?sheet=certificates"
-      : pathname === "/me/attendance" || pathname === "/me/desk" || pathname === "/account" || pathname.startsWith("/account/")
+      : pathname === "/me/attendance" || pathname === "/me/desk" || pathname === "/me/dispatch-offers" || pathname === "/account" || pathname.startsWith("/account/")
         ? "/account"
         : currentModuleTo;
   const shellOwnsH1 = isPhone && Boolean(phoneHeader?.shellOwnsH1);
   const phoneHeaderValue = useMemo(() => ({ shellOwnsH1 }), [shellOwnsH1]);
   // An empty bar holds each bar's room while the session restores and while the bars' code loads, so the page does not
-  // move when they draw.
-  const topHold = <div className={s.phoneTopHold} data-surface="chrome" />;
+  // move when they draw. The top one is the page's banner, busy, as the desk bar is while it holds.
+  const topHold = <header className={s.phoneTopHold} data-surface="chrome" aria-busy="true" />;
   const navHold = <div className={s.phoneNavHold} />;
-  // With a session, a desktop bar draws once the reader's own read has settled too: the tenant's name sets the brand's
-  // width, and the scope chip, the nav and the status segments sit after it.
-  const holding = restoring || (!platform && Boolean(session.token) && profileRead.isPending);
+  // My profile alone would span the bottom bar until the menu lands, then jump to its own slot. It stays reachable while
+  // the menu is away, in the last of the bar's five places, and keeps that place if the menu's read fails.
+  const menuAway = !platform && navigationState !== "ready" && phoneHeader?.phoneNav !== "self-service";
+  const awaitingProfile = Boolean(session.token) && !platform && !pending && profileRead.isPending;
+  const holding = useDesktopChromeHeld(restoring, awaitingProfile);
 
   return (
     <PagePhoneHeader value={phoneHeaderValue}>
@@ -180,8 +214,8 @@ function ConsoleLayout({
               platform={platform}
               restoring={holding}
               defaultHref={defaultHref}
-              tenantName={tenantName}
-              tenantPhase={tenantPhase}
+              tenantName={effectiveTenantName}
+              tenantPhase={effectiveTenantPhase}
               navigationState={navigationState}
               navigationNotice={navigationNotice}
               navItems={navItems}
@@ -226,20 +260,24 @@ function ConsoleLayout({
         ) : restoring ? (
           <div className={s.phoneTop} data-pinned-bar>{topHold}</div>
         ) : (
-          <div className={s.phoneTop} data-pinned-bar>
-            <Suspense fallback={topHold}>
-              <ConsolePhoneTop
-                title={phoneHeader?.title ?? currentTitle}
-                shellOwnsH1={phoneHeader?.shellOwnsH1}
-                context={phoneHeader?.context ?? (!platform ? tenantName : undefined)}
-                back={phoneHeader?.back}
-                hideActions={phoneHeader?.hideActions}
-                platform={platform}
-                displayName={displayName}
-                onSearch={onSearch}
-              />
-            </Suspense>
-          </div>
+          <>
+            <div className={s.phoneTop} data-pinned-bar>
+              <Suspense fallback={topHold}>
+                <ConsolePhoneTop
+                  title={phoneHeader?.title ?? currentTitle}
+                  shellOwnsH1={phoneHeader?.shellOwnsH1}
+                  context={phoneHeader?.context ?? (!platform ? effectiveTenantName : undefined)}
+                  back={phoneHeader?.back}
+                  hideActions={phoneHeader?.hideActions}
+                  platform={platform}
+                  displayName={displayName}
+                  onSearch={onSearch}
+                />
+              </Suspense>
+            </div>
+            {/* The menu's own failure, with its retry, beside the bar as on a desktop. */}
+            {navigationNotice ? <div className={s.phoneNotice}>{navigationNotice}</div> : null}
+          </>
         )}
 
         {showOutage || showStale ? (
@@ -258,7 +296,7 @@ function ConsoleLayout({
             {!holding ? (
               <ConsoleStatusBar
                 platform={platform}
-                tenantName={tenantName}
+                tenantName={effectiveTenantName}
                 currentTitle={currentTitle}
                 inboxCount={inboxCount}
                 inboxExact={inboxExact}
@@ -273,12 +311,16 @@ function ConsoleLayout({
               <ConsolePhoneBottom
                 links={allLinks}
                 inboxCount={inboxCount}
+                inboxExact={inboxExact}
+                inboxName={inboxName}
+                inboxDescription={inboxDescription}
                 approvalsCount={approvalsCount}
                 platform={platform}
                 mode={phoneHeader?.phoneNav}
-                unlinked={userProfile?.employee_link_status === "UNLINKED"}
+                unlinked={effectiveProfile?.employee_link_status === "UNLINKED"}
                 activeId={phoneActiveId}
                 onNavigate={navigateToHref}
+                menuAway={menuAway}
               />
             </Suspense>
           </div>

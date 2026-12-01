@@ -1,0 +1,15 @@
+{
+  "baseline": {
+    "apps/web/src/features/audit/ui/original-evidence-sheet.tsx#OriginalEvidenceSheet": 20
+  },
+  "newScreens": {
+    "apps/web/src/features/audit/ui/original-evidence-sheet.tsx#OriginalEvidenceSheet": {
+      "FACT": 9,
+      "REFUSAL": 9,
+      "EMPTY": 0,
+      "LEGAL": 1,
+      "RECEIPT": 1,
+      "EXPLANATION": 0
+    }
+  }
+}

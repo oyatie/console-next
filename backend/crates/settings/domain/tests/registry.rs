@@ -14,7 +14,9 @@ use std::collections::HashSet;
 /// two privacy reveal settings, the shared deadline display window, eleven access-review keys,
 /// the operational objection-review clock, the onboarding receipt window, payroll activation,
 /// the saved-view ceiling, the privacy filing detail limit, three excess-disposition settings,
-/// the two inbox snooze preset day counts, and the tenant default screen style.
+/// the two inbox snooze preset day counts, the tenant default screen style, and three
+/// attendance/HR policy keys (overtime recognition, console clock-out, fixed-term limit),
+/// plus thirteen optional module preferences including equipment, reporting, support, and polls, plus three support retention policy settings.
 const EXPECTED_KEYS: usize = 34
     + 17
     + 1
@@ -43,7 +45,10 @@ const EXPECTED_KEYS: usize = 34
     + 1
     + 3
     + 2
-    + 1;
+    + 1
+    + 3
+    + 13
+    + 3;
 
 #[test]
 fn roster_has_every_key_once_and_round_trips() {
@@ -62,7 +67,7 @@ fn roster_has_every_key_once_and_round_trips() {
             .iter()
             .filter(|k| k.as_str().starts_with("retention."))
             .count(),
-        18
+        21
     );
     assert!("exit.nope".parse::<SettingKey>().is_err());
 }
@@ -124,6 +129,20 @@ fn only_neutral_keys_skip_a_risk_direction() {
                     || matches!(def.kind, SettingKind::Code { allowed } if allowed.len() == 1)
                     || *key == SettingKey::OrgChangeApplyTime
                     // Module availability does not alter payroll authority or pay rules.
+                    || *key == SettingKey::ModuleBenefitsEnabled
+                    || *key == SettingKey::ModuleSalesEnabled
+                    || *key == SettingKey::ModuleWorkOrdersEnabled
+                    || *key == SettingKey::ModuleEquipmentEnabled
+                    || *key == SettingKey::ModuleSupportDeskEnabled
+                    || *key == SettingKey::ModuleReportingEnabled
+                    || *key == SettingKey::ModuleConsultingEnabled
+                    || *key == SettingKey::ModuleCalendarEnabled
+                    || *key == SettingKey::ModulePollsEnabled
+                    || *key == SettingKey::ModuleInspectionsEnabled
+                    || *key == SettingKey::ModuleSupportDeskEnabled
+                    || *key == SettingKey::ModuleNoticesEnabled
+                    || *key == SettingKey::ModuleComplianceEnabled
+                    || *key == SettingKey::ModuleEvaluationEnabled
                     || *key == SettingKey::ModulePayrollEnabled
                     // Visual style alters layout and chrome only, never access or statutory rules.
                     || *key == SettingKey::DisplayExperience,

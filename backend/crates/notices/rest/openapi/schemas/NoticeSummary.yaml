@@ -1,5 +1,6 @@
 type: object
 required:
+- updated_at
 - id
 - code
 - author_user_id
@@ -14,6 +15,18 @@ required:
 - my_receipt
 - progress
 properties:
+  updated_at:
+    $ref: '#/components/schemas/Timestamp'
+  predecessor_id:
+    type: [string, 'null']
+    format: uuid
+  successor_id:
+    type: [string, 'null']
+    format: uuid
+  change_reason:
+    type: [string, 'null']
+  correction_reason:
+    type: [string, 'null']
   id:
     $ref: '#/components/schemas/Uuid'
   code:
@@ -30,6 +43,11 @@ properties:
   status:
     type: string
     enum: [draft, published]
+    description: Original publication state.
+  lifecycle_status:
+    type: string
+    enum: [draft, published, superseded, withdrawn, discarded]
+    description: Current revision state, including historical records.
   published_at:
     type:
     - string

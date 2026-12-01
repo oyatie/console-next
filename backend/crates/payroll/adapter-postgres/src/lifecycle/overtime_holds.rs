@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+mod coverage;
+use super::LifecycleError;
+use console_attendance_application::overtime::OvertimeSourceRow;
+use serde_json::{Value, json};
+use sqlx::{Postgres, Transaction};
+use std::collections::BTreeMap;
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+pub(super) const REVIEW_SUMMARY_KO: &str = "연장수당 반영 확인 필요";
+
+pub struct PayrollAttendancePeriod {
+    pub org: Uuid,
+    pub first: Date,
+    pub last: Date,
+    pub cutoff: Option<OffsetDateTime>,
+    pub employees: Vec<Uuid>,
+}
+pub async fn attendance_period(
+    tx: &mut Transaction<'_, Postgres>,
+    run: Uuid,
+) -> Result<PayrollAttendancePeriod, LifecycleError> {
+    let (org,first,last,cutoff) = sqlx::query_as("SELECT org_id,COALESCE(variable_period_start,period_start),
+       COALESCE(variable_period_end,period_end),((attendance_cutoff_date+1)::timestamp AT TIME ZONE 'Asia/Seoul')
+       FROM payroll_draft_runs WHERE id=$1").bind(run).fetch_one(tx.as_mut()).await?;
+    let employees=sqlx::query_scalar("SELECT DISTINCT employee_id FROM payroll_draft_lines
+       WHERE run_id=$1 AND employee_id IS NOT NULL AND calculation_status<>'VOID' ORDER BY employee_id")
+        .bind(run).fetch_all(tx.as_mut()).await?;
+    Ok(PayrollAttendancePeriod {
+        org,
+        first,
+        last,
+        cutoff,
+        employees,
+    })
+}
+
+pub async fn sync_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run: Uuid,
+    rows: &[OvertimeSourceRow],
+) -> Result<bool, LifecycleError> {
+    let mut employees = BTreeMap::new();
+    for row in rows {
+        employees
+            .entry(row.employee_id)
+            .or_insert_with(Vec::new)
+            .push(row);
+    }
+    let active: Vec<Uuid> = employees.keys().copied().collect();
+    // Retain the exception and its audit history when the dispute is resolved.
+    // A fresh review checks the corrected wage source before it can be approved.
+    let mut changed = sqlx::query("UPDATE payroll_run_exceptions SET detail=detail-'attendance_holds',status='OPEN',
+        resolved_at=NULL,resolved_by=NULL,resolved_reason=NULL,updated_at=now()
+        WHERE run_id=$1 AND line_id IS NOT NULL AND detail ? 'attendance_holds' AND NOT(employee_id=ANY($2))")
+        .bind(run).bind(active).execute(tx.as_mut()).await?.rows_affected();
+    if !rows.is_empty() {
+        let included: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM jsonb_to_recordset($2) AS h(employee_id uuid,work_date date,from_minutes int,to_minutes int)
+                JOIN payroll_overtime_settlements o ON o.run_id=$1 AND o.employee_id=h.employee_id
+                  AND o.work_date BETWEEN h.work_date-2 AND h.work_date+2
+                  AND (o.work_date-h.work_date)*1440+o.from_minutes<h.to_minutes
+                  AND (o.work_date-h.work_date)*1440+o.to_minutes>h.from_minutes
+                  AND o.due_won>0 AND o.revision=(SELECT max(s.revision) FROM payroll_wage_sources s WHERE
+                    (s.org_id,s.run_id,s.employee_id)=(o.org_id,o.run_id,o.employee_id)))")
+            .bind(run).bind(json!(rows)).fetch_one(tx.as_mut()).await?;
+        if included {
+            return Err(LifecycleError::InvalidState(
+                "unresolved overtime at cutoff must be excluded from the current payment".into(),
+            ));
+        }
+    }
+    for (employee, holds) in employees {
+        let detail = json!({"attendance_holds":holds});
+        changed += sqlx::query("INSERT INTO payroll_run_exceptions AS e
+        (org_id,run_id,line_id,employee_id,employee_display_name,kind,severity,summary_ko,detail,linked_refs)
+        SELECT org_id,run_id,id,employee_id,employee_display_name,'OVERTIME_ALLOWANCE','warn',$3,$4,
+          jsonb_build_array(jsonb_build_object('kind','employee','id',employee_id,'code',employee_display_name))
+        FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=$2 AND calculation_status<>'VOID'
+        ON CONFLICT(org_id,run_id,line_id,kind) WHERE line_id IS NOT NULL DO UPDATE SET
+        detail=e.detail || excluded.detail, status='OPEN',resolved_at=NULL,resolved_by=NULL,resolved_reason=NULL,
+        updated_at=now() WHERE e.detail->'attendance_holds' IS DISTINCT FROM excluded.detail->'attendance_holds'")
+          .bind(run).bind(employee).bind(REVIEW_SUMMARY_KO).bind(detail).execute(tx.as_mut()).await?.rows_affected();
+    }
+    let previous: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM payroll_run_exceptions WHERE run_id=$1 AND status='CONFIRMED'
+         AND carried_from_run_id IS NOT NULL AND detail ? 'attendance_holds' ORDER BY id",
+    )
+    .bind(run)
+    .fetch_all(tx.as_mut())
+    .await?;
+    for exception in previous {
+        match verify_resolution(tx, run, exception, "CONFIRM").await {
+            Ok(()) => {}
+            Err(LifecycleError::Validation(_) | LifecycleError::InvalidState(_)) => {
+                changed += sqlx::query("UPDATE payroll_run_exceptions SET status='OPEN', resolved_at=NULL,
+                    resolved_by=NULL,resolved_reason=NULL,updated_at=now() WHERE run_id=$1 AND id=$2")
+                    .bind(run).bind(exception).execute(tx.as_mut()).await?.rows_affected();
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(changed > 0)
+}
+
+pub(super) async fn verify_resolution(
+    tx: &mut Transaction<'_, Postgres>,
+    run: Uuid,
+    exception: Uuid,
+    action: &str,
+) -> Result<(), LifecycleError> {
+    let data:Option<(Value,Option<Value>,bool)> =sqlx::query_as("SELECT e.detail,s.figures,e.carried_from_run_id IS NOT NULL
+       FROM payroll_run_exceptions e LEFT JOIN LATERAL (SELECT figures FROM payroll_wage_sources
+       WHERE org_id=e.org_id AND employee_id=e.employee_id AND run_id=e.run_id ORDER BY revision DESC LIMIT 1) s ON true
+       WHERE e.run_id=$1 AND e.id=$2 AND e.kind='OVERTIME_ALLOWANCE'")
+       .bind(run).bind(exception).fetch_optional(tx.as_mut()).await?;
+    let Some((detail, source, carried)) = data else {
+        return Ok(());
+    };
+    let native = source.as_ref();
+    let itemized = native.and_then(|s| s.get("reconciliation")).is_some();
+    let has_holds = detail.get("attendance_holds").and_then(Value::as_array);
+    if let Some(holds) = has_holds {
+        if action == "CONFIRM" && !carried {
+            return Err(LifecycleError::InvalidState(
+                "resolve the disputed attendance interval or hold it and pay the undisputed wage"
+                    .into(),
+            ));
+        }
+        if !itemized {
+            return Err(LifecycleError::Validation(
+                "verify the undisputed wage and itemize its paid overtime before settlement".into(),
+            ));
+        }
+        if action == "CONFIRM" {
+            for hold in holds {
+                if !coverage::covered(tx, run, exception, hold).await? {
+                    return Err(LifecycleError::InvalidState(
+                        "a carried overtime interval needs a verified settlement or a confirmed non-work disposition".into(),
+                    ));
+                }
+            }
+        }
+    } else if (detail["requires_itemization"] == true
+        || native
+            .and_then(|s| s["overtime_pay_won"].as_i64())
+            .is_some_and(|a| a > 0))
+        && !itemized
+    {
+        return Err(LifecycleError::Validation(
+            "itemize the imported overtime before resolving the attendance overlap".into(),
+        ));
+    }
+    Ok(())
+}

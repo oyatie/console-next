@@ -17,6 +17,7 @@ import { FullIcon, PanelShell, Sec, Stats } from "../../../reference/org/ui/pane
 import { WorkplaceInsurance } from "./workplace-insurance-table";
 import { Members } from "../../../reference/org/ui/structure-members";
 import { WorkplaceActions } from "./workplace-actions";
+import { WorkplaceClosureFilings } from "./workplace-closure-filings";
 import { WorkplaceFacts } from "./workplace-facts";
 import { lockOf, RecordLockProvider } from "./use-record-lock";
 
@@ -80,6 +81,7 @@ function Body({ e, w, place, setup, onClose, onAct, as_of, known_at, readOnly = 
       <Sec id="wp-people" title={t("orgStructure.wp.people", { count: direct(n) })}>
         <Members unitId={n.org_unit_id} total={n.headcount} expected={direct(n)} as_of={as_of} known_at={known_at} />
       </Sec>
+      {w.can_manage && !readOnly && <WorkplaceClosureFilings workplaceId={w.id} closed={Boolean(w.closed_on)} />}
       <Sec id="wp-history" title={t("entity.history.title")}>
         <History target={{ id: e.id, wp: w.id }} q={history} subject={name} />
       </Sec>

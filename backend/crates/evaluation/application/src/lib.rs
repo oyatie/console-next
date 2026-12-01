@@ -292,3 +292,12 @@ mod tests {
         assert_eq!(grade, "S");
     }
 }
+
+/// Minimal information for the evaluation manager's enrollment picker.
+#[derive(Debug, Serialize)]
+pub struct EnrollmentCandidate {
+    pub id: Uuid,
+    pub name: String,
+    pub employee_number: Option<String>,
+    pub org_unit: Option<String>,
+}

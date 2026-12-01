@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { fits } from "../a11y";
 import { go, registerEmployee, routeReady } from "../flows";
+import { rawAnchors } from "../helpers/link-style";
 import { apiOf, bearerOf } from "../helpers/api";
 import { openTenant } from "../helpers/tenant";
 import { SETUP_DEPARTMENT, setupCompany, startOperations } from "../setup-flows";
@@ -9,7 +10,7 @@ import { addDepartments } from "../structure-flows";
 import { budget } from "./budget";
 import { recordRoutes } from "./fixture";
 
-test("synthetic tenant resolves every record route to saved content", { tag: "@perf" }, async ({ browser }) => {
+test("synthetic tenant resolves every record route to saved content", { tag: "@perf" }, async ({ browser, storageState }) => {
   test.setTimeout(300_000);
   const admin = await openTenant(browser, "record-routes", "가상성능그룹");
   admin.setDefaultTimeout(30_000);
@@ -26,7 +27,7 @@ test("synthetic tenant resolves every record route to saved content", { tag: "@p
   const department = units.items.find((unit: { name: string }) => unit.name === "가상마지막부서");
   const depts = Array<string>(budget.shape.workplaces + 1).fill(department.name);
   depts[0] = SETUP_DEPARTMENT;
-  await recordRoutes(admin, urls, depts, department.id);
+  await (await recordRoutes(admin, urls, depts, department.id, storageState)).context().close();
   try {
     const records = [
       ["/account/privacy/intake/$id", "/api/v1/privacy/rights-requests/", "가상 성능 측정용 열람 요구"],
@@ -48,6 +49,7 @@ test("synthetic tenant resolves every record route to saved content", { tag: "@p
         await admin.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
         await expect(admin.getByRole("heading", { level: 1 })).toHaveCount(1);
         await expect(admin.getByRole("main")).toContainText(content);
+        if (width === 1440) expect(await rawAnchors(admin, route, storageState)).toEqual([]);
         await fits(admin, route);
         await admin.screenshot({ path: test.info().outputPath(`${route.split("/")[1]}-${route.split("/")[2]}-${width}-${theme}.png`), fullPage: true });
       }

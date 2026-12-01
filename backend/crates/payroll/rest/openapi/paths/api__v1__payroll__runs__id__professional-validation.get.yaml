@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission":"pay:edit","scope":"tenant"}
+tags: [payroll]
+operationId: readProfessionalPayrollValidation
+summary: Read professional payroll review and the current calculation revision.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema: {type: string, format: uuid}
+responses:
+  '200':
+    description: Latest professional review and run applicability.
+    content:
+      application/json:
+        schema: {$ref: '#/components/schemas/PayrollProfessionalReview'}
+  '401': {$ref: '#/components/responses/Unauthorized'}
+  '403': {$ref: '#/components/responses/Forbidden'}
+  '404': {$ref: '#/components/responses/NotFound'}

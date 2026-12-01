@@ -14,6 +14,8 @@ pub mod project;
 pub mod tags;
 
 #[cfg(test)]
+mod cedar_tests;
+#[cfg(test)]
 mod project_tests;
 #[cfg(test)]
 mod tests;

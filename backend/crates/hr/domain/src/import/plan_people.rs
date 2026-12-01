@@ -2,7 +2,6 @@
 //! may be, and what a row does to the person its employee number (or the
 //! operator's pick) names.
 
-use super::cells::name_key;
 use super::plan::{
     Candidate, Decisions, Deferred, FieldChange, ImportRow, OnFile, PlanFacts, PlannedRow,
 };
@@ -19,11 +18,10 @@ pub(super) fn unresolved(
     birth: Option<time::Date>,
     facts: &PlanFacts<'_>,
 ) -> PlannedRow {
-    let key = name_key(&row.name);
     let candidates: Vec<Candidate> = facts
         .people
         .iter()
-        .filter(|p| name_key(&p.name) == key)
+        .filter(|p| p.name_key == row.name_key)
         .filter_map(|p| {
             let basis = match (birth, p.birth_date) {
                 (Some(a), Some(b)) if a == b => "name_birth_date",
@@ -49,7 +47,7 @@ pub(super) fn existing(
     decisions: &Decisions,
     facts: &PlanFacts<'_>,
 ) -> PlannedRow {
-    if name_key(&row.name) != name_key(&person.name) {
+    if row.name_key != person.name_key {
         return refused(base, "identity_mismatch", "name");
     }
     if let (Some(a), Some(b)) = (birth, person.birth_date)

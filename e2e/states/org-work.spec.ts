@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
+import { seededDateStyle } from "../experience";
 import { orgPanelReads, orgWorkReads } from "../mock/org-work";
 import { id } from "../mock/fixtures";
 import { fmtDate } from "@console/i18n/format";
@@ -9,6 +10,7 @@ import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
 import { screens } from "./registry";
 import { orgWorkScreens, type OrgWorkState } from "./org-work";
+import { setTheme } from "../shell";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -65,7 +67,7 @@ for (const screen of orgWorkScreens) for (const state of Object.keys(screen.stat
 }
 
 for (const width of [1440, 390]) {
-  test(`org: panel and sheet copy at ${width}px @ui-state`, async ({ page }) => {
+  test(`org: panel and sheet copy at ${width}px @ui-state`, async ({ page, storageState }) => {
     await page.setViewportSize({ width, height: 900 });
     const fixture = await mockScreen(page, screens[2], "populated");
     const { dept } = await orgPanelReads(page);
@@ -91,7 +93,7 @@ for (const width of [1440, 390]) {
     await sheet.getByRole("textbox", { name: /^부서 이름/ }).fill("새부서");
     await sheet.getByRole("textbox", { name: /^적용일/ }).fill("2099-11-01");
     await sheet.getByRole("textbox", { name: /^사유/ }).fill("조직 운영 개선");
-    await expect(sheet.getByText(t("orgUnit.gov.addConsequence", { name: "새부서", date: fmtDate("2099-11-01") }), { exact: true })).toBeVisible();
+    await expect(sheet.getByText(t("orgUnit.gov.addConsequence", { name: "새부서", date: fmtDate("2099-11-01", { style: seededDateStyle(storageState) }) }), { exact: true })).toBeVisible();
     await expect(sheet.getByText(/설정 단계였다면/)).toHaveCount(0);
     await fits(page, `department creation/${width}`);
     await expectAxe(page, `department creation/${width}`);
@@ -149,7 +151,7 @@ for (const dark of [false, true]) test(`org move offers only server-permitted de
   await orgWorkReads(page, "operating");
   await mockRoute(page, "get", "/api/v1/org-units", { status: 200, json: { items: [], draftableIds: [id(100), id(101)] } });
   await page.goto(`/org/move?ids=${id(100)}`);
-  if (dark) await page.getByRole("button", { name: "어두운 화면으로 전환" }).click();
+  if (dark) await setTheme(page, "dark");
   const tree = page.getByRole("treegrid", { name: "어디로" });
   await expect(tree.getByRole("row", { name: /^검증부서 3/ })).toHaveCount(0);
   await expect(tree.getByRole("row", { name: /^본사/ })).toHaveAttribute("aria-disabled", "true");

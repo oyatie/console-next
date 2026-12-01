@@ -1,13 +1,13 @@
 {
   "baseline": {
-    "apps/web/src/features/people/ui/exit-board.tsx#ExitBoard": 26
+    "apps/web/src/features/people/ui/exit-board.tsx#ExitBoard": 23
   },
   "newScreens": {
     "apps/web/src/features/people/ui/exit-board.tsx#ExitBoard": {
-      "FACT": 20,
+      "FACT": 19,
       "REFUSAL": 0,
       "EMPTY": 1,
-      "LEGAL": 3,
+      "LEGAL": 1,
       "RECEIPT": 2,
       "EXPLANATION": 0
     }

@@ -5,11 +5,12 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import type { ReactElement } from "react";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { Banknote, CalendarDays, FileText, Home, Users } from "lucide-react";
-import { get, read } from "../../lib/query";
+import { ApiError } from "@console/api";
+import { cachedQueriesWithPrefix, get, queryPath, read } from "../../lib/query";
 import { saeonUniverse } from "../../../../../e2e/mock/saeon";
 import { TENANT_NAV, type NavLink } from "../nav";
 import { tabIconForHref } from "./tab-icon";
-import { canonicalTabTarget, resolveRouteTabMeta, useResolvedTabTitle } from "./tab-titles";
+import { canonicalTabTarget, resolveRouteTabMeta, useResolvedTabTitle, useLabeledWorkspaceTabs } from "./tab-titles";
 
 // The month alone, as the app language names it.
 const monthName = (month: number) => new Intl.DateTimeFormat(i18n.locale, { month: "long", timeZone: "UTC" }).format(Date.UTC(2026, month - 1, 15));
@@ -224,4 +225,31 @@ test("record tabs for an approval, the attendance month and payroll carry their 
   expect(icon("/payroll/runs/run-1")).toBe(Banknote);
   // The queue keeps its module icon; only a document tab reads as a document.
   expect(icon("/approvals")).not.toBe(FileText);
+});
+
+test.each([403, 404])("active and background record tabs discard retained names after HTTP %i and recover on success", async status => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const path = "/people/emp-1";
+  const record = get("/api/v1/employees/{id}", { params: { path: { id: "emp-1" } } });
+  const person = { employee: { id: "emp-1", name: "Restricted name", employee_number: "123" } };
+  const tabs = [{ href: path, label: "Old explicit label" }];
+  function Titles() {
+    const open = useLabeledWorkspaceTabs(tabs);
+    return <><Probe pathname={path} /><span>{open[0]?.label}</span></>;
+  }
+  const html = () => renderToStaticMarkup(<QueryClientProvider client={client}><Titles /></QueryClientProvider>);
+  try {
+    await client.fetchQuery({ ...record, queryFn: async () => person as never });
+    expect(html().match(/Restricted name/g)).toHaveLength(2);
+    await expect(client.fetchQuery({ ...record, staleTime: 0, queryFn: async () => { throw new ApiError(status, "forbidden", ""); } })).rejects.toThrow();
+    expect(cachedQueriesWithPrefix(client, queryPath(record)).map(query => query.state.data)).toEqual([person]);
+    const refused = html();
+    expect(refused).not.toContain("Restricted name");
+    expect(refused).not.toContain("Old explicit label");
+    expect(refused).toContain(`data-fallback="false">${t("shellRoutes.peopleCard")}`);
+    await client.fetchQuery({ ...record, queryFn: async () => person as never });
+    expect(html().match(/Restricted name/g)).toHaveLength(2);
+  } finally {
+    client.clear();
+  }
 });

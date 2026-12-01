@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
+async fn admin_token(pool: &PgPool, private: &str, public: &str) -> String {
+    let branch =
+        console_platform_test_support::seed_branch(pool, "Body region", "Body branch").await;
+    let admin = console_platform_test_support::seed_user(pool, "Body actor", "ADMIN", branch).await;
+    issue_token(
+        pool,
+        private.as_bytes(),
+        public.as_bytes(),
+        admin,
+        "ADMIN",
+        vec![branch],
+    )
+    .await
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn auth_json_readers_enforce_the_wire_limit(pool: PgPool) {
     use console_platform_auth_rest as auth;
@@ -59,7 +74,7 @@ async fn ordinary_json_refuses_excess_bytes_before_reading_the_next_frame(pool: 
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     let (private, public) = keys();
-    let token = issue_token(&pool, private.as_bytes(), public.as_bytes(), "ADMIN").await;
+    let token = admin_token(&pool, &private, &public).await;
     let runtime = console_platform_test_support::runtime_role_pool(&pool).await;
     let app = build_router(app_state(runtime, public));
     let limit = 512 * 1024;
@@ -151,7 +166,7 @@ async fn a_delivery_has_room_for_text_and_html_with_a_bounded_wire_size(pool: Pg
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn route_readers_share_the_json_admission_boundary(pool: PgPool) {
     let (private, public) = keys();
-    let token = issue_token(&pool, private.as_bytes(), public.as_bytes(), "ADMIN").await;
+    let token = admin_token(&pool, &private, &public).await;
     let runtime = console_platform_test_support::runtime_role_pool(&pool).await;
     for (path, limit) in [
         ("/api/v1/org-changes", 512 * 1024),
@@ -205,7 +220,7 @@ async fn route_readers_share_the_json_admission_boundary(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn json_readers_refuse_binary_media(pool: PgPool) {
     let (private, public) = keys();
-    let token = issue_token(&pool, private.as_bytes(), public.as_bytes(), "ADMIN").await;
+    let token = admin_token(&pool, &private, &public).await;
     let config = app_config(public);
     #[cfg(feature = "mail")]
     let config = AppConfig {
@@ -239,7 +254,7 @@ async fn json_readers_refuse_binary_media(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn command_ledger_binds_the_query_and_the_declared_representation(pool: PgPool) {
     let (private, public) = keys();
-    let token = issue_token(&pool, private.as_bytes(), public.as_bytes(), "ADMIN").await;
+    let token = admin_token(&pool, &private, &public).await;
     let runtime = console_platform_test_support::runtime_role_pool(&pool).await;
     let app = build_router(app_state(runtime, public));
     let query = "dry_run=false";
