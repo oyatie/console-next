@@ -18,10 +18,10 @@ export function FreshEntity({ id, title, onClose, children }: { id: string; titl
   return <ReadInSheet q={q} title={title} onClose={onClose}>{children}</ReadInSheet>;
 }
 
-export function ReadInSheet<T>({ q, title, onClose, children }: { q: ReadState<T>; title: string; onClose: () => void; children: (data: T) => ReactNode }) {
+export function ReadInSheet<T>({ q, title, onClose, own, children }: { q: ReadState<T>; title: string; onClose: () => void; own?: (code: string) => string | undefined; children: (data: T) => ReactNode }) {
   const view = queryView(q);
   const reads = useContext(SheetReadContext);
-  const read = <QueryState q={q} layout="form">{children}</QueryState>;
+  const read = <QueryState q={q} layout="form" own={own}>{children}</QueryState>;
   // Sheet reads must not insert a page-sized placeholder beside the chart they cover.
   return q.data !== undefined && view !== "denied" && view !== "not-found" ? <SheetReadContext value={[...reads, q]}>{children(q.data)}</SheetReadContext>
     : <Sheet open title={title} onClose={onClose} consequence={null} actions={null}>{read}</Sheet>;

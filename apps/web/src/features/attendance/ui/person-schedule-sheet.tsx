@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { ReadInSheet } from "../../entity/ui/fresh-entity";
 import { patternsQuery } from "../api";
+import { refusalText } from "../present";
 import { AssignSheet, type AssignTarget } from "./assign-sheet";
 import { PatternSheet } from "./pattern-sheet";
 
@@ -14,7 +15,7 @@ import { PatternSheet } from "./pattern-sheet";
 export function PersonScheduleSheet({ target, onClose, onAssigned }: { target: AssignTarget; onClose: () => void; onAssigned: (message: string) => void }) {
   const patterns = useQuery(patternsQuery());
   return (
-    <ReadInSheet q={patterns} title={t("attendanceSchedule.assign.title")} onClose={onClose}>
+    <ReadInSheet q={patterns} title={t("attendanceSchedule.assign.title")} onClose={onClose} own={refusalText}>
       {(list) => list.items.some((p) => p.status === "ACTIVE") ? (
         <AssignSheet targets={[target]} patterns={list.items} onClose={onClose} onAssigned={(_, message) => onAssigned(message)} />
       ) : (
