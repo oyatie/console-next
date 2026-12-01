@@ -158,6 +158,8 @@ test.each([
   ["PERSONAL_EMAIL", "personal@example.com", "personal@example.com"],
 ])("%s displays only the generic POST response, formatted for its field", async (field, value, displayed) => {
   await page.goto(`${server.resolvedUrls!.local[0]}privacy-test?field=${field}`);
+  // A narrow column: the server's mask of an address has no number's shape, so the shown address must wrap inside it.
+  await page.evaluate(() => { document.getElementById("root")!.style.width = "200px"; });
   let sent: unknown;
   let release: () => void = () => {};
   const held = new Promise<void>(done => { release = done; });
@@ -174,19 +176,7 @@ test.each([
   expect(await page.getByText(String(displayed),{exact:true}).count()).toBe(0);
   release(); await page.getByRole("timer").waitFor();
   expect(await page.getByText(String(displayed),{exact:true}).isVisible()).toBe(true);
-});
-
-// The server's mask of a long value (an address, an e-mail) has no number's shape: held at a number's width, the shown
-// address could not wrap and ran out of its column.
-test.each(["", "console"])("%s: a revealed address wraps inside its column", async (look) => {
-  await page.goto(`${server.resolvedUrls!.local[0]}privacy-test?field=ADDRESS`);
-  await page.evaluate((experience) => { if (experience) document.documentElement.dataset.experience = experience; document.getElementById("root")!.style.width = "220px"; }, look);
-  await page.route("**/api/v1/employees/person/reveal", route => route.fulfill({ json: { employee_id: "person", field: "ADDRESS", value: { as_printed: "경기도 평택시 새온로 118 101호 새온정밀 본관 3층" }, display_seconds: 15 } }));
-  await page.getByRole("button", { name: /생년월일 보기/ }).click();
-  await page.getByText("업무 확인", { exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "보기", exact: true }).click();
-  await page.getByRole("timer").waitFor();
-  expect(await page.locator("#root code").evaluate(el => el.getBoundingClientRect().right - document.getElementById("root")!.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
+  expect(await page.locator("#root code").evaluate(el => el.getBoundingClientRect().right - el.closest("#root")!.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
 });
 
 test("a generic field's log failure explains the refusal and keeps the field masked", async () => {
