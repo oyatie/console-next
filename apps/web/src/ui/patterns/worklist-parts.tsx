@@ -72,7 +72,7 @@ export function WorklistSegmentBar<T extends string>({
 }) {
   const isPhone = useSyncExternalStore(subscribePhone, getPhone, () => false);
   if (phoneSelect && isPhone) {
-    return (
+    const select = (
       <SelectInput aria-label={label} value={value} onChange={e => onChange(e.target.value as T)}>
         {items.map(item => (
           <option key={item.id} value={item.id}>
@@ -82,6 +82,9 @@ export function WorklistSegmentBar<T extends string>({
         ))}
       </SelectInput>
     );
+    // Counts land after the page draws and widen the options: a counted select takes a row of its own, sized by the
+    // row and never by its options, so nothing beside or below it moves.
+    return items.some(item => item.count !== undefined) ? <div className={s.countedSelect}>{select}</div> : select;
   }
   return (
     <div className={segCss.seg} data-block={block || undefined} role="group" aria-label={label}>

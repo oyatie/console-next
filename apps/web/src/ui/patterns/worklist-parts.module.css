@@ -354,3 +354,13 @@
   color: inherit;
   text-decoration: none;
 }
+
+/* A phone status select whose options carry counts: its own row, sized by the row and never by its options. */
+.countedSelect {
+  flex: 1 1 100%;
+  contain: inline-size;
+}
+
+.countedSelect > select {
+  inline-size: 100%;
+}
