@@ -144,7 +144,7 @@ export function useView(viewport: RefObject<HTMLElement | null>, size: { w: numb
     padding.current = i;
     // Only bars settling on the same canvas: a canvas that changed size is the resize effect's (it keeps the view).
     if (!d.w || !size.w || d.w !== was.current.w || d.h !== was.current.h) return;
-    if (toggled) auto.current = false;
+    if (toggled) return void (auto.current = false);
     if (auto.current) setView(initial(d.w));
     else if (keep && (i.top > before.top || i.bottom > before.bottom)) reveal(keep, keepAlso);
   };

@@ -5,7 +5,8 @@ import { mountBrowserModule, type MountedGallery } from "../../lib/gallery-brows
 let mounted: MountedGallery;
 
 beforeAll(async () => {
-  // The layer draws a mark at the top of the area it is given (`visible`), the area clear of the floating bars.
+  // The layer draws a mark at the top of the area it is given (`visible`), the area clear of the floating bars. The
+  // keyboard's box (`keep`) sits where the top bar lands over it.
   mounted = await mountBrowserModule({
     slug: "org-canvas-bars",
     readySelector: "#edge",
@@ -24,7 +25,7 @@ beforeAll(async () => {
           h('button', { id: 'toggle', onKeyDown: e => { if (e.key === 'Enter') setTop(v => !v); } }, 'crumbs'),
           h('div', { style: { display: 'flex', height: '600px' } },
             h(OrgCanvas, {
-              label: 'chart', resetKey: 'r', size: { w: 600, h: 1200 }, lines: [], minimap: false,
+              label: 'chart', resetKey: 'r', size: { w: 600, h: 1200 }, lines: [], minimap: false, keep: { x: 10, y: 10, w: 50, h: 20 },
               top: top ? h('p', { id: 'bar', style: { height: '60px', margin: 0 } }, 'crumbs') : undefined,
               layer: (zoom, visible) => h('i', { id: 'edge', style: { position: 'absolute', left: 0, top: visible.y + 'px', width: '8px', height: '8px' } }),
             }, h('b', { id: 'box', style: { position: 'absolute', left: '10px', top: '10px', width: '50px', height: '20px' } }))));
