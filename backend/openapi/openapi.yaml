@@ -21824,8 +21824,9 @@ paths:
       summary: Get the authenticated caller's authorization projection
       description: >-
         The caller's authorization projection: org, branch scope,
-        roles-as-principal-attributes, and the legacy-matrix capability grants
-        the console needs for deny-by-omission rendering. NON-AUTHORITATIVE
+        roles-as-principal-attributes, and the capabilities the console needs for
+        deny-by-omission rendering, each from a held grant or from a record naming
+        the caller (its `source`). NON-AUTHORITATIVE
         (`authority = "advisory_ui_only"`) — the server remains the sole
         enforcer; this is a rendering hint that lets the frontend gate on grants
         instead of hardcoded role lists. `source = "legacy_matrix"` today; the
@@ -56333,6 +56334,19 @@ components:
             that scope (the server decides per person). Doors that stay whole-tenant
             refuse such a holder with `scope_tenant_wide_only`; gate those on
             `org_wide`.
+        source:
+          type: string
+          x-extensible-enum:
+          - grant
+          - enrollment
+          description: >-
+            Why the caller is offered this entry. `grant`: a role or access grant
+            the caller holds. `enrollment`: a record names the caller, such as an
+            evaluation enrollment naming a reviewer for `served_evaluation_tasks`;
+            no grant is held. Absent means `grant`, as sent by servers before this
+            field. To ask whether the caller holds any grant, count `grant` entries
+            only, and treat a value you do not know as not a grant. Unrelated to the
+            response's top-level `source`.
       required:
       - feature
       - scoped
@@ -56372,8 +56386,9 @@ components:
         capabilities:
           type: array
           description: >-
-            Capability grants the caller holds (deny-by-omission — a feature the
-            caller cannot use is omitted, never present at `deny`).
+            What the caller may use (deny-by-omission — a feature the caller cannot
+            use is omitted, never present at `deny`). Each entry's `source` says
+            whether a held grant or a record naming the caller puts it there.
           items:
             $ref: '#/components/schemas/MeAuthzCapability'
       required:

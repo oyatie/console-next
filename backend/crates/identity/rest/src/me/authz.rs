@@ -27,10 +27,21 @@ pub(crate) struct MeAuthzResponse {
     /// Roles as principal attributes (canonical role keys).
     pub(crate) roles: Vec<String>,
     pub(crate) branch_scope: BranchScope,
-    /// Capability grants the caller holds — deny-by-omission: a feature the
-    /// caller cannot use at all is OMITTED, so `capabilities` is exactly the
-    /// grant set the frontend checks against.
+    /// What the caller may use — deny-by-omission: a feature the caller cannot
+    /// use at all is OMITTED. Each entry says whether a held grant or a record
+    /// naming the caller puts it there (`source`).
     pub(crate) capabilities: Vec<MeAuthzCapability>,
+}
+
+/// Why a capability is offered. No default: every entry built by hand names
+/// its source, so one offered from data can never pass for a held grant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CapabilitySource {
+    /// A role or access grant the caller holds.
+    Grant,
+    /// A record names the caller (an evaluation enrollment); no grant is held.
+    Enrollment,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -61,6 +72,7 @@ pub(crate) struct MeAuthzCapability {
     /// per-resource doors admit the caller inside that scope. Whole-tenant
     /// doors refuse it (`scope_tenant_wide_only`): gate those on `org_wide`.
     pub(crate) scoped: bool,
+    pub(crate) source: CapabilitySource,
 }
 
 pub(crate) fn permission_rank(level: PermissionLevel) -> u8 {
@@ -135,6 +147,7 @@ pub(crate) fn me_authz_projection(principal: &Principal) -> MeAuthzResponse {
                 branch_scope: scope,
                 scoped: !org_wide && principal.scopes_for(feature).next().is_some(),
                 org_wide,
+                source: CapabilitySource::Grant,
             })
         })
         .collect();
@@ -337,6 +350,7 @@ pub(crate) fn served_authz_projection(
             org_wide: audience.is_all(),
             scoped: false,
             branch_scope: audience.into(),
+            source: CapabilitySource::Enrollment,
         });
     }
     response
@@ -387,6 +401,85 @@ mod me_authz_org_wide_tests {
             assert!(!contains(&admin, false, feature));
             assert!(contains(&admin, true, feature));
             assert!(!contains(&no_roles, true, feature));
+        }
+    }
+
+    /// Every flag spelled out, so a new served module fails to compile here until
+    /// its entries are checked against a caller holding nothing.
+    fn every_module() -> ServedModules {
+        ServedModules {
+            work_orders: true,
+            equipment: (true, true),
+            mail: true,
+            notification_center: true,
+            documents: true,
+            analytics_projection: true,
+            integrity: (true, true),
+            ledger: true,
+            evidence: (true, true, true),
+            compliance: (true, true),
+            consulting: (true, true),
+            benefits: (true, true),
+            support: (true, true, true),
+            notices: (true, true),
+            reporting: (true, true),
+            inspections: (true, true),
+            calendar: true,
+            polls: true,
+            sales: true,
+            evaluation_tasks: true,
+            evaluation_cycles: (true, true),
+        }
+    }
+
+    /// `(feature, source)` of every entry, as the wire carries them.
+    fn offered(roles: BTreeSet<Role>) -> Vec<(String, String)> {
+        let principal = Principal::new(UserId::new(), OrgId::one(), roles, BranchScope::All);
+        let json =
+            serde_json::to_value(served_authz_projection(&principal, every_module())).unwrap();
+        let text = |value: &serde_json::Value| value.as_str().unwrap_or("unmarked").to_owned();
+        json["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|cap| (text(&cap["feature"]), text(&cap["source"])))
+            .collect()
+    }
+
+    /// A caller holding no grant is offered only what a record names it for; each
+    /// such entry must say so, or the console takes it for a grant and reads
+    /// screens the server refuses this caller.
+    #[test]
+    fn an_entry_offered_without_a_held_grant_says_enrollment() {
+        let unheld = offered(BTreeSet::new());
+        assert!(
+            unheld
+                .iter()
+                .any(|(feature, _)| feature == "served_evaluation_tasks"),
+            "{unheld:?}"
+        );
+        for (feature, source) in &unheld {
+            assert_eq!(source, "enrollment", "{feature}");
+        }
+    }
+
+    /// `enrollment` is exactly what a caller holding nothing is still offered;
+    /// every other entry a grant holder sees rests on a held grant.
+    #[test]
+    fn source_says_whether_an_entry_rests_on_a_held_grant() {
+        let unheld: BTreeSet<_> = offered(BTreeSet::new())
+            .into_iter()
+            .map(|(feature, _)| feature)
+            .collect();
+        let held = offered(BTreeSet::from([Role::SuperAdmin]));
+        assert!(held.len() > unheld.len(), "{held:?}");
+        for (feature, source) in held {
+            let expected = if unheld.contains(&feature) {
+                "enrollment"
+            } else {
+                "grant"
+            };
+            assert_eq!(source, expected, "{feature}");
         }
     }
 
