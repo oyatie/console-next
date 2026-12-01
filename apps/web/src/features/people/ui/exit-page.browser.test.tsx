@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
-import { afterAll, beforeAll, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
@@ -23,8 +23,8 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-/** Opens the case at its HQ step with the case's trail held, until `release` lets it answer. */
-async function openHeld(look: string) {
+/** Opens the case (at its HQ step unless `act` says otherwise) with the case's trail held, until `release` lets it answer. */
+async function openHeld(look: string, act = "confirm_exit_hq") {
   let release!: () => void;
   const held = new Promise<void>(resolve => (release = resolve));
   await page.unrouteAll();
@@ -35,7 +35,7 @@ async function openHeld(look: string) {
     await route.fulfill({ status: 404, json: { code: "not_found" } });
   });
   const trail = page.waitForRequest(request => request.url().includes("/lifecycle-cases/"));
-  await page.goto(`${server.resolvedUrls!.local[0]}exit-page-test?look=${look}`);
+  await page.goto(`${server.resolvedUrls!.local[0]}exit-page-test?look=${look}&act=${act}`);
   await trail;
   const now = page.getByRole("heading", { name: t("exit.now", { step: t("exit.step.HQ_CONFIRMED") }), exact: true });
   await element(now).toHaveCount(0);
@@ -64,4 +64,24 @@ test.each(["console", "baseline"])("%s: a key pressed while the step loads keeps
   await element(now).toBeVisible();
   await frames(10);
   await element(now).not.toBeFocused();
+}, 60_000);
+
+// On a phone the case's facts sit above its document. The trail answers after the page draws, and the document must not
+// move when it does: a reader already reading it would lose their place.
+test("console: on a phone the case's document stays where it was drawn when the trail answers", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    const { release } = await openHeld("console", "");
+    const top = () => page.evaluate(() => {
+      const document = window.document.querySelector("[data-pane-grid] > :nth-child(2)")!;
+      return Math.round(document.getBoundingClientRect().top + scrollY);
+    });
+    const before = await top();
+    release();
+    await element(page.getByRole("heading", { name: t("exit.now", { step: t("exit.step.HQ_CONFIRMED") }), exact: true })).toBeVisible();
+    await frames(10);
+    expect(await top()).toBe(before);
+  } finally {
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
 }, 60_000);

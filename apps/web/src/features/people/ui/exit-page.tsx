@@ -100,6 +100,9 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
   const settings = useQuery({ ...settingsQuery, enabled: Boolean(c) });
   const dueSoonDays = settings.data?.items.find((item) => item.key === "display.deadline_due_soon_days")?.value;
   const ready = !authz.isPending || !authzApplies();
+  // The facts follow the reader's grants as last read (the menu's own): known, they are drawn with the case.
+  const grants = useQuery({ ...authzQuery, enabled: authzApplies() });
+  const grantsKnown = !authzApplies() || grants.data !== undefined || grants.isError;
   const actions = useCaseActions(c ?? ({ employee_id: "", next_actions: [] } as unknown as Case));
   const offered = Boolean(c && act && actions.usable.some((k) => k === act));
   const fromAct = ready && offered && act && !isForward(act as BackKey) ? (act as BackKey) : null;
@@ -168,12 +171,13 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
         ) : undefined
       }
       start={
-        // The facts rail holds its place while the case's other reads settle, so the document beside it never moves.
+        // The facts rail holds its place while the case's other reads settle, so the document beside it never moves. On a
+        // phone the facts sit above the document: once the grants are known they are drawn at once, not when the trail lands.
         c ? (
           <DocRailSection label={t("exit.facts")}>
             <PaneHead title={t("exit.facts")} />
             <DocRailBody>
-              {settled ? (
+              {grantsKnown ? (
                 <CasePanel c={c} trailUnavailable={trail.isError} consoleMode><ExitPaymentTiming caseId={c.id} deadlines={c.settlement_deadlines} /></CasePanel>
               ) : (
                 <Skeleton bones={["block"]} label={t("common.loading")} />

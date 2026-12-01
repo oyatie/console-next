@@ -8,8 +8,11 @@ import { caseQuery } from "../api";
 import { ExitCasePage } from "./exit-page";
 import "../../../app.css";
 
-// The look under test (`console` or `baseline`), then the case page as Home's open link opens it: at the HQ step.
-document.documentElement.dataset.experience = new URLSearchParams(location.search).get("look") ?? "console";
+// The look under test (`console` or `baseline`), then the case page as Home's open link opens it: at the HQ step
+// (`?act=` with no step opens it as the exit list's link does).
+const search = new URLSearchParams(location.search);
+document.documentElement.dataset.experience = search.get("look") ?? "console";
+const act = search.get("act") ?? "confirm_exit_hq";
 await loadCatalog("ko");
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 // The case and the reader's grants have answered; the case's trail is read from the network, which the test holds.
@@ -18,5 +21,5 @@ client.setQueryData(authzQuery.queryKey, { capabilities: [{ feature: "exit_case_
 const root = createRootRoute();
 const app = createRoute({ getParentRoute: () => root, id: "app" });
 const exitCase = createRoute({ getParentRoute: () => app, path: "/people/exits/$id", component: ExitCasePage });
-const router = createRouter({ routeTree: root.addChildren([app.addChildren([exitCase])]), history: createMemoryHistory({ initialEntries: ["/people/exits/case?act=confirm_exit_hq"] }) });
+const router = createRouter({ routeTree: root.addChildren([app.addChildren([exitCase])]), history: createMemoryHistory({ initialEntries: [act ? `/people/exits/case?act=${act}` : "/people/exits/case"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
