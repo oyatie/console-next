@@ -331,6 +331,8 @@ test.describe("one state contract across console routes", () => {
       await expect(shell(page).search).toBeVisible();
       const after = await places();
       expect(Object.fromEntries(Object.keys(before).map(key => [key, after[key] ?? "gone"]))).toEqual(before);
+      await routeReady(page);
+      await expectStable(page, "Home: the reader's own read after the bar");
     } finally {
       release();
       await page.unrouteAll({ behavior: "wait" });
