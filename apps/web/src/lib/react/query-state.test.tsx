@@ -66,12 +66,11 @@ test("null loading suppresses the default skeleton", async () => {
   expect(html).toBe("");
 });
 
-test("a failed first read keeps its loading shape's room without still saying it is loading", async () => {
+test("a failed first read keeps its loading shape's room hidden from assistive tech and out of reach", async () => {
   const html = await markup({ isPending: false, error: new ApiError(503, "service_unavailable", "unavailable", []), data: undefined, refetch: () => {} }, undefined, false, false, undefined, undefined, "form");
-  expect(html).toContain('data-read-layout="form"');
+  // The room is the loading shape itself, so nobody may read it as a status or reach into it.
+  expect(html).toMatch(/<div [^>]*aria-hidden="true" inert=""><div class="page" data-read-layout="form"/);
   expect(html).toContain(t("common.retry"));
-  expect(html).not.toContain('aria-busy="true"');
-  expect(html).not.toContain(t("common.loading"));
 });
 
 test("a failed read offers retry and its server support reference", async () => {

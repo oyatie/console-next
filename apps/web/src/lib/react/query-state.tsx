@@ -79,7 +79,7 @@ export function QueryState<T>({ q, empty, children, own, loading, denied, denied
       />
     );
     return layout ? <div className={s.reserved}>
-      <div className={s.placeholder} aria-hidden inert><ReadSkeleton layout={layout} still /></div>
+      <div className={s.placeholder} aria-hidden inert><ReadSkeleton layout={layout} /></div>
       <div className={s.failure}>{failure}</div>
     </div> : failure;
   }
