@@ -60,7 +60,8 @@ async function open(search: string) {
     reads.push(m);
     const again = reads.filter((r) => r === m).length > 1;
     if (again) await new Promise<void>((go) => held.push(go));
-    await route.fulfill({ json: month(m, again) });
+    // November's old read says it has a second page, which a kept December must not offer to load.
+    await route.fulfill({ json: { ...month(m, again), next_cursor: m === "2026-11" && !again ? "page-2" : null } });
   });
   await page.route("**/month-tab-test*", (route) => route.fulfill({
     contentType: "text/html",
@@ -79,6 +80,7 @@ const ready = (look: string) => browserExpect(look === "console"
   ? page.getByRole("heading", { level: 1, name: t("attendance.title") })
   : page.getByRole("toolbar", { name: t("attendanceRecords.toolbar.label") })).toBeVisible();
 const looks = ["console", "baseline"];
+const more = () => page.getByRole("button", { name: t("attendanceRecords.more", { shown: 2, total: 2 }), exact: true });
 
 test.each(looks)("in %s, a month a command changed is drawn from its re-read, never from the old read", async (look) => {
   const { readsOf, release } = await open(`arrival=changed&look=${look}`);
@@ -121,6 +123,7 @@ test.each(looks)("in %s, stepping onto a month a command changed keeps the month
   await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
   await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
   await browserExpect(day("Kim", "2026-11-02")).not.toHaveAccessibleName(unscheduled());
+  await browserExpect(more()).toHaveCount(0);
   release();
   await browserExpect(page.locator("[data-read-region][aria-busy]")).toHaveCount(0);
   await browserExpect(day("Kim", "2026-11-02")).not.toHaveAccessibleName(unscheduled());

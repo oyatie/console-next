@@ -171,7 +171,8 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const noScheduleBanner = rows.length > 0 && rows.every((r) => r.cells.every((c) => c.plan_kind === "NO_SCHEDULE")) ? (
     <Banner tone="warn" actions={<Link to="/attendance" search={{ tab: "schedule" }}>{t("attendanceRecords.empty.toSchedule")}</Link>}>{t("attendanceRecords.noSchedule")}</Banner>
   ) : null;
-  const moreButton = grid.hasNextPage ? (
+  // While a month is kept on screen, the next page belongs to the month still being read.
+  const moreButton = grid.hasNextPage && !grid.isPlaceholderData ? (
     <Button onClick={() => void grid.fetchNextPage()} disabled={grid.isFetchingNextPage}>{t("attendanceRecords.more", { shown: rows.length, total })}</Button>
   ) : null;
   const overlays = (
