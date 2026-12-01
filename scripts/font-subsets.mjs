@@ -72,7 +72,8 @@ function generate() {
   mkdirSync(out, { recursive: true });
   const requested = catalogCharacters();
   const unicodes = requested.map(c => `U+${c.toString(16)}`).join(",");
-  execFileSync(python, ["-m", "fontTools.subset", resolve(root, source), `--unicodes=${unicodes}`, "--flavor=woff2", `--output-file=${resolve(out, "catalog.woff2")}`], { stdio: "inherit" });
+  // Tabular figures: the console sets tabular-nums on every count, date and amount, and the default feature set drops tnum.
+  execFileSync(python, ["-m", "fontTools.subset", resolve(root, source), `--unicodes=${unicodes}`, "--layout-features+=tnum", "--flavor=woff2", `--output-file=${resolve(out, "catalog.woff2")}`], { stdio: "inherit" });
   // Use the actual cmap: unsupported catalog symbols must retain system fallback.
   const metadata = [
     "import json,sys; from fontTools.ttLib import TTFont",
