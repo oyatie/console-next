@@ -210,7 +210,10 @@ export function StructureConsole({
                 }
               />
               {/* The period's records follow the chart, as a page continues, so they never take the chart's height. They
-                  show exactly when the chart does (the read's answered states), never under its refusal, failure or wait. */}
+                  show in the read's answered states, as the chart does, never under its refusal, failure or wait.
+                  shortcut: the shell's held refusal over a placeholder answer is not seen here, so after a refused
+                  comparison the last allowed one's records show beside the refusal until the next answer; share the
+                  shell's latch if that wait matters. */}
               {diff && pageRead.data !== undefined && ["ready", "stale", "offline"].includes(queryView(pageRead)) ? <CompareResults result={diff} /> : null}
             </>
           );
