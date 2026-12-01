@@ -210,6 +210,9 @@ describe.each([["classic", {}], ["console", { style: "console" }], ["console on 
       return !next.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
     });
     expect(covered).toBe(false);
+    // A label cut short shows its full text on hover.
+    const label = grid.locator("tfoot th");
+    await element(label).toHaveAttribute("title", (await label.textContent())!);
   });
 
   test.runIf(look.style)("a paste while another grid on the screen, or a row of it, has the focus opens no paste preview", async () => {
