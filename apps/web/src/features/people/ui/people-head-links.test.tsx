@@ -9,9 +9,9 @@ import { NoticeListPage } from "./notice-list-page";
 
 type Search = Record<string, unknown>;
 vi.mock("@tanstack/react-router", () => ({
-  // The search a link would navigate to, from a page on the appointments tab.
+  // The router link, drawn with where it goes and the search it would navigate to from the appointments tab.
   Link: ({ children, to, search, className }: { children: ReactNode; to: string; search?: Search | ((prev: Search) => Search); className?: string }) => (
-    <a data-to={to} data-search={JSON.stringify(typeof search === "function" ? search({ tab: "appointments" }) : search)} className={className}>{children}</a>
+    <span data-to={to} data-search={JSON.stringify(typeof search === "function" ? search({ tab: "appointments" }) : search)} className={className}>{children}</span>
   ),
   getRouteApi: () => ({ useSearch: () => ({}), useNavigate: () => vi.fn(), useRouteContext: () => ({ peopleAccess: { appointments: { domain: "hr_basic", level: "edit" } } }) }),
   useNavigate: () => vi.fn(),
@@ -34,11 +34,11 @@ function primaryOf(page: ReactNode) {
 
 test("the notices list opens its composer through a link", () => {
   const html = primaryOf(<NoticeListPage />);
-  expect(html).toMatch(new RegExp(`^<a data-to="/people/notices/new"[^>]*class="[^"]*btn--primary[^"]*">${t("notice.new.title")}</a>$`));
+  expect(html).toMatch(new RegExp(`^<span data-to="/people/notices/new"[^>]*class="[^"]*btn--primary[^"]*">${t("notice.new.title")}</span>$`));
 });
 
 test("the appointments tab opens the paste sheet through a link that keeps the tab", () => {
   const html = primaryOf(<AppointmentsContent />);
   const search = JSON.stringify({ tab: "appointments", bulk: "paste" }).replaceAll('"', "&quot;");
-  expect(html).toMatch(new RegExp(`^<a data-to="/people" data-search="${search}"[^>]*class="[^"]*btn--primary[^"]*">${t("bulk.openPaste")}</a>$`));
+  expect(html).toMatch(new RegExp(`^<span data-to="/people" data-search="${search}"[^>]*class="[^"]*btn--primary[^"]*">${t("bulk.openPaste")}</span>$`));
 });
