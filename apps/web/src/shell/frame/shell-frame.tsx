@@ -238,7 +238,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
         </ReadFailureContext.Provider>
         <ReadFailureContext.Provider value={recovery}>
           <InviteWithRolesSlot.Provider value={renderInviteWithRoles}>
-            <RouteGuard>{platform || pathname === "/org/entities/new" || pathname === "/people/new" ? children : <PhaseBand key={principal} operatingSince={operatingSince}><Suspense fallback={<ReadSkeleton layout="list" />}>{children}</Suspense></PhaseBand>}</RouteGuard>
+            <RouteGuard>{platform || pathname === "/org/entities/new" || pathname === "/people/new" ? children : <PhaseBand key={principal} operatingSince={operatingSince} page={pathname}><Suspense fallback={<ReadSkeleton layout="list" />}>{children}</Suspense></PhaseBand>}</RouteGuard>
           </InviteWithRolesSlot.Provider>
         </ReadFailureContext.Provider>
         </SessionRecovery>

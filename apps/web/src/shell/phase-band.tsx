@@ -23,7 +23,7 @@ const PHASE_HOLD_MS = 2000;
 const deadlines = new Map<typeof session.principal, number | null>();
 
 /** One page-head notice while setup needs attention or the go-live receipt is current. */
-export function PhaseBand({ children, operatingSince }: { children: ReactNode; operatingSince?: string | null }) {
+export function PhaseBand({ children, operatingSince, page }: { children: ReactNode; operatingSince?: string | null; page?: string }) {
   const principal = session.principal;
   const dismissKey = principal ? `console.phase.dismissed.${principal}` : null;
   const [dismissed, setDismissed] = useState(() => {
@@ -67,13 +67,19 @@ export function PhaseBand({ children, operatingSince }: { children: ReactNode; o
     setDismissed(receipt);
     try { if (dismissKey && receipt) localStorage.setItem(dismissKey, receipt); } catch { return; /* Storage is optional. */ }
   };
-  const next = band === "setup" ? currentStep(data?.steps ?? []) : undefined;
+  // Go-live seen from another session ends setup between inputs: the page drawn in setup keeps its band, as the bar keeps
+  // its phase and the main menu its entries, until the next page. A receipt that follows replaces it in place.
+  const [setupOn, setSetupOn] = useState<string>();
+  const keep = band === "setup" ? page : band === null && access.data?.phase === "OPERATING" && setupOn === page ? setupOn : undefined;
+  if (keep !== setupOn) setSetupOn(keep);
+  const shown = keep === undefined ? band : "setup";
+  const next = shown === "setup" ? currentStep(data?.steps ?? []) : undefined;
   const label = t("shell.phase.setup");
   const text = next ? `${label} · ${codeText(`setup.step.${next}`, "")}` : label;
   const autoCancelled = useSyncExternalStore(subscribeCancelledRecovery, cancelledRecoveryNotice, () => false);
   // Access can observe go-live before the matching checklist refresh supplies its receipt.
   const transitioning = access.data?.phase === "OPERATING" && data?.phase === "SETUP" && q.isFetching;
-  const slot = transitioning ? <div className={s.band} aria-hidden="true" /> : <PhaseSlot phase={band === "started" && dismissed === receipt ? null : band} text={text} dismiss={dismiss} />;
+  const slot = transitioning ? <div className={s.band} aria-hidden="true" /> : <PhaseSlot phase={shown === "started" && dismissed === receipt ? null : shown} text={text} dismiss={dismiss} />;
   return <PagePhase value={{ slot, settled: decided }}>
     {!decided && <div className="page"><Skeleton bones={["crumb", "title", "line", "row", "row", "row"]} label={t("common.loading")} /></div>}
     <div className={s.content} data-phase-pending={!decided || undefined} inert={!decided} aria-hidden={!decided || undefined}>
