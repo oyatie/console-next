@@ -59,3 +59,23 @@ test("Console: a title wider than the strip wraps inside the head, and a title t
   expect(await lines()).toBeGreaterThan(1);
   expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test("Console band head: a phase line sits beside the title unless marked below, and a marked one keeps the line under the row while held unseen", async () => {
+  const { page } = mounted;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => { document.documentElement.dataset.experience = "console"; });
+  const place = (demo: string) => page.locator(`[data-page-head-demo='${demo}'] header`).evaluate(header => {
+    const title = header.querySelector("h1, h2")!.getBoundingClientRect();
+    const phase = header.querySelector("[data-phase]")!.getBoundingClientRect();
+    return phase.top >= title.bottom ? "below" : phase.top < title.bottom && phase.bottom > title.top ? "beside" : "above";
+  });
+  expect(await place("record")).toBe("beside");
+  expect(await place("phase-below")).toBe("below");
+  // A pattern holds a head's facts unseen inside a wrapper through a read; the sentence keeps its line.
+  await page.locator("[data-page-head-demo='phase-below'] [data-phase]").evaluate(phase => {
+    const held = document.createElement("div");
+    phase.replaceWith(held);
+    held.append(phase);
+  });
+  expect(await place("phase-below")).toBe("below");
+});
