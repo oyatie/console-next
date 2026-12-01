@@ -17,8 +17,9 @@ function publicTab(tab: StoredTab): StoredTab {
   return meta ? { ...tab, label: meta.title } : tab;
 }
 
+// Each reaches storage only inside its try: a browser that blocks storage throws on the lookup itself, and none is a ReferenceError.
 export function readStoredWorkspaceTabs(storageKey: string | null): StoredTab[] | null {
-  if (!storageKey || typeof localStorage === "undefined") return null;
+  if (!storageKey) return null;
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return null;
@@ -40,7 +41,7 @@ export function readStoredWorkspaceTabs(storageKey: string | null): StoredTab[] 
 }
 
 export function writeStoredWorkspaceTabs(storageKey: string | null, tabs: readonly StoredTab[], activeId?: string): boolean {
-  if (!storageKey || typeof localStorage === "undefined") return false;
+  if (!storageKey) return false;
   try {
     localStorage.setItem(
       storageKey,
@@ -54,7 +55,7 @@ export function writeStoredWorkspaceTabs(storageKey: string | null, tabs: readon
 }
 
 export function readStoredActiveWorkspaceTab(storageKey: string | null): string | undefined {
-  if (!storageKey || typeof localStorage === "undefined") return undefined;
+  if (!storageKey) return undefined;
   try {
     return localStorage.getItem(`${storageKey}.active`) ?? undefined;
   } catch {

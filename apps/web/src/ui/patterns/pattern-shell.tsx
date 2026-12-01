@@ -71,6 +71,7 @@ export function PatternShell({
   tabs,
   toolbar,
   toolbarOnInitialLoad = false,
+  recovery,
   overlays,
   queryLayout,
   detailActive = false,
@@ -93,6 +94,8 @@ export function PatternShell({
   toolbar?: ReactNode;
   /** Render the toolbar during the initial pending read when steady controls are already known. */
   toolbarOnInitialLoad?: boolean;
+  /** Shown with a refusal in place of the page, as its way out (a picker for a workplace out of reach). */
+  recovery?: ReactNode;
   overlays?: ReactNode;
   queryLayout: ReadLayout;
   detailActive?: boolean;
@@ -142,26 +145,23 @@ export function PatternShell({
         {tabs}
         <PageReadGate
           q={q}
+          recovery={recovery}
           keepOnLoss={keepOnLoss}
           back={back}
           own={own}
           removed={removed}
           head={readAvailable => {
-            const available = readAvailable && !withheld && !q.isPlaceholderData;
+            // The controls that start a read (as-of date, filters, view tabs) stay through it with their focus, as the
+            // toolbar does; the record's identity and commands wait for its answer, since a placeholder is the last key's.
+            const controls = readAvailable && !withheld;
+            const available = controls && !q.isPlaceholderData;
+            // The record's crumbs and facts keep their room unseen through it, so the kept controls never move under the pointer.
+            const held = (part: ReactNode) => available ? part : controls && shown(part) ? <div className={s.unseen} inert aria-hidden="true">{part}</div> : undefined;
             const hasExtra =
-              available &&
-              Boolean(
-                head.crumbs ||
-                  head.meta ||
-                  head.filters ||
-                  head.tools ||
-                  head.asOf ||
-                  head.primary ||
-                  head.actions ||
-                  head.commands,
-              );
+              (controls && Boolean(head.filters || head.asOf)) ||
+              (available && Boolean(head.crumbs || head.meta || head.tools || head.primary || head.actions || head.commands));
             if (phoneHeadAware && shellOwnsH1 && !hasExtra) return null;
-            if (!available && secondary) return null;
+            if (!controls && secondary) return null;
             const headingLevel = phoneHeadAware && shellOwnsH1 ? 2 : secondary ? 2 : 1;
             return (
               <Band className={s.head}>
@@ -170,10 +170,10 @@ export function PatternShell({
                     band
                     title={available && q.data !== undefined ? head.recordTitle ?? head.title : head.title}
                     titleId={head.titleId}
-                    crumbs={available ? head.crumbs : undefined}
-                    meta={available ? head.meta : undefined}
-                    asOf={available ? head.asOf : undefined}
-                    filters={available && shown(head.filters) ? <div className={s.inlineFilters}>{head.filters}</div> : undefined}
+                    crumbs={held(head.crumbs)}
+                    meta={held(head.meta)}
+                    asOf={controls ? head.asOf : undefined}
+                    filters={controls && shown(head.filters) ? <div className={s.inlineFilters}>{head.filters}</div> : undefined}
                     tools={available && shown(head.tools) ? head.tools : undefined}
                     primary={
                       available &&
@@ -192,7 +192,7 @@ export function PatternShell({
                         </>
                       ) : undefined
                     }
-                    tabs={available ? head.tabs : undefined}
+                    tabs={controls ? head.tabs : undefined}
                   />
                 </PageHeadingLevel>
               </Band>

@@ -221,7 +221,8 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
             value={state}
             onChange={(next) => { setState(next); setAfter(undefined); setSelection(NO_SELECTION); }}
             items={[
-              { id: "PENDING", label: t("statutory.pending"), count: tasks.data?.pending },
+              // An empty count keeps its place until the read lands, so the controls after it never move.
+              { id: "PENDING", label: t("statutory.pending"), count: tasks.data?.pending ?? null },
               { id: "DONE", label: t("statutory.done") },
             ]}
           />

@@ -15,7 +15,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: (query: unknown) => {
     data: ["loading", "retrying", "first-failed", "first-refused"].includes(state.ops) ? undefined : { account_id: "ops" },
     error: ["failed", "refused", "first-failed", "first-refused"].includes(state.ops) ? new Error(state.ops) : null,
   };
-  return { data: { phase: state.phase, items: [1, 2, 3] }, error: state.failed ? new Error("outage") : null };
+  return { data: { phase: state.phase, items: [1, 2, 3], is_ops: true }, error: state.failed ? new Error("outage") : null };
 } }));
 vi.mock("@tanstack/react-router", () => ({
   useRouterState: () => state.path,
@@ -62,6 +62,19 @@ test.each(["loading", "loaded", "failed", "refused"])("grants tab does not claim
   state.path = "/access/people/ops";
   state.ops = status;
   expect(renderToStaticMarkup(<AccessHead />)).not.toMatch(/href="\/access\/grants" aria-current="page"/);
+});
+
+test.each(["loading", "retrying"])("the policy tabs wait while the ops read is %s, so the ops tab never lands in front of them", status => {
+  state.ops = status;
+  const pending = renderToStaticMarkup(<AccessHead />);
+  for (const label of [t("access.nav.policies"), t("access.nav.check")]) expect(pending).not.toContain(label);
+  state.ops = "loaded";
+  const answered = renderToStaticMarkup(<AccessHead />);
+  expect(answered.indexOf(t("access.nav.ops"))).toBeGreaterThan(0);
+  expect(answered.indexOf(t("access.nav.ops"))).toBeLessThan(answered.indexOf(t("access.nav.policies")));
+  expect(answered).toContain(t("access.nav.check"));
+  state.ops = "failed";
+  expect(renderToStaticMarkup(<AccessHead />)).toContain(t("access.nav.policies"));
 });
 
 test.each(["loaded", "retrying", "failed", "refused", "first-failed", "first-refused"])("grants tab marks an ordinary person's access as current while ops is %s", status => {

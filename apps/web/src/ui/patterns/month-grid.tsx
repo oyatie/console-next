@@ -19,6 +19,7 @@ export function MonthGridPattern({
   bottom,
   foot,
   facts: _facts,
+  recovery,
   overlays,
   statusSegments,
   keepOnLoss,
@@ -35,6 +36,7 @@ export function MonthGridPattern({
       q={q}
       head={head}
       tabs={tabs}
+      recovery={recovery}
       overlays={overlays}
       queryLayout="grid"
       detailActive={Boolean(panes.record)}

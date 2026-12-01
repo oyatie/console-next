@@ -92,7 +92,8 @@ export function installDirtyTracker(doc: Document | undefined = typeof document 
 
 function hasPersistedSessionDraft(): boolean {
   const principal = session.principal;
-  if (!principal || typeof sessionStorage === "undefined") return false;
+  if (!principal) return false;
+  // Storage is reached only inside the try: a browser that blocks it throws on the lookup itself.
   for (const [key, draft] of activeDrafts) {
     if (draft.principal !== principal) continue;
     try {

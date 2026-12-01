@@ -20,4 +20,6 @@ export type MonthGridPatternProps = PatternBaseProps &
     grid: ReactNode;
     /** Optional lower split panel (`PaneGrid` `bottom`): e.g. exceptions table + aggregation rules/legend. */
     bottom?: ReactNode;
+    /** Shown with a refusal as its way out: the scope picker when the chosen workplace is out of reach. */
+    recovery?: ReactNode;
   };

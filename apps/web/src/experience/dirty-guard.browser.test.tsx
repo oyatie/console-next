@@ -45,3 +45,12 @@ test("a stored draft is unsaved input for the whole page but not for one element
   await expect.poll(() => unsaved()).toBe(true);
   expect(await unsaved("main")).toBe(false);
 });
+
+test("a browser that blocks storage has no stored draft to keep, and asking does not fail", async () => {
+  await load();
+  await page.getByRole("button", { name: "Keep a draft" }).click();
+  await expect.poll(() => unsaved()).toBe(true);
+  // A browser that blocks storage throws on the lookup itself, before any read.
+  await page.evaluate(() => Object.defineProperty(window, "sessionStorage", { configurable: true, get: () => { throw new DOMException("blocked", "SecurityError"); } }));
+  expect(await unsaved()).toBe(false);
+});

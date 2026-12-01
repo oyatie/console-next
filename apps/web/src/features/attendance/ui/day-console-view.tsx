@@ -87,6 +87,7 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
       q={board}
       own={refusalText}
       tabs={<AttendanceTabNav tab="day" />}
+      recovery={search.wp ? <ScopePicker value={search.wp} onChange={wp => go({ wp, unit: undefined })} /> : undefined}
       queryLayout="grid"
       detailActive={Boolean(save || open)}
       head={{
