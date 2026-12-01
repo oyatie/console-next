@@ -92,16 +92,21 @@ export const OrgCanvas = forwardRef<CanvasHandle, {
   }, []);
   const bars = useRef(relayout);
   useLayoutEffect(() => {
-    bars.current = () => {
+    bars.current = (toggled) => {
       setPadding(insets());
-      relayout();
+      relayout(toggled);
     };
   });
+  // A bar that comes or goes (the find's crumbs) is measured in the commit that drew it, so what is placed between
+  // the bars never takes a frame to move after the input; the observer then follows its size while it stays.
+  const hasTop = p.top != null;
   useLayoutEffect(() => {
+    bars.current(true);
     const ro = new ResizeObserver(() => bars.current());
-    for (const el of [topBar.current, bottomBar.current]) if (el) ro.observe(el);
+    ro.observe(bottomBar.current!);
+    if (hasTop) ro.observe(topBar.current!);
     return () => ro.disconnect();
-  }, []);
+  }, [hasTop]);
   useImperativeHandle(ref, () => ({ fit, reveal }));
   const drag = useRef<{ x: number; y: number } | null>(null);
 
