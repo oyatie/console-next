@@ -10,6 +10,7 @@ import { deadCode } from "./quality/dead-code.mjs";
 import { ratchet, baselineGrowth } from "./quality/ratchet.mjs";
 import { checkDependencyNotes } from "./check-deps.mjs";
 import { dependencyProblems } from "./quality/dependencies.mjs";
+import { generated } from "./quality/project.mjs";
 
 const repo = path.resolve(import.meta.dirname, "..");
 const dirs: string[] = [];
@@ -76,6 +77,8 @@ test("clone control: copied token blocks fail; whitespace/comments do not hide t
   expect(clones([{ file: "a.ts", text: "x();" }, { file: "b.ts", text: "x();" }])).toEqual({});
   // A copy that starts mid-file is found by the rolling window and keyed like an aligned one.
   expect(clones([{ file: "a.ts", text: repeated }, { file: "b.ts", text: `let pad = 0;\n${repeated}` }])).toEqual(found);
+  // Windows too short in lines to report still advance the rolling hash, so a long one-line call cannot hide a later copy.
+  expect(clones([{ file: "a.ts", text: repeated }, { file: "b.ts", text: `call(${"1, ".repeat(60)}0);\n${repeated}` }])).toEqual(found);
   // Exactly 100 tokens: a copy needs its window to span 8 lines.
   const lines = (breaks: number) => Array.from({ length: 100 }, (_, i) => `${i && i <= breaks ? "\n" : " "}v${i}`).join("");
   expect(Object.keys(clones([{ file: "a.ts", text: lines(7) }, { file: "b.ts", text: lines(7) }]))).toHaveLength(1);
@@ -125,6 +128,8 @@ test("a test that asserts directly asks the type checker nothing; helper-only te
       'test("helper", () => check(rule()));',
       'test("snapshot helper", () => snap(rule()));',
       'test("empty helper", () => noop());',
+      // A direct snapshot does not settle the verdict: the helper's behavior assertion is still followed.
+      'test("snapshot then helper", () => { expect(rule()).toMatchSnapshot(); check(rule()); });',
     ].join("\n"),
   });
   const { asked, checker } = counted(p.checker);
@@ -167,28 +172,31 @@ test("member reads keep namespace, alias, nested-namespace and dynamic-import ex
     "apps/web/src/promise.d.ts": "interface Promise<T> { then<R>(done: (value: T) => R): Promise<R>; }",
     "apps/web/src/main.tsx": [
       'import * as values from "./values"; import * as bridge from "./bridge"; import { used } from "./values"; import { nested } from "./bridge";',
+      'import * as gen from "./routes.gen";',
       "const box = { width: 1, used() {} };",
-      "used(box.width, box.used(), values.viaNamespace, bridge.renamed, bridge.nested, nested.alsoNested);",
+      "used(box.width, box.used(), values.viaNamespace, bridge.renamed, bridge.nested, nested.alsoNested, gen.aliasGen);",
       "const { width: wide } = box; enum Mode { On } const mode: Mode.On = Mode.On; used(wide, mode);",
       'import("./later").then((m) => used(m.viaThen));',
       'async function go() { const later = await import("./later"); const { viaBinding: bound } = await import("./later"); used(later.viaAwait, bound); }',
       "go();",
     ].join("\n"),
-    "apps/web/src/values.ts": "export function used(...a: unknown[]) {} export const viaNamespace = 1; export const viaAlias = 2; export const unread = 3;",
+    "apps/web/src/values.ts": "export function used(...a: unknown[]) {} export const viaNamespace = 1; export const viaAlias = 2; export const unread = 3; export const viaGen = 10;",
     "apps/web/src/bridge.ts": 'export { viaAlias as renamed } from "./values"; export * as nested from "./deep";',
+    // Generated files are not gate sources, but an alias declared in one still names its target.
+    "apps/web/src/routes.gen.ts": 'export { viaGen as aliasGen } from "./values";',
     "apps/web/src/deep.ts": "export const viaNested = 4; export const alsoNested = 5;",
     "apps/web/src/later.ts": "export const viaThen = 6; export const viaAwait = 7; export const viaBinding = 9; export const notRead = 8;",
     "apps/web/src/orphan.ts": 'import * as values from "./values"; export const orphan = values.unread;',
   });
   const { asked, checker } = counted(p.checker);
-  const sources = p.sources.filter((s) => !s.fileName.endsWith(".d.ts"));
+  const sources = p.sources.filter((s) => !generated(s.fileName));
   expect(deadCode(sources, checker, p.relative, p.program.getSourceFiles())).toEqual({
     "unused-export:apps/web/src/values.ts:unread": 1,
     "unused-export:apps/web/src/later.ts:notRead": 1,
     "dead-file:apps/web/src/orphan.ts": 1,
   });
   // Members no export carries, exports another file already reads by name, and dead files' members never reach the checker.
-  expect(asked.filter((name) => name.startsWith(".")).sort()).toEqual([".alsoNested", ".nested", ".renamed", ".viaAwait", ".viaBinding", ".viaNamespace", ".viaThen"]);
+  expect(asked.filter((name) => name.startsWith(".")).sort()).toEqual([".aliasGen", ".alsoNested", ".nested", ".renamed", ".viaAwait", ".viaBinding", ".viaNamespace", ".viaThen"]);
 });
 
 test("ratchet controls reject additions, extra occurrences, stale entries and baseline growth", () => {
