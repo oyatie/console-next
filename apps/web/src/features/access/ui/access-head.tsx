@@ -21,10 +21,11 @@ export function AccessNavTabs({ failed = false }: { failed?: boolean }) {
   const phase = !me.error ? me.data?.phase : undefined;
   const isFailed = failed || !!(me.error || roles.error || grants.error);
   const opsAccount = !ops.error ? ops.data?.account_id : undefined;
-  // The ops tab lands in front of the policy and check tabs: they wait for its first answer so it never pushes them aside.
   const opsSettled = !(ops.isPending && ops.failureCount === 0);
+  // The ops tab lands in front of the policy and check tabs: they wait for its read, retries included, so an answer
+  // that comes on a retry never pushes them aside either.
   const canEditPolicy = Boolean(
-    opsSettled &&
+    !ops.isPending &&
     me.data &&
       (me.data.is_ops ||
         me.data.entries?.some(

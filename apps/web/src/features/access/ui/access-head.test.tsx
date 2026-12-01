@@ -76,11 +76,11 @@ test("grants tab waits for the first ops answer on an ordinary person's access",
   expect(renderToStaticMarkup(<AccessHead />)).not.toMatch(/href="\/access\/grants" aria-current="page"/);
 });
 
-test.each(["loading", "loaded", "retrying", "first-failed"])("the tabs after the ops tab wait for its first answer, so it never lands in front of them (ops %s)", status => {
+test.each(["loading", "loaded", "retrying", "first-failed"])("the tabs after the ops tab wait for its answer, retries included, so it never lands in front of them (ops %s)", status => {
   state.isOps = true;
   state.ops = status;
   const html = renderToStaticMarkup(<AccessHead />);
-  const held = status === "loading";
+  const held = status === "loading" || status === "retrying";
   expect(html.includes(t("access.nav.policies"))).toBe(!held);
   expect(html.includes(t("access.nav.check"))).toBe(!held);
   expect(html.includes(t("access.nav.roles"))).toBe(true);
