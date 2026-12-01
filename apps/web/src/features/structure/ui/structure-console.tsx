@@ -210,11 +210,9 @@ export function StructureConsole({
                 }
               />
               {/* The period's records follow the chart, as a page continues, so they never take the chart's height. They
-                  show in the read's answered states, as the chart does, never under its refusal, failure or wait.
-                  shortcut: the shell's held refusal over a placeholder answer is not seen here, so after a refused
-                  comparison the last allowed one's records show beside the refusal until the next answer; share the
-                  shell's latch if that wait matters. */}
-              {diff && pageRead.data !== undefined && ["ready", "stale", "offline"].includes(queryView(pageRead)) ? <CompareResults result={diff} /> : null}
+                  show with their own comparison's answer only: never under its refusal, failure or wait, nor over the
+                  last comparison's placeholder, which the shell may be holding a refusal over. */}
+              {diff && pageRead.data !== undefined && !pageRead.isPlaceholderData && ["ready", "stale", "offline"].includes(queryView(pageRead)) ? <CompareResults result={diff} /> : null}
             </>
           );
         }}
