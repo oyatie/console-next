@@ -48,7 +48,7 @@ test("a placeholder read keeps the head's read controls and withholds the record
     tabs: mark("headTabs"),
   };
   // The record's crumbs and facts keep their room, unseen and unreachable, so the kept controls do not move.
-  const unseen = (name: string) => new RegExp(`<span[^>]* inert=""[^>]* aria-hidden="true"[^>]*><bdi data-contract-region="${name}"`);
+  const unseen = (name: string) => new RegExp(`<div[^>]* inert=""[^>]* aria-hidden="true"[^>]*><bdi data-contract-region="${name}"`);
   const html = await renderPatternMarkup(<RecordPattern q={{ ...readyRead, isPlaceholderData: true }} head={head} sections={mark("sections")} />);
   for (const name of ["asOf", "filters", "headTabs"]) {
     expect(html, name).toContain(`data-contract-region="${name}"`);

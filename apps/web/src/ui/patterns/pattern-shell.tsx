@@ -156,7 +156,7 @@ export function PatternShell({
             const controls = readAvailable && !withheld;
             const available = controls && !q.isPlaceholderData;
             // The record's crumbs and facts keep their room unseen through it, so the kept controls never move under the pointer.
-            const held = (part: ReactNode) => available ? part : controls && shown(part) ? <span className={s.unseen} inert aria-hidden="true">{part}</span> : undefined;
+            const held = (part: ReactNode) => available ? part : controls && shown(part) ? <div className={s.unseen} inert aria-hidden="true">{part}</div> : undefined;
             const hasExtra =
               (controls && Boolean(head.filters || head.asOf)) ||
               (available && Boolean(head.crumbs || head.meta || head.tools || head.primary || head.actions || head.commands));
