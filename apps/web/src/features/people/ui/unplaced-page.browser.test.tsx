@@ -5,11 +5,13 @@ import { resolve } from "node:path";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
 
 let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 beforeAll(async () => {
+  await loadCatalog("ko");
   server = await createServer({
     configFile: false, cacheDir: ".cache/unplaced-test", logLevel: "error",
     define: { "process.env.VIRT_ON": "true" },
@@ -122,6 +124,35 @@ test.each([1440, 390])(
     }
   },
 );
+
+test("Console: the head's back link keeps its place when the queue read lands at 1280x720", async () => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  let release!: () => void;
+  const pending = new Promise<void>(done => { release = done; });
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/unplaced")) await pending;
+    const data = path.endsWith("/unplaced") ? { count: 1, items: [{ employee_id: "person", name: "Kim", company: "Hanbit", legal_entity_id: "entity", workplace_id: "workplace", reason: "unit_unknown", source_org_unit: "HR" }] }
+      : path.endsWith("/legal-entities") ? { items: [{ id: "entity", name: "Hanbit" }] }
+      : path.endsWith("/org-structure") ? { entities: [] }
+      : path.endsWith("/checklist") ? { phase: "SETUP" }
+      : { items: [] };
+    await route.fulfill({ json: data });
+  });
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}unplaced-console-test`);
+    const back = page.getByRole("link", { name: t("unplaced.back"), exact: true });
+    await back.waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const before = await back.boundingBox();
+    release();
+    await page.getByRole("button", { name: /「HR」/ }).waitFor();
+    expect(await back.boundingBox()).toEqual(before);
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});
 
 test("Console: every desk control stays reachable when the desk is shorter than its panes at 1280x720", async () => {
   await page.setViewportSize({ width: 1280, height: 720 });

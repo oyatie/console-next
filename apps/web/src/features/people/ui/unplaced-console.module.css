@@ -11,7 +11,6 @@
 .groupList { flex: 1; }
 .alone { composes: t-sm t-semibold from global; white-space: nowrap; flex-shrink: 0; }
 .nowrap { white-space: nowrap; flex-shrink: 0; }
-.sum { composes: t-sm num from global; }
 @media (max-width: 767px) {
   .panes { grid-template-columns: minmax(0, 1fr); }
   .mappingFields { grid-template-columns: minmax(0, 1fr); }
