@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { loadCatalog, t } from "@console/i18n";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { mountBrowserModule, type MountedGallery } from "../../lib/gallery-browser-test";
 
 let mounted: MountedGallery;
 
 beforeAll(async () => {
+  await loadCatalog("ko");
   mounted = await mountBrowserModule({
     slug: "pane-grid-focus-race-test",
     viewport: { width: 1440, height: 900 },
@@ -13,9 +15,10 @@ beforeAll(async () => {
       import React, { StrictMode, useRef, useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { loadCatalog } from '@console/i18n';
+      // The app's styles first, as the built app orders them: a module's own rules (the pane's widths) come after.
+      import '/apps/web/src/app.css';
       import { PaneGrid } from '/apps/web/src/ui/pane-grid/pane-grid.tsx';
       import { TreeView } from '/apps/web/src/ui/tree/tree.tsx';
-      import '/apps/web/src/app.css';
       await loadCatalog('ko');
       function App() {
         const [selected, setSelected] = useState(null);
@@ -106,6 +109,41 @@ test("PaneGrid rAF returnFocus preserves intentional focus moved before rAF and 
   await expect.poll(() => page.locator('[data-pane="record"]').count()).toBe(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-row-id") ?? null)).toBe("a");
   expect(await main.getAttribute("data-restore-calls")).toBe("1");
+});
+
+test("a turn of the device keeps focus in the open record when the control it was on is not drawn at the new width", async () => {
+  const { page } = mounted;
+  const at = () => page.evaluate(() => {
+    const el = document.activeElement;
+    return !el || el === document.body ? "BODY" : el.getAttribute("data-row-id") ?? el.textContent;
+  });
+  await page.locator("[data-reset]").click();
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('[data-row-id="a"]').click();
+    // One column: the record opens on its way back, which wider screens do not draw.
+    await expect.poll(at).toBe(t("common.back"));
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(at).toBe("Record a");
+    // Back at one column the title is still drawn, so focus stays on it.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(at).toBe("Record a");
+    // The close button is drawn beside the list only; turning away from it keeps focus in the record too.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.getByRole("button", { name: t("common.closePanel"), exact: true }).focus();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(at).toBe("Record a");
+    // Focus let go of on a control that is still drawn stays where the person left it.
+    await page.locator("[data-inside-pane]").focus();
+    await page.locator("[data-inside-pane]").evaluate(el => (el as HTMLElement).blur());
+    expect(await at()).toBe("BODY");
+    await page.locator("[data-inside-pane]").focus();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.locator('[data-pane="record"]').count()).toBe(0);
+    await expect.poll(at).toBe("a");
+  } finally {
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
 });
 
 test("Escape from an unfolded tree row closes the record pane, and an open select keeps it", async () => {

@@ -2,6 +2,7 @@
 import {
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -136,8 +137,16 @@ export function SidePane({
       : titleRef.current ?? closeRef.current;
   });
 
+  // A turn of the device can stop drawing the control that has focus (the way back is drawn at one column only, the
+  // close button beside the list only): the browser then drops focus to the page, so it moves to the title, drawn at every width.
+  const keepFocus = (e: FocusEvent<HTMLElement>) => {
+    const left = e.target;
+    if (e.relatedTarget || !left.isConnected || left.getClientRects().length) return;
+    if (titleRef.current?.getClientRects().length) titleRef.current.focus({ preventScroll: true });
+  };
+
   return (
-    <aside ref={paneRef} className={s[kind]} aria-label={pane.label} data-pane={kind}>
+    <aside ref={paneRef} className={s[kind]} aria-label={pane.label} data-pane={kind} onBlur={keepFocus}>
       <header className={s.paneHead}>
         <Button ref={backRef} variant="ghost" size="sm" className={s.back} onClick={() => onCloseRequest(pane)}>
           <ArrowLeft size={14} aria-hidden="true" />
