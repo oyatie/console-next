@@ -92,8 +92,12 @@ test("dated chart and comparison retain 2,000 imported people through a projecte
     // The chart and its inspector land in that place, and the period's records follow it rather than taking its height.
     const stage = admin.locator("[data-pane-grid]").filter({ has: admin.getByRole("region", { name: "조직도", exact: true }) });
     await expect.poll(() => Promise.all([rect(stage), rect(scheduled)])).toEqual(loading);
-    const [chart, records] = await Promise.all([rect(stage), rect(admin.getByRole("region", { name: t("asof.changes"), exact: true }))]);
+    const results = admin.getByRole("region", { name: t("asof.changes"), exact: true });
+    const [chart, records] = await Promise.all([rect(stage), rect(results)]);
     expect(records.y).toBeGreaterThanOrEqual(chart.y + chart.height);
+    // A person reaches them by scrolling on: no frame around the chart clips them.
+    await results.scrollIntoViewIfNeeded();
+    await expect(results).toBeInViewport();
   } finally {
     release();
     await admin.unroute(target);
