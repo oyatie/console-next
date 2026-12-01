@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -127,7 +128,14 @@ export function SidePane({
   const backRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const closeLabel = pane.closeLabel ?? t(kind === "related" ? "common.closeRelated" : "common.closePanel");
+
+  // Another record opens at its top: kept at the last one's offset, it is clamped part-way down and its controls
+  // move under the pointer as its reads land and its height changes.
+  useLayoutEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [pane.id]);
 
   useMountFocus(pane.id, () => {
     const singleCol = centerRef.current && getComputedStyle(centerRef.current).display === "none";
@@ -190,7 +198,7 @@ export function SidePane({
       </header>
       <SidePanelReadContext value={true}>
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scrollable read content must be keyboard reachable (WCAG 2.1.1). */}
-        <div className={s.paneBody} tabIndex={0}>
+        <div ref={bodyRef} className={s.paneBody} tabIndex={0}>
           {pane.children}
         </div>
       </SidePanelReadContext>
