@@ -37,7 +37,7 @@ function OptionPicker({ kind, branch, chosen, choose, busy }: {
   return <><ServerPicker label={label} group={label} isRequired readOnly={busy}
     disabledReason={!enabled ? t("inspection.pickEquipmentFirst") : undefined}
     query={text} onQueryChange={value => { setText(value); setOffset(0); }}
-    loading={query.isFetching || search !== text.trim()} readError={query.isError && <CommandError read error={query.error} />}
+    loading={query.isFetching || search !== text.trim()} readError={query.isError ? <CommandError read error={query.error} /> : undefined}
     empty={t("inspection.noOptions")} value={chosen?.id ?? null}
     options={options.map(o => ({ id: o.id, name: o.label }))}
     onChange={id => choose(options.find(o => o.id === id) ?? null)} />
