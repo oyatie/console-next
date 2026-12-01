@@ -51,26 +51,7 @@ async fn token(pool: &PgPool, issuer: &JwtIssuer, user: UserId, roles: Vec<Strin
     .await
 }
 
-async fn save(service: axum::Router, token: &str) -> (StatusCode, Value) {
-    let response = service
-        .oneshot(
-            Request::put(FINANCIAL_PURCHASE_REQUEST_PREFERENCES_PATH)
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({"schema_version": 1, "preferences": {"density": "compact"}}).to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    (status, serde_json::from_slice(&body).unwrap())
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn preferences_require_current_workspace_authority_before_storage(pool: PgPool) {
+async fn financial_service(pool: &PgPool) -> (axum::Router, JwtIssuer) {
     let key = SigningKey::generate();
     let private = key.to_pkcs8_pem(LineEnding::LF).unwrap();
     let public = key
@@ -81,9 +62,37 @@ async fn preferences_require_current_workspace_authority_before_storage(pool: Pg
         JwtIssuer::from_es256_pem(settings(), private.as_bytes(), public.as_bytes()).unwrap();
     let verifier = JwtVerifier::from_es256_public_pem(settings(), public.as_bytes()).unwrap();
     let service = router(FinancialRestState::new(
-        PgFinancialStore::new(runtime_role_pool(&pool).await),
+        PgFinancialStore::new(runtime_role_pool(pool).await),
         Some(verifier),
     ));
+    (service, issuer)
+}
+
+async fn put(service: axum::Router, token: &str, body: String) -> (StatusCode, String) {
+    let response = service
+        .oneshot(
+            Request::put(FINANCIAL_PURCHASE_REQUEST_PREFERENCES_PATH)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, String::from_utf8(body.to_vec()).unwrap())
+}
+
+async fn save(service: axum::Router, token: &str) -> (StatusCode, Value) {
+    let body = json!({"schema_version": 1, "preferences": {"density": "compact"}});
+    let (status, body) = put(service, token, body.to_string()).await;
+    (status, serde_json::from_str(&body).unwrap())
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn preferences_require_current_workspace_authority_before_storage(pool: PgPool) {
+    let (service, issuer) = financial_service(&pool).await;
     let org = *OrgId::one().as_uuid();
     let member = seed_active_user(&pool, org, "MEMBER", "preferences").await;
     let bearer = token(&pool, &issuer, member, vec!["MEMBER".to_owned()]).await;
@@ -179,4 +188,37 @@ async fn preferences_require_current_workspace_authority_before_storage(pool: Pg
             .await
             .unwrap();
     assert_eq!(saved_at, refused_at);
+}
+
+// Preferences are parsed only once the caller is admitted, so no parsed tree waits on those
+// checks: an unadmitted caller is refused for its authority whatever it sent.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn preferences_are_parsed_only_after_the_caller_is_admitted(pool: PgPool) {
+    let (service, issuer) = financial_service(&pool).await;
+    let org = *OrgId::one().as_uuid();
+    let deep = format!(
+        r#"{{"schema_version":1,"preferences":{{"density":{}{}}}}}"#,
+        "[".repeat(200),
+        "]".repeat(200)
+    );
+    let member = seed_active_user(&pool, org, "MEMBER", "preferences").await;
+    let bearer = token(&pool, &issuer, member, vec!["MEMBER".to_owned()]).await;
+    let (status, body) = put(service.clone(), &bearer, deep.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["error"]["code"], "purchase_preferences_forbidden");
+
+    let reader = seed_active_user(&pool, org, "RECEPTIONIST", "preferences").await;
+    let bearer = token(&pool, &issuer, reader, Vec::new()).await;
+    let (status, body) = put(service, &bearer, deep).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["error"]["code"], "bad_request");
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM user_feature_preferences WHERE user_id = $1")
+            .bind(reader.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 0);
 }

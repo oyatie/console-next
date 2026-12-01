@@ -272,7 +272,7 @@ struct PurchaseAttachmentDownloadResponse {
 #[derive(Debug, Deserialize)]
 struct SavePurchasePreferencesRequest {
     schema_version: i32,
-    preferences: serde_json::Value,
+    preferences: Box<serde_json::value::RawValue>,
 }
 
 #[derive(Debug, Deserialize, Default)]
