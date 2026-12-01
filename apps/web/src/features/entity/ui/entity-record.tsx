@@ -89,10 +89,12 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
   // facts moved under the next click when the re-read landed.
   const q = useFreshOnArrival(useQuery({ ...read, placeholderData: keepPreviousData }), read);
   const docsQ = useQuery({ ...entityDocumentsQuery(id), retry: false });
-  const docsPending = !useAnswered(docsQ);
   const historyRead = entityHistoryQuery(id);
   const hist = useFreshOnArrival(useQuery({ ...historyRead, retry: false }), historyRead);
   const access = useQuery(myAccessQuery);
+  // The certificate head's verbs show together once the reads that decide them first answered: the documents (the
+  // original's) and the reader's access (the others').
+  const verbsPending = !useAnswered(docsQ, access);
   const phase = access.data?.phase;
   const { settled } = useContext(PagePhase);
   const structure = useQuery(orgStructureAt(point));
@@ -175,7 +177,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
         {selected === "overview" && (
           <div className={s.col}>
             {e.founding && <FoundingCard e={e} flat={flat} />}
-            {primary ? <CertCard e={e} r={primary} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} docsPending={docsPending} flat={flat} /> : <NoCertificate e={e} flat={flat} />}
+            {primary ? <CertCard e={e} r={primary} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} verbsPending={verbsPending} flat={flat} /> : <NoCertificate e={e} flat={flat} />}
             <RegistryCard e={e} act={act} flat={flat} />
             <WorkplacesCard e={e} flat={flat} />
             <VatCard e={e} act={act} flat={flat} />
@@ -183,7 +185,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
         )}
         {selected === "certificates" && (
           <div className={s.wide}>
-            {e.registrations.map((r) => <CertCard showCheck key={r.id} e={e} r={r} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} docsPending={docsPending} flat={flat} />)}
+            {e.registrations.map((r) => <CertCard showCheck key={r.id} e={e} r={r} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} verbsPending={verbsPending} flat={flat} />)}
             {e.registrations.length === 0 && <NoCertificate e={e} flat={flat} />}
           </div>
         )}

@@ -28,10 +28,10 @@ import { Muted } from "../../../ui/muted/muted";
  * A business registration certificate as printed (form 7 (2)): items 1-11 in their numbers, each with its verb. The numbers
  * that identify (the registration number, item 4 the CRN) only offer their governed correction path.
  */
-export function CertCard({ e, r, act, operating, onOriginal, docsPending = false, showCheck = false, flat }: {
+export function CertCard({ e, r, act, operating, onOriginal, verbsPending = false, showCheck = false, flat }: {
   e: LegalEntity; r: BusinessRegistration; act: Act; operating: boolean; onOriginal?: () => void; showCheck?: boolean; flat?: boolean;
-  /** The documents read, which decides the original's verb, has not answered yet. */
-  docsPending?: boolean;
+  /** The reads that decide the head's verbs (the documents read, the reader's access read) have not first answered. */
+  verbsPending?: boolean;
 }) {
   const c = r.current;
   const f = registrationFields(r);
@@ -48,9 +48,10 @@ export function CertCard({ e, r, act, operating, onOriginal, docsPending = false
   const voidTrigger = useRef<HTMLButtonElement>(null);
   const lock = useRecordLock();
   const locked = lock !== null;
-  // The head's verbs show together once the documents read and the reader's phase are in: the original's verb landing
-  // beside the others pushed them aside (101 px), as the others landing around it pushed it.
-  const verbs = !docsPending && lock !== "loading";
+  // The head's verbs show together once the documents and access reads have answered: the original's verb landing
+  // beside the others pushed them aside (101 px), as the others landing around it pushed it. A failed access read leaves
+  // the original, which needs no phase, in reach.
+  const verbs = !verbsPending;
   const open = verbs && !locked && c && c.status !== "CLOSED";
   const suspended = c?.status === "SUSPENDED";
   const none = t("entityOps.info.none");
