@@ -15,7 +15,7 @@ const TOKEN = {
 const OPERATOR = { ...TOKEN, access_token: `h.${Buffer.from(JSON.stringify({ sub: "operator", org: "platform", platform: true })).toString("base64url")}.s` };
 
 export type Held = { asked: () => void; done: Promise<void> };
-type PhoneShellOptions = { restore?: Held; held?: Held & { path: string }; refused?: string; width?: number; operator?: boolean; inbox?: { total: number; exact: boolean } };
+type PhoneShellOptions = { restore?: Held; held?: Held & { path: string }; refused?: string; width?: number; operator?: boolean; inbox?: { total: number; exact: boolean }; profile?: Record<string, unknown> };
 
 /** Serves the Console shell over a stub screen and opens it in one browser page, which every test of a file shares. */
 export async function phoneShellFixture() {
@@ -93,11 +93,11 @@ export async function phoneShellFixture() {
    * `restore` opens cold: the page starts with no session, and the refresh that restores it waits for `restore.done`.
    * `held` holds the read at `held.path` until `held.done`; `refused` refuses the read at that path, once its hold ends.
    */
-  async function open(link: "LINKED" | "UNLINKED" = "LINKED", { restore, held, refused, width = 390, operator = false, inbox }: PhoneShellOptions = {}) {
+  async function open(link: "LINKED" | "UNLINKED" = "LINKED", { restore, held, refused, width = 390, operator = false, inbox, profile }: PhoneShellOptions = {}) {
     const apiMocks: Record<string, unknown> = {
       "/api/v1/users/me": {
         id: "u1", display_name: "Hajun", employee_name: "Hajun", employee_id: link === "LINKED" ? "e1" : null,
-        employee_link_status: link, employee_company: "Saeon", tenant: { name: "Saeon", phase: "OPERATING" },
+        employee_link_status: link, employee_company: "Saeon", tenant: { name: "Saeon", phase: "OPERATING" }, ...profile,
       },
       "/api/v1/me/authz": { capabilities: [] },
       "/api/v1/access/me": { is_ops: false, entries: [], phase: "OPERATING" },

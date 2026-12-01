@@ -74,6 +74,51 @@ test("on a desktop an operator's chrome draws without the tenant reader's read",
 
 const menu = () => page.getByRole("navigation", { name: t("shell.nav"), exact: true });
 
+test("on a desktop a returning reader's bar and its menu landmark draw while the reader's own read is out", async () => {
+  await (await openPhoneShell("LINKED", { width: 1440 })).getByRole("link").first().waitFor();
+  const asked = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
+  const opened = openPhoneShell("LINKED", { width: 1440, held: { path: "/api/v1/users/me", asked: asked.resolve, done: done.promise } });
+  opened.catch(() => {});
+  try {
+    await asked.promise;
+    // The remembered tenant names the brand, so nothing after it moves when the read lands (the no-move cases above).
+    await element(page.getByRole("banner").getByRole("link", { name: "Saeon", exact: true })).toBeVisible();
+    await element(menu()).toBeVisible();
+    await element(page.locator("#console-top-account")).toBeVisible();
+  } finally { done.resolve(); }
+  await opened;
+  await element(menu().getByRole("link").first()).toBeVisible();
+});
+
+test("on a desktop a returning employee's account grows from its end as their own read adds their unit and position, and the date beside it shows only then", async () => {
+  await (await openPhoneShell("LINKED", { width: 1440 })).getByRole("link").first().waitFor();
+  const asked = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
+  const opened = openPhoneShell("LINKED", { width: 1440, profile: { employee_org_unit: "People Ops", employee_position: "associate" },
+    held: { path: "/api/v1/users/me", asked: asked.resolve, done: done.promise } });
+  opened.catch(() => {});
+  const account = page.locator("#console-top-account");
+  const date = page.locator('[data-console-shell] header [class*="dateText"]');
+  // Every part of the bar but the cluster at its end, which the account's name widens, and the account's own end.
+  const places = async () => {
+    const box = (await account.boundingBox())!;
+    return { ...Object.fromEntries(Object.entries(await chromePlaces()).filter(([key]) => !key.includes("metaCluster"))), accountEnd: Math.round(box.x + box.width) };
+  };
+  try {
+    await asked.promise;
+    await element(account).toBeVisible();
+    await element(date).toBeHidden();
+    await frames(page);
+    const before = await places();
+    done.resolve();
+    await element(account).toContainText("People Ops associate");
+    await element(date).toBeVisible();
+    await frames(page);
+    const after: Record<string, unknown> = await places();
+    expect(Object.fromEntries(Object.keys(before).map(key => [key, after[key] ?? "gone"]))).toEqual(before);
+  } finally { done.resolve(); }
+  await opened;
+});
+
 test("on a desktop the to-do link says when its count is still loading or cannot be read, as Classic's does", async () => {
   const asked = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
   const opened = openPhoneShell("LINKED", { width: 1440, held: { path: "/api/v1/me/action-inbox", asked: asked.resolve, done: done.promise } });

@@ -307,6 +307,39 @@ test.describe("one state contract across console routes", () => {
     }
   });
 
+  test("Home draws the main menu while the reader's own read is out, and nothing in the bar moves when it lands", async () => {
+    const page = await admin.context().newPage();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/v1/users/me", async route => { await wait; await route.continue(); });
+    // Where each part of the bar sits, by its look: a part drawn while the read is out stays where it was.
+    const places = () => shell(page).banner.evaluate(bar => Object.fromEntries([...bar.children]
+      .map(el => [el.className || el.tagName, el.getBoundingClientRect()] as const).filter(([, r]) => r.width > 0)
+      .map(([key, r]) => [key, `${Math.round(r.x)},${Math.round(r.y)}`])));
+    try {
+      const asked = page.waitForRequest("**/api/v1/users/me");
+      await page.goto("/");
+      await asked;
+      await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
+      // A returning reader's bar names the tenant it remembers, setup badge included, and their account.
+      await expect(shell(page).banner.getByRole("link", { name: /^상태 확인/ })).toBeVisible();
+      await expect(shell(page).account).toBeVisible();
+      const before = await places();
+      release();
+      await expect(page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link").first()).toBeVisible();
+      await expect(shell(page).search).toBeVisible();
+      const after = await places();
+      expect(Object.fromEntries(Object.keys(before).map(key => [key, after[key] ?? "gone"]))).toEqual(before);
+      await routeReady(page);
+      await expectStable(page, "Home: the reader's own read after the bar");
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+      await page.close();
+    }
+  });
+
   test("Home keeps the no-work card for a grantless account in setup and live phases", async () => {
     test.setTimeout(300_000);
     const checklistReads: string[] = [];
@@ -378,4 +411,44 @@ test.describe("cold-load layout stability", () => {
       }
     });
   }
+
+  // The checklist answers after the hold's deadline drew the record without its receipt, as on a loaded machine.
+  test("/org/entities/$id: a receipt read answering after the deadline drew the record moves nothing", async () => {
+    const page = await admin.context().newPage();
+    await page.addInitScript(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("console.phase.")) localStorage.removeItem(key); });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/v1/onboarding/checklist", async route => {
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    });
+    const receipt = page.getByRole("main").locator("header [data-phase-band]");
+    try {
+      await page.goto(entityPath);
+      // The record is drawn (its readiness mark waits for every read, the held one too).
+      const tabs = page.getByRole("main").getByRole("tablist", { name: ko["entityRecord.tabs"], exact: true });
+      await expect(tabs).toBeVisible();
+      const before = await tabs.boundingBox();
+      const answered = page.waitForResponse("**/api/v1/onboarding/checklist");
+      release();
+      await (await answered).finished();
+      await routeReady(page);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      // Firefox records no layout shifts, so the tabs' own box is the check there.
+      expect(await tabs.boundingBox()).toEqual(before);
+      await expect(receipt).toHaveCount(0);
+      await expectStable(page, "/org/entities/$id: checklist after the record");
+      // The next page draws the receipt with its head.
+      await shell(page).navigation.locator('a[href="/people"]').click();
+      await expect(page.getByRole("main").getByRole("heading", { name: ko["roster.head.title"], exact: true }).first()).toBeVisible();
+      await expect(receipt.getByText(ko["setup.receipt.started.title"], { exact: true })).toBeVisible();
+      await expectStable(page, "/people after a late checklist");
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+      await page.close();
+    }
+  });
 });
