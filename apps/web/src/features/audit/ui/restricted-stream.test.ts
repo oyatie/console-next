@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, vi } from "vitest";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { invalidateWhere, isInvalidated } from "../../lib/query";
-import { streamAccessQuery } from "../../reference/audit/api";
-import { restrictedStreamQuery } from "./api";
+import { invalidateWhere, isInvalidated } from "../../../lib/query";
+import { streamAccessQuery } from "../../../reference/audit/api";
+import { restrictedStreamQuery } from "../api";
 
 test("the live stream never re-reads a restricted stream page or marks it stale: each read records an access", async () => {
   const qc = new QueryClient();
