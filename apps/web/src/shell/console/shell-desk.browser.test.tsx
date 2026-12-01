@@ -90,6 +90,35 @@ test("on a desktop a returning reader's bar and its menu landmark draw while the
   await element(menu().getByRole("link").first()).toBeVisible();
 });
 
+test("on a desktop a returning employee's account grows from its end as their own read adds their unit and position, and the date beside it shows only then", async () => {
+  await (await openPhoneShell("LINKED", { width: 1440 })).getByRole("link").first().waitFor();
+  const asked = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
+  const opened = openPhoneShell("LINKED", { width: 1440, profile: { employee_org_unit: "인사팀", employee_position: "과장" },
+    held: { path: "/api/v1/users/me", asked: asked.resolve, done: done.promise } });
+  opened.catch(() => {});
+  const account = page.locator("#console-top-account");
+  const date = page.locator('[data-console-shell] header [class*="dateText"]');
+  // Every part of the bar but the cluster at its end, which the account's name widens, and the account's own end.
+  const places = async () => {
+    const box = (await account.boundingBox())!;
+    return { ...Object.fromEntries(Object.entries(await chromePlaces()).filter(([key]) => !key.includes("metaCluster"))), accountEnd: Math.round(box.x + box.width) };
+  };
+  try {
+    await asked.promise;
+    await element(account).toBeVisible();
+    await element(date).toBeHidden();
+    await frames(page);
+    const before = await places();
+    done.resolve();
+    await element(account).toContainText("인사팀 과장");
+    await element(date).toBeVisible();
+    await frames(page);
+    const after: Record<string, unknown> = await places();
+    expect(Object.fromEntries(Object.keys(before).map(key => [key, after[key] ?? "gone"]))).toEqual(before);
+  } finally { done.resolve(); }
+  await opened;
+});
+
 test("on a desktop the to-do link says when its count is still loading or cannot be read, as Classic's does", async () => {
   const asked = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
   const opened = openPhoneShell("LINKED", { width: 1440, held: { path: "/api/v1/me/action-inbox", asked: asked.resolve, done: done.promise } });

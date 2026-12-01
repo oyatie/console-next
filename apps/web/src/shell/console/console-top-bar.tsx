@@ -85,8 +85,8 @@ export function ConsoleTopBar({
   /**
    * The reader's own read (tenant name, person) has not answered while the bar is drawn, as on a cold route or for a
    * returning reader. The brand and the account draw and grow from their own edges when it lands; the module links stay
-   * a skeleton and the search waits, so no control sits where that growth would push it. The navigation landmark and the
-   * date, which needs no read, stay.
+   * a skeleton and the search waits, so no control sits where that growth would push it. The navigation landmark stays,
+   * and the date keeps its room unseen: the account's growth would push it.
    */
   profilePending?: boolean;
   navigationState: "loading" | "failed" | "ready";
@@ -171,7 +171,7 @@ export function ConsoleTopBar({
           ) : null}
 
           <div className={s.metaCluster}>
-            <bdi className={s.dateText}>{formatTodayShort(i18n.locale)}</bdi>
+            <bdi className={s.dateText} data-held={held || undefined}>{formatTodayShort(i18n.locale)}</bdi>
             {!platform && !held ? <SupportAccessIndicator /> : null}
             <ConsoleAccountSlot id="console-top-account" name={displayName} />
           </div>

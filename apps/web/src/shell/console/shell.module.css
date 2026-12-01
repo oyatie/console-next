@@ -149,6 +149,11 @@
   white-space: nowrap;
 }
 
+/* Beside an account whose name the reader's own read completes: shown once it has, where that name left it. */
+.dateText[data-held] {
+  visibility: hidden;
+}
+
 .accountBtn {
   display: inline-flex;
   align-items: center;
