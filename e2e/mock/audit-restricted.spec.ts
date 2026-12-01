@@ -54,7 +54,7 @@ for (const width of [1440, 390]) test(`one audited read per selected stream or p
   const before = checks;
   await page.evaluate(() => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("online")); });
   if (width === 390) await page.keyboard.press("Escape");
-  // The reconnect re-reads what is shown (at 390px once the detail sheet closes); the audited stream is not re-read.
+  // The reconnect re-reads what is shown, the availability check included; the audited stream is not re-read.
   await expect.poll(() => checks).toBeGreaterThan(before);
   expect(calls).toEqual(["events 0"]);
   await page.getByRole("button", { name: "Next", exact: true }).click();
