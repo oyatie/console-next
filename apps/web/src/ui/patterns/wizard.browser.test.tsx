@@ -58,3 +58,21 @@ test("a sticky action bar stays docked at the viewport foot while the body runs 
   expect(box!.y).toBeGreaterThan(0);
   await page.evaluate(() => document.querySelector("[data-filler]")?.remove());
 }, 45_000);
+
+// At phone width the Console draws a wizard's actions in the flow after its body: docked, the wrapped full-width
+// buttons would cover the small viewport's content.
+test("at phone width a wizard's actions stay in the flow after a body that runs past the viewport", async () => {
+  const { page } = mounted;
+  await setConsoleViewport(page, 390, 844);
+  await page.evaluate(() => {
+    const filler = document.createElement("div");
+    filler.style.blockSize = "3000px";
+    filler.dataset.filler = "";
+    document.querySelector("[data-pattern=wizard] section")?.append(filler);
+    window.scrollTo(0, 0);
+  });
+  const box = await page.locator("[data-pattern=wizard] [data-sticky]").boundingBox();
+  expect(box, "the bar is drawn").not.toBeNull();
+  expect(box!.y).toBeGreaterThanOrEqual(page.viewportSize()!.height);
+  await page.evaluate(() => document.querySelector("[data-filler]")?.remove());
+}, 45_000);
