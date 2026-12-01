@@ -232,7 +232,8 @@ function ConsolePeek({
             />
           )}
         </Tabs>
-        {c.manage ? <QueryState q={c.register}>{() => null}</QueryState> : null}
+        {/* Only the read's failure is drawn here: a pending line would lift the end actions below it when it answers. */}
+        {c.manage ? <QueryState q={c.register} loading={null}>{() => null}</QueryState> : null}
         {c.manage ? (
           <nav className="row" aria-label={t("crud.person.ends")}>
             <EndActions id={e.id} />

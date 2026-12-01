@@ -8,14 +8,15 @@ import { myAccessQuery } from "../../../reference/authz/api";
 import { modulesQuery } from "../../../reference/onboarding/api";
 import { employeeQuery } from "../api";
 import { certificatesQuery } from "../api/certificates";
+import { registerFactsQuery } from "../api/record";
 import { RosterConsolePanel } from "./roster-console-panel";
 
 vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   useNavigate: () => () => {},
 }));
-// Every optional tab is granted; only whether its read has answered varies.
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (permission: string) => permission === "user_manage" }));
+// Every optional tab and the record's end actions are granted; only whether a read has answered varies.
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (permission: string) => permission === "user_manage" || permission === "employee_directory_manage" }));
 vi.mock("../../../reference/authz/domain/access", async original => ({ ...await original<object>(), accessRefusal: () => null }));
 vi.mock("../../../reference/onboarding/domain/modules", async original => ({ ...await original<object>(), moduleReady: () => true }));
 
@@ -29,7 +30,7 @@ const detail = {
   warnings: [],
 } as unknown as components["schemas"]["EmployeeDetail"];
 
-async function tabs({ modules, certificates }: { modules: boolean; certificates?: number }) {
+async function pane({ modules, certificates, register }: { modules: boolean; certificates?: number; register?: boolean }) {
   const client = new QueryClient();
   // Each read answered as the server would, before the pane draws.
   const answered = (query: object, data: unknown) => client.fetchQuery({ ...query, queryFn: async () => data } as never);
@@ -37,7 +38,12 @@ async function tabs({ modules, certificates }: { modules: boolean; certificates?
   await answered(myAccessQuery, {});
   if (modules) await answered(modulesQuery, {});
   if (certificates !== undefined) await answered(certificatesQuery("emp-1"), { items: Array.from({ length: certificates }, (_, n) => ({ id: `c${n}` })) });
-  const html = renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsolePanel id="emp-1" today="2026-12-01" /></QueryClientProvider>);
+  if (register) await answered(registerFactsQuery("emp-1"), {});
+  return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsolePanel id="emp-1" today="2026-12-01" /></QueryClientProvider>);
+}
+
+async function tabs(reads: { modules: boolean; certificates?: number }) {
+  const html = await pane(reads);
   return [...html.matchAll(/role="tab"[^>]*>(.*?)<\/div>/g)].map(([, inner]) => inner!.replace(/<span[^>]*><\/span>/, "[ ]").replace(/<[^>]+>/g, ""));
 }
 
@@ -48,4 +54,14 @@ test("the record pane's optional tabs come together and keep their count slots",
   expect(await tabs({ modules: false })).toEqual([basic, history]);
   expect(await tabs({ modules: true })).toEqual([basic, history, attendance, payroll, `${docs}[ ]`, account]);
   expect(await tabs({ modules: true, certificates: 2 })).toEqual([basic, history, attendance, payroll, `${docs}2`, account]);
+});
+
+// The end actions stay where they are drawn: nothing above them grows or shrinks when the register read answers.
+test("the record pane's end actions keep their place while the register read is pending", async () => {
+  const ends = `<nav class="row" aria-label="${t("crud.person.ends")}"`;
+  const above = (html: string) => {
+    expect(html).toContain(ends);
+    return html.slice(0, html.indexOf(ends));
+  };
+  expect(above(await pane({ modules: true }))).toBe(above(await pane({ modules: true, register: true })));
 });
