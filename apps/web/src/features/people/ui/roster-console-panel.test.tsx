@@ -49,7 +49,10 @@ async function pane({ modules, certificates, answer = [] }: { modules: boolean; 
   await answered(myAccessQuery, {});
   if (modules) await answered(modulesQuery, {});
   if (certificates !== undefined) await answered(certificatesQuery("emp-1"), { items: Array.from({ length: certificates }, (_, n) => ({ id: `c${n}` })) });
-  for (const read of answer) await answered(...rows[read]);
+  for (const read of answer) {
+    const [query, data] = rows[read];
+    await answered(query, data);
+  }
   return renderToStaticMarkup(<QueryClientProvider client={client}><RosterConsolePanel id="emp-1" today="2026-12-01" /></QueryClientProvider>);
 }
 
