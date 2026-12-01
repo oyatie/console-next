@@ -89,8 +89,8 @@ describe("the shell's own facts", () => {
         function App() {
           const [title, setTitle] = useState(t('shellRoutes.peopleCard'));
           return h('main', null,
-            h('button', { type: 'button', onClick: () => setTitle(t('shellRoutes.pair', { primary: '한가람', secondary: 'HK-0001' })) }, 'Answer'),
-            h(ConsoleStatusBar, { tenantName: '한결물산', currentTitle: title, inboxCount: 14, inboxExact: true }));
+            h('button', { type: 'button', onClick: () => setTitle(t('shellRoutes.pair', { primary: 'Ada Kim', secondary: 'HK-0001' })) }, 'Answer'),
+            h(ConsoleStatusBar, { tenantName: 'Hangyeol Trading', currentTitle: title, inboxCount: 14, inboxExact: true }));
         }
         createRoot(document.getElementById('root')).render(h(App));
       `,
@@ -107,7 +107,7 @@ describe("the shell's own facts", () => {
     const x = async () => (await count.boundingBox())!.x;
     const before = await x();
     await page.getByRole("button", { name: "Answer", exact: true }).click();
-    await element(page.locator("footer[data-surface='chrome']")).toContainText("한가람");
+    await element(page.locator("footer[data-surface='chrome']")).toContainText("Ada Kim");
     expect(await x()).toBe(before);
   });
 });

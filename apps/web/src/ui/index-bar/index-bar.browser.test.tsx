@@ -20,7 +20,8 @@ beforeAll(async () => {
       import { Widest } from '/apps/web/src/ui/widest/widest.tsx';
       await loadCatalog('ko');
       document.documentElement.dataset.experience = 'console';
-      const letters = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'].map(ch => ({ id: ch, label: ch }));
+      // The roster's fourteen initial consonants, by code point.
+      const letters = [0x3131, 0x3134, 0x3137, 0x3139, 0x3141, 0x3142, 0x3145, 0x3147, 0x3148, 0x314a, 0x314b, 0x314c, 0x314d, 0x314e].map(c => String.fromCharCode(c)).map(ch => ({ id: ch, label: ch }));
       // The roster's bar: the range readout arrives with the list's first page, then its total, and grows as pages land.
       const range = ({ total, end }) => total === undefined ? undefined
         : h(Widest, { widest: t('people.index.range', { start: total, end: total, total }) }, h('bdi', { 'data-value': '' }, t('people.index.range', { start: 1, end, total })));
