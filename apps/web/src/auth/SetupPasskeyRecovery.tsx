@@ -24,12 +24,15 @@ import { Field, TextInput } from "../ui/field/field";
 
 export function SetupPasskeyRecovery({
   status,
+  consented,
   busy,
   setBusy,
   onError,
 }: {
   /** Read with this card's chunk, so the card renders with the screen; undefined when that read failed. */
   status: Awaited<ReturnType<typeof recoveryStatus>> | undefined;
+  /** Both required items are confirmed: the card asks for an e-mail address, so it opens only after them. */
+  consented: boolean;
   busy: boolean;
   setBusy: (busy: boolean) => void;
   onError: (msg: string | null) => void;
@@ -74,7 +77,7 @@ export function SetupPasskeyRecovery({
           <Button variant="ghost" size="sm" onClick={dismissCancelledRecoveryNotice}>{t("common.closePanel")}</Button>
         </Banner>
       )}
-      {eligible && recStatus.data && (
+      {eligible && consented && recStatus.data && (
         <Card title={tr("auth.setup.recovery.title")}>
           <div className="form">
             {recStatus.data.contact && (

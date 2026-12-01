@@ -40,7 +40,7 @@ beforeAll(async () => {
         let view=h(Recovery);
         if(search.has('view')) {
           const setup=search.get('view')==='setup';
-          session.set({access_token:'h.'+btoa(JSON.stringify({sub:'user',org:'tenant',enrollment:setup}))+'.s',requires_passkey_setup:setup,privacy_consent_accepted:true});
+          session.set({access_token:'h.'+btoa(JSON.stringify({sub:'user',org:'tenant',enrollment:setup}))+'.s',requires_passkey_setup:setup,privacy_consent_accepted:!search.has('consent')});
           const root=createRootRoute();
           const login=createRoute({getParentRoute:()=>root,path:'/login',validateSearch:()=>({code:true}),component:Login});
           const enroll=createRoute({getParentRoute:()=>root,path:'/setup-passkey',component:SetupPasskey});
@@ -129,6 +129,28 @@ test("the recovery card moves no setup control when its status lands after the t
     const shown = await Promise.all(controls.map(control => control.boundingBox()));
     await page.getByText(tr("auth.setup.recovery.title")).first().waitFor();
     expect(await Promise.all(controls.map(control => control.boundingBox()))).toEqual(shown);
+  } finally {
+    await page.unroute("**/api/v1/auth/recovery/status");
+  }
+});
+
+test("the recovery card's e-mail field opens only once both required items are confirmed", async () => {
+  await loadCatalog("ko");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/v1/onboarding/terms", route => route.fulfill({ json: { version: "terms", sha256: "hash", body: "Terms", privacy: { version: "privacy", sha256: "hash", body: "Privacy", policy_url: "https://example.com/privacy", review_pending: false } } }));
+  await page.route("**/api/v1/auth/recovery/status", route => route.fulfill({ json: { eligible: true, is_tenant_ops: true, holder_count: 1, max_holders: 3, contact: null, codes: { remaining: 0, total: 10 } } }));
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}reauth-test?view=setup&consent=pending`);
+    const fields = page.locator('input:not([type="checkbox"]):not([type="hidden"]), textarea');
+    const privacy = page.getByRole("checkbox", { name: t("auth.setup.consent.privacy") });
+    await privacy.waitFor();
+    expect(await page.getByRole("checkbox").count()).toBe(2);
+    expect(await fields.count()).toBe(0);
+    await privacy.press("Space");
+    expect(await fields.count()).toBe(0);
+    await page.getByRole("checkbox", { name: t("auth.setup.consent.terms") }).press("Space");
+    await page.getByRole("textbox", { name: tr("auth.setup.recovery.channel.EMAIL") }).waitFor();
+    expect(await page.getByRole("checkbox", { name: tr("auth.setup.recovery.consent") }).count()).toBe(1);
   } finally {
     await page.unroute("**/api/v1/auth/recovery/status");
   }
