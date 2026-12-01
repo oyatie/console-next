@@ -143,7 +143,7 @@ export const reviewerRoutes = ["/evaluation/subjects/$subjectId", "/me/evaluatio
  * Enrolls the optional modules and writes one record each through the product's API. Enrollment is a release
  * decision with no tenant API: the release operator records it in the database (docs/ops/mvp-build.md).
  */
-async function moduleRecords(admin: Page, urls: Record<string, string>, subjectId: string, reviewer: Page) {
+export async function moduleRecords(admin: Page, urls: Record<string, string>, subjectId: string, reviewer: Page) {
   const token = bearerOf(admin), api = apiOf(admin, token);
   await admin.reload();
   await expect.poll(token).not.toBe("");
