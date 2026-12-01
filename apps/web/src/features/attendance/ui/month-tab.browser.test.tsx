@@ -49,8 +49,9 @@ afterAll(async () => {
 });
 
 /** The tab over a held server: each month's first read answers the old month; later ones wait for `release`. */
-async function open(search: string) {
+async function open(search: string, width = 1280) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.setViewportSize({ width, height: 720 });
   const reads: string[] = [];
   const held: (() => void)[] = [];
   const release = () => held.splice(0).forEach((go) => go());
@@ -82,14 +83,15 @@ const ready = (look: string) => browserExpect(look === "console"
 const looks = ["console", "baseline"];
 const more = () => page.getByRole("button", { name: t("attendanceRecords.more", { shown: 2, total: 2 }), exact: true });
 
-test.each(looks)("in %s, a month a command changed is drawn from its re-read, never from the old read", async (look) => {
-  const { readsOf, release } = await open(`arrival=changed&look=${look}`);
+test.each([["console", 1280], ["baseline", 1280], ["console", 390]] as const)("in %s at %i px, a month a command changed is drawn from its re-read, never from the old read", async (look, width) => {
+  const { readsOf, release } = await open(`arrival=changed&look=${look}`, width);
   // The page is up (Console's head, Classic's toolbar, as on a first visit) and has asked for the month again.
   await ready(look);
   await browserExpect.poll(() => readsOf("2026-12")).toBe(2);
   // The old read (Kim unscheduled, their exceptions first in the list) would be drawn now and swapped when the
   // re-read lands, moving the rows under whatever the person is pressing.
   await browserExpect(grid()).toHaveCount(0);
+  await browserExpect(issues()).toHaveCount(0);
   release();
   await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
   await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(unscheduled());
@@ -103,7 +105,10 @@ test("a month no command changed draws at once, and keeps its rows while a later
   expect(readsOf("2026-12")).toBe(1);
   await page.evaluate(() => void (window as unknown as { changeMonth: () => unknown }).changeMonth());
   await browserExpect.poll(() => readsOf("2026-12")).toBe(2);
+  // A background re-read: the rows and the period stepper stay as they are, not busy.
   await browserExpect(issues().getByRole("row").nth(1)).toContainText("Kim");
+  await browserExpect(page.getByRole("group", { name: t("attendance.period.label"), exact: true })).toBeVisible();
+  await browserExpect(page.locator("[data-read-region][aria-busy]")).toHaveCount(0);
   release();
   await browserExpect(issues().getByRole("row").nth(1)).toContainText("Lee");
 });
