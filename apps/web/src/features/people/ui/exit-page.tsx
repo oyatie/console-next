@@ -14,7 +14,7 @@ import { DocRailBody, DocRailSection } from "../../../ui/patterns/document-decis
 import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { Receipt } from "../../../ui/receipt/receipt";
-import { focusSoon } from "../../../lib/react/announce";
+import { focusSoon, onUserInput } from "../../../lib/react/announce";
 import { usePageActive } from "../../../lib/react/page-active";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
@@ -109,6 +109,8 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
   const pageActive = usePageActive();
   const handled = useRef(false);
   const settled = Boolean(c && ready && !trail.isPending);
+  // A key or pointer press while the step is still loading is the user's own move: focus stays where they put it.
+  useEffect(() => onUserInput(() => { handled.current = true; }), []);
   // The step's form is drawn once the trail settles, however long that takes: focus it then, once.
   useEffect(() => {
     if (!settled || !act || handled.current) return;
@@ -246,6 +248,7 @@ function CaseBody({ c }: { c: Case }) {
   const [receipt, setReceipt] = useState<string | null>(null);
   const pageActive = usePageActive();
   const handled = useRef(false);
+  useEffect(() => onUserInput(() => { handled.current = true; }), []);
   // A forward step the link names is the inline form, drawn once the trail settles: focus it then, once.
   useEffect(() => {
     if (!act || !ready || trail.isPending || handled.current) return;

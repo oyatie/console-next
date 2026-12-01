@@ -23,9 +23,8 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-// Home's open link opens the case at the step it names, and the page focuses that step's form once it is drawn. The form
-// waits for the case's trail, so a slow trail must not cost the focus: the read is held well past a second here.
-test.each(["console", "baseline"])("%s: the step a link names takes focus once a slow trail lets it draw", async look => {
+/** Opens the case at its HQ step with the case's trail held, until `release` lets it answer. */
+async function openHeld(look: string) {
   let release!: () => void;
   const held = new Promise<void>(resolve => (release = resolve));
   await page.unrouteAll();
@@ -40,8 +39,29 @@ test.each(["console", "baseline"])("%s: the step a link names takes focus once a
   await trail;
   const now = page.getByRole("heading", { name: t("exit.now", { step: t("exit.step.HQ_CONFIRMED") }), exact: true });
   await element(now).toHaveCount(0);
-  // Well over the frames a focus request waits for a heading that is not drawn yet.
-  await page.evaluate(() => new Promise<void>(resolve => { let frames = 0; const tick = () => (++frames > 120 ? resolve() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
+  return { now, release };
+}
+
+/** Waits `count` frames: well over the frames a focus request waits for a heading that is not drawn yet. */
+const frames = (count: number) => page.evaluate(n => new Promise<void>(resolve => { let seen = 0; const tick = () => (++seen > n ? resolve() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }), count);
+
+// Home's open link opens the case at the step it names, and the page focuses that step's form once it is drawn. The
+// form waits for the case's trail, so a slow trail must not cost the focus: the read is held well past a second here.
+test.each(["console", "baseline"])("%s: the step a link names takes focus once a slow trail lets it draw", async look => {
+  const { now, release } = await openHeld(look);
+  await frames(120);
   release();
   await element(now).toBeFocused();
+}, 60_000);
+
+// The focus is the page's offer, never a move against the user: one who has started moving while the step loads keeps
+// their place.
+test.each(["console", "baseline"])("%s: a key pressed while the step loads keeps focus where the user put it", async look => {
+  const { now, release } = await openHeld(look);
+  await page.keyboard.press("Tab");
+  await frames(10);
+  release();
+  await element(now).toBeVisible();
+  await frames(10);
+  await element(now).not.toBeFocused();
 }, 60_000);
