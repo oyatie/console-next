@@ -5,8 +5,8 @@ type Schema = components["schemas"];
 /** Both access projections describe what the signed-in account currently holds. */
 export function canReadSetupChecklist(access: Schema["AccessEffective"] | Schema["MeAuthzResponse"] | undefined) {
   if (!access) return false;
-  // A personal review entry comes from an enrollment, not a grant, so it reads nothing else.
-  if ("capabilities" in access) return access.capabilities.some(c => c.permission !== "request_only" && c.feature !== "served_evaluation_tasks");
+  // An entry a record offers (an enrollment) holds no grant, so it reads nothing else; absent is a grant.
+  if ("capabilities" in access) return access.capabilities.some(c => c.permission !== "request_only" && (c.source ?? "grant") === "grant");
   // Mirrors the server's Domain::reads: a to-do request line widens no read, the checklist included.
   return access.is_ops || access.entries.some(entry => entry.enforcement === "ENFORCED" && entry.domain !== "todo_request");
 }
