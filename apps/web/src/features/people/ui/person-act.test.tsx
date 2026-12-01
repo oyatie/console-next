@@ -78,8 +78,9 @@ test("the personnel history glossary covers tabs, jumps and print", () => {
 
 // An action the page cannot open is said where the page's other status floats. Drawn in the record's flow, above it,
 // the notice pushed the whole record down under the pointer when the reads it waits for landed.
-test.each([["PROMOTE", "person.act.unavailable"], ["rehire", "register.rehire.notExited"]] as const)("%s says it cannot open outside the record's flow", (act, says) => {
-  const markup = renderToStaticMarkup(<ActHost d={detail} act={act} events={{ data: { items: [event], head_version: 1 }, isFetching: false } as unknown as Props["events"]} onClose={() => {}} onOpen={() => {}} onRecorded={() => {}} />);
+const exitedOpenCase = { ...detail, employee: { ...detail.employee, status: "EXITED" }, rehire_exit_case: { decision_final: false } } as unknown as Props["d"];
+test.each([["PROMOTE", "person.act.unavailable", detail], ["rehire", "register.rehire.notExited", detail], ["rehire", "exit.error.rehire_exit_case_open", exitedOpenCase]] as const)("%s says %s outside the record's flow", (act, says, d) => {
+  const markup = renderToStaticMarkup(<ActHost d={d} act={act} events={{ data: { items: [event], head_version: 1 }, isFetching: false } as unknown as Props["events"]} onClose={() => {}} onOpen={() => {}} onRecorded={() => {}} />);
   expect(markup).toMatch(/^<aside data-dock=""><div [^>]*role="status"[^>]*>.*<\/div><\/aside>$/);
   expect(markup).toContain(t(says));
 });
