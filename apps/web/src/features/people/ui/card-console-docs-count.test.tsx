@@ -19,7 +19,7 @@ vi.mock("@tanstack/react-router", async original => ({
   }),
   useNavigate: () => () => {},
   useRouter: () => ({ routesByPath: new Proxy({}, { get: () => ({ options: {} }) }) }),
-  Link: ({ children }: { children: React.ReactNode }) => <a href="#tab">{children}</a>,
+  Link: ({ children }: { children: React.ReactNode }) => <bdi data-link>{children}</bdi>,
 }));
 
 vi.mock("../../../experience/dom", async original => ({
@@ -52,7 +52,7 @@ async function docsTab({ access, certs }: { access: "pending" | "ops" | "refused
   );
   client.clear();
   const nav = html.match(new RegExp(`<nav aria-label="${t("empCard.tabs")}"[^>]*>(.*?)</nav>`))?.[1] ?? "";
-  return nav.match(new RegExp(`<a [^>]*>${t("empCard.tab.docs")}(.*?)</a>`))?.[1];
+  return nav.match(new RegExp(`<bdi data-link="true">${t("empCard.tab.docs")}(.*?)</bdi>`))?.[1];
 }
 
 // Drawn only once the certificates answered, the count moved every tab after it 36 px right.
