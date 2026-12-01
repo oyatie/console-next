@@ -16,7 +16,8 @@ test("the worker register never returns a clear personal phone by default", { ta
   const row = page.items.find((r: { cells: string[] }) => r.cells[0] === "MASK-1");
   expect(row.cells[5]).toBe("010-••••-0001");
   expect(JSON.stringify(page)).not.toContain("12340001");
-  const table = admin.getByRole("table", { name: "근로자 명부" });
+  // A long register: a grid of that name at desktop width.
+  const table = admin.getByRole("grid", { name: "근로자 명부" });
   await expect(table.getByRole("row").filter({ hasText: "MASK-1" })).toContainText("010-••••-0001");
   await expect(table).not.toContainText("010-1234-0001");
 });

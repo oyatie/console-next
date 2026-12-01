@@ -3,6 +3,8 @@ import { expectAccessible } from "./a11y";
 import { clickCounter } from "./clicks";
 import { koDay } from "./dates";
 import { go, kstDate, registerEmployee, shownDate } from "./flows";
+import { ko } from "../packages/i18n/src/catalogs/ko";
+import { recordPane, rosterStat } from "./helpers/roster";
 import { hrAct, hrItem, hrMenu, openHistory } from "./record";
 import { staffedTenant } from "./setup-flows";
 import { reasonBox, sheet, todayPreset, fillDate } from "./sheet";
@@ -42,23 +44,23 @@ test("J4 leave of absence with a leave type, then return", { tag: "@hr" }, async
   await admin.keyboard.press("Escape");
 
   await go(admin, "/people");
-  const statusChip = (name: RegExp) => admin.getByRole("group", { name: "상태" }).getByRole("button", { name });
-  await statusChip(/^휴직/).click();
-  await expect(statusChip(/^휴직 1$/)).toHaveAttribute("aria-pressed", "true"); // the chip is the filter, with the server's count
+  // The 인원 현황 strip: each status is the filter, beside the server's count.
+  const onLeave = rosterStat(admin, ko["roster.status.ON_LEAVE"]);
+  await onLeave.button.click();
+  await expect(onLeave.button).toHaveAttribute("aria-pressed", "true");
+  await expect(onLeave.count).toHaveText("1");
   await expect(admin.getByRole("row", { name: /육아빠/ })).toContainText("휴직");
-  await statusChip(/^재직/).click();
+  await rosterStat(admin, ko["roster.status.ACTIVE"]).button.click();
   await expect(admin.getByText("선택한 조건에 맞는 직원이 없습니다")).toBeVisible();
   await expectAccessible(admin, "J4: people list filtered by status");
   // The empty result offers the way back: clearing the filters shows the roster again.
   await admin.getByRole("button", { name: "검색·필터 초기화" }).click();
   await expect(admin.getByRole("row", { name: /육아빠/ })).toBeVisible();
 
-  // Return from the roster: the status chip, the row, then the panel's 복직 처리 opens it on the record.
-  await c.click(statusChip(/^휴직/));
+  // Return from the roster: the status, the row, then the pane's 발령 opens the one act the server offers on the record.
+  await c.click(onLeave.button);
   await c.click(admin.getByRole("rowheader", { name: "육아빠", exact: true }));
-  const panel = admin.getByRole("complementary", { name: "직원 상세" });
-  await expect(panel.getByRole("navigation", { name: "인사 조치" }).getByRole("link")).toHaveText(["복직 처리"]); // only what the server offers
-  await c.click(panel.getByRole("link", { name: "복직 처리" }));
+  await c.click(recordPane(admin).getByRole("button", { name: ko["people.panel.act.appoint"], exact: true }));
   const ret = sheet(admin, "육아빠 복직 처리");
   await expect(ret).toContainText(`휴직 ${shownDate(leaveStart)} ~ ${shownDate("2027-09-30")} · 육아휴직 · 휴직 전 부서 인사부`);
   // The planned return is offered as a date of its own.
