@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import {
+  useEffect,
   useRef,
   useState,
-  type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -139,14 +139,20 @@ export function SidePane({
 
   // A turn of the device can stop drawing the control that has focus (the way back is drawn at one column only, the
   // close button beside the list only): the browser then drops focus to the page, so it moves to the title, drawn at every width.
-  const keepFocus = (e: FocusEvent<HTMLElement>) => {
-    const left = e.target;
-    if (e.relatedTarget || !left.isConnected || left.getClientRects().length) return;
-    if (titleRef.current?.getClientRects().length) titleRef.current.focus({ preventScroll: true });
-  };
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el) return;
+    const keepFocus = (e: FocusEvent) => {
+      const left = e.target;
+      if (e.relatedTarget || !(left instanceof Element) || !left.isConnected || left.getClientRects().length) return;
+      if (titleRef.current?.getClientRects().length) titleRef.current.focus({ preventScroll: true });
+    };
+    el.addEventListener("focusout", keepFocus);
+    return () => el.removeEventListener("focusout", keepFocus);
+  }, [paneRef]);
 
   return (
-    <aside ref={paneRef} className={s[kind]} aria-label={pane.label} data-pane={kind} onBlur={keepFocus}>
+    <aside ref={paneRef} className={s[kind]} aria-label={pane.label} data-pane={kind}>
       <header className={s.paneHead}>
         <Button ref={backRef} variant="ghost" size="sm" className={s.back} onClick={() => onCloseRequest(pane)}>
           <ArrowLeft size={14} aria-hidden="true" />
