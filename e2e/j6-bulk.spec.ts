@@ -8,6 +8,7 @@ import { go, kstDate, registerEmployee, shownDate } from "./flows";
 import { openHistory } from "./record";
 import { staffedTenant } from "./setup-flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
+import { openPaneRecord } from "./helpers/roster";
 
 type Clicks = ReturnType<typeof clickCounter>;
 const today = shownDate(kstDate());
@@ -40,8 +41,8 @@ test("J6 bulk transfer: a refused person is named and nothing is recorded; retry
   await expect(admin.getByRole("status").filter({ hasText: "3명 선택됨" })).toBeVisible();
   await expectAccessible(admin, "J6: roster with a selection");
   await c.click(admin.getByRole("button", { name: "선택한 3명 일괄 발령" }));
-  // The bulk workspace (spec E6-move): who, before anything is chosen; no kind, no date.
-  await expect(admin.getByRole("region", { name: "일괄 발령 · 3명", exact: true })).toBeVisible();
+  // The bulk workspace, headed by who, before anything is chosen; no kind, no date.
+  await expect(admin.getByRole("main").getByRole("heading", { name: "일괄 발령 · 3명", exact: true })).toBeVisible();
   for (const name of names) await expect(admin.getByRole("table", { name: /지금 → 새 위치/ })).toContainText(name);
   await c.click(admin.getByRole("group", { name: "무엇을" }).getByRole("button", { name: "전보" }));
   await c.click(admin.getByRole("listbox", { name: "어디로" }).getByRole("option", { name: /^채용팀/ }));
@@ -113,7 +114,7 @@ test("J6 bulk transfer: a refused person is named and nothing is recorded; retry
 
   // Each person's history records the transfer and its rescission.
   await admin.getByRole("rowheader", { name: "이이번", exact: true }).click();
-  await admin.getByRole("complementary", { name: "직원 상세" }).getByRole("link", { name: "인사카드 열기" }).click();
+  await openPaneRecord(admin);
   await openHistory(admin);
   await expect(admin.getByRole("region", { name: "인사 이력" }).getByRole("listitem").filter({ hasText: /이이번을 인사부에서 채용팀으로 전보했습니다/ })).toContainText("철회됨");
 });
@@ -125,7 +126,9 @@ test("J6 bulk transfer from a paste: lines keyed by employee number, errors firs
   const people = [["김일번", "인사부"], ["이이번", "인사부"], ["박삼번", "인사부"], ["정사번", "채용팀"], ["최오번", "인사부"]] as const;
   for (const [i, [name, unit]] of people.entries()) await registerEmployee(admin, { name, unit, number: `P6-000${i + 1}` });
 
-  await go(admin, "/people");
+  // The paste opens from the people page's 발령 tab, its head's primary.
+  const appointments = "/people?tab=appointments";
+  await go(admin, appointments);
   await c.click(admin.getByRole("link", { name: "붙여넣어 일괄 발령" }));
   const sheet = admin.getByRole("dialog", { name: "일괄 발령" });
   const paste = ["사번\t새 조직\t이름", "P6-0001\t채용팀\t김일번", "P6-0002\t채용팀", "P6-0003\t인사부\t박삼번", "P6-0004\t인사부\t정사번", "P6-9999\t채용팀", "P6-0005\t채용팀\t최오오", "P6-0001\t채용팀\t김일번"];
@@ -177,6 +180,7 @@ test("J6 bulk transfer from a paste: lines keyed by employee number, errors firs
     await expect(admin.getByRole("row", { name: new RegExp(name) })).toContainText(unit);
 
   // Recorded: reopening starts empty.
+  await go(admin, appointments);
   await admin.getByRole("link", { name: "붙여넣어 일괄 발령" }).click();
   await expect(sheet.getByLabel(/사번 목록/)).toHaveValue("");
 });

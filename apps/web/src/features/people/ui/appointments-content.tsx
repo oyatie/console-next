@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Suspense, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import type { ReadState } from "../../../lib/react/query-view";
 import { myAccessQuery } from "../../../reference/authz/api";
@@ -9,6 +9,7 @@ import { accessRefusal } from "../../../reference/authz/domain/access";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { BulkPage } from "./bulk-page";
@@ -52,7 +53,7 @@ export function AppointmentsContent({ tabs }: { tabs?: ReactNode } = {}) {
           head={{
             title: t("roster.page.appointments"),
             primary: appointmentsAllowed
-              ? { id: "paste", label: t("bulk.openPaste"), onAction: () => void navigate({ search: previous => ({ ...previous, bulk: "paste" }) }) }
+              ? <Link className={buttonClass("primary")} from="/people" to="/people" search={previous => ({ ...previous, bulk: "paste" })}>{t("bulk.openPaste")}</Link>
               : undefined,
           }}
           notes={

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { chooseRadio, go, kstDate, submitRegistration } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
-import { openSchedule } from "./helpers/attendance";
+import { openSchedule, openScheduleView } from "./helpers/attendance";
 import { cellOf, officeSchedule, openMonth, pastWorkDay } from "./helpers/attendance-records";
 import { pressRegister, registerSheet } from "./helpers/register";
 import { SETUP_DEPARTMENT, tenantInSetup } from "./setup-flows";
@@ -47,7 +47,7 @@ test("person labels and deliberate namesake selection work in all five adopted p
   await pickNamesake(admin, "이름, 사번 검색");
   await expect(admin).toHaveURL(/kind=PERSON/);
 
-  await admin.getByRole("tab", { name: /근무조/ }).click();
+  await openScheduleView(admin, "crews");
   await admin.getByRole("button", { name: "근무조 추가", exact: true }).first().click();
   const crew = admin.getByRole("dialog", { name: "근무조 추가", exact: true });
   await crew.getByRole("combobox", { name: /^사업장/ }).selectOption({ label: "본점" });

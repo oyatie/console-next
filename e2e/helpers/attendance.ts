@@ -19,7 +19,7 @@ export async function openSchedule(admin: Page, entry: AttendanceEntry = "direct
 }
 
 /** A view of 근무 일정: a tab in Classic, a button of the views rail in Console. */
-export async function openScheduleView(admin: Page, view: "calendar" | "types") {
+export async function openScheduleView(admin: Page, view: "calendar" | "types" | "crews") {
   await loadCatalog("ko");
   const name = t(`attendance.view.${view}`);
   await admin.getByRole("tab", { name }).or(admin.getByRole("navigation", { name: t("attendance.views"), exact: true }).getByRole("button", { name, exact: true })).click();

@@ -20,8 +20,14 @@ for (const theme of ["light", "dark"] as const) {
       const api = apiOf(page, bearerOf(page));
       for (const route of ["/account", "/"]) {
         await go(page, route);
-        await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
-        await expect(page.getByRole("banner").getByRole("button", { name: "메뉴", exact: true })).toBeVisible({ visible: width === 390 });
+        // On a phone the top bar titles /account (내 정보), so the page's one h1 is the bar's; elsewhere the page draws it.
+        const barTitled = width === 390 && route === "/account";
+        await expect((barTitled ? page.getByRole("banner") : page.getByRole("main")).getByRole("heading", { level: 1 })).toBeVisible();
+        if (barTitled) await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveCount(0);
+        // The main menu sits in the top bar on a desk and is the bottom bar, outside it, on a phone.
+        const menu = page.getByRole("navigation", { name: bootKo["shell.nav"], exact: true });
+        await expect(menu).toBeVisible();
+        await expect(page.getByRole("banner").getByRole("navigation", { name: bootKo["shell.nav"], exact: true })).toHaveCount(width === 390 ? 0 : 1);
         const response = await api("/users/me");
         expect(response.status()).toBe(200);
         expect((await response.json()).tenant).toEqual({ name, phase: "SETUP", go_live_at: null });
