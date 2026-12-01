@@ -4,6 +4,7 @@ import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
 import { Button } from "../../../ui/button/button";
+import { StatusDock } from "../../../ui/status-dock/status-dock";
 import { unitsQuery } from "../../../reference/org/api";
 import { cancellable, correctable, verbStates, voidable, type Verb } from "../domain/lifecycle";
 import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/entity/api";
@@ -148,21 +149,23 @@ export function ActHost({ d, act, back, events, onClose, onOpen, onRecorded }: {
   // A rehire (spec E3-rehire) opens from a retained exit; anyone else is told why.
   if (mine === "rehire")
     return e.status === "EXITED" && d.rehire_exit_case?.decision_final === false ? (
-      <div className={s.notice} role="status"><strong>{t("exit.error.rehire_exit_case_open")}</strong><Button onClick={onClose}>{t("person.act.close")}</Button></div>
+      <StatusDock><div className={s.notice} role="status"><strong>{t("exit.error.rehire_exit_case_open")}</strong><Button onClick={onClose}>{t("person.act.close")}</Button></div></StatusDock>
     ) : e.status === "EXITED" ? (
       <RehireSheet d={d} onClose={onClose} onDone={(message) => onRecorded({ message, eventId: "" })} />
     ) : (
-      <div className={s.notice} role="status"><strong>{t("register.rehire.notExited")}</strong><Button variant="ghost" onClick={onClose}>{t("person.act.close")}</Button></div>
+      <StatusDock><div className={s.notice} role="status"><strong>{t("register.rehire.notExited")}</strong><Button variant="ghost" onClick={onClose}>{t("person.act.close")}</Button></div></StatusDock>
     );
   const r = snap?.act === mine ? snap?.r : undefined;
+  // An action the page cannot open is said where its other status floats: drawn above the record, it pushed the
+  // whole record down once the reads it waits for landed.
   if (r?.kind === "unavailable")
     return (
-      <div className={s.notice} role="status">
+      <StatusDock><div className={s.notice} role="status">
         <strong>{t("person.act.unavailable")}</strong>
         <span>{r.why}</span>
         {r.code && <code className="muted">{r.code}</code>}
         <Button variant="ghost" onClick={onClose}>{t("person.act.close")}</Button>
-      </div>
+      </div></StatusDock>
     );
   if (!snap || !r || !events.data || !units.data) return null;
   const changed = snap.at !== e.updated_at;
