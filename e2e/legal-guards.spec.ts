@@ -9,6 +9,9 @@ import { hrAct, openHistory } from "./record";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { expectStable, forgetResize } from "./stability";
 
+// A red here left nothing behind in CI, which runs each test once and keeps a trace only on a retry: keep a failed run's.
+test.use({ trace: { mode: "retain-on-failure", screenshots: false } });
+
 const acks = { privacy_notice_ack: true, korean_labor_law_ack: true, payroll_cutoff_ack: true, retirement_settlement_ack: true };
 
 test("legal rules appear before submit: protected dismissal, notice pay, renewal, former record and rehire", { tag: ["@hr", "@negative", "@regression"] }, async ({ browser }) => {
