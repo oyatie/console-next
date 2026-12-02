@@ -69,6 +69,8 @@ export type StreamKind = components["schemas"]["AuditStreamReadKind"];
 export type StreamRecord = components["schemas"]["AuditStreamRecord"];
 export const restrictedStreamQuery = (kind: StreamKind, offset: number, limit: number) => ({
   ...get(kind === "events" ? "/api/v1/audit-streams/ceo-covert/events" : "/api/v1/audit-streams/ceo-covert/access-events", { params: { query: { offset, limit } } }),
+  // Every fetch records an access: only choosing a stream or page reads it, never the live stream.
+  meta: { audited: true },
   gcTime: 0,
   staleTime: 0,
   retry: false,

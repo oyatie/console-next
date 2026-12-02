@@ -5,7 +5,7 @@ import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync 
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { readEnvironment } from './environment.mjs';
-import { attemptJobs, candidateRuns, collectSuiteRuns, jobNames, missingRun, rerunGate } from './gates.mjs';
+import { attemptJobs, calledSuite, candidateRuns, collectSuiteRuns, jobNames, missingRun, rerunGate } from './gates.mjs';
 import gatesPolicy from '../gates.json' with {type:'json'};
 
 export function discoverEnvironments(root = '.', environment) {
@@ -120,24 +120,109 @@ async function headPlatformProof(github, repository, sha, root = '.') {
   }
 }
 
-// The nightly run tests its own commit: nothing when that commit's platform run is not green or it was refused before,
-// and otherwise only the suites still without green evidence there. A suite already green is not run again, because
-// that would be a retry; with none left, promotion publishes the commit from the evidence it has. A suite whose dev
-// push run is still in progress is left to that run (`waiting`), which publishing then requires green.
-export async function planNightly(github, repository, sha, run, root = '.') {
+const hour = 60 * 60 * 1000;
+
+// A host night runs from 21:00 UTC, when the production host's 00:00-05:59 KST window has just closed, to the next 21:00
+// UTC. Production moves at most once a host night.
+function hostNight(now) {
+  const start = new Date(now).setUTCHours(21, 0, 0, 0);
+  return start > now ? start - 24 * hour : start;
+}
+
+const promotionRuns = 'GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs';
+const promotionsSince = (owner, repo, since) => ({owner, repo, per_page:100, workflow_id:'promote.yml', event:'workflow_run',
+  created:`>=${new Date(since).toISOString().replace(/\.\d+Z$/, 'Z')}`});
+
+// A listed run that is this repository's promotion, with the nightly run that woke it (`nightly`, from the run name); none
+// for a run a platform run woke, which promotes preview alone.
+function promotionRun(run, repository) {
+  if (run?.path !== '.github/workflows/promote.yml' || run.event !== 'workflow_run' || run.head_repository?.full_name !== repository) return;
+  const woken = /^Environment promotion after (.+) run ([1-9]\d*)$/.exec(run.display_title ?? '');
+  if (woken?.[1] === 'Platform validation and images') return;
+  return {run, ...(woken?.[1] === 'Nightly production candidate' && {nightly:Number(woken[2])})};
+}
+
+// The promotion runs woken since `since`, each with the nightly run that woke it and, when its production job moved the
+// channel, the commit (`sha`) and when (`at`). That job ends green when it refuses too, so only its last step, which runs
+// once the channel has moved and is named for the commit, counts as a publish. A run that ended skipped ran no job: its
+// jobs are not read.
+async function promotions(github, repository, since) {
+  const [owner, repo] = repository.split('/');
+  const listed = await github.paginate(promotionRuns, promotionsSince(owner, repo, since));
+  const found = [];
+  for (const entry of listed.map(run => promotionRun(run, repository)).filter(Boolean)) {
+    const jobs = entry.run.conclusion === 'skipped' ? [] : await attemptJobs(github, {owner, repo, per_page:100}, entry.run.id, 1);
+    const job = jobs.find(job => job.name === 'Promote environment · production');
+    const step = job?.steps?.find(step => step.conclusion === 'success' && /^Published production · [a-f0-9]{40}$/.test(step.name));
+    // A publish whose time is unknown counts as this host night's.
+    found.push({...entry, ...(step && {sha:step.name.slice(-40), at:Date.parse(step.completed_at) || Infinity})});
+  }
+  return found;
+}
+
+// A plan that waits, calling no suite, on the promotion after the nightly run that proved the commit. Its `watch`, which
+// the planning step polls lightly until that promotion settles, is no field of the plan itself.
+const awaiting = (watch, promotion) => Object.defineProperty({suites:[], pending:true,
+  skip:`nightly run ${watch.nightly} proved this commit, and its promotion ${promotion ? `run ${promotion.id} is ${promotion.status}` : 'has not started'}`},
+  'watch', {value:{...watch, ...(promotion && {promotion:promotion.id})}});
+
+const lastPublish = found => found.filter(entry => entry.sha).sort((a, b) => b.at - a.at)[0];
+
+// The nightly run tests its own commit: nothing when that commit's platform run is not green or it was refused before.
+// It calls no suite (`skip`) when the commit is the one production publishes, when production was already published this
+// host night, or when another nightly run at the commit is still in progress. It waits, calling no suite, while the
+// promotion after the newest green nightly run at the commit can still publish it, so a suite called again then cannot
+// refuse a commit that run proved. Otherwise it proves the commit afresh: it calls every suite but one whose dev push run
+// is green there, or still in progress (`waiting`), which publishing then requires green. Promotion acts only on a run
+// that called a suite, so a run that calls none never publishes.
+export async function planNightly(github, repository, sha, run, root = '.', now = Date.now()) {
   // Re-running the nightly run would test its commit again; the rerun itself refuses that commit for good.
   if (run.attempt !== 1) return {suites:[], reason:`nightly run ${run.id} is a re-run`};
   const {proof, reason, pending} = await headPlatformProof(github, repository, sha, root);
   if (reason) return {suites:[], reason, ...(pending && {pending})};
-  const {runs, refusals, pending:waiting} = await collectSuiteRuns(github, 'production', proof, {root, ownRun:run.id});
+  const {runs, refusals, pending:waiting, covering, proven} = await collectSuiteRuns(github, 'production', proof, {root, ownRun:run.id});
   const refused = refusals.filter(refusal => !refusal.endsWith(` (${missingRun})`));
   if (refused.length) return {suites:[], reason:refused.join(', ')};
+  if (covering) return {suites:[], skip:`nightly run ${covering.id} is ${covering.status}`};
+  // Only a promotion after a green nightly run at the commit can have published it, and dev only moves forward, so the
+  // listing reaches back to the newest such run, and to the host night before this one for the once-a-night rule.
+  const night = hostNight(now);
+  const found = await promotions(github, repository, Math.min(night - 24 * hour, Date.parse(proven?.created_at) || Infinity));
+  const last = lastPublish(found);
+  if (last?.sha === sha) return {suites:[], skip:`${sha} is the commit production publishes, from promotion run ${last.run.id}`};
+  if (last?.at >= night) return {suites:[], skip:`promotion run ${last.run.id} published production this host night, and production moves at most once a night`};
+  if (proven) {
+    // A promotion not started 12 hours after its nightly run ended, longer than any schedule delay measured here, never will.
+    const watch = {nightly:proven.id, since:proven.created_at, expires:Date.parse(proven.updated_at) + 12 * hour};
+    const after = found.find(entry => entry.nightly === proven.id)?.run;
+    if (after ? after.status !== 'completed' : !(now >= watch.expires)) return awaiting(watch, after);
+  }
   const covered = [...runs, ...waiting].map(({workflow}) => workflow);
   return {suites:gatesPolicy.environmentSuites.production.filter(suite => !covered.includes(suite)),
     ...(waiting.length && {waiting:waiting.map(({workflow, id}) => `${workflow} (dev push run ${id})`)})};
 }
 
-// Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit.
+// One read while a plan waits on a promotion, so waiting stays far inside the token's hourly request limit: the awaited
+// run by its ID once a plan has seen it, else one page of the promotion runs since the proving run was created, reading no
+// job. It returns the plan that waits on, naming the promotion's status, or nothing once the promotion has completed or
+// the expiry has passed without one, when the planning step plans again. Only that full plan decides the run.
+export async function pollNightly(github, repository, watch, now = Date.now()) {
+  const [owner, repo] = repository.split('/');
+  let promotion;
+  if (watch.promotion) ({data:promotion} = await github.rest.actions.getWorkflowRun({owner, repo, run_id:watch.promotion}));
+  else {
+    // Listed newest first, one page holds the awaited run: it started after the full plan listed every page, and 100
+    // promotion runs do not start within the wait.
+    const {data} = await github.request(promotionRuns, promotionsSince(owner, repo, watch.since));
+    promotion = data.workflow_runs.map(run => promotionRun(run, repository)).find(entry => entry?.nightly === watch.nightly)?.run;
+    if (!promotion && now >= watch.expires) return;
+  }
+  if (promotion?.status !== 'completed') return awaiting(watch, promotion);
+}
+
+// Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit. A
+// run that called no suite, such as one that skipped or waited, proves nothing new: it is no fresh green, and the run that
+// called the suites was the one promotion acted on.
 export async function nightlyProof(github, repository, runId, root = '.') {
   const [owner, repo] = repository.split('/');
   const {data:run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id:runId});
@@ -147,6 +232,7 @@ export async function nightlyProof(github, repository, runId, root = '.') {
   }
   if (run.run_attempt !== 1) return {reason:`nightly run ${runId} is a re-run`};
   if (run.status !== 'completed' || run.conclusion !== 'success') return {reason:`nightly run ${runId} is not green`};
+  if (!calledSuite(await attemptJobs(github, {owner, repo, per_page:100}, runId, 1))) return {reason:`nightly run ${runId} called no suite`};
   return headPlatformProof(github, repository, run.head_sha, root);
 }
 
@@ -156,14 +242,23 @@ const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {
 
 // Resolve mutable tags once, then verify and pull only that digest.
 export async function publishEnvironment({github, proof, environment, predicate, runUrl, directory,
-  root = '.', candidateRoot = root}, execute = executeTool) {
+  root = '.', candidateRoot = root, now = Date.now()}, execute = executeTool) {
   validatePredicate(predicate, proof.sha, runUrl);
   assertPromotion(proof, root);
   const {channel} = readEnvironment(environment, root);
   assert.ok(channel, 'PROMOTE_ENVIRONMENT: select a configured channel');
-  // Re-running a production promotion would let a person choose when production moves; the next night publishes instead.
+  // Re-running a production promotion would let a person choose when production moves; the next commit a run proves
+  // publishes instead.
   if (environment === 'production' && !runUrl.endsWith('/attempts/1')) {
     return {published:false, code:'PROMOTE_ATTEMPT', summary:'production not published: a re-run promotion attempt'};
+  }
+  if (environment === 'production') {
+    const night = hostNight(now);
+    const last = lastPublish(await promotions(github, proof.repository, night - 24 * hour));
+    if (last?.at >= night) {
+      return {published:false, code:'PROMOTE_ONCE_A_NIGHT',
+        summary:`production not published: promotion run ${last.run.id} published ${last.sha} this host night, and production moves at most once a night`};
+    }
   }
   const {runs:suiteRuns, refusals, pending} = await collectSuiteRuns(github, environment, proof, {root:candidateRoot});
   const unfinished = pending.map(({workflow, id}) => `${workflow} (run ${id} unfinished)`);
@@ -201,7 +296,7 @@ export async function publishEnvironment({github, proof, environment, predicate,
     execute('flux', ['pull', 'artifact', `oci://${ref}`, `--output=${output}`]);
     return {output, revision:JSON.parse(readFileSync(join(output, 'revision.json'), 'utf8'))};
   };
-  // A manual rollback tags the commit it left, so the next night does not publish it again; a newer dev commit is tested
+  // A manual rollback tags the commit it left, so no later run publishes it again; a newer dev commit is tested
   // and published as usual. The tag is only read here.
   if (environment === 'production' && resolve(`${channel}-rolled-back-${proof.sha}`, true)) {
     return {published:false, code:'PROMOTE_ROLLED_BACK', summary:`production not published: ${proof.sha} was rolled back`};

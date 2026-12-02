@@ -24,6 +24,9 @@ use time::{Duration, OffsetDateTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower::ServiceExt;
 
+#[path = "router_layers/json_readers.rs"]
+mod json_readers;
+
 const TEST_ISSUER: &str = "console-platform-auth";
 const TEST_AUDIENCE: &str = "console-api";
 #[cfg(any(feature = "equipment-console", feature = "registry"))]

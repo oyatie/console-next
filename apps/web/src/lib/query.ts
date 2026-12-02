@@ -94,10 +94,11 @@ export const invalidatePaths = (qc: QueryClient, prefixes: readonly PathPrefix[]
 /**
  * Marks stale (and, unless `refetch` is false, refetches if shown) every query whose derived key passes `match`:
  * the live stream's invalidations (lib/live), which speak in `(path template, params)` and never touch the cache.
- * Navigation snapshots wait for a successful command's invalidatePaths or the next navigation.
+ * Navigation snapshots wait for a successful command's invalidatePaths or the next navigation. An audited read
+ * (`meta.audited`: each fetch records an access) is neither marked stale nor re-read: only a person asks again.
  */
 export const invalidateWhere = (qc: QueryClient, match: (path: string, params: unknown) => boolean, refetch = true) => {
-  const predicate = (q: Query) => !q.meta?.navigation && typeof q.queryKey[0] === "string" && match(q.queryKey[0], q.queryKey[1]);
+  const predicate = (q: Query) => !q.meta?.navigation && !q.meta?.audited && typeof q.queryKey[0] === "string" && match(q.queryKey[0], q.queryKey[1]);
   if (refetch && qc.getQueryCache().findAll({ predicate: (q) => predicate(q) && isDeepCursor(q) }).length > 0) {
     void qc.invalidateQueries({ predicate: (q) => predicate(q) && isDeepCursor(q), refetchType: "none" });
   }

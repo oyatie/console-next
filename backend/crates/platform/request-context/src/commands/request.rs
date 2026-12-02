@@ -3,6 +3,10 @@ use serde_json::Value;
 use uuid::Uuid;
 
 pub fn fingerprint(bytes: &[u8]) -> Vec<u8> {
+    // Only an upload route admits more; parsing an upload-sized body would cost many times its size.
+    if bytes.len() > crate::DEFAULT_REQUEST_BODY_BYTES {
+        return bytes.to_vec();
+    }
     let Ok(mut body) = serde_json::from_slice::<Value>(bytes) else {
         return bytes.to_vec();
     };

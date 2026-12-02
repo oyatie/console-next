@@ -280,7 +280,7 @@ crates/workorder/adapter-postgres/tests/rls_read_surfaces_as_runtime_role.rs	717
 crates/workorder/adapter-postgres/tests/use_cases.rs	1430
 crates/workorder/application/src/lib.rs	522
 crates/workorder/domain/src/lib.rs	1179
-crates/workorder/rest/src/lib.rs	4670
+crates/workorder/rest/src/lib.rs	4658
 crates/workorder/rest/src/m2_strangler.rs	342
 crates/workorder/rest/tests/mobile_evidence.rs	729
-crates/workorder/rest/tests/mobile_sync.rs	480
+crates/workorder/rest/tests/mobile_sync.rs	438
