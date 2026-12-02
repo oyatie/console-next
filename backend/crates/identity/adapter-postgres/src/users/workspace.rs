@@ -6,6 +6,13 @@ use console_platform_request_context::current_org;
 
 pub const CONSOLE_LEGACY_KILL_SWITCH_FLAG_KEY: &str = "console_legacy_kill_switch";
 
+/// Whether the Classic kill switch holds the armed organization, with the flag key bound as `$1`. Only the
+/// operator's row counts: the operator sets it from the database with no `set_by`, and every row the retired
+/// tenant route wrote names the acting user, so those rows stay as history and force nothing.
+pub const CONSOLE_LEGACY_KILL_SWITCH_ON_SQL: &str = "SELECT EXISTS (SELECT 1 FROM org_runtime_flags \
+     WHERE org_id = NULLIF(current_setting('app.current_org', true), '')::uuid \
+     AND flag_key = $1 AND enabled AND set_by IS NULL)";
+
 impl PgOrgStore {
     /// Read the caller's console workspace layout (Oyatie window engine, UI-M1b).
     ///
@@ -29,13 +36,14 @@ impl PgOrgStore {
     ) -> Result<(serde_json::Value, bool), PgOrgError> {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn(&self.pool, org, move |tx| Box::pin(async move {
-            Ok(sqlx::query_as(
-                "SELECT COALESCE((SELECT layout FROM me_workspace_layouts WHERE org_id=$1 AND user_id=$2), '{}'::jsonb),
-                        org_runtime_flag_enabled($3)",
-            )
+            // Composed from constants only.
+            Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT COALESCE((SELECT layout FROM me_workspace_layouts WHERE org_id=$2 AND user_id=$3), '{{}}'::jsonb),
+                        ({CONSOLE_LEGACY_KILL_SWITCH_ON_SQL})",
+            )))
+            .bind(CONSOLE_LEGACY_KILL_SWITCH_FLAG_KEY)
             .bind(org.as_uuid())
             .bind(user_id.as_uuid())
-            .bind(CONSOLE_LEGACY_KILL_SWITCH_FLAG_KEY)
             .fetch_one(tx.as_mut()).await?)
         })).await
     }

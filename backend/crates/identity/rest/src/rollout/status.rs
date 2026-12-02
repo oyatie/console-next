@@ -7,6 +7,7 @@ use sqlx::Transaction;
 
 pub(crate) const CONSOLE_ROLLOUT_FLAG_KEY: &str = "console_carbon_copy";
 pub(crate) use console_identity_adapter_postgres::users::CONSOLE_LEGACY_KILL_SWITCH_FLAG_KEY;
+use console_identity_adapter_postgres::users::CONSOLE_LEGACY_KILL_SWITCH_ON_SQL;
 pub(crate) const CONSOLE_ROLLOUT_USER_FEATURE_KEY: &str = "console_rollout";
 
 pub(crate) async fn fetch_console_rollout_status_tx(
@@ -18,12 +19,11 @@ pub(crate) async fn fetch_console_rollout_status_tx(
         .fetch_one(tx.as_mut())
         .await
         .map_err(DbError::Sqlx)?;
-    let legacy_kill_switch_enabled: bool =
-        sqlx::query_scalar("SELECT org_runtime_flag_enabled($1)")
-            .bind(CONSOLE_LEGACY_KILL_SWITCH_FLAG_KEY)
-            .fetch_one(tx.as_mut())
-            .await
-            .map_err(DbError::Sqlx)?;
+    let legacy_kill_switch_enabled: bool = sqlx::query_scalar(CONSOLE_LEGACY_KILL_SWITCH_ON_SQL)
+        .bind(CONSOLE_LEGACY_KILL_SWITCH_FLAG_KEY)
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(DbError::Sqlx)?;
     let preferences: Option<serde_json::Value> = sqlx::query_scalar(
         r#"
         SELECT preferences_json

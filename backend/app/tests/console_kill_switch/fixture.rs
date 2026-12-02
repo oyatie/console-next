@@ -85,3 +85,75 @@ pub(super) async fn seed_user_console_opt_in(
     .await?;
     Ok(())
 }
+
+/// The deploy runbook's statement: the operator's row, with no tenant user in `set_by`.
+pub(super) async fn operator_kill_switch(pool: &PgPool, enabled: bool) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT set_config('app.current_org', $1, true)")
+        .bind(OrgId::one().as_uuid().to_string())
+        .execute(tx.as_mut())
+        .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO org_runtime_flags (org_id, flag_key, enabled, rollout_note)
+        VALUES ($1, 'console_legacy_kill_switch', $2, 'change reference')
+        ON CONFLICT (org_id, flag_key) DO UPDATE
+            SET enabled = EXCLUDED.enabled, rollout_note = EXCLUDED.rollout_note, set_by = NULL
+        "#,
+    )
+    .bind(*OrgId::one().as_uuid())
+    .bind(enabled)
+    .execute(tx.as_mut())
+    .await?;
+    tx.commit().await
+}
+
+pub(super) async fn get_json(
+    service: axum::Router,
+    uri: &str,
+    token: &str,
+    expected: StatusCode,
+) -> Value {
+    let response = service
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), expected);
+    body_json(response).await
+}
+
+pub(super) async fn post_json(
+    service: axum::Router,
+    uri: &str,
+    token: &str,
+    body: Value,
+    expected: StatusCode,
+) -> Value {
+    let response = service
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .method("POST")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), expected);
+    body_json(response).await
+}
+
+async fn body_json(response: http::Response<Body>) -> Value {
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}

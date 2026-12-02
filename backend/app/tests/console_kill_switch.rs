@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use axum::body::{Body, to_bytes};
+use axum::body::Body;
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{BranchId, OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
@@ -16,7 +16,8 @@ use tower::ServiceExt;
 #[path = "console_kill_switch/fixture.rs"]
 mod fixture;
 use fixture::{
-    seed_branch, seed_org_runtime_flag, seed_user_console_opt_in, seed_user_with_branch,
+    get_json, operator_kill_switch, post_json, seed_branch, seed_org_runtime_flag,
+    seed_user_console_opt_in, seed_user_with_branch,
 };
 
 const TEST_ISSUER: &str = "console-platform-auth";
@@ -129,10 +130,31 @@ async fn console_kill_switch_refuses_every_tenant_principal_and_reads_the_operat
     .await;
     assert_eq!(workspace["legacy_kill_switch_enabled"], false);
 
-    // The operator sets the dormant lever directly; every read still forces Classic.
+    // An enabled row a tenant user set through the retired route names that user and forces nothing.
     seed_org_runtime_flag(&pool, CONSOLE_KILL_SWITCH_FLAG, true, admin_id)
         .await
         .unwrap();
+    let workspace = get_json(
+        service.clone(),
+        "/api/v1/me/workspace",
+        &member_token,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(workspace["legacy_kill_switch_enabled"], false);
+    let tenant_set = get_json(
+        service.clone(),
+        "/api/v1/console/rollout",
+        &member_token,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(tenant_set["legacy_kill_switch_enabled"], false);
+    assert_eq!(tenant_set["kill_switch_active"], false);
+    assert_eq!(tenant_set["effective_route"], "new_console");
+
+    // The operator sets the dormant lever with the runbook's statement; every read forces Classic.
+    operator_kill_switch(&pool, true).await.unwrap();
     let workspace = get_json(
         service.clone(),
         "/api/v1/me/workspace",
@@ -180,49 +202,6 @@ async fn console_kill_switch_refuses_every_tenant_principal_and_reads_the_operat
     .await
     .unwrap();
     assert!(enabled);
-}
-
-async fn get_json(service: axum::Router, uri: &str, token: &str, expected: StatusCode) -> Value {
-    let response = service
-        .oneshot(
-            Request::builder()
-                .uri(uri)
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), expected);
-    body_json(response).await
-}
-
-async fn post_json(
-    service: axum::Router,
-    uri: &str,
-    token: &str,
-    body: Value,
-    expected: StatusCode,
-) -> Value {
-    let response = service
-        .oneshot(
-            Request::builder()
-                .uri(uri)
-                .method("POST")
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(body.to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), expected);
-    body_json(response).await
-}
-
-async fn body_json(response: http::Response<Body>) -> Value {
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    serde_json::from_slice(&bytes).unwrap()
 }
 
 async fn issue_token(

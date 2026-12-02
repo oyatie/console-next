@@ -203,7 +203,7 @@ function operatorKillSwitch(org: string, enabled: boolean) {
     input: `BEGIN;
 SELECT set_config('app.current_org', :'org', true);
 INSERT INTO org_runtime_flags (org_id, flag_key, enabled, rollout_note) VALUES (:'org', 'console_legacy_kill_switch', :'enabled', 'live test')
-  ON CONFLICT (org_id, flag_key) DO UPDATE SET enabled = EXCLUDED.enabled, rollout_note = EXCLUDED.rollout_note;
+  ON CONFLICT (org_id, flag_key) DO UPDATE SET enabled = EXCLUDED.enabled, rollout_note = EXCLUDED.rollout_note, set_by = NULL;
 COMMIT;`,
     stdio: ["pipe", "pipe", "pipe"],
   });
