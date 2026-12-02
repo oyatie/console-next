@@ -50,3 +50,22 @@ test("with single keys off the grid's letters wait and show no hint while ⌘X, 
   await page.keyboard.press("Escape");
   await element(grid).toHaveCount(0);
 }, 60_000);
+
+test("a grid drawn in a page the shell still holds takes no keys, clicks or focus until the page is shown, then focuses its first act", async () => {
+  await page.evaluate(key => localStorage.removeItem(key), SINGLE_KEYS_KEY);
+  // A fresh document: from the same page a new hash alone would not load the fixture again.
+  await page.goto("about:blank");
+  // Held, the grid is out of the accessibility tree: found by its markup.
+  await page.goto(`${server.resolvedUrls!.local[0]}action-grid-test#held`, { waitUntil: "commit", timeout: 0 });
+  await page.locator('[data-phase-pending] [role="dialog"]').waitFor({ state: "attached", timeout: 0 });
+  await page.keyboard.press("Meta+x");
+  await page.keyboard.press("Escape");
+  await page.mouse.click(1, 1);
+  await page.evaluate(() => window.dispatchEvent(new Event("settle")));
+  const grid = page.getByRole("dialog", { name: "Acts" });
+  await element(grid).toBeVisible();
+  await element(grid.getByRole("button", { name: /^Move/ })).toBeFocused();
+  // Had the held grid taken the chord, its act would stand before this one.
+  await page.keyboard.press("Enter");
+  await element(page.getByRole("status", { name: "Picked" })).toHaveText("move");
+}, 60_000);
