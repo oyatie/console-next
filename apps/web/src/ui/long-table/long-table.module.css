@@ -1,4 +1,4 @@
-.region { display: flex; flex-direction: column; min-width: 0; }
+.region { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
 .caption { flex: 1; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 .find { position: relative; display: flex; align-items: center; min-width: calc(var(--panel-w) / 1.6); }
@@ -46,7 +46,8 @@
 .check[data-selected] .box, .check[data-indeterminate] .box { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .check[data-focus-visible] .box { outline: 2px solid var(--primary); outline-offset: 2px; }
 .empty { padding: var(--space-5); color: var(--steel); }
-.more { display: flex; align-items: center; justify-content: center; color: var(--steel); font-size: var(--text-sm); }
+/* The next page's note floats over the grid's foot: it appears and leaves, and no row or block under it moves. */
+.more { position: absolute; z-index: 1; inset-inline: 0; bottom: var(--space-2); width: max-content; margin-inline: auto; padding: var(--space-half) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); box-shadow: var(--shadow-pop); color: var(--steel); font-size: var(--text-xs); pointer-events: none; }
 .hints { font-size: var(--text-xs); color: var(--steel); white-space: nowrap; }
 [data-density="compact"] .table { max-height: min(70dvh, calc(var(--space-6) * 20)); scroll-padding-top: var(--space-6); }
 [data-density="compact"] .td { font-size: var(--text-sm); }

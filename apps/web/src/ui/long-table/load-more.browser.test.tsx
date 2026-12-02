@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { expect as dom } from "@playwright/test";
+import { mountBrowserModule, type MountedGallery } from "../../lib/gallery-browser-test";
+
+let mounted: MountedGallery;
+
+beforeAll(async () => {
+  mounted = await mountBrowserModule({
+    slug: "long-table-load-more-test",
+    readySelector: "[data-row-id=E-0001]",
+    viewport: { width: 1280, height: 720 },
+    moduleCode: `
+      import '/apps/web/src/app.css';
+      import { createElement as h, useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { loadCatalog } from '@console/i18n';
+      import { LongTable } from '/apps/web/src/ui/long-table/long-table.tsx';
+      await loadCatalog('ko');
+      document.documentElement.dataset.experience = 'console';
+      const TOTAL = 3002, PAGE = 100;
+      const all = Array.from({ length: TOTAL }, (_, i) => ({ id: 'E-' + String(i + 1).padStart(4, '0'), name: '직원 ' + (i + 1) }));
+      const columns = [
+        { id: 'no', header: '사번', rowHeader: true, cell: r => r.id, width: 120 },
+        { id: 'name', header: '이름', cell: r => r.name },
+      ];
+      // A caller's infinite query, paced by the test: the table asks at its end, the read starts, then the page lands.
+      window.asked = 0;
+      function Page() {
+        const [pages, setPages] = useState(1);
+        const [loading, setLoading] = useState(false);
+        window.start = () => setLoading(true);
+        window.land = () => { setPages(n => n + 1); setLoading(false); };
+        const rows = all.slice(0, pages * PAGE);
+        return h('main', null,
+          h(LongTable, { label: '직원', columns, rows, rowId: r => r.id, total: TOTAL, density: 'compact', empty: null,
+            hasMore: rows.length < TOTAL, loadingMore: loading, onLoadMore: () => { window.asked++; } }),
+          // What a screen draws under its table: a page's foot, a next section.
+          h('p', { 'data-under': '' }, '표 아래'));
+      }
+      createRoot(document.getElementById('root')).render(h(Page));
+    `,
+  });
+}, 60_000);
+
+afterAll(async () => {
+  await mounted?.close();
+});
+
+type Win = Window & { asked: number; start: () => void; land: () => void; __snap?: Map<Element, DOMRect> };
+
+/** Records where every element in view stands; inert content (React Aria's load sentinel) is not something a person reads. */
+const snapshot = () => {
+  const inView = [...document.body.querySelectorAll("*")].filter(el => {
+    const r = el.getBoundingClientRect();
+    return r.width * r.height > 0 && r.bottom > 0 && r.top < innerHeight && !el.closest("[inert]");
+  });
+  (window as Win).__snap = new Map(inView.map(el => [el, el.getBoundingClientRect()]));
+};
+
+/** The elements recorded in view that are still drawn and now stand elsewhere. */
+const movedSinceSnapshot = async () => {
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return [...(window as Win).__snap!].filter(([el, r]) => {
+    if (!el.isConnected) return false;
+    const now = el.getBoundingClientRect();
+    return Math.abs(now.top - r.top) >= 1 || Math.abs(now.left - r.left) >= 1;
+  }).map(([el, r]) => `${el.tagName.toLowerCase()}${el.getAttribute("role") ? `[role=${el.getAttribute("role")}]` : ""} 「${el.textContent?.trim().slice(0, 20)}」 ${Math.round(r.top)} → ${Math.round(el.getBoundingClientRect().top)}`);
+};
+
+// The roster's 3,000-person journey reaches the end of what is loaded and waits on the next page. On a loaded runner
+// that page landed over half a second after the last scroll, and the loading row at the grid's foot was pushed out of
+// view: a 1024×32 block, 0.0356 of the screen. Nothing in view may move when the read starts or when the page lands.
+test("a page asked for at the grid's end moves nothing in view, when its read starts or when it lands", async () => {
+  const { page } = mounted;
+  const grid = page.getByRole("grid");
+  await grid.evaluate(el => (el.scrollTop = el.scrollHeight));
+  await page.waitForFunction(() => (window as unknown as Win).asked > 0);
+
+  await page.evaluate(snapshot);
+  await page.evaluate(() => (window as unknown as Win).start());
+  const note = page.getByText("더 불러오는 중", { exact: true });
+  await dom(note).toBeVisible();
+  expect(await page.evaluate(movedSinceSnapshot)).toEqual([]);
+
+  // Held at the end, still, for longer than a scroll counts as the cause of what moves inside the grid.
+  await grid.evaluate(el => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(700);
+  await page.evaluate(snapshot);
+  const shifts = await page.evaluate(async () => {
+    const values: number[] = [];
+    const layoutShifts = PerformanceObserver.supportedEntryTypes.includes("layout-shift");
+    const observer = new PerformanceObserver(list => list.getEntries().forEach(e => values.push((e as PerformanceEntry & { value: number }).value)));
+    if (layoutShifts) observer.observe({ type: "layout-shift" });
+    (window as unknown as Win).land();
+    await new Promise(r => setTimeout(r, 300));
+    observer.disconnect();
+    return layoutShifts ? values.reduce((a, b) => a + b, 0) : 0;
+  });
+  expect(await page.evaluate(movedSinceSnapshot)).toEqual([]);
+  // Chromium's own measure agrees (Firefox has none): no score at all, not merely under the journeys' budget.
+  expect(shifts).toBe(0);
+  await dom(note).toHaveCount(0);
+  await grid.evaluate(el => (el.scrollTop = el.scrollHeight));
+  await dom(grid.locator("[data-row-id=E-0200]")).toBeVisible();
+});
