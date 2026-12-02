@@ -14051,36 +14051,36 @@
       ],
       "pins": [
         {
-          "version": "0.2.17",
+          "version": "0.2.19",
           "license": "Apache-2.0 OR MIT",
           "source": "registry+https://github.com/rust-lang/crates.io-index",
           "repository": "https://github.com/taiki-e/pin-project-lite"
         },
         {
-          "version": "0.2.17",
+          "version": "0.2.19",
           "license": "Apache-2.0 OR MIT",
           "source": "registry+https://github.com/rust-lang/crates.io-index",
           "repository": "https://github.com/taiki-e/pin-project-lite"
         },
         {
           "name": "pin-project-lite",
-          "version": "0.2.17",
+          "version": "0.2.19",
           "source": "registry+https://github.com/rust-lang/crates.io-index",
-          "checksum": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
+          "checksum": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe",
           "lockfile": "apps/desktop/src-tauri/Cargo.lock"
         },
         {
           "name": "pin-project-lite",
-          "version": "0.2.17",
+          "version": "0.2.19",
           "source": "registry+https://github.com/rust-lang/crates.io-index",
-          "checksum": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
+          "checksum": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe",
           "lockfile": "backend/Cargo.lock"
         },
         {
           "name": "pin-project-lite",
-          "version": "0.2.17",
+          "version": "0.2.19",
           "source": "registry+https://github.com/rust-lang/crates.io-index",
-          "checksum": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
+          "checksum": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe",
           "lockfile": "backend/fuzz/Cargo.lock"
         }
       ],
