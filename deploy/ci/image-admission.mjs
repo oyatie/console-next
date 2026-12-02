@@ -2,21 +2,32 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { setTimeout } from 'node:timers/promises';
 import { pod } from './fixtures.mjs';
 assert.match(execFileSync('kubectl',['config','current-context'],{encoding:'utf8'}),/^kind-platform-/);
 const revision=JSON.parse(readFileSync('.tmp/exit-bundle/revision.json'));
 const pullSecret=process.env.PLATFORM_PULL_SECRET;
 assert.ok(pullSecret, 'PLAT_REGISTRY: a run-scoped image pull secret is required');
-const check = image => {
+// The apiserver's error when the webhook gave no answer (no endpoint, TLS, or past its call deadline): never a verdict.
+const unanswered=/failed calling webhook "policy\.sigstore\.dev"/;
+const create = image => {
   const fixture=pod();fixture.metadata={name:'console-signature-test',namespace:'console'};
   fixture.spec.containers[0].image=image;
   fixture.spec.imagePullSecrets=[{name:pullSecret}];
-  const result=spawnSync('kubectl',['create','--dry-run=server','-f','-'],{input:JSON.stringify(fixture),encoding:'utf8'});
+  return spawnSync('kubectl',['create','--dry-run=server','-f','-'],{input:JSON.stringify(fixture),encoding:'utf8'});
+};
+const check = (image, result=create(image)) => {
+  assert.doesNotMatch(result.stderr,unanswered,'PLAT_IMAGE_WEBHOOK: the policy webhook gave no answer; signature refusal was not proven');
   assert.doesNotMatch(result.stderr,/UNAUTHORIZED|authentication required|DENIED:|FORBIDDEN|MANIFEST_UNKNOWN|NAME_UNKNOWN|no such host|connection refused|context deadline exceeded|i\/o timeout|TLS handshake timeout|(?:unexpected status|status code).*\b(?:401|403|404|429|5\d\d)\b/i,
     'PLAT_IMAGE_REGISTRY: registry access failed; signature refusal was not proven');
   return result;
 };
-const positive=check(revision.image);assert.equal(positive.status,0,positive.stderr);
+// Wait, bounded, until the webhook answers for the signed image; each refusal below is then asked exactly once.
+let asks=1, answer=create(revision.image);
+const deadline=Date.now()+120_000;
+while (unanswered.test(answer.stderr) && Date.now()<deadline) { await setTimeout(500); answer=create(revision.image); asks++; }
+if (asks>1) console.log(`Image admission: the signed image was asked ${asks} times because the policy webhook gave no answer`);
+const positive=check(revision.image,answer);assert.equal(positive.status,0,positive.stderr);
 assert.match(revision.unsignedImage??'',/@sha256:[a-f0-9]{64}$/,'publisher must supply an actually unsigned image');
 const negative=check(revision.unsignedImage);assert.notEqual(negative.status,0,'PLAT_UNSIGNED_IMAGE: unsigned image was admitted');
 assert.match(negative.stderr,/policy\.sigstore\.dev/);
