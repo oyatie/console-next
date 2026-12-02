@@ -1572,6 +1572,9 @@
   "role-no-workplace.spec.ts": {
    "FqCUnQNFlELQ": 21.5
   },
+  "roster.spec.ts": {
+   "S-X42pLjKL5r": 125.1
+  },
   "scale-out.spec.ts": {
    "yunPGjvm5c8g": 7.1
   },
@@ -2515,6 +2518,9 @@
   },
   "performance/home-inbox.spec.ts": {
    "n_pLIYbIj635": 79.2
+  },
+  "performance/people-directory.spec.ts": {
+   "xx5mAYuw_l0E": 62.7
   },
   "period-locks.spec.ts": {
    "V3hCcC8NhH_x": 70
@@ -3505,8 +3511,16 @@
   "workplace-close-api.spec.ts": {
    "ytnp2wVDoPAG": 38.5
   },
+  "workplace-close-group.spec.ts": {
+   "TXfG03KniG6O": 67.1
+  },
   "workplace-close.spec.ts": {
    "mv3PFfmp5aeV": 63.9
+  },
+  "workplace-registration-answer.spec.ts": {
+   "jBmxzVZFwu8i": 24.7,
+   "-dpMIvvvFNoy": 24.1,
+   "RKCUvHCx8UKn": 23.1
   },
   "worst-case/cx-upstream-ports.spec.ts": {
    "SzpXqvnHjC3L": 10.3
