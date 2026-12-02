@@ -94,6 +94,15 @@ test("Firefox live discovery preserves Chromium's live scope except visual basel
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("a stale timing table never stops the live run that refreshes it; pull requests check its coverage", () => {
+  // The live run plans an unmeasured test from its file's or browser's mean; its reports are the only refresh source.
+  const workflow = yaml.load(read(".github/workflows/e2e-live.yml"));
+  const tests = Object.values(workflow.jobs).flatMap(job => job.steps ?? []).flatMap(step => step.run?.match(/\S+\.test\.mjs/g) ?? []);
+  assert.ok(tests.length);
+  for (const file of tests) assert.doesNotMatch(read(file), /e2e-live-timings\.json["'`]/, `${file} checks the timing table inside the live run`);
+  assert.match(JSON.parse(read("package.json")).scripts.check, / scripts\/e2e-live-timings\.test\.mjs /);
+});
+
 test("the NTS check refuses a reused backend, which keeps the NTS endpoint and key it started with", () => {
   const list = (reuse) => {
     const env = { ...process.env, E2E_REUSE: reuse };
