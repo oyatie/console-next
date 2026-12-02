@@ -1,7 +1,9 @@
 //! The rehire request (BW-19 2) and its normalisation.
 
 use console_hr_domain::profile::enums::{EmploymentType, PayUnit};
-use console_hr_domain::text::{normalize_enum_text, normalize_optional_text, parse_yyyy_mm_dd};
+use console_hr_domain::text::{
+    normalize_enum_text, normalize_optional_limited_text, normalize_optional_text, parse_yyyy_mm_dd,
+};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -79,7 +81,7 @@ pub fn normalize_rehire(
     let hire = parse_yyyy_mm_dd(request.hire_date.trim())?;
     request.hire_date = hire.to_string();
     request.position = required_employee_text(request.position, "position")?;
-    request.company = normalize_optional_text(request.company);
+    request.company = normalize_optional_limited_text(request.company, 200, "company")?;
     request.idempotency_key = normalize_idempotency_key(request.idempotency_key)?;
     let end = normalize_optional_text(request.contract_end_date.take())
         .map(|raw| parse_yyyy_mm_dd(&raw))
@@ -147,14 +149,12 @@ where
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn omitted_pay_unit_keeps_the_released_rehire_idempotency_hash() {
-        let employee = Uuid::new_v4();
-        let unit = Uuid::new_v4();
-        let request = RehireEmployeeRequest {
+    fn rehire(unit: Uuid) -> RehireEmployeeRequest {
+        RehireEmployeeRequest {
             hire_date: "2027-01-02".into(),
             employment_type: "REGULAR".into(),
             org_unit_id: unit,
@@ -166,7 +166,30 @@ mod tests {
             pay_unit: None,
             acknowledge_open_exit_case: false,
             idempotency_key: "rehire-replay".into(),
+        }
+    }
+
+    #[test]
+    fn company_is_kept_at_200_characters_after_trimming_and_refused_past_them() {
+        let with = |company: String| RehireEmployeeRequest {
+            company: Some(company),
+            ..rehire(Uuid::new_v4())
         };
+        let limit = "é".repeat(200);
+        let kept = normalize_rehire(with(format!(" {limit} "))).unwrap();
+        assert_eq!(kept.company.as_ref(), Some(&limit));
+        let error = normalize_rehire(with(format!("{limit}é"))).unwrap_err();
+        assert_eq!(error.status, http::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(error.code, "validation");
+        assert_eq!(error.message, "company must be 200 characters or fewer");
+        assert_eq!(error.errors.unwrap()[0].field, "company");
+    }
+
+    #[test]
+    fn omitted_pay_unit_keeps_the_released_rehire_idempotency_hash() {
+        let employee = Uuid::new_v4();
+        let unit = Uuid::new_v4();
+        let request = rehire(unit);
         let released = sha256_hex(
             format!("rehire:{employee}:2027-01-02:REGULAR:{unit}:Staff:None:None:None:None")
                 .as_bytes(),

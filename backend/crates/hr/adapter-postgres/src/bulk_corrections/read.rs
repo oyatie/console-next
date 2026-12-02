@@ -10,7 +10,7 @@ use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
 
-use super::plan::{CorrectionPlan, plan, preview};
+use super::plan::{CorrectionPlan, plan};
 use super::select::{Targets, check_targets, resolve};
 use super::{
     BulkCorrectionCounts, BulkCorrectionJob, BulkCorrectionPreview, BulkCorrectionRequest,
@@ -69,9 +69,8 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let inputs = resolve(tx, &mut targets).await?;
-                let planned = plan(tx, org_uuid, inputs, holders).await?;
                 let CorrectionPlan { preview, records } =
-                    preview(planned, &reason, note.as_deref())?;
+                    plan(tx, org_uuid, inputs, holders, &reason, note.as_deref()).await?;
                 let shown: Vec<Uuid> = preview
                     .rows
                     .iter()

@@ -75,6 +75,19 @@ async fn contract(f: &Fixture, hire: &str, from: &str, to: &str) -> Uuid {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_bulk_promotion_preview_refuses_a_201_character_position(pool: PgPool) {
+    let f = fixture(pool, true).await;
+    let mut batch = promote(&[f.employee().await], "2027-03-01");
+    batch.to_position = Some("p".repeat(201));
+    let error =
+        f.hr.preview_bulk_lifecycle_events(f.ops.clone(), batch)
+            .await
+            .unwrap_err();
+    assert_eq!(status(&error), (422, "validation"));
+    assert_eq!(error.message, "to_position must be 200 characters or fewer");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_dated_promotion_previews_its_exact_counts_then_reserves_everyone(pool: PgPool) {
     let f = fixture(pool, true).await;
     let ids = [f.employee().await, f.employee().await, f.employee().await];
