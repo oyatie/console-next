@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# A green dev push promotes preview. A green nightly production run promotes production to its own commit; nothing
-# else, including a dispatch, can select production.
+# A green dev push promotes preview. A green nightly production run promotes production to its own commit, at most once
+# a host night; nothing else, including a dispatch, can select production.
 name: Environment promotion
+# Nightly planning and the once-a-night rule read the run that woke a promotion from its name.
+run-name: ${{ github.event_name == 'workflow_run' && format('Environment promotion after {0} run {1}', github.event.workflow_run.name, github.event.workflow_run.id) || 'Environment promotion' }}
 on:
   workflow_run:
     workflows: [Platform validation and images, Nightly production candidate]
@@ -137,6 +139,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: {name: 'console-gates-${{ needs.proof.outputs.sha }}', path: .tmp/promotion}
       - name: Publish, sign and attest the environment digest before its channel
+        id: publish
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           PROMOTION_ENVIRONMENT: ${{ matrix.environment }}
@@ -152,5 +155,11 @@ jobs:
               candidateRoot:`${process.env.GITHUB_WORKSPACE}/.tmp/candidate`,
               predicate:JSON.parse(readFileSync(`${directory}/console-gates.json`)),
               runUrl:`${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}/attempts/${process.env.GITHUB_RUN_ATTEMPT}`});
+            core.setOutput('published', result.published);
             if (!result.published) core.notice(`${result.code}: ${result.summary}`);
             await core.summary.addRaw(result.summary).write();
+      # The job ends green when it refuses too: nightly planning and the once-a-night rule read this step back as the
+      # publish, by its name and when it ran. It runs once the channel has moved, even if the summary then fails.
+      - name: Published ${{ matrix.environment }} · ${{ needs.proof.outputs.sha }}
+        if: ${{ !cancelled() && steps.publish.outputs.published == 'true' }}
+        run: 'true'

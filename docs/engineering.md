@@ -38,15 +38,19 @@ the journey specs, a pull request runs one (`e2e/performance/home-inbox.spec.ts`
 (`e2e/first-run-solo.spec.ts`, `e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in
 the nightly production run (`.github/workflows/e2e-live.yml`).
 
-The nightly production run starts at 00:07 KST, often hours late, and tests the `dev` tip at that moment. Only its
-first attempt calls suites, and it calls a suite only when all of these hold: the tip has a green first-attempt
-`dev` push platform run, and no platform run there, from any event, is red or re-run (it waits up to 100 minutes for
-unfinished ones); the newest `dev` push run of each release-gate workflow at the tip is a first attempt; no earlier
-nightly or suite run refused the tip; and the suite has no green run there yet that production accepts. It leaves
-the database suite to a `dev` push run still in progress. So a quiet `dev` runs no suite, and a tip refused for a
-red or re-run result is not tested again until `dev` moves; one still waiting on an unfinished run is planned again
-the next night. When you add or change a database test or a journey spec, run it locally before pushing (see the
-table), or its first failure shows on `dev` after the merge.
+The nightly production run is scheduled at 10:07 and 14:07 KST, often starts hours late, and tests the `dev` tip at
+that moment; production moves at most once a night, and the production host takes the proven candidate in its
+00:00-05:59 KST window. Only its first attempt calls suites, and it calls a suite only when all of these hold: the
+tip has a green first-attempt `dev` push platform run, and no platform run there, from any event, is red or re-run
+(it waits up to 100 minutes for unfinished ones); the newest `dev` push run of each release-gate workflow at the tip
+is a first attempt; no earlier nightly or suite run refused the tip; production does not already carry the tip and
+was not published since 06:00 KST; no other nightly run is still testing the tip, and the promotion after one that
+proved it has concluded without publishing (it waits for that within the same 100 minutes); and the suite has no
+green `dev` push run there. It leaves the database suite to a `dev` push run still in progress. So a quiet `dev`
+runs no suite once production carries the tip, a tip refused for a red or re-run result is not tested again until
+`dev` moves, and one proven but not published is tested again by the next run. When you add or change a database
+test or a journey spec, run it locally before pushing (see the table), or its first failure shows on `dev` after the
+merge.
 
 A check that keeps a baseline (bundle size, standing text, design-system usage and others) lets the baseline
 only go down. When `dev` lowers one, a branch cut earlier fails that check until it merges `dev`.
