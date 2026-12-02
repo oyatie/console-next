@@ -52,7 +52,9 @@ const classicLegs = new WeakMap<Page, () => void>();
  * the kill switch, so it stands when the switch is gone. A test that seeds another style itself is not checked.
  */
 export async function guardClassicLeg(page: Page) {
-  if (seededExperience(test.info().project.use.storageState) !== "baseline") return () => {};
+  // A browser unit test borrows the mocked screen outside Playwright's runner, where no test is running.
+  const info = (() => { try { return test.info(); } catch { return undefined; } })();
+  if (!info || seededExperience(info.project.use.storageState) !== "baseline") return () => {};
   const known = classicLegs.get(page);
   if (known) return known;
   let seed: string | null | undefined;
