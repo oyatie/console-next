@@ -8,6 +8,7 @@ use axum::body::{Body, to_bytes};
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{BranchId, EquipmentId, OrgId, UserId, WorkOrderId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
+use console_platform_test_support::soft_passkey::SoftKey;
 use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
@@ -84,7 +85,7 @@ async fn substitutes_endpoint_is_branch_scoped_and_super_admin_can_expand(pool: 
     )
     .await
     .unwrap();
-    let service = build_router(app_state(pool, public_key_pem).unwrap());
+    let service = build_router(app_state(pool, public_key_pem, &private_pem).unwrap());
 
     let scoped = get_json(
         service.clone(),
@@ -159,7 +160,7 @@ async fn equipment_timeline_graph_is_branch_scoped_and_links_work_orders(pool: P
     )
     .await
     .unwrap();
-    let service = build_router(app_state(pool, public_key_pem).unwrap());
+    let service = build_router(app_state(pool, public_key_pem, &private_pem).unwrap());
 
     let response = get_json(
         service.clone(),
@@ -232,7 +233,7 @@ async fn object_action_catalog_and_executor_are_governed(pool: PgPool) {
     )
     .await
     .unwrap();
-    let service = build_router(app_state(pool.clone(), public_key_pem).unwrap());
+    let service = build_router(app_state(pool.clone(), public_key_pem, &private_pem).unwrap());
 
     let catalog = get_json(
         service.clone(),
@@ -258,7 +259,7 @@ async fn object_action_catalog_and_executor_are_governed(pool: PgPool) {
     );
 
     let rejected = post_json(
-        service,
+        service.clone(),
         "/api/v1/object-actions/execute",
         &admin_token,
         serde_json::json!({
@@ -278,6 +279,32 @@ async fn object_action_catalog_and_executor_are_governed(pool: PgPool) {
         rejected.json
     );
     assert_eq!(rejected.json["error"]["code"], "passkey_step_up_required");
+
+    // Another person's passkey is a refused step-up, not an expired token: no client renews and resends it.
+    let other = seed_user_with_branch(&pool, "MEMBER", branch).await;
+    let mut other_key = SoftKey::enroll(&pool, OrgId::one(), other).await;
+    let refused = post_json(
+        service,
+        "/api/v1/object-actions/execute",
+        &admin_token,
+        serde_json::json!({
+            "action_id": "equipment.update_profile",
+            "object_type": "equipment",
+            "object_id": equipment,
+            "input": {
+                "status": "spare"
+            },
+            "step_up": other_key.step_up(&pool).await
+        }),
+    )
+    .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNAUTHORIZED,
+        "{:?}",
+        refused.json
+    );
+    assert_eq!(refused.json["error"]["code"], "passkey_step_up_failed");
 
     let audit_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE action = 'equipment.update'")
@@ -406,13 +433,24 @@ async fn issue_token(
     .await)
 }
 
-fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_app::AppError> {
+fn app_state(
+    pool: PgPool,
+    public_key_pem: String,
+    private_key_pem: &str,
+) -> Result<AppState, console_app::AppError> {
     let config = AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
         ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
         ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
         ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_key_pem),
+        // The signing key and relying party turn on passkey step-up, as in a deployment.
+        ("CONSOLE_JWT_PRIVATE_KEY_PEM", private_key_pem.to_owned()),
+        ("CONSOLE_WEBAUTHN_RP_ID", "example.com".to_owned()),
+        (
+            "CONSOLE_WEBAUTHN_RP_ORIGIN",
+            "https://auth.example.com".to_owned(),
+        ),
     ])?;
 
     AppState::new(config, DatabaseDependency::Postgres(pool))

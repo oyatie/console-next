@@ -64,10 +64,21 @@ async fn registration_persists_its_label_and_audit_and_invalid_finish_consumes_n
         "POST",
         "/api/v1/auth/passkey/register/start",
         Some(&f.token),
-        json!({"label":"개인 보안키","step_up":proof}),
+        json!({"label":"개인 보안키","step_up":proof.clone()}),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{started}");
+    // A spent assertion is a refused step-up, not an expired token: no client renews and resends it.
+    let (status, replayed) = request(
+        &f.app,
+        "POST",
+        "/api/v1/auth/passkey/register/start",
+        Some(&f.token),
+        json!({"label":"개인 보안키","step_up":proof}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{replayed}");
+    assert_eq!(replayed["error"]["code"], "passkey_step_up_failed");
     let mut challenge = started["challenge"].clone();
     // The software authenticator has no resident-key store; the server challenge stays unchanged.
     challenge["publicKey"]["authenticatorSelection"]["requireResidentKey"] = json!(false);

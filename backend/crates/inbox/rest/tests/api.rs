@@ -234,10 +234,26 @@ async fn inbox_receipt_flow_is_person_scoped_and_passkey_gated(pool: PgPool) {
         service.clone(),
         &format!("/api/v1/me/inbox-docs/{}/confirm-receipt", doc.id),
         &token_a,
-        json!({ "step_up": a_stepup }),
+        json!({ "step_up": a_stepup.clone() }),
     )
     .await;
     assert_eq!(confirmed.status, StatusCode::OK, "{:?}", confirmed.json);
+
+    // A spent assertion is a refused step-up, not an expired token: no client renews and resends it.
+    let replayed = post_json(
+        service.clone(),
+        &format!("/api/v1/me/inbox-docs/{}/confirm-receipt", doc.id),
+        &token_a,
+        json!({ "step_up": a_stepup }),
+    )
+    .await;
+    assert_eq!(
+        replayed.status,
+        StatusCode::UNAUTHORIZED,
+        "{:?}",
+        replayed.json
+    );
+    assert_eq!(replayed.json["error"]["code"], "passkey_step_up_failed");
     assert_eq!(confirmed.json["locked"].as_bool(), Some(false));
     assert_eq!(
         confirmed.json["confirmed_by"].as_str().unwrap(),

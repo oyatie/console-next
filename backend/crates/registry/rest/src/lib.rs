@@ -1403,7 +1403,14 @@ async fn verify_object_action_step_up(
             *principal.user_id.as_uuid(),
         )
         .await
-        .map_err(|_| RestError::unauthorized("passkey step-up failed"))?;
+        // Not `unauthorized`: a client renews an expired token on that code and sends the command again.
+        .map_err(|_| {
+            RestError::new(
+                StatusCode::UNAUTHORIZED,
+                "passkey_step_up_failed",
+                "passkey step-up failed",
+            )
+        })?;
     Ok(())
 }
 

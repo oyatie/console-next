@@ -395,10 +395,26 @@ async fn edit_and_stage(
         "POST",
         &format!("/api/v1/workflow-studio/definitions/{id}/publish"),
         token,
-        Some(body),
+        Some(body.clone()),
     )
     .await;
     assert_eq!(staged.status, StatusCode::OK, "{:?}", staged.json);
+    // A spent assertion is a refused step-up, not an expired token: no client renews and resends it.
+    let replayed = send(
+        service.clone(),
+        "POST",
+        &format!("/api/v1/workflow-studio/definitions/{id}/publish"),
+        token,
+        Some(body),
+    )
+    .await;
+    assert_eq!(
+        replayed.status,
+        StatusCode::UNAUTHORIZED,
+        "{:?}",
+        replayed.json
+    );
+    assert_eq!(replayed.json["error"]["code"], "passkey_step_up_failed");
     assert_eq!(staged.json["status"], "ACTIVE");
     assert_eq!(
         staged.json["active_version"].as_i64().unwrap(),

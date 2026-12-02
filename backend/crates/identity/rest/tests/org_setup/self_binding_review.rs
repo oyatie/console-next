@@ -132,7 +132,7 @@ async fn http_review_requires_a_fresh_nonreplayable_own_passkey(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
-    assert_eq!(body["error"]["code"], "unauthorized");
+    assert_eq!(body["error"]["code"], "passkey_step_up_failed");
     assert_eq!(
         evidence(&pool, actor, receipt).await,
         (Some(employee), 0, 0)
@@ -154,7 +154,7 @@ async fn http_review_requires_a_fresh_nonreplayable_own_passkey(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
-    assert_eq!(body["error"]["code"], "unauthorized");
+    assert_eq!(body["error"]["code"], "passkey_step_up_failed");
     assert_eq!(
         evidence(&pool, actor, receipt).await,
         (Some(employee), 1, 1)
