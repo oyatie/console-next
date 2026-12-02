@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Ban } from "lucide-react";
 import { isImeKey } from "../../lib/pure/ime";
 import { singleKey } from "../../lib/pure/keys";
 import { singleKeysOn } from "../../lib/prefs";
 import { useSingleKeys } from "../../lib/react/use-single-keys";
 import { Kbd } from "../kbd/kbd";
+import { PagePhase } from "../page/page-scope";
 import s from "./action-grid.module.css";
 
 /** One act: `keys` is its letter (typed while the grid is open); `disabled` is why it cannot be done now. */
@@ -33,7 +34,10 @@ export function ActionGrid({ label, head, groups, tail, foot, onPick, onClose }:
   const all = [...groups.flatMap((g) => g.items), ...(tail ? [tail] : [])];
   const latest = useRef({ all, onPick, onClose });
   useLayoutEffect(() => void (latest.current = { all, onPick, onClose }));
+  // Drawn in a page the shell still holds (unseen and inert), the grid takes no focus, keys or clicks until it is shown.
+  const { settled } = useContext(PagePhase);
   useEffect(() => {
+    if (!settled) return;
     box.current?.querySelector<HTMLElement>("button:not([aria-disabled])")?.focus();
     const key = (e: KeyboardEvent) => {
       const { all: items, onPick: pick, onClose: close } = latest.current;
@@ -49,7 +53,7 @@ export function ActionGrid({ label, head, groups, tail, foot, onPick, onClose }:
     window.addEventListener("keydown", key);
     window.addEventListener("pointerdown", away);
     return () => (window.removeEventListener("keydown", key), window.removeEventListener("pointerdown", away));
-  }, []);
+  }, [settled]);
   const row = (i: ActionItem) => (
     <button key={i.id} type="button" className={s.item} aria-disabled={i.disabled ? true : undefined} aria-describedby={`${i.id}-d`} onClick={() => !i.disabled && onPick(i.id)}>
       <span className={s.icon} aria-hidden>{i.disabled ? <Ban size={14} /> : i.icon}</span>
