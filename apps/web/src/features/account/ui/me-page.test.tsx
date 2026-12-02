@@ -204,7 +204,7 @@ test("MePage keeps baseline Card rendering unaltered and switches to PhoneHub in
   expect(consoleDesktop).toContain('data-href="/requests"');
   expect(consoleDesktop).toContain(`>${t("shell.profile")}</h1>`);
   // Neither layout offers a screen style choice.
-  for (const html of [baselineHtml, consoleDesktop]) expect(html).not.toContain(t("account.experience"));
+  for (const html of [baselineHtml, consoleDesktop]) for (const style of ["account.experience.baseline", "account.experience.warmClear"] as const) expect(html).not.toContain(t(style));
   expect(consoleDesktop).toContain("Hajun Yun");
   expect(consoleDesktop).toContain(t("enum.employeeStatus.ACTIVE"));
   expect(consoleDesktop).toContain("Senior Staff · Lead");

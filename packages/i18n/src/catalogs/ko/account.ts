@@ -16,7 +16,6 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.field.ops": "운영 계정(ops)",
   "account.field.platform": "플랫폼 운영",
   "account.field.theme": "화면",
-  "account.experience": "화면 스타일",
   "account.experience.baseline": "기존 화면",
   "account.experience.console": "콘솔",
   "account.experience.warmClear": "따뜻하고 선명하게",

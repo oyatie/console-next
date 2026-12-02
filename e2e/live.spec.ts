@@ -218,7 +218,8 @@ test("no tenant principal chooses a screen style or sets the kill switch, and th
   for (const page of [admin, reader]) {
     await go(page, "/account");
     await expect(page.locator("html")).toHaveAttribute("data-experience", "console");
-    await expect(page.getByRole("combobox", { name: t("account.experience") })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: t("account.name.edit"), exact: true })).toBeVisible();
+    await expect(page.locator('select:has(option[value="baseline"]), select:has(option[value="console"])')).toHaveCount(0);
   }
   const rollout = admin.getByRole("main").getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
   await go(admin, "/settings?section=rollout");

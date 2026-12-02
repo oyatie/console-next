@@ -13,7 +13,6 @@ export const enAccount = {
   "account.field.ops": "Ops account (ops)",
   "account.field.platform": "Platform operations",
   "account.field.theme": "Appearance",
-  "account.experience": "Screen style",
   "account.experience.baseline": "Classic",
   "account.experience.console": "Console",
   "account.experience.warmClear": "Warm clear",

@@ -58,6 +58,8 @@ export function writeStoredExperience(
 ): boolean {
   if (!storage) return false;
   try {
+    // A stored Classic choice is kept as it was stored; every read opens it in Console.
+    if (storage.getItem(EXPERIENCE_KEY) === "baseline") return true;
     if (source === "tenant" && id === "console") {
       storage.removeItem(EXPERIENCE_KEY);
       storage.removeItem(EXPERIENCE_SOURCE_KEY);

@@ -14,7 +14,7 @@ test.each(["ko", "en"] as const)("%s: an unnamed account uses catalog copy and a
     const unnamed = renderToStaticMarkup(<ProfileCard locale={null} singleKeys={<span data-keys-slot="" />} me={{ data: { display_name: "", name_unset: true } } as never} />);
     expect(unnamed).toContain(locale === "ko" ? "이름 미등록" : "Name not set");
     // No one picks a screen style: the card has no style row.
-    expect(unnamed).not.toContain(t("account.experience"));
+    for (const style of ["account.experience.baseline", "account.experience.warmClear"] as const) expect(unnamed).not.toContain(t(style));
     expect(unnamed).not.toContain("account-experience");
     expect(unnamed).toContain('data-keys-slot=""');
     expect(unnamed).toContain(`>${t("account.field.shortcuts")}</dt>`);

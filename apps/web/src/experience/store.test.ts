@@ -66,6 +66,8 @@ test("a stored Classic choice, personal or the organization's, resolves to Conso
   for (const source of ["personal", "tenant"]) {
     const device = memoryStorage({ [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: source });
     expect(readStoredExperience(device)).toEqual({ id: "console", source });
+    // The shell's cache writes leave it in place too.
+    for (const [id, writer] of [["console", "tenant"], ["console", "personal"], ["warm-clear", "personal"]] as const) writeStoredExperience(id, writer, device);
     expect(device.snapshot()).toEqual({ [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: source });
   }
 });

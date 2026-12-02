@@ -141,6 +141,11 @@ for (const [where, seed, layout, tenant] of storedClassic) {
     expect(await atBoot()).toBe("console");
     expect(await settledStyle()).toBe("console");
     expect(writes).toEqual([]);
+    // A Classic value stored on the device stays as it was stored.
+    if (EXPERIENCE_KEY in seed) {
+      expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY]))
+        .toEqual([seed[EXPERIENCE_KEY], seed[EXPERIENCE_SOURCE_KEY]]);
+    }
   });
 }
 
