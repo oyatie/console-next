@@ -15,6 +15,25 @@ import { experienceState, seededDateStyle, seededExperience } from "../experienc
 // Classic draws the filings as a table of cells, Console as a grid of gridcells.
 const filings = (scope: Page | Locator) => scope.getByRole("table", { name: t("statutory.insurance"), exact: true }).or(scope.getByRole("grid", { name: t("statutory.insurance"), exact: true }));
 const cell = (scope: Page | Locator, name: string) => scope.getByRole("cell", { name, exact: true }).or(scope.getByRole("gridcell", { name, exact: true }));
+/**
+ * The lines an element's text is drawn on, for `evaluate`. A text rect joins the line above it when its vertical centre
+ * falls inside that line: a glyph drawn from a fallback font (an optional webfont that missed its load window) sits a
+ * pixel off the rest of its line, so distinct rounded tops would count it as another line. Text rects, not the box: a
+ * button's height includes its padding and minimum height, and a cell's is its row's.
+ */
+function textLines(element: Element) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  const rects: DOMRect[] = [];
+  while (walker.nextNode()) {
+    if (!walker.currentNode.textContent?.trim()) continue;
+    range.selectNodeContents(walker.currentNode);
+    rects.push(...Array.from(range.getClientRects()).filter(rect => rect.width));
+  }
+  let lines = 0, bottom = -Infinity;
+  for (const rect of rects.sort((a, b) => a.top - b.top)) if (rect.top + rect.height / 2 > bottom) { lines++; bottom = rect.bottom; }
+  return lines;
+}
 /** Console's filing record pane, which its grid row opens. */
 const recordPane = (page: Page) => page.getByRole("complementary", { name: t("statutory.detailTitle"), exact: true });
 /** Classic records from the row. Console opens the selected filing, then records from its pane. */
@@ -214,19 +233,8 @@ for (const width of [768, 600]) test(`filing words and actions stay whole at ${w
     await fits(page, `filing words ${width}`);
     const row = grid.getByRole("row").filter({ hasText: task.name });
     const event = row.getByText(`${t("statutory.EI")} · ${t("statutory.ACQUIRE")}`, { exact: true });
-    for (const control of [event, ...await row.getByRole("button").all(), ...await row.getByRole("link", { name: t("lifecycle.trail.openCase"), exact: true }).all()]) {
-      expect(await control.evaluate(element => {
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-        const range = document.createRange();
-        const lines = new Set<number>();
-        while (walker.nextNode()) {
-          if (!walker.currentNode.textContent?.trim()) continue;
-          range.selectNodeContents(walker.currentNode);
-          for (const rect of range.getClientRects()) if (rect.width) lines.add(Math.round(rect.top));
-        }
-        return lines.size;
-      }), "filing event and action text stays on one line").toBe(1);
-    }
+    for (const control of [event, ...await row.getByRole("button").all(), ...await row.getByRole("link", { name: t("lifecycle.trail.openCase"), exact: true }).all()])
+      expect(await control.evaluate(textLines), "filing event and action text stays on one line").toBe(1);
     expect(await row.getByRole("cell").or(row.getByRole("gridcell")).or(row.getByRole("rowheader")).evaluateAll(cells => cells.flatMap(cell => {
       const style = getComputedStyle(cell);
       const available = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -264,11 +272,7 @@ for (const width of [768, 600]) test(`filing table rows wrap long cells and scro
     await expect(grid).toContainText(task.name, { timeout: 20_000 });
     await expect(grid).toHaveCSS("--table-cards", "0");
     const workplace = grid.getByRole("row").filter({ hasText: task.name }).getByRole("cell", { name: task.workplace_name, exact: true });
-    expect(await workplace.evaluate(element => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size;
-    }), "long cell text wraps between words").toBeGreaterThan(1);
+    expect(await workplace.evaluate(textLines), "long cell text wraps between words").toBeGreaterThan(1);
     const region = page.getByRole("region", { name: t("statutory.insurance"), exact: true });
     await expect(region).toHaveAttribute("tabindex", "0");
     expect(await region.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
@@ -309,13 +313,9 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
         await expect.soft(rows).toHaveCount(2);
         expect.soft(heights[0]).toBeLessThanOrEqual(65);
         expect.soft(heights[1]).toBeLessThanOrEqual(137);
-        const event = cell(pending, `${t("statutory.NPS")} · ${t("statutory.ACQUIRE")}`);
-        const eventLines = await event.evaluate(element => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size;
-        });
-        expect.soft(eventLines).toBeLessThanOrEqual(2);
+        const label = `${t("statutory.NPS")} · ${t("statutory.ACQUIRE")}`;
+        const eventLines = await cell(pending, label).getByText(label, { exact: true }).evaluate(textLines);
+        expect.soft(eventLines, "the filing event stays on one line at desk width").toBe(1);
         const reason = await row.evaluate((element, text) => {
           const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
           while (walker.nextNode()) {
