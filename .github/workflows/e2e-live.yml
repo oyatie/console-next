@@ -149,7 +149,10 @@ jobs:
           run_pw() {
             report="$1"
             shift
-            PLAYWRIGHT_JSON_OUTPUT_FILE=".cache/e2e-live/${report}.json" npx playwright test "$@" --global-timeout=2400000 --retries=0 --reporter=line,json || failed=1
+            # Every run shares the step's 40 minutes, so a later run stops with its report before the step's cap.
+            budget=$(( (2400 - SECONDS) * 1000 ))
+            (( budget >= 1000 )) || budget=1000
+            PLAYWRIGHT_JSON_OUTPUT_FILE=".cache/e2e-live/${report}.json" npx playwright test "$@" --global-timeout="$budget" --retries=0 --reporter=line,json || failed=1
           }
           if [[ "$SHARD" =~ ^[0-9]+$ ]]; then
             # The shard's performance targets are measured last and one at a time, on a runner nothing else is using.
@@ -157,7 +160,7 @@ jobs:
             grep -v '^performance/' "$planned" > .cache/e2e-live/journeys.txt || true
             grep '^performance/' "$planned" > .cache/e2e-live/performance.txt || true
             if [[ -s .cache/e2e-live/journeys.txt ]]; then run_pw main --project=parallel --test-list=.cache/e2e-live/journeys.txt; fi
-            if [[ -s .cache/e2e-live/performance.txt ]]; then run_pw performance --project=parallel --test-list=.cache/e2e-live/performance.txt --workers=1; fi
+            if [[ -s .cache/e2e-live/performance.txt ]]; then run_pw performance --project=parallel --test-list=.cache/e2e-live/performance.txt --workers=1 --output=test-results/performance; fi
           else
             args=(--config="$CONFIG" --no-deps)
             if [[ -n "$PROJECT" ]]; then args+=(--project="$PROJECT"); fi
@@ -247,7 +250,10 @@ jobs:
           run_pw() {
             report="$1"
             shift
-            PLAYWRIGHT_JSON_OUTPUT_FILE=".cache/e2e-live/${report}.json" npx playwright test "$@" --global-timeout=2400000 --retries=0 --reporter=line,json || failed=1
+            # Every run shares the step's 40 minutes, so a later run stops with its report before the step's cap.
+            budget=$(( (2400 - SECONDS) * 1000 ))
+            (( budget >= 1000 )) || budget=1000
+            PLAYWRIGHT_JSON_OUTPUT_FILE=".cache/e2e-live/${report}.json" npx playwright test "$@" --global-timeout="$budget" --retries=0 --reporter=line,json || failed=1
           }
           if [[ "$SHARD" =~ ^[0-9]+$ ]]; then
             # The shard's performance targets are measured last and one at a time, on a runner nothing else is using.
@@ -255,7 +261,7 @@ jobs:
             grep -v '^performance/' "$planned" > .cache/e2e-live/journeys.txt || true
             grep '^performance/' "$planned" > .cache/e2e-live/performance.txt || true
             if [[ -s .cache/e2e-live/journeys.txt ]]; then run_pw main --project=firefox --test-list=.cache/e2e-live/journeys.txt; fi
-            if [[ -s .cache/e2e-live/performance.txt ]]; then run_pw performance --project=firefox --test-list=.cache/e2e-live/performance.txt --workers=1; fi
+            if [[ -s .cache/e2e-live/performance.txt ]]; then run_pw performance --project=firefox --test-list=.cache/e2e-live/performance.txt --workers=1 --output=test-results/performance; fi
           else
             args=(--config="$CONFIG" --no-deps)
             if [[ -n "$PROJECT" ]]; then args+=(--project="$PROJECT"); fi

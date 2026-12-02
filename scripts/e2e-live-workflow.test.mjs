@@ -125,7 +125,6 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
       const run = job.steps.find(step => step.run?.includes("e2e-live-report.mjs"));
       assert.ok(run["timeout-minutes"] <= 45, "test execution leaves setup and artifact headroom within the 60-minute job");
       assert.equal(job["timeout-minutes"], 60);
-      assert.match(run.run, /--global-timeout=2400000/);
       assert.match(run.run, new RegExp(`planned="\\.cache/e2e-live-runtime/\\.cache/e2e-live-plan/${name}-\\$\\{SHARD\\}\\.txt"`));
       assert.ok(!run.run.includes('"$SHARD" == 1'), "auxiliary suites must not accumulate on shard 1");
       const suites = job.strategy.matrix.include.map(entry => entry.shard);
@@ -140,19 +139,28 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
       const plan = path.join(dir, ".cache/e2e-live-runtime/.cache/e2e-live-plan");
       mkdirSync(plan, { recursive: true });
       for (const [shard, files] of Object.entries(planned)) writeFileSync(path.join(plan, `${name}-${shard}.txt`), `${files.join("\n")}\n`);
-      for (const entry of [...[1, 8, 9].map(shard => ({ shard })), ...job.strategy.matrix.include]) {
+      // Every run gets what is left of the step's 40 minutes when it starts, and never 0 (no limit).
+      const cases = [...[1, 8, 9].map(shard => ({ shard })), ...job.strategy.matrix.include].map(entry => ({ entry, elapsed: 0 }));
+      cases.push({ entry: { shard: 1 }, elapsed: 1800 }, { entry: { shard: 1 }, elapsed: 2500 });
+      for (const { entry, elapsed } of cases) {
         const calls = path.join(dir, "calls");
         rmSync(calls, { force: true });
         rmSync(path.join(dir, ".cache/e2e-live"), { recursive: true, force: true });
-        const result = spawnSync("bash", ["-c", run.run], { cwd: dir, encoding: "utf8", env: { ...process.env,
+        const result = spawnSync("bash", ["-c", `SECONDS=${elapsed}\n${run.run}`], { cwd: dir, encoding: "utf8", env: { ...process.env,
           PATH: `${bin}:${process.env.PATH}`, CALLS: calls, SHARD: String(entry.shard),
           CONFIG: entry.config ?? "playwright.config.ts", PROJECT: entry.project ?? project } });
         assert.equal(result.status, 0, result.stdout + result.stderr);
         assert.deepEqual(readFileSync(`${calls}.report`, "utf8").trim().split("\n"), [
           "scripts/e2e-live-report.mjs", "--expected", `.cache/e2e-live-runtime/.cache/e2e-live-plan/${name}-${entry.shard}.json`, ".cache/e2e-live/*.json",
         ]);
-        const runs = readFileSync(calls, "utf8").trim().split("\n--\n").map(call => call.replace(/\n--$/, "").split("\n"));
-        const tail = ["--global-timeout=2400000", "--retries=0", "--reporter=line,json"];
+        const left = Math.max(1000, (2400 - elapsed) * 1000);
+        const runs = readFileSync(calls, "utf8").trim().split("\n--\n").map(call => call.replace(/\n--$/, "").split("\n").map(arg => {
+          const ms = /^--global-timeout=(\d+)$/.exec(arg)?.[1];
+          if (ms === undefined) return arg;
+          assert.ok(Number(ms) <= left && Number(ms) >= Math.max(1000, left - 2000), `global timeout ${ms} with ${left} left`);
+          return "--global-timeout";
+        }));
+        const tail = ["--global-timeout", "--retries=0", "--reporter=line,json"];
         if (typeof entry.shard !== "number") {
           assert.deepEqual(runs, [["playwright", "test", `--config=${entry.config}`, "--no-deps", ...(entry.project ? [`--project=${entry.project}`] : []), ...tail]]);
           continue;
@@ -162,7 +170,7 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
         const performance = files.filter(file => file.startsWith("performance/"));
         assert.deepEqual(runs, [
           ...(journeys.length ? [["playwright", "test", `--project=${project}`, "--test-list=.cache/e2e-live/journeys.txt", ...tail]] : []),
-          ...(performance.length ? [["playwright", "test", `--project=${project}`, "--test-list=.cache/e2e-live/performance.txt", "--workers=1", ...tail]] : []),
+          ...(performance.length ? [["playwright", "test", `--project=${project}`, "--test-list=.cache/e2e-live/performance.txt", "--workers=1", "--output=test-results/performance", ...tail]] : []),
         ]);
         assert.deepEqual(readFileSync(path.join(dir, ".cache/e2e-live/journeys.txt"), "utf8").split("\n").filter(Boolean), journeys);
         assert.deepEqual(readFileSync(path.join(dir, ".cache/e2e-live/performance.txt"), "utf8").split("\n").filter(Boolean), performance);
