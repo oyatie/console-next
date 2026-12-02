@@ -77,10 +77,16 @@ test("a district pressed while the search for the typed text is answered is the 
 });
 
 // Leaving the field commits its selection, and React Aria commits a selected code it cannot find among the rows as none.
-test("a code picked and left before the search for its written-back name answers stays picked", async () => {
+for (const by of ["pointer", "keyboard"] as const) test(`a code picked by ${by} and left before the search for its written-back name answers stays picked`, async () => {
   const office = page.getByRole("combobox", { name: t("entity.field.taxOffice") });
   await office.fill("Gangnam");
-  await page.getByRole("option", { name: /Gangnam Office/ }).click();
+  const row = page.getByRole("option", { name: /Gangnam Office/ });
+  if (by === "pointer") await row.click();
+  else {
+    await row.waitFor();
+    await office.press("ArrowDown");
+    await office.press("Enter");
+  }
   await element(office).toHaveValue("Gangnam Office");
   await office.press("Tab");
   await element(district()).toBeFocused();
