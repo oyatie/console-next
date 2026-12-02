@@ -55,13 +55,13 @@ const snapshot = () => {
     const r = el.getBoundingClientRect();
     return r.width * r.height > 0 && r.bottom > 0 && r.top < innerHeight && !el.closest("[inert]");
   });
-  (window as Win).__snap = new Map(inView.map(el => [el, el.getBoundingClientRect()]));
+  (window as unknown as Win).__snap = new Map(inView.map(el => [el, el.getBoundingClientRect()]));
 };
 
 /** The elements recorded in view that are still drawn and now stand elsewhere. */
 const movedSinceSnapshot = async () => {
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  return [...(window as Win).__snap!].filter(([el, r]) => {
+  return [...(window as unknown as Win).__snap!].filter(([el, r]) => {
     if (!el.isConnected) return false;
     const now = el.getBoundingClientRect();
     return Math.abs(now.top - r.top) >= 1 || Math.abs(now.left - r.left) >= 1;
