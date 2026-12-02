@@ -28,7 +28,7 @@ export function livePlan(report, measured = {}) {
     const s = seconds[i] ?? mean(byFile.get(test.file)) ?? all;
     if (s !== undefined) timings[test.key] = { s };
   });
-  // boot: setup and the slower worker's tail measure 40-60 s a shard; the rest is headroom for runner speed and for a
+  // boot: setup and the slower worker's tail measure 30-60 s a shard; the rest is headroom for runner speed and for a
   // file whose tests share one worker, which runs about twice its estimate.
   const shards = plan(tests.map(test => ({ ...test, project })), timings, { target: 2400, boot: 300, workers: 2, strict: true, minShards: 8 });
   if (shards.length < 8) throw new Error("LIVE_SHARD_CAPACITY: expected at least eight nonempty shards within 40 minutes");

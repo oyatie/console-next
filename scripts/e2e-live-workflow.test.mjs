@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import yaml from "js-yaml";
-import { measuredSeconds, TABLE } from "./e2e-live-timings.mjs";
+import { measuredSeconds } from "./e2e-live-timings.mjs";
 import { listedTests } from "./e2e-timings.mjs";
 
 const root = process.env.CONSOLE_TEST_ROOT ?? path.resolve(import.meta.dirname, "..");
@@ -99,7 +99,7 @@ test("Firefox live discovery preserves Chromium's live scope except visual basel
 
 test("the live timing table measures most of each browser's live inventory", async t => {
   // The planner estimates an unmeasured test from its file's mean, which drifts as tests are added or changed.
-  const table = JSON.parse(readFileSync(TABLE, "utf8"));
+  const table = JSON.parse(read("scripts/e2e-live-timings.json"));
   const dir = mkdtempSync(path.join(tmpdir(), "live-timings-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   await Promise.all([["chromium", "parallel"], ["firefox", "firefox"]].map(async ([browser, project]) => {
