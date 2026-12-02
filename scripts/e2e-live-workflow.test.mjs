@@ -39,6 +39,19 @@ test("live E2E builds one candidate and runs at most four Chromium shards before
   }
 });
 
+test("the promotion gate names exactly the live jobs, shards and steps this workflow runs", () => {
+  const { jobs } = yaml.load(read(".github/workflows/e2e-live.yml"));
+  const { liveBrowserJobs } = JSON.parse(read("deploy/gates.json"));
+  const named = Object.values(jobs).map(job => [job.name.replace("${{ matrix.shard }}", "{shard}"), job]);
+  // The gate refuses a run with a job it does not name, as well as one missing a job it names.
+  assert.deepEqual(liveBrowserJobs.map(entry => entry.job).sort(), named.map(([name]) => name).sort());
+  for (const { job: name, steps, shards = [] } of liveBrowserJobs) {
+    const job = named.find(([candidate]) => candidate === name)[1];
+    assert.deepEqual(shards, (job.strategy?.matrix.include ?? []).map(entry => entry.shard), `${name}: named shards`);
+    for (const step of steps) assert.equal(job.steps.filter(entry => entry.name === step).length, 1, `${name}: one step ${step}`);
+  }
+});
+
 test("all three live browser projects exclude backend-free suites while retaining live journeys", t => {
   const directory = mkdtempSync(path.join(tmpdir(), "live-selection-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
