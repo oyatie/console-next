@@ -4,24 +4,26 @@ import { useLocation } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { inboxReadFilter, inboxView } from "../../features/home/domain/inbox-filter";
 import { cursorPages } from "../../lib/query";
-import { countRead, useNewestPage } from "../top-bar/inbox-count";
+import { countRead, useCountAfterArrival, useNewestPage } from "../top-bar/inbox-count";
 
 /**
  * Shares the exact `/api/v1/me/action-inbox` observer key with `NeedsMeMenu` and queue pages so the Console shell
- * displays live actionable `inbox` and `approvals` badges with zero extra network waterfalls.
+ * displays live actionable `inbox` and `approvals` badges with zero extra network waterfalls. Off those pages the count
+ * waits for the route's own reads, as Classic's does, so a cold page never shares its first answer with the count.
  */
 export function useConsoleCounts(enabled: boolean) {
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const home = pathname === "/";
   const fullInbox = pathname === "/inbox";
   const shared = home || fullInbox;
   const filter = fullInbox ? inboxReadFilter(inboxView(search.tab)) : "turn";
+  const backgroundReady = useCountAfterArrival(enabled && !shared, state["__TSR_key"]);
 
   const inbox = useInfiniteQuery({
     ...(shared
       ? cursorPages("/api/v1/me/action-inbox", home ? { filter, attention: "all" } : { filter })
       : countRead),
-    enabled: query => enabled && (!shared || Boolean(query.state.data)),
+    enabled: query => enabled && (shared ? Boolean(query.state.data) : backgroundReady),
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });

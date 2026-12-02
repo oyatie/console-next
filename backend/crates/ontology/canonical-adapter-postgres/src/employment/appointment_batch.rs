@@ -9,14 +9,15 @@ use console_ontology_canonical_domain::CommandReceipt;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-/// Appoint unbound legacy heads with the single writer's commands and validation.
+/// Appoint unbound legacy heads with the single writer's commands and validation:
+/// each appointed employee with its receipt.
 /// Callers own authorization and must roll back the transaction on any error.
 pub async fn appoint_legacy_heads_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     actor: UserId,
     employees: &[Uuid],
-) -> Result<Vec<CommandReceipt>, EmploymentError> {
+) -> Result<Vec<(Uuid, CommandReceipt)>, EmploymentError> {
     let rows = sqlx::query(
         "SELECT e.id,e.company,e.org_unit,e.org_unit_id,e.position,e.employment_status,e.hire_on, \
          EXISTS(SELECT 1 FROM employment_source_bindings b WHERE b.org_id=e.org_id AND b.employee_id=e.id) AS bound \
@@ -40,8 +41,8 @@ pub async fn appoint_legacy_heads_in_tx(
     // Exceptional stored receipts retain the single writer's digest and receipt validation.
     if replay {
         let mut receipts = Vec::with_capacity(commands.len());
-        for (_, command) in &commands {
-            receipts.push(write_in_tx(tx, command).await?);
+        for (id, command) in &commands {
+            receipts.push((*id, write_in_tx(tx, command).await?));
         }
         return Ok(receipts);
     }
@@ -53,5 +54,7 @@ pub async fn appoint_legacy_heads_in_tx(
         .iter()
         .map(|(id, command)| (*id, command))
         .collect();
-    insert_appointments(tx, &appointments).await
+    // insert_appointments answers in the order of the commands it was given.
+    let receipts = insert_appointments(tx, &appointments).await?;
+    Ok(commands.iter().map(|(id, _)| *id).zip(receipts).collect())
 }

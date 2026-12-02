@@ -24,7 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   Outlet: () => null,
   useNavigate: () => vi.fn(),
-  useLocation: () => ({ pathname: locationState.pathname }),
+  useLocation: () => ({ pathname: locationState.pathname, state: {} }),
   useRouterState: ({ select }: { select: (state: { status: string }) => unknown }) => select({ status: "idle" }),
   useRouter: () => ({
     routesByPath: Object.fromEntries(

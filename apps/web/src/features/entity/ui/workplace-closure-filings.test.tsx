@@ -48,3 +48,10 @@ test("insurance shows the authority rule and the date-confirmation control", asy
   expect(html).toContain(t("entityRecordClose.filing.date"));
   expect(html).toContain(t("entityRecordClose.filing.rule.EI"));
 });
+
+test("a pending read of an open workplace's filings holds no space it would give back", () => {
+  const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>
+    <WorkplaceClosureFilings workplaceId="workplace" closed={false} />
+  </QueryClientProvider>);
+  expect(html).toBe("");
+});
