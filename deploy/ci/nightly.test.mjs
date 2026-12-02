@@ -760,7 +760,7 @@ test('production promotion follows only a green first-attempt nightly run on dev
   for (const [change, expected] of [
     [{path:'.github/workflows/platform.yml'}, 'run 77 is not a nightly production run'],
     [{path:'.github/workflows/pre-nightly.yml'}, 'run 77 is not a nightly production run'],
-    [{event:'push'}, 'run 77 is not a nightly production run'],
+    ...['push', 'pull_request', 'workflow_run', 'repository_dispatch'].map(event => [{event}, 'run 77 is not a nightly production run']),
     [{event:'workflow_dispatch', head_branch:'feature'}, 'run 77 is not a nightly production run'],
     [{head_branch:'feature'}, 'run 77 is not a nightly production run'],
     [{head_branch:'dev-hotfix'}, 'run 77 is not a nightly production run'],

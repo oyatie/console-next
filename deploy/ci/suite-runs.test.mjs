@@ -311,6 +311,9 @@ test('a nightly run dispatched on dev proves its suites as a scheduled one does'
 for (const [reason, change] of [
   ['a nightly run dispatched off dev', fixture => Object.assign(fixture.caller, {event:'workflow_dispatch', head_branch:'feature'})],
   ['a pushed nightly run', fixture => { fixture.caller.event = 'push'; }],
+  // Only the schedule and a dispatch start a nightly run: one started any other way on dev is no evidence.
+  ...['pull_request', 'workflow_run', 'repository_dispatch'].map(event =>
+    [`a nightly run on dev started by ${event}`, fixture => { fixture.caller.event = event; }]),
   ['a nightly run off dev', fixture => { fixture.caller.head_branch = 'feature'; }],
   ['a nightly run on a branch whose name contains dev', fixture => { fixture.caller.head_branch = 'dev-hotfix'; }],
   ['a nightly run in a fork', fixture => { fixture.caller.head_repository.full_name = 'other/console'; }],
@@ -397,6 +400,20 @@ test('skipped calling jobs neither prove nor refuse: a later night with nothing 
     accepted('e2e-live.yml', fixture.caller), accepted('route-load.yml', fixture.caller)]});
   fixture.runs['nightly.yml'] = [quiet];
   assert.deepEqual((await suiteGate(fixture)).refusals, ['e2e-live.yml (missing candidate run)', 'route-load.yml (missing candidate run)']);
+});
+
+// A dispatch off dev at the candidate's commit plans nothing, so every job of it is skipped.
+test('a nightly run dispatched off dev at the candidate, every job skipped, neither proves, refuses nor covers it', async () => {
+  for (const status of ['in_progress', 'completed']) {
+    const fixture = suiteRunsFixture(sha, candidate.repository);
+    const off = Object.assign(fixture.addCaller({skip:['db-tests.yml', 'e2e-live.yml', 'route-load.yml']}),
+      {event:'workflow_dispatch', head_branch:'feature', status, conclusion:status === 'completed' ? 'success' : null});
+    for (const job of fixture.jobs.get(off.id)) job.conclusion = 'skipped';
+    assert.deepEqual(await suiteGate(fixture), {refusals:[], pending:[], runs:[accepted('db-tests.yml', fixture.database),
+      accepted('e2e-live.yml', fixture.caller), accepted('route-load.yml', fixture.caller)]}, status);
+    assert.deepEqual(await suiteGate(fixture, {ownRun:9999}), {runs:[accepted('db-tests.yml', fixture.database)],
+      refusals:['e2e-live.yml (missing candidate run)', 'route-load.yml (missing candidate run)'], pending:[], proven:fixture.caller}, status);
+  }
 });
 
 test('a planning run ignores its own unfinished run; another one in progress covers the commit, and publishing refuses it', async () => {
