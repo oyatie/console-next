@@ -15,7 +15,7 @@ test("live E2E builds one candidate and runs at most four Chromium shards before
   assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
   assert.equal(workflow.on.workflow_call, null, "the nightly production run calls it at its own commit, with no inputs");
   assert.equal(workflow.on.merge_group, undefined);
-  assert.equal(workflow.concurrency.group, "e2e-live-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}");
+  assert.equal(workflow.concurrency.group, "e2e-live-${{ github.workflow == 'Nightly production candidate' && 'nightly' || github.ref }}");
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
 
   const { build, chromium, firefox } = workflow.jobs;
@@ -231,7 +231,7 @@ test("route load runs only nightly or manually without delaying live E2E", () =>
   assert.deepEqual(Object.keys(workflow.on).sort(), ["workflow_call", "workflow_dispatch"]);
   assert.equal(workflow.on.workflow_call, null, "the nightly production run calls it at its own commit, with no inputs");
   assert.equal(live.jobs["route-load"], undefined);
-  assert.equal(workflow.concurrency.group, "route-load-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}");
+  assert.equal(workflow.concurrency.group, "route-load-${{ github.workflow == 'Nightly production candidate' && 'nightly' || github.ref }}");
   assert.notEqual(workflow.concurrency.group, live.concurrency.group);
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
   const build = workflow.jobs.build;

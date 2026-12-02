@@ -12,8 +12,8 @@ on:
         options: [h2, both]
 permissions: {}
 concurrency:
-  # A called run sees its caller's schedule event, which this workflow never has on its own.
-  group: route-load-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  # A called run sees its caller's workflow name, so a nightly run, scheduled or dispatched, queues apart from a direct dispatch.
+  group: route-load-${{ github.workflow == 'Nightly production candidate' && 'nightly' || github.ref }}
   cancel-in-progress: false
 
 jobs:

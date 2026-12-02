@@ -167,8 +167,8 @@ export async function candidateRuns(github, params, workflow, sha) {
 }
 
 // A red or rerun suite run at the candidate refuses it; a green one stands in for the nightly run only after a dev push,
-// which only the database suite has, and only with the suite's complete inventory. A dispatched green never reaches
-// production. An unfinished run refuses publishing. While the nightly run plans, a dev push run in progress is that
+// which only the database suite has, and only with the suite's complete inventory. A dispatched suite run's green never
+// reaches production. An unfinished run refuses publishing. While the nightly run plans, a dev push run in progress is that
 // suite's evidence still being made, so the night leaves the suite to it; a queued one can still lose its slot to a
 // newer push, and no other unfinished run stands in.
 async function suiteEvidence(github, params, workflow, sha, planning, root) {
@@ -202,15 +202,20 @@ export const calledSuite = jobs => jobs.some(job => typeof job?.name === 'string
 // The nightly run's planning job, which every other job of it needs.
 export const planningJob = 'Plan the nightly production candidate';
 
+// A caller run on dev started by its schedule or by a dispatch, which takes no input and so starts at the dev tip as the
+// schedule does. `head_branch` is a bare name, so a dispatch on a tag named dev passes here; its planning job plans only on
+// refs/heads/dev, so that run calls no suite and proves nothing.
+export const devNightly = run => (run.event === 'schedule' || run.event === 'workflow_dispatch') && run.head_branch === 'dev';
+
 // Every nightly caller run at the candidate except `ownRun`. Any rerun, or any job in it that neither succeeded nor was
 // skipped, refuses the candidate without reading a job name, so renaming a job never forgets a red result; the caller
 // files in `suiteCallers` only grow, so moving the caller does not either. Skipped jobs ran nothing: a run that tests
 // nothing, or skips a suite a dev push run proved, leaves them, and a skip caused by a failure carries that failure. A
 // completed run in which only its planning job ran, red, is the exception: every other job needs that job, so the run
-// called no suite and carries no suite result. While `ownRun` plans, another scheduled dev run in progress with no finished red job
-// is `covering` the candidate, and `proven` is the newest scheduled dev run that ended green after calling a suite.
-// Scheduled runs queue one at a time, so one still unfinished while a run is published started after that run ended:
-// until it has called a suite, publishing takes it as no evidence.
+// called no suite and carries no suite result. While `ownRun` plans, another dev nightly run in progress with no finished red
+// job is `covering` the candidate, and `proven` is the newest dev nightly run that ended green after calling a suite.
+// Nightly runs, scheduled or dispatched, queue one at a time, so one still unfinished while a run is published started after
+// that run ended: until it has called a suite, publishing takes it as no evidence.
 async function callerRuns(github, params, sha, ownRun) {
   const listed = await github.paginate('GET /repos/{owner}/{repo}/actions/runs', {...params, head_sha:sha});
   const runs = [];
@@ -224,27 +229,27 @@ async function callerRuns(github, params, sha, ownRun) {
     const jobs = await attemptJobs(github, params, run.id, 1);
     const ran = jobs.filter(job => job.conclusion !== 'skipped');
     if (run.status === 'completed' && ran.length === 1 && ran[0].name === planningJob && unsuccessful(ran[0])) continue;
-    const scheduled = run.event === 'schedule' && run.head_branch === 'dev';
+    const nightly = devNightly(run);
     const planning = ownRun !== undefined;
-    if (!planning && scheduled && run.status !== 'completed' && !calledSuite(jobs)) continue;
-    if (planning && scheduled && run.status === 'in_progress' && !ran.some(job => job.status === 'completed' && unsuccessful(job))) {
+    if (!planning && nightly && run.status !== 'completed' && !calledSuite(jobs)) continue;
+    if (planning && nightly && run.status === 'in_progress' && !ran.some(job => job.status === 'completed' && unsuccessful(job))) {
       covering ??= run;
       continue;
     }
     const red = ran.find(unsuccessful);
     if (red) return {refusal:`${caller} (run ${run.id}: job ${red.name}: ${unsuccessful(red)})`};
-    if (planning && scheduled && run.status === 'completed' && run.conclusion === 'success' && calledSuite(jobs) &&
+    if (planning && nightly && run.status === 'completed' && run.conclusion === 'success' && calledSuite(jobs) &&
       !(proven?.id > run.id)) proven = run;
     runs.push({run, jobs});
   }
   return {runs, covering, proven};
 }
 
-// A scheduled first-attempt caller run on dev proves a suite when every job under the suite's calling job, named
+// A first-attempt dev nightly caller run proves a suite when every job under the suite's calling job, named
 // `<calling job name> / <job name>`, succeeded at the candidate and the suite's complete inventory is present. The
 // calling job is the one whose `uses` is the suite, read from the candidate's own tree, which defined the run's jobs.
 function callerEvidence({run, jobs}, workflow, sha, root) {
-  if (run.event !== 'schedule' || run.head_branch !== 'dev') return {refusal:missingRun};
+  if (!devNightly(run)) return {refusal:missingRun};
   const calling = Object.values(readWorkflow(root, run.path).jobs).filter(job => job.uses === `./.github/workflows/${workflow}`);
   assert.equal(calling.length, 1, `PROMOTE_ENVIRONMENT: ${workflow} needs one calling job in ${run.path}`);
   const prefix = `${calling[0].name} / `;
