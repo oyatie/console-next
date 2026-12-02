@@ -42,9 +42,11 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
   tried: boolean;
 }) {
   const c = previewCounts(preview);
+  const shared = preview.shared_fields;
+  const keys = shared ? Object.keys(shared) : columns.map((f) => f.key);
   const by = (key: string) => {
     const fs = preview.rows.flatMap((r) => r.fields.filter((f) => f.field === key).map((f) => ({ f, refused: r.outcome === "REFUSED" })));
-    return { changed: fs.length, now: fs.filter((x) => !x.refused && x.f.path !== "SECOND_PERSON").length, second: fs.filter((x) => !x.refused && x.f.path === "SECOND_PERSON").length, refused: fs.filter((x) => x.refused).length };
+    return { changed: shared?.[key]?.count ?? fs.length, now: fs.filter((x) => !x.refused && x.f.path !== "SECOND_PERSON").length, second: fs.filter((x) => !x.refused && x.f.path === "SECOND_PERSON").length, refused: fs.filter((x) => x.refused).length };
   };
   const rows = preview.rows.filter((r) => r.outcome !== "UNCHANGED");
   return (
@@ -53,10 +55,13 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
         <Card titleId="pv-cols" title={t("bulkGrid.preview.cols")} meta={t("bulkGrid.preview.colsSub")}>
           <Table
             label={t("bulkGrid.preview.cols")}
-            rows={withTotal(columns.map((f) => ({ key: f.key, ...by(f.key) })))}
+            rows={withTotal(keys.map((key) => ({ key, ...by(key) })))}
             rowId={(r) => r.key}
             columns={[
-              { header: t("bulkGrid.preview.col.field"), cell: (r) => <b>{r.key === TOTAL ? t("bulkGrid.preview.total") : label(r.key)}</b> },
+              { header: t("bulkGrid.preview.col.field"), cell: ({ key }) => {
+                const field = shared?.[key];
+                return <><b>{key === TOTAL ? t("bulkGrid.preview.total") : label(key)}</b>{field && <div>{show(key, field.after) || t("bulkGrid.blank")}</div>}</>;
+              } },
               { header: t("bulkGrid.preview.col.changed"), cell: (r) => r.changed, fit: true },
               { header: t("bulkGrid.preview.col.now"), cell: (r) => <b>{r.now}</b>, fit: true },
               { header: t("bulkGrid.preview.col.second"), cell: (r) => r.second, fit: true },
@@ -73,7 +78,7 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
               { header: t("bulkGrid.col.number"), cell: (r) => <span className="num">{r.employee_number ?? who(r.employee_id)?.number ?? DASH}</span>, fit: true },
               { header: t("bulkGrid.col.name"), cell: (r) => r.name ?? who(r.employee_id)?.name ?? DASH, fit: true },
               { header: t("bulkGrid.preview.col.cells"), cell: (r) => r.fields.map((f) => label(f.field)).join(" · "), fit: true },
-              { header: t("bulkGrid.preview.col.diff"), cell: (r) => r.code ? <span className={s.err}>{(r.refusals?.length ? r.refusals : [{ field: null, code: r.code }]).map((x) => `${x.field ? label(x.field) : t("bulkGrid.wholeRow")} · ${refusedText(x.code)}`).join(" / ")}</span> : r.fields.map((f) => <span key={f.field} className={s.diff}><s>{show(f.field, f.before) || t("bulkGrid.blank")}</s>{ARROW}<b>{show(f.field, f.after) || DASH}</b></span>) },
+              { header: t(shared ? "bulkGrid.preview.col.before" : "bulkGrid.preview.col.diff"), cell: (r) => r.code ? <span className={s.err}>{(r.refusals?.length ? r.refusals : [{ field: null, code: r.code }]).map((x) => `${x.field ? label(x.field) : t("bulkGrid.wholeRow")} · ${refusedText(x.code)}`).join(" / ")}</span> : r.fields.map((f) => <span key={f.field} className={s.diff}><s>{show(f.field, f.before) || t("bulkGrid.blank")}</s>{!shared && <>{ARROW}<b>{show(f.field, f.after) || DASH}</b></>}</span>) },
               { header: t("bulkGrid.preview.col.record"), cell: (r) => [...new Set(r.fields.map((f) => f.path))].map((p) => <Chip key={p} tone={p === "SECOND_PERSON" ? "info" : "warn"}>{t(`bulkGrid.path.${p}`)}</Chip>), fit: true },
             ]}
           />

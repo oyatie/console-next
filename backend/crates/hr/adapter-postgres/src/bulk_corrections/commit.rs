@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::plan::{CorrectionPlan, PlannedWrites, plan, preview};
+use super::plan::{CorrectionPlan, PlannedWrites, plan};
 use super::read::{CheckedRequest, check_request};
 use super::select::resolve;
 use super::{BulkCorrectionRequest, BulkCorrectionResult, BulkCorrectionResultRow};
@@ -108,16 +108,15 @@ impl HrService {
                     IdempotencyClaim::Fresh => {}
                 }
                 let inputs = resolve(tx, &mut targets).await?;
-                let ids: Vec<Uuid> = inputs.iter().map(|input| input.employee_id).collect();
+                let ids: Vec<Uuid> = inputs.rows.iter().map(|input| input.employee_id).collect();
                 // Id order: the lock order of the bulk lifecycle path and change sets.
                 sqlx::query("SELECT id FROM employees WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE")
                     .bind(org_uuid)
                     .bind(&ids)
                     .execute(tx.as_mut())
                     .await?;
-                let planned = plan(tx, org_uuid, inputs, holders).await?;
                 let CorrectionPlan { preview: fresh, records } =
-                    preview(planned, &reason, note.as_deref())?;
+                    plan(tx, org_uuid, inputs, holders, &reason, note.as_deref()).await?;
                 if fresh.preview_digest != expected {
                     let rows = fresh.rows.into_iter().map(serde_json::to_value)
                         .collect::<Result<Vec<_>, _>>()

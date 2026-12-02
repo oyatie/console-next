@@ -63,4 +63,27 @@ mod tests {
             ])
         );
     }
+
+    #[tokio::test]
+    async fn a_label_past_its_limit_names_its_field_on_the_wire() {
+        use console_hr_adapter_postgres::lifecycle::normalize::normalize_lifecycle_transition;
+        let body = serde_json::from_value(json!({
+            "event_type": "PROMOTE", "effective_date": "2026-10-19", "comment": "c",
+            "to_position": "p".repeat(201),
+        }))
+        .unwrap();
+        let refusal = normalize_lifecycle_transition(body).unwrap_err();
+        let response = HrApiError::from(refusal).into_response();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            body["error"]["errors"],
+            json!([{ "field": "to_position", "code": "validation" }])
+        );
+        assert_eq!(
+            body["error"]["message"],
+            "to_position must be 200 characters or fewer"
+        );
+    }
 }

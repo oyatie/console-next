@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::support::{SECOND, world};
-use super::{preview, row, updated_at};
+use super::{preview, row, selection, updated_at};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_refused_row_lists_each_failing_field_and_never_a_good_one(pool: PgPool) {
@@ -86,5 +86,35 @@ async fn a_refused_row_lists_each_failing_field_and_never_a_good_one(pool: PgPoo
     assert_eq!(
         (r.refusals[0].field.as_deref(), r.refusals[0].code),
         (None, "stale_record")
+    );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_selection_binds_each_shared_value_once_for_all_employees(pool: PgPool) {
+    let w = world(&pool).await;
+    let body = selection(json!({"job": " engineer ", "work_email": null}), &[]);
+    let p = preview(&w, &body, SECOND).await;
+    let wire = serde_json::to_value(&p).unwrap();
+    assert_eq!(
+        wire["shared_fields"],
+        json!({
+            "job": {"after": "engineer", "count": 2},
+            "work_email": {"after": null, "count": 0},
+        })
+    );
+    assert_eq!(p.rows.len(), 2);
+    for row in wire["rows"].as_array().unwrap() {
+        assert_eq!(
+            row["fields"],
+            json!([{"field": "job", "before": null, "path": "NOW"}])
+        );
+    }
+    let canonical = json!({
+        "reason_code": body["reason_code"], "note": null,
+        "shared_fields": wire["shared_fields"], "rows": wire["rows"],
+    });
+    assert_eq!(
+        p.preview_digest,
+        console_hr_adapter_postgres::digest::sha256_hex(canonical.to_string().as_bytes())
     );
 }
