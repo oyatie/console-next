@@ -10,6 +10,7 @@ import { go, routeReady, vendorPage } from "./flows";
 import { expectStable } from "./stability";
 import { setupCompany, startOperations, tenantBeforeSetup } from "./setup-flows";
 import { registerCommit } from "./helpers/register";
+import { expectHeldReadLayout } from "./helpers/read";
 
 const record = randomUUID();
 const routes = [
@@ -130,14 +131,7 @@ test.describe("one state contract across console routes", () => {
         page.goto(path),
       ]);
       await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
-      // Until the phase read answers (PHASE_HOLD_MS at most), the phase hold keeps the page, its read layout included,
-      // inert and unseen under the hold's own busy placeholder (shell/phase-band.tsx): that placeholder is the one in sight.
-      const main = page.getByRole("main");
-      await expect(main.locator('[aria-busy="true"]:not([data-phase-pending] *)').last()).toBeVisible({ timeout: 1500 });
-      const layout = main.locator("[data-read-layout]").last();
-      await expect(layout).toBeAttached({ timeout: 1500 });
-      await expect(main.locator("[data-phase-pending]")).toHaveCount(0);
-      await expect(layout).toBeVisible({ timeout: 1500 });
+      await expectHeldReadLayout(page.getByRole("main"));
       held = false;
       release();
       await expect(page.getByRole("main").getByText("불러오지 못했습니다", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
