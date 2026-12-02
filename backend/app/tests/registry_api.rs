@@ -84,7 +84,7 @@ async fn substitutes_endpoint_is_branch_scoped_and_super_admin_can_expand(pool: 
     )
     .await
     .unwrap();
-    let service = build_router(app_state(pool, public_key_pem).unwrap());
+    let service = build_router(app_state(pool, public_key_pem, &private_pem).unwrap());
 
     let scoped = get_json(
         service.clone(),
@@ -159,7 +159,7 @@ async fn equipment_timeline_graph_is_branch_scoped_and_links_work_orders(pool: P
     )
     .await
     .unwrap();
-    let service = build_router(app_state(pool, public_key_pem).unwrap());
+    let service = build_router(app_state(pool, public_key_pem, &private_pem).unwrap());
 
     let response = get_json(
         service.clone(),
@@ -205,87 +205,8 @@ async fn equipment_timeline_graph_is_branch_scoped_and_links_work_orders(pool: P
     assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{:?}", hidden.json);
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn object_action_catalog_and_executor_are_governed(pool: PgPool) {
-    let signing_key = SigningKey::generate();
-    let private_pem = signing_key.to_pkcs8_pem(LineEnding::LF).unwrap();
-    let public_key_pem = signing_key
-        .verifying_key()
-        .to_public_key_pem(LineEnding::LF)
-        .unwrap();
-    let branch = seed_branch(&pool, "Action Region", "Action Branch").await;
-    let admin = seed_user_with_branch(&pool, "ADMIN", branch).await;
-    let equipment = seed_equipment(
-        &pool,
-        branch,
-        EquipmentFixture::new("AFO25-0290", "290", "임대", "좌식", "2.5T"),
-    )
-    .await;
-
-    let admin_token = issue_token(
-        &pool,
-        private_pem.as_bytes(),
-        public_key_pem.as_bytes(),
-        admin,
-        vec!["ADMIN".to_owned()],
-        vec![branch],
-    )
-    .await
-    .unwrap();
-    let service = build_router(app_state(pool.clone(), public_key_pem).unwrap());
-
-    let catalog = get_json(
-        service.clone(),
-        &format!("/api/v1/object-actions/catalog?object_type=equipment&object_id={equipment}"),
-        &admin_token,
-    )
-    .await;
-    assert_eq!(catalog.status, StatusCode::OK, "{:?}", catalog.json);
-    assert_eq!(catalog.json["object_type"], "equipment");
-    assert_eq!(
-        catalog.json["actions"][0]["action_id"],
-        "equipment.update_profile"
-    );
-    assert_eq!(catalog.json["actions"][0]["requires_passkey_step_up"], true);
-    assert!(
-        catalog.json["actions"][0]["fields"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|field| field["field_key"] == "status" && field["field_type"] == "select"),
-        "{:?}",
-        catalog.json["actions"][0]["fields"]
-    );
-
-    let rejected = post_json(
-        service,
-        "/api/v1/object-actions/execute",
-        &admin_token,
-        serde_json::json!({
-            "action_id": "equipment.update_profile",
-            "object_type": "equipment",
-            "object_id": equipment,
-            "input": {
-                "status": "spare"
-            }
-        }),
-    )
-    .await;
-    assert_eq!(
-        rejected.status,
-        StatusCode::PRECONDITION_REQUIRED,
-        "{:?}",
-        rejected.json
-    );
-    assert_eq!(rejected.json["error"]["code"], "passkey_step_up_required");
-
-    let audit_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE action = 'equipment.update'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(audit_count, 0, "rejected action must not write audit");
-}
+#[path = "registry_api/object_actions.rs"]
+mod object_actions;
 
 struct JsonResponse {
     status: StatusCode,
@@ -406,13 +327,24 @@ async fn issue_token(
     .await)
 }
 
-fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_app::AppError> {
+fn app_state(
+    pool: PgPool,
+    public_key_pem: String,
+    private_key_pem: &str,
+) -> Result<AppState, console_app::AppError> {
     let config = AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
         ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
         ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
         ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_key_pem),
+        // The signing key and relying party turn on passkey step-up, as in a deployment.
+        ("CONSOLE_JWT_PRIVATE_KEY_PEM", private_key_pem.to_owned()),
+        ("CONSOLE_WEBAUTHN_RP_ID", "example.com".to_owned()),
+        (
+            "CONSOLE_WEBAUTHN_RP_ORIGIN",
+            "https://auth.example.com".to_owned(),
+        ),
     ])?;
 
     AppState::new(config, DatabaseDependency::Postgres(pool))

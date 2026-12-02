@@ -87,10 +87,11 @@
   color: var(--primary);
 }
 
+/* Its width is what the bar leaves, never its own items': the menu landing or folding cannot squeeze the search. */
 .navHost {
   display: flex;
   align-items: stretch;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -148,6 +149,11 @@
   white-space: nowrap;
 }
 
+/* Beside an account whose name the reader's own read completes: shown once it has, where that name left it. */
+.dateText[data-held] {
+  visibility: hidden;
+}
+
 .accountBtn {
   display: inline-flex;
   align-items: center;
@@ -164,6 +170,7 @@
   cursor: pointer;
 }
 
+/* A cap and no floor: a short name leaves its room to the menu, which the boards draw whole at 1440. */
 .accountName {
   max-inline-size: calc(var(--space-6) * 10);
 }

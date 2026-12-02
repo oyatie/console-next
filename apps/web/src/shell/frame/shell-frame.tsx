@@ -112,7 +112,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const ready = !access.isPending && !support.isPending && !me.isPending && (!checklistEnabled || !checklist.isPending) && (!modulesEnabled || !modules.isPending);
   const setupTargets = checklist.data?.steps.filter(s => s.state !== "blocked")
     .flatMap(s => { const target = fixFor(s.action); return target ? [target.to] : []; });
-  const [railTargets, setRailTargets] = useState<{ key: typeof railKey; pathname: string; phase: typeof phase; value: typeof setupTargets; modules: typeof modules.data | null; access: typeof access.data; supportApproval: boolean }>();
+  const [railTargets, setRailTargets] = useState<{ key: typeof railKey; pathname: string; phase: typeof phase; tenantName?: string; linked?: boolean; value: typeof setupTargets; modules: typeof modules.data | null; access: typeof access.data; supportApproval: boolean }>();
   const modulesFault = modules.isError && !isAnswer(modules.error);
   const supportFault = support.isError && !isAnswer(support.error);
   const checklistFault = checklistEnabled && checklist.isError && !isAnswer(checklist.error);
@@ -134,11 +134,11 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const answered = ready && access.isSuccess && me.isSuccess && !supportFault;
   // Late readiness reads reveal entries on the next navigation, never between inputs.
   // A cold fault has no readiness snapshot; its first answer can recover immediately after retry.
-  if (answered && (railTargets?.key !== railKey || railTargets?.pathname !== pathname || modules.isSuccess && railTargets.modules == null)) setRailTargets({ key: railKey, pathname, phase, value: setupTargets,
+  if (answered && (railTargets?.key !== railKey || railTargets?.pathname !== pathname || modules.isSuccess && railTargets.modules == null)) setRailTargets({ key: railKey, pathname, phase, tenantName: me.data?.tenant?.name, linked: me.data?.employee_link_status === "LINKED", value: setupTargets,
     access: access.data, supportApproval: support.isSuccess && !!support.data?.can_approve,
     modules: modules.isSuccess ? modules.data : modulesFault && savedRail.key === railKey ? savedRail.answer?.context.modules : undefined });
   const answer = useMemo(() => answered && railTargets?.access ? { access: railTargets.access, supportApproval: railTargets.supportApproval,
-    context: { pathname, phase: railTargets?.phase, setupTargets: railTargets?.value,
+    tenantName: railTargets.tenantName, linked: railTargets.linked, context: { pathname, phase: railTargets?.phase, setupTargets: railTargets?.value,
       modules: modules.isSuccess ? railTargets?.modules : modulesFault ? railTargets?.modules ?? null : undefined } } : undefined,
   [answered, pathname, railTargets, modules.isSuccess, modulesFault]);
   if (answer && savedRail.answer !== answer) setSavedRail({ key: railKey, answer });
@@ -158,9 +158,11 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const checkPayroll = !platform && active && !pending && !!displayed &&
     !!payNeed && payNeed !== "signed-in" && accessRefusal(displayed.access, payNeed) !== null;
   const checkEvaluation = !platform && active && !pending && !!displayed && displayed.context.phase !== "SETUP";
-  const destinations = useServedDestinations(checkAuditFallback || checkEvaluation || checkPayroll);
+  const { pending: destinationsPending, ...destinations } = useServedDestinations(checkAuditFallback || checkEvaluation || checkPayroll);
   const menu: readonly NavHub[] = platform ? PLATFORM_NAV : displayed ? tenantNav(displayed.access, router.routesByPath,
     displayed.supportApproval, { ...displayed.context, ...destinations }) : [];
+  // Served destinations sit among the others: the menu draws once, with them, never again with entries pushed in.
+  const menuShown = platform || (!!displayed && !destinationsPending);
   // ⌘K / Ctrl+K opens the jump palette anywhere in the tenant app (a modifier chord, so not a single-key shortcut).
   const [jump, setJump] = useState(false);
   useEffect(() => {
@@ -188,9 +190,12 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const hasDeskLinks = menu.some(hub =>
     hub.links.some(link => link.to !== "/" && link.to !== "/people/requests" && link.to !== "/approvals"),
   );
+  // A fault draws the remembered menu and, from the same answer, the tenant and the reader's link beside it: other words
+  // in the bar would fold that menu in other room, and another link would swap the phone's self-service bar.
+  const profile = identity.data ?? (displayed && { employee_link_status: displayed.linked === undefined ? undefined : displayed.linked ? "LINKED" : "UNLINKED" });
   const isSelfService =
     !platform &&
-    identity.data?.employee_link_status === "LINKED" &&
+    profile?.employee_link_status === "LINKED" &&
     Boolean(displayed) &&
     !displayed?.access.is_ops &&
     !displayed?.supportApproval &&
@@ -215,8 +220,10 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
               : undefined;
   return (<>
     <a className="skip" href="#main">{t("shell.skip")}</a>
-    <Layout platform={platform} restoring={restoring} pending={pending} tenantName={identity.data?.tenant?.name} tenantPhase={identity.data?.tenant?.phase ?? phase} userProfile={identity.data} phoneHeader={phoneHeader} menu={platform || displayed ? menu : undefined}
-      navigationState={platform || displayed ? "ready" : supportOwnsFailure || railError ? "failed" : "loading"} onSearch={() => setJump(true)}
+    {/* The bar's tenant is the remembered one until the reader's own read names it: a stored phase only badges the brand. */}
+    <Layout platform={platform} restoring={restoring} pending={pending} tenantName={identity.data?.tenant?.name ?? savedRail.answer?.tenantName}
+      tenantPhase={identity.data?.tenant?.phase ?? phase ?? savedRail.answer?.context.phase} userProfile={profile} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
+      navigationState={menuShown ? "ready" : !displayed && (supportOwnsFailure || railError) ? "failed" : "loading"} onSearch={() => setJump(true)}
       navigationNotice={!platform && !displayed ? (supportOwnsFailure
         ? <p role="status" className="muted">{t("shell.nav.failed")}</p>
         : railError && <ReadFailureContext.Provider value={bannerRecovery}><QueryState<unknown> q={railError} inline loading={null}>{() => null}</QueryState></ReadFailureContext.Provider>) : !platform && answered && modulesFault && (pageFailures > 0

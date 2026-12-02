@@ -90,11 +90,12 @@ export function ChangeNextStep(p: {
 
 function Redraft({ d, title, memo }: { d: Detail; title: string; memo?: string }) {
   const [open, setOpen] = useState(false);
-  if (open) return <ChangeRedraft d={d} title={title} memo={memo} onClose={() => { setOpen(false); focusSoon("next-step"); }} />;
+  // Back to the card's heading; the Console pane draws none, so back to the button that opened the form.
+  if (open) return <ChangeRedraft d={d} title={title} memo={memo} onClose={() => { setOpen(false); focusSoon("next-step", "redraft-open"); }} />;
   return (
     <>
       <div className={css.bar}>
-        <Button variant="primary" aria-describedby="redraft-consequence-open" onClick={() => { setOpen(true); focusSoon("redraft"); }}>{t("orgChange.redraft")}</Button>
+        <Button id="redraft-open" variant="primary" aria-describedby="redraft-consequence-open" onClick={() => { setOpen(true); focusSoon("redraft"); }}>{t("orgChange.redraft")}</Button>
       </div>
     </>
   );

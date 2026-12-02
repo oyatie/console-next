@@ -5,6 +5,8 @@ import { expectAccessible } from "./a11y";
 import { clearShifts, forgetResize } from "./stability";
 import { apiOf, bearerOf } from "./helpers/api";
 import { cellOf, officeSchedule, openMonth, pastWorkDay } from "./helpers/attendance-records";
+import { hours } from "../apps/web/src/features/attendance/domain/day";
+import { duration } from "../apps/web/src/features/attendance/domain/minutes";
 import { tenantNameField, chooseRadio, firstSignIn, go, kstDate, registerEmployee, takeCode, tenantOnboardSubmit, tenantSlugField, unique, vendorPage } from "./flows";
 import { SETUP_DEPARTMENT, setupCompany, startOperations } from "./setup-flows";
 
@@ -42,7 +44,9 @@ test("unapproved worked time is recognised immediately for a solo administrator"
   await chooseRadio(save, /출근부 \(종이\)/);
   await save.getByRole("button", { name: "1칸 저장", exact: true }).click();
   await expect(admin.getByRole("status").filter({ hasText: "1칸을 저장했습니다" })).toBeVisible();
-  await expect(cellOf(admin, "윤하준", date)).toContainText("10");
+  // The cell names the whole recognised day and its mark, and shows the unapproved excess beyond the 8:00 schedule.
+  await expect(cellOf(admin, "윤하준", date)).toHaveAccessibleName(t("attendanceRecords.grid.cellLabel", { name: "윤하준", date, value: duration(600), marks: t("attendanceRecords.mark.UNAPPROVED_EXCESS"), blocking: 0 }));
+  await expect(cellOf(admin, "윤하준", date)).toHaveText(`+${hours(120)}`);
   await cellOf(admin, "윤하준", date).click();
   await admin.keyboard.press("p");
   const dock = admin.getByRole("complementary", { name: /하루 기록/ });

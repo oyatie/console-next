@@ -7,9 +7,7 @@ use sqlx::PgPool;
 
 use crate::harness::{decisions, importer, map, table};
 
-#[allow(dead_code)]
-#[path = "../import_home_branch/shared.rs"]
-mod shared;
+use crate::shared;
 
 fn staff(values: &[&str], header: &str) -> Vec<GridSheet> {
     let mut lines = vec![vec![

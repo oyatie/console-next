@@ -52,7 +52,11 @@ test("tenant facts drive lifecycle, account counts and disabled deletion; first-
   const row = vendor.getByRole("row").filter({ hasText: slug });
   await expect(row).toContainText("코드 발급");
   await expect(row).not.toContainText("운영 중");
-  await expect(row).toContainText("패스키 등록 0");
+  // Console's 계정 column reads passkeys registered / codes issued.
+  const headers = await vendor.getByRole("grid").filter({ has: row }).getByRole("columnheader").allInnerTexts();
+  const accounts = headers.findIndex(header => header.trim() === "계정");
+  expect(accounts, headers.join(" | ")).toBeGreaterThanOrEqual(0);
+  await expect(row.locator(":scope > *").nth(accounts)).toHaveText("0 / 1");
   await row.click();
   await expect.poll(() => new URL(vendor.url()).searchParams.get("sel")).toBe(issued.org.id);
   await expect(vendor.getByRole("complementary", { name })).toContainText("활성 0명");

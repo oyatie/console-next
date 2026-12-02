@@ -5,6 +5,8 @@ import { apiAs, sent, soloTenant } from "./chaos";
 import { go, kstDate } from "./flows";
 import { openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
 import { requireActionInbox } from "./require-action-inbox";
+import { sheet as actSheet } from "./sheet";
+import { worklistRow } from "./helpers/worklist";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -61,9 +63,16 @@ for (const explicit of [false, true]) {
     const reviewPage = await reviewResponse.json() as { items: { id: string }[] };
     expect(reviewPage.items.map(({ id }) => id)).toContain(`hr_register:${detail.employee.id}`);
     await expect(page.getByRole("main").getByText("불러오는 중…", { exact: true })).toBeHidden({ timeout: 15_000 });
-    const review = page.getByRole("region", { name: t("home.inbox.title"), exact: true }).getByRole("row").filter({ hasText: "최최소" }).filter({ has: page.locator('a[href="/people?review=register"]') });
-    await expect(review.getByRole("link", { name: "빠진 정보 입력", exact: true })).toBeVisible();
-    await review.locator('a[href="/people?review=register"]').click();
+    // Home names both follow-ups; each opens the person's record, at the missing values and at the placement.
+    const followUp = (kind: "home.review.register" | "home.review.unplaced") =>
+      worklistRow(page, t(kind), "최최소").getByRole("link", { name: t("home.inbox.open"), exact: true });
+    await followUp("home.review.register").click();
+    await expect(page).toHaveURL(new RegExp(`/people/${detail.employee.id}#[\\w-]+$`));
+    await expect(page.getByRole("heading", { name: "최최소", exact: true })).toBeVisible();
+    await go(page, "/");
+    await followUp("home.review.unplaced").click();
+    await expect(actSheet(page, "최최소 전보")).toBeVisible();
+    await go(page, "/people?review=register");
     await expect(page.getByRole("grid", { name: "직원", exact: true }).getByText("최최소", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: t("roster.view.unplaced"), exact: true }).click();
     await page.getByRole("link", { name: t("roster.unplaced.place"), exact: true }).click();

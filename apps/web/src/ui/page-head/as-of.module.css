@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* Apart from page-head.module.css, which the shell loads: only a page's head shows this fact. */
+.asof { display: inline-flex; align-items: center; gap: var(--space-2); height: calc(var(--target) + var(--space-1)); padding: 0 var(--space-3); border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--surface); color: var(--steel); font-size: var(--text-sm); white-space: nowrap; }
+.asofDate { color: var(--ink); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }

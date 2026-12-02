@@ -13,8 +13,8 @@ import { usePageActive } from "../../../lib/react/page-active";
 import { freshOnOpen } from "../../../lib/query";
 import { todayKst } from "../../../lib/pure/today";
 import { useKeys } from "../../../lib/react/use-keys";
-import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, personBindingReviewsQuery } from "../api";
-import { rrnStatusQuery } from "../api/record";
+import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, factsQuery, personBindingReviewsQuery } from "../api";
+import { personalFactsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
 import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { authzApplies, authzQuery, granted } from "../../../reference/authz/api";
@@ -67,10 +67,15 @@ export function EmployeeCard() {
   const exits = freshOnOpen(useQuery({ ...exitCasesQuery({ employeeId: id }), refetchOnMount: "always" }));
   // Open binding evidence adds the identity review chip and button to the name row (wrapping it): it lands with the head.
   const binding = useQuery({ ...personBindingReviewsQuery(id), enabled: manage });
+  // The sections draw once the person's facts answer (useCard): asked for only after the record mounted, they were one
+  // more wait after this one, and the sections' verbs came seconds late on a slow server.
+  const personal = useQuery({ ...personalFactsQuery(id), enabled: manage, retry: false });
+  const register = useQuery({ ...registerFactsQuery(id), enabled: manage, retry: false });
+  const facts = useQuery({ ...factsQuery(id), enabled: manage, retry: false });
   // Only until each first answers: a read the reader may not make (403) retries behind the card, never behind the skeleton.
   const first = (q: { isPending: boolean; failureCount: number }) => q.isPending && q.failureCount === 0;
   const view = queryView(detail);
-  const loading = (authzApplies() && authz.isPending) || first(events) || first(placed) || first(entities) || first(units) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding))) || (users && !!detail.data && first(account));
+  const loading = (authzApplies() && authz.isPending) || first(events) || first(placed) || first(entities) || first(units) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts))) || (users && !!detail.data && first(account));
   if (detail.isSuccess && !loading && opened !== id) setOpened(id);
 
   const renderBaseline = () => {

@@ -130,7 +130,8 @@ test("lifecycle: a renewal past the two-year fixed-term limit is refused with it
   await expect(renewal.getByRole("button", { name: /^다음 날부터 1년 · / })).toHaveAttribute("aria-disabled", "true");
   await fillDate(renewal, kstDate(21));
   await fillDate(renewal, kstDate(386), "새 계약 종료일");
-  await expect(renewal).toContainText("2년 한도");
+  // The warning is laid out unseen before the end goes over, so only its shown status proves it.
+  await expect(service.getByRole("status").filter({ hasText: /2년 한도 .+을 넘습니다$/ })).toBeVisible();
   await expect(renewal.getByRole("button", { name: "무기계약 전환", exact: true })).toBeVisible();
   await reasonBox(renewal).fill("계약 1년 연장");
   await renewal.getByRole("button", { name: "계약 갱신 1명 예약", exact: true }).click();

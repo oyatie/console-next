@@ -185,6 +185,8 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.list.col.status": "상태",
   "orgChange.list.col.effective": "적용일",
   "orgChange.list.col.drafter": "작성",
+  "orgChange.field.author": "작성자",
+  "orgChange.field.writtenOn": "작성일",
   "orgChange.list.col.updated": "최근 변경",
   "orgChange.list.empty.open": "진행 중인 조직 변경이 없습니다",
   "orgChange.list.empty.mine": "내가 쓴 조직 변경이 없습니다",

@@ -69,7 +69,7 @@ export function NoticeListPage({ embedded = false }: { embedded?: boolean } = {}
             q={q}
             head={{
               title: t("notice.title"),
-              primary: manage ? { id: "new-notice", label: t("notice.new.title"), onAction: () => void nav({ to: "/people/notices/new" }) } : undefined,
+              primary: manage ? <Link to="/people/notices/new" className={buttonClass("primary")}>{t("notice.new.title")}</Link> : undefined,
             }}
             list={q.data ? (q.data.items.length === 0 ? empty : table(q.data.items, true)) : null}
             statusSegments={q.data ? [{ id: "scope", content: t("notice.title") }, { id: "count", content: String(q.data.items.length) }] : null}

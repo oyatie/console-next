@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "apps/web/src/features/people/ui/lifecycle-trail.tsx#LifecycleTrail": 21,
-    "apps/web/src/features/people/ui/lifecycle-trail-attest.tsx#AttestSheet": 52,
+    "apps/web/src/features/people/ui/lifecycle-trail.tsx#LifecycleTrail": 19,
+    "apps/web/src/features/people/ui/lifecycle-trail-attest.tsx#AttestSheet": 50,
     "apps/web/src/features/people/ui/lifecycle-trail-preview.tsx#useTrailPreview": 1
   },
   "newScreens": {

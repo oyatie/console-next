@@ -184,12 +184,12 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
           <p className={`${css.dragBanner} card`} role="status"><CornerDownRight size={16} aria-hidden /><b>{t("structure.drop.moving", { name: drag.view.nodes.map((n) => n.name).join(", ") })}</b>{t("structure.drop.rules")}</p>
         ) : showChartTop ? <ChartTop s={s} c={c} onFocus={onFocus} consoleChrome={consoleChrome} /> : undefined}
         gutter={gutter}
-        layer={(zoom, visible) => (
+        layer={(zoom, visible, view) => (
           <>
             <ChartEditors s={s} c={c} zoom={zoom} visible={visible} pending={cmd.pending} batch={cmd.last?.batchId} onAdd={g.create} onRename={g.saveName} />
             {hitTile && hitId ? <HitPreview s={s} L={c.L} box={hitTile} hit={s.byId.get(hitId)!} at={c.hit + 1} total={c.hits.ids.length} />
               : hoverBox && (hoverBox.lod === "tile" || hoverBox.lod === "xs") && hoverBox.node.kind === "site" && <SitePreview L={c.L} box={hoverBox} />}
-            {toolsBoxes.map((b) => <NodeTools key={b.node.id} box={b} layout={c.L} scale={unzoomOf(zoom)} visible={visible} g={gestures} canEdit={g.canEdit} />)}
+            {toolsBoxes.map((b) => <NodeTools key={b.node.id} box={b} layout={c.L} scale={unzoomOf(zoom)} view={view} visible={visible} g={gestures} canEdit={g.canEdit} />)}
           </>
         )}
         minimap={{ userId: myId(), rects: c.L.boxes.filter((b) => b.node.kind !== "tenant").map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h, level: b.node.kind, hit: c.sel.has(b.node.id) || c.hits.ids.includes(b.node.id) })) }}

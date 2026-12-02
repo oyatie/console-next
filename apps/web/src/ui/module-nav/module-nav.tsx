@@ -153,8 +153,9 @@ export function ModuleNavBar({
   return (
     <nav ref={navRef} aria-label={label} className={s.nav}>
       <div ref={measureRef} className={s.measure} aria-hidden="true" inert>
+        {/* The current item is measured in the weight it is drawn in, so the inline items never run under the overflow. */}
         {items.map(item => (
-          <div key={item.id} className={s.link}>
+          <div key={item.id} className={s.link} aria-current={item.id === activeId ? "page" : undefined}>
             {renderContent(item)}
           </div>
         ))}

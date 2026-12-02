@@ -1,8 +1,8 @@
 {
   "baseline": {
-    "apps/web/src/features/account/ui/location-consent-page.tsx#LocationConsentPage": 12,
-    "apps/web/src/features/approvals/ui/approval-new-page.tsx#ApprovalNewPage": 22,
-    "apps/web/src/features/me/ui/me-dispatch-offers-page.tsx#MeDispatchOffersPage": 12
+    "apps/web/src/features/account/ui/location-consent-page.tsx#LocationConsentPage": 10,
+    "apps/web/src/features/approvals/ui/approval-new-page.tsx#ApprovalNewPage": 20,
+    "apps/web/src/features/me/ui/me-dispatch-offers-page.tsx#MeDispatchOffersPage": 10
   },
   "newScreens": {
     "apps/web/src/features/account/ui/location-consent-page.tsx#LocationConsentPage": {

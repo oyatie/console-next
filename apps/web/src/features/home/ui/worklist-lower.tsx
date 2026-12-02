@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { fmtMonth, fmtNumber } from "@console/i18n/format";
-import { myAccessQuery } from "../../../reference/authz/api";
-import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
-import { operationAccess } from "../../../reference/authz/domain/operation-access";
+import type { AccessRequirement } from "../../../reference/authz/domain/access";
 import { domainText, periodText } from "../../../reference/periods/present";
 import { buttonClass } from "../../../ui/button/button-class";
 import { DueCell } from "../../../ui/due-cell/due-cell";
@@ -27,11 +24,11 @@ import {
 } from "../../../ui/patterns/worklist-parts";
 import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { Table } from "../../../ui/table";
-import { homeEmployeeFacetsQuery, homeOrgStructureQuery } from "../api";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 import { kstDayIso, shortMonthDay } from "../domain/inline-decide";
 import { buildPeopleChecks, splitPayrollNote, statusCount } from "../domain/worklist-lower-checks";
 import { KIND_TEXT, recordAction, type RowAction } from "./grouped-queue";
+import { useWorklistLowerReads } from "./use-worklist-lower";
 import s from "./worklist-console.module.css";
 
 type OrgNode = components["schemas"]["OrgStructureNode"];
@@ -61,7 +58,7 @@ function opsRowSummary(row: AttentionInboxItem) {
 
 /**
  * Lower two-column operational bands beneath the deadline strip: monthly operations, capability-gated people checks,
- * headcount stats, and legal-entity headcount breakdown.
+ * headcount stats, and legal-entity headcount breakdown. A page that holds its lower pane for the reads passes them in.
  */
 export function WorklistLower({
   items,
@@ -70,6 +67,7 @@ export function WorklistLower({
   focusAfter,
   orgNeed,
   canOrgStructure,
+  reads,
 }: {
   items: readonly AttentionInboxItem[];
   asOf?: string | null;
@@ -77,18 +75,10 @@ export function WorklistLower({
   focusAfter?: string;
   orgNeed?: AccessRequirement;
   canOrgStructure?: boolean;
+  reads?: ReturnType<typeof useWorklistLowerReads>;
 }) {
-  const access = useQuery({ ...myAccessQuery });
-  const canDirectory = Boolean(
-    access.data && accessRefusal(access.data, operationAccess["GET /api/v1/employees"]) === null,
-  );
-  const resolvedOrgNeed = orgNeed ?? operationAccess["GET /api/v1/org-structure"];
-  const canOrg =
-    canOrgStructure ??
-    Boolean(access.data && accessRefusal(access.data, resolvedOrgNeed) === null);
-
-  const facets = useQuery({ ...homeEmployeeFacetsQuery(), enabled: canDirectory });
-  const structure = useQuery({ ...homeOrgStructureQuery(), enabled: canOrg });
+  const own = useWorklistLowerReads({ enabled: !reads, orgNeed, canOrgStructure });
+  const { canDirectory, canOrg, facets, structure } = reads ?? own;
 
   const opsItems = items.filter(
     item => item.kind === "period_unlock" || item.kind === "payroll" || Boolean(item.context?.unlock),

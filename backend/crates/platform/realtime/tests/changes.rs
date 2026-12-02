@@ -4,6 +4,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
+#[path = "changes/reread_hints.rs"]
+mod reread_hints;
 
 use std::sync::Arc;
 use std::time::Duration;

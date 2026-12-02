@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/payroll/ui/employee-pay-page.tsx#EmployeePayPage": 25
+    "apps/web/src/features/payroll/ui/employee-pay-page.tsx#EmployeePayPage": 23
   },
   "newScreens": {
     "apps/web/src/features/payroll/ui/employee-pay-page.tsx#EmployeePayPage": {

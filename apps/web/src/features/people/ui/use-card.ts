@@ -52,6 +52,9 @@ export function useCard(d: Detail) {
     register,
     facts,
     records,
+    /** The person's facts have answered once: the sections draw then, in their final shape. Drawn before, a field read
+     * "missing" and then grew by its value under the reader. A later refetch never hides them. */
+    settled: [personal, register, facts].every((q) => q.isFetched),
     planned,
     /** A grade, position, duty title, job or job family id as the tenant's list names it. */
     title: (id: string | null | undefined) => titles.find((x) => x.id === id)?.label,

@@ -21,6 +21,8 @@ describe("directory retry in a browser", () => {
   let page: Page;
   let directoryStatus: number;
   let reads: number;
+  let joiners: number;
+  let held: Promise<void> | null;
   beforeAll(async () => {
     server = await createServer({
       configFile: false,
@@ -36,15 +38,16 @@ describe("directory retry in a browser", () => {
       body: `<div id="root"></div><script type="module" src="${browserFixtureUrl}"></script>`,
     }));
     await page.route("**/api/v1/org-structure/units/*/members*", (route) => route.fulfill({ json: currentOrgUnit.members }));
-    await page.route("**/api/v1/employees?*", (route) => {
+    await page.route("**/api/v1/employees?*", async (route) => {
       reads++;
+      await held;
       const query = new URL(route.request().url()).searchParams;
       expect(query.get("org_unit_id")).toBe(UNIT);
       expect(query.get("status")).toBe("PRE_HIRE");
       return route.fulfill({
         status: directoryStatus,
         json: directoryStatus === 200
-          ? { ...currentEmployees, items: currentEmployees!.items.slice(0, 1), total: 1 }
+          ? { ...currentEmployees, items: currentEmployees!.items.slice(0, joiners), total: joiners }
           : { code: directoryStatus === 403 ? "forbidden" : "unavailable" },
       });
     });
@@ -55,6 +58,8 @@ describe("directory retry in a browser", () => {
   async function mount() {
     directoryStatus = 200;
     reads = 0;
+    joiners = 1;
+    held = null;
     await page.goto(`${server.resolvedUrls!.local[0]}members-test`);
     await browserExpect(page.getByText("입사 예정 1명", { exact: true })).toBeVisible();
   }
@@ -84,5 +89,20 @@ describe("directory retry in a browser", () => {
     await browserExpect(count).toBeVisible();
     await browserExpect(page.getByRole("status")).toHaveCount(0);
     expect(reads).toBe(3);
+  });
+
+  // A panel scrolled to its end clamps when what is below shrinks, which moves the control under a pointer mid-click.
+  test("a joiner read that lands with none gives back no height it held while loading", async () => {
+    let release!: () => void;
+    held = new Promise((done) => { release = done; });
+    joiners = 0;
+    await page.goto(`${server.resolvedUrls!.local[0]}members-test`);
+    const section = page.locator("#wp-people");
+    await browserExpect(page.getByRole("listitem")).toContainText(currentOrgUnit.members.items[0]!.name);
+    await browserExpect(page.getByRole("status")).toBeAttached();
+    const loading = (await section.boundingBox())!.height;
+    release();
+    await browserExpect(page.getByRole("status")).toHaveCount(0);
+    expect((await section.boundingBox())!.height).toBe(loading);
   });
 });

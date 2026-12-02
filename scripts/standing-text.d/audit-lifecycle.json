@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/audit/ui/lifecycle-record.tsx#LifecycleRecord": 25
+    "apps/web/src/features/audit/ui/lifecycle-record.tsx#LifecycleRecord": 23
   },
   "newScreens": {
     "apps/web/src/features/audit/ui/lifecycle-record.tsx#LifecycleRecord": {

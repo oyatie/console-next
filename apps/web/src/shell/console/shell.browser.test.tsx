@@ -48,6 +48,7 @@ beforeAll(async () => {
         import React, { useEffect, useState } from 'react';
         import { createRoot } from 'react-dom/client';
         import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useLocation, useNavigate } from '@tanstack/react-router';
+        import { configure } from '@console/api';
         import { loadCatalog } from '@console/i18n';
         import { ConsoleAccountMenu } from '/apps/web/src/shell/console/console-account-menu.tsx';
         import { canonicalTabTarget } from '/apps/web/src/shell/console/tab-titles.ts';
@@ -58,6 +59,7 @@ beforeAll(async () => {
         import { singleKey } from '/apps/web/src/lib/pure/keys.ts';
         import { editable } from '/apps/web/src/ui/long-table/row-keys.ts';
         import '/apps/web/src/app.css';
+        configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
         await loadCatalog('ko');
         function Harness() {
           const { pathname, searchStr = '', href } = useLocation();
@@ -120,8 +122,9 @@ beforeAll(async () => {
         const orgRoute = createRoute({ getParentRoute: () => root, path: '/org', component: Harness });
         const accountRoute = createRoute({ getParentRoute: () => root, path: '/account', component: () => null });
         const privacyRoute = createRoute({ getParentRoute: () => root, path: '/account/privacy', component: () => null });
+        const loginRoute = createRoute({ getParentRoute: () => root, path: '/login', component: Harness });
         const router = createRouter({
-          routeTree: root.addChildren([indexRoute, inboxRoute, orgRoute, accountRoute, privacyRoute]),
+          routeTree: root.addChildren([indexRoute, inboxRoute, orgRoute, accountRoute, privacyRoute, loginRoute]),
           history: createMemoryHistory({ initialEntries: ['/'] }),
         });
         createRoot(document.getElementById('root')).render(React.createElement(RouterProvider, { router }));
@@ -247,4 +250,16 @@ test("openWorkspaceTab preserves hash fragments on view-query routes when reconc
   const afterChart = JSON.parse((await page.locator("[data-tabs]").textContent()) ?? "[]") as string[];
   expect(afterChart).toContain("/org");
   expect(afterChart).not.toContain("/org?tab=entities#identifier-corrections");
+});
+
+test("ConsoleAccountMenu's sign-out keeps the domains this browser signed into, as Classic's bar sign-out does", async () => {
+  // Only My profile's "sign out on this device" forgets them; a bare sign-in id still completes on the next sign-in.
+  await page.evaluate(() => localStorage.setItem("console.signIn.domains", JSON.stringify(["acme"])));
+  await page.getByRole("button", { name: "Console Operator", exact: true }).click();
+  // It still signs out: the server is asked to revoke this session.
+  const revoked = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/auth/logout");
+  await page.getByRole("group", { name: t("shell.account"), exact: true }).getByRole("button", { name: t("shell.logout"), exact: true }).click();
+  await revoked;
+  await expect.poll(async () => await page.locator("[data-href]").textContent()).toBe("/login");
+  expect(await page.evaluate(() => localStorage.getItem("console.signIn.domains"))).toBe(JSON.stringify(["acme"]));
 });

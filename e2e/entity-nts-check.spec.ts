@@ -5,7 +5,7 @@ import { loadCatalog, t } from "@console/i18n";
 import type { CheckAvailability, CheckHistory } from "../apps/web/src/features/entity/api";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { apiAs } from "./chaos";
-import { go, kstDate, option } from "./flows";
+import { go, kstDate, option, shownDate } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { registerEntity, REGISTRATION_FIXTURES } from "./setup-flows";
 import { fillDate } from "./sheet";
@@ -76,7 +76,7 @@ test("a solo administrator checks NTS explicitly and a scheduled closed answer r
     await page.reload();
     await expect(card(page).getByText(t("enum.verification.T2"), { exact: true })).toBeVisible();
     await expect(card(page)).toContainText(t("nts.mismatch"));
-    await expect(card(page)).toContainText("2026. 10. 01.");
+    await expect(card(page)).toContainText(shownDate("2026-10-01"));
     await expect(card(page).getByRole("link", { name: t("nts.inbox"), exact: true })).toHaveAttribute("href", `/#nts-${checked.inbox_item_id}`);
     const repeated = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === path);
     await card(page).getByRole("button", { name: t("nts.action.status"), exact: true }).click();
@@ -85,9 +85,11 @@ test("a solo administrator checks NTS explicitly and a scheduled closed answer r
     await expectAccessible(page, "NTS mismatch desktop");
     await atPhoneWidth(page, () => expectAccessible(page, "NTS mismatch phone"));
     await go(page, "/");
-    const inboxLink = page.getByRole("link", { name: t("nts.inbox.review"), exact: true });
+    // The card's link lands on the home row its anchor names; the Console row opens the record with its 열기.
+    const inboxRow = page.getByRole("row").filter({ has: page.locator(`[id="nts-${checked.inbox_item_id}"]`) });
+    const inboxLink = inboxRow.getByRole("link", { name: t("home.inbox.open"), exact: true });
     await expect(inboxLink).toHaveAttribute("href", `${recordPath}?nts=${registration.id}`);
-    await expect(page.getByRole("row").filter({ has: page.locator(`[id="nts-${checked.inbox_item_id}"]`) })).toContainText("국세청 확인 법인");
+    await expect(inboxRow).toContainText("국세청 확인 법인");
     await inboxLink.click();
     await expect(card(page)).toContainText(t("nts.mismatch"));
     expect((await request.post(control, { data: { status_code: "01", end_dt: "", valid: "01" } })).ok()).toBe(true);
@@ -96,7 +98,7 @@ test("a solo administrator checks NTS explicitly and a scheduled closed answer r
     expect((await agreement).status()).toBe(200);
     await expect(card(page).getByText(t("nts.mismatch"), { exact: true })).toHaveCount(0);
     await go(page, "/");
-    await expect(inboxLink).toHaveCount(0);
+    await expect(inboxRow).toHaveCount(0);
 
   } finally {
     await request.post(control, { data: { status_code: "01", valid: "01", end_dt: "" } });

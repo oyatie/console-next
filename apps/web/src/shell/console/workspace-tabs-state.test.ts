@@ -208,6 +208,19 @@ test("readStoredWorkspaceTabs filters out protocol-relative hrefs", () => {
   }
 });
 
+test("blocked storage, whose very lookup throws, leaves the tabs unsaved instead of failing the shell", () => {
+  const origLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => { throw new Error("blocked storage"); } });
+  try {
+    expect(readStoredWorkspaceTabs("console.tabs.user1")).toBeNull();
+    expect(writeStoredWorkspaceTabs("console.tabs.user1", [{ id: "home", href: "/", label: "Home" }], "home")).toBe(false);
+    expect(readStoredActiveWorkspaceTab("console.tabs.user1")).toBeUndefined();
+  } finally {
+    if (origLocalStorage) Object.defineProperty(globalThis, "localStorage", origLocalStorage);
+    else delete (globalThis as { localStorage?: Storage }).localStorage;
+  }
+});
+
 test("canonicalHref and normalizeAppPath deduplicate trailing slashes and query order while distinguishing view-query routes", () => {
   expect(normalizeAppPath("/people/exits///")).toBe("/people/exits");
   expect(normalizeAppPath("/")).toBe("/");

@@ -3,7 +3,7 @@ import { josa } from "@console/i18n";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { OTP_LENGTH } from "@console/api";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
-import { tenantNameField, tenantOnboardSubmit, koDate, kstDate, acceptConsent, tenantSlugField, firstSignIn, go, newContext, option, stepUp, takeCode, unique, vendorPage, vendorStepUp } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, kstDate, acceptConsent, tenantSlugField, firstSignIn, go, newContext, option, shownDate, stepUp, takeCode, unique, vendorPage, vendorStepUp } from "./flows";
 import { forgetResize } from "./stability";
 import { expectSignedIn, signOut as signOutOfShell } from "./shell";
 
@@ -57,7 +57,7 @@ async function signInById(page: Page, id: string) {
   await named;
 }
 
-test("sign-in ID: handed over with the code, identifier-first, the button, autofill, and unknown IDs read as no passkey", async ({ browser, browserName }) => {
+test("sign-in ID: handed over with the code, identifier-first, the button, autofill, and unknown IDs read as no passkey", async ({ browser }) => {
   const { admin, domain } = await tenant(browser, "signinid");
   const { code, signInId } = await invite(admin, "김아이디", "kim.id", true);
   expect(signInId).toBe(`kim.id@${domain}`);
@@ -92,13 +92,14 @@ test("sign-in ID: handed over with the code, identifier-first, the button, autof
   await kim.getByRole("button", { name: "아이디로 계속" }).click();
   await expect(kim.getByText("기호로 시작하거나 끝나거나 연달아 쓸 수 없습니다")).toBeVisible();
 
-  // Autofill: a new page, the same passkey, nobody pressing anything. Chromium's virtual authenticator answers a
-  // conditional request at once; Playwright's Firefox credentials only answer a modal one, so there the field offers it.
+  // Autofill: a new page, the same passkey, nobody pressing anything. Both engines' test authenticators answer a
+  // conditional request at once (Playwright's Firefox credentials ignore mediation), so the page signs itself in and
+  // leaves the login screen, then the shell loads; the field's autocomplete is proven above, where autofill is paused.
   const page = await (await newContext(browser)).newPage();
   await (await virtualAuthenticator(page)).import(await authenticatorOf(kim).export());
   await page.goto("/login");
-  if (browserName === "chromium") await signedIn(page);
-  else await expect(idField(page)).toHaveAttribute("autocomplete", "username webauthn");
+  await expect(page).not.toHaveURL(/\/login/);
+  await signedIn(page);
   await page.context().close();
 });
 
@@ -126,7 +127,7 @@ test("sign-in ID: a rename keeps the old ID signing in, the history shows both, 
   const history = panel.getByRole("table", { name: "아이디 이력" });
   const current = history.getByRole("row", { name: new RegExp(`lee.new@${domain}.*현재`) });
   await expect(current).toBeVisible();
-  await expect(current).toContainText(koDate(kstDate()));
+  await expect(current).toContainText(shownDate(kstDate()));
   await expect(history.getByRole("row", { name: new RegExp(`lee.old@${domain}.*까지 로그인 가능`) })).toBeVisible();
   await expectAccessible(admin, "sign-in ID history");
 
@@ -186,7 +187,8 @@ test("sign-in ID: a security key without a resident credential enrols, signs in 
   await enroll.click();
   await signedIn(page);
   await go(page, "/account");
-  const signInId = (await page.locator("main").getByText(new RegExp(`@${domain}$`)).textContent())!.trim();
+  // The account's own 아이디 field; the ops-holder list on the same page names the holders' IDs too.
+  const signInId = (await page.getByRole("main").getByRole("definition").filter({ hasText: new RegExp(`@${domain}$`) }).textContent())!.trim();
 
   // The usernameless button cannot find it; the ID can.
   await signOut(page);

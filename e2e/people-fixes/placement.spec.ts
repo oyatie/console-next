@@ -5,6 +5,7 @@ import { apiOf, bearerOf } from "../helpers/api";
 import { peopleWorld, pickBulk, registerAt } from "../helpers/people-fixes";
 import { hrAct } from "../record";
 import { fillDate, reasonBox, sheet, todayPreset } from "../sheet";
+import { bootKo } from "../../packages/i18n/src/catalogs/boot";
 
 test("solo: identically named workplaces keep their entity IDs; typed warnings survive receipts and reloads", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
   test.setTimeout(300_000);
@@ -53,7 +54,8 @@ test("solo: identically named workplaces keep their entity IDs; typed warnings s
   await go(admin, `/people/${b.id}`);
   await expectAccessible(admin, "people: bulk transfer returns to the same entity's headquarters");
   const main = admin.getByRole("main");
-  await admin.getByRole("button", { name: "로그아웃", exact: true }).focus();
+  // The chrome's last stop before the content: the end of the workspace tab strip.
+  await admin.getByRole("navigation", { name: bootKo["shell.tabs.label"], exact: true }).getByRole("button").last().focus();
   await admin.keyboard.press("Tab");
   await expect(main).toBeFocused();
   await expect(main).toHaveAccessibleName("본문");

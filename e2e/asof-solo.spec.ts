@@ -1,6 +1,6 @@
 import { expect, test, type Request } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { go, koDate, kstDate, option, registerEmployee } from "./flows";
+import { go, koDate, kstDate, option, registerEmployee, shownDate } from "./flows";
 import { addDepts, openUnit, sheet } from "./helpers/structure";
 import { openTenant } from "./helpers/tenant";
 import { setupCompany, startOperations } from "./setup-flows";
@@ -104,7 +104,7 @@ test("solo ops reads past and projected records, preserves known-at corrections 
   await picker.getByRole("textbox").fill(due);
   await picker.getByRole("textbox").blur();
   await expect(admin.getByRole("heading", { name: "주식회사 미래상사", level: 1 })).toBeVisible();
-  await expect(control).toContainText(`${koDate(due)} 기준 · 예정`);
+  await expect(control).toContainText(`${shownDate(due)} 기준 · 예정`);
   await expect(admin.getByRole("button", { name: /수정/ })).toHaveCount(0);
   await openAsOf(admin);
   await picker.getByRole("textbox").fill(yesterday);
@@ -176,7 +176,7 @@ test("solo ops reads past and projected records, preserves known-at corrections 
   // Keyboard-only date walk: next change → future, previous change → today.
   await picker.getByRole("button", { name: "다음 변경일" }).focus();
   await admin.keyboard.press("Enter");
-  await expect(dateTrigger).toContainText(koDate(due));
+  await expect(dateTrigger).toContainText(shownDate(due));
   await expect(box(admin, "종료팀")).toHaveCount(0);
   await findBox(admin, "국내영업팀");
   await expect(box(admin, "국내영업팀")).toHaveAttribute("data-scheduled", "true");
@@ -207,7 +207,7 @@ test("solo ops reads past and projected records, preserves known-at corrections 
   await expect(proposal).toHaveCount(0);
   expect(draftWrites).toEqual([]);
   admin.off("request", observeDraftWrites);
-  await expect(dateTrigger).toContainText(koDate(due));
+  await expect(dateTrigger).toContainText(shownDate(due));
   await revealUnit(admin, "본사");
   await admin.keyboard.press("a");
   await expect(admin.getByRole("dialog")).toHaveCount(0);
@@ -238,20 +238,20 @@ test("solo ops reads past and projected records, preserves known-at corrections 
   await openAsOf(admin);
   await picker.getByRole("button", { name: "이전 변경일" }).focus();
   await admin.keyboard.press("Enter");
-  await expect(dateTrigger).toContainText(koDate(today));
+  await expect(dateTrigger).toContainText(shownDate(today));
   await expect(control.getByRole("button", { name: "알려진 시점 선택" })).toHaveCount(0);
 
   // The same date control follows chart, list and outline. A past deep link cannot open a write sheet.
   await openAsOf(admin);
   await picker.getByRole("textbox").fill(yesterday);
   await picker.getByRole("textbox").blur();
-  await expect(control).toContainText(`${koDate(yesterday)} 기준 · 과거`);
+  await expect(control).toContainText(`${shownDate(yesterday)} 기준 · 과거`);
   await expect(admin.getByRole("button", { name: "가져오기", exact: true })).toHaveCount(0);
   await admin.getByRole("group", { name: "보기", exact: true }).getByRole("button", { name: "목록", exact: true }).click();
-  await expect(dateTrigger).toContainText(koDate(yesterday));
+  await expect(dateTrigger).toContainText(shownDate(yesterday));
   await expect(admin.getByRole("button", { name: /위로|아래로|부서장 지정|함께 수정/ })).toHaveCount(0);
   await admin.getByRole("group", { name: "보기", exact: true }).getByRole("button", { name: "아웃라인", exact: true }).click();
-  await expect(dateTrigger).toContainText(koDate(yesterday));
+  await expect(dateTrigger).toContainText(shownDate(yesterday));
   await expect(admin.getByRole("button", { name: "목록 붙여넣기" })).toHaveCount(0);
   await expect(admin.getByRole("textbox", { name: /새 부서|이름/ })).toHaveCount(0);
   await control.getByRole("button", { name: "오늘로", exact: true }).focus();

@@ -30,8 +30,13 @@ export function LeaveProtection({ rule, unavailable }: { rule?: components["sche
   </div>;
 }
 
-export function FixedTermRule({ f, end = "", unavailable = false }: { f?: FixedTermData; end?: string; unavailable?: boolean }) {
+/**
+ * `hold`: an end past the limit can still be chosen. The warning then keeps its place unseen and unread until it does, so
+ * the date committing on the press that left its field moves nothing under that press.
+ */
+export function FixedTermRule({ f, end = "", unavailable = false, hold = false }: { f?: FixedTermData; end?: string; unavailable?: boolean; hold?: boolean }) {
   const over = Boolean(f?.two_year_date && end && end > f.two_year_date);
+  const warning = f?.two_year_date ? t("lifecycle.fixedTerm.over", { date: fmtDayShort(f.two_year_date), years: f.rule?.value ?? "—" }) : null;
   return <>
     {(unavailable || (f?.applies && (!f.two_year_date || f.rule?.value == null))) && <p role="status">{t("exit.legal.review")}</p>}
     {f?.applies && f.cumulative_days != null && <div className={s.block} role="group" aria-label={t("lifecycle.fixedTerm.title")}>
@@ -41,7 +46,8 @@ export function FixedTermRule({ f, end = "", unavailable = false }: { f?: FixedT
       </p>
       {f.rule && <details><summary>{t("exit.legal.reason")}</summary><p>{[f.rule.instrument, f.rule.article].filter(Boolean).join(" ")}</p><p>{f.rule.release_disposition !== "RELEASED" && t("exit.legal.review")}</p></details>}
       {f.basis === "HIRE_DATE_FALLBACK" && <p className={s.note}>{t("lifecycle.fixedTerm.fallback")}</p>}
-      {over && <p className={s.warn} role="status">{t("lifecycle.fixedTerm.over", { date: fmtDayShort(f.two_year_date!), years: f.rule?.value ?? "—" })}</p>}
+      {/* Keyed by state: the status mounts anew when the date goes over (a new live region is announced); held, it only keeps its height. */}
+      {warning && (over || hold) && <p key={over ? "over" : "held"} className={s.warn} role={over ? "status" : undefined} data-held={!over || undefined} aria-hidden={!over || undefined}>{warning}</p>}
     </div>}
   </>;
 }

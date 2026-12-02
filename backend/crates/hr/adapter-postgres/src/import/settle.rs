@@ -111,7 +111,7 @@ pub fn settle_chunk(
             .bind(&keys)
             .fetch_all(tx.as_mut())
             .await?;
-            let (mut appointed, mut scheduled, mut unappointed) = (0, 0, Vec::new());
+            let (mut scheduled, mut current) = (0, Vec::new());
             for (id, status, company, unit, unit_id, position, hire, onboarded) in &people {
                 match status.as_str() {
                     "PRE_HIRE" if *onboarded => {}
@@ -152,39 +152,13 @@ pub fn settle_chunk(
                         scheduled += 1;
                     }
                     "EXITED" => {}
-                    _ => match employment::appoint_legacy_head_in_tx(tx, org, actor, *id).await {
-                        Ok(Some(receipt)) => {
-                            let employment: Uuid =
-                                serde_json::from_value(receipt.result()["employment_id"].clone())
-                                    .map_err(|_| {
-                                    HrError::internal("appointment receipt has no employment id")
-                                })?;
-                            crate::import::effects::record(
-                                tx,
-                                org_uuid,
-                                run_id,
-                                *id,
-                                "employment_opened",
-                                employment,
-                            )
-                            .await?;
-                            appointed += 1;
-                        }
-                        Ok(None) => {}
-                        // The owner refused before writing anything (blank
-                        // company, hire date in a closed period, unknown
-                        // unit/position reference): the person stays
-                        // unappointed and the audit row names them.
-                        Err(
-                            employment::EmploymentError::Blocked(_)
-                            | employment::EmploymentError::Frozen(_)
-                            | employment::EmploymentError::UnknownOrgUnit(_)
-                            | employment::EmploymentError::UnknownJobPosition(_),
-                        ) => unappointed.push(*id),
-                        Err(error) => return Err(error.into()),
-                    },
+                    _ => current.push(*id),
                 }
             }
+            let (opened, unappointed) = appoint(tx, org, actor, &current).await?;
+            crate::import::effects::record_all(tx, org_uuid, run_id, "employment_opened", &opened)
+                .await?;
+            let appointed = opened.len();
             let recorded =
                 record_import_facts(tx, org_uuid, *actor.as_uuid(), run_id, &keys).await?;
             let setup = record_setup_facts(
@@ -268,4 +242,68 @@ pub fn settle_chunk(
             Ok(bound)
         })
     }
+}
+
+/// Opens the canonical employment of the current `people` in one owner write:
+/// `(employee, employment)` for each appointed, and the ones left unappointed.
+/// When the owner refuses one of them (blank company, hire date in a closed
+/// period, unknown unit or position reference), that write is undone and each
+/// is appointed alone, so only the refused stay unappointed and the audit row
+/// names them.
+async fn appoint(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: UserId,
+    people: &[Uuid],
+) -> Result<(Vec<(Uuid, Uuid)>, Vec<Uuid>), HrError> {
+    let refused = |error: &employment::EmploymentError| {
+        matches!(
+            error,
+            employment::EmploymentError::Blocked(_)
+                | employment::EmploymentError::Frozen(_)
+                | employment::EmploymentError::UnknownOrgUnit(_)
+                | employment::EmploymentError::UnknownJobPosition(_)
+        )
+    };
+    let employment_of = |result: &serde_json::Value| {
+        serde_json::from_value::<Uuid>(result["employment_id"].clone())
+            .map_err(|_| HrError::internal("appointment receipt has no employment id"))
+    };
+    if people.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    sqlx::query("SAVEPOINT import_settle_appoint")
+        .execute(tx.as_mut())
+        .await?;
+    match employment::appoint_legacy_heads_in_tx(tx, org, actor, people).await {
+        Ok(receipts) => {
+            sqlx::query("RELEASE SAVEPOINT import_settle_appoint")
+                .execute(tx.as_mut())
+                .await?;
+            let opened = receipts
+                .iter()
+                .map(|(id, receipt)| Ok((*id, employment_of(receipt.result())?)))
+                .collect::<Result<_, HrError>>()?;
+            return Ok((opened, Vec::new()));
+        }
+        Err(error) if refused(&error) => {
+            sqlx::query("ROLLBACK TO SAVEPOINT import_settle_appoint")
+                .execute(tx.as_mut())
+                .await?;
+            sqlx::query("RELEASE SAVEPOINT import_settle_appoint")
+                .execute(tx.as_mut())
+                .await?;
+        }
+        Err(error) => return Err(error.into()),
+    }
+    let (mut opened, mut unappointed) = (Vec::new(), Vec::new());
+    for id in people {
+        match employment::appoint_legacy_head_in_tx(tx, org, actor, *id).await {
+            Ok(Some(receipt)) => opened.push((*id, employment_of(receipt.result())?)),
+            Ok(None) => {}
+            Err(error) if refused(&error) => unappointed.push(*id),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok((opened, unappointed))
 }

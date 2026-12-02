@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { jobTitleSchemas } from "@console/api";
+import { jobTitleSchemas } from "@console/api/job-title-schema";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { apiOf, bearerOf } from "./api";
 import { expectAccessible } from "../a11y";

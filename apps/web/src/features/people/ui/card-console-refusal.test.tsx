@@ -79,6 +79,24 @@ describe("CardConsole print refusal guard", () => {
     client.clear();
   });
 
+  test.each([403, 404])("a %s person offers the way back to the roster", status => {
+    state.act = "menu";
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
+    const detail: ReadState<Detail> = {
+      isPending: false,
+      error: new ApiError(status, status === 403 ? "forbidden" : "not_found", "lost"),
+      data: undefined,
+      refetch: () => {},
+    };
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <CardConsole id="emp-1" detail={detail} loading={false} opened="emp-1" baseline={() => <div data-baseline="" />} />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain(t("peopleJump.keys.group.roster"));
+    client.clear();
+  });
+
   test("?act=print with ready detail.data does not render refusal state", () => {
     state.act = "print";
     const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });

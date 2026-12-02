@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { chooseRadio, go, kstDate, registerEmployee } from "./flows";
 import { fillWeeklyPattern, openSchedule } from "./helpers/attendance";
@@ -9,6 +10,7 @@ import { staffedTenant } from "./setup-flows";
 import { sheet } from "./sheet";
 
 test("일정 없음: warning → filtered people → assign one person; month save has contrast", { tag: ["@hr", "@regression"] }, async ({ browser }) => {
+  await loadCatalog("ko");
   const { admin } = await staffedTenant(browser, "attmissing", "일정확인주식회사");
   const bearer = bearerOf(admin);
   for (const [name, number] of [["윤하준", "U-0001"], ["황정우", "U-0002"], ["송재원", "U-0003"]]) {
@@ -19,7 +21,11 @@ test("일정 없음: warning → filtered people → assign one person; month sa
   await expect(admin).toHaveURL(/unscheduled=(1|true)/);
   await expect(admin.getByRole("button", { name: "일정 없음만" })).toHaveAttribute("aria-pressed", "true");
   await expect(admin.getByRole("button", { name: "일정 지정", exact: true })).toHaveCount(3);
-  await expect(admin.getByText("근태 대상 3명 = 일정 없음 3", { exact: true })).toBeVisible();
+  // The day's ledger: the people in scope, then each kind of day among them; here every one is unscheduled.
+  const ledger = admin.getByLabel(t("attendanceRecords.toolbar.label"), { exact: true });
+  const inScope = ledger.getByRole("term").filter({ hasText: new RegExp(`^${t("attendance.monthConsole.summary.scope")}$`) }).locator("..").getByRole("definition");
+  await expect(ledger.getByRole("term")).toHaveText([t("attendance.monthConsole.summary.scope"), t("attendanceRecords.mark.NO_SCHEDULE")]);
+  await expect(ledger.getByRole("definition")).toHaveText([t("attendance.people", { count: 3 }), "3"]);
   await expect(admin.getByRole("button", { name: "소정대로 기록", exact: true })).toHaveCount(0);
   await expect(admin.getByRole("list", { name: "기록이 비어 있는 곳" }).getByRole("link", { name: "일정 없음 3명 보기" })).toBeVisible();
   await expectAccessible(admin, "unscheduled people and remedy");
@@ -57,15 +63,17 @@ test("일정 없음: warning → filtered people → assign one person; month sa
   await expect(admin.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   await admin.getByRole("button", { name: "자세히", exact: true }).click();
   const detail = admin.getByRole("grid", { name: /^일별 · 자세히/ });
-  const ledger = (await admin.getByText(/^근태 대상 \d+명/).innerText()).match(/^근태 대상 (\d+)명/)!;
-  await expect(detail).toHaveAttribute("aria-rowcount", String(Number(ledger[1]) + 1));
+  const ledgerPeople = Number((await inScope.innerText()).replace(/\D/g, ""));
+  await expect(detail).toHaveAttribute("aria-rowcount", String(ledgerPeople + 1));
   await expect(admin.getByText(/3명 · 정상 1 · 일정 없음 2/)).toBeVisible();
-  await admin.getByRole("button", { name: "확인 필요만", exact: true }).click();
+  // The day filter is one choice of three; 전체 lifts the narrowing.
+  const dayFilter = admin.getByRole("group", { name: t("attendance.dayConsole.filter.label"), exact: true });
+  await dayFilter.getByRole("button", { name: t("attendanceRecords.board.issuesOnly"), exact: true }).click();
   await expect(detail).toHaveAttribute("aria-rowcount", "3");
   await expect(detail.getByRole("button", { name: "일정 지정", exact: true })).toHaveCount(2);
-  await expect(admin.getByText(/^근태 대상 3명/)).toBeVisible();
-  await admin.getByRole("button", { name: "확인 필요만", exact: true }).click();
-  await expect(detail).toHaveAttribute("aria-rowcount", String(Number(ledger[1]) + 1));
+  await expect(inScope).toHaveText(t("attendance.people", { count: 3 }));
+  await dayFilter.getByRole("button", { name: t("home.inbox.filter.all"), exact: true }).click();
+  await expect(detail).toHaveAttribute("aria-rowcount", String(ledgerPeople + 1));
   await expectAccessible(admin, "detail parity at 1440");
   await atPhoneWidth(admin, () => expectAccessible(admin, "detail parity at 390"));
 

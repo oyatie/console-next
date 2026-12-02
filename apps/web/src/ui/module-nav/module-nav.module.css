@@ -78,10 +78,12 @@
   pointer-events: none;
 }
 
+/* At the bar's end, not after the last inline item: which items fold never moves it. */
 .more {
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  margin-inline-start: auto;
   padding: 0 var(--space-1);
 }
 

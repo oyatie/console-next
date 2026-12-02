@@ -6,25 +6,27 @@ import { acceptConsent, go, newContext, passkeyLogin, vendorPage } from "./flows
 import { inviteAccount } from "./access-flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { openTenant } from "./helpers/tenant";
-import { accountEntry, barControl, openAccount } from "./shell";
-import { bootEn } from "../packages/i18n/src/catalogs/boot";
+import { accountEntry, barControl, expectSignedInAs, openAccount } from "./shell";
+import { bootEn, bootKo } from "../packages/i18n/src/catalogs/boot";
 
 // My account: a second passkey (step-up with the first), sign-in with the new one, then removing the old one.
 test("my account: add a second passkey, sign in with it, remove the first", { tag: "@auth" }, async ({ browser }) => {
   const admin = await openTenant(browser, "acctco", "계정주식회사");
   const c = clickCounter();
-  // The signed-in name in the top bar opens My account.
+  // The signed-in name in the top bar opens My account: Console's account menu, then its link.
   await openAccount(admin, c.click);
-  await expect(admin.getByRole("heading", { name: "내 계정", level: 1 })).toBeVisible();
+  expect(c.done("open my account from the bar")).toBeLessThanOrEqual(2);
+  await expect(admin.getByRole("heading", { name: bootKo["shell.profile"], level: 1 })).toBeVisible();
   // Switching the language loads that locale's screen copy before the page re-renders in it.
   // The whole screen re-renders in the new language; focus stays on the language control (keyboard and screen-reader users keep their place).
   await admin.getByRole("main").getByLabel("언어").selectOption("en");
-  await expect(admin.getByRole("heading", { name: "My account", level: 1 })).toBeVisible();
+  await expect(admin.getByRole("heading", { name: bootEn["shell.profile"], level: 1 })).toBeVisible();
   await expect(admin.getByRole("heading", { name: "Passkeys" })).toBeVisible();
   await expect(admin.getByRole("main").getByLabel("Language")).toBeFocused();
   await (await barControl(admin, bar => bar.getByRole("combobox", { name: bootEn["shell.locale"], exact: true }))).selectOption("ko");
-  await expect(admin.getByRole("heading", { name: "내 계정", level: 1 })).toBeVisible();
-  await expect(admin.getByRole("banner").getByLabel("언어")).toBeFocused();
+  await expect(admin.getByRole("heading", { name: bootKo["shell.profile"], level: 1 })).toBeVisible();
+  // The switch remounts the app, closing the account menu that holds the language control: focus is back on its trigger.
+  await expect(accountEntry(admin)).toBeFocused();
   const main = admin.getByRole("main");
   // Decision #3: enrollment records no inferred privacy consent; legacy consent history stays read-only.
   await expect(main.getByText("직원 기록과 연결되지 않은 계정입니다")).toBeVisible();
@@ -40,7 +42,7 @@ test("my account: add a second passkey, sign in with it, remove the first", { ta
   await expect(passkeys.getByRole("button", { name: "패스키 1 이름 변경", exact: true })).toBeVisible();
   await expect(passkeys.getByRole("button", { name: / 삭제$/ })).toHaveCount(0);
   await expect(admin.getByRole("dialog")).toHaveCount(0);
-  await main.getByRole("button", { name: "패스키 등록", exact: true }).click();
+  await c.click(main.getByRole("button", { name: "패스키 등록", exact: true }));
   const naming = admin.getByRole("dialog", { name: "패스키 등록", exact: true });
   await naming.getByLabel("패스키 이름").fill("추가 보안 키");
   const addButton = naming.getByRole("button", { name: "패스키 등록", exact: true });
@@ -132,8 +134,8 @@ test("my account for the platform vendor shows its tier, passkey and consent wit
   // Its name: Console's trigger is labelled with it beside an initial; Classic's link is the name itself.
   const label = (await accountLink.evaluate(entry => entry.getAttribute("aria-label") ?? entry.textContent ?? "")).trim();
   await expect(main.getByRole("region", { name: "프로필", exact: true }).locator("dd").first()).toContainText(label);
-  await expect(main.getByRole("heading", { name: "내 계정", level: 1 })).toBeVisible();
-  await expect(main.getByText("플랫폼 운영")).toBeVisible();
+  await expect(main.getByRole("heading", { name: bootKo["shell.profile"], level: 1 })).toBeVisible();
+  await expect(main.getByRole("region", { name: "프로필", exact: true }).getByText("플랫폼 운영")).toBeVisible();
   await expect(main.getByText("소속", { exact: true })).toHaveCount(0);
   await expect(main.getByRole("region", { name: "동의 내역", exact: true }).locator("summary")).toContainText(/.+ · .+ 판 · 전문 보기/);
   await expect(main.getByRole("region", { name: "동의 내역", exact: true }).locator("summary")).not.toContainText(/kr-/);
@@ -177,6 +179,6 @@ test("a refused sign-in right after enrollment lands on the login screen, and th
   // Recovery waits for an explicit retry instead of starting another sign-in through autofill.
   expect(signIns).toBe(1);
   await passkeyLogin(page);
-  await expect(page.getByRole("main").getByText("김신입님", { exact: true })).toBeVisible();
+  await expectSignedInAs(page, "김신입");
   expect(signIns).toBe(2);
 });

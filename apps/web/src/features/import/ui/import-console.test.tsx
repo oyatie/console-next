@@ -44,6 +44,14 @@ test("the applied result offers each next step once, from the wizard's action ba
   }
 });
 
+// The applied result's preview and reconciliation land after the result is drawn and can run hundreds of rows long: the
+// next steps stay docked at the page's foot instead of being pushed out of view.
+test("the applied result keeps its next steps in the docked action bar", async () => {
+  const { html } = await applied(ImportConsole);
+  const bar = html.match(/<div[^>]*data-sticky="true"[^>]*>[\s\S]*?<\/div><\/div>/)?.[0] ?? "";
+  for (const label of labels()) expect(bar, label).toContain(`>${label}</a>`);
+});
+
 const skippedReport = { skipped_rows: [{ sheet: "Sheet1", row: 2, source_key: "synthetic-key", outcome: "skipped" }] } as ImportReport;
 
 test.each([[false, false], [false, true], [true, false], [true, true]] as const)("the result card keeps its own next steps only outside the Console shell (shell: %s, skipped rows: %s)", async (shell, skipped) => {

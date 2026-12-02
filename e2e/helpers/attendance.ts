@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { chooseRadio, go } from "../flows";
 import { sheet } from "../sheet";
 
@@ -15,6 +16,13 @@ export async function openAttendance(admin: Page, entry: AttendanceEntry = "dire
 export async function openSchedule(admin: Page, entry: AttendanceEntry = "direct") {
   await openAttendance(admin, entry);
   await admin.getByRole("navigation", { name: "근태 화면" }).getByRole("link", { name: "근무 일정" }).click();
+}
+
+/** A view of 근무 일정: a tab in Classic, a button of the views rail in Console. */
+export async function openScheduleView(admin: Page, view: "calendar" | "types" | "crews") {
+  await loadCatalog("ko");
+  const name = t(`attendance.view.${view}`);
+  await admin.getByRole("tab", { name }).or(admin.getByRole("navigation", { name: t("attendance.views"), exact: true }).getByRole("button", { name, exact: true })).click();
 }
 
 /** One working weekday of the pattern sheet: its four clocks. */

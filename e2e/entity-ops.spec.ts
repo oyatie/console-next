@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fillDate } from "./sheet";
 import { expectAccessible } from "./a11y";
-import { go, kstDate, koDate, option } from "./flows";
+import { go, kstDate, option, shownDate } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { expectFieldChange } from "./helpers/entity";
 import { wizardBrn, registerEntity, registerWorkplace, typeAddress } from "./setup-flows";
@@ -43,7 +43,7 @@ test("a 사업장 records 휴업 with its expected end, then 재개, and moves o
   await expectAccessible(a, "workplace suspension sheet");
   await suspend.getByRole("button", { name: "휴업", exact: true }).click();
   await expect(suspend).toBeHidden({ timeout: 15_000 });
-  await expect(panel).toContainText(`${koDate(kstDate(0))}부터 ${koDate(kstDate(90))}까지 예정`);
+  await expect(panel).toContainText(`${shownDate(kstDate(0))}부터 ${shownDate(kstDate(90))}까지 예정`);
   // Regression: another change of the suspended 사업장 keeps the expected end (it was resent as nothing and cleared).
   await panel.getByRole("button", { name: "주생산품 수정" }).click();
   const during = dialog(a, "주생산품 수정");
@@ -53,7 +53,7 @@ test("a 사업장 records 휴업 with its expected end, then 재개, and moves o
   await during.getByRole("button", { name: "변경 저장" }).click();
   await expect(during).toBeHidden({ timeout: 15_000 });
   await expect(panel).toContainText("정밀부품");
-  await expect(panel).toContainText(`${koDate(kstDate(90))}까지 예정`);
+  await expect(panel).toContainText(`${shownDate(kstDate(90))}까지 예정`);
 
   // 재개 closes it.
   await panel.getByRole("button", { name: "상태 수정" }).click();
@@ -169,5 +169,5 @@ test("a closed 법인 offers no edit verb, only 종료 정정, and a refused 정
   await a.unroute(`**/api/v1/legal-entities/${id}/close`);
   await fix.getByRole("button", { name: "종료 정정" }).click();
   await expect(fix).toBeHidden({ timeout: 15_000 });
-  await expect(a.getByRole("note")).toContainText(koDate(kstDate(-2)));
+  await expect(a.getByRole("note")).toContainText(shownDate(kstDate(-2)));
 });

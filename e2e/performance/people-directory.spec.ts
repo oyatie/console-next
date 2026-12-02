@@ -10,13 +10,14 @@ test("served directory paints its first rows within 2 seconds of the navigation 
   await importPeople(admin);
   await admin.setViewportSize({ width: 1440, height: 900 });
   await admin.addInitScript(() => {
-    const firstRow = () => document.querySelector('[role="grid"][aria-label="직원"] [role="rowheader"]');
+    // The first data row has a name and a number header cell, in an order each style sets; find the number by its text.
+    const firstRow = () => [...document.querySelectorAll('[role="grid"][aria-label="직원"] [aria-rowindex="2"] [role="rowheader"]')].find(cell => cell.textContent?.trim() === "D-0001");
     const observer = new MutationObserver(() => {
-      if (firstRow()?.textContent?.trim() !== "D-0001") return;
+      if (!firstRow()) return;
       observer.disconnect();
       requestAnimationFrame(function markVisibleRow() {
         const row = firstRow();
-        if (row?.textContent?.trim() === "D-0001" && !row.closest('[inert],[aria-hidden="true"]') && row.checkVisibility({ visibilityProperty: true })) {
+        if (row && !row.closest('[inert],[aria-hidden="true"]') && row.checkVisibility({ visibilityProperty: true })) {
           const box = row.getBoundingClientRect();
           if (box.width > 0 && box.height > 0 && box.top < innerHeight && box.bottom > 0 && box.left < innerWidth && box.right > 0) {
             performance.mark("directory:first-rows");
@@ -31,7 +32,8 @@ test("served directory paints its first rows within 2 seconds of the navigation 
   for (let run = 1; run <= 3; run++) {
     await admin.goto("/people");
     await expect(admin.getByRole("grid", { name: "직원", exact: true }).getByRole("rowheader", { name: "D-0001", exact: true })).toBeVisible();
-    await admin.waitForFunction(() => performance.getEntriesByName("directory:first-rows").length > 0);
+    // The row is already visible here, so a missing mark means the marker no longer matches the page.
+    await admin.waitForFunction(() => performance.getEntriesByName("directory:first-rows").length > 0, undefined, { timeout: 10_000 });
     const timing = await admin.evaluate(() => {
       const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
       const [paint] = performance.getEntriesByName("directory:first-rows", "mark");

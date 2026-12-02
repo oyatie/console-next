@@ -4,6 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { startOperations, tenantInSetup } from "./setup-flows";
+import { worklist } from "./helpers/worklist";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -32,27 +33,41 @@ test("Inbox ranks deadline rows before undated work and explains a failed read",
   });
   await admin.setViewportSize({ width: 1440, height: 900 });
   await admin.goto("/inbox");
-  const queue = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
-  await expect(queue.getByRole("grid")).toHaveCount(4);
-  await expect(queue.getByRole("heading", { level: 3 })).toHaveText(["기한 지남", "기한 임박", "그 뒤", "기한 없음"]);
-  const rows = queue.locator("[data-id]");
-  await expect(rows.nth(0)).toContainText("지난 기한 업무");
-  await expect(rows.nth(1)).toContainText("오늘 퇴직");
-  await expect(rows.nth(2)).toContainText("이번 주 업무");
-  await expect(rows.nth(3)).toContainText("이후 업무");
-  await expect(queue.locator("tbody .btn--primary")).toHaveCount(0);
-  const fold = queue.getByRole("button", { name: "4대보험 신고 · 2건", exact: true });
+  const { main: queue, rows } = worklist(admin);
+  // One table holds the work: the dated rows by deadline, then the undated ones.
+  await expect(queue.getByRole("grid")).toHaveCount(1);
+  const dated = [
+    ["지난 기한 업무", t("uiDeadlineChip.over", { days: 1 })],
+    ["오늘 퇴직", t("uiWorklist.today")],
+    ["이번 주 업무", t("uiDeadlineChip.left", { days: 3 })],
+    ["이후 업무", t("uiDeadlineChip.left", { days: 8 })],
+  ];
+  for (const [index, [title, remaining]] of dated.entries()) {
+    await expect(rows.nth(index)).toContainText(title!);
+    await expect(rows.nth(index).getByRole("gridcell").nth(1)).toHaveText(remaining!);
+  }
+  await expect(rows.nth(dated.length).getByRole("gridcell").nth(1)).toHaveText(t("uiWorklist.undated"));
+  await expect(rows.locator(".btn--primary")).toHaveCount(0);
+  const fold = rows.getByRole("button", { name: new RegExp(`^${t("home.part.insurance")}`) });
+  await expect(fold).toHaveAccessibleName(t("home.inbox.foldCount", { kind: t("home.part.insurance"), count: 2 }));
   await expect(fold).toHaveAttribute("aria-expanded", "false");
+  const filings = rows.getByRole("link", { name: t("home.inbox.open"), exact: true }).and(admin.locator('[href="/statutory?event=event"]'));
+  await expect(filings).toHaveCount(0);
+  const folded = await rows.count();
   await fold.click();
   await expect(fold).toHaveAttribute("aria-expanded", "true");
-  await expect(queue.getByRole("link", { name: "4대보험 신고 열기", exact: true })).toHaveCount(2);
+  await expect(rows).toHaveCount(folded + 1);
+  // Each filing in the fold opens its 4대보험 신고.
+  await expect(filings).toHaveCount(2);
   await fold.click();
+  await expect(rows).toHaveCount(folded);
   await admin.locator("main").evaluate(el => { el.scrollTop = 0; });
   const walk = async (width: number) => {
-    await expect(queue.getByRole("grid", { name: "기한 임박", exact: true }).getByRole("row").last()).toBeInViewport();
-    await expect(queue.getByText("오늘 퇴직", { exact: true })).toHaveCount(1);
-    await expect(queue.getByRole("button", { name: "명부 확인 1 작업", exact: true })).toHaveCount(0);
-    await expectAccessible(admin, `Home deadline groups at ${width}px`);
+    await expect(rows.nth(dated.length - 1)).toBeInViewport();
+    await expect(rows.filter({ hasText: "오늘 퇴직" })).toHaveCount(1);
+    // A row offers its one action in place; the fold is the only button among the rows.
+    await expect(rows.getByRole("button")).toHaveCount(1);
+    await expectAccessible(admin, `Inbox deadline order at ${width}px`);
     for (const theme of ["light", "dark"]) {
       await admin.locator("html").evaluate((el, value) => el.dataset.theme = value, theme);
       expect(await rows.evaluateAll(elements => elements.flatMap(row => {
@@ -70,15 +85,17 @@ test("Inbox ranks deadline rows before undated work and explains a failed read",
   await atPhoneWidth(admin, async () => {
     await fits(admin, "업무함 기한 그룹");
     await walk(390);
-    await expect(queue.getByRole("link", { name: "인사 확인하고 퇴직 처리", exact: true })).toBeVisible();
-    await expect(queue.getByRole("button", { name: "오늘 퇴직 작업", exact: true })).toHaveCount(0);
+    // The exit due today opens its HR confirmation.
+    const exit = rows.filter({ hasText: "오늘 퇴직" }).getByRole("link", { name: t("home.inbox.open"), exact: true });
+    await expect(exit).toBeVisible();
+    await expect(exit).toHaveAttribute("href", "/people/exits/exit?act=confirm_exit");
   });
   await admin.unroute(/\/api\/v1\/me\/action-inbox(\?|$)/);
   await admin.route(/\/api\/v1\/me\/action-inbox(\?|$)/, route => route.fulfill({
     status: 500, contentType: "application/json", json: { error: { code: "internal", message: "unavailable" } },
   }));
   await admin.reload();
-  await expect(queue.getByRole("heading", { name: "불러오지 못했습니다", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(queue.getByRole("heading", { name: t("common.loadFailed.title"), exact: true })).toBeVisible({ timeout: 30_000 });
   const walkFailure = async (width: number) => {
     await fits(admin, "업무함 불러오기 실패");
     await expectAccessible(admin, `Home load-failed at ${width}px`);

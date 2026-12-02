@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test, vi } from "vitest";
-import { api, configure, peopleDataHealthApi, type Platform } from "./index";
+import { api, configure, type Platform } from "./index";
+import { peopleDataHealthApi } from "./people-data-health";
 
 const passkeys: Platform["passkeys"] = { get: async () => null, create: async () => null };
 afterEach(() => vi.unstubAllGlobals());

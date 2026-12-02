@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, takeCode, unique, vendorPage } from "./flows";
 import { registerEntity, registerWorkplace, SECOND } from "./setup-flows";
-import { box, leaveScreen } from "./structure-flows";
+import { box, leaveScreen, revealUnit } from "./structure-flows";
 
 // The tenant is the customer account; its legal entities are the top-level organization nodes.
 
@@ -24,7 +24,6 @@ async function expectNoCompanyNode(page: Page) {
   // Negative: no node carries the account's name or a 회사 kind label (a node's name reads "name, level, headcount").
   await expect(tree.getByRole("treeitem", { name: new RegExp(TENANT) })).toHaveCount(0);
   await expect(tree.getByRole("treeitem", { name: /(^|, )회사(\(그룹\))?(,|$)/ })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "보고 있는 위치" })).not.toContainText(TENANT);
   await expect(page.getByRole("main")).not.toContainText(/회사\(그룹\)/);
   // The root is an unboxed header, and the 법인 are the top boxes.
   const all = await boxes(page);
@@ -67,6 +66,13 @@ test("the account's name is never a company node: the 법인 are the top of the 
   await expect(admin.locator('[data-box][data-level="tenant"]')).toContainText("전체 · 법인 1개");
   await expectNoCompanyNode(admin);
   await expectAccessible(admin, "structure chart (one 법인, no company root)");
+  // Below the root the chart draws its crumbs back to the whole (Console draws none at the root): none names the account.
+  await revealUnit(admin, "주식회사 가나정밀");
+  await admin.keyboard.press("f");
+  const crumbs = admin.getByRole("navigation", { name: "보고 있는 위치" });
+  await expect(crumbs).toContainText("주식회사 가나정밀");
+  await expect(crumbs).not.toContainText(TENANT);
+  await go(admin, "/org");
 
   // Two 법인: side by side under 「전체 · 법인 2개」, still no company node; added from the header's own entries.
   await admin.getByRole("group", { name: "전체에 추가" }).getByRole("link", { name: "법인 추가" }).click();

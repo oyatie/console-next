@@ -14,12 +14,12 @@ import { DocRailBody, DocRailSection } from "../../../ui/patterns/document-decis
 import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { Receipt } from "../../../ui/receipt/receipt";
-import { focusSoon } from "../../../lib/react/announce";
+import { focusSoon, onUserInput } from "../../../lib/react/announce";
 import { usePageActive } from "../../../lib/react/page-active";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { freshOnOpen } from "../../../lib/query";
-import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
+import { ReadSkeleton, Skeleton } from "../../../ui/skeleton/skeleton";
 import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { EXIT_CASE_STATUS, LIFECYCLE_STATE, labeled } from "../../../lib/labels";
 import { EXIT_FEATURES, authzApplies, authzQuery } from "../../../reference/authz/api";
@@ -100,6 +100,10 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
   const settings = useQuery({ ...settingsQuery, enabled: Boolean(c) });
   const dueSoonDays = settings.data?.items.find((item) => item.key === "display.deadline_due_soon_days")?.value;
   const ready = !authz.isPending || !authzApplies();
+  // The head's links and the facts follow the reader's grants as last read (the menu's own): known, they are drawn with
+  // the case; unknown, neither is drawn, so nothing turns into something else under the reader when they land.
+  const grants = useQuery({ ...authzQuery, enabled: authzApplies() });
+  const grantsKnown = !authzApplies() || grants.data !== undefined || grants.isError;
   const actions = useCaseActions(c ?? ({ employee_id: "", next_actions: [] } as unknown as Case));
   const offered = Boolean(c && act && actions.usable.some((k) => k === act));
   const fromAct = ready && offered && act && !isForward(act as BackKey) ? (act as BackKey) : null;
@@ -108,11 +112,15 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
   const [receipt, setReceipt] = useState<string | null>(null);
   const pageActive = usePageActive();
   const handled = useRef(false);
+  const settled = Boolean(c && ready && !trail.isPending);
+  // A key or pointer press while the step is still loading is the user's own move: focus stays where they put it.
+  useEffect(() => onUserInput(() => { handled.current = true; }), []);
+  // The step's form is drawn once the trail settles, however long that takes: focus it then, once.
   useEffect(() => {
-    if (!c || !act || !ready || handled.current) return;
+    if (!settled || !act || handled.current) return;
     handled.current = true;
     if (offered && act === actions.forward) focusSoon("exit-now");
-  }, [c, act, ready, offered, actions.forward]);
+  }, [settled, act, offered, actions.forward]);
   const clearAct = () => void navigate({ search: {}, replace: true });
   const close = () => { setClosing(null); clearAct(); };
   const done = (message: string) => {
@@ -122,7 +130,6 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
     clearAct();
     focusSoon("exit-receipt", "exit");
   };
-  const settled = Boolean(c && ready && !trail.isPending);
   const statusChip = c ? labeled(EXIT_CASE_STATUS, c.status) : null;
 
   return (
@@ -133,7 +140,7 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
         title: t("exit.list.title"), recordTitle: c && t("exit.page.title", { name: c.employee_name }),
         titleId: "exit",
         meta: c ? <>{c.employee_number ? <bdi className="code">{c.employee_number}</bdi> : null}<StatusChips c={c} /></> : undefined,
-        actions: c ? (
+        actions: c && grantsKnown ? (
           <>
             {toList ? <Link to="/people/exits" className={buttonClass("secondary", { size: "sm" })}>{t("exit.list.title")}</Link> : <Link to="/" className={buttonClass("secondary", { size: "sm" })}>{t("home.title")}</Link>}
             {c.exit_reason_code === "GROUP_TRANSFER" && c.exit_event_state !== "APPLY_FAILED" && (
@@ -165,11 +172,17 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
         ) : undefined
       }
       start={
-        settled && c ? (
+        // The facts rail holds its place while the case's other reads settle, so the document beside it never moves. On a
+        // phone the facts sit above the document: once the grants are known they are drawn at once, not when the trail lands.
+        c ? (
           <DocRailSection label={t("exit.facts")}>
             <PaneHead title={t("exit.facts")} />
             <DocRailBody>
-              <CasePanel c={c} trailUnavailable={trail.isError} consoleMode><ExitPaymentTiming caseId={c.id} deadlines={c.settlement_deadlines} /></CasePanel>
+              {grantsKnown ? (
+                <CasePanel c={c} trailUnavailable={trail.isError} consoleMode><ExitPaymentTiming caseId={c.id} deadlines={c.settlement_deadlines} /></CasePanel>
+              ) : (
+                <Skeleton bones={["block"]} label={t("common.loading")} />
+              )}
             </DocRailBody>
           </DocRailSection>
         ) : undefined
@@ -240,12 +253,13 @@ function CaseBody({ c }: { c: Case }) {
   const [receipt, setReceipt] = useState<string | null>(null);
   const pageActive = usePageActive();
   const handled = useRef(false);
-  // A forward step the link names is the inline form: focus it once.
+  useEffect(() => onUserInput(() => { handled.current = true; }), []);
+  // A forward step the link names is the inline form, drawn once the trail settles: focus it then, once.
   useEffect(() => {
-    if (!act || !ready || handled.current) return;
+    if (!act || !ready || trail.isPending || handled.current) return;
     handled.current = true;
     if (offered && act === forward) focusSoon("exit-now");
-  }, [act, ready, offered, forward]);
+  }, [act, ready, trail.isPending, offered, forward]);
   const clearAct = () => void navigate({ search: {}, replace: true });
   const close = () => {
     setClosing(null);

@@ -13,7 +13,10 @@ import { PhaseLine } from "./phase-line";
 
 export const order = 127;
 
-/** A list page's head, a command strip with inline filters, and a record's band head with crumbs and route tabs. */
+/**
+ * A list page's head, a command strip with inline filters, a command strip whose phase sentence takes the line under
+ * it, and a record's band head with crumbs and route tabs.
+ */
 export default function PageHeadGallery() {
   return (
     <PageHeadingLevel value={2}>
@@ -54,6 +57,14 @@ export default function PageHeadGallery() {
             }
             tools={<Button>{tg("pageHead.export")}</Button>}
             primary={<Button variant="primary">{tg("pageHead.add")}</Button>}
+          />
+        </div>
+        <div data-page-head-demo="phase-below">
+          <PageHead
+            band
+            title={tg("pageHead.list")}
+            meta={<PhaseLine phase="operating" below>{tg("pageHead.operating")}</PhaseLine>}
+            tools={<Button>{tg("pageHead.export")}</Button>}
           />
         </div>
         <div data-page-head-demo="record">

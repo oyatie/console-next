@@ -29,6 +29,7 @@ beforeAll(async () => {
         import { TenantHead } from '/apps/web/src/shell/top-bar/tenant-head.tsx';
         import { NeedsMeMenu } from '/apps/web/src/shell/top-bar/needs-me.tsx';
         import { AccountMenu } from '/apps/web/src/shell/top-bar/account-menu.tsx';
+        import { useConsoleCounts } from '/apps/web/src/shell/console/use-console-counts.ts';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         await setLocale('ko');
@@ -37,13 +38,17 @@ beforeAll(async () => {
         const tenant = { name: '이름이 아주 긴 고객 계정 이름 전체', phase: location.hash === '#operating' ? 'OPERATING' : 'SETUP', go_live_at: null };
         function RouteMarker() {
           const { state } = useLocation();
-          return location.hash === '#pending' ? React.createElement('span', { hidden: true, 'data-route-key': state["__TSR_key"] }) : null;
+          return location.hash.endsWith('pending') ? React.createElement('span', { hidden: true, 'data-route-key': state["__TSR_key"] }) : null;
+        }
+        function ConsoleCount() {
+          const { inboxName, inboxCount } = useConsoleCounts(true);
+          return React.createElement('a', { id: 'test-console-count', href: '/inbox', 'aria-label': inboxName ?? String(inboxCount) });
         }
         const root = createRootRoute({ component: () => React.createElement('main', null,
           React.createElement(RouteMarker),
           React.createElement('header', { className: 'top' },
             React.createElement(TenantHead, { tenant }),
-            React.createElement(NeedsMeMenu, { id: 'test-needs-me' }),
+            location.hash.startsWith('#console') ? React.createElement(ConsoleCount) : React.createElement(NeedsMeMenu, { id: 'test-needs-me' }),
             React.createElement(AccountMenu, { id: 'test-account', name: '남궁가나다라마바사 전체 이름', onLogout: () => document.body.dataset.logout = 'yes' }))) });
         const router = createRouter({ routeTree: root.addChildren([createRoute({ getParentRoute: () => root, path: '/people' })]), history: createMemoryHistory({ initialEntries: ['/people'] }) });
         function App() {
@@ -154,6 +159,26 @@ test.each(["route ready", "open panel", "deadline"])("a cold background inbox wa
     if (release === "route ready") await page.locator("[data-route-key]").evaluate(marker => marker.setAttribute("data-route-ready", "/people"));
     if (release === "open panel") await button.click();
     await element(button).toHaveAccessibleName(t("shell.needsMe.count", { count: 3 }));
+    expect(reads).toBe(1);
+  } finally {
+    page.off("request", countRead);
+  }
+});
+
+test.each(["route ready", "deadline"])("the Console shell's cold inbox count waits for %s", async release => {
+  let reads = 0;
+  const countRead = (request: { url(): string }) => {
+    if (new URL(request.url()).pathname === "/api/v1/me/action-inbox") reads++;
+  };
+  page.on("request", countRead);
+  try {
+    await open("#console-pending");
+    const count = page.locator("#test-console-count");
+    await element(count).toHaveAccessibleName(t("shell.needsMe.loading"));
+    expect(reads).toBe(0);
+    if (release === "route ready") await page.locator("[data-route-key]").evaluate(marker => marker.setAttribute("data-route-ready", "/people"));
+    // The arrival releases the count well inside the 1.5 s deadline that otherwise would.
+    await element(count).toHaveAccessibleName("3", { timeout: release === "route ready" ? 1000 : 5000 });
     expect(reads).toBe(1);
   } finally {
     page.off("request", countRead);

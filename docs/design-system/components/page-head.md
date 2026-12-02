@@ -3,7 +3,7 @@
 
 `PageHead` is the header and command strip of a screen or embedded section, accompanied by `PageHeadActions`, `Crumbs`, `PhaseLine`, and `AsOf`.
 
-It lives in `apps/web/src/ui/page-head`: the components in `page-head.tsx`, `page-head-actions.tsx`, `crumbs.tsx`, `phase-line.tsx`, and `as-of.tsx`, their styles in `page-head.module.css`, and their gallery entry in `page-head.gallery.tsx`.
+It lives in `apps/web/src/ui/page-head`: the components in `page-head.tsx`, `page-head-actions.tsx`, `crumbs.tsx`, `phase-line.tsx`, and `as-of.tsx`, their styles in `page-head.module.css` (`AsOf`'s in `as-of.module.css`), and their gallery entry in `page-head.gallery.tsx`.
 
 ## When to use it, and when not
 
@@ -20,7 +20,7 @@ Use `PageHead` once at the top of a screen (or with `PageHeadingLevel` set to `2
 - **Breadcrumb trail (`Crumbs`):** optional `<nav>` with an `<ol>` of ancestor links and `aria-current="page"` current text.
 - **Command row:**
   1. `<h1>` (or `<h2>` when `PageHeadingLevel` is `2`, including when `PagePhoneHeader` reports `shellOwnsH1: true`) with `tabIndex={-1}` for programmatic post-navigation focus.
-  2. `meta`: status chips, `PhaseLine`, or registration codes beside the title.
+  2. `meta`: status chips, `PhaseLine`, or registration codes beside the title. In a Console band head, a `PhaseLine` marked `below` (a sentence too long to share the row) takes the line under the command row instead.
   3. `filters`: inline filter controls (such as segmented toggles or quick find controls) before the flexible spacer.
   4. Flexible spacer pushing command slots to the trailing edge.
   5. `actions` (`PageHeadActions`), `tools`, and the single `primary` command.
@@ -108,6 +108,7 @@ At `--phone` (`<= 767px`), `.secondary` buttons in `PageHeadActions` collapse in
 | --- | --- | --- | --- | --- |
 | `children` | yes | `ReactNode` |  |  |
 | `phase` | yes | `"operating" \| "setup"` |  |  |
+| `below` | no | `boolean` |  |  |
 
 <!-- /ds:props -->
 
@@ -125,12 +126,13 @@ At `--phone` (`<= 767px`), `.secondary` buttons in `PageHeadActions` collapse in
 
 ## Tokens it reads
 
+The page head's own stylesheet:
+
 <!-- ds:tokens apps/web/src/ui/page-head/page-head.module.css -->
 
 | Token | Read by |
 | --- | --- |
 | `--border` | `border-bottom` |
-| `--control-border` | `border` |
 | `--control-h` | `min-height` |
 | `--faint` | `color` |
 | `--fw-medium` | `font-weight` |
@@ -139,20 +141,38 @@ At `--phone` (`<= 767px`), `.secondary` buttons in `PageHeadActions` collapse in
 | `--lh-tight` | `line-height` |
 | `--ok-solid` | `background` |
 | `--primary` | `background` |
-| `--radius` | `border-radius` |
-| `--space-1` | `border-radius`, `gap`, `height` |
+| `--space-1` | `border-radius`, `gap` |
 | `--space-2` | `gap`, `height`, `width` |
 | `--space-3` | `gap`, `padding` |
 | `--space-4` | `padding` |
 | `--space-6` | `padding` |
 | `--steel` | `color` |
 | `--surface` | `background` |
-| `--target` | `height` |
 | `--text-lg` | `font-size` |
 | `--text-sm` | `font-size` |
 | `--text-xl` | `font-size` |
 | `--text-xs` | `font-size` |
 | `--toolbar-h` | `min-height` |
 | `--toolbar-py` | `padding` |
+
+<!-- /ds:tokens -->
+
+`AsOf`'s stylesheet:
+
+<!-- ds:tokens apps/web/src/ui/page-head/as-of.module.css -->
+
+| Token | Read by |
+| --- | --- |
+| `--control-border` | `border` |
+| `--fw-medium` | `font-weight` |
+| `--ink` | `color` |
+| `--radius` | `border-radius` |
+| `--space-1` | `height` |
+| `--space-2` | `gap` |
+| `--space-3` | `padding` |
+| `--steel` | `color` |
+| `--surface` | `background` |
+| `--target` | `height` |
+| `--text-sm` | `font-size` |
 
 <!-- /ds:tokens -->

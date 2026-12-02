@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -40,6 +40,23 @@ import s from "./statutory-console.module.css";
 function selectedTasksFrom(rows: FilingTask[], sel: Selection): FilingTask[] {
   if (sel.kind === "all") return rows.filter((r) => !sel.excluded.has(taskKey(r)));
   return rows.filter((r) => sel.ids.has(taskKey(r)));
+}
+
+/**
+ * The screen's two sections, as links. The router would mark the insurance link (no tab) current on the register view
+ * too, its search being part of the register's: exact matching leaves only the open section current.
+ */
+export function StatutorySections({ tab, site, date }: { tab: "insurance" | "register"; site?: string; date?: string }) {
+  return (
+    <TabNav label={t("statutory.title")} overflow="scroll">
+      <Link className={tabClass} to="/statutory" search={{ site, date }} activeOptions={{ exact: true, includeSearch: true }} aria-current={tab === "insurance" ? "page" : undefined}>
+        {t("statutory.insurance")}
+      </Link>
+      <Link className={tabClass} to="/statutory" search={{ tab: "register", site, date }} activeOptions={{ exact: true, includeSearch: true }} aria-current={tab === "register" ? "page" : undefined}>
+        {t("statutory.register")}
+      </Link>
+    </TabNav>
+  );
 }
 
 export function StatutoryConsole({ baseline }: { baseline: () => ReactNode }) {
@@ -98,14 +115,7 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
     placeholderData: keepPreviousData,
   });
 
-  const openedRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const linked = search.filing && tasks.data?.items.find((task) => task.filing_obligation_id === search.filing);
-    if (linked && linked.state !== "LEGAL_REVIEW" && openedRef.current !== search.filing) {
-      openedRef.current = search.filing;
-      setInspectedId(taskKey(linked));
-    }
-  }, [search.filing, tasks.data]);
+  const [openedFiling, setOpenedFiling] = useState<string>();
 
   const undo = useCommand({
     run: (task: FilingTask, key) => recordFiling(task, { expected_version: task.version, action: "UNDO" }, key),
@@ -117,6 +127,17 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
   const allItems = tasks.data?.items ?? [];
   const visibleRows = urgentOnly ? allItems.filter((r) => r.due_in_days != null && r.due_in_days <= 7) : allItems;
   const inspectedTask = visibleRows.find((r) => taskKey(r) === inspectedId) ?? allItems.find((r) => taskKey(r) === inspectedId) ?? null;
+  // A settled read that no longer lists the open filing (an undo takes it out of the done view) ends its inspection: kept, the
+  // pane would open again by itself on the next read that lists it, and narrow the list under the reader.
+  if (inspectedId && !inspectedTask && tasks.data && !tasks.isPlaceholderData) setInspectedId(null);
+  // A linked filing opens once, in the render its row first appears in: opened a frame later, the pane would narrow a
+  // list already drawn wide. It is set after the check above, so a link whose read answers at once (from the cache)
+  // opens over the inspection it replaces.
+  const linked = search.filing && openedFiling !== search.filing ? tasks.data?.items.find((task) => task.filing_obligation_id === search.filing) : undefined;
+  if (linked && linked.state !== "LEGAL_REVIEW") {
+    setOpenedFiling(search.filing);
+    setInspectedId(taskKey(linked));
+  }
 
   const [regAfter, setRegAfter] = useState<string>();
   const [purpose, setPurpose] = useState<string | null>(null);
@@ -188,14 +209,7 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
       q={mainQuery}
       tabs={
         <div className={s.tabStrip}>
-          <TabNav label={t("statutory.title")} overflow="scroll">
-            <Link className={tabClass} to="/statutory" search={{ site: search.site, date: search.date }} aria-current={tab === "insurance" ? "page" : undefined}>
-              {t("statutory.insurance")}
-            </Link>
-            <Link className={tabClass} to="/statutory" search={{ tab: "register", site: search.site, date: search.date }} aria-current={tab === "register" ? "page" : undefined}>
-              {t("statutory.register")}
-            </Link>
-          </TabNav>
+          <StatutorySections tab={tab} site={search.site} date={search.date} />
         </div>
       }
       head={{
@@ -211,7 +225,8 @@ function StatutoryConsoleContent({ baseline }: { baseline: () => ReactNode }) {
             value={state}
             onChange={(next) => { setState(next); setAfter(undefined); setSelection(NO_SELECTION); }}
             items={[
-              { id: "PENDING", label: t("statutory.pending"), count: tasks.data?.pending },
+              // An empty count keeps its place until the read lands, so the controls after it never move.
+              { id: "PENDING", label: t("statutory.pending"), count: tasks.data?.pending ?? null },
               { id: "DONE", label: t("statutory.done") },
             ]}
           />

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
+import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { ChevronLeft, ChevronRight, FileText, Lock, MoreHorizontal, MoveRight, Pencil, Printer } from "lucide-react";
 import { EMPLOYEE_STATUS, EMPLOYMENT_TYPE, LIFECYCLE_EVENT, label, labeled } from "../../../lib/labels";
@@ -54,7 +55,7 @@ const PATH_SEP = " › ";
 function buildCardMeta({
   d, c, own, today, certsCount, documents, tab, act, jumpTo, onTab, go, open, pos, dismiss,
 }: {
-  d: Detail; c: ReturnType<typeof useCard>; own: boolean; today: string; certsCount?: number;
+  d: Detail; c: ReturnType<typeof useCard>; own: boolean; today: string; certsCount?: number | null;
   documents: boolean; tab: CardTab; act?: string; jumpTo: (id: string) => void;
   onTab: (t: CardTab) => void; go: (other: string) => void; open: (next: string, from?: string) => void;
   pos: UnitPosition | null; dismiss: () => void;
@@ -81,11 +82,12 @@ function buildCardMeta({
   useEffect(() => dismiss(), [act, tab, dismiss]);
   const hl = act?.startsWith("fix:") ? act.slice(4) : undefined;
   useEffect(() => {
-    const row = hl ? document.getElementById(`f-${hl}`) : null;
+    // The row is drawn once the sections are.
+    const row = hl && c.settled ? document.getElementById(`f-${hl}`) : null;
     row?.setAttribute("data-edit", "");
     row?.scrollIntoView({ block: "center" });
     return () => row?.removeAttribute("data-edit");
-  }, [hl]);
+  }, [hl, c.settled]);
 
   const status = labeled(EMPLOYEE_STATUS, e.status ?? "UNKNOWN");
   const span = e.hire_date ? serviceSpan(e.hire_date, today) : null;
@@ -141,7 +143,7 @@ function buildCardMeta({
           {d.employment?.employment_type ? <Chip>{label(EMPLOYMENT_TYPE, d.employment.employment_type)}</Chip> : null}
           {next ? <Chip tone="info">{t("people.nextEvent.chip")}</Chip> : null}
           {c.manage ? <BindingReviewChip subjectId={e.id} required={e.identity_review_required} onOpen={() => open("identity")} /> : e.identity_review_required ? <Chip tone="warn">{t("people.identityReview")}</Chip> : null}
-          {certsCount !== undefined ? <Chip tone="outline">{t("people.panel.certsCount", { count: certsCount })}</Chip> : null}
+          {certsCount != null ? <Chip tone="outline">{t("people.panel.certsCount", { count: certsCount })}</Chip> : null}
         </>
       ),
       actions: c.editable ? (
@@ -165,7 +167,7 @@ function buildCardMeta({
 }
 
 export function LoadedConsoleCard(props: {
-  d: Detail; q: ReadState; act?: string; back?: string; tab: CardTab; documents: boolean; certsCount?: number;
+  d: Detail; q: ReadState; act?: string; back?: string; tab: CardTab; documents: boolean; certsCount?: number | null;
   actionsOpened: boolean; done: Done | null; setDone: (d: Done | null) => void; current: string;
   contract: ContractEdit; setContract: (c: ContractEdit) => void; open: (next: string, from?: string) => void;
   close: () => void; onTab: (t: CardTab) => void; go: (other: string) => void; jumpTo: (id: string) => void;
@@ -204,7 +206,7 @@ export function LoadedConsoleCard(props: {
       strip={tab === "card" && c.readable ? <RegisterStrip c={c} onJump={jumpTo} /> : undefined}
       sections={
         tab === "card" ? (
-          c.readable ? (
+          c.readable ? (c.settled ? (
             <>
               <SecPersonal c={c} quick={quick} onFix={fix} />
               <SecJob c={c} calm onFix={fix} onAct={open} onTab={() => onTab("events")} onContract={() => (setContract({ kind: "new" }), focusSoon("contracts"))} />
@@ -215,7 +217,7 @@ export function LoadedConsoleCard(props: {
               <SecRestricted c={c} />
               <SecDocs />
             </>
-          ) : (
+          ) : <Skeleton bones={["title", "row", "row", "row"]} label={t("common.loading")} />) : (
             <>
               <SecJob c={c} calm onFix={fix} onAct={open} onTab={() => onTab("events")} />
               <Gate icon={<Lock size={16} aria-hidden="true" />}>{t("empCard.reader.locked")}</Gate>

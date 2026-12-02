@@ -64,6 +64,15 @@ test("an account with no employee record has no certificates tab, since it holds
   expect(await nav.getByRole("link", { name: t("shell.link.certificates"), exact: true }).count()).toBe(0);
 });
 
+test("on a phone an employee whose own read fails keeps the self-service bar the menu it remembers was drawn in", async () => {
+  const hrefs = (nav: Awaited<ReturnType<typeof openPhoneShell>>) => nav.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")));
+  const nav = await openPhoneShell();
+  await expect.poll(() => hrefs(nav)).toContain("/leave");
+  const before = await hrefs(nav);
+  await openPhoneShell("LINKED", { refused: "/api/v1/users/me" });
+  await expect.poll(() => hrefs(nav)).toEqual(before);
+});
+
 /** Appends `html` to the phone screen and returns each `[data-probe]` element's page offset. */
 async function grow(html: string) {
   return page.evaluate(markup => {

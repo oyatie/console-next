@@ -1,7 +1,7 @@
 {
   "baseline": {
-    "apps/web/src/features/entity/ui/nts-check.tsx#NtsCheck": 23,
-    "apps/web/src/features/entity/ui/nts-preview.tsx#NtsPreview": 32,
+    "apps/web/src/features/entity/ui/nts-check.tsx#NtsCheck": 21,
+    "apps/web/src/features/entity/ui/nts-preview.tsx#NtsPreview": 30,
     "apps/web/src/features/platform/ui/key-notices.tsx#KeyNotices": 2
   },
   "newScreens": {

@@ -1,9 +1,11 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { loadCatalog } from "@console/i18n";
 import { expectAccessible } from "./a11y";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { tenantNameField, tenantOnboardSubmit, tenantSlugField, firstSignIn, go, newContext, passkeyLogin, takeCode, unique, vendorPage } from "./flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { firstWorkplace } from "./helpers/entity";
+import { statutorySection } from "./helpers/statutory";
 import { quickWorkplace } from "./helpers/structure";
 import { registerEntity, SECOND, setupRail } from "./setup-flows";
 import { box, revealUnit } from "./structure-flows";
@@ -13,6 +15,7 @@ import { box, revealUnit } from "./structure-flows";
 // drag shows the server's refusal and leaves the last read visible.
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.beforeAll(() => loadCatalog("ko"));
 
 const HOLD = "주식회사 가나홀딩스";
 const LAB = "주식회사 가나랩";
@@ -40,7 +43,9 @@ async function elsewhere(browser: Browser, page: Page) {
 async function statutoryFirst(page: Page) {
   await go(page, "/statutory?tab=register");
   // go() changes the URL before the lazy screen renders: wait for it, or the click lands on the page before.
-  await expect(page.getByRole("tab", { name: "근로자 명부", selected: true })).toBeVisible();
+  await expect(statutorySection(page, "register")).toHaveAttribute("aria-current", "page");
+  // Only the open section is current, as only the selected tab was.
+  await expect(statutorySection(page, "insurance")).not.toHaveAttribute("aria-current", "page");
   await page.getByRole("main").getByRole("button", { name: /사업장/ }).click();
   const first = await page.getByRole("option", { name: /주식회사 가나/ }).first().textContent();
   await page.keyboard.press("Escape");

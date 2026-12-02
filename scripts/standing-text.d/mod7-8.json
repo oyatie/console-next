@@ -1,11 +1,11 @@
 {
   "baseline": {
-    "apps/web/src/features/payroll/ui/employee-pay-console.tsx#EmployeePayConsole": 25,
+    "apps/web/src/features/payroll/ui/employee-pay-console.tsx#EmployeePayConsole": 23,
     "apps/web/src/features/payroll/ui/payroll-home-console.tsx#PayrollHomeConsole": 21,
-    "apps/web/src/features/payroll/ui/payroll-setup-console.tsx#PayrollSetupConsole": 37,
+    "apps/web/src/features/payroll/ui/payroll-setup-console.tsx#PayrollSetupConsole": 35,
     "apps/web/src/features/payroll/ui/reference-console.tsx#PayrollReferenceConsole": 15,
-    "apps/web/src/features/payroll/ui/run-create-console.tsx#PayrollRunCreateConsole": 31,
-    "apps/web/src/features/statutory/ui/statutory-console.tsx#StatutoryConsole": 48
+    "apps/web/src/features/payroll/ui/run-create-console.tsx#PayrollRunCreateConsole": 29,
+    "apps/web/src/features/statutory/ui/statutory-console.tsx#StatutoryConsole": 46
   },
   "newScreens": {
     "apps/web/src/features/payroll/ui/employee-pay-console.tsx#EmployeePayConsole": {

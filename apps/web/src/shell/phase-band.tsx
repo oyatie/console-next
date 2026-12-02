@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { session } from "@console/api";
 import { cancelledRecoveryNotice, dismissCancelledRecoveryNotice, subscribeCancelledRecovery } from "@console/api/recovery-notice";
 import { useQuery } from "@tanstack/react-query";
+import { useMatches } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { codeText } from "../lib/labels";
 import { isAnswer } from "../lib/react/query-defaults";
@@ -37,9 +38,16 @@ export function PhaseBand({ children, operatingSince }: { children: ReactNode; o
   const useIdentity = needsTimestamp && readable && access.isSuccess && access.data.phase === "OPERATING"
     && canReadSetupChecklist(access.data) && operatingSince !== undefined && settings.isSuccess && settings.data.items !== undefined;
   const [settled, setSettled] = useState(() => deadlines.get(principal) === null);
-  const decided = settled || (access.data !== undefined || access.failureCount > 0)
+  const answered = (access.data !== undefined || access.failureCount > 0)
     && (access.data?.phase === "SETUP" || useIdentity || !q.isPending || q.failureCount > 0);
+  const decided = settled || answered;
   if (decided && !settled) setSettled(true);
+  // A page the deadline drew before its band's reads answered keeps that look: a band landing in its head later would
+  // push its controls. The next page draws with it.
+  const page = useMatches({ select: matches => matches.at(-1)?.pathname });
+  const [revealed, setRevealed] = useState<{ page: typeof page; late: boolean }>();
+  if (decided && revealed?.page !== page) setRevealed({ page, late: !answered });
+  const late = revealed && revealed.page === page ? revealed.late : decided && !answered;
   useEffect(() => {
     if (decided) {
       if (principal) deadlines.set(principal, null);
@@ -73,7 +81,13 @@ export function PhaseBand({ children, operatingSince }: { children: ReactNode; o
   const autoCancelled = useSyncExternalStore(subscribeCancelledRecovery, cancelledRecoveryNotice, () => false);
   // Access can observe go-live before the matching checklist refresh supplies its receipt.
   const transitioning = access.data?.phase === "OPERATING" && data?.phase === "SETUP" && q.isFetching;
-  const slot = transitioning ? <div className={s.band} aria-hidden="true" /> : <PhaseSlot phase={band === "started" && dismissed === receipt ? null : band} text={text} dismiss={dismiss} />;
+  // Go-live seen from another session ends setup between inputs: the page drawn in setup keeps its band's row, empty,
+  // until the next page, as the main menu keeps its entries. A receipt that follows takes the row.
+  const [setupOn, setSetupOn] = useState<string>();
+  const keep = band === "setup" ? page : band === null && access.data?.phase === "OPERATING" && setupOn === page ? setupOn : undefined;
+  if (keep !== setupOn) setSetupOn(keep);
+  const ended = band === null && keep !== undefined;
+  const slot = late ? null : transitioning || ended ? <div className={s.band} data-phase-slot aria-hidden="true" /> : <PhaseSlot phase={band === "started" && dismissed === receipt ? null : band} text={text} dismiss={dismiss} />;
   return <PagePhase value={{ slot, settled: decided }}>
     {!decided && <div className="page"><Skeleton bones={["crumb", "title", "line", "row", "row", "row"]} label={t("common.loading")} /></div>}
     <div className={s.content} data-phase-pending={!decided || undefined} inert={!decided} aria-hidden={!decided || undefined}>

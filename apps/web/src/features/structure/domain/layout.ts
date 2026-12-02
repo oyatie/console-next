@@ -208,18 +208,35 @@ export function expandedFor(focus: ChartNode, depth: Depth): Set<string> {
 }
 
 type Spot = "above" | "below" | "right" | "left";
-type ToolsSpot = { side: Spot; x: number; y: number; overlap: number };
+export type ToolsSpot = { side: Spot; x: number; y: number; overlap: number };
+type Area = { x: number; y: number; w: number; h: number };
 /** Whether a `w` × `h` rect at (x, y) covers no box other than `except`. */
 export const freeAt = (L: Layout, x: number, y: number, w: number, h: number, except?: Box) =>
   !L.boxes.some((o) => o !== except && o.x < x + w && o.x + o.w > x && o.y < y + h && o.y + o.h > y);
 
+const bounds = (L: Layout, visible?: Area) => ({
+  left: Math.max(0, visible?.x ?? 0), top: Math.max(0, visible?.y ?? 0),
+  right: Math.min(L.w, visible ? visible.x + visible.w : L.w), bottom: Math.min(L.h, visible ? visible.y + visible.h : L.h),
+});
+
+/** How badly a `w` × `h` toolbar at (x, y) is placed: the box area it covers plus its area outside `visible`. */
+function coverAt(L: Layout, x: number, y: number, w: number, h: number, visible?: Area) {
+  const { left, top, right, bottom } = bounds(L, visible);
+  // What is cut off each side, so a toolbar wholly inside leaves exactly 0 (the clear check compares with 0).
+  const inside = Math.max(0, w - Math.max(0, left - x) - Math.max(0, x + w - right)) * Math.max(0, h - Math.max(0, top - y) - Math.max(0, y + h - bottom));
+  return L.boxes.reduce((area, o) => area + Math.max(0, Math.min(x + w, o.x + o.w) - Math.max(x, o.x)) * Math.max(0, Math.min(y + h, o.y + o.h) - Math.max(y, o.y)), 0) + w * h - inside;
+}
+
+/**
+ * A placed toolbar stays put while it is placed no worse than when it was placed: free room around it (a bar or a
+ * panel going away) never moves it under the pointer; a bar, a panel or a box coming over it does.
+ */
+export const keepsSpot = (L: Layout, s: ToolsSpot, w: number, h: number, visible?: Area) => coverAt(L, s.x, s.y, w, h, visible) <= s.overlap;
+
 /** Prefer an outside edge; otherwise minimize covered box area while keeping the measured toolbar visible. */
-export function toolsSpot(L: Layout, b: Box, scale = 1, w = 320 * scale, h = 36 * scale, visible?: { x: number; y: number; w: number; h: number }): ToolsSpot {
-  const left = Math.max(0, visible?.x ?? 0), top = Math.max(0, visible?.y ?? 0);
-  const right = Math.min(L.w, visible ? visible.x + visible.w : L.w);
-  const bottom = Math.min(L.h, visible ? visible.y + visible.h : L.h);
-  const overlap = (x: number, y: number) => L.boxes.reduce((area, o) => area + Math.max(0, Math.min(x + w, o.x + o.w) - Math.max(x, o.x)) * Math.max(0, Math.min(y + h, o.y + o.h) - Math.max(y, o.y)), 0)
-    + w * h - Math.max(0, Math.min(w, right - left)) * Math.max(0, Math.min(h, bottom - top));
+export function toolsSpot(L: Layout, b: Box, scale = 1, w = 320 * scale, h = 36 * scale, visible?: Area): ToolsSpot {
+  const { left, top, right, bottom } = bounds(L, visible);
+  const overlap = (x: number, y: number) => coverAt(L, x, y, w, h, visible);
   const spots: [Spot, number, number][] = [["above", b.x + b.w - w, b.y - h - 4], ["below", b.x + b.w - w, b.y + b.h + 14], ["right", b.x + b.w + 8, b.y], ["left", b.x - w - 8, b.y]];
   const clear = spots.find(([, x, y]) => x >= left && y >= top && x + w <= right && y + h <= bottom && overlap(x, y) === 0);
   if (clear) return { side: clear[0], x: clear[1], y: clear[2], overlap: 0 };

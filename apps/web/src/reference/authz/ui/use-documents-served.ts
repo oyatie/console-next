@@ -30,6 +30,8 @@ export function useServedDestinations(enabled = true) {
   const q = useQuery({ ...authzQuery, enabled: enabled && servedAuthzApplies() });
   const caps = q.isError ? undefined : q.data?.capabilities;
   return {
+    /** The first answer is still on its way: a menu built now would gain entries when it lands. */
+    pending: q.isLoading,
     payrollOutlook: canUseServed("analytics_projection", caps),
     consents: canUseServed("served_location_consent_ledger", caps), evidenceVault: canReadEvidence(caps),
     findings: canUseServed("served_integrity_findings", caps),

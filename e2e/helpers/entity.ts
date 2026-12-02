@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
-import { go, kstDate, option } from "../flows";
+import { go, kstDate, option, shownDate } from "../flows";
 import { registerWorkplace } from "../setup-flows";
 import { fillRegister, openRegistered, pressRegister, receiptOf } from "./register";
 import { fillDate } from "../sheet";
@@ -30,7 +29,7 @@ export async function reviseFact(page: Page, field: string, verb: "rev" | "cor",
     return sheet;
   }
   await what.getByText(/바뀌었습니다 · 변경$/).click();
-  if (!from || from === kstDate()) await option(page, "언제부터 바뀝니까", `오늘 (${fmtDate(kstDate())})`).click();
+  if (!from || from === kstDate()) await option(page, "언제부터 바뀝니까", `오늘 (${shownDate(kstDate())})`).click();
   else {
     await option(page, "언제부터 바뀝니까", "직접 입력").click();
     await fillDate(sheet, from, "적용일");

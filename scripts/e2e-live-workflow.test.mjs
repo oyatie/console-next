@@ -39,6 +39,19 @@ test("live E2E builds one candidate and runs at most four Chromium shards before
   }
 });
 
+test("the promotion gate names exactly the live jobs, shards and steps this workflow runs", () => {
+  const { jobs } = yaml.load(read(".github/workflows/e2e-live.yml"));
+  const { liveBrowserJobs } = JSON.parse(read("deploy/gates.json"));
+  const named = Object.values(jobs).map(job => [job.name.replace("${{ matrix.shard }}", "{shard}"), job]);
+  // The gate refuses a run with a job it does not name, as well as one missing a job it names.
+  assert.deepEqual(liveBrowserJobs.map(entry => entry.job).sort(), named.map(([name]) => name).sort());
+  for (const { job: name, steps, shards = [] } of liveBrowserJobs) {
+    const job = named.find(([candidate]) => candidate === name)[1];
+    assert.deepEqual([...shards].sort(), (job.strategy?.matrix.include ?? []).map(entry => entry.shard).sort(), `${name}: named shards`);
+    for (const step of steps) assert.equal(job.steps.filter(entry => entry.name === step).length, 1, `${name}: one step ${step}`);
+  }
+});
+
 test("all three live browser projects exclude backend-free suites while retaining live journeys", t => {
   const directory = mkdtempSync(path.join(tmpdir(), "live-selection-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -94,6 +107,15 @@ test("Firefox live discovery preserves Chromium's live scope except visual basel
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("a stale timing table never stops the live run that refreshes it; pull requests check its coverage", () => {
+  // The live run plans an unmeasured test from its file's or browser's mean; its reports are the only refresh source.
+  const workflow = yaml.load(read(".github/workflows/e2e-live.yml"));
+  const tests = Object.values(workflow.jobs).flatMap(job => job.steps ?? []).flatMap(step => step.run?.match(/\S+\.test\.mjs/g) ?? []);
+  assert.ok(tests.length);
+  for (const file of tests) assert.doesNotMatch(read(file), /e2e-live-timings\.json["'`]/, `${file} checks the timing table inside the live run`);
+  assert.match(JSON.parse(read("package.json")).scripts.check, / scripts\/e2e-live-timings\.test\.mjs /);
+});
+
 test("the NTS check refuses a reused backend, which keeps the NTS endpoint and key it started with", () => {
   const list = (reuse) => {
     const env = { ...process.env, E2E_REUSE: reuse };
@@ -115,7 +137,7 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
   const dir = mkdtempSync(path.join(tmpdir(), "live-dispatch-"));
   const bin = path.join(dir, "bin");
   mkdirSync(bin);
-  writeFileSync(path.join(bin, "npx"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CALLS"\n', { mode: 0o755 });
+  writeFileSync(path.join(bin, "npx"), '#!/bin/sh\nprintf "%s\\n" "$@" -- >> "$CALLS"\n', { mode: 0o755 });
   writeFileSync(path.join(bin, "node"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CALLS.report"\n', { mode: 0o755 });
   const discovery = workflow.jobs.build.steps.find(step => step.id === "live");
   assert.match(discovery.run, /node scripts\/e2e-live-special-inventory\.mjs \.cache\/e2e-live-plan/);
@@ -125,8 +147,7 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
       const run = job.steps.find(step => step.run?.includes("e2e-live-report.mjs"));
       assert.ok(run["timeout-minutes"] <= 45, "test execution leaves setup and artifact headroom within the 60-minute job");
       assert.equal(job["timeout-minutes"], 60);
-      assert.match(run.run, /--global-timeout=2400000/);
-      assert.match(run.run, new RegExp(`--test-list="\\.cache/e2e-live-runtime/\\.cache/e2e-live-plan/${name}-\\$\\{SHARD\\}\\.txt"`));
+      assert.match(run.run, new RegExp(`planned="\\.cache/e2e-live-runtime/\\.cache/e2e-live-plan/${name}-\\$\\{SHARD\\}\\.txt"`));
       assert.ok(!run.run.includes('"$SHARD" == 1'), "auxiliary suites must not accumulate on shard 1");
       const suites = job.strategy.matrix.include.map(entry => entry.shard);
       assert.deepEqual(suites, name === "chromium"
@@ -135,20 +156,46 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
       assert.match(run.run, /--config="\$CONFIG"/);
       assert.equal(run.env.CONFIG, "${{ matrix.config || 'playwright.config.ts' }}");
       const project = name === "chromium" ? "parallel" : "firefox";
-      for (const entry of [...[1, 8, 9].map(shard => ({ shard })), ...job.strategy.matrix.include]) {
+      // A numbered shard runs its journeys first, then its performance targets alone; either part may be absent.
+      const planned = { 1: ["people.spec.ts", "performance/people-directory.spec.ts", "reviews/performance-review.spec.ts"], 8: ["people.spec.ts"], 9: ["performance/home-inbox.spec.ts"] };
+      const plan = path.join(dir, ".cache/e2e-live-runtime/.cache/e2e-live-plan");
+      mkdirSync(plan, { recursive: true });
+      for (const [shard, files] of Object.entries(planned)) writeFileSync(path.join(plan, `${name}-${shard}.txt`), `${files.join("\n")}\n`);
+      // Every run gets what is left of the step's 40 minutes when it starts, and never 0 (no limit).
+      const cases = [...[1, 8, 9].map(shard => ({ shard })), ...job.strategy.matrix.include].map(entry => ({ entry, elapsed: 0 }));
+      cases.push({ entry: { shard: 1 }, elapsed: 1800 }, { entry: { shard: 1 }, elapsed: 2500 });
+      for (const { entry, elapsed } of cases) {
         const calls = path.join(dir, "calls");
-        const result = spawnSync("bash", ["-c", run.run], { cwd: dir, encoding: "utf8", env: { ...process.env,
+        rmSync(calls, { force: true });
+        rmSync(path.join(dir, ".cache/e2e-live"), { recursive: true, force: true });
+        const result = spawnSync("bash", ["-c", `SECONDS=${elapsed}\n${run.run}`], { cwd: dir, encoding: "utf8", env: { ...process.env,
           PATH: `${bin}:${process.env.PATH}`, CALLS: calls, SHARD: String(entry.shard),
           CONFIG: entry.config ?? "playwright.config.ts", PROJECT: entry.project ?? project } });
         assert.equal(result.status, 0, result.stdout + result.stderr);
         assert.deepEqual(readFileSync(`${calls}.report`, "utf8").trim().split("\n"), [
           "scripts/e2e-live-report.mjs", "--expected", `.cache/e2e-live-runtime/.cache/e2e-live-plan/${name}-${entry.shard}.json`, ".cache/e2e-live/*.json",
         ]);
-        const args = readFileSync(calls, "utf8").trim().split("\n");
-        assert.deepEqual(args, ["playwright", "test", ...(typeof entry.shard === "number"
-          ? [`--project=${project}`, `--test-list=.cache/e2e-live-runtime/.cache/e2e-live-plan/${name}-${entry.shard}.txt`]
-          : [`--config=${entry.config}`, "--no-deps", ...(entry.project ? [`--project=${entry.project}`] : [])]),
-        "--global-timeout=2400000", "--retries=0", "--reporter=line,json"]);
+        const left = Math.max(1000, (2400 - elapsed) * 1000);
+        const runs = readFileSync(calls, "utf8").trim().split("\n--\n").map(call => call.replace(/\n--$/, "").split("\n").map(arg => {
+          const ms = /^--global-timeout=(\d+)$/.exec(arg)?.[1];
+          if (ms === undefined) return arg;
+          assert.ok(Number(ms) <= left && Number(ms) >= Math.max(1000, left - 2000), `global timeout ${ms} with ${left} left`);
+          return "--global-timeout";
+        }));
+        const tail = ["--global-timeout", "--retries=0", "--reporter=line,json"];
+        if (typeof entry.shard !== "number") {
+          assert.deepEqual(runs, [["playwright", "test", `--config=${entry.config}`, "--no-deps", ...(entry.project ? [`--project=${entry.project}`] : []), ...tail]]);
+          continue;
+        }
+        const files = planned[entry.shard];
+        const journeys = files.filter(file => !file.startsWith("performance/"));
+        const performance = files.filter(file => file.startsWith("performance/"));
+        assert.deepEqual(runs, [
+          ...(journeys.length ? [["playwright", "test", `--project=${project}`, "--test-list=.cache/e2e-live/journeys.txt", ...tail]] : []),
+          ...(performance.length ? [["playwright", "test", `--project=${project}`, "--test-list=.cache/e2e-live/performance.txt", "--workers=1", "--output=test-results/performance", ...tail]] : []),
+        ]);
+        assert.deepEqual(readFileSync(path.join(dir, ".cache/e2e-live/journeys.txt"), "utf8").split("\n").filter(Boolean), journeys);
+        assert.deepEqual(readFileSync(path.join(dir, ".cache/e2e-live/performance.txt"), "utf8").split("\n").filter(Boolean), performance);
       }
     }
     const focus = read("e2e/mock/focus-stress.config.ts");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
+import { exactNumber } from "../domain/roster";
 import { useRosterScreen } from "./use-roster-screen";
 
 const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false }));
@@ -9,14 +10,20 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, is
 vi.mock("../../../lib/react/announce", () => ({ focusSoon: vi.fn() }));
 vi.mock("../../../lib/reason-codes", () => ({ useReasonCodesReady: () => false }));
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => false }));
+vi.mock("../domain/roster", async original => {
+  const real = await original<typeof import("../domain/roster")>();
+  return { ...real, exactNumber: vi.fn(real.exactNumber) };
+});
 vi.mock("./use-roster-columns", () => ({ useRosterColumns: () => ({ shown: [], density: "compact" }) }));
 vi.mock("./use-roster", () => ({ useRoster: (...args: unknown[]) => {
   state.read(...args);
   return { rows: [], total: 0, loading: false };
 } }));
 
-function Fixture({ onRead }: { onRead: (screen: ReturnType<typeof useRosterScreen>) => void }) {
-  onRead(useRosterScreen());
+function Fixture({ onRead, act }: { onRead: (screen: ReturnType<typeof useRosterScreen>) => void; act?: (screen: ReturnType<typeof useRosterScreen>) => void }) {
+  const screen = useRosterScreen();
+  onRead(screen);
+  act?.(screen);
   return null;
 }
 const render = () => {
@@ -70,4 +77,19 @@ test("applying a saved view clears the previous roster's employee ID filter", ()
   render().applyView({ status: "ON_LEAVE" });
   const navigation = state.navigate.mock.calls.at(-1)![0];
   expect(navigation.search(state.search)).toMatchObject({ ids: undefined, status: "ON_LEAVE" });
+});
+
+// The search filters as it is typed; only Enter opens the person whose employee number it is exactly. Opening on the
+// text alone would open E-12 on the way to E-123 (and change the page under a user still typing).
+test("typing a search filters the roster and Enter alone looks for the exact employee number", () => {
+  // Acts once during the first render; the render it schedules shows the result.
+  const after = (act: (screen: ReturnType<typeof useRosterScreen>) => void) => {
+    let acted = false, screen!: ReturnType<typeof useRosterScreen>;
+    renderToStaticMarkup(<Fixture onRead={value => { screen = value; }} act={value => { if (!acted) { acted = true; act(value); } }} />);
+    return screen;
+  };
+  expect(after(screen => screen.find("E-12", false)).q).toBe("E-12");
+  expect(exactNumber).not.toHaveBeenCalled();
+  expect(after(screen => screen.find("E-12")).q).toBe("E-12");
+  expect(exactNumber).toHaveBeenCalledWith([], "E-12");
 });

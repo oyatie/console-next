@@ -11,6 +11,7 @@ import { expectStable } from "./stability";
 import { sheet as actSheet } from "./sheet";
 import { addDepartments } from "./structure-flows";
 import { hrAct } from "./record";
+import { expectStreamBack, expectStreamDown } from "./helpers/stream";
 
 // Decision #27 (FE-RT-7 subset): what one session changes reaches another session's open screen through the shell's
 // one event stream, with no reload and no timed re-read; a stream cut mid-use shows its outage and catches up when it
@@ -19,7 +20,6 @@ import { hrAct } from "./record";
 
 const STREAM = "/api/v1/events";
 const exitPanel = (page: Page) => page.getByRole("region", { name: "퇴직", exact: true });
-const outage = (page: Page) => page.getByText("실시간 연결 끊김 · 재연결 중");
 
 /** Every request a page makes, in order: the stream, and data reads (GETs under /api/ other than auth). */
 function track(page: Page) {
@@ -101,7 +101,7 @@ test("a change in one session reaches another without reload or polling, survive
   // two missed heartbeats (2 × 25 s), so this step may take ~55 s.
   await b.page.route(`**${STREAM}`, (r) => r.abort());
   await b.page.context().setOffline(true);
-  await expect(outage(b.page)).toBeVisible({ timeout: 60_000 });
+  await expectStreamDown(b.page, 60_000);
   await b.page.context().setOffline(false);
   await admin.getByRole("button", { name: "퇴직 취소" }).click();
   const withdraw = admin.getByRole("dialog", { name: "퇴직 취소" });
@@ -113,7 +113,7 @@ test("a change in one session reaches another without reload or polling, survive
   // Back: the reconnect resumes (or, with no cursor, re-reads once) and the withdrawal shows; the outage clears.
   await b.page.unroute(`**${STREAM}`);
   await expect(exitPanel(b.page)).toContainText("취소됨", { timeout: 45_000 });
-  await expect(outage(b.page)).toHaveCount(0);
+  await expectStreamBack(b.page, 5_000);
   expect(loads.n, "no reload").toBe(0);
 });
 

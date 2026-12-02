@@ -1,8 +1,8 @@
 {
   "baseline": {
-    "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": 133,
+    "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": 131,
     "apps/web/src/features/people/ui/data-health-page.tsx#DataHealthPage": 7,
-    "apps/web/src/features/people/ui/unplaced-console.tsx#UnplacedConsole": 60
+    "apps/web/src/features/people/ui/unplaced-console.tsx#UnplacedConsole": 57
   },
   "newScreens": {
     "apps/web/src/features/import/ui/import-console.tsx#ImportConsole": {
@@ -22,7 +22,7 @@
       "EXPLANATION": 0
     },
     "apps/web/src/features/people/ui/unplaced-console.tsx#UnplacedConsole": {
-      "FACT": 43,
+      "FACT": 42,
       "REFUSAL": 12,
       "EMPTY": 2,
       "LEGAL": 0,

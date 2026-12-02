@@ -9,7 +9,8 @@ import { todayKst } from "../../../lib/pure/today";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { StatRow } from "../../../ui/key-value/key-value";
-import { entityEndQuery, entityHistoryQuery } from "../api";
+import { entityEndQuery, entityHistoryQuery, registrationChecksQuery } from "../api";
+import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { refusalText } from "../../../reference/crud/present";
 import { NtsCheck } from "./nts-check";
 import { primaryRegistration } from "../domain/view";
@@ -21,7 +22,7 @@ import type { Act } from "./record-revise-sheet";
 import s from "./record.module.css";
 import { Muted } from "../../../ui/muted/muted";
 import { QueryState } from "../../../lib/react/query-state";
-import { useRecordLock } from "./use-record-lock";
+import { held, useAnswered, useRecordLock } from "./use-record-lock";
 
 /** What still needs doing on this entity (to-dos, never errors): a certificate to enter, a number to compare, a confirmation. */
 function todos(e: LegalEntity) {
@@ -36,19 +37,27 @@ function todos(e: LegalEntity) {
 export function RecordAside({ e, phase, depts, docs, act, onTab, flat }: { e: LegalEntity; phase?: string; depts: number; docs: EntityDocument[] | null; act: Act; onTab: (tab: "history" | "documents") => void; flat?: boolean }) {
   const primary = primaryRegistration(e);
   const lock = useRecordLock();
-  const locked = lock !== null;
+  const hold = held(lock === "loading");
+  const locked = lock !== null && !hold;
   const setup = phase === "SETUP";
   // CRUD: delete or closure is decided by use, in either phase (the server's end-options read; the phase until it answers).
-  const end = useQuery(entityEndQuery(e.id)).data;
+  const endQ = useQuery(entityEndQuery(e.id));
+  const end = endQ.data;
   const erase = end ? end.delete.allowed : setup;
   const history = useQuery({ ...entityHistoryQuery(e.id), retry: false });
+  // The check card's own read (NtsCheck asks the same key): the column waits for it with the others.
+  const checks = useQuery({ ...registrationChecksQuery(primary?.id ?? ""), enabled: Boolean(primary) && lock !== "asof" });
+  // Drawn before its cards' reads answered, the column moved under the pointer as each landed: the check card's loading
+  // block, the history's loading line and the close card's guess gave way to answers of other heights.
+  const answered = useAnswered(checks, history, endQ);
   const items: Revision[] = history.data?.items ?? [];
   const left = todos(e);
   const todo = left.length > 0 ? <p className={s.todo}><TriangleAlert size={14} aria-hidden /> {t("entityRecord.state.todos", { count: left.length, first: left[0] })}</p> : null;
   const card = flat ? undefined : "card";
+  if (!answered) return <aside className={s.aside}><Skeleton bones={["spine"]} label={t("common.loading")} /></aside>;
   return (
     <aside className={s.aside}>
-      {primary && <NtsCheck flat={flat} historical={lock === "asof"} registration={primary} entity={e} canManage={e.can_manage && !locked} onAttach={() => act.attach(primary.id)} />}
+      {primary && <NtsCheck flat={flat} historical={lock === "asof"} registration={primary} entity={e} canManage={e.can_manage && !locked} held={!!hold} onAttach={() => act.attach(primary.id)} />}
       <section className={card} aria-labelledby="state-title">
         <div className={s.cardHead}><h2 id="state-title" className={s.cardTitle}>{t("entityRecord.state.title", { date: fmtDate(e.as_of ?? todayKst()) })}</h2><Chip tone={labeled(ENTITY_PHASE, setup ? "setup" : "operating").tone}>{t(setup ? "entityRecord.phase.setup" : "entityRecord.phase.operating")}</Chip></div>
         {flat ? (
@@ -112,13 +121,13 @@ export function RecordAside({ e, phase, depts, docs, act, onTab, flat }: { e: Le
           ) : erase ? (
             <>
               <p><b>{t("entityRecord.close.delete")}</b> <Muted>{t("entityRecord.close.deleteWhat", { workplaces: e.workplaces.length, depts, people: fmtNumber(headcount(e)) })}</Muted></p>
-              {!e.read_only && !locked && <Button variant="ghost-danger" id="act-entity-delete" onClick={() => { if (!e.read_only) act.remove(); }}><Trash2 size={16} aria-hidden /> {t("entityRecord.close.deletePreview")}</Button>}
+              {!e.read_only && !locked && <Button {...hold} variant="ghost-danger" id="act-entity-delete" onClick={() => { if (!e.read_only) act.remove(); }}><Trash2 size={16} aria-hidden /> {t("entityRecord.close.deletePreview")}</Button>}
             </>
           ) : (
             <>
               <p className="row"><Ban size={14} aria-hidden /><b>{t("entityRecord.close.end")}</b> <Muted>{t("entityRecord.close.endWhat")}</Muted></p>
               {end?.delete.refusal && <p className="muted">{refusalText(end.delete.refusal)}</p>}
-              {!e.read_only && !locked && <Button id="act-entity-close" onClick={() => { if (!e.read_only) act.close(); }}>{t("entityRecord.close.endPlan")}</Button>}
+              {!e.read_only && !locked && <Button {...hold} id="act-entity-close" onClick={() => { if (!e.read_only) act.close(); }}>{t("entityRecord.close.endPlan")}</Button>}
             </>
           )}
         </div>

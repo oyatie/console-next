@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/support-access/ui/support-access.tsx#SupportAccess": 24
+    "apps/web/src/features/support-access/ui/support-access.tsx#SupportAccess": 22
   },
   "newScreens": {
     "apps/web/src/features/support-access/ui/support-access.tsx#SupportAccess": {

@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
-import { go, koDate, kstDate, registerEmployee } from "./flows";
-import { hrAct, openHistory } from "./record";
+import { go, kstDate, registerEmployee, shownDate } from "./flows";
+import { hrAct, openCard, openHistory } from "./record";
 import { registerBranch, staffedTenant } from "./setup-flows";
 import { koDay } from "./dates";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
@@ -25,7 +25,7 @@ test("employee page: effective-date history, change a reservation, statutory pla
   const head = admin.getByRole("heading", { name: /정기록/, level: 1 }).locator("..");
   const place = admin.getByRole("group", { name: "소속" });
   await expect(place).toContainText("인사부");
-  await expect(place).toContainText(/사원 · 입사 2025\. 03\. 03\. · 근속 \d+년 \d+개월/);
+  await expect(place).toContainText(new RegExp(`사원 · 입사 ${shownDate("2025-03-03")} · 근속 \\d+년 \\d+개월`));
   const next = admin.getByRole("group", { name: "다음 일정" });
   await expect(next).toContainText("예정된 발령 없음");
   // Trunk's 다음 기록 box stays on the card (regression: the card dropped it once).
@@ -80,7 +80,7 @@ test("employee page: effective-date history, change a reservation, statutory pla
   await reasonChip(transfer, "정기 인사").click();
   await reasonBox(transfer).fill("인사부 복귀 예정");
   await transfer.getByRole("button", { name: "전보 1명 예약", exact: true }).click();
-  await expect(next).toContainText(`${koDate(on)} 전보 예정`);
+  await expect(next).toContainText(`${shownDate(on)} 전보 예정`);
   await expect(history.getByRole("heading", { name: "예정", level: 3 })).toBeVisible();
   const reserved = history.getByRole("listitem").filter({ hasText: "인사부 복귀 예정" });
   await expect(reserved).toContainText("효력 예정");
@@ -104,7 +104,10 @@ test("employee page: effective-date history, change a reservation, statutory pla
   // Budget: change, commit + the replacement's reason (BW-11); no statement to tick (A13).
   expect(c.done("change a reservation")).toBeLessThanOrEqual(3);
 
-  // 3. An act the server does not offer opens nothing and says so; the page stays usable.
+  // 3. An act the server does not offer opens nothing and says so; the page stays usable. A link to an act keeps the
+  // tab it is followed from (the page's own links do), so it is followed from the card, whose sections are checked after.
+  await openCard(admin);
+  await expect(admin.getByRole("region", { name: "재직·배치" })).toBeVisible();
   await go(admin, `${personPath}?act=RETURN_FROM_LEAVE`);
   const notice = admin.getByRole("status").filter({ hasText: "이 조치는 지금 할 수 없습니다." });
   await expect(notice).toBeVisible();
@@ -126,7 +129,9 @@ test("employee page: effective-date history, change a reservation, statutory pla
   await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible();
   await go(admin, "/people");
   await admin.getByRole("rowheader", { name: "정미배치", exact: true }).click();
-  await admin.getByRole("complementary", { name: "직원 상세" }).getByRole("link", { name: "인사카드 열기", exact: true }).click();
+  // Console's roster shows a summary in its 직원 상세 pane; the 인사카드 opens from there as a tab.
+  await admin.getByRole("complementary", { name: "직원 상세" }).getByRole("button", { name: "탭으로 열기", exact: true }).click();
+  await expect(admin).toHaveURL(/\/people\/[0-9a-f-]{36}$/);
   const job = admin.getByRole("region", { name: "재직·배치" });
   await expect(job).toContainText("미배치");
   await expect(admin.getByRole("region", { name: "소속 지점" })).toHaveCount(0);

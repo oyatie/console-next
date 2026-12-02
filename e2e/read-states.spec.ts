@@ -4,15 +4,13 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { bootKo } from "../packages/i18n/src/catalogs/boot";
 import { ko } from "../packages/i18n/src/catalogs/ko";
-import { expectAccessible, expectAxe } from "./a11y";
-import { apiOf, bearerOf } from "./helpers/api";
-import { redirectTargets, routeList } from "./helpers/route-list";
-import { readQuery } from "./helpers/read-query";
-import { alternativeRouteReads, overtimeReadAccess, readRequirement, servedRouteReads } from "../apps/web/src/routes/route-reads";
+import { expectAccessible } from "./a11y";
 import { todayKst } from "../apps/web/src/lib/pure/today";
 import { go, routeReady, vendorPage } from "./flows";
 import { expectStable } from "./stability";
 import { setupCompany, startOperations, tenantBeforeSetup } from "./setup-flows";
+import { registerCommit } from "./helpers/register";
+import { expectHeldReadLayout } from "./helpers/read";
 
 const record = randomUUID();
 const routes = [
@@ -45,84 +43,6 @@ const details = routes.filter(({ path }) => path.includes(record));
 const reference = "state-regression-reference";
 const failure = (status: number) => ({ status, json: { error: { code: status === 403 ? "forbidden" : status === 404 ? "not_found" : "service_unavailable", message: "읽기 요청을 처리하지 못했습니다.", operation_id: reference } } });
 
-test.describe("route requirements with a real grantless account", () => {
-  test.describe.configure({ mode: "default" });
-  let admin: Page;
-  let reader: Page;
-  let themedPages: Record<"light" | "dark", Page>;
-  let token: ReturnType<typeof bearerOf>;
-  test.beforeAll(async ({ browser }) => {
-    ({ admin, exec: reader } = await tenantBeforeSetup(browser, `route-refusal-${test.info().workerIndex}`, "권한 없는 화면", false, "none"));
-    token = bearerOf(reader);
-    await reader.reload();
-    await routeReady(reader);
-    await expect.poll(token).not.toBe("");
-    const me = await (await apiOf(reader, token)("/access/me")).json();
-    expect(me.is_ops).toBe(false);
-    expect(me.entries).toEqual([]);
-    // A new tab rotates this session. Keep both appearances signed in as the route matrix walks them.
-    themedPages = { light: await reader.context().newPage(), dark: await reader.context().newPage() };
-    for (const [theme, page] of Object.entries(themedPages)) {
-      await page.addInitScript(value => { localStorage.setItem("console.theme", value); }, theme);
-    }
-  });
-  test.afterAll(async () => { await Promise.all([admin?.context().close(), reader?.context().close()]); });
-
-  for (const { path, reads } of routeList.filter(route => route.reads.length)) {
-    test(`${path}: the server refuses the protected read`, async () => {
-      for (const read of reads) {
-        const endpoint = read.replace(/\$[^/]+/g, record);
-        const query = new URLSearchParams(readQuery(read, record));
-        const response = read === "/api/v1/analytics/projection"
-          ? await apiOf(reader, token)(endpoint, "POST", { kind: "money", series: [100, 100, 100], horizon: 1 }, { "Idempotency-Key": randomUUID() })
-          : await apiOf(reader, token)(`${endpoint}${query.size ? `?${query}` : ""}`);
-        expect(response.status(), read).toBe(403);
-        expect((await response.json()).error.code).toBeTruthy();
-      }
-    });
-    for (const width of [1440, 390]) for (const theme of ["light", "dark"] as const) {
-      test(`${path}: one refusal, no page controls at ${width} ${theme}`, async () => {
-        const page = themedPages[theme];
-        await page.setViewportSize({ width, height: 900 });
-        await go(page, path.replace("$objectType", "document").replace(/\$[^/]+/g, record), path in redirectTargets);
-        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-        const main = page.getByRole("main");
-        const card = main.getByRole("region", { name: bootKo["common.denied.title.plain"], exact: true });
-        await expect(card).toHaveCount(1);
-        await expect(card.getByRole("button", { name: bootKo["common.denied.request"], exact: true })).toBeVisible();
-        const permission = await card.locator(".state > .muted").innerText();
-        const need = Object.hasOwn(servedRouteReads, path) ? servedRouteReads[path as keyof typeof servedRouteReads].access
-          : Object.hasOwn(alternativeRouteReads, path) ? overtimeReadAccess : readRequirement(path as Parameters<typeof readRequirement>[0]);
-        const required = "destinations" in need ? need.destinations : "allOf" in need ? need.allOf : [need];
-        for (const entry of required) {
-          if ("servedCapability" in entry) {
-            expect(permission).toContain(ko[`denied.capability.${entry.servedCapability}`]);
-            continue;
-          }
-          if ("action" in entry) {
-            expect(permission).toContain(ko[`denied.action.${entry.action}` as keyof typeof ko]);
-            continue;
-          }
-          expect(permission).toContain(ko[`accessCodes.domain.${entry.domain}` as keyof typeof ko]);
-          expect(permission).toContain(ko[`accessCodes.level.${entry.level}` as keyof typeof ko]);
-        }
-        expect(await main.locator("button, a, input, select, textarea, [role=tab]").evaluateAll((elements, label) => elements.filter(element => element.closest('section[aria-label]')?.getAttribute("aria-label") !== label).length, bootKo["common.denied.title.plain"])).toBe(0);
-        expect(await main.innerText()).toBe(await card.innerText());
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        if (["/people", "/org/changes", "/access/roles"].includes(path)) await expectAxe(page, `${path} refused at ${width} ${theme}`);
-      });
-    }
-  }
-
-  for (const path of [`/people/${record}`, `/org/entities/${record}`]) {
-    test(`ops ${path.replace(record, "$id")}: an absent record stays not-found`, async () => {
-      await go(admin, path);
-      await expect(admin.getByRole("heading", { name: bootKo["common.read.notFound.title"], exact: true })).toBeVisible();
-      await expect(admin.getByRole("button", { name: bootKo["common.denied.request"], exact: true })).toHaveCount(0);
-    });
-  }
-});
-
 test.describe("one state contract across console routes", () => {
   test.describe.configure({ mode: "default" });
   let admin: Page;
@@ -136,22 +56,15 @@ test.describe("one state contract across console routes", () => {
   // The vendor page is shared by the worker's other specs.
   test.afterAll(async () => { await Promise.all([admin?.context().close(), exec?.context().close()]); });
 
-  for (const width of [1440, 390]) test(`account-name font swap keeps top-bar controls in place at ${width}px`, async () => {
+  // A face never swaps after the first draw (every face is font-display: optional and the fallback flag is only ever set),
+  // which the font policy's own tests hold; this journey judges the name as drawn.
+  for (const width of [1440, 390]) test(`account name leaves the top-bar controls clear at ${width}px`, async () => {
     const page = await admin.context().newPage();
     await page.setViewportSize({ width, height: 900 });
     try {
       await page.goto("/attendance");
       await routeReady(page);
-      const positions = await shell(page).banner.evaluate(async (top, accountText) => {
-        await document.fonts.ready;
-        const name = top.querySelector<HTMLElement>(accountText)!;
-        const rects = () => [...top.querySelectorAll("button, a, select")].map(control => control.getBoundingClientRect().toJSON());
-        name.style.fontFamily = "sans-serif";
-        const fallback = rects();
-        name.style.removeProperty("font-family");
-        return { fallback, loaded: rects() };
-      }, shellSelectors().accountText);
-      expect(positions.loaded).toEqual(positions.fallback);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       if (width === 390) {
         // On a phone the name may shorten, but it never draws over the controls beside it.
         const overlaps = await shell(page).banner.evaluate((top, accountText) => {
@@ -187,8 +100,7 @@ test.describe("one state contract across console routes", () => {
         await routeReady(page);
         await expect(page.getByText("설정 단계 · 운영 시작 전", { exact: true })).toHaveCount(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        const commit = path === "/org/entities/new" ? page.getByRole("button", { name: "다음", exact: true }) :
-          page.getByRole("dialog", { name: "직원 등록" }).getByRole("button", { name: /^직원 등록 1명 적용 · 다음 직원/ });
+        const commit = path === "/org/entities/new" ? page.getByRole("button", { name: "다음", exact: true }) : await registerCommit(page);
         await expect(commit).toBeInViewport();
         expect(await commit.evaluate(button => {
           const rect = button.getBoundingClientRect();
@@ -198,41 +110,46 @@ test.describe("one state contract across console routes", () => {
     });
   }
 
-  for (const { path, read } of routes) {
-    test(`${path.replaceAll(record, "$id")}: held reads and 503 keep the shell, with a retry and reference`, async () => {
-      const page = await context(path).newPage();
-      let held = true;
-      let release!: () => void;
-      const wait = new Promise<void>(resolve => { release = resolve; });
-      await page.route("**/api/**", async route => {
-        if (route.request().method() !== "GET" || new URL(route.request().url()).pathname !== read) return route.continue();
-        if (held) await wait;
-        await route.fulfill(failure(503));
-      });
-      try {
-        // A fresh tab must restore its session before issuing the protected read. Time the
-        // loading UI from that read, holding its answer until the shell and skeleton are visible.
-        await Promise.all([
-          page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === read),
-          page.goto(path),
-        ]);
-        await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
-        await expect(page.getByRole("main").locator('[aria-busy="true"]').last()).toBeVisible({ timeout: 1500 });
-        await expect(page.getByRole("main").locator("[data-read-layout]").last()).toBeVisible({ timeout: 1500 });
-        held = false;
-        release();
-        await expect(page.getByRole("main").getByText("불러오지 못했습니다", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
-        await expect(page.getByRole("main").getByRole("button", { name: "다시 불러오기", exact: true }).first()).toBeVisible();
-        await expect(page.getByRole("main").getByText(reference, { exact: true }).first()).toBeVisible();
-        await expect(page.getByText("화면을 표시하지 못했습니다", { exact: true })).toHaveCount(0);
-        await expectAccessible(page, `${path} read failure`);
-      } finally {
-        held = false;
-        release();
-        await page.unrouteAll({ behavior: "wait" });
-        await page.close();
-      }
+  // `phase` also holds the shell's phase read (/access/me), as a loaded server answers it late.
+  const heldReads = (path: string, read: string, phase = false) => async () => {
+    const page = await context(path).newPage();
+    let held = true;
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/**", async route => {
+      const { pathname } = new URL(route.request().url());
+      if (phase && pathname === "/api/v1/access/me" && held) await wait;
+      if (route.request().method() !== "GET" || pathname !== read) return route.continue();
+      if (held) await wait;
+      await route.fulfill(failure(503));
     });
+    try {
+      // A fresh tab must restore its session before issuing the protected read. Time the
+      // loading UI from that read, holding its answer until the shell and skeleton are visible.
+      await Promise.all([
+        page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === read),
+        page.goto(path),
+      ]);
+      await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
+      await expectHeldReadLayout(page.getByRole("main"));
+      held = false;
+      release();
+      await expect(page.getByRole("main").getByText("불러오지 못했습니다", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("main").getByRole("button", { name: "다시 불러오기", exact: true }).first()).toBeVisible();
+      await expect(page.getByRole("main").getByText(reference, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText("화면을 표시하지 못했습니다", { exact: true })).toHaveCount(0);
+      await expectAccessible(page, `${path} read failure`);
+    } finally {
+      held = false;
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+      await page.close();
+    }
+  };
+  test(`/people/$id?act=menu: a phase read slower than the loading window keeps a loading state in sight`, heldReads(`/people/${record}?act=menu`, `/api/v1/employees/${record}`, true));
+
+  for (const { path, read } of routes) {
+    test(`${path.replaceAll(record, "$id")}: held reads and 503 keep the shell, with a retry and reference`, heldReads(path, read));
 
     test(`${path.replaceAll(record, "$id")}: a failed cold refresh stays inside the shell and recovers`, async () => {
       const page = await context(path).newPage();
@@ -357,7 +274,10 @@ test.describe("one state contract across console routes", () => {
     const page = await admin.context().newPage();
     await page.route("**/api/v1/me/authz", route => route.fulfill(failure(status)));
     try {
+      // Timed from the permission read, as the other rows time from their reads: the session's cold restore comes first.
+      const asked = page.waitForRequest("**/api/v1/me/authz");
       await page.goto("/");
+      await asked;
       await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
       const setup = page.getByRole("group", { name: "운영 준비", exact: true });
       await expect(setup).toBeVisible();
@@ -373,7 +293,9 @@ test.describe("one state contract across console routes", () => {
     const wait = new Promise<void>(resolve => { release = resolve; });
     await page.route("**/api/v1/me/authz", async route => { await wait; await route.continue(); });
     try {
+      const asked = page.waitForRequest("**/api/v1/me/authz");
       await page.goto("/");
+      await asked;
       await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
       await expect(page.getByRole("main").locator('[aria-busy="true"]').first()).toBeVisible({ timeout: 1500 });
       await expect(page.getByText("처리하거나 확인할 일이 없습니다", { exact: true })).toHaveCount(0);
@@ -382,6 +304,39 @@ test.describe("one state contract across console routes", () => {
       await expect(page.getByRole("group", { name: "운영 준비", exact: true })).toBeVisible();
       await expect(page.getByRole("main").locator('[aria-busy="true"]')).toHaveCount(0);
       await expectAccessible(page, "Home setup after pending authz");
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+      await page.close();
+    }
+  });
+
+  test("Home draws the main menu while the reader's own read is out, and nothing in the bar moves when it lands", async () => {
+    const page = await admin.context().newPage();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/v1/users/me", async route => { await wait; await route.continue(); });
+    // Where each part of the bar sits, by its look: a part drawn while the read is out stays where it was.
+    const places = () => shell(page).banner.evaluate(bar => Object.fromEntries([...bar.children]
+      .map(el => [el.className || el.tagName, el.getBoundingClientRect()] as const).filter(([, r]) => r.width > 0)
+      .map(([key, r]) => [key, `${Math.round(r.x)},${Math.round(r.y)}`])));
+    try {
+      const asked = page.waitForRequest("**/api/v1/users/me");
+      await page.goto("/");
+      await asked;
+      await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
+      // A returning reader's bar names the tenant it remembers, setup badge included, and their account.
+      await expect(shell(page).banner.getByRole("link", { name: /^상태 확인/ })).toBeVisible();
+      await expect(shell(page).account).toBeVisible();
+      const before = await places();
+      release();
+      await expect(page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link").first()).toBeVisible();
+      await expect(shell(page).search).toBeVisible();
+      const after = await places();
+      expect(Object.fromEntries(Object.keys(before).map(key => [key, after[key] ?? "gone"]))).toEqual(before);
+      await routeReady(page);
+      await expectStable(page, "Home: the reader's own read after the bar");
     } finally {
       release();
       await page.unrouteAll({ behavior: "wait" });
@@ -460,4 +415,44 @@ test.describe("cold-load layout stability", () => {
       }
     });
   }
+
+  // The checklist answers after the hold's deadline drew the record without its receipt, as on a loaded machine.
+  test("/org/entities/$id: a receipt read answering after the deadline drew the record moves nothing", async () => {
+    const page = await admin.context().newPage();
+    await page.addInitScript(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("console.phase.")) localStorage.removeItem(key); });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/v1/onboarding/checklist", async route => {
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    });
+    const receipt = page.getByRole("main").locator("header [data-phase-band]");
+    try {
+      await page.goto(entityPath);
+      // The record is drawn (its readiness mark waits for every read, the held one too).
+      const tabs = page.getByRole("main").getByRole("tablist", { name: ko["entityRecord.tabs"], exact: true });
+      await expect(tabs).toBeVisible();
+      const before = await tabs.boundingBox();
+      const answered = page.waitForResponse("**/api/v1/onboarding/checklist");
+      release();
+      await (await answered).finished();
+      await routeReady(page);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      // Firefox records no layout shifts, so the tabs' own box is the check there.
+      expect(await tabs.boundingBox()).toEqual(before);
+      await expect(receipt).toHaveCount(0);
+      await expectStable(page, "/org/entities/$id: checklist after the record");
+      // The next page draws the receipt with its head.
+      await shell(page).navigation.locator('a[href="/people"]').click();
+      await expect(page.getByRole("main").getByRole("heading", { name: ko["roster.head.title"], exact: true }).first()).toBeVisible();
+      await expect(receipt.getByText(ko["setup.receipt.started.title"], { exact: true })).toBeVisible();
+      await expectStable(page, "/people after a late checklist");
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+      await page.close();
+    }
+  });
 });

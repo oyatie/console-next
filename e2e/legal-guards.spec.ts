@@ -9,6 +9,9 @@ import { hrAct, openHistory } from "./record";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { expectStable, forgetResize } from "./stability";
 
+// A red here left nothing behind in CI, which runs each test once and keeps a trace only on a retry: keep a failed run's.
+test.use({ trace: { mode: "retain-on-failure", screenshots: false } });
+
 const acks = { privacy_notice_ack: true, korean_labor_law_ack: true, payroll_cutoff_ack: true, retirement_settlement_ack: true };
 
 test("legal rules appear before submit: protected dismissal, notice pay, renewal, former record and rehire", { tag: ["@hr", "@negative", "@regression"] }, async ({ browser }) => {
@@ -75,7 +78,8 @@ test("legal rules appear before submit: protected dismissal, notice pay, renewal
   await confirm.click();
   await expect(sheet).toBeHidden();
   const head = admin.locator("header").filter({ has: admin.getByRole("heading", { name: "예고직원", exact: true }) });
-  await expect(head).toContainText("보존 기한");
+  // The Console record states the exit and its retention in a warning band under the head, not in the head itself.
+  await expect(admin.getByRole("note").filter({ hasText: "보존 기한" })).toBeVisible();
   await expect(admin.getByRole("heading", { name: "고용 기록", exact: true })).toBeVisible();
   await expect(admin.getByRole("main")).not.toContainText("열람 권한 없음");
   await expect(admin.getByRole("button", { name: "고용 기록 수정", exact: true })).toHaveCount(0);

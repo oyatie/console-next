@@ -26,7 +26,7 @@ test("settings preview preserves values and leaves its idempotency key available
     const plan = await response.json();
     expect(plan).toMatchObject({ direction: "tighten", path: "direct", requires: { reason: true, step_up: false, second_person: false } });
     expect(plan.in_force).toEqual({ value: before.value, version: before.version, scope_entity_id: null });
-    expect(plan.reaches).toEqual({ scope_entity_id: null, keeps_own_value: [] });
+    expect(plan.reaches).toEqual({ scope_entity_id: null, keeps_own_value: [], affected_people_count: 0, disfavored_people_count: 0, out_of_scope_people_count: 0 });
     expect(await read()).toEqual(before);
   }
   const applied = await api(path, "POST", change, headers);

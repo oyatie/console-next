@@ -28,7 +28,7 @@ use crate::dto::recovery::{
     RecoveryStatusResponse, UpsertRecoveryContactRequest,
 };
 use crate::error::RestError;
-use crate::rate_limit::{RateLimitEndpoint, passkey_error, rate_limit};
+use crate::rate_limit::{RateLimitEndpoint, rate_limit, step_up_error};
 use crate::state::AuthRestState;
 use crate::token::issue::issue_token_pair_in_tx;
 
@@ -59,7 +59,7 @@ async fn verify_step_up_if_enrolled(
             user_id,
         )
         .await
-        .map_err(|err| passkey_error(err, "passkey step-up failed"))
+        .map_err(step_up_error)
 }
 
 pub(crate) async fn recovery_status(

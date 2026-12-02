@@ -18,7 +18,7 @@ const BUSY_WAIT_MS = 15_000;
 import { applyBlockers, deferredCount, reasonsMissing, type Picks } from "../domain/steps";
 import { rowOf } from "../domain/review";
 import { firstActionableRowKey, hasMappedSexColumn, triageCounts, type TriageBucket } from "../domain/triage";
-import { isValueItem } from "../domain/values";
+import { isValueItem, valueItem } from "../domain/values";
 import { importError, outcomeLabel } from "../present";
 import { ChangedCells } from "./changed-cells";
 import { DryRows } from "./dry-rows";
@@ -142,7 +142,8 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
 
   const counts = triageCounts(dry.rows);
   const sexMapped = hasMappedSexColumn(preview);
-  const currentItem = asked.find((i) => i.id === sel);
+  // A remembered or catalog-matched value is listed to be overridden: choosing it opens its answer like a served one.
+  const currentItem = asked.find((i) => i.id === sel) ?? valueItem(dry, sel);
   const activeRow =
     (selectedRowKey ? dry.rows.find((r) => r.source_key === selectedRowKey) : undefined)
     ?? (currentItem ? rowOf(dry, currentItem) : undefined)

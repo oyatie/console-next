@@ -6,6 +6,8 @@ import { go, routeReady } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { rosterXlsx } from "./workbook";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "./helpers/import";
+import { recordPane } from "./helpers/roster";
+import { ko } from "../packages/i18n/src/catalogs/ko";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -47,11 +49,13 @@ test("an HR admin imports a roster: preview → dry run → apply bound to it", 
   await admin.getByRole("link", { name: "직원 보기" }).click();
   await expect(admin.getByRole("rowheader", { name: "김하나", exact: true })).toBeVisible();
   await admin.getByRole("rowheader", { name: "김하나", exact: true }).click();
-  const peek = admin.getByRole("complementary", { name: "직원 상세" });
+  const peek = recordPane(admin);
   await expect(peek).toContainText("E-001");
-  // Trunk's panel rows stay in the peek (regression: the peek dropped them once).
-  for (const row of ["직무 · 직위", "기본급"]) await expect(peek.getByRole("term").filter({ hasText: row })).toBeVisible();
+  // Trunk's panel rows stay in the peek (regression: the peek dropped them once): the job under 기본, the pay under 급여.
+  await expect(peek.getByRole("term").filter({ hasText: "직무 · 직위" })).toBeVisible();
   await expectAccessible(admin, "people list + detail panel");
+  await peek.getByRole("tab", { name: "급여", exact: true }).click();
+  await expect(peek.getByRole("term").filter({ hasText: "기본급" })).toBeVisible();
 
   const row = admin.getByRole("grid", { name: "직원", exact: true }).getByRole("row").filter({ has: admin.getByRole("rowheader", { name: "김하나", exact: true }) });
   const focusSettled = async () => {
@@ -60,7 +64,7 @@ test("an HR admin imports a roster: preview → dry run → apply bound to it", 
     await admin.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
   };
   await test.step("Escape from the panel returns focus to its roster row", async () => {
-    const openRecord = peek.getByRole("link", { name: /인사카드 열기/ });
+    const openRecord = peek.getByRole("button", { name: ko["uiFlexibleColumns.openInTab"], exact: true });
     await openRecord.focus();
     await expect(openRecord).toBeFocused();
     await admin.keyboard.press("Escape");
@@ -76,25 +80,32 @@ test("an HR admin imports a roster: preview → dry run → apply bound to it", 
     await expect(row).toBeFocused();
   });
 
-  // Phone width: the menu button discloses the navigation, and no screen scrolls sideways.
+  // Phone width: the bottom bar carries the main menu, its last place discloses the rest, and no screen scrolls sideways.
   await admin.setViewportSize({ width: 390, height: 844 });
   await forgetResize(admin);
   const fits = (screen: string) => fitsOn(admin, screen);
   await go(admin, "/");
-  await expect(admin.getByRole("navigation", { name: "주 메뉴" })).toBeHidden();
-  const menu = admin.getByRole("button", { name: "메뉴" });
+  const nav = admin.getByRole("navigation", { name: t("shell.nav"), exact: true });
+  const people = nav.getByRole("link", { name: t("shell.link.people"), exact: true });
+  await expect(nav.getByRole("link", { name: t("shell.link.todo") })).toBeVisible();
+  await expect(people).toBeHidden();
+  const menu = nav.getByRole("button", { name: t("shell.nav.more"), exact: true });
   await menu.click();
-  await expect(admin.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: t("shell.link.todo"), exact: true })).toBeFocused();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  // Opening it moves focus to the first place it discloses.
+  await expect(nav.getByRole("listitem").filter({ has: admin.getByRole("button", { name: t("shell.nav.more"), exact: true }) }).getByRole("link").first()).toBeFocused();
   await admin.keyboard.press("Escape");
   await expect(menu).toBeFocused();
+  await expect(people).toBeHidden();
   await menu.click();
-  await admin.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: t("shell.link.people"), exact: true }).click();
+  await people.click();
   await expect(admin.getByRole("rowheader", { name: "김하나", exact: true })).toBeVisible();
-  await expect(admin.getByRole("navigation", { name: "주 메뉴" })).toBeHidden();
+  await expect(people).toBeHidden();
   await fits("people");
   await expectAccessible(admin, "people list at 390px");
+  // 조직 sits behind the same last place: the bar's first places are the work and approval links.
   await menu.click();
-  await admin.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: t("shell.link.org"), exact: true }).click();
+  await nav.getByRole("link", { name: t("shell.link.org"), exact: true }).click();
   await expect(admin.getByRole("heading", { name: "조직 구조", level: 1 })).toBeVisible();
   await fits("org");
   await go(admin, "/people/new");

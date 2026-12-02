@@ -7,6 +7,7 @@ import { confirmGrantNotice, grantAccess, openGrantNotice } from "./access-flows
 import { firstSignIn, go, kstDate, option, registerEmployee, reloadAndWait, stepUp, takeCode, unique } from "./flows";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { openTenant } from "./helpers/tenant";
+import { worklist } from "./helpers/worklist";
 import { letGrantsAge } from "./second-person-fixture";
 import { SETUP_DEPARTMENT, startOperations, tenantInSetup } from "./setup-flows";
 
@@ -68,11 +69,11 @@ test("period unlock: a second close authority refuses, then approves; the reques
     letGrantsAge(unique(slug), name);
   }
   await go(exec, "/");
-  await expect(exec.getByRole("region", { name: t("home.inbox.title"), exact: true }).locator("tbody tr").first()).toBeVisible();
+  const paintedRows = worklist(exec).rows;
+  await expect(paintedRows.first()).toBeVisible();
   await expectStable(exec, "Home after the grant is confirmed");
   // A frame within OWN_ECHO_MS of this tab's own write is that write's echo (lib/live): the requester acts after it.
   await exec.waitForTimeout(OWN_ECHO_MS);
-  const paintedRows = exec.getByRole("region", { name: t("home.inbox.title"), exact: true }).locator("tbody tr");
   const painted = await paintedRows.allTextContents();
   const position = await paintedRows.first().boundingBox();
 
@@ -123,8 +124,7 @@ test("period unlock: a second close authority refuses, then approves; the reques
 
   // Home holds the live insert until the second person asks to see it.
   await exec.waitForTimeout(OWN_ECHO_MS);
-  const inbox = exec.getByRole("region", { name: t("home.inbox.title"), exact: true });
-  const queue = inbox.getByRole("row").filter({ has: exec.locator(`a[href="${LOCKS}?review=${lock.id}"]`) });
+  const queue = paintedRows.filter({ has: exec.locator(`a[href="${LOCKS}?review=${lock.id}"]`) });
   const held = exec.getByRole("button", { name: /^새 항목 \d+건 · 새로 고침$/ });
   await expect(held).toBeVisible();
   await expect(queue).toHaveCount(0);
@@ -136,7 +136,7 @@ test("period unlock: a second close authority refuses, then approves; the reques
   await expect(queue).toContainText(`급여 ${month}`);
   await expect(queue).toContainText("이요청");
   await expect(queue).toContainText("소급 정정");
-  await queue.getByRole("link", { name: `급여 ${month} 해제 요청 검토`, exact: true }).click();
+  await queue.getByRole("link", { name: t("home.inbox.open"), exact: true }).click();
   const card = exec.getByRole("dialog", { name: `급여 ${month} 잠금 해제 요청` });
   await expect(card).toContainText("내 차례입니다");
   await expect(card).toContainText("이요청 ·");
@@ -248,7 +248,8 @@ test("a sole close authority delivers separate inbox reviews before and after go
   await human.waitForTimeout(OWN_ECHO_MS);
   await go(operator, "/inbox");
   for (const exception of [outcome.exception, recorded.exception]) {
-    const review = operator.locator(`[data-id="period_unlock:${exception.id}"]`);
+    // The worklist row: the operations band under it lists the same review with the same button.
+    const review = worklist(operator).rows.and(operator.locator(`[data-id="period_unlock:${exception.id}"]`));
     await expect(review).toContainText("단독 해제 사후 검토");
     const receipt = operator.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(`/reviews/${exception.id}/acknowledge`));
     await review.getByRole("button", { name: "사후 검토 확인 기록", exact: true }).click();

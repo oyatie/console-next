@@ -108,7 +108,9 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   await go(admin, "/people");
   const find = admin.getByRole("searchbox", { name: "이름 또는 사번" });
   await find.fill(n[0]!.number);
-  await find.press("Enter");
+  // Enter on the filled field, as typed: the field leaves the page as the record opens, so a locator press would
+  // retry on a field that is gone (Firefox reports it detached mid-press).
+  await admin.keyboard.press("Enter");
   await expect(admin.getByRole("heading", { name: new RegExp(n[0]!.name), level: 1 })).toBeVisible();
   // The head's 소속, not the placement history's same links.
   const head = admin.getByRole("group", { name: "소속", exact: true });

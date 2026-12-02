@@ -4,6 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { go, kstDate, unique } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
+import { worklist } from "./helpers/worklist";
 import { staffedTenant } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -13,7 +14,7 @@ const INBOX = `/api/v1${INBOX_API}`;
 const SOURCE_READ = /^\/api\/v1\/(employees|org-changes|org-units|branches|hr\/exit-cases|change-requests|period-locks|statutory\/insurance-filings)(\?|$)/;
 type Item = { id: string; kind: string; title: string; lane: string; links: { kind: string; id: string }[] };
 type Inbox = { items: Item[]; total: number; next_cursor: string | null; unavailable: unknown[] };
-const inbox = (page: Page) => page.getByRole("region", { name: t("home.inbox.title"), exact: true });
+const inbox = (page: Page) => worklist(page).main;
 const readFilter = (page: Page, filter: string) => page.waitForResponse((response) => {
   const url = new URL(response.url());
   return response.request().method() === "GET" && url.pathname === INBOX && url.searchParams.get("filter") === filter;
@@ -66,14 +67,15 @@ test("one server queue supplies Home and every inbox filter and holds remote res
     expect(queue.unavailable).toEqual([]);
     expect(queue.items.some(item => item.id === draftItem.id)).toBe(true);
   }
-  const row = inbox(reader).locator(`[data-id="${draftItem.id}"]`);
+  const row = worklist(reader).rows.and(reader.locator(`[data-id="${draftItem.id}"]`));
   await expect(row).toHaveCount(1);
   await inbox(reader).getByRole("link", { name: t("home.inbox.viewInbox"), exact: true }).click();
   await expect(reader).toHaveURL(/\/inbox$/);
   await expect(row).toHaveCount(1);
-  await expect(row.getByRole("link", { name: "초안 편집", exact: true })).toBeVisible();
+  await expect(row.getByRole("link", { name: t("home.inbox.open"), exact: true })).toHaveAttribute("href", `/org/changes/${draft.id}`);
+  // Every item of Home's read is a row here, not only an entry in the schedule or bands below the list.
   for (const item of body.items.filter((item) => !item.kind.startsWith("setup_")))
-    await expect(inbox(reader).getByText(item.title, { exact: false }).first()).toBeVisible();
+    await expect(worklist(reader).rows.getByText(item.title, { exact: false }).first()).toBeVisible();
 
   // 예정 and 실패 are chips under 해야 할 일 (기한 임박 leads it as a bucket); 요청한 일 is a tab of its own.
   for (const [filter, control] of [
@@ -106,7 +108,7 @@ test("one server queue supplies Home and every inbox filter and holds remote res
   let loads = 0;
   reader.on("load", () => { loads++; });
   await go(admin, "/");
-  const homeRow = inbox(admin).locator(`[data-id="${draftItem.id}"]`);
+  const homeRow = worklist(admin).rows.and(admin.locator(`[data-id="${draftItem.id}"]`));
   await expect(homeRow).toHaveCount(1);
   const before = queueReads;
   const position = await row.boundingBox();

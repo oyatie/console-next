@@ -4,6 +4,7 @@ import { go, kstDate } from "../flows";
 import { SETUP_DEPARTMENT, startOperations, tenantInSetup } from "../setup-flows";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "../helpers/import";
 import { plain, rrn, workbook } from "../helpers/import-layouts";
+import { rosterFind } from "../helpers/roster";
 
 // A person's identifiers after an import (IMPORT-2, decisions #25), from an empty database through the UI: the
 // 주민등록번호 masked, revealed once with a recorded reason and masked again; a 사번 변경 refused for a number someone
@@ -27,7 +28,7 @@ test("identifiers: masked 주민등록번호 revealed with a reason, 사번 변�
 
   // 1. One person's identifiers: the masked number, revealed once with a reason; a 사번 변경 with its history.
   await go(admin, "/people");
-  const find = admin.getByRole("searchbox", { name: "이름 또는 사번" });
+  const find = rosterFind(admin);
   await find.fill("HJ-0103");
   await find.press("Enter");
   await expect(admin.getByRole("heading", { name: /이서연/, level: 1 })).toBeVisible();

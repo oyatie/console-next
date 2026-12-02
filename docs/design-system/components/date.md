@@ -315,6 +315,7 @@ and no container query.
 | `note` | no | `ReactNode` |  |  |
 | `onInvalid` | no | `(invalid: boolean) => void` |  | Whether the typed text was refused (see DateInput): an optional field's form holds its save on it. |
 | `presets` | no | `readonly DatePreset[]` |  |  |
+| `presetsHeld` | no | `boolean` | `false` | The presets laid out but unseen and unread (worded for the dates they will likely get), for presets that wait on another field's date: they then appear when that date commits without moving this field under a press. |
 | `remedy` | no | `ReactNode` |  |  |
 | `showErrors` | no | `boolean` | `true` |  |
 | `suggestWeekday` | no | `boolean` | `false` |  |

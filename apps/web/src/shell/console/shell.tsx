@@ -6,7 +6,7 @@ import { session } from "@console/api";
 import { i18n, t } from "@console/i18n";
 import { meQuery } from "../../features/account/api";
 import { healthStatus, pickLocalized, STATUS_PAGE_URL } from "../../features/health/api/active-status";
-import { chunk } from "../../lib/chunk-guard";
+import { chunk, localChunk } from "../../lib/chunk-guard";
 import { streamReady } from "../../lib/live/session-stream";
 import { useKeys } from "../../lib/react/use-keys";
 import { personName } from "../../reference/person/present";
@@ -42,7 +42,8 @@ function getPhoneSnapshot() {
 const ConsolePhoneTop = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneTop })));
 const ConsolePhoneBottom = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneBottom })));
 const OutageBanner = lazy(() => chunk(import("../../ui/live/outage-banner")).then(m => ({ default: m.OutageBanner })));
-const StalenessBar = lazy(() => chunk(import("../../ui/live/staleness-bar")).then(m => ({ default: m.StalenessBar })));
+const stalenessBar = () => import("../../ui/live/staleness-bar");
+const StalenessBar = lazy(() => chunk(stalenessBar()).then(m => ({ default: m.StalenessBar })));
 
 export function ConsoleShell(props: { children?: ReactNode; pending?: boolean }) {
   return <ShellFrame layout={ConsoleLayout} {...props} />;
@@ -72,7 +73,8 @@ function ConsoleLayout({
   const locale = useSyncExternalStore(i18n.subscribe, () => i18n.locale, () => i18n.locale);
   const noticesActive = !platform && !restoring && Boolean(session.token);
   const notices = useSyncExternalStore(healthStatus.subscribe, healthStatus.get, healthStatus.get);
-  useEffect(() => healthStatus.mount(noticesActive), [noticesActive]);
+  // The staleness notice's chunk is fetched while the network is there: the notice says it has gone, when none can be.
+  useEffect(() => { if (noticesActive) void localChunk(stalenessBar()).catch(() => undefined); return healthStatus.mount(noticesActive); }, [noticesActive]);
   const showOutage = noticesActive && notices.outage !== null;
   const showStale = noticesActive && notices.stale;
   // The count is a read like the frame's own: it waits for the session's event stream, so the stream opens first.
@@ -202,8 +204,12 @@ function ConsoleLayout({
   // My profile alone would span the bottom bar until the menu lands, then jump to its own slot. It stays reachable while
   // the menu is away, in the last of the bar's five places, and keeps that place if the menu's read fails.
   const menuAway = !platform && navigationState !== "ready" && phoneHeader?.phoneNav !== "self-service";
-  const awaitingProfile = Boolean(session.token) && !platform && !pending && profileRead.isPending;
-  const holding = useDesktopChromeHeld(restoring, awaitingProfile);
+  // Until its first answer only: a failed read is asked again on every navigation, and the bar must not drop its
+  // controls (and the focus on one) each time it is out.
+  const profilePending = Boolean(session.token) && !platform && profileRead.isPending && profileRead.errorUpdateCount === 0;
+  // Only the tenant's name holds the desk bars: it sets the brand's width, which places what follows it. A returning
+  // reader's is remembered, so their bar and its menu landmark draw without waiting for their own read.
+  const holding = useDesktopChromeHeld(restoring, profilePending && !pending && effectiveTenantName === undefined);
 
   return (
     <PagePhoneHeader value={phoneHeaderValue}>
@@ -216,6 +222,7 @@ function ConsoleLayout({
               defaultHref={defaultHref}
               tenantName={effectiveTenantName}
               tenantPhase={effectiveTenantPhase}
+              profilePending={profilePending}
               navigationState={navigationState}
               navigationNotice={navigationNotice}
               navItems={navItems}
@@ -243,9 +250,7 @@ function ConsoleLayout({
                       data-workspace-tab=""
                       onKeyDown={props.onKeyDown}
                       onClick={event => {
-                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-                          return;
-                        }
+                        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                         event.preventDefault();
                         workspaceTabs.selectTab(tab);
                       }}

@@ -76,9 +76,12 @@ export function buildFilingSidePane({
                     },
                   ]
                 : []),
-              ...(task.detail ? [{ key: "detail", label: t("statutory.detail"), value: task.detail }] : []),
               ...(task.not_applicable_reason
                 ? [{ key: "reason", label: t("statutory.reason"), value: filingLabel(task.not_applicable_reason) }]
+                : []),
+              // The free text is a loss's specific reason, or on a not-applicable record the evidence for its reason.
+              ...(task.detail
+                ? [{ key: "detail", label: t(task.state === "NOT_APPLICABLE" ? "statutory.reasonEvidence" : "statutory.detail"), value: task.detail }]
                 : []),
             ]}
           />

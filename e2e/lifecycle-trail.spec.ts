@@ -15,7 +15,7 @@ import { hrAct, openCard, openHistory } from "./record";
 import { SETUP_DEPARTMENT, SECOND, REGISTRATION_FIXTURES, registerBranch, registerEntity, setupCompany, startOperations } from "./setup-flows";
 import { addDepartments, leaveScreen } from "./structure-flows";
 import { reasonChip } from "./helpers/lifecycle";
-import { filingRow, prepareFilingCompletion } from "./helpers/statutory";
+import { filingPane, filingRow, openFiling, prepareFilingCompletion } from "./helpers/statutory";
 import { holdRead } from "./helpers/read";
 import { releaseChangeRules } from "./helpers/filing-register";
 import { fillDate, reasonBox, sheet, signOff, todayPreset } from "./sheet";
@@ -158,6 +158,8 @@ test("a solo hire and exit share their filings and show every administrative leg
   const acquisition = hire.items.find((item) => item.kind === "FIL" && item.insurer === "NPS")!;
   await sheet.getByRole("listitem").filter({ has: admin.getByText("국민연금 취득 신고", { exact: true }) }).getByRole("link", { name: "신고 처리 기록", exact: true }).click();
   await expect(admin).toHaveURL(new RegExp(`filing=${acquisition.filing_obligation_id}`));
+  // The linked filing opens in the filing pane, whose 처리 기록 opens its record.
+  await filingPane(admin).getByRole("button", { name: "처리 기록", exact: true }).click();
   const filingDialog = admin.getByRole("dialog");
   await expect(filingDialog).toBeVisible();
   await prepareFilingCompletion(admin, filingDialog);
@@ -307,7 +309,9 @@ test("a solo admin attests a named document and closes a hire case from the card
   await admin.setViewportSize({ width: 1440, height: 1000 });
   await setupCompany(admin, "사건완료회사", "본사");
   await startOperations(admin); await leaveScreen(admin);
-  await registerEmployee(admin, { name: "한완료", number: "TRAIL-CLOSE", hired: kstDate(-30), unit: "본사" });
+  // Hired 90 days before go-live, every acquisition filing's deadline has passed, so none is open to block the close.
+  // 30 days was a calendar accident: in the first half of a month the next-month-15th deadlines were still open.
+  await registerEmployee(admin, { name: "한완료", number: "TRAIL-CLOSE", hired: kstDate(-90), unit: "본사" });
   const trail = admin.getByRole("region", { name: title, exact: true });
   const document = trail.getByRole("listitem").filter({ has: admin.getByText("입사 서류 · 근로계약 확인", { exact: true }) });
   await document.getByRole("button", { name: "증빙 확인 완료", exact: true }).click();
@@ -405,6 +409,7 @@ test(`a workplace appointment ${released ? "records released filings and closes 
   for (const item of filings) {
     await go(admin, `/statutory?filing=${item.filing_obligation_id}`);
     if (released) {
+      await filingPane(admin).getByRole("button", { name: "처리 기록", exact: true }).click();
       const dialog = admin.getByRole("dialog");
       await prepareFilingCompletion(admin, dialog);
       await fillDate(dialog, kstDate(), "신고일");
@@ -415,14 +420,18 @@ test(`a workplace appointment ${released ? "records released filings and closes 
     } else {
       const row = await filingRow(admin, filingLabel(item.insurer!), filingLabel(item.filing_kind!), "한발령");
       await expect(row).toContainText("법무 검토 전");
-      await expect(row.getByRole("button", { name: "처리 기록", exact: true })).toHaveCount(0);
+      // A filing in legal review opens on its own neither the pane nor a record; opened, it offers no 처리 기록.
+      await expect(filingPane(admin)).toHaveCount(0);
       await expect(admin.getByRole("dialog")).toHaveCount(0);
+      const pane = await openFiling(row);
+      await expect(pane).toContainText("법무 검토 전");
+      await expect(pane.getByRole("button", { name: "처리 기록", exact: true })).toHaveCount(0);
     }
   }
   await audit(admin, "workplace appointment filing processing");
   const lastFiling = filings.at(-1)!;
   const caseRow = await filingRow(admin, filingLabel(lastFiling.insurer!), filingLabel(lastFiling.filing_kind!), "한발령");
-  const caseLink = caseRow.getByRole("link", { name: "사건 보기", exact: true });
+  const caseLink = (await openFiling(caseRow)).getByRole("link", { name: "사건 보기", exact: true });
   await expect(caseLink).toHaveAttribute("href", new RegExp(`case%3A${appointment.id}`));
   await caseLink.click();
   await routeReady(admin);

@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { expect, test } from "vitest";
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { catalogCharacters, check } from "./font-subsets.mjs";
 
 test("the emitted cmap covers catalog text supported by Pretendard, including numeric identifiers", () => {
@@ -16,6 +17,26 @@ test("the emitted cmap covers catalog text supported by Pretendard, including nu
   const ranges = [...upstream.matchAll(/U\+([\da-f]+)(?:-([\da-f]+))?/gi)].map(([, lo, hi]) => [parseInt(lo!, 16), parseInt(hi ?? lo!, 16)]);
   for (const c of requested.filter((c: number) => ranges.some(([lo, hi]) => c >= lo! && c <= hi!))) expect(manifest.codepoints).toContain(c);
   for (const c of "0123456789") expect(manifest.codepoints).toContain(c.codePointAt(0));
+});
+
+// Counts, dates and amounts are set in tabular figures: a subset without tnum drew them proportional, so a count's width
+// changed with its digits and moved what follows it.
+describe("the catalog subset in a browser", () => {
+  let browser: Browser;
+  let page: Page;
+  beforeAll(async () => { browser = await chromium.launch(); page = await browser.newPage(); }, 60_000);
+  afterAll(async () => { await browser?.close(); });
+
+  test("draws every digit at one width when tabular figures are asked for", async () => {
+    const font = readFileSync("apps/web/src/generated/fonts/catalog.woff2").toString("base64");
+    const widths = await page.evaluate(async woff2 => {
+      document.fonts.add(await new FontFace("Catalog", `url(data:font/woff2;base64,${woff2})`).load());
+      // Exact glyph geometry: Linux hinting moves each glyph's advance by up to a pixel, which is the rasterizer, not the font.
+      document.body.innerHTML = [..."0123456789"].map(d => `<span style="font: 100px Catalog; font-variant-numeric: tabular-nums; text-rendering: geometricPrecision">${d.repeat(4)}</span>`).join("<br>");
+      return [...document.querySelectorAll("span")].map(span => span.getBoundingClientRect().width);
+    }, font);
+    expect(new Set(widths).size).toBe(1);
+  });
 });
 
 test("checks-wired: normal CI check and container web builds verify catalog fonts without Python", () => {

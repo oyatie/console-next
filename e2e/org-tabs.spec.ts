@@ -6,6 +6,7 @@ import { failure, id, structure } from "./mock/fixtures";
 import { mockRoute } from "./mock/route";
 import { mockEntityRecord } from "./states/entity-record";
 import { routeReady } from "./flows";
+import { EXPERIENCE_KEY } from "../apps/web/src/lib/prefs";
 
 test.beforeAll(() => loadCatalog("ko"));
 const tabNav = (page: Page) => page.getByRole("navigation", { name: t("structure.tabs"), exact: true });
@@ -17,9 +18,9 @@ const pixelBox = (locator: Locator) => locator.evaluate(element => {
   return { x: pixel(x), y: pixel(y), width: pixel(width), height: pixel(height) };
 });
 
-async function fixture(page: Page) {
+async function fixture(page: Page, phase: "OPERATING" | "SETUP" = "OPERATING") {
   const shell = await mockEntityRecord(page, "populated");
-  const tree = structure(3);
+  const tree = { ...structure(3), phase };
   tree.entities[0]!.id = shell.entity.id;
   tree.entities[0]!.children[0]!.id = shell.entity.workplaces[0]!.id;
   await mockRoute(page, "get", "/api/v1/org-structure", { status: 200, json: tree });
@@ -112,6 +113,76 @@ test("record and creation deep links keep their existing screens", async ({ page
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
+// The chart's tools reach the page head with the chart's code, after the head has painted: on a phone the head keeps
+// the size it painted with, so the chart under it (and a setup phase line) never drops when they land. A tenant in
+// setup draws them without the operating chip.
+for (const phase of ["OPERATING", "SETUP"] as const) test(`on a phone the chart tab's head keeps its size while the chart's code arrives (${phase})`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixture(page, phase);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => /\/org-screen[.-]/.test(url.pathname), async route => { await held; await route.fallback(); });
+  const head = page.locator("header").filter({ has: page.locator("#structure-title") });
+  const views = page.getByRole("group", { name: t("structure.views"), exact: true });
+  try {
+    await page.goto("/org");
+    await expect(tabNav(page)).toBeVisible();
+    await expect(views).toHaveCount(0);
+    const painted = await pixelBox(head);
+    release();
+    await routeReady(page);
+    await expect(views).toBeVisible();
+    expect(await pixelBox(head)).toEqual(painted);
+  } finally { release(); }
+});
+
+// A chosen box's toolbar is where the user aims next: Find closing (its crumbs and its status leave, room opens around
+// the toolbar) must not move it under the pointer, in either look.
+for (const look of ["console", "baseline"] as const) test(`a chosen box's toolbar holds when Find closes (${look})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [EXPERIENCE_KEY, look] as const);
+  await fixture(page);
+  await page.goto("/org");
+  await routeReady(page);
+  await expect(page.locator("html")).toHaveAttribute("data-experience", look);
+  const find = page.getByRole("searchbox", { name: t("structure.find.label"), exact: true });
+  await find.fill("본사");
+  await find.press("Enter");
+  const hq = page.getByRole("region", { name: t("structure.chart.label"), exact: true }).getByRole("treeitem", { name: /^본사,/ });
+  await expect(hq).toHaveAttribute("data-s", /\bnow\b/);
+  await hq.getByText("본사", { exact: true }).first().click();
+  const tools = page.getByRole("toolbar", { name: t("structure.tools.label", { name: "본사" }), exact: true });
+  await expect(tools).toHaveAttribute("data-ready", "true");
+  const frames = (count: number) => page.evaluate(n => new Promise(done => { const next = () => (--n ? requestAnimationFrame(next) : done(null)); requestAnimationFrame(next); }), count);
+  // The click also opens the box's side panel, which narrows the canvas; a bottom bar that wraps then is measured a
+  // frame later and the toolbar is placed again. Wait that out (ten frames alike) before Find closes.
+  await expect(page.getByRole("complementary", { name: "본사", exact: true })).toBeVisible();
+  const placed = await tools.evaluate(el => new Promise<string>(done => {
+    let last = "", alike = 0;
+    const tick = () => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const now = `${x},${y},${width}x${height},${el.isConnected}`;
+      alike = now === last ? alike + 1 : 0;
+      last = now;
+      if (alike >= 10) done(now); else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+  // Every frame from the key press on, while the find's bars and status leave and the canvas measures what is left.
+  await tools.evaluate(el => {
+    const seen: string[] = [];
+    (window as typeof window & { toolsSeen: string[] }).toolsSeen = seen;
+    const tick = () => { const { x, y, width, height } = el.getBoundingClientRect(); seen.push(`${x},${y},${width}x${height},${el.isConnected}`); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  await find.press("Escape");
+  await expect(find).toHaveValue("");
+  await frames(30);
+  const seen = await page.evaluate(() => (window as typeof window & { toolsSeen: string[] }).toolsSeen);
+  expect(seen.length).toBeGreaterThan(20);
+  expect(new Set(seen), "the toolbar's box in every frame after Escape").toEqual(new Set([placed]));
+});
+
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`stable page head and accessible panels at ${width} ${theme}`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await page.addInitScript(theme => localStorage.setItem("console.theme", theme), theme);
@@ -154,7 +225,9 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`st
         await test.info().attach("org-chart-mobile", { path: screenshot, contentType: "image/png" });
         await expect(page.locator("header [data-phase-band]")).toHaveCount(0);
         const canvas = await page.getByRole("region", { name: t("structure.chart.label"), exact: true }).boundingBox();
-        expect(canvas!.x).toBeGreaterThanOrEqual(initial.head.x);
+        // The Console canvas runs edge to edge of the page's column (the visually hidden title keeps the head's inset).
+        const column = await page.getByRole("main").evaluate(main => main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft));
+        expect(Math.round(canvas!.x), "the canvas starts at the page column's edge").toBe(Math.round(column));
         expect(canvas!.x + canvas!.width).toBeLessThanOrEqual(width);
         const root = await page.getByRole("region", { name: t("structure.chart.label"), exact: true }).getByRole("treeitem").first().boundingBox();
         expect(root!.x, "the chart's leading label starts inside the canvas").toBeGreaterThanOrEqual(canvas!.x);

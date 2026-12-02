@@ -1,0 +1,6 @@
+{
+  "baseline": {
+    "apps/web/src/features/leave/ui/leave-request-page.tsx#LeaveRequestPage": 27,
+    "apps/web/src/features/people/ui/roster-fields-page.tsx#RosterFieldsPage": 24
+  }
+}

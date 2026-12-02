@@ -166,7 +166,6 @@ export function RegisterRunConsole({
           <RegisterToast />
         </div>
       }
-      asideLabel={t("register.run.batchTitle")}
       aside={<RunSide registered={liveCount} errors={tried ? gapList.length : 0} dups={dups} setup={setup} undoing={undoing} onUndoAll={onUndoAll} />}
       notice={
         <>

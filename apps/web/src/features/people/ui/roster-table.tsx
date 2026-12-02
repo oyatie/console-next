@@ -100,6 +100,8 @@ function useColumns(
     const nameCol: LongColumn<Employee> = {
       id: "name",
       card: "title",
+      // The name leads, so the number after it (also a row header) must not name the card.
+      cardName: true,
       header: t("people.col.name"),
       cell: (e) => <bdi className={s.nm} title={e.name}>{e.name}</bdi>,
       rowHeader: true,

@@ -116,6 +116,10 @@ function ConsolePeek({
         what: label(LIFECYCLE_EVENT, e.next_event.event_type),
       };
 
+  // The end actions sit under the tab body, so they are drawn once every read that adds a row above them has answered:
+  // drawn earlier, each row that landed (an address, a resident number, the history) pushed them down under a press.
+  const settled = [c.events, c.register, c.personal, rrnRead, certs, attMonth, payDraft].every(q => !q.isLoading);
+
   const events = (c.events.data?.items ?? []).filter(x => x.state !== "CANCELLED");
   const recentEvents = [...events].sort((a, b) => b.effective_date.localeCompare(a.effective_date)).slice(0, 3);
 
@@ -126,13 +130,16 @@ function ConsolePeek({
       search: { ...(act ? { act } : {}), ...(cardTab ? { tab: cardTab } : {}) },
     });
 
+  // The optional tabs come together once the reads that offer attendance and pay have answered, so none lands before a
+  // tab already drawn; the documents count keeps its slot until its read answers.
+  const offered = !access.isPending && !modules.isPending;
   const panelTabs: TabItem[] = [
     { id: "basic", label: t("people.panel.tab.basic") },
     { id: "history", label: t("people.panel.tab.history") },
     ...(canAttendance ? [{ id: "attendance", label: t("people.panel.tab.attendance") }] : []),
     ...(canPayroll ? [{ id: "payroll", label: t("people.panel.tab.payroll") }] : []),
-    ...(canCerts ? [{ id: "docs", label: t("people.panel.tab.docs"), count: certs.data?.items.length }] : []),
-    ...(c.users ? [{ id: "account", label: t("people.panel.tab.account") }] : []),
+    ...(offered && canCerts ? [{ id: "docs", label: t("people.panel.tab.docs"), count: certs.data?.items.length ?? "" }] : []),
+    ...(offered && c.users ? [{ id: "account", label: t("people.panel.tab.account") }] : []),
   ];
 
   const { employmentItems, personalItems } = buildPanelBasicItems({
@@ -229,8 +236,9 @@ function ConsolePeek({
             />
           )}
         </Tabs>
-        {c.manage ? <QueryState q={c.register}>{() => null}</QueryState> : null}
-        {c.manage ? (
+        {/* Only the read's failure is drawn here, with the end actions: a pending line would lift them when it answered. */}
+        {c.manage && settled ? <QueryState q={c.register} loading={null}>{() => null}</QueryState> : null}
+        {c.manage && settled ? (
           <nav className="row" aria-label={t("crud.person.ends")}>
             <EndActions id={e.id} />
           </nav>

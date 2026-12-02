@@ -68,9 +68,33 @@ test("renewal offers registered exceptions by ground and basis without a raw ide
   expect(html).not.toContain('>recorded-exception<');
 });
 
-test("renewal alternatives wait until the chosen end exceeds the registered limit", () => {
-  const html = renderToStaticMarkup(<RenewalFields employeeId="person" start="2026-10-29" contractEnd="2026-10-28" today="2026-10-23" bounds={{}} end="2027-10-28" onEnd={noop} onPeriod={noop} onConvert={noop} onNoRenewal={noop} />);
-  for (const key of ["convert", "noRenewal", "exception"] as const) expect(html).not.toContain(t(`lifecycle.fixedTerm.${key}`));
+test("renewal alternatives and the limit warning hold their place unseen until the chosen end exceeds the registered limit", () => {
+  const render = (end: string) => renderToStaticMarkup(<RenewalFields employeeId="person" start="2026-10-29" contractEnd="2026-10-28" today="2026-10-23" bounds={{}} end={end} onEnd={noop} onPeriod={noop} onConvert={noop} onNoRenewal={noop} />);
+  const warning = t("lifecycle.fixedTerm.over", { years: 5, date: fmtDate("2027-12-26") });
+  const paragraph = (html: string) => html.match(/<p [^>]*>[^<]*<\/p>/g)?.find((p) => p.includes(`>${warning}<`));
+  // Within the limit the warning and the alternatives are laid out but unseen and unread (a date committing past the
+  // limit on the press that left its field then moves nothing under that press), and the exception is not offered.
+  const within = render("2027-10-28");
+  expect(paragraph(within)).toMatch(/data-held/);
+  expect(paragraph(within)).not.toMatch(/role="status"/);
+  expect(within.match(/data-held/g)).toHaveLength(2);
+  expect(within).not.toContain(t("lifecycle.fixedTerm.exception"));
+  // Past it the warning is a status again and nothing is held.
+  const over = render("2028-10-28");
+  expect(paragraph(over)).toMatch(/role="status"/);
+  expect(over).not.toMatch(/data-held/);
+  for (const key of ["convert", "noRenewal"] as const) expect(over).toContain(t(`lifecycle.fixedTerm.${key}`));
+});
+
+test("renewal end presets hold their place, worded for the day after the current contract, until the start is a date", () => {
+  const render = (start: string) => renderToStaticMarkup(<RenewalFields employeeId="person" start={start} contractEnd="2026-10-28" today="2026-10-23" bounds={{}} end="" onEnd={noop} onPeriod={noop} />);
+  const group = (html: string) => html.match(/<div role="group" aria-label="[^"]*"[^>]*>/g)?.find((g) => g.includes(t("uiDate.presets", { label: t("lifecycle.renewal.end") })));
+  const before = render("");
+  expect(group(before)).toMatch(/data-held/);
+  expect(before).toContain(fmtDate("2027-04-28", { weekday: "short" }));
+  const after = render("2026-10-29");
+  expect(group(after)).not.toMatch(/data-held/);
+  expect(after).toContain(fmtDate("2027-04-28", { weekday: "short" }));
 });
 
 test("a crossing renewal reads available exceptions before offering the exception action", () => {

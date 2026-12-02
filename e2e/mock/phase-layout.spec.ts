@@ -33,8 +33,9 @@ for (const surface of surfaces) for (const [width, colorScheme] of [[1440, "ligh
       await held.promise;
       return { status: 200, json: checklist };
     });
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(start + 60_000);
     try {
       await page.goto(surface.screen?.path ?? entityRecordPath);
       const pending = page.locator("[data-phase-pending]");

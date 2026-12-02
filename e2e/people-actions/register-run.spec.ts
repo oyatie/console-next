@@ -88,7 +88,7 @@ test("연속 등록: rows saved with ⌘↵, carried values, gaps named, a names
     await expect(admin.getByRole("row").filter({ hasText: name })).toContainText(`E-00000${3 + i}`);
   }
   expect(c.done("E3-run two more people")).toBe(0);
-  // The whole row fits without scrolling sideways; the batch summary sits below the rows.
+  // The whole row fits without scrolling sideways; the batch summary sits beside the rows, as on the Console board.
   const sideways = await admin.getByRole("table", { name: /^연속 등록/ }).evaluate((t) => {
     let e = t.parentElement;
     while (e && getComputedStyle(e).overflowX === "visible") e = e.parentElement;
@@ -98,7 +98,7 @@ test("연속 등록: rows saved with ⌘↵, carried values, gaps named, a names
   await expect(admin.getByRole("heading", { name: /^(키|남은 할 일)$/, level: 2 })).toHaveCount(0);
   const rows = (await admin.getByRole("table", { name: /^연속 등록/ }).boundingBox())!;
   const batch = (await admin.getByRole("complementary", { name: "이번 묶음" }).boundingBox())!;
-  expect(batch.y).toBeGreaterThanOrEqual(rows.y + rows.height);
+  expect(batch.x).toBeGreaterThanOrEqual(rows.x + rows.width);
   // An edited carried value loses its tag.
   await cell(admin, 5, "직위").fill("주임");
   await expect(admin.getByText("이어서 쓴 값", { exact: true })).toHaveCount(4);

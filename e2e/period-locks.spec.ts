@@ -2,10 +2,11 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
-import { firstSignIn, go, koDate, kstDate, option, registerEmployee, stepUp, takeCode, unique } from "./flows";
+import { firstSignIn, go, koDate, kstDate, option, registerEmployee, shownDate, stepUp, takeCode, unique } from "./flows";
 import { confirmGrantNotice, grantAccess } from "./access-flows";
 import { letGrantsAge } from "./second-person-fixture";
 import { SETUP_DEPARTMENT, startOperations, tenantInSetup } from "./setup-flows";
+import { openNav } from "./shell";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -32,14 +33,16 @@ test("period locks: month lock, overlap blocked with fixes, unlock with a reason
   letGrantsAge(unique(slug), "마감담당");
   await startOperations(operator);
   const c = clickCounter();
-  const nav = operator.getByRole("navigation", { name: "주 메뉴" });
-  await c.click(nav.getByRole("link", { name: "설정", exact: true }));
+  const nav = await openNav(operator);
+  await c.click(nav.getByRole("link", { name: t("shell.link.settings"), exact: true }));
   await c.click(operator.getByRole("main").getByRole("link", { name: "기간 잠금", exact: true }));
   await expect(operator.getByText("잠긴 기간이 없습니다")).toBeVisible();
-  // Settings views keep 설정 current.
-  await expect(nav.getByRole("link", { name: "설정", exact: true })).toHaveAttribute("aria-current", "page");
+  // Settings views keep 설정 current. The overflow is opened again: its folded links are hidden while it is closed.
+  await openNav(operator);
+  await expect(nav.getByRole("link", { name: t("shell.link.settings"), exact: true })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "기간 잠금" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: t("shell.link.people"), exact: true })).not.toHaveAttribute("aria-current", "page");
+  await operator.keyboard.press("Escape");
   await expectAccessible(operator, "period locks (empty)");
 
   await go(admin, "/people/period-locks");
@@ -58,7 +61,7 @@ test("period locks: month lock, overlap blocked with fixes, unlock with a reason
   // A month lock: the window is derived from the month.
   await c.click(option(admin, "업무 영역", "급여"));
   await c.select(admin.getByRole("combobox", { name: /^월/ }), lastMonth);
-  await expect(admin.getByRole("group", { name: "기간" })).toContainText(`${lastMonth.slice(0, 4)}. ${lastMonth.slice(5, 7)}. 01.`);
+  await expect(admin.getByRole("group", { name: "기간" })).toContainText(shownDate(`${lastMonth}-01`));
   await c.click(option(admin, "잠금 사유", "월 급여 마감"));
   await c.click(admin.getByRole("button", { name: `급여 ${monthName(lastMonth)} 잠금` }));
   await expect(admin.getByRole("status").filter({ hasText: `급여 ${monthName(lastMonth)} 기간을 잠갔습니다` })).toBeVisible();

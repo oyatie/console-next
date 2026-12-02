@@ -1,5 +1,6 @@
 // Employee records, lifecycle events and exit cases: query descriptors.
-import { api, ApiError, assertBoundPasskey, assertPasskey, hrWaterfallApi, session, unwrap } from "@console/api";
+import { api, ApiError, assertBoundPasskey, assertPasskey, session, unwrap } from "@console/api";
+import { hrWaterfallApi } from "@console/api/hr-waterfall";
 import { get, read } from "../../lib/query";
 import type { components, paths } from "@console/api/schema";
 import { unknownOutcome } from "./domain/accounts";
@@ -474,4 +475,4 @@ export const noticeCandidatesPages = {
 };
 
 export type NoticeCandidate = components["schemas"]["AppointmentNoticeCandidate"];
-export { jobTitleSchemas } from "@console/api";
+export { jobTitleSchemas } from "@console/api/job-title-schema";

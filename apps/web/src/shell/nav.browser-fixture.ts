@@ -13,10 +13,10 @@ export const navModules = (phase: string): components["schemas"]["OnboardingModu
 ];
 
 declare global {
-  interface Window { __refetchChecklist: () => Promise<void>; refetchNavModules: () => Promise<void>; refetchNavDecisions: () => Promise<void>; switchNavPrincipal: () => void; __navFacts: { phase?: string; state?: string } }
+  interface Window { __refetchChecklist: () => Promise<void>; refetchNavModules: () => Promise<void>; refetchNavDecisions: () => Promise<void>; switchNavPrincipal: () => void; navigateNav: (to: string) => Promise<void>; __navFacts: { phase?: string; state?: string } }
 }
 
-export async function navFixture(engine = chromium) {
+export async function navFixture(engine = chromium, style: "baseline" | "console" = "baseline") {
   const errors: string[] = [];
   const server = await createServer({ configFile: false, cacheDir: ".cache/nav-shell-test", logLevel: "error", define: { "process.env.VIRT_ON": "true" },
     optimizeDeps: browserTestOptimizeDeps, resolve: { dedupe: ["react", "react-dom"] },
@@ -28,7 +28,8 @@ export async function navFixture(engine = chromium) {
         import {createRootRoute,createRoute,createRouter,RouterProvider,Link} from '@tanstack/react-router';
         import {configure,refresh,session} from '@console/api'; import {webPlatform} from '@console/api/web';
         import {loadCatalog} from '@console/i18n';
-        import Shell from '/apps/web/src/shell/baseline/shell.tsx';
+        ${style === "console" ? "import {ConsoleShell as Shell} from '/apps/web/src/shell/console/shell.tsx'; document.documentElement.dataset.experience='console';"
+          : "import Shell from '/apps/web/src/shell/baseline/shell.tsx';"}
         import {PageHead} from '/apps/web/src/ui/page-head/page-head.tsx';
         import {GoLive} from '/apps/web/src/features/onboarding/ui/go-live.tsx';
         import {meQuery} from '/apps/web/src/features/account/api.ts';
@@ -53,6 +54,7 @@ export async function navFixture(engine = chromium) {
           session.set({access_token:'h.'+btoa(JSON.stringify({...session.claims,sub:'other-principal',name:'Test operator'}))+'.s',token_type:'Bearer',refresh_expires_at:'2099-01-01T00:00:00Z',requires_passkey_setup:false,privacy_consent_accepted:true});
           void router.navigate({to:'/org'});
         };
+        window.navigateNav=href=>router.navigate({href});
         window.__refetchChecklist=async()=>{await invalidateWhere(client,path=>path===queryPath(checklistQuery));};
         window.refetchNavModules=async()=>{await invalidateWhere(client,path=>path==='/api/v1/onboarding/modules');};
         window.refetchNavDecisions=async()=>{await invalidateWhere(client,path=>path==='/api/v1/access/me'||path==='/api/v1/support-sessions/active');};

@@ -3,7 +3,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
 import { shiftMonth } from "../../apps/web/src/ui/date/days";
 import { apiOf } from "./api";
-import { draftWeekly, openSchedule, type AttendanceEntry } from "./attendance";
+import { draftWeekly, openSchedule, openScheduleView, type AttendanceEntry } from "./attendance";
 import { chooseRadio, kstDate } from "../flows";
 import { sheet } from "../sheet";
 
@@ -12,13 +12,11 @@ import { sheet } from "../sheet";
  * month timesheet has past work days to record.
  */
 export async function officeSchedule(admin: Page, entry: AttendanceEntry = "direct") {
-  await loadCatalog("ko");
-  const viewsNav = admin.getByRole("navigation", { name: t("attendance.views"), exact: true });
   await openSchedule(admin, entry);
-  await admin.getByRole("tab", { name: /근무 유형/ }).or(viewsNav.getByRole("button", { name: t("attendance.view.types"), exact: true })).click();
+  await openScheduleView(admin, "types");
   const p = await draftWeekly(admin, "사무 09–18", ["09:00", "18:00", "12:00", "13:00"]);
   await p.getByRole("button", { name: "사무 09–18 추가" }).click();
-  await admin.getByRole("tab", { name: "달력" }).or(viewsNav.getByRole("button", { name: t("attendance.view.calendar"), exact: true })).click();
+  await openScheduleView(admin, "calendar");
   await admin.getByRole("button", { name: "이 범위에 근무 일정 지정" }).click();
   const s = sheet(admin, "근무 일정 지정");
   await s.getByRole("combobox", { name: /^근무 유형/ }).selectOption({ label: "사무 09–18" });
@@ -43,6 +41,7 @@ export async function pastWorkDay(api: ReturnType<typeof apiOf>, employeeId: str
  * The month timesheet of `month` (the month the tab opens on, or an earlier one). The tab opens on the address's
  * month, this month when it names none; each "이전 달" press then waits for the stepper to show the month it moved to,
  * in the product's own month format, so a press that cannot land fails at once instead of stepping past the month.
+ * The grid keeps the month it shows until the stepped-to month's read lands: it is returned once it draws that month.
  */
 export async function openMonth(admin: Page, month: string) {
   await loadCatalog("ko");
@@ -60,7 +59,7 @@ export async function openMonth(admin: Page, month: string) {
     await expect(period.getByText(fmtMonth(shown), { exact: true })).toBeVisible();
   }
   const grid = admin.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
-  await expect(grid).toBeVisible();
+  await expect(grid.getByRole("gridcell", { name: new RegExp(` ${month}-\\d\\d`) }).first()).toBeVisible();
   return grid;
 }
 

@@ -156,7 +156,7 @@ export function OptionField({
         options={options.map((v) => ({ id: v.id, name: v.label }))}
         onChange={(id) => select(options.find((c) => c.id === id) ?? null)}
         loading={q.isFetching || needle !== text.trim()}
-        readError={q.isError && <CommandError read error={q.error} />}
+        readError={q.isError ? <CommandError read error={q.error} /> : undefined}
         empty={t("desk.noChoices")}
       />
       {enabled && !busy && !chosen && (

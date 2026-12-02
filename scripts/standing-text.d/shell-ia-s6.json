@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/routes/inbox-screen.tsx#InboxScreen": 25
+    "apps/web/src/routes/inbox-screen.tsx#InboxScreen": 23
   },
   "newScreens": {
     "apps/web/src/routes/inbox-screen.tsx#InboxScreen": {

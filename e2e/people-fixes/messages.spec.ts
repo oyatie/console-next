@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../a11y";
-import { go, koDate, kstDate, option } from "../flows";
+import { go, koDate, kstDate, option, shownDate } from "../flows";
 import { apiOf, bearerOf, codeOf } from "../helpers/api";
 import { peopleWorld, registerAt } from "../helpers/people-fixes";
 import { fillDate, signOff } from "../sheet";
@@ -75,7 +75,7 @@ test("solo: a contract overlap names its period and opens that contract's correc
   await rehire.getByRole("button", { name: /재입사 1명 (예약|적용)/ }).click();
   expect((await early).status()).toBe(422);
   expect(await codeOf(await early)).toBe("rehire_date_not_after_exit");
-  await expect(rehire.getByRole("alert")).toContainText(`재입사일은 퇴직일 ${koDate(kstDate(-1))}부터 선택할 수 있습니다.`);
+  await expect(rehire.getByRole("alert")).toContainText(`재입사일은 퇴직일 ${shownDate(kstDate(-1))}부터 선택할 수 있습니다.`);
   expect(await read()).toEqual(before);
   await admin.unroute(url);
   await rehire.getByRole("button", { name: /재입사 1명 (예약|적용)/ }).click();

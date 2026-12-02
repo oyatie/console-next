@@ -3,7 +3,7 @@ import { chromium, expect as expectElement, type Browser, type Page } from "@pla
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ViteDevServer } from "vite";
-import { pickerTestServer } from "./browser-test";
+import { listen, pickerTestServer } from "./browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -51,14 +51,21 @@ for (const width of [1440, 390]) test(`only a page read reserves one feedback li
   await page.evaluate(() => (window as unknown as { finishRead: () => void }).finishRead());
   await expectElement(page.getByRole("combobox", { name: "Search people", exact: true })).not.toHaveAttribute("aria-invalid", "true");
   expect(await page.locator("#after").boundingBox()).toEqual(before);
-  await page.evaluate(() => (window as unknown as { failRead: () => void }).failRead());
   const search = page.getByRole("combobox", { name: "Search people", exact: true });
+  await search.press("ArrowDown");
+  await expectElement(page.locator(".popover")).toHaveCount(1);
+  // React Aria announces the open list's count; listen only after it has.
+  await expectElement(page.locator("[data-live-announcer]")).not.toBeEmpty();
+  const spoken = await listen(page);
+  await page.evaluate(() => (window as unknown as { failRead: () => void }).failRead());
   await expectElement(search).toHaveAttribute("aria-invalid", "true");
   await expectElement(search).toHaveAccessibleDescription(t("common.read.failedReason"));
+  // The line is already reserved (and hidden while the list is open), so only an alert inserted with the failure is spoken.
+  expect(await spoken()).toEqual([t("common.read.failedReason")]);
   expect(await page.locator("#after").boundingBox()).toEqual(before);
   await search.press("ArrowDown");
   await expectElement(page.getByRole("option", { includeHidden: true })).toHaveCount(0);
-  await expectElement(page.locator(".popover").getByText(t("common.read.failedReason"), { exact: true })).toHaveCount(1);
+  await expectElement(page.locator(".popover")).toHaveCount(0);
   await expectElement(page.getByRole("option", { name: t("uiServerPicker.none"), exact: true })).toHaveCount(0);
-  await expectElement(page.getByRole("status")).toHaveText(t("common.read.failedReason"));
+  await expectElement(page.locator("#read .field").getByRole("alert")).toHaveText(t("common.read.failedReason"));
 });

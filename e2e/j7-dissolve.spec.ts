@@ -7,6 +7,7 @@ import { staffedTenant } from "./setup-flows";
 import { box, revealUnit } from "./structure-flows";
 import { reasonBox, sheet, signOff, todayPreset } from "./sheet";
 import { hrAct } from "./record";
+import { rosterStat } from "./helpers/roster";
 
 // J7 조직 폐지 after go-live (UX-R2 org-04, org-05, org-06, org-31; regression): ONE sheet, blockers first — where each
 // member goes (everyone to the parent by default, anyone elsewhere through the searchable tree), the head post and the
@@ -87,5 +88,8 @@ test("J7 dissolve: one sheet sends each member somewhere, closes the unit on its
   await expect(admin.getByRole("row", { name: /이동일/ })).toContainText("본사");
   await expect(admin.getByRole("row", { name: /이동일/ })).not.toContainText("인사부");
   await expect(admin.getByRole("row", { name: /이동이/ })).toContainText("인사부");
-  await expect(admin.getByRole("row", { name: /이동이/ })).toContainText("휴직"); // moved, still on leave
+  // The Console roster carries leave in its status strip, not as a chip on the row: still on leave, 이동이 is listed there.
+  await rosterStat(admin, t("roster.status.ON_LEAVE")).button.click();
+  await expect(admin.getByRole("row", { name: /이동이/ })).toContainText("인사부");
+  await expect(admin.getByRole("row", { name: /이동일/ })).toHaveCount(0);
 });

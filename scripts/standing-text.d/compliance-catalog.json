@@ -1,7 +1,7 @@
 {
   "baseline": {
     "apps/web/src/features/compliance/ui/catalog.tsx#ComplianceCatalog": 17,
-    "apps/web/src/features/compliance/ui/catalog-form.tsx#ComplianceCatalogForm": 32
+    "apps/web/src/features/compliance/ui/catalog-form.tsx#ComplianceCatalogForm": 30
   },
   "newScreens": {
     "apps/web/src/features/compliance/ui/catalog.tsx#ComplianceCatalog": { "FACT": 13, "REFUSAL": 3, "EMPTY": 1, "LEGAL": 0, "RECEIPT": 0, "EXPLANATION": 0 },

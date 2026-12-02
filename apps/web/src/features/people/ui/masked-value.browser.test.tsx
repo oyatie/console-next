@@ -35,7 +35,7 @@ beforeAll(async () => {
         window.privacyClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
         const router=createRouter({routeTree:createRootRoute(),history:createMemoryHistory({initialEntries:['/']})});
         createRoot(document.getElementById('root')).render(createElement(QueryClientProvider,{client:window.privacyClient},
-          createElement(RouterContextProvider,{router},createElement(card?RrnCard:entry?RrnEntry:fieldCode?FieldValue:RrnValue,{employeeId:'person',employeeStatus:'ACTIVE',who:'한기록',masked:fieldCode==='BIRTH_DATE'?maskedBirth():fieldCode?'가림':'••••••-•••••••',fieldCode,field:'생년월일',allowed:true}))));
+          createElement(RouterContextProvider,{router},createElement(card?RrnCard:entry?RrnEntry:fieldCode?FieldValue:RrnValue,{employeeId:'person',employeeStatus:'ACTIVE',who:'한기록',masked:fieldCode==='BIRTH_DATE'?maskedBirth():fieldCode?'••••':'••••••-•••••••',fieldCode,field:'생년월일',allowed:true}))));
       ` : undefined,
       configureServer: (vite) => { vite.middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] !== "/privacy-test") return next();
@@ -121,21 +121,23 @@ test("reveal response is forgotten by the mutation and query caches", async () =
   })).toEqual({ mutations: 0, queries: expect.not.stringContaining(secret) });
 });
 
-test.each([1440, 390])("%spx reveal reserves its size and keeps the timer and hide button on one line", async (width) => {
-  await page.setViewportSize({ width, height: 844 });
+// The Console look sets values in the body face, where a bullet and a digit differ in width: the number swapped for its
+// mask grew the reveal and moved what follows it in the row. On a phone the person card's value column is narrower than
+// the number, its timer and its button together, so the reveal wraps there: masked and shown, it must wrap alike.
+test.each([["", 1440, ""], ["", 390, ""], ["console", 1440, ""], ["console", 390, "260px"]])("%s %spx reveal keeps its place and size, and its timer and hide button on one line", async (look, width, column) => {
+  await page.setViewportSize({ width: Number(width), height: 844 });
+  await page.evaluate(({ experience, cell }) => { if (experience) document.documentElement.dataset.experience = experience; document.getElementById("root")!.style.width = cell; }, { experience: String(look), cell: String(column) });
   await page.route("**/api/v1/employees/person/rrn/reveal", (route) => route.fulfill({ json: { employee_id: "person", rrn: secret, display_seconds: 60 } }));
-  const value = page.locator("#root > span");
-  const masked = await value.boundingBox();
+  const parts = () => page.locator("#root > span, #root > span > :first-child").evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+  const masked = await parts();
   await ask(); await page.getByRole("timer").waitFor();
-  const revealed = await value.boundingBox();
-  expect({ width: revealed!.width, height: revealed!.height }).toEqual({ width: masked!.width, height: masked!.height });
+  expect(await parts()).toEqual(masked);
+  // Lines of text, not the box: on a phone the button is a 44 px target around one line.
   for (const item of [page.getByRole("timer"), page.getByRole("button", { name: "가리기" })]) {
-    const lines = await item.evaluate(el => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
-    expect(lines).toBeLessThan(2);
+    expect(await item.evaluate(el => { const text = document.createRange(); text.selectNodeContents(el); return text.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight); })).toBeLessThan(2);
   }
   await page.getByRole("button", { name: "가리기" }).click();
-  const remasked = await value.boundingBox();
-  expect({ width: remasked!.width, height: remasked!.height }).toEqual({ width: masked!.width, height: masked!.height });
+  expect(await parts()).toEqual(masked);
 });
 
 
@@ -156,6 +158,8 @@ test.each([
   ["PERSONAL_EMAIL", "personal@example.com", "personal@example.com"],
 ])("%s displays only the generic POST response, formatted for its field", async (field, value, displayed) => {
   await page.goto(`${server.resolvedUrls!.local[0]}privacy-test?field=${field}`);
+  // A narrow column: the server's mask of an address has no number's shape, so the shown address must wrap inside it.
+  await page.evaluate(() => { document.getElementById("root")!.style.width = "200px"; });
   let sent: unknown;
   let release: () => void = () => {};
   const held = new Promise<void>(done => { release = done; });
@@ -172,6 +176,7 @@ test.each([
   expect(await page.getByText(String(displayed),{exact:true}).count()).toBe(0);
   release(); await page.getByRole("timer").waitFor();
   expect(await page.getByText(String(displayed),{exact:true}).isVisible()).toBe(true);
+  expect(await page.locator("#root code").evaluate(el => el.getBoundingClientRect().right - el.closest("#root")!.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
 });
 
 test("a generic field's log failure explains the refusal and keeps the field masked", async () => {

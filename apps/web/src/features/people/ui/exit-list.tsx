@@ -196,7 +196,8 @@ export function ExitCaseListContent({ status, onStatus: pick, tabs }: { status?:
               items={CHIPS.map((f) => ({
                 id: f ?? "__all__",
                 label: chipLabel(f),
-                count: counts.isError ? t("exit.list.countFailed") : countOf(counts.data, f),
+                // Pending (on arrival and after each search) keeps the slot, so the chips beside it never slide.
+                count: counts.isError ? t("exit.list.countFailed") : (countOf(counts.data, f) ?? ""),
               }))}
             />
           }

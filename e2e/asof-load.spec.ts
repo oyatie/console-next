@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+import { t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
-import { go, koDate, kstDate } from "./flows";
+import { go, kstDate, shownDate } from "./flows";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "./helpers/import";
 import { many, plain, workbook } from "./helpers/import-layouts";
 import { addDepts, openUnit, sheet } from "./helpers/structure";
@@ -59,7 +60,7 @@ test("dated chart and comparison retain 2,000 imported people through a projecte
   await expect(picker.getByRole("group", { name: "변경일" }).locator(`[data-change-date="${due}"]`)).toBeVisible();
   await picker.getByRole("button", { name: "다음 변경일" }).focus();
   await admin.keyboard.press("Enter");
-  await expect(control.getByRole("button", { name: /^기준일 · / })).toContainText(koDate(due));
+  await expect(control.getByRole("button", { name: /^기준일 · / })).toContainText(shownDate(due));
   await findBox(admin, "대량미래팀");
   await expect(box(admin, "대량미래팀")).toHaveAttribute("aria-label", /2,?000명/);
   await expect(box(admin, "대량미래팀")).toHaveAttribute("data-scheduled", "true");
@@ -74,24 +75,29 @@ test("dated chart and comparison retain 2,000 imported people through a projecte
   const held = new Promise<void>((resolve) => { release = resolve; });
   await admin.route(target, async (route) => { await held; await route.continue(); });
   const requested = admin.waitForRequest((request) => target(new URL(request.url())));
-  const geometry = async () => {
-    const canvas = admin.getByRole("region", { name: "조직도", exact: true });
-    // Loading reserves the whole chart region, including a selected inspector.
-    const surface = await canvas.count() ? admin.locator("[data-flexible-columns]").filter({ has: canvas }) : admin.locator('[data-read-layout="grid"]');
-    return Promise.all([surface, admin.locator("#org-scheduled")].map((node) => node.evaluate((el) => {
-      const { x, y, width, height } = el.getBoundingClientRect();
-      return { x, y, width, height };
-    })));
-  };
+  const rect = (node: Locator) => node.evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  const scheduled = admin.locator("#org-scheduled");
   try {
     await compare.getByLabel(/^날짜 B/).fill(due);
     await compare.getByLabel(/^날짜 B/).blur();
     await requested;
     await expect(admin.getByRole("tree", { name: /조직도$/ })).toHaveCount(0);
-    const loading = await geometry();
+    // The wait holds the chart's place, the selected inspector beside it included.
+    const loading = await Promise.all([rect(admin.locator('[data-read-layout="grid"]')), rect(scheduled)]);
     release();
     await findBox(admin, "대량미래팀");
-    await expect.poll(geometry).toEqual(loading);
+    // The chart and its inspector land in that place, and the period's records follow it rather than taking its height.
+    const stage = admin.locator("[data-pane-grid]").filter({ has: admin.getByRole("region", { name: "조직도", exact: true }) });
+    await expect.poll(() => Promise.all([rect(stage), rect(scheduled)])).toEqual(loading);
+    const results = admin.getByRole("region", { name: t("asof.changes"), exact: true });
+    const [chart, records] = await Promise.all([rect(stage), rect(results)]);
+    expect(records.y).toBeGreaterThanOrEqual(chart.y + chart.height);
+    // A person reaches them by scrolling on: no frame around the chart clips them.
+    await results.scrollIntoViewIfNeeded();
+    await expect(results).toBeInViewport();
   } finally {
     release();
     await admin.unroute(target);

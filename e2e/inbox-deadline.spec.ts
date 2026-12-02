@@ -6,6 +6,7 @@ import type { components } from "@console/api/schema";
 import { go, kstDate } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
 import { openUnit, sheet } from "./helpers/structure";
+import { worklist } from "./helpers/worklist";
 import { SETUP_DEPARTMENT, staffedTenant } from "./setup-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -45,7 +46,7 @@ test("scheduled system actions keep a neutral deadline under the registered wind
   expect(scheduled.due).toMatch(/Z$/);
   expect(Number.isFinite(Date.parse(scheduled.due!))).toBe(true);
   await go(admin, "/");
-  const inbox = admin.getByRole("region", { name: t("home.inbox.title"), exact: true });
+  const inbox = worklist(admin).main;
   await inbox.getByRole("link", { name: t("home.inbox.viewInbox"), exact: true }).click();
   await expect(admin).toHaveURL(/\/inbox$/);
   await inbox.getByRole("button", { name: /^예정 \d+\+?$/ }).click();

@@ -52,6 +52,10 @@ async function setupPayslipMock(
     faultClock?: boolean;
   } = {},
 ) {
+  // A sweep sets up again on the same page: the last section's page still sends its late reads (the shell's task count
+  // waits for the route), and one landing while these routes are added would reach the new catch-all instead.
+  await page.goto("about:blank");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await setExperience(page, experience, theme);
   if (listMode !== "failed" && (detailMode === "failed" || faultClock)) {
     await installFaultClock(page);

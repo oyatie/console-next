@@ -40,7 +40,7 @@ export function CardConsoleNotes({
   facts: string;
   next: { date: string; what: string; by?: string | null } | null | undefined;
   documents: boolean;
-  certsCount?: number;
+  certsCount?: number | null;
   eligibleInvite: boolean;
   itemsCount: number;
   open: (next: string, from?: string) => void;

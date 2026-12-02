@@ -2,10 +2,11 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible, fits } from "./a11y";
 import { clearShifts, forgetResize } from "./stability";
-import { go, kstDate, registerEmployee } from "./flows";
+import { go, kstDate, registerEmployee, shownDate } from "./flows";
 import { SETUP_DEPARTMENT, setupCompany, setupRail, tenantBeforeSetup } from "./setup-flows";
-import { fmtDate } from "@console/i18n/format";
 import { addDepts, openUnit, sheet } from "./helpers/structure";
+import { ko } from "../packages/i18n/src/catalogs/ko";
+import { filterRail } from "./helpers/roster";
 
 test("staffed people at 사업장 직속 block go-live even when a department exists", { tag: "@org" }, async ({ browser }) => {
   const { admin } = await tenantBeforeSetup(browser, "deptcomplete", "부서배치", false, "none");
@@ -35,9 +36,12 @@ test("staffed people at 사업장 직속 block go-live even when a department ex
     if (width === 390) await fits(admin, "department readiness");
   }
 
+  // The roster opens on the people without a 부서: its list read asks for them, and the rail offers its reset.
+  const missingRead = admin.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/employees" && new URL(r.url()).searchParams.get("department_missing") === "true");
   await admin.getByRole("alert", { name: "부서 없는 직원 3명", exact: true }).getByRole("link", { name: "부서 지정", exact: true }).click();
   await expect(admin).toHaveURL(/\/people\?review=department$/);
-  await expect(admin.getByRole("button", { name: "부서 없음 3", exact: true })).toHaveAttribute("aria-pressed", "true");
+  expect((await missingRead).ok()).toBe(true);
+  await expect(filterRail(admin).getByRole("button", { name: ko["people.rail.clear"], exact: true })).toBeEnabled();
   const table = admin.getByRole("grid", { name: "직원", exact: true });
   for (const name of names) await expect(table.getByText(name, { exact: true })).toBeVisible();
   await table.getByRole("row").first().locator("label", { has: admin.getByRole("checkbox") }).click();
@@ -88,7 +92,7 @@ test("department vacancy count appoints a head directly from the list and panel"
   const staffed = await openUnit(admin, SETUP_DEPARTMENT);
   const head = staffed.locator("#dept-members").getByRole("listitem").filter({ hasText: "김부서장" });
   await expect(head.getByText("부서장", { exact: true })).toBeVisible();
-  await expect(head).toContainText(`${fmtDate(kstDate())}부터`);
+  await expect(head).toContainText(`${shownDate(kstDate())}부터`);
   const panel = await openUnit(admin, "품질팀");
   await panel.getByRole("button", { name: "부서장 지정", exact: true }).click();
   await expect(appoint.getByRole("combobox", { name: "부서장", exact: true })).toBeFocused();

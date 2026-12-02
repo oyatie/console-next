@@ -32,7 +32,7 @@ function Candidate({ managers, id, choose, busy }: { managers: boolean; id: stri
   return <><ServerPicker label={label} group={label} query={text} onQueryChange={value => { setText(value); setOffset(0); }}
     options={query === text.trim() ? (candidates.data ?? []).slice(0, 30).map(row => ({ id: row.id, name: row.name, code: row.employee_number ?? undefined, context: row.org_unit ?? undefined })) : []}
     value={id} onChange={choose} loading={candidates.isFetching || query !== text.trim()} isRequired readOnly={busy}
-    empty={t("evaluation.noMatches")} readError={candidates.error && <CommandError read error={candidates.error} />} />
+    empty={t("evaluation.noMatches")} readError={candidates.error ? <CommandError read error={candidates.error} /> : undefined} />
     {!busy && !id && <Pager offset={offset} limit={30} more={(candidates.data?.length ?? 0) > 30} onPage={setOffset} />}</>;
 }
 

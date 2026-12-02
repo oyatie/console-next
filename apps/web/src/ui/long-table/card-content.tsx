@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Fragment } from "react";
 import type { LongColumn } from "./long-table";
-import { cardRoles } from "./card-columns";
+import { cardRoles, cardTitle } from "./card-columns";
 import css from "./table-cards.module.css";
 
 export function CardContent<R>({ row, columns, titleId }: { row: R; columns: LongColumn<R>[]; titleId: string }) {
   const roles = cardRoles(columns);
-  // The last row header is the primary name when an identifier precedes it (number, then name).
-  const title = columns.findLast((column, index) => column.rowHeader && roles[index] === "title") ?? columns.find((_column, index) => roles[index] === "title");
+  const title = cardTitle(columns, roles);
   const fields = (role: typeof roles[number]) => columns.map((column, index) => roles[index] === role && (
     role === "fact" ? <div key={column.id} className={css.field}>
       <dt className={css.term}>{column.cardHeader ?? column.header}</dt>
@@ -30,7 +29,7 @@ export function CardContent<R>({ row, columns, titleId }: { row: R; columns: Lon
  */
 export function CompactCardContent<R>({ row, columns, titleId }: { row: R; columns: LongColumn<R>[]; titleId: string }) {
   const roles = cardRoles(columns);
-  const title = columns.findLast((column, index) => column.rowHeader && roles[index] === "title") ?? columns.find((_column, index) => roles[index] === "title");
+  const title = cardTitle(columns, roles);
   const titles = columns.filter((_column, index) => roles[index] === "title");
   const statuses = columns.filter((_column, index) => roles[index] === "status");
   const facts = columns.filter((_column, index) => roles[index] === "fact");

@@ -7,7 +7,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { AccessHead } from "./access-head";
 import { opsQuery } from "../api";
 
-const state = vi.hoisted(() => ({ failed: false, path: "/access/roles", ops: "loaded", phase: "SETUP" as "SETUP" | "OPERATING" }));
+const state = vi.hoisted(() => ({ failed: false, path: "/access/roles", ops: "loaded", phase: "SETUP" as "SETUP" | "OPERATING", isOps: false }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: (query: unknown) => {
   if (query === opsQuery) return {
     isPending: ["loading", "retrying"].includes(state.ops),
@@ -15,14 +15,14 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: (query: unknown) => {
     data: ["loading", "retrying", "first-failed", "first-refused"].includes(state.ops) ? undefined : { account_id: "ops" },
     error: ["failed", "refused", "first-failed", "first-refused"].includes(state.ops) ? new Error(state.ops) : null,
   };
-  return { data: { phase: state.phase, items: [1, 2, 3] }, error: state.failed ? new Error("outage") : null };
+  return { data: { phase: state.phase, items: [1, 2, 3], is_ops: state.isOps }, error: state.failed ? new Error("outage") : null };
 } }));
 vi.mock("@tanstack/react-router", () => ({
   useRouterState: () => state.path,
   Link: ({ children, to, "aria-current": current }: { children: ReactNode; to: string; "aria-current"?: "page" }) => <a href={to} aria-current={current}>{children}</a>,
 }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.failed = false; state.path = "/access/roles"; state.ops = "loaded"; state.phase = "SETUP"; });
+beforeEach(() => { state.failed = false; state.path = "/access/roles"; state.ops = "loaded"; state.phase = "SETUP"; state.isOps = false; });
 test.each([false, true])("header hides writes, phase and counts after a failed read (%s)", failed => {
   state.failed = failed;
   const html = renderToStaticMarkup(<AccessHead actions="write" />);
@@ -64,6 +64,20 @@ test.each(["loading", "loaded", "failed", "refused"])("grants tab does not claim
   expect(renderToStaticMarkup(<AccessHead />)).not.toMatch(/href="\/access\/grants" aria-current="page"/);
 });
 
+test.each(["loading", "retrying"])("the policy tabs wait while the ops read is %s, so the ops tab never lands in front of them", status => {
+  state.isOps = true;
+  state.ops = status;
+  const pending = renderToStaticMarkup(<AccessHead />);
+  for (const label of [t("access.nav.policies"), t("access.nav.check")]) expect(pending).not.toContain(label);
+  state.ops = "loaded";
+  const answered = renderToStaticMarkup(<AccessHead />);
+  expect(answered.indexOf(t("access.nav.ops"))).toBeGreaterThan(0);
+  expect(answered.indexOf(t("access.nav.ops"))).toBeLessThan(answered.indexOf(t("access.nav.policies")));
+  expect(answered).toContain(t("access.nav.check"));
+  state.ops = "failed";
+  expect(renderToStaticMarkup(<AccessHead />)).toContain(t("access.nav.policies"));
+});
+
 test.each(["loaded", "retrying", "failed", "refused", "first-failed", "first-refused"])("grants tab marks an ordinary person's access as current while ops is %s", status => {
   state.path = "/access/people/person";
   state.ops = status;
@@ -74,4 +88,14 @@ test("grants tab waits for the first ops answer on an ordinary person's access",
   state.path = "/access/people/person";
   state.ops = "loading";
   expect(renderToStaticMarkup(<AccessHead />)).not.toMatch(/href="\/access\/grants" aria-current="page"/);
+});
+
+test.each(["loading", "loaded", "retrying", "first-failed"])("the tabs after the ops tab wait for its answer, retries included, so it never lands in front of them (ops %s)", status => {
+  state.isOps = true;
+  state.ops = status;
+  const html = renderToStaticMarkup(<AccessHead />);
+  const held = status === "loading" || status === "retrying";
+  expect(html.includes(t("access.nav.policies"))).toBe(!held);
+  expect(html.includes(t("access.nav.check"))).toBe(!held);
+  expect(html.includes(t("access.nav.roles"))).toBe(true);
 });

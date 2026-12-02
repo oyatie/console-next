@@ -6,7 +6,7 @@ import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { CACHE_DIR } from "./slot";
 import { readDevSecrets } from "../scripts/dev-secrets";
 import { revealUnit } from "./structure-flows";
-import { recordShifts } from "./stability";
+import { clearShifts, recordShifts } from "./stability";
 import { guardConsole } from "./console-guard";
 import { guardRawIds } from "./raw-id-guard";
 import { fillRegister, openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
@@ -15,6 +15,7 @@ import { bootKo } from "../packages/i18n/src/catalogs/boot";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { redirectTargets } from "./helpers/route-list";
 import { accountControl, expectSignedIn } from "./shell";
+import { seededDateStyle } from "./experience";
 
 const loginFinish = (request: Request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/auth/passkey/login/finish";
 const verifying = new WeakMap<Page, Request>();
@@ -105,6 +106,10 @@ export async function firstSignIn(browser: Browser, code: string, keep?: string,
     expectSuccess(page.waitForResponse(response => loginFinish(response.request())), "post-enrollment sign-in"),
     enroll.click(),
   ]);
+  // Without `audit` the sign-in screens are set-up steps: what moved on them is not charged to the next screen this
+  // spec checks. With it they are under test, so a move decided after their check still fails this spec. Cleared
+  // while the enrolment's own command window still exempts the landing screen's first frames.
+  if (!audit) await page.evaluate(clearShifts);
   // Kept before any screen check: the code is spent now, so a red below still leaves later workers this passkey.
   if (keep) writeFileSync(keep, JSON.stringify(await authn.export()));
   await signedInScreen(page, "/setup-passkey");
@@ -206,7 +211,9 @@ const VENDOR_LOCK = `${CACHE}/vendor-passkey.lock`;
 
 /**
  * Runs `body` as the only user of the vendor's passkey across workers: the server refuses a signature counter
- * that does not move forward, so each use starts from the kept passkey and keeps the one it advanced.
+ * that does not move forward, so each use starts from the kept passkey and keeps the one it advanced. Between uses
+ * no page holds it (keepVendorPasskey drops it): an assertion there, unseen by the kept copy, would move the server's
+ * counter past it and the next worker's use would be refused.
  */
 async function withVendorPasskey<T>(body: () => Promise<T>): Promise<T> {
   mkdirSync(CACHE, { recursive: true });
@@ -228,14 +235,23 @@ async function withVendorPasskey<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 const readVendorPasskey = () => JSON.parse(readFileSync(VENDOR_PASSKEY, "utf8"));
-const keepVendorPasskey = async (page: Page) => writeFileSync(VENDOR_PASSKEY, JSON.stringify(await authenticatorOf(page).export()));
+/** Ends a use: keeps the page's vendor passkey for the next one, then drops it from the page. */
+const keepVendorPasskey = async (page: Page) => {
+  const authn = authenticatorOf(page);
+  writeFileSync(VENDOR_PASSKEY, JSON.stringify(await authn.export()));
+  await authn.clear();
+};
 
 let vendor: Page | null = null;
 /** The platform vendor: bootstrapped once per database, then signs in with its passkey. */
 export async function vendorPage(browser: Browser) {
   vendor ??= await withVendorPasskey(async () => {
     // Checked under the lock: a worker that waited out the cold start signs in with the passkey it kept.
-    if (!existsSync(VENDOR_PASSKEY)) return firstSignIn(browser, readDevSecrets().coldstartOtp, VENDOR_PASSKEY);
+    if (!existsSync(VENDOR_PASSKEY)) {
+      const first = await firstSignIn(browser, readDevSecrets().coldstartOtp, VENDOR_PASSKEY);
+      await keepVendorPasskey(first);
+      return first;
+    }
     const page = await (await newContext(browser)).newPage();
     await (await virtualAuthenticator(page)).import(readVendorPasskey());
     await page.goto("/login");
@@ -379,9 +395,15 @@ export async function submitRegistration(admin: Page, e: NewEmployee, c: Pick<Cl
   await pressRegister(admin, false, c);
 }
 
-/** How the app shows a YYYY-MM-DD business date in Korean ("2026. 10. 06."). */
+/** A YYYY-MM-DD business date in the Korean keyboard form ("2026. 10. 06."): a date field's value, and the day of a timestamp, in every style. */
 export const koDate = (ymd: string) =>
   new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(`${ymd}T00:00:00+09:00`));
+
+/**
+ * How a screen shows a YYYY-MM-DD business date in the style the page paints: live pages seed none, so the shipped
+ * default's (Console: "2026-10-06"; Classic: koDate's form). Date field values and timestamps keep koDate.
+ */
+export const shownDate = (ymd: string) => (seededDateStyle(undefined) === "iso" ? ymd : koDate(ymd));
 
 /** A calendar date in Korea `days` from today, as YYYY-MM-DD. */
 export const kstDate = (days = 0) =>

@@ -19,7 +19,7 @@ import {
   shortMonthDay,
   type OptionalWorklistColumn,
 } from "../domain/inline-decide";
-import { reasonLines, recordAction, taskTitleKey, type RowAction } from "./grouped-queue";
+import { ntsAnchor, reasonLines, recordAction, taskTitleKey, type RowAction } from "./grouped-queue";
 import s from "./worklist-console.module.css";
 import { CompactSubject } from "./worklist-subject";
 
@@ -218,7 +218,7 @@ export function ConsoleWorklistTable({
         if (group && group[0]?.id === item.id) {
           const isOpen = expanded.has(item.id);
           return (
-            <div className={s.taskCell} role="presentation" onClick={e => e.stopPropagation()}>
+            <div className={s.taskCell} role="presentation" id={ntsAnchor(item)} onClick={e => e.stopPropagation()}>
               <Button variant="ghost" size="sm" className={s.foldBtn} aria-expanded={isOpen} onClick={() => toggleFold(item.id, true)}>
                 <ChevronRight size={14} aria-hidden="true" data-expanded={isOpen || undefined} />
                 <strong>{isLeadFold ? t("home.inbox.foldCount", { kind: taskTitle, count: group.length }) : taskTitle}</strong>
@@ -227,7 +227,7 @@ export function ConsoleWorklistTable({
           );
         }
         return (
-          <div className={s.taskCell} role="presentation" onClick={e => { if (e.target instanceof Element && e.target.closest("a, button")) e.stopPropagation(); }}>
+          <div className={s.taskCell} role="presentation" id={ntsAnchor(item)} onClick={e => { if (e.target instanceof Element && e.target.closest("a, button")) e.stopPropagation(); }}>
             <strong>{taskLead(item)}</strong>
             {item.context?.command_id ? <OutcomeLink id={item.context.command_id} /> : null}
           </div>

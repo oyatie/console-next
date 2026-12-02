@@ -20,6 +20,8 @@ const edgeState = vi.hoisted(() => ({
   meFetched: true,
   meError: false,
   facetsError: false,
+  pending: [] as string[],
+  failed: [] as string[],
   access: { is_ops: false, entries: [] as unknown[] },
   inboxPages: [] as AttentionInboxResponse[],
 }));
@@ -30,8 +32,11 @@ vi.mock("../../../experience/dom", async original => ({
 }));
 
 function buildQueryReply(path: string, enabled?: boolean) {
-  if (enabled === false) {
+  if (enabled === false || edgeState.pending.includes(path)) {
     return { data: undefined, isPending: true, isFetching: false, isError: false, isSuccess: false, isFetchedAfterMount: false };
+  }
+  if (edgeState.failed.includes(path)) {
+    return { data: undefined, isPending: false, isFetching: false, isError: true, error: new Error("read failed"), isSuccess: false };
   }
   const byPath: Record<string, unknown> = {
     "/api/v1/users/me": {
@@ -51,6 +56,7 @@ function buildQueryReply(path: string, enabled?: boolean) {
       error: edgeState.facetsError ? new Error("facets failed") : null,
       isSuccess: false,
     },
+    "/api/v1/org-structure": { data: { tenant_name: "EdgeCorp", phase: "OPERATING", unplaced: [], entities: [] } },
   };
   return {
     data: { items: [] },
@@ -139,6 +145,8 @@ beforeEach(() => {
   edgeState.meFetched = true;
   edgeState.meError = false;
   edgeState.facetsError = false;
+  edgeState.pending = [];
+  edgeState.failed = [];
   edgeState.access = { is_ops: false, entries: [] };
   edgeState.inboxPages = [makePage([makeItem()])];
 });
@@ -209,6 +217,15 @@ test("ConsoleWorklistTable collapsed folds use fold: rowId and consistent select
   expect(tableHtml).not.toMatch(new RegExp(`aria-label="${t("home.worklist.selectAll")}"[^>]*checked=""`));
 });
 
+// An entity's NTS card links its mismatch to the home row by this anchor: the Console row must carry it, as the Classic one does.
+test("a registration-check row carries the anchor the entity's NTS card links to", () => {
+  const html = renderEdge("/", <ConsoleWorklistTable
+    items={[makeItem({ id: "registration_check:check-1", kind: "registration_check", title: "Example Co.", ref: "", can_decide: undefined, links: [{ kind: "legal_entity", id: "entity-1" }], context: {} })]}
+    checkedIds={new Set()} onToggleCheck={vi.fn()} onToggleAll={vi.fn()} shownCols={new Set(ALL_OPTIONAL_WORKLIST_COLUMNS)}
+  />);
+  expect(html.match(/ id="nts-check-1"/g)).toHaveLength(1);
+});
+
 test("Console /inbox non-queue tabs gate InboxTabs and asOf during meRead pending, error, and SETUP", () => {
   edgeState.mePhase = "SETUP";
   edgeState.meFetched = false;
@@ -242,4 +259,41 @@ test("Console /inbox, invalid ?tab=, /inbox?tab=waiting during meFetched=false a
   const homePendingHtml = renderEdge("/", <Home canOrgStructure={false} setupPending />);
   expect(homePendingHtml).not.toContain("<time");
   expect(homePendingHtml).not.toContain(t("home.worklist.statutoryOnly"));
+});
+
+const hrView = {
+  is_ops: false,
+  entries: [{ domain: "hr_basic", level: "view", enforcement: "ENFORCED", scope: { kind: "TENANT", include_descendants: true }, grant_id: "g-1", role_id: "r-1", role_name_ko: "HR", valid_from: "2026-01-01T00:00:00Z", caveats: [] }],
+};
+const lowerPane = (canOrgStructure?: boolean) => {
+  const html = renderEdge("/", <Home canOrgStructure={canOrgStructure} />);
+  return { strip: html.includes("data-deadline-strip"), headcount: html.includes(t("home.worklist.headcount")) };
+};
+
+test.each(["/api/v1/access/me", "/api/v1/employees/facets", "/api/v1/org-structure"])("Home draws its deadline strip with the bands, not before %s answers", path => {
+  edgeState.access = hrView;
+  edgeState.pending = [path];
+  expect(lowerPane(true)).toEqual({ strip: false, headcount: false });
+  edgeState.pending = [];
+  expect(lowerPane(true)).toEqual({ strip: true, headcount: true });
+});
+
+test.each([
+  ["a failed access read", { is_ops: false, entries: [] }, ["/api/v1/access/me"], false],
+  ["a failed facets read", hrView, ["/api/v1/employees/facets"], undefined],
+  ["a failed structure read", hrView, ["/api/v1/org-structure"], undefined],
+  ["a reader without directory or structure grants", { is_ops: false, entries: [] }, [], undefined],
+] as const)("Home still draws its deadline strip after %s", (_, access, failed, canOrgStructure) => {
+  edgeState.access = { ...access, entries: [...access.entries] };
+  edgeState.failed = [...failed];
+  expect(lowerPane(canOrgStructure).strip).toBe(true);
+});
+
+test("an account-security row names its task and leads its subject with the account's name", () => {
+  const html = renderEdge("/", <ConsoleWorklistTable
+    items={[makeItem({ id: "account_security:u-1", kind: "account_security", title: "Operations account", ref: "", can_decide: undefined, links: [{ kind: "account", id: "u-1" }], context: { is_ops: true } })]}
+    checkedIds={new Set()} onToggleCheck={vi.fn()} onToggleAll={vi.fn()} shownCols={new Set(ALL_OPTIONAL_WORKLIST_COLUMNS)}
+  />);
+  expect(html).toContain(`<strong>${t("account.second.title")}</strong>`);
+  expect(html.match(/>Operations account</g)).toHaveLength(1);
 });

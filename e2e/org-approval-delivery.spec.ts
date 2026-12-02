@@ -6,6 +6,7 @@ import { apiOf, bearerOf } from "./helpers/api";
 import { setupCompany, startOperations } from "./setup-flows";
 import { inviteAccount } from "./access-flows";
 import { openTenant } from "./helpers/tenant";
+import { worklist } from "./helpers/worklist";
 import { revealUnit } from "./structure-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -44,15 +45,15 @@ for (const routeFirst of [false, true]) test(`an invited approver opens a routed
   const approverApi = apiOf(exec, approverToken);
   const queue = await approverApi("/approvals?box=pending");
   await info.attach("approval-list", { body: await queue.body(), contentType: "application/json" });
-  await exec.getByRole("region", { name: t("home.inbox.title"), exact: true }).getByRole("link", { name: t("home.inbox.viewInbox"), exact: true }).click();
+  await worklist(exec).main.getByRole("link", { name: t("home.inbox.viewInbox"), exact: true }).click();
   await expect(exec).toHaveURL(/\/inbox$/);
   await routeReady(exec, "/inbox");
   await exec.screenshot({ path: info.outputPath("inbox-after.png"), fullPage: true });
   await info.attach("inbox", { body: await exec.getByRole("main").ariaSnapshot(), contentType: "text/plain" });
-  const inbox = exec.getByRole("region", { name: t("home.inbox.title"), exact: true });
-  await expect(inbox).toContainText("결재전달부");
-  await expect(exec.getByRole("navigation", { name: "주 메뉴", exact: true }).getByRole("link", { name: t("shell.link.approvals"), exact: true })).toBeVisible();
-  await inbox.getByRole("row", { name: /결재전달부/ }).getByRole("link", { name: "변경 내용 검토", exact: true }).click();
+  const { main: inbox, rows } = worklist(exec);
+  await expect(rows.filter({ hasText: "결재전달부" })).toHaveCount(1);
+  await expect(exec.getByRole("navigation", { name: "주 메뉴", exact: true }).getByRole("link", { name: `${t("shell.link.approvals")} 1`, exact: true })).toBeVisible();
+  await rows.filter({ hasText: "결재전달부" }).getByRole("link", { name: t("home.decide.review"), exact: true }).click();
   await expect(exec).toHaveURL(new RegExp(`/org/changes/${change.id}$`));
   await routeReady(exec, `/org/changes/${change.id}`);
   await expect(exec.getByRole("heading", { name: /결재전달부/, level: 1 })).toBeVisible();

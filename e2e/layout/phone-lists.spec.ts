@@ -20,14 +20,15 @@ test("people cards at 390px keep sorting, selection, focus and the open record t
     await expect(grid).toHaveAttribute("data-layout", "cards");
     const sort = admin.getByRole("combobox", { name: "정렬", exact: true });
     await expect(sort).toBeVisible();
-    await sort.selectOption("number");
+    // The field is chosen by its label; the order button names the field and the order in force.
+    await sort.selectOption({ label: "사번" });
     await expect(admin).toHaveURL(/sort=employee_number/);
-    await admin.getByRole("button", { name: "내림차순", exact: true }).click();
+    await admin.getByRole("button", { name: "사번 · 오름차순", exact: true }).click();
     await expect(admin).toHaveURL(/sort=-employee_number/);
     await expect(grid.getByRole("rowheader").first()).toContainText("MOB-0002");
     await admin.reload();
-    await expect(sort).toHaveValue("number");
-    await expect(admin.getByRole("button", { name: "오름차순", exact: true })).toBeVisible();
+    await expect(sort).toHaveValue("employee_number");
+    await expect(admin.getByRole("button", { name: "사번 · 내림차순", exact: true })).toBeVisible();
     await expect(grid.getByRole("rowheader").first()).toContainText("MOB-0002");
     await fits(admin, "/people");
     await expect(row.getByText("MOB-0001", { exact: true })).toBeVisible();
@@ -39,12 +40,17 @@ test("people cards at 390px keep sorting, selection, focus and the open record t
     const panel = admin.getByRole("complementary", { name: "직원 상세" });
     await expect(panel).toBeVisible();
     await expectAccessible(admin, "/people cards and open record");
-    const heading = panel.getByRole("heading", { name: /김모바일.*MOB-0001/ });
-    await expect(heading).toBeFocused();
+    // The pane is titled with the name; the record under it carries the number.
+    const heading = panel.getByRole("heading", { name: "김모바일", exact: true, level: 2 });
+    await expect(heading).toBeVisible();
+    await expect(panel.getByText("MOB-0001", { exact: true })).toBeVisible();
+    // At one column the record opens on its way back to the list.
+    await expect(panel.getByRole("button", { name: "돌아가기", exact: true })).toBeFocused();
     await expect(grid).toBeHidden();
     await admin.setViewportSize({ width: 844, height: 390 });
     await forgetResize(admin);
-    // Beside the open record, the list still has only a narrow column in landscape.
+    // Beside the open record, the list still has only a narrow column in landscape. The way back is not drawn there,
+    // so focus stays in the record on its title.
     await expect(grid).toHaveAttribute("data-layout", "cards");
     await expect(row).toHaveAttribute("aria-selected", "true");
     await expect(heading).toBeFocused();

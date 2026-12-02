@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/audit/ui/original-evidence-sheet.tsx#OriginalEvidenceSheet": 20
+    "apps/web/src/features/audit/ui/original-evidence-sheet.tsx#OriginalEvidenceSheet": 18
   },
   "newScreens": {
     "apps/web/src/features/audit/ui/original-evidence-sheet.tsx#OriginalEvidenceSheet": {

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { go } from "./flows";
+import { go, shownDate } from "./flows";
 import { tenantInSetup } from "./setup-flows";
 import { fillDate } from "./sheet";
 
@@ -43,7 +43,7 @@ test("edit two 사업장 together: the row already established stays, the other 
   await fillDate(sheet, "2026-10-01", "언제부터");
   const rows = sheet.getByRole("table", { name: "사업장마다 바뀌는 것" });
   await expect(rows.getByRole("row").filter({ hasText: "인천 본사" })).toContainText("그대로 · 이미 그 상태");
-  await expect(rows.getByRole("row").filter({ hasText: "광주지점" })).toContainText("성립 · 번호 입력 전 · 2026. 10. 01.");
+  await expect(rows.getByRole("row").filter({ hasText: "광주지점" })).toContainText(`성립 · 번호 입력 전 · ${shownDate("2026-10-01")}`);
   await expect(sheet).toContainText("바뀜 1곳 · 바뀌지 않음 1곳");
   await expectAccessible(page, "workplace bulk edit");
   await sheet.getByRole("button", { name: "1곳 변경" }).click();

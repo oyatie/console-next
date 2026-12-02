@@ -1,8 +1,8 @@
 {
   "baseline": {
-    "apps/web/src/features/work-orders/ui/order.tsx#WorkOrderRecord": 36,
-    "apps/web/src/features/work-orders/ui/orders.tsx#WorkOrders": 36,
-    "apps/web/src/features/work-orders/ui/plans.tsx#WorkPlans": 31
+    "apps/web/src/features/work-orders/ui/order.tsx#WorkOrderRecord": 34,
+    "apps/web/src/features/work-orders/ui/orders.tsx#WorkOrders": 34,
+    "apps/web/src/features/work-orders/ui/plans.tsx#WorkPlans": 29
   },
   "newScreens": {
     "apps/web/src/features/work-orders/ui/order.tsx#WorkOrderRecord": {

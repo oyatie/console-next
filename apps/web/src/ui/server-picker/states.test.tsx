@@ -3,7 +3,7 @@ import { chromium, expect as expectElement, type Browser, type Page } from "@pla
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { pickerTestServer } from "./browser-test";
+import { listen, pickerTestServer } from "./browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -308,12 +308,15 @@ test("above 15 roles a missing role marks the search invalid and is its descript
 test("a failed account search in the grant dialog says it failed, not that no account matched", async () => {
   await open("account");
   const input = page.getByRole("combobox", { name: t("access.grants.pick") });
+  const spoken = await listen(page);
   const failed = page.waitForResponse(response => response.status() === 500 && new URL(response.url()).searchParams.get("search") === "Nobody");
   await input.fill("Nobody");
   await failed;
   const failure = t("common.failed.status", { status: "500" });
   await expectElement(input).toHaveAccessibleDescription(failure);
-  await expectElement(page.locator(".popover").getByRole("status")).toHaveText(failure);
+  await expectElement(page.locator(".popover")).toHaveCount(0);
+  expect((await spoken()).filter(text => text.includes(failure))).toEqual([failure]);
+  await expectElement(page.locator(".field").filter({ has: input }).getByRole("alert")).toHaveText(failure);
   await expectElement(page.getByText(t("uiServerPicker.none"), { exact: true })).toHaveCount(0);
   await expectElement(page.getByText(t("access.grants.pick.none"), { exact: true })).toHaveCount(0);
 });

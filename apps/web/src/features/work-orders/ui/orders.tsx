@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { Worklist } from "../../../ui/patterns/worklist";
 import { Field } from "../../../ui/field/field";
@@ -81,7 +81,7 @@ export function WorkOrders() {
           onRowAction={(id) => void nav({ to: "/work-orders/$workOrderId", params: { workOrderId: id } })}
           empty={<EmptyState title={t("workOps.empty")} reason={null} />}
           columns={[
-            { id: "order", header: t("workOps.order"), rowHeader: true, card: "title", cell: (r) => r.request_no },
+            { id: "order", header: t("workOps.order"), rowHeader: true, card: "title", cell: (r) => <Link to="/work-orders/$workOrderId" params={{ workOrderId: r.id }}>{r.request_no}</Link> },
             { id: "asset", header: t("workOps.asset"), card: "fact", cell: (r) => r.equipment.equipment_no },
             { id: "site", header: t("workOps.site"), card: "fact", cell: (r) => r.site.name },
             { id: "priority", header: t("workOps.priority"), card: "fact", cell: (r) => code(r.priority) },

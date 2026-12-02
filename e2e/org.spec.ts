@@ -7,6 +7,7 @@ import { firstSignIn, go, kstDate, routeReady } from "./flows";
 import { answer, SETUP_DEPARTMENT, setupCompany, startOperations } from "./setup-flows";
 import { apiOf, bearerOf, stepUpAssertion } from "./helpers/api";
 import { openTenant } from "./helpers/tenant";
+import { worklist } from "./helpers/worklist";
 import { leaveScreen, revealUnit } from "./structure-flows";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -92,7 +93,8 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   await card.getByRole("button", { name: "임시 저장" }).click();
   const draftResponse = await drafted;
   expect(draftResponse.status()).toBe(201);
-  await routeReady(admin, `/org/changes/${(await draftResponse.json() as components["schemas"]["OrgChangeDetail"]).id}`);
+  const original = await draftResponse.json() as components["schemas"]["OrgChangeDetail"];
+  await routeReady(admin, `/org/changes/${original.id}`);
 
   // The draft names what it changes, and shows its own preflight without a click. No precheck step on the rail.
   await expect(admin.getByRole("heading", { name: "영남권 신설", level: 1 })).toBeVisible();
@@ -179,8 +181,10 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   // My rejected change waits for my redraft: Home's turn leads to the reason, and the default view still lists it.
   await admin.bringToFront();
   await go(admin, "/");
-  await expect(admin.getByRole("region", { name: t("home.inbox.title"), exact: true })).toContainText("영남권");
-  await expect(admin.getByRole("link", { name: "반려 사유 보기" })).toHaveCount(1);
+  const homeRow = worklist(admin).rows.filter({ hasText: "영남권" });
+  await expect(homeRow).toHaveCount(1);
+  await expect(homeRow.getByRole("link", { name: t("home.inbox.open"), exact: true })).toHaveAttribute("href", new URL(changeUrl).pathname);
+  await expect(homeRow).toContainText(t("home.inbox.reason.org_change_rejected"));
   await go(admin, "/org/changes");
   await expect(admin.getByRole("button", { name: "진행 중 1" })).toHaveAttribute("aria-pressed", "true");
   await expect(admin.getByRole("row", { name: /영남권 신설/ })).toContainText("반려됨");
@@ -203,9 +207,29 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   expect(redraftResponse.status()).toBe(200);
   const redraft = await redraftResponse.json() as components["schemas"]["OrgChangeDetail"];
   await expect(admin.getByRole("status").filter({ hasText: "다시 기안해 상신했습니다" })).toBeVisible();
-  await expect(admin.getByRole("link", { name: /^반려된 OC-\d{4}-\d{4}의 재기안$/ })).toBeVisible();
+  // The redraft names the rejected change it replaces, by its code, and links back to it.
+  expect(redraft.supersedesId).toBe(original.id);
+  const replaced = admin.getByRole("link", { name: t("orgChange.supersedes", { code: original.code }) });
+  await expect(replaced).toBeVisible();
+  await expect(replaced).toHaveAttribute("href", new URL(changeUrl).pathname);
   await expect(admin.locator('.rail-steps [aria-current="step"]')).toHaveText("결재 0/4");
   await checkScreen(admin, "org change page (redrafted)");
+  // That link opens the rejected original with its reason, and the redraft's receipt stays on the redraft.
+  await replaced.click();
+  await routeReady(admin, changeUrl);
+  await expect(admin.getByText("반려 사유: 시행일을 다음 달로 바꿔 다시 올려 주십시오")).toBeVisible();
+  await expect(admin.getByRole("status").filter({ hasText: "다시 기안해 상신했습니다" })).toHaveCount(0);
+  // The approver opening the redraft cold, before any record is read, gets the same link once the original's read
+  // lands, and nothing on the page moves when it does.
+  const cold = await exec.context().newPage();
+  const redraftUrl = new URL(`/org/changes/${redraft.id}`, changeUrl).href;
+  await cold.bringToFront();
+  await cold.goto(redraftUrl);
+  await routeReady(cold, redraftUrl);
+  await expect(cold.getByRole("link", { name: t("orgChange.supersedes", { code: original.code }) })).toHaveAttribute("href", new URL(changeUrl).pathname);
+  await checkScreen(cold, "org change page (redraft opened cold)");
+  await cold.close();
+  await admin.bringToFront();
   // Once redrafted, the rejected original leaves the default view; the redraft is the one in progress.
   await go(admin, "/org/changes");
   await expect(admin.getByRole("button", { name: "진행 중 1" })).toBeVisible();
@@ -213,7 +237,12 @@ test("an org change is drafted, submitted from its page, rejected with a reason 
   // In the inbox the redraft waits on others; the rejection it settles leaves my turn.
   await go(admin, "/inbox?tab=waiting");
   await expect(admin.getByRole("link", { name: "요청한 일 1" })).toHaveAttribute("aria-current", "page");
-  await expect(admin.getByRole("link", { name: "반려 사유 보기" })).toHaveCount(0);
+  // My requests list the redraft and no longer the rejected original. Only the open-screens strip still links to the
+  // original: it keeps the tab the step above opened.
+  await expect(admin.getByRole("main").locator(`a[href="/org/changes/${redraft.id}"]`)).toHaveCount(1);
+  const toOriginal = `a[href="${new URL(changeUrl).pathname}"]`;
+  const openScreens = admin.getByRole("navigation", { name: t("shell.tabs.label"), exact: true });
+  await expect.poll(async () => await admin.locator(toOriginal).count() - await openScreens.locator(toOriginal).count()).toBe(0);
 
   // IN_APPROVAL projections (661f066a32) include the pending redraft; neither proposal created a unit.
   const currentUnits = await api("/org-units");

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { listPosition, maskedBirth, maskedPhone, registerGaps, registerItems, serviceSpan } from "./card";
+import { listPosition, maskedBirth, maskedDigits, maskedPhone, registerGaps, registerItems, serviceSpan } from "./card";
 
 test("default masks show only what identifies the field, never the value", () => {
   expect(maskedBirth()).toBe("••••-••-••");
@@ -25,4 +25,13 @@ test("service span counts whole months, nothing before the hire date", () => {
 test("list position walks the unit's list", () => {
   expect(listPosition(["a", "b", "c"], "b")).toEqual({ index: 2, total: 3, prev: "a", next: "c" });
   expect(listPosition(["a"], "z")).toBeNull();
+});
+
+test("a number's mask reads as its widest digits; any other mask has none", () => {
+  expect(maskedDigits("••••••-•••••••")).toBe("000000-0000000");
+  expect(maskedDigits(maskedBirth())).toBe("0000-00-00");
+  expect(maskedDigits("010-••••-1234")).toBe("010-0000-1234");
+  expect(maskedDigits("withheld")).toBeNull();
+  expect(maskedDigits("••••")).toBeNull();
+  expect(maskedDigits("Gangnam-gu ••")).toBeNull();
 });

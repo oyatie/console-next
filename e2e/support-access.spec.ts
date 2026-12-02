@@ -11,6 +11,7 @@ import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { tenantInSetup } from "./setup-flows";
 import { addDepartments } from "./structure-flows";
 import { openTenant } from "./helpers/tenant";
+import { worklistRow } from "./helpers/worklist";
 import { PORTS } from "./slot";
 import { forgetResize } from "./stability";
 
@@ -120,9 +121,9 @@ test("two operators and the customer authorize support; every read arrives live 
   const pendingNotice = await apiOf(tenant, tenantBearer)("/support-sessions/active");
   expect(pendingNotice.status()).toBe(200);
   expect((await pendingNotice.json()).pending_approvals[0].request_expires_at).toMatch(/Z$/);
-  // The same SSE event updates both the safety notice and the unified inbox.
+  // The same SSE event updates both the safety notice and the unified inbox: Home's worklist row opens that request.
   await expect(tenant.getByText("지원 접근 승인 대기 1건", { exact: true }).first()).toBeVisible();
-  const review = tenant.getByRole("region", { name: t("home.inbox.title"), exact: true }).getByRole("link", { name: "지원 요청 확인", exact: true });
+  const review = worklistRow(tenant, t("home.part.support"), body.reason).getByRole("link", { name: t("home.inbox.open"), exact: true });
   await expect(review).toHaveAttribute("href", `/audit/support-access?review=${id}`);
   await expect(tenant.getByRole("region", { name: "지원 접근", exact: true }).getByRole("link", { name: "지원 요청 확인", exact: true })).toHaveAttribute("href", `/audit/support-access?review=${id}`);
   await auditLayouts(tenant, "Home support approval notice", "pending");
