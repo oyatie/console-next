@@ -6,10 +6,10 @@ import { experiences, resolveExperience } from "./table";
 
 export { hasUnsavedInput, installDirtyTracker };
 export type ExperienceId = (typeof experiences)[number]["id"];
-export type ExperienceSource = "personal" | "tenant";
+type ExperienceSource = "personal" | "tenant";
 
 export const EXPERIENCE_SOURCE_KEY = "console.experience.source";
-export type ExperienceChoice = ExperienceId | "tenant";
+type ExperienceChoice = ExperienceId | "tenant";
 
 type MinimalStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 

@@ -61,7 +61,7 @@ beforeAll(async () => {
         }
 
         const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
-        window.rereadWorkspace = () => client.invalidateQueries({ queryKey: workspaceQuery.queryKey });
+        window.rereadWorkspace = () => client.invalidateQueries(workspaceQuery);
         createRoot(document.getElementById('root')).render(
           React.createElement(QueryClientProvider, { client }, React.createElement(Harness))
         );

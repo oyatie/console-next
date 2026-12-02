@@ -45,11 +45,8 @@ export const seededDateStyle = (state: PlaywrightTestOptions["storageState"]): D
  */
 export async function classicKillSwitch(page: Page, principal: string) {
   await page.addInitScript(([key, value]) => {
-    try {
-      if (localStorage.getItem(key) === "baseline") sessionStorage.setItem("console.experience.rollback", value);
-    } catch {
-      // A frame with no storage (about:blank) holds no seed.
-    }
+    // A document with an opaque origin (a blank page before navigation) has no storage to read.
+    if (self.origin !== "null" && localStorage.getItem(key) === "baseline") sessionStorage.setItem("console.experience.rollback", value);
   }, [EXPERIENCE_KEY, principal] as const);
   return () => page.evaluate(key => localStorage.getItem(key) === "baseline", EXPERIENCE_KEY).catch(() => false);
 }
