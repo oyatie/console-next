@@ -211,7 +211,9 @@ const VENDOR_LOCK = `${CACHE}/vendor-passkey.lock`;
 
 /**
  * Runs `body` as the only user of the vendor's passkey across workers: the server refuses a signature counter
- * that does not move forward, so each use starts from the kept passkey and keeps the one it advanced.
+ * that does not move forward, so each use starts from the kept passkey and keeps the one it advanced. Between uses
+ * no page holds it (keepVendorPasskey drops it): an assertion there, unseen by the kept copy, would move the server's
+ * counter past it and the next worker's use would be refused.
  */
 async function withVendorPasskey<T>(body: () => Promise<T>): Promise<T> {
   mkdirSync(CACHE, { recursive: true });
@@ -233,14 +235,23 @@ async function withVendorPasskey<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 const readVendorPasskey = () => JSON.parse(readFileSync(VENDOR_PASSKEY, "utf8"));
-const keepVendorPasskey = async (page: Page) => writeFileSync(VENDOR_PASSKEY, JSON.stringify(await authenticatorOf(page).export()));
+/** Ends a use: keeps the page's vendor passkey for the next one, then drops it from the page. */
+const keepVendorPasskey = async (page: Page) => {
+  const authn = authenticatorOf(page);
+  writeFileSync(VENDOR_PASSKEY, JSON.stringify(await authn.export()));
+  await authn.clear();
+};
 
 let vendor: Page | null = null;
 /** The platform vendor: bootstrapped once per database, then signs in with its passkey. */
 export async function vendorPage(browser: Browser) {
   vendor ??= await withVendorPasskey(async () => {
     // Checked under the lock: a worker that waited out the cold start signs in with the passkey it kept.
-    if (!existsSync(VENDOR_PASSKEY)) return firstSignIn(browser, readDevSecrets().coldstartOtp, VENDOR_PASSKEY);
+    if (!existsSync(VENDOR_PASSKEY)) {
+      const first = await firstSignIn(browser, readDevSecrets().coldstartOtp, VENDOR_PASSKEY);
+      await keepVendorPasskey(first);
+      return first;
+    }
     const page = await (await newContext(browser)).newPage();
     await (await virtualAuthenticator(page)).import(readVendorPasskey());
     await page.goto("/login");
