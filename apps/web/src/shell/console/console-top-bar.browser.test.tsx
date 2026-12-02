@@ -155,6 +155,8 @@ test("a short name keeps the account's box, and the search its place, as the acc
     await page.evaluate(() => (window as unknown as { setBar: (p: unknown) => void }).setBar({ profilePending: false, navigationState: "ready", menu: true, displayName: "Dana" }));
     await element(page.locator('header[data-surface="chrome"] [aria-keyshortcuts]')).toBeVisible();
     await element(page.locator('header[data-surface="chrome"] a[href="/account"]')).toBeVisible();
+    // A web font that lands late swaps in and moves the date and the search: measure only once the bar's fonts are in.
+    await page.evaluate(() => document.fonts.ready);
     const fallback = await boxes();
     release();
     await element(page.locator("#console-top-account")).toBeVisible();
