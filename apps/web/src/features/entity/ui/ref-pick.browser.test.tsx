@@ -18,6 +18,7 @@ const firstPage = [
 ];
 const codes = "**/api/v1/ref/lists/admin_region/codes*";
 const searched = (url: string) => new URL(url).searchParams.get("q") ?? "";
+const offices = [...Array.from({ length: 20 }, (_, i) => ({ code: String(100 + i), label: `Office ${i + 1}` })), { code: "220", label: "Gangnam Office" }];
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -38,6 +39,12 @@ beforeAll(async () => {
     const q = searched(route.request().url());
     if (q) await held;
     return route.fulfill({ json: { list, items: q ? firstPage.filter(c => c.label.includes(q)) : firstPage } });
+  });
+  // The typed text is answered at once; any later search (the picked name written back) waits for the test.
+  await page.route("**/api/v1/ref/lists/tax_office/codes*", async route => {
+    const q = searched(route.request().url());
+    if (q && q !== "Gangnam") await held;
+    return route.fulfill({ json: { list: { ...list, key: "tax_office", title: "Tax offices" }, items: offices.filter(c => c.label.includes(q)) } });
   });
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
@@ -67,4 +74,18 @@ test("a district pressed while the search for the typed text is answered is the 
   await element(page.getByRole("option")).toHaveCount(1);
   await page.mouse.up();
   await element(district()).toHaveValue("Gangnam-gu");
+});
+
+// Leaving the field commits its selection, and React Aria commits a selected code it cannot find among the rows as none.
+test("a code picked and left before the search for its written-back name answers stays picked", async () => {
+  const office = page.getByRole("combobox", { name: t("entity.field.taxOffice") });
+  await office.fill("Gangnam");
+  await page.getByRole("option", { name: /Gangnam Office/ }).click();
+  await element(office).toHaveValue("Gangnam Office");
+  await office.press("Tab");
+  await element(district()).toBeFocused();
+  await element(page.locator("output")).toHaveText("220");
+  release();
+  await element(page.getByRole("combobox", { name: t("entity.field.taxOffice") })).toHaveValue("Gangnam Office");
+  await element(page.locator("output")).toHaveText("220");
 });
