@@ -176,7 +176,7 @@ test("an administrator who may change settings gets no screen style choice and n
     return route.fulfill({ json });
   });
   try {
-    for (const section of ["overview", "rollout"]) {
+    for (const section of ["overview", "operations", "rollout"]) {
       await page.goto(`${server.resolvedUrls!.local[0]}settings-test?section=${section}`);
       const main = page.getByRole("main");
       await expect(main.getByRole("heading", { level: 1, name: t("shell.link.settings"), exact: true })).toBeVisible();
@@ -184,6 +184,12 @@ test("an administrator who may change settings gets no screen style choice and n
         // The settings read has drawn its cards before the absence is asked.
         await expect(main.getByRole("region", { name: t("settingsHub.approval"), exact: true })).toBeVisible();
         await expect(main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
+        continue;
+      }
+      if (section === "operations") {
+        // The stored style sorts into this section, where the generic policy editor would give it a row and an edit.
+        await expect(main.getByText(t("settingsHub.policy.emptySection"), { exact: true })).toBeVisible();
+        await expect(main).not.toContainText(t("settingsHub.key.display.experience"));
         continue;
       }
       // The rollout card still reports an operator-set kill switch, and offers only the two rollout toggles.

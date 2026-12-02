@@ -50,13 +50,24 @@ beforeAll(async () => {
           const reads = [useQuery(workspaceQuery), useQuery(settingsQuery)];
           const settled = reads.every(read => read.isSuccess);
           const [note, setNote] = useState('');
-          return React.createElement('main', null,
-            React.createElement('h1', null, 'Experience Harness'),
-            settled ? React.createElement('p', null, 'Reads settled') : null,
-            React.createElement('form', { onSubmit: e => e.preventDefault() },
-              React.createElement('label', { htmlFor: 'page-note' }, 'Page note'),
-              React.createElement('input', { id: 'page-note', value: note, onChange: e => setNote(e.target.value) }),
+          const [sheet, setSheet] = useState(false);
+          const [draft, setDraft] = useState('');
+          return React.createElement(React.Fragment, null,
+            React.createElement('main', null,
+              React.createElement('h1', null, 'Experience Harness'),
+              settled ? React.createElement('p', null, 'Reads settled') : null,
+              React.createElement('form', { onSubmit: e => e.preventDefault() },
+                React.createElement('label', { htmlFor: 'page-note' }, 'Page note'),
+                React.createElement('input', { id: 'page-note', value: note, onChange: e => setNote(e.target.value) }),
+              ),
+              React.createElement('button', { type: 'button', onClick: () => setSheet(true) }, 'Open sheet'),
             ),
+            // Outside <main>, as a sheet layer is, so only the sheet rule can find its input.
+            // Escape closes it while its input still has focus; Firefox then fires no change, so only the sheet leaving says so.
+            sheet ? React.createElement('div', { role: 'dialog', 'aria-label': 'Sheet', onKeyDown: e => { if (e.key === 'Escape') { setDraft(''); setSheet(false); } } },
+              React.createElement('label', { htmlFor: 'sheet-input' }, 'Sheet input'),
+              React.createElement('input', { id: 'sheet-input', value: draft, onChange: e => setDraft(e.target.value) }),
+            ) : null,
           );
         }
 
@@ -189,6 +200,30 @@ test("a kill switch read that arrives while the page holds unsaved input waits u
   await expect(note).toHaveValue("unsaved draft text");
 
   await note.fill("");
+  await expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
+  expect(writes).toEqual([]);
+});
+
+test("a kill switch read that arrives while a sheet holds unsaved input waits until the sheet closes", async () => {
+  device = {};
+  workspace = { layout: {} };
+  tenantStyle = "console";
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}experience-sync-test`, page.getByRole("heading", { name: "Experience Harness" }));
+  expect(await settledStyle()).toBe("console");
+  await page.getByRole("button", { name: "Open sheet" }).click();
+  const draft = page.getByRole("dialog", { name: "Sheet" }).getByLabel("Sheet input");
+  await draft.fill("sheet draft");
+
+  workspace = { layout: {}, legacy_kill_switch_enabled: true };
+  const reread = page.waitForResponse(response => response.url().endsWith("/api/v1/me/workspace"));
+  await page.evaluate(() => (window as Window & { rereadWorkspace?: () => Promise<void> }).rereadWorkspace?.());
+  await reread;
+  expect(await settledStyle()).toBe("console");
+  await expect(draft).toHaveValue("sheet draft");
+
+  // Closing the sheet discards its draft, and the forced style lands.
+  await draft.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
   expect(writes).toEqual([]);
 });
