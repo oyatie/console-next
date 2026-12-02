@@ -54,6 +54,7 @@ type Props = {
   onGo: (patch: Record<string, unknown>) => void;
   onInspectIssue: (item: OpenIssueRow) => void;
   store: ReturnType<typeof useDrafts>;
+  held: boolean;
   range: Range | null;
   onRange: (r: Range) => void;
   act: (a: GridAct) => void;
@@ -91,6 +92,7 @@ export function MonthConsoleView({
   onGo,
   onInspectIssue,
   store,
+  held,
   range,
   onRange,
   act,
@@ -260,6 +262,7 @@ export function MonthConsoleView({
               total={total}
               days={days}
               store={store}
+              held={held}
               range={range}
               onRange={onRange}
               act={act}
