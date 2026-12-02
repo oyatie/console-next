@@ -22,14 +22,19 @@ const check = (image, result=create(image)) => {
     'PLAT_IMAGE_REGISTRY: registry access failed; signature refusal was not proven');
   return result;
 };
-// Wait, bounded, until the webhook answers for the signed image; each refusal below is then asked exactly once.
-let asks=1, answer=create(revision.image);
+// The webhook fetches an image's bundles and attestations on its first verification, which can pass its call deadline.
+// So each image is asked again while the webhook gives no answer, within one 120-second bound for the whole probe, and
+// its answer is then checked exactly once.
 const deadline=Date.now()+120_000;
-while (unanswered.test(answer.stderr) && Date.now()<deadline) { await setTimeout(500); answer=create(revision.image); asks++; }
-if (asks>1) console.log(`Image admission: the signed image was asked ${asks} times because the policy webhook gave no answer`);
-const positive=check(revision.image,answer);assert.equal(positive.status,0,positive.stderr);
+const answer = async (image, name) => {
+  let asks=1, result=create(image);
+  while (unanswered.test(result.stderr) && Date.now()<deadline) { await setTimeout(500); result=create(image); asks++; }
+  if (asks>1) console.log(`Image admission: the ${name} image was asked ${asks} times because the policy webhook gave no answer`);
+  return result;
+};
+const positive=check(revision.image,await answer(revision.image,'signed'));assert.equal(positive.status,0,positive.stderr);
 assert.match(revision.unsignedImage??'',/@sha256:[a-f0-9]{64}$/,'publisher must supply an actually unsigned image');
-const negative=check(revision.unsignedImage);assert.notEqual(negative.status,0,'PLAT_UNSIGNED_IMAGE: unsigned image was admitted');
+const negative=check(revision.unsignedImage,await answer(revision.unsignedImage,'unsigned'));assert.notEqual(negative.status,0,'PLAT_UNSIGNED_IMAGE: unsigned image was admitted');
 assert.match(negative.stderr,/policy\.sigstore\.dev/);
 assert.match(negative.stderr,/no matching signatures|failed to verify|no signatures found|no valid bundles exist in registry|verification failed/i);
 writeFileSync('.tmp/evidence/unsigned-image.txt',negative.stderr);
@@ -38,7 +43,7 @@ const identity=process.env.PLATFORM_WORKFLOW_IDENTITY;
 assert.ok(identity?.includes('/platform.yml@'), 'the expected workflow identity must be supplied');
 const signature=execFileSync('cosign',['verify','--certificate-oidc-issuer=https://token.actions.githubusercontent.com',`--certificate-identity=${identity.replace('/platform.yml@','/platform-negative-signer.yml@')}`,revision.wrongIdentityImage]);
 writeFileSync('.tmp/evidence/wrong-image-signature.json',signature);
-const wrong=check(revision.wrongIdentityImage);
+const wrong=check(revision.wrongIdentityImage,await answer(revision.wrongIdentityImage,'other signer\'s'));
 assert.notEqual(wrong.status,0,'PLAT_IMAGE_IDENTITY: image signed by a different identity was admitted');
 assert.match(wrong.stderr,/policy\.sigstore\.dev/);
 assert.match(wrong.stderr,/failed to verify certificate identity|no matching CertificateIdentity found/i,'PLAT_IMAGE_IDENTITY: certificate identity refusal was not proven');
