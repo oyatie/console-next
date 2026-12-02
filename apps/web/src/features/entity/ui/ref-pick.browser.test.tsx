@@ -3,17 +3,18 @@ import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterAll, beforeAll, beforeEach, test } from "vitest";
 import { expect as element } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
 import { browserEngine, browserTestOptimizeDeps, type Browser, type Page } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./ref-pick.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
-const list = { key: "admin_region", title: "행정구역", version: "2026-10-01", status: "LOADED" };
+const list = { key: "admin_region", title: "Districts", version: "2026-10-01", status: "LOADED" };
 // The unfiltered first page holds the district far down; the search for it answers it alone, at the top.
-const gangnam = { code: "1168000000", label: "강남구", parent_label: "서울특별시" };
+const gangnam = { code: "1168000000", label: "Gangnam-gu", parent_label: "Seoul" };
 const firstPage = [
-  ...Array.from({ length: 23 }, (_, i) => ({ code: String(1110000000 + i * 1000000), label: `지역${i + 1}구`, parent_label: "서울특별시" })),
+  ...Array.from({ length: 23 }, (_, i) => ({ code: String(1110000000 + i * 1000000), label: `District ${i + 1}`, parent_label: "Seoul" })),
   gangnam,
-  ...Array.from({ length: 26 }, (_, i) => ({ code: String(1200000000 + i * 1000000), label: `지역${i + 24}시`, parent_label: "지역도" })),
+  ...Array.from({ length: 26 }, (_, i) => ({ code: String(1200000000 + i * 1000000), label: `City ${i + 24}`, parent_label: "Province" })),
 ];
 const codes = "**/api/v1/ref/lists/admin_region/codes*";
 const searched = (url: string) => new URL(url).searchParams.get("q") ?? "";
@@ -24,6 +25,7 @@ let page: Page;
 let release: () => void;
 let held: Promise<void>;
 beforeAll(async () => {
+  await loadCatalog("ko");
   server = await createServer({ configFile: false, cacheDir: ".cache/ref-pick-test", logLevel: "error",
     optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/features/entity/ui/ref-pick.browser-fixture.tsx"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
@@ -47,13 +49,13 @@ beforeEach(async () => {
   await unfiltered;
 }, 60_000);
 
-const district = () => page.getByRole("combobox", { name: "행정구역" });
-const gangnamRow = () => page.getByRole("option", { name: /강남구/ });
+const district = () => page.getByRole("combobox", { name: t("capture.field.district") });
+const gangnamRow = () => page.getByRole("option", { name: /Gangnam-gu/ });
 
 // A pick is made on release: the press lands on an offered row, and the row must still be under the pointer when it is let go.
 test("a district pressed while the search for the typed text is answered is the one picked on release", async () => {
-  const asked = page.waitForRequest(r => searched(r.url()) === "강남");
-  await district().fill("강남");
+  const asked = page.waitForRequest(r => searched(r.url()) === "Gangnam");
+  await district().fill("Gangnam");
   await element(page.getByRole("listbox")).toBeVisible();
   // A row on offer before the search goes out, or while it is outstanding, is pressed before the answer lands.
   // With none, nothing can move under a press: the answer lands before there is a row to point at.
@@ -64,5 +66,5 @@ test("a district pressed while the search for the typed text is answered is the 
   release();
   await element(page.getByRole("option")).toHaveCount(1);
   await page.mouse.up();
-  await element(district()).toHaveValue("강남구");
+  await element(district()).toHaveValue("Gangnam-gu");
 });
