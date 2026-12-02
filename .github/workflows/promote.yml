@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# A green dev push promotes preview. A green nightly production run promotes production to its own commit, at most once
-# a host night; nothing else, including a dispatch, can select production.
+# A green dev push promotes preview. A green nightly production run on dev, scheduled or dispatched there, promotes
+# production to its own commit, at most once a host night; nothing else, including a dispatch of this workflow, can select
+# production.
 name: Environment promotion
 # Nightly planning and the once-a-night rule read the run that woke a promotion from its name.
 run-name: ${{ github.event_name == 'workflow_run' && format('Environment promotion after {0} run {1}', github.event.workflow_run.name, github.event.workflow_run.id) || 'Environment promotion' }}
@@ -18,14 +19,15 @@ permissions: {}
 jobs:
   proof:
     name: Verify platform promotion proof
-    # Only a platform push or a nightly run wakes it, not the weekly platform schedule. A nightly run is read back from the
-    # API, which names its workflow file, before it can select production.
+    # Only a platform push or a nightly run, scheduled or dispatched, wakes it, not the weekly platform schedule or a platform
+    # dispatch. A nightly run is read back from the API, which names its workflow file, before it can select production.
     if: >-
       github.ref == 'refs/heads/dev' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
       ((github.event.workflow_run.event == 'push' && github.event.workflow_run.name == 'Platform validation and images') ||
-      (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.name == 'Nightly production candidate')) &&
+      ((github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.name == 'Nightly production candidate')) &&
       github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -45,7 +47,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           PLATFORM_RUN_ID: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.id || inputs.platform_run_id }}
-          NIGHTLY_RUN_ID: ${{ github.event.workflow_run.event == 'schedule' && github.event.workflow_run.id || '' }}
+          NIGHTLY_RUN_ID: ${{ (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.id || '' }}
         with:
           script: |
             const {writeFileSync} = await import('node:fs');

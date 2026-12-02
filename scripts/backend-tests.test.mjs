@@ -312,19 +312,21 @@ const dbWorkflow = yaml.load(dbWorkflowFile);
 
 test("database runs keep separate queues for pull requests, dev pushes, nightly runs and each dispatched ref", () => {
   const format = (template, ...args) => template.replace(/\{(\d+)\}/g, (_, index) => args[index]);
-  for (const [event_name, ref, expected] of [
+  const nightly = yaml.load(readFileSync(new URL("../.github/workflows/nightly.yml", import.meta.url), "utf8")).name;
+  for (const [event_name, ref, expected, workflow = dbWorkflow.name] of [
     ["pull_request", "refs/pull/7/merge", "db-tests-refs/pull/7/merge"],
     ["push", "refs/heads/dev", "db-tests-trunk"],
-    // Only the nightly production run calls this workflow with a schedule event.
-    ["schedule", "refs/heads/dev", "db-tests-nightly"],
+    // A called workflow sees its caller's event and workflow name: the nightly production run, scheduled or dispatched on dev.
+    ["schedule", "refs/heads/dev", "db-tests-nightly", nightly],
+    ["workflow_dispatch", "refs/heads/dev", "db-tests-nightly", nightly],
     ["workflow_dispatch", "refs/heads/dev", "db-tests-dispatch-refs/heads/dev"],
     ["workflow_dispatch", "refs/heads/feature", "db-tests-dispatch-refs/heads/feature"],
     ["workflow_dispatch", "refs/tags/dev", "db-tests-dispatch-refs/tags/dev"],
   ]) {
-    const github = { event_name, ref, ref_name: ref.split("/").slice(2).join("/") };
+    const github = { event_name, ref, ref_name: ref.split("/").slice(2).join("/"), workflow };
     const group = dbWorkflow.concurrency.group.replace(/\$\{\{(.*?)\}\}/gs, (_, expression) =>
       runInNewContext(expression, { github, format }));
-    assert.equal(group, expected, `${event_name} on ${ref}`);
+    assert.equal(group, expected, `${workflow} ${event_name} on ${ref}`);
   }
 });
 
