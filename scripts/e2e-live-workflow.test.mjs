@@ -47,7 +47,7 @@ test("the promotion gate names exactly the live jobs, shards and steps this work
   assert.deepEqual(liveBrowserJobs.map(entry => entry.job).sort(), named.map(([name]) => name).sort());
   for (const { job: name, steps, shards = [] } of liveBrowserJobs) {
     const job = named.find(([candidate]) => candidate === name)[1];
-    assert.deepEqual(shards, (job.strategy?.matrix.include ?? []).map(entry => entry.shard), `${name}: named shards`);
+    assert.deepEqual([...shards].sort(), (job.strategy?.matrix.include ?? []).map(entry => entry.shard).sort(), `${name}: named shards`);
     for (const step of steps) assert.equal(job.steps.filter(entry => entry.name === step).length, 1, `${name}: one step ${step}`);
   }
 });
