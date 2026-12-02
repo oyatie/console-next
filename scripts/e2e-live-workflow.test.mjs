@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from "node:assert/strict";
-import { execFile, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { promisify } from "node:util";
 import yaml from "js-yaml";
-import { measuredSeconds } from "./e2e-live-timings.mjs";
-import { listedTests } from "./e2e-timings.mjs";
 
 const root = process.env.CONSOLE_TEST_ROOT ?? path.resolve(import.meta.dirname, "..");
 const read = (file) => readFileSync(path.join(root, file), "utf8");
@@ -97,22 +94,13 @@ test("Firefox live discovery preserves Chromium's live scope except visual basel
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("the live timing table measures most of each browser's live inventory", async t => {
-  // The planner estimates an unmeasured test from its file's mean, which drifts as tests are added or changed.
-  const table = JSON.parse(read("scripts/e2e-live-timings.json"));
-  const dir = mkdtempSync(path.join(tmpdir(), "live-timings-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  await Promise.all([["chromium", "parallel"], ["firefox", "firefox"]].map(async ([browser, project]) => {
-    const output = path.join(dir, `${browser}.json`);
-    const env = { ...process.env, E2E_BROWSER: browser, PLAYWRIGHT_JSON_OUTPUT_FILE: output };
-    delete env.NODE_TEST_CONTEXT;
-    await promisify(execFile)(process.execPath, ["node_modules/@playwright/test/cli.js", "test", "--list", `--project=${project}`, "--reporter=json"],
-      { cwd: root, env, maxBuffer: 64 * 1024 * 1024 });
-    const tests = listedTests(JSON.parse(readFileSync(output, "utf8")));
-    const measured = tests.filter(test => measuredSeconds(table[browser] ?? {}, test) !== undefined).length;
-    assert.ok(tests.length && measured >= 0.9 * tests.length,
-      `${browser}: ${measured} of ${tests.length} live tests measured; refresh scripts/e2e-live-timings.json from a complete live run (scripts/e2e-live-timings.mjs)`);
-  }));
+test("a stale timing table never stops the live run that refreshes it; pull requests check its coverage", () => {
+  // The live run plans an unmeasured test from its file's or browser's mean; its reports are the only refresh source.
+  const workflow = yaml.load(read(".github/workflows/e2e-live.yml"));
+  const tests = Object.values(workflow.jobs).flatMap(job => job.steps ?? []).flatMap(step => step.run?.match(/\S+\.test\.mjs/g) ?? []);
+  assert.ok(tests.length);
+  for (const file of tests) assert.doesNotMatch(read(file), /e2e-live-timings\.json["'`]/, `${file} checks the timing table inside the live run`);
+  assert.match(JSON.parse(read("package.json")).scripts.check, / scripts\/e2e-live-timings\.test\.mjs /);
 });
 
 test("the NTS check refuses a reused backend, which keeps the NTS endpoint and key it started with", () => {
