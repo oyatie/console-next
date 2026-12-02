@@ -131,7 +131,8 @@ test("a page asked for before the grid's end draws its note at the end, not over
   await grid.evaluate(el => (el.scrollTop = el.scrollHeight - el.clientHeight * 1.5));
   await page.waitForFunction(n => (window as unknown as Win).asked > n, asked);
   await page.evaluate(() => (window as unknown as Win).start());
-  const note = page.getByText(t("uiLongTable.loadingMore"), { exact: true });
+  // In the grid, where the screens' checks look for it (a next page asked for while a filtered read is held).
+  const note = grid.getByText(t("uiLongTable.loadingMore"), { exact: true });
   await dom(note).toHaveCount(1);
   expect(await note.evaluate(noteInView)).toBe(false);
 
