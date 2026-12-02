@@ -284,7 +284,7 @@ const image = pod.spec.containers[0].image;
 fs.appendFileSync(process.env.CALLS, image+'\\n');
 if (process.env.REQUIRE_PULL_SECRET && pod.spec.imagePullSecrets?.[0]?.name !== process.env.PLATFORM_PULL_SECRET) { console.error('policy.sigstore.dev: failed to verify: UNAUTHORIZED: authentication required'); process.exit(1); }
 const attempt = fs.readFileSync(process.env.CALLS,'utf8').split('\\n').filter(line => line === image).length;
-const unanswered = image.includes('/console@') ? process.env.NO_ANSWER_SIGNED : image.includes('unsigned') ? process.env.NO_ANSWER_UNSIGNED : 0;
+const unanswered = image.includes('/console@') ? process.env.NO_ANSWER_SIGNED : image.includes('unsigned') ? process.env.NO_ANSWER_UNSIGNED : process.env.NO_ANSWER_WRONG;
 // The apiserver's own error when the webhook gives no answer, as a platform run printed it.
 if (attempt <= Number(unanswered ?? 0)) { console.error('Error from server (InternalError): error when creating "STDIN": Internal error occurred: failed calling webhook "policy.sigstore.dev": failed to call webhook: Post "https://webhook.sigstore-system.svc:443/validations?timeout=10s": '+(process.env.NO_ANSWER_CAUSE || 'context deadline exceeded')); process.exit(1); }
 if (process.env.SIGNED_FAILURE && image.includes('/console@')) { console.error('Error from server (BadRequest): error when creating "STDIN": admission webhook "policy.sigstore.dev" denied the request: validation failed: '+process.env.SIGNED_FAILURE); process.exit(1); }
@@ -334,14 +334,33 @@ for (const failure of ['failed to verify: Get "https://ghcr.io/v2/": context dea
   });
 }
 
+// A platform run's first ask for the other signer's image, cold, passed the webhook's 10-second call deadline.
+test('each refusal waits for the webhook to answer and is then checked once', () => {
+  const result = imageAdmission({NO_ANSWER_UNSIGNED:'1', NO_ANSWER_WRONG:'2'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.attempts, {signed:1, unsigned:2, wrong:3});
+  assert.match(result.stdout, /the unsigned image was asked 2 times/);
+  assert.match(result.stdout, /the other signer's image was asked 3 times/);
+});
+
 for (const cause of ['context deadline exceeded', 'tls: failed to verify certificate: x509: certificate signed by unknown authority', 'dial tcp 10.96.0.1:443: connect: connection refused']) {
-  test(`an unanswered refusal call is never a refusal and is not asked again: ${cause}`, () => {
-    const result = imageAdmission({NO_ANSWER_UNSIGNED:'1', NO_ANSWER_CAUSE:cause}, {fastClock:true});
+  test(`an unanswered refusal call is never a refusal and fails at the bound: ${cause}`, () => {
+    const result = imageAdmission({NO_ANSWER_UNSIGNED:'1000', NO_ANSWER_CAUSE:cause}, {fastClock:true});
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /PLAT_IMAGE_WEBHOOK/);
-    assert.equal(result.attempts.unsigned, 1);
+    assert.ok(result.attempts.unsigned > 1, 'the refusal is asked again while unanswered');
+    assert.equal(result.attempts.wrong, 0);
   });
 }
+
+test('the three images share one bound', () => {
+  const result = imageAdmission({NO_ANSWER_SIGNED:'2', NO_ANSWER_WRONG:'1000'}, {fastClock:true});
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /PLAT_IMAGE_WEBHOOK/);
+  // Every pause of the three fits one 120-second bound: at most five, plus each image's first ask and one for rounding.
+  const {signed, unsigned, wrong} = result.attempts;
+  assert.ok(signed + unsigned + wrong <= 9, `the bound is shared: ${JSON.stringify(result.attempts)}`);
+});
 
 for (const [name, extra, code] of [['unsigned admitted', {ADMIT_UNSIGNED:'1'}, 'PLAT_UNSIGNED_IMAGE'], ['other signer admitted', {ADMIT_WRONG:'1'}, 'PLAT_IMAGE_IDENTITY'],
   ['missing bundles', {WRONG_FAILURE:'failed to verify: no valid bundles exist in registry'}, 'PLAT_IMAGE_IDENTITY']]) {
