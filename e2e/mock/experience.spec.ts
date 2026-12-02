@@ -10,6 +10,7 @@ import { contractWindowSettings } from "./directory";
 import { mockScreen } from "./screen";
 import { mockRoute } from "./route";
 import { accountReads } from "./account";
+import { saeonAdminToken, saeonAdminUser } from "./saeon";
 import { screens } from "../states/registry";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -91,6 +92,40 @@ const classicChoices = [
   { where: "in the person's workspace", source: undefined, layout: { experience: "baseline" }, tenant: "console", synced: ["console", "personal"] },
   { where: "as the organization's default", source: "tenant", layout: {}, tenant: "baseline", synced: [null, null] },
 ] as const;
+
+// The suite's Classic legs reach Classic through the mocked kill switch, and the shell holds Classic before the
+// workspace answers only for the principal it signed in as. A spec that signs in as someone other than the fixture's
+// person must still be held: otherwise a settings read that answers first opens the page in Console.
+test.describe("a Classic seed signed in as another person", () => {
+  test.use({ storageState: experienceState("baseline") });
+  test("stays in Classic from the first frame while the settings read answers before the workspace", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await watchFirstPaint(page);
+    const fixture = await mockScreen(page, screens[0], "populated");
+    await page.addInitScript(() => {
+      const seen: (string | undefined)[] = [];
+      Object.assign(window, { experiencesSeen: seen });
+      new MutationObserver(() => seen.push(document.documentElement.dataset.experience))
+        .observe(document, { subtree: true, attributes: true, attributeFilter: ["data-experience"] });
+    });
+    await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: saeonAdminToken() });
+    await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: saeonAdminUser() });
+    await mockRoute(page, "get", "/api/v1/settings", { status: 200, json: contractWindowSettings(60) });
+    const settingsRead = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/settings");
+    await page.route("**/api/v1/me/workspace", async route => { await settingsRead; await route.fallback(); });
+    try {
+      const workspaceRead = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/me/workspace");
+      await page.goto("/");
+      await workspaceRead;
+      await expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
+      const seen = await page.evaluate(() => new Promise<unknown>(done => requestAnimationFrame(() => requestAnimationFrame(() =>
+        done((window as Window & { experiencesSeen?: unknown }).experiencesSeen)))));
+      expect(await atBoot(page)).toBe("baseline");
+      expect(seen).not.toContain("console");
+      expect(fixture.unexpected).toEqual([]);
+    } finally { fixture.release(); }
+  });
+});
 
 for (const choice of classicChoices) test.describe(`a Classic choice stored ${choice.where}`, () => {
   const state = experienceState(choice.source && "baseline");

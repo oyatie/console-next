@@ -88,14 +88,30 @@ const CLASSIC_SEED = "e2e.experience.classic-seed";
  * seed) or once parsing ends (a spec's own init script, which may run after this one), and the tab keeps it.
  */
 export async function classicKillSwitch(page: Page, principal: string) {
-  await page.addInitScript(([key, seed, value]) => {
+  await page.addInitScript(([key, seed, cache, value]) => {
     // A document with an opaque origin (a blank page before navigation) has no storage to read.
     if (self.origin === "null") return;
     const record = () => { if (localStorage.getItem(key) === "baseline") sessionStorage.setItem(seed, "1"); };
     record();
     // Parsing ends after every init script and public/prefs.js, before the module entry can sync.
     document.addEventListener("readystatechange", record, { once: true });
-    if (sessionStorage.getItem(seed)) sessionStorage.setItem("console.experience.rollback", value);
-  }, [EXPERIENCE_KEY, CLASSIC_SEED, principal] as const);
+    if (sessionStorage.getItem(seed)) sessionStorage.setItem(cache, value);
+    // The shell holds Classic only for the principal it signs in as, and a spec may sign in as someone else: each
+    // session token a Classic-seeded tab receives names the cache's principal before the shell sees the response,
+    // built as `session.principal` builds it in packages/api/src/session.ts. Any other response passes through as is.
+    const fetchFirst = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await fetchFirst(...args);
+      if (!sessionStorage.getItem(seed) || !response.ok || !new URL(response.url, location.href).pathname.startsWith("/api/v1/auth/")) return response;
+      try {
+        const token: unknown = (await response.clone().json())?.access_token;
+        if (typeof token !== "string") return response;
+        const part = token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+        const claims = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, "=")));
+        sessionStorage.setItem(cache, JSON.stringify([claims.org, claims.sub]));
+      } catch { /* Not a session token: the product reads the response, untouched, as it would anyway. */ }
+      return response;
+    };
+  }, [EXPERIENCE_KEY, CLASSIC_SEED, "console.experience.rollback", principal] as const);
   return () => page.evaluate(seed => sessionStorage.getItem(seed) !== null, CLASSIC_SEED).catch(() => false);
 }
