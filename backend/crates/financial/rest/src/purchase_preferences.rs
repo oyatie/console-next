@@ -2,7 +2,12 @@
 use console_platform_authz::{AuthorizationResource, Feature, Principal};
 use console_platform_db::with_org_conn;
 
-use axum::{Json, extract::State, http::HeaderMap, response::IntoResponse};
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+};
 
 use super::{
     FinancialRestState, PgFinancialError, RestError, SavePurchasePreferencesRequest,
@@ -16,13 +21,20 @@ pub(super) async fn save_purchase_preferences(
 ) -> Result<impl IntoResponse, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     admit(&state, &principal).await?;
+    // Parsed only once the caller is admitted, so no parsed tree waits on those checks; the
+    // store refuses an oversized value before it awaits.
+    let preferences = serde_json::from_str(body.preferences.get()).map_err(|err| RestError {
+        status: StatusCode::BAD_REQUEST,
+        code_override: Some("bad_request"),
+        ..RestError::validation(format!("invalid purchase preferences: {err}"))
+    })?;
     let preferences = state
         .store
         .save_purchase_feature_preferences(
             principal.user_id,
             "purchase_requests",
             body.schema_version,
-            body.preferences,
+            preferences,
         )
         .await
         .map_err(RestError::from_store)?;
