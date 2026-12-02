@@ -8,7 +8,8 @@
 //! - [`unit_contradicts`] names the workplace a placement would contradict.
 //! - [`open_workplaces`] names every open workplace, for an import's
 //!   workplace column.
-//! - [`hire_in_tx`] writes the first assignment from the hire date, once.
+//! - [`hire_in_tx`] writes the first assignment from the hire date, once;
+//!   [`hire_all_in_tx`] writes many in one statement.
 //! - [`withdraw_voided_in_tx`] supersedes every live one of a voided record.
 //!
 //! The caller holds the employee row (it has just inserted it), which
@@ -188,6 +189,51 @@ pub(crate) async fn insert_from(
         legal_entity_id: entity,
         workplace_id: workplace,
     })
+}
+
+/// [`hire_in_tx`] for many `(employee, workplace, hire date)` in one statement,
+/// each from [`initial_placement_start`]: `(employee, assignment)` for each
+/// placed. A person already placed, or whose workplace or legal entity is not
+/// open, is left out.
+///
+/// # Errors
+/// Internal on a database fault.
+pub async fn hire_all_in_tx(
+    conn: &mut PgConnection,
+    org: Uuid,
+    actor: Uuid,
+    people: &[(Uuid, Uuid, Date)],
+) -> Result<Vec<(Uuid, Uuid)>, KernelError> {
+    if people.is_empty() {
+        return Ok(Vec::new());
+    }
+    let employees: Vec<Uuid> = people.iter().map(|p| p.0).collect();
+    let workplaces: Vec<Uuid> = people.iter().map(|p| p.1).collect();
+    let hires: Vec<Date> = people.iter().map(|p| p.2).collect();
+    sqlx::query_as(
+        "WITH input AS (SELECT * FROM unnest($3::uuid[], $4::uuid[], $5::date[]) i(employee, workplace, hire)), \
+         open AS (SELECT w.id, w.legal_entity_id, entity_workplace_opens_on(w.id) AS opened \
+           FROM workplaces w JOIN legal_entities e ON e.org_id = w.org_id AND e.id = w.legal_entity_id \
+           WHERE w.org_id = $1 AND w.id IN (SELECT workplace FROM input) AND w.voided_at IS NULL \
+             AND w.closed_on IS NULL AND e.voided_at IS NULL AND e.closed_on IS NULL) \
+         INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, \
+           valid_from, cause, actor_id, command_id) \
+         SELECT $1, i.employee, o.legal_entity_id, i.workplace, GREATEST(i.hire, o.opened), \
+           CASE WHEN EXISTS (SELECT 1 FROM tenant_phase WHERE org_id = $1 AND phase = 'SETUP') \
+                THEN 'SETUP_BIND' ELSE 'HIRE' END, $2, gen_random_uuid() \
+         FROM input i JOIN open o ON o.id = i.workplace \
+         WHERE NOT EXISTS (SELECT 1 FROM employment_assignments a WHERE a.org_id = $1 \
+           AND a.employee_id = i.employee AND a.superseded_at IS NULL) \
+         RETURNING employee_id, id",
+    )
+    .bind(org)
+    .bind(actor)
+    .bind(employees)
+    .bind(workplaces)
+    .bind(hires)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(internal)
 }
 
 /// A voided registration (MR-26) never held its legal entity · workplace:

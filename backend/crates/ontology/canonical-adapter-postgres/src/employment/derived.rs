@@ -138,7 +138,7 @@ pub async fn appoint_legacy_head_in_tx(
 ) -> Result<Option<CommandReceipt>, EmploymentError> {
     super::appointment_batch::appoint_legacy_heads_in_tx(tx, org, actor, &[employee_id])
         .await
-        .map(|mut receipts| receipts.pop())
+        .map(|mut receipts| receipts.pop().map(|(_, receipt)| receipt))
 }
 
 pub(super) fn legacy_head_command(

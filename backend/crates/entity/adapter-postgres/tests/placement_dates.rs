@@ -10,7 +10,7 @@ mod reads;
 
 use common::{certificate, cmd, code, corporation, port, tenant, workplace_from};
 use console_entity_adapter_postgres::PgEntityStore;
-use console_entity_adapter_postgres::employment_hire::{Placed, hire_in_tx};
+use console_entity_adapter_postgres::employment_hire::{Placed, hire_all_in_tx, hire_in_tx};
 use console_entity_adapter_postgres::employment_moves::{MoveTarget, MoveWrite, move_in_tx};
 use console_entity_application::{Actor, BindAssignment, ReadOptions};
 use console_kernel_core::{ErrorKind, KernelError};
@@ -132,6 +132,80 @@ async fn assert_hire_boundary(owner: &PgPool, entity_from: &str, workplace_from:
             .legal_entity_id,
         w.entity
     );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn hiring_many_places_each_unplaced_person_once_from_the_later_of_hire_and_opening(
+    owner: PgPool,
+) {
+    let w = world(&owner, "2020-01-02", "2021-06-01").await;
+    let day = |year, month, day| Date::from_calendar_date(year, month, day).unwrap();
+    let (placed, hired, early) = (
+        employee(&owner, &w.actor).await,
+        employee(&owner, &w.actor).await,
+        employee(&owner, &w.actor).await,
+    );
+    hire(
+        &owner,
+        &w.actor,
+        placed,
+        w.target,
+        day(2022, Month::January, 3),
+    )
+    .await
+    .unwrap();
+    let mut tx = owner.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org',$1,true)")
+        .bind(w.actor.org.to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let on = day(2023, Month::January, 2);
+    let mut written = hire_all_in_tx(
+        tx.as_mut(),
+        *w.actor.org.as_uuid(),
+        *w.actor.user.as_uuid(),
+        &[
+            (placed, w.target, on),
+            (hired, w.target, on),
+            (early, w.target, day(2019, Month::May, 1)),
+        ],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    written.sort();
+    let mut expected: Vec<(Uuid, Uuid, Date)> = sqlx::query_as(
+        "SELECT employee_id, id, valid_from FROM employment_assignments \
+         WHERE org_id = $1 AND employee_id = ANY($2) AND superseded_at IS NULL",
+    )
+    .bind(*w.actor.org.as_uuid())
+    .bind([hired, early])
+    .fetch_all(&owner)
+    .await
+    .unwrap();
+    expected.sort();
+    // The person already placed keeps their one assignment; one hired before the 사업장 opened starts at its opening.
+    assert_eq!(
+        written,
+        expected
+            .iter()
+            .map(|(e, a, _)| (*e, *a))
+            .collect::<Vec<_>>()
+    );
+    let starts: Vec<Date> = expected.iter().map(|(_, _, from)| *from).collect();
+    let mut want = [(hired, on), (early, day(2021, Month::June, 1))];
+    want.sort();
+    assert_eq!(starts, want.map(|(_, from)| from));
+    let live: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM employment_assignments WHERE org_id = $1 AND employee_id = $2",
+    )
+    .bind(*w.actor.org.as_uuid())
+    .bind(placed)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert_eq!(live, 1);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
