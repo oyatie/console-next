@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
 import { test } from "../locale-fixture";
-import { jobTitleSchemas } from "@console/api";
+import { jobTitleSchemas } from "@console/api/job-title-schema";
 import { t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
 import { mockRoute } from "../mock/route";
