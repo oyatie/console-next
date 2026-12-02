@@ -64,7 +64,7 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.grid.editKept": "{name}의 줄이 화면에서 빠졌습니다 · 입력하던 값은 {name}의 초안으로 남았습니다",
   "attendanceRecords.grid.editNotKept": "{name}의 줄이 화면에서 빠졌습니다 · 입력하던 값을 이 탭에 초안으로 남기지 못했습니다 · 다시 입력하십시오",
   "attendanceRecords.grid.editDiscarded": "{name}의 줄이 화면에서 빠졌습니다 · 본인 줄이라 입력하던 값은 남기지 않았습니다",
-  "attendanceRecords.grid.held": "요청한 근무표를 아직 불러오는 중입니다 · 표시된 뒤에 입력하십시오",
+  "attendanceRecords.grid.held": "화면의 줄은 아직 요청한 근무표가 아닙니다 · 표시된 뒤에 입력하십시오",
   "attendanceRecords.grid.holidayShort": "공",
   "attendanceRecords.grid.draftOf": "초안 {value}",
   "attendanceRecords.grid.cellLabel": "{name} {date} {value} {marks}",
