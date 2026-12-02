@@ -39,6 +39,7 @@ import { buildConsoleStatusSegments, buildStatItems, CHOSUNG, filterConsoleRows,
 import { RosterConsoleRail } from "./roster-console-rail";
 import { RosterEmpty } from "./roster-empty";
 import { RosterFirstRun } from "./roster-first-run";
+import { RosterIndexRange } from "./roster-index-range";
 import { RosterSavedViews } from "./roster-saved-views";
 import { BulkRescind, BulkSheet, RosterUnitPanel } from "./roster-actions";
 import { RosterBulk } from "./roster-bulk";
@@ -169,7 +170,7 @@ export function RosterConsole({
       tools={!isPhone || (Boolean(r.list.error) && !r.list.data) ? <div className={s.consoleDesktopTools}>{!isPhone ? sortControl : null}{savedViews}</div> : undefined}
       stats={!firstRun ? <StatRow label={t("people.stat.label")} items={buildStatItems({ status, review, statusTotals: r.status.totals, registerMissingCount, setFilter })} /> : undefined}
       rail={!firstRun ? <RosterConsoleRail entities={entitiesQ.isPending ? undefined : entities} facets={r.facets} unit={unit} idsActive={ids.length > 0} expandedEntities={expandedEntities} toggleEntityExpand={toggleEntityExpand} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} registerMissingCount={registerMissingCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={activeFilterCount} q={q} status={status} setFilter={setFilter} resetAll={resetAll} phoneTools={isPhone ? <>{sortControl}{savedViews}</> : undefined} /> : undefined}
-      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={displayedRows.length > 0 ? <Widest align="end" widest={t("people.index.range", { start: rangeTotal, end: rangeTotal, total: rangeTotal })}>{t("people.index.range", { start: rangeStart, end: rangeEnd, total: rangeTotal })}</Widest> : undefined} prev={{ label: t("people.index.prev"), disabled: hasClientFilter || firstOffset <= 0, onPress: () => scroller.current?.scrollBy({ top: -400, behavior: "smooth" }) }} next={{ label: t("people.index.next"), disabled: hasClientFilter || !r.list.hasNextPage, onPress: () => { if (r.list.hasNextPage && !r.list.isFetchingNextPage) void r.list.fetchNextPage(); } }} /> : undefined}
+      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexRange start={rangeStart} end={rangeEnd} total={rangeTotal} shown={displayedRows.length > 0} />} prev={{ label: t("people.index.prev"), disabled: hasClientFilter || firstOffset <= 0, onPress: () => scroller.current?.scrollBy({ top: -400, behavior: "smooth" }) }} next={{ label: t("people.index.next"), disabled: hasClientFilter || !r.list.hasNextPage, onPress: () => { if (r.list.hasNextPage && !r.list.isFetchingNextPage) void r.list.fetchNextPage(); } }} /> : undefined}
       notes={
         <>
           {contractWindow.isError ? <QueryState q={contractWindow} inline>{() => null}</QueryState> : null}
