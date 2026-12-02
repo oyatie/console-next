@@ -8,6 +8,9 @@ import { expectAccessible } from "./a11y";
 import { tenantNameField, tenantOnboardSubmit, firstSignIn, go, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp } from "./flows";
 import { clearShifts, forgetResize, recordShifts } from "./stability";
 
+// A red here left nothing behind in CI, which runs each test once and keeps a trace only on a retry: keep a failed run's.
+test.use({ trace: { mode: "retain-on-failure", screenshots: false } });
+
 async function selectTenant(page: Page, slug: string) {
   await go(page, "/platform");
   await page.getByRole("row").filter({ hasText: slug }).click();

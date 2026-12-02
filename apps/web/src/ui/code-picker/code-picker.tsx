@@ -1,4 +1,4 @@
-import { useRef, type ComponentProps, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ComboBox, Input, Label, ListBox, ListBoxItem, Popover, Text } from "react-aria-components";
 import { Search } from "lucide-react";
 import { t } from "@console/i18n";
@@ -50,19 +50,25 @@ function CodeSearch({ label, required, list, query, onQueryChange, options, valu
   const input = useRef<HTMLInputElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const onOpenChange = useNonModalSurroundings(input, popover);
+  // The pick stays a row until a search offers it again: leaving the field commits a selected code missing from the rows as none.
+  const [picked, setPicked] = useState<CodeOption | null>(null);
+  const items = picked?.code === value && !options.some((o) => o.code === value) ? [picked, ...options] : options;
   return (
     <ComboBox
       onOpenChange={onOpenChange}
       className={`field ${css.picker}`}
-      items={options}
+      items={items}
       inputValue={query}
       onInputChange={onQueryChange}
       selectedKey={value ?? null}
       onSelectionChange={(k) => {
         onChange(k === null ? null : String(k));
         // The input text is controlled, so the pick is written back into it (React Aria leaves it as typed).
-        const o = options.find((x) => x.code === k);
-        if (o) onQueryChange(o.label);
+        const o = items.find((x) => x.code === k);
+        if (o) {
+          setPicked(o);
+          onQueryChange(o.label);
+        }
       }}
       menuTrigger="input"
       allowsEmptyCollection
