@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as browserExpect, type Page, type Route } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtMonth } from "@console/i18n/format";
 import { createServer, type ViteDevServer } from "vite";
 import type { components } from "@console/api/schema";
 import { browserEngine, browserTestOptimizeDeps, type Browser } from "../../../lib/browser-test";
@@ -78,6 +79,8 @@ const issues = () => page.getByRole("grid", { name: t("attendance.monthConsole.b
 const day = (name: string, date: string) => grid().getByRole("gridcell", { name: new RegExp(`^${name} ${date}`) });
 /** The grid's cells named for a date of `month`. */
 const dated = (month: string) => grid().getByRole("gridcell", { name: new RegExp(` ${month}-\\d\\d`) });
+/** The note an edit gets while the rows on screen are not the read asked for. */
+const held = () => page.getByRole("status").filter({ hasText: t("attendanceRecords.grid.held") });
 const unscheduled = () => new RegExp(t("attendanceRecords.mark.NO_SCHEDULE"));
 const ready = (look: string) => browserExpect(look === "console"
   ? page.getByRole("heading", { level: 1, name: t("attendance.title") })
@@ -156,11 +159,12 @@ test.each([
   await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
   await browserExpect(day("Kim", `${shown}-01`)).toBeVisible();
   await browserExpect(dated(before)).toHaveCount(0);
-  // Typed meanwhile, the draft is the drawn day's, kept with that month's drafts: the month that lands has none.
+  // The stepper names the month asked for over the clock's month: nothing typed meanwhile is taken, and the note says why.
   await day("Kim", `${shown}-01`).click();
   await page.keyboard.type("9-18");
   await page.keyboard.press("Enter");
-  await browserExpect(day("Kim", `${shown}-01`)).toHaveAccessibleName(/9-18/);
+  await browserExpect(held()).toBeVisible();
+  await browserExpect(grid().getByRole("gridcell", { name: /9-18/ })).toHaveCount(0);
   release();
   await browserExpect(day("Kim", days(before).at(-1)!)).toBeVisible();
   await browserExpect(page.locator("[data-read-region][aria-busy]")).toHaveCount(0);
@@ -169,4 +173,72 @@ test.each([
   // The head's tools are drawn again (not while busy), and count no draft.
   await browserExpect(page.getByRole("group", { name: t("attendance.period.label"), exact: true })).toBeVisible();
   await browserExpect(page.getByRole("status").filter({ hasText: new RegExp(`^${t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 }).split(" · ")[0]} `) })).toHaveCount(0);
+});
+
+// A save sheet open over the clock's month goes while the month before is read, and ⌘S opens none meanwhile: answered after
+// that month lands, a save would clear its cells from drafts no longer on screen.
+test.each(looks)("in %s, no save sheet stays open or opens while a month is held", async (look) => {
+  await page.clock.setFixedTime(new Date("2026-12-01T09:00:00+09:00"));
+  const { release } = await open(`today&look=${look}`, 1280, "2026-11");
+  const sheet = (m: string) => page.getByText(t("attendanceRecords.save.consequence", { month: fmtMonth(m) }));
+  await day("Kim", "2026-12-01").click();
+  await page.keyboard.type("9-18");
+  await page.keyboard.press("Enter");
+  await grid().focus();
+  await page.keyboard.press("ControlOrMeta+s");
+  await browserExpect(sheet("2026-12")).toBeVisible();
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true }).click();
+  await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
+  await browserExpect(sheet("2026-12")).toHaveCount(0);
+  await grid().focus();
+  await page.keyboard.press("ControlOrMeta+s");
+  await browserExpect(held()).toBeVisible();
+  await browserExpect(sheet("2026-12")).toHaveCount(0);
+  await browserExpect(sheet("2026-11")).toHaveCount(0);
+  release();
+  await browserExpect(day("Kim", "2026-11-30")).toBeVisible();
+  await browserExpect(sheet("2026-11")).toHaveCount(0);
+});
+
+// A held grid keeps the focus (it is not made inert): `[` pressed again steps on from the month asked for.
+test("pressed twice from the grid, [ steps two months back while the first is still read", async () => {
+  await page.clock.setFixedTime(new Date("2026-12-01T09:00:00+09:00"));
+  const { release } = await open("today&look=console", 1280, "2026-11");
+  await day("Kim", "2026-12-01").click();
+  await page.keyboard.press("[");
+  await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
+  await browserExpect(grid()).toBeFocused();
+  await page.keyboard.press("[");
+  await browserExpect(day("Kim", "2026-10-01")).toBeVisible();
+  await browserExpect(page.getByRole("group", { name: t("attendance.period.label"), exact: true }).getByText(fmtMonth("2026-10"), { exact: true })).toBeVisible();
+  await browserExpect(grid()).toBeFocused();
+  release();
+});
+
+// Held, the grid's other edits are refused the same way: Delete keeps a draft typed before the step, ⌘D fills it down to no
+// one, and a paste opens no preview.
+test("while a month is held, Delete, fill-down and a paste change no draft", async () => {
+  await page.clock.setFixedTime(new Date("2026-12-01T09:00:00+09:00"));
+  const { release } = await open("today&look=console", 1280, "2026-11");
+  const drafted = () => grid().getByRole("gridcell", { name: /9-18/ });
+  await day("Kim", "2026-12-01").click();
+  await page.keyboard.type("9-18");
+  await page.keyboard.press("Enter");
+  await day("Kim", "2026-12-01").click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("[");
+  await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+d");
+  await browserExpect(held()).toBeVisible();
+  await page.keyboard.press("Delete");
+  await page.evaluate(() => {
+    const e = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "clipboardData", { value: { getData: (type: string) => (type === "text/plain" ? "E-000001\t8-17" : "") } });
+    document.activeElement?.dispatchEvent(e);
+  });
+  await browserExpect(drafted()).toHaveCount(1);
+  await browserExpect(day("Kim", "2026-12-01")).toHaveAccessibleName(/9-18/);
+  await browserExpect(page.getByRole("dialog", { name: t("attendanceRecords.paste.preview.title") })).toHaveCount(0);
+  release();
+  await browserExpect(day("Kim", "2026-11-30")).toBeVisible();
 });
