@@ -74,7 +74,7 @@ async fn registration_persists_its_label_and_audit_and_invalid_finish_consumes_n
         "POST",
         "/api/v1/auth/passkey/register/start",
         Some(&f.token),
-        json!({"label":"개인 보안키","step_up":proof}),
+        json!({"label":"replayed key","step_up":proof}),
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{replayed}");
