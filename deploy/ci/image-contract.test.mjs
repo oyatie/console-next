@@ -269,7 +269,7 @@ process.exit(Number(process.env.GRYPE_STATUS ?? 0));
   } finally { rmSync(dir, {recursive:true,force:true}); }
 });
 
-function imageAdmission(extra = {}) {
+function imageAdmission(extra = {}, {fastClock = false} = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'platform-image-'));
   try {
     const image = `example.invalid/console@sha256:${'a'.repeat(64)}`;
@@ -299,7 +299,9 @@ if (process.env.BAD_SIGNATURE) process.exit(1);
     writeFileSync(join(dir,'.tmp/exit-bundle/revision.json'), JSON.stringify({image,unsignedImage,wrongIdentityImage}));
     writeFileSync(join(dir, 'calls'), '');
     const env = {...process.env, PATH:`${dir}:${process.env.PATH}`, CALLS:join(dir,'calls'), PLATFORM_WORKFLOW_IDENTITY:identity, PLATFORM_PULL_SECRET:'fixture-registry'};
-    const result = spawnSync(process.execPath,[join(root,'deploy/ci/image-admission.mjs')],{cwd:dir,env:{...env,...extra},encoding:'utf8',timeout:60_000});
+    // Only the probe's wall clock runs 60 times faster, so its fixed 120 s bound lasts 2 s; its 500 ms pause stays real.
+    writeFileSync(join(dir, 'clock.mjs'), 'const now = Date.now, start = now(); Date.now = () => start + (now() - start) * 60;\n');
+    const result = spawnSync(process.execPath,[...(fastClock ? ['--import','./clock.mjs'] : []), join(root,'deploy/ci/image-admission.mjs')],{cwd:dir,env:{...env,...extra},encoding:'utf8',timeout:60_000});
     const calls = readFileSync(env.CALLS, 'utf8');
     const count = name => calls.split('\n').filter(line => line === name).length;
     return {...result, calls, wrongIdentityImage, identity, attempts:{signed:count(image), unsigned:count(unsignedImage), wrong:count(wrongIdentityImage)}};
@@ -314,16 +316,18 @@ test('image admission waits for the policy webhook to answer before proving each
 });
 
 test('a policy webhook that never answers fails at the bound before any refusal is tried', () => {
-  const result = imageAdmission({NO_ANSWER_SIGNED:'1000', PLATFORM_WEBHOOK_WAIT_SECONDS:'2'});
+  const result = imageAdmission({NO_ANSWER_SIGNED:'1000'}, {fastClock:true});
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /PLAT_IMAGE_WEBHOOK/);
   assert.ok(result.attempts.signed > 1, 'the signed image is asked again while unanswered');
+  // At most one ask per 500 ms pause within the bound, plus the first ask and one for timer rounding.
+  assert.ok(result.attempts.signed <= 6, `the API server is not asked in a tight loop: ${result.attempts.signed} asks`);
   assert.deepEqual([result.attempts.unsigned, result.attempts.wrong], [0, 0]);
 });
 
 for (const failure of ['failed to verify: Get "https://ghcr.io/v2/": context deadline exceeded', 'failed to verify: dial tcp: lookup ghcr.io: no such host']) {
   test(`a registry failure the webhook answers with ends the wait and fails: ${failure}`, () => {
-    const result = imageAdmission({SIGNED_FAILURE:failure, PLATFORM_WEBHOOK_WAIT_SECONDS:'2'});
+    const result = imageAdmission({SIGNED_FAILURE:failure}, {fastClock:true});
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /PLAT_IMAGE_REGISTRY/);
     assert.equal(result.attempts.signed, 1);
@@ -332,7 +336,7 @@ for (const failure of ['failed to verify: Get "https://ghcr.io/v2/": context dea
 
 for (const cause of ['context deadline exceeded', 'tls: failed to verify certificate: x509: certificate signed by unknown authority', 'dial tcp 10.96.0.1:443: connect: connection refused']) {
   test(`an unanswered refusal call is never a refusal and is not asked again: ${cause}`, () => {
-    const result = imageAdmission({NO_ANSWER_UNSIGNED:'1', NO_ANSWER_CAUSE:cause, PLATFORM_WEBHOOK_WAIT_SECONDS:'2'});
+    const result = imageAdmission({NO_ANSWER_UNSIGNED:'1', NO_ANSWER_CAUSE:cause}, {fastClock:true});
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /PLAT_IMAGE_WEBHOOK/);
     assert.equal(result.attempts.unsigned, 1);

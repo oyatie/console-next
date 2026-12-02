@@ -24,7 +24,7 @@ const check = (image, result=create(image)) => {
 };
 // Wait, bounded, until the webhook answers for the signed image; each refusal below is then asked exactly once.
 let asks=1, answer=create(revision.image);
-const deadline=Date.now()+Math.min(Number(process.env.PLATFORM_WEBHOOK_WAIT_SECONDS ?? 120),120)*1000;
+const deadline=Date.now()+120_000;
 while (unanswered.test(answer.stderr) && Date.now()<deadline) { await setTimeout(500); answer=create(revision.image); asks++; }
 if (asks>1) console.log(`Image admission: the signed image was asked ${asks} times because the policy webhook gave no answer`);
 const positive=check(revision.image,answer);assert.equal(positive.status,0,positive.stderr);
