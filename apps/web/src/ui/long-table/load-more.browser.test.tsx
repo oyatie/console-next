@@ -1,28 +1,33 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as dom } from "@playwright/test";
+import { i18n, loadCatalog, t } from "@console/i18n";
 import { mountBrowserModule, type MountedGallery } from "../../lib/gallery-browser-test";
 
 let mounted: MountedGallery;
 
 beforeAll(async () => {
+  await loadCatalog("en");
+  i18n.set("en");
   mounted = await mountBrowserModule({
     slug: "long-table-load-more-test",
     readySelector: "[data-row-id=E-0001]",
+    lang: "en",
     viewport: { width: 1280, height: 720 },
     moduleCode: `
       import '/apps/web/src/app.css';
       import { createElement as h, useState } from 'react';
       import { createRoot } from 'react-dom/client';
-      import { loadCatalog } from '@console/i18n';
+      import { i18n, loadCatalog } from '@console/i18n';
       import { LongTable } from '/apps/web/src/ui/long-table/long-table.tsx';
-      await loadCatalog('ko');
+      await loadCatalog('en');
+      i18n.set('en');
       document.documentElement.dataset.experience = 'console';
       const TOTAL = 3002, PAGE = 100;
-      const all = Array.from({ length: TOTAL }, (_, i) => ({ id: 'E-' + String(i + 1).padStart(4, '0'), name: '직원 ' + (i + 1) }));
+      const all = Array.from({ length: TOTAL }, (_, i) => ({ id: 'E-' + String(i + 1).padStart(4, '0'), name: 'Person ' + (i + 1) }));
       const columns = [
-        { id: 'no', header: '사번', rowHeader: true, cell: r => r.id, width: 120 },
-        { id: 'name', header: '이름', cell: r => r.name },
+        { id: 'no', header: 'Number', rowHeader: true, cell: r => r.id, width: 120 },
+        { id: 'name', header: 'Name', cell: r => r.name },
       ];
       // A caller's infinite query, paced by the test: the table asks at its end, the read starts, then the page lands.
       window.asked = 0;
@@ -33,10 +38,10 @@ beforeAll(async () => {
         window.land = () => { setPages(n => n + 1); setLoading(false); };
         const rows = all.slice(0, pages * PAGE);
         return h('main', null,
-          h(LongTable, { label: '직원', columns, rows, rowId: r => r.id, total: TOTAL, density: 'compact', empty: null,
+          h(LongTable, { label: 'People', columns, rows, rowId: r => r.id, total: TOTAL, density: 'compact', empty: null,
             hasMore: rows.length < TOTAL, loadingMore: loading, onLoadMore: () => { window.asked++; } }),
           // What a screen draws under its table: a page's foot, a next section.
-          h('p', { 'data-under': '' }, '표 아래'));
+          h('p', { 'data-under': '' }, 'Under the table'));
       }
       createRoot(document.getElementById('root')).render(h(Page));
     `,
@@ -79,7 +84,7 @@ test("a page asked for at the grid's end moves nothing in view, when its read st
 
   await page.evaluate(snapshot);
   await page.evaluate(() => (window as unknown as Win).start());
-  const note = page.getByText("더 불러오는 중", { exact: true });
+  const note = page.getByText(t("uiLongTable.loadingMore"), { exact: true });
   await dom(note).toBeVisible();
   expect(await page.evaluate(movedSinceSnapshot)).toEqual([]);
 
