@@ -26,7 +26,7 @@ import {
   type SettingSectionId,
 } from "../domain/catalog";
 import type { SummaryCopy } from "../domain/summaries";
-import { ApprovalSettingsCard, ModuleOperationsCard, ScreenStyleSettingsCard, SettingsCard } from "./settings-cards";
+import { ApprovalSettingsCard, ModuleOperationsCard, SettingsCard } from "./settings-cards";
 import s from "./settings-hub.module.css";
 
 const settingsCopy: SummaryCopy = (id, values) => (isMessageId(id) ? t(id, values) : t("settingsHub.unknown"));
@@ -93,7 +93,6 @@ export function SettingsHubView({
       {rows.map(row => <SettingsCard key={row.to} row={row} />)}
       <ApprovalSettingsCard onManage={interactive && onSelectSection ? () => onSelectSection("approvals") : undefined} />
       {interactive && onSelectSection && <ModuleOperationsCard onManage={() => onSelectSection("operations")} />}
-      <ScreenStyleSettingsCard />
     </>
   );
 

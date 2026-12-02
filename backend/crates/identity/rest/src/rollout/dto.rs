@@ -13,7 +13,9 @@ pub(crate) struct UpdateConsoleRolloutOrgFlagRequest {
     pub(crate) rollout_note: Option<String>,
 }
 
+/// Still parsed so the published request contract holds; the route refuses every caller.
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub(crate) struct UpdateConsoleLegacyKillSwitchRequest {
     pub(crate) enabled: bool,
     #[serde(default, alias = "rollout_note")]

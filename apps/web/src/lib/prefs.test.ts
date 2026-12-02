@@ -40,10 +40,12 @@ function boot(stored: Record<string, string> | "blocked" | "unreadable", source 
 }
 
 test("a known emergency fallback paints Classic before the entry reads the server, retaining the stored user preference", () => {
-  const personal = { "console.experience": "console" };
-  expect(boot(personal, SRC, "light", true).attributes["data-experience"]).toBe("baseline");
-  expect(boot(personal, SRC, "light", "blocked").attributes["data-experience"]).toBe("console");
-  expect(boot(personal, SRC, "light").attributes["data-experience"]).toBe("console");
+  for (const stored of ["console", "baseline"]) {
+    const personal = { "console.experience": stored };
+    expect(boot(personal, SRC, "light", true).attributes["data-experience"], stored).toBe("baseline");
+    expect(boot(personal, SRC, "light", "blocked").attributes["data-experience"], stored).toBe("console");
+    expect(boot(personal, SRC, "light").attributes["data-experience"], stored).toBe("console");
+  }
 });
 
 test("a stored theme is on <html> as soon as the script has run, whatever the system prefers", () => {
@@ -78,7 +80,7 @@ test("a browser that cannot say what the system prefers sets a stored theme and 
   }
 });
 
-for (const experience of ["baseline", "console", "warm-clear"]) {
+for (const experience of ["console", "warm-clear"]) {
   test(`${experience} applies the stored choice before the bundle in either theme`, () => {
     for (const theme of THEMES) {
       expect(boot({ "console.experience": experience, "console.theme": theme }).attributes).toEqual({ "data-theme": theme, "data-experience": experience });
@@ -88,6 +90,12 @@ for (const experience of ["baseline", "console", "warm-clear"]) {
 
 test("legacy control-room stored on a device upgrades to console at first paint", () => {
   expect(boot({ "console.experience": "control-room", "console.theme": "dark" }).attributes).toEqual({ "data-theme": "dark", "data-experience": "console" });
+});
+
+test("a stored Classic choice paints Console at first paint in either theme: only the kill switch paints Classic", () => {
+  for (const theme of THEMES) {
+    expect(boot({ "console.experience": "baseline", "console.theme": theme }).attributes).toEqual({ "data-theme": theme, "data-experience": "console" });
+  }
 });
 
 test("an unknown experience never applies as itself and falls back to console", () => {

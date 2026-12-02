@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { commitLabel } from "../apps/web/src/ui/composer/actions";
+import { execFileSync } from "node:child_process";
 import { loadCatalog, t } from "@console/i18n";
 import { expect, test, type Browser, type Page, type Request } from "@playwright/test";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
@@ -12,6 +12,9 @@ import { sheet as actSheet } from "./sheet";
 import { addDepartments } from "./structure-flows";
 import { hrAct } from "./record";
 import { expectStreamBack, expectStreamDown } from "./helpers/stream";
+import { apiOf, bearerOf, codeOf } from "./helpers/api";
+import { PORTS } from "./slot";
+import { readDevSecrets } from "../scripts/dev-secrets";
 
 // Decision #27 (FE-RT-7 subset): what one session changes reaches another session's open screen through the shell's
 // one event stream, with no reload and no timed re-read; a stream cut mid-use shows its outage and catches up when it
@@ -190,75 +193,62 @@ test("a sheet holds a change made elsewhere to the record under it, and closing 
   await expect(exitPanel(b.page)).toContainText("보고됨", { timeout: 15_000 });
 });
 
-test("a tenant emergency switch reaches a second signed-in console and preserves its unsaved work and style", { tag: "@live" }, async ({ browser }) => {
+/**
+ * The operator's Classic kill switch, set the way the deploy runbook says, in the organization's own database row.
+ * No screen or tenant request can set it any more, so this stands in for the operator.
+ */
+function operatorKillSwitch(org: string, enabled: boolean) {
+  execFileSync("psql", ["-X", "-q", "--set", "ON_ERROR_STOP=1", "--set", `org=${org}`, "--set", `enabled=${enabled}`, "--dbname", "console_dev"], {
+    env: { ...process.env, PGHOST: "127.0.0.1", PGPORT: String(PORTS.pg), PGUSER: "console_app", PGPASSWORD: readDevSecrets().postgresAppPassword },
+    input: `BEGIN;
+SELECT set_config('app.current_org', :'org', true);
+INSERT INTO org_runtime_flags (org_id, flag_key, enabled, rollout_note) VALUES (:'org', 'console_legacy_kill_switch', :'enabled', 'live test')
+  ON CONFLICT (org_id, flag_key) DO UPDATE SET enabled = EXCLUDED.enabled, rollout_note = EXCLUDED.rollout_note;
+COMMIT;`,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+}
+
+test("no tenant principal chooses a screen style or sets the kill switch, and the operator's switch reaches every screen", { tag: "@live" }, async ({ browser }) => {
   test.setTimeout(180_000);
   await loadCatalog("ko");
   const admin = await openTenant(browser, "style-live", "Display Style Company");
+  const bearer = bearerOf(admin);
   const { page: reader } = await sameUserElsewhere(browser, admin);
-  await go(reader, "/account");
-  await go(admin, "/account");
-  const chooser = (page: Page) => page.getByRole("combobox", { name: t("account.experience"), exact: true });
+  for (const page of [admin, reader]) {
+    await go(page, "/account");
+    await expect(page.locator("html")).toHaveAttribute("data-experience", "console");
+    await expect(page.getByRole("combobox", { name: t("account.experience") })).toHaveCount(0);
+  }
+  const rollout = admin.getByRole("main").getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
   await go(admin, "/settings?section=rollout");
-  await admin.getByRole("button", { name: t("settingsHub.experience.change"), exact: true }).click();
-  const defaultSheet = admin.getByRole("dialog", { name: t("settingsHub.experience.sheetTitle"), exact: true });
-  await defaultSheet.getByText(t("account.experience.baseline"), { exact: true }).click();
-  await defaultSheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
-  await defaultSheet.getByRole("button", { name: commitLabel({ kind: "screenStyle", mode: "save" }), exact: true }).click();
-  await expect(defaultSheet).toBeHidden();
-  await expect(reader.locator("html")).toHaveAttribute("data-experience", "baseline");
-  await expect(chooser(reader)).toHaveValue("tenant");
-  await go(admin, "/account");
-  await chooser(admin).selectOption("console");
-  await expect(chooser(reader)).toHaveValue("console");
+  await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchInactive"));
+  await expect(rollout.getByRole("button")).toHaveCount(2);
+  await expect(admin.getByRole("main").getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
 
-  await go(admin, "/settings?section=rollout");
-  const html = reader.locator("html");
-  await expect(html).toHaveAttribute("data-experience", "console");
-  let loads = 0;
-  reader.on("load", () => { loads++; });
-  await reader.getByRole("button", { name: t("account.name.edit"), exact: true }).click();
-  const editor = reader.getByRole("dialog", { name: t("account.name.edit"), exact: true });
-  const input = editor.getByLabel(t("account.field.name"));
-  const original = await input.inputValue();
-  await input.fill("Preserved draft");
-  const readsRollback = (enabled: boolean) => reader.waitForResponse(async response =>
-    response.url().endsWith("/api/v1/me/workspace") && response.ok() && (await response.json()).legacy_kill_switch_enabled === enabled);
-  const activated = readsRollback(true);
-  await admin.getByRole("button", { name: t("settingsHub.rollout.activateKillSwitch"), exact: true }).click();
-  await activated;
-  await expect(html).toHaveAttribute("data-experience", "console");
-  await expect(input).toHaveValue("Preserved draft");
-  await input.fill(original);
-  await reader.keyboard.press("Escape");
-  await expect(editor).toBeHidden();
-  await expect(html).toHaveAttribute("data-experience", "baseline");
-  await expect(chooser(reader)).toBeDisabled();
-  expect(loads).toBe(0);
+  // The founding administrator holds every grant, and the route still refuses to set or clear the switch.
+  const api = apiOf(admin, bearer);
+  for (const enabled of [true, false]) {
+    const refused = await api("/console/kill-switch", "POST", { enabled, reason: "incident rollback" });
+    expect(refused.status()).toBe(403);
+    expect(await codeOf(refused)).toBe("forbidden");
+  }
+  expect((await (await api("/console/rollout")).json() as { legacy_kill_switch_enabled: boolean }).legacy_kill_switch_enabled).toBe(false);
 
+  // Each screen of the organization opens in Classic from its next workspace read, and in Console once it is cleared.
+  const org = (JSON.parse(Buffer.from(bearer().replace(/^Bearer /, "").split(".")[1]!, "base64url").toString()) as { org: string }).org;
+  operatorKillSwitch(org, true);
+  try {
+    await reader.reload();
+    await expect(reader.locator("html")).toHaveAttribute("data-experience", "baseline");
+    await admin.reload();
+    await expect(admin.locator("html")).toHaveAttribute("data-experience", "baseline");
+    await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchActive"));
+    await expect(rollout.getByRole("button")).toHaveCount(2);
+  } finally {
+    operatorKillSwitch(org, false);
+  }
   await reader.reload();
-  await expect(chooser(reader)).toBeDisabled();
-  await expect(html).toHaveAttribute("data-experience", "baseline");
-  const afterReload = loads;
-  await go(admin, "/settings");
-  await admin.getByRole("button", { name: t("settingsHub.section.rollout"), exact: true }).click();
-  await admin.getByRole("button", { name: t("settingsHub.rollout.releaseKillSwitch"), exact: true }).click();
-  await expect(html).toHaveAttribute("data-experience", "console");
-  await expect(chooser(reader)).toHaveValue("console");
-  await expect(chooser(reader)).toBeEnabled();
-  expect(loads).toBe(afterReload);
-
-  await reader.getByRole("button", { name: t("account.name.edit"), exact: true }).click();
-  await input.fill("Second draft");
-  const nextActivation = readsRollback(true);
-  await admin.getByRole("button", { name: t("settingsHub.rollout.activateKillSwitch"), exact: true }).click();
-  await nextActivation;
-  const quickRelease = readsRollback(false);
-  await admin.getByRole("button", { name: t("settingsHub.rollout.releaseKillSwitch"), exact: true }).click();
-  await quickRelease;
-  await expect(input).toHaveValue("Second draft");
-  await input.fill(original);
-  await editor.press("Escape");
-  await expect(chooser(reader)).toBeEnabled();
-  await expect(html).toHaveAttribute("data-experience", "console");
-  expect(loads).toBe(afterReload);
+  await expect(reader.locator("html")).toHaveAttribute("data-experience", "console");
 });
+

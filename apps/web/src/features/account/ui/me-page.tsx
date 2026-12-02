@@ -25,7 +25,6 @@ function LegacyMePage({
   keys,
   me,
   locale,
-  experience,
   singleKeys,
 }: {
   vendor: boolean;
@@ -34,14 +33,13 @@ function LegacyMePage({
   keys: UseQueryResult<components["schemas"]["PasskeySummary"][]>;
   me: UseQueryResult<Me>;
   locale: ReactNode;
-  experience: ReactNode;
   singleKeys: ReactNode;
 }) {
   return (
     <div className={`page ${s.column}`}>
       {!shellOwnsH1 && <PageHead title={t("account.title")} />}
       <QueryState q={reads} layout="record">{() => <>
-          <ProfileCard locale={locale} experience={experience} singleKeys={singleKeys} me={me} />
+          <ProfileCard locale={locale} singleKeys={singleKeys} me={me} />
           <PasskeysCard ops={vendor ? false : me.data?.is_tenant_ops} passkeys={keys} />
           <ConsentCard />
           {!vendor && me.data?.employee_link_status === "LINKED" && me.data.tenant?.phase === "OPERATING" && <div><Link to="/me/desk">{t("shell.link.meDesk")}</Link></div>}
@@ -60,7 +58,7 @@ function LegacyMePage({
  * My account, for both tiers: who I am, my passkeys, what I agreed to, and (tenant accounts) what I may do. The shell controls are
  * handed in by the route's composition file.
  */
-export function MePage({ locale, experience, singleKeys }: { locale: ReactNode; experience: ReactNode; singleKeys: ReactNode }) {
+export function MePage({ locale, singleKeys }: { locale: ReactNode; singleKeys: ReactNode }) {
   const vendor = Boolean(claims()?.platform);
   const { shellOwnsH1 } = useContext(PagePhoneHeader);
   // Wait for the passkey warning's facts so it never pushes the cards below it down after they are drawn.
@@ -73,7 +71,6 @@ export function MePage({ locale, experience, singleKeys }: { locale: ReactNode; 
       keys={keys}
       me={me}
       locale={locale}
-      experience={experience}
       singleKeys={singleKeys}
       baseline={() => (
         <LegacyMePage
@@ -83,7 +80,6 @@ export function MePage({ locale, experience, singleKeys }: { locale: ReactNode; 
           keys={keys}
           me={me}
           locale={locale}
-          experience={experience}
           singleKeys={singleKeys}
         />
       )}

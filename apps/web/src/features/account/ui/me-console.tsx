@@ -54,7 +54,6 @@ export function MeConsole({
   keys,
   me,
   locale,
-  experience,
   singleKeys,
   baseline,
 }: {
@@ -62,7 +61,6 @@ export function MeConsole({
   keys: UseQueryResult<components["schemas"]["PasskeySummary"][]>;
   me: UseQueryResult<Me>;
   locale: ReactNode;
-  experience: ReactNode;
   singleKeys: ReactNode;
   baseline: () => ReactNode;
 }) {
@@ -159,7 +157,6 @@ export function MeConsole({
     ...(vendor ? [{ key: "roles", label: t("account.field.roles"), value: <Chip>{t("account.field.platform")}</Chip> }] : []),
     { key: "locale", label: <label htmlFor="acct-locale">{t("shell.locale")}</label>, value: locale },
     { key: "theme", label: t("account.field.theme"), value: <bdi className="muted">{t("account.field.theme.where")}</bdi> },
-    { key: "experience", label: <label htmlFor="account-experience">{t("account.experience")}</label>, value: experience },
     { key: "shortcuts", label: t("account.field.shortcuts"), value: singleKeys },
   ];
 

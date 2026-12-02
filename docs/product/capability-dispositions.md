@@ -49,7 +49,7 @@ Partially exposed operations keep their current route and component; their refus
 | `GET /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Only legacy region and branch closures remain supported. These pre-workplace cleanup commands stay outside the primary organization editor until place-model compatibility retirement. Release gate: place-model compatibility retirement. |
 | `PATCH /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Separate branch and region drafting is retired under the workplace model. Workplace changes own placement; retain these protocol URLs until compatibility retirement. Release gate: place-model compatibility retirement. |
 | `DELETE /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Separate branch and region drafting is retired under the workplace model. Workplace changes own placement; retain these protocol URLs until compatibility retirement. Release gate: place-model compatibility retirement. |
-| `POST /api/v1/console/kill-switch` | exposed | expose | `/settings?section=rollout` · `RolloutPanel` activates or clears emergency Classic fallback with audit note. |
+| `POST /api/v1/console/kill-switch` | hidden | internal | Deprecated; refuses every tenant principal. The Classic kill switch is the operator's emergency lever, set directly outside the product (deploy runbook); `RolloutPanel` only reports it. |
 | `GET /api/v1/console/rollout` | exposed | expose | `/settings?section=rollout` · `RolloutPanel` reads tenant rollout flag, personal opt-in, and emergency fallback state. |
 | `PUT /api/v1/console/rollout/opt-in` | exposed | expose | `/settings?section=rollout` · `RolloutPanel` updates personal Console rollout opt-in. |
 | `PUT /api/v1/console/rollout/org-flag` | exposed | expose | `/settings?section=rollout` · `RolloutPanel` updates tenant Console rollout flag with audit note. |
@@ -58,8 +58,8 @@ Partially exposed operations keep their current route and component; their refus
 | `POST /api/v1/group-admin/tenant-context` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `POST /api/v1/group-admin/tenant-context/exit` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `GET /api/v1/me/workbench` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
-| `GET /api/v1/me/workspace` | exposed | expose | `/account` · `ExperienceChooser` reads the signed-in user's workspace preferences, including personal screen style override. |
-| `PUT /api/v1/me/workspace` | exposed | expose | `/account` · `ExperienceChooser` persists the signed-in user's personal screen style override without clobbering other workspace layout keys. |
+| `GET /api/v1/me/workspace` | exposed | expose | `/*` (every signed-in screen) · `ShellFrame` reads the emergency kill switch through `useExperienceSync`; a stored screen style other than Classic still loads. |
+| `PUT /api/v1/me/workspace` | hidden | internal | Deprecated; no screen writes the layout since the screen style choice was retired. Stored layouts are kept and still read. |
 | `GET /api/v1/policy/assignments` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `GET /api/v1/policy/audit-events` | exposed | expose | `/access/policies` · `PoliciesPage` displays policy governance audit events. |
 | `POST /api/v1/policy/authorize` | exposed | expose | `/access/check` · `AccessCheckPage` runs interactive point authorization checks. |

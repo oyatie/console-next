@@ -135,7 +135,6 @@
       "src/features/periods/ui/period-lock-page.tsx",
       "src/features/platform/Tenants.tsx",
       "src/features/settings/ui/overtime-work-rule.tsx",
-      "src/features/settings/ui/screen-style-sheet.tsx",
       "src/features/calendar/ui/calendar-page.tsx",
       "src/features/equipment/ui/record.tsx",
       "src/features/work-orders/ui/order.tsx",

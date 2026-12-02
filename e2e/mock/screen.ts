@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { attendanceBoardReads } from "./attendance-board";
 import { attendanceBoardScreens } from "../states/attendance";
 import { mockRoute } from "./route";
+import { classicKillSwitch } from "../experience";
 import { AT, authz, checklist, employees, facets, failure, id, inbox, modules, screenAccess, structure, token, user } from "./fixtures";
 import { orgChange, orgChanges } from "./org-changes";
 import { mockOrgChangeCounts } from "./org-changes-web";
@@ -49,7 +50,8 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
     ? route.fulfill({ json: { attestation: null } }) : route.fallback());
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: authz });
   let workspaceLayout: Record<string, unknown> = {};
-  await mockRoute(page, "get", "/api/v1/me/workspace", () => ({ status: 200, json: { layout: workspaceLayout } }));
+  const classic = await classicKillSwitch(page, JSON.stringify([authz.org_id, user.id]));
+  await mockRoute(page, "get", "/api/v1/me/workspace", async () => ({ status: 200, json: { layout: workspaceLayout, ...(await classic() && { legacy_kill_switch_enabled: true }) } }));
   await mockRoute(page, "put", "/api/v1/me/workspace", request => {
     const body = request.postDataJSON() as { layout?: Record<string, unknown> };
     workspaceLayout = body?.layout ?? {};

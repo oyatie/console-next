@@ -183,7 +183,7 @@ function renderMe(shellOwnsH1 = false) {
   const html = renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <PagePhoneHeader value={{ shellOwnsH1 }}>
-        <MePage locale={<div id="acct-locale" />} experience={<div id="account-experience" />} singleKeys={<div id="acct-keys" />} />
+        <MePage locale={<div id="acct-locale" />} singleKeys={<div id="acct-keys" />} />
       </PagePhoneHeader>
     </QueryClientProvider>,
   );
@@ -203,6 +203,8 @@ test("MePage keeps baseline Card rendering unaltered and switches to PhoneHub in
   expect(consoleDesktop).toContain('data-pattern="phone-hub"');
   expect(consoleDesktop).toContain('data-href="/requests"');
   expect(consoleDesktop).toContain(`>${t("shell.profile")}</h1>`);
+  // Neither layout offers a screen style choice.
+  for (const html of [baselineHtml, consoleDesktop]) expect(html).not.toContain(t("account.experience"));
   expect(consoleDesktop).toContain("Hajun Yun");
   expect(consoleDesktop).toContain(t("enum.employeeStatus.ACTIVE"));
   expect(consoleDesktop).toContain("Senior Staff · Lead");

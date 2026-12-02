@@ -48,6 +48,3 @@ export const updateConsoleOrgRollout = (body: { enabled: boolean; rollout_note?:
 
 export const updateConsoleOptIn = (body: { opt_in: boolean }) =>
   unwrap(api.PUT("/api/v1/console/rollout/opt-in", { body }));
-
-export const setConsoleKillSwitch = (body: { enabled: boolean; rollout_note?: string }) =>
-  unwrap(api.POST("/api/v1/console/kill-switch", { body }));

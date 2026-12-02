@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { PlaywrightTestOptions } from "@playwright/test";
+import type { Page, PlaywrightTestOptions } from "@playwright/test";
 import type { DateStyle } from "@console/i18n";
 import { experiences, resolveExperience } from "../apps/web/src/experience/table";
 import { EXPERIENCE_KEY } from "../apps/web/src/lib/prefs";
@@ -12,7 +12,8 @@ export const BASELINE = /@baseline/;
  * The mock suite's storage seed, for `test.use({ storageState })`: `id` stored on the device, which public/prefs.js
  * paints before the first frame. Stored with no source it reads as a personal choice, so it also outranks an
  * organization default. No id stores nothing, so the shipped default runs. The mock config builds its own seed
- * here, so a spec that names a style keeps every origin the config sets.
+ * here, so a spec that names a style keeps every origin the config sets. The product opens a stored Classic in
+ * Console; a Classic seed reaches Classic through the kill switch the mocked shell turns on (`classicKillSwitch`).
  */
 export function experienceState(id?: string) {
   if (!id) return { cookies: [], origins: [] };
@@ -34,3 +35,21 @@ export function seededExperience(state: PlaywrightTestOptions["storageState"]) {
  * default to the locale form. Console writes ISO days, as the app's experience DOM sets `i18n.dateStyle`.
  */
 export const seededDateStyle = (state: PlaywrightTestOptions["storageState"]): DateStyle => seededExperience(state) === "console" ? "iso" : "locale";
+
+/**
+ * Classic is reachable only through the organization's emergency kill switch, so a page whose device holds a Classic
+ * seed gets the tab cache the shell writes once it has read the switch (public/prefs.js paints Classic from it before
+ * the first frame). `principal` is the signed-in session's (any non-empty value for a page with no session), so the
+ * shell holds Classic until the workspace answers; the returned check tells a mocked GET /api/v1/me/workspace to
+ * answer the switch on.
+ */
+export async function classicKillSwitch(page: Page, principal: string) {
+  await page.addInitScript(([key, value]) => {
+    try {
+      if (localStorage.getItem(key) === "baseline") sessionStorage.setItem("console.experience.rollback", value);
+    } catch {
+      // A frame with no storage (about:blank) holds no seed.
+    }
+  }, [EXPERIENCE_KEY, principal] as const);
+  return () => page.evaluate(key => localStorage.getItem(key) === "baseline", EXPERIENCE_KEY).catch(() => false);
+}

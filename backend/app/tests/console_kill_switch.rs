@@ -25,7 +25,9 @@ const CONSOLE_ROLLOUT_FLAG: &str = "console_carbon_copy";
 const CONSOLE_KILL_SWITCH_FLAG: &str = "console_legacy_kill_switch";
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn console_kill_switch_forces_legacy_for_all_users_and_audits(pool: PgPool) {
+async fn console_kill_switch_refuses_every_tenant_principal_and_reads_the_operator_set_flag(
+    pool: PgPool,
+) {
     let signing_key = SigningKey::generate();
     let private_pem = signing_key.to_pkcs8_pem(LineEnding::LF).unwrap();
     let public_key_pem = signing_key
@@ -87,14 +89,37 @@ async fn console_kill_switch_forces_legacy_for_all_users_and_audits(pool: PgPool
     assert_eq!(before["effective_route_for_opted_in_user"], "new_console");
     assert_eq!(before["effective_route_for_opted_out_user"], "legacy");
 
-    post_json(
-        service.clone(),
-        "/api/v1/console/kill-switch",
-        &member_token,
-        json!({"enabled":true}),
-        StatusCode::FORBIDDEN,
+    // No tenant principal sets or clears the switch through the product, a super admin included.
+    for token in [&member_token, &admin_token] {
+        for enabled in [true, false] {
+            let refused = post_json(
+                service.clone(),
+                "/api/v1/console/kill-switch",
+                token,
+                json!({"enabled": enabled, "reason": "incident rollback"}),
+                StatusCode::FORBIDDEN,
+            )
+            .await;
+            assert_eq!(refused["error"]["code"], "forbidden");
+        }
+    }
+    let flag_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM org_runtime_flags WHERE org_id = $1 AND flag_key = $2",
     )
-    .await;
+    .bind(*OrgId::one().as_uuid())
+    .bind(CONSOLE_KILL_SWITCH_FLAG)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(flag_rows, 0, "a refused request writes no flag row");
+    let audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'console.kill_switch'",
+    )
+    .bind(*OrgId::one().as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audits, 0, "a refused request records no switch change");
     let workspace = get_json(
         service.clone(),
         "/api/v1/me/workspace",
@@ -104,22 +129,10 @@ async fn console_kill_switch_forces_legacy_for_all_users_and_audits(pool: PgPool
     .await;
     assert_eq!(workspace["legacy_kill_switch_enabled"], false);
 
-    let activated = post_json(
-        service.clone(),
-        "/api/v1/console/kill-switch",
-        &admin_token,
-        json!({
-            "enabled": true,
-            "reason": "incident rollback: route every org user to the legacy console"
-        }),
-        StatusCode::OK,
-    )
-    .await;
-    assert_eq!(activated["legacy_kill_switch_enabled"], true);
-    assert_eq!(activated["effective_route_for_opted_in_user"], "legacy");
-    assert_eq!(activated["effective_route_for_opted_out_user"], "legacy");
-    assert_eq!(activated["overrides_individual_toggles"], true);
-
+    // The operator sets the dormant lever directly; every read still forces Classic.
+    seed_org_runtime_flag(&pool, CONSOLE_KILL_SWITCH_FLAG, true, admin_id)
+        .await
+        .unwrap();
     let workspace = get_json(
         service.clone(),
         "/api/v1/me/workspace",
@@ -134,7 +147,7 @@ async fn console_kill_switch_forces_legacy_for_all_users_and_audits(pool: PgPool
         "emergency rollback preserves personal preferences"
     );
     let after = get_json(
-        service,
+        service.clone(),
         "/api/v1/console/rollout",
         &member_token,
         StatusCode::OK,
@@ -143,38 +156,30 @@ async fn console_kill_switch_forces_legacy_for_all_users_and_audits(pool: PgPool
     assert_eq!(after["org_rollout_enabled"], true);
     assert_eq!(after["user_opted_in"], true);
     assert_eq!(after["legacy_kill_switch_enabled"], true);
+    assert_eq!(after["kill_switch_active"], true);
     assert_eq!(after["effective_new_console"], false);
     assert_eq!(after["effective_route"], "legacy");
     assert_eq!(after["effective_route_for_opted_in_user"], "legacy");
     assert_eq!(after["effective_route_for_opted_out_user"], "legacy");
 
-    let flag_row: (bool, Option<String>, Option<uuid::Uuid>) = sqlx::query_as(
-        "SELECT enabled, rollout_note, set_by FROM org_runtime_flags WHERE org_id = $1 AND flag_key = $2",
+    // Nor can a tenant principal clear the operator's switch.
+    post_json(
+        service,
+        "/api/v1/console/kill-switch",
+        &admin_token,
+        json!({"enabled": false}),
+        StatusCode::FORBIDDEN,
+    )
+    .await;
+    let enabled: bool = sqlx::query_scalar(
+        "SELECT enabled FROM org_runtime_flags WHERE org_id = $1 AND flag_key = $2",
     )
     .bind(*OrgId::one().as_uuid())
     .bind(CONSOLE_KILL_SWITCH_FLAG)
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(flag_row.0);
-    assert_eq!(
-        flag_row.1.as_deref(),
-        Some("incident rollback: route every org user to the legacy console")
-    );
-    assert_eq!(flag_row.2, Some(*admin_id.as_uuid()));
-
-    let audit: Value = sqlx::query_scalar(
-        "SELECT after_snap FROM audit_events WHERE org_id = $1 AND actor = $2 AND action = 'console.kill_switch' AND target_type = 'org_runtime_flag' AND target_id = $3",
-    )
-    .bind(*OrgId::one().as_uuid())
-    .bind(*admin_id.as_uuid())
-    .bind(CONSOLE_KILL_SWITCH_FLAG)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(audit["enabled"], true);
-    assert_eq!(audit["effective_route_for_opted_in_user"], "legacy");
-    assert_eq!(audit["effective_route_for_opted_out_user"], "legacy");
+    assert!(enabled);
 }
 
 async fn get_json(service: axum::Router, uri: &str, token: &str, expected: StatusCode) -> Value {

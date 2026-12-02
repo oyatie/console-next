@@ -9,7 +9,6 @@ import { queryDefaults } from "../lib/react/query-defaults";
 import { settingsQuery } from "../reference/settings/api";
 import {
   EXPERIENCE_SOURCE_KEY,
-  mergeWorkspaceExperience,
   readStoredExperience,
   resolveEffectiveExperience,
   useExperienceSync,
@@ -41,15 +40,34 @@ function memoryStorage(initial: Record<string, string> = {}) {
 test("personal override beats tenant default and device storage", () => {
   expect(resolveEffectiveExperience({
     workspaceLayout: { experience: "console" },
-    settingsItems: [{ key: "display.experience", value: "baseline" }],
-    storedDevice: { id: "baseline", source: "personal" },
-  })).toEqual({ id: "console", choice: "console", tenantId: "baseline", source: "personal" });
+    settingsItems: [{ key: "display.experience", value: "warm-clear" }],
+    storedDevice: { id: "warm-clear", source: "personal" },
+  })).toEqual({ id: "console", choice: "console", tenantId: "warm-clear", source: "personal" });
 
   expect(resolveEffectiveExperience({
-    workspaceLayout: { experience: "baseline" },
+    workspaceLayout: { experience: "warm-clear" },
     settingsItems: [{ key: "display.experience", value: "console" }],
     storedDevice: { id: "console", source: "tenant" },
-  })).toEqual({ id: "baseline", choice: "baseline", tenantId: "console", source: "personal" });
+  })).toEqual({ id: "warm-clear", choice: "warm-clear", tenantId: "console", source: "personal" });
+});
+
+test("a stored Classic choice, personal or the organization's, resolves to Console on read and keeps the stored data", () => {
+  const layout = { tabs: ["/people"], experience: "baseline" };
+  const settings = [{ key: "display.experience", value: "baseline" }];
+  expect(resolveEffectiveExperience({ workspaceLayout: layout, settingsItems: settings, storedDevice: { id: null, source: null } }))
+    .toEqual({ id: "console", choice: "console", tenantId: "console", source: "personal" });
+  expect(resolveEffectiveExperience({ workspaceLayout: { experience: "tenant" }, settingsItems: settings, storedDevice: { id: null, source: null } }))
+    .toEqual({ id: "console", choice: "tenant", tenantId: "console", source: "tenant" });
+  expect(resolveEffectiveExperience({ workspaceLayout: {}, settingsItems: settings, storedDevice: { id: null, source: null } }))
+    .toEqual({ id: "console", choice: "tenant", tenantId: "console", source: "tenant" });
+  // Read only: the server layout and setting rows stay as they were stored.
+  expect(layout).toEqual({ tabs: ["/people"], experience: "baseline" });
+  expect(settings).toEqual([{ key: "display.experience", value: "baseline" }]);
+  for (const source of ["personal", "tenant"]) {
+    const device = memoryStorage({ [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: source });
+    expect(readStoredExperience(device)).toEqual({ id: "console", source });
+    expect(device.snapshot()).toEqual({ [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: source });
+  }
 });
 
 test("explicit follow-organization-default uses the tenant setting even when the device had an older personal choice", () => {
@@ -73,19 +91,19 @@ test("an unset server workspace follows the tenant default on a fresh device, an
     storedDevice: { id: null, source: null },
   })).toEqual({ id: "console", choice: "tenant", tenantId: "console", source: "tenant" });
 
-  // Tenant cached on an earlier visit updates when the organization switches back to baseline.
+  // Tenant cached on an earlier visit updates when the organization's stored style changes.
   expect(resolveEffectiveExperience({
     workspaceLayout: {},
-    settingsItems: [{ key: "display.experience", value: "baseline" }],
+    settingsItems: [{ key: "display.experience", value: "warm-clear" }],
     storedDevice: { id: "console", source: "tenant" },
-  })).toEqual({ id: "baseline", choice: "tenant", tenantId: "baseline", source: "tenant" });
+  })).toEqual({ id: "warm-clear", choice: "tenant", tenantId: "warm-clear", source: "tenant" });
 
   // Explicit device seed (such as E2E_EXPERIENCE or a pre-existing device choice) stays in force until changed.
   expect(resolveEffectiveExperience({
     workspaceLayout: {},
-    settingsItems: [{ key: "display.experience", value: "baseline" }],
+    settingsItems: [{ key: "display.experience", value: "warm-clear" }],
     storedDevice: { id: "console", source: null },
-  })).toEqual({ id: "console", choice: "console", tenantId: "baseline", source: "personal" });
+  })).toEqual({ id: "console", choice: "console", tenantId: "warm-clear", source: "personal" });
 });
 
 test("unknown workspace or setting codes fall back safely without prototype pollution", () => {
@@ -98,36 +116,22 @@ test("unknown workspace or setting codes fall back safely without prototype poll
   }
 });
 
-test("merging the experience choice preserves unrelated workspace layout keys", () => {
-  const existing = { tabs: ["/people", "/attendance"], splitWidth: 440 };
-  expect(mergeWorkspaceExperience(existing, "console")).toEqual({
-    tabs: ["/people", "/attendance"],
-    splitWidth: 440,
-    experience: "console",
-  });
-  expect(mergeWorkspaceExperience(existing, "tenant")).toEqual({
-    tabs: ["/people", "/attendance"],
-    splitWidth: 440,
-    experience: "tenant",
-  });
-});
-
-test("device storage keeps fresh console default clean, caches explicit baseline tenant defaults, and clears stale tenant cache", () => {
+test("device storage keeps fresh console default clean, caches other tenant defaults, and clears stale tenant cache", () => {
   const store = memoryStorage();
   expect(readStoredExperience(store)).toEqual({ id: null, source: null });
 
   expect(writeStoredExperience("console", "tenant", store)).toBe(true);
   expect(store.snapshot()).toEqual({});
 
-  expect(writeStoredExperience("baseline", "tenant", store)).toBe(true);
-  expect(store.snapshot()).toEqual({ [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "tenant" });
-  expect(readStoredExperience(store)).toEqual({ id: "baseline", source: "tenant" });
+  expect(writeStoredExperience("warm-clear", "tenant", store)).toBe(true);
+  expect(store.snapshot()).toEqual({ [EXPERIENCE_KEY]: "warm-clear", [EXPERIENCE_SOURCE_KEY]: "tenant" });
+  expect(readStoredExperience(store)).toEqual({ id: "warm-clear", source: "tenant" });
 
   expect(writeStoredExperience("console", "tenant", store)).toBe(true);
   expect(store.snapshot()).toEqual({});
 
-  expect(writeStoredExperience("baseline", "personal", store)).toBe(true);
-  expect(store.snapshot()).toEqual({ [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "personal" });
+  expect(writeStoredExperience("warm-clear", "personal", store)).toBe(true);
+  expect(store.snapshot()).toEqual({ [EXPERIENCE_KEY]: "warm-clear", [EXPERIENCE_SOURCE_KEY]: "personal" });
 
   store.setItem(EXPERIENCE_KEY, "control-room");
   expect(readStoredExperience(store)).toEqual({ id: "console", source: "personal" });

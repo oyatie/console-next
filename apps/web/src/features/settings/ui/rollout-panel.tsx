@@ -7,7 +7,6 @@ import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import {
   consoleRolloutQuery,
-  setConsoleKillSwitch,
   updateConsoleOptIn,
   updateConsoleOrgRollout,
 } from "../../../reference/settings/api";
@@ -16,7 +15,6 @@ import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import { Field } from "../../../ui/field/field";
 import { TextInput } from "../../../ui/field/text-input";
-import { ScreenStyleSettingsCard } from "./settings-cards";
 import s from "./settings-hub.module.css";
 
 export function RolloutPanel() {
@@ -39,23 +37,10 @@ export function RolloutPanel() {
     awaitFirstRead: true,
   });
 
-  const toggleKillSwitch = useCommand({
-    run: (enabled: boolean) =>
-      setConsoleKillSwitch({
-        enabled,
-        ...(note.trim() ? { rollout_note: note.trim() } : {}),
-      }),
-    invalidates: ["/api/v1/console/rollout", "/api/v1/me/workspace"],
-    awaitFirstRead: true,
-    onSuccess: () => setNote(""),
-  });
-
-  const err = toggleKillSwitch.error ?? toggleOrg.error ?? toggleOptIn.error;
+  const err = toggleOrg.error ?? toggleOptIn.error;
 
   return (
     <div className={s.stack}>
-      <ScreenStyleSettingsCard />
-
       <Card title={t("settingsHub.rollout.title")}>
         <CommandError error={err} />
         <QueryState q={q} inline own={() => t("settingsHub.unknown")}>
@@ -95,6 +80,7 @@ export function RolloutPanel() {
                 </div>
               </div>
 
+              {/* The kill switch is the operator's emergency lever, set outside the product; this row only reports it. */}
               <div className={s.row}>
                 <span>{t("settingsHub.rollout.killSwitchTitle")}</span>
                 <Chip tone={data.kill_switch_active ? "warn" : "ok"}>
@@ -116,20 +102,6 @@ export function RolloutPanel() {
                 )}
               </Field>
 
-              <div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={toggleKillSwitch.isPending}
-                  onClick={() => toggleKillSwitch.mutate(!data.legacy_kill_switch_enabled)}
-                >
-                  {t(
-                    data.legacy_kill_switch_enabled
-                      ? "settingsHub.rollout.releaseKillSwitch"
-                      : "settingsHub.rollout.activateKillSwitch",
-                  )}
-                </Button>
-              </div>
             </div>
           )}
         </QueryState>

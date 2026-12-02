@@ -16,8 +16,10 @@ type MinimalStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const EXPERIENCE_EVENT = "console:experience";
 const EXPERIENCE_KEY = "console.experience";
 
+// Console is the only style a person or an organization lands on: a stored Classic choice opens Console. Only the
+// emergency kill switch (useExperienceSync) still forces Classic.
 function normalizeExperienceId(value: unknown): unknown {
-  return value === "control-room" ? "console" : value;
+  return value === "control-room" || value === "baseline" ? "console" : value;
 }
 
 function isKnownExperienceId(value: unknown): value is ExperienceId {
@@ -67,14 +69,6 @@ export function writeStoredExperience(
   } catch {
     return false;
   }
-}
-
-export function mergeWorkspaceExperience(
-  layout: Record<string, unknown> | undefined,
-  choice: ExperienceChoice,
-): Record<string, unknown> {
-  const base = layout && typeof layout === "object" && !Array.isArray(layout) ? layout : {};
-  return { ...base, experience: choice };
 }
 
 export function resolveEffectiveExperience({

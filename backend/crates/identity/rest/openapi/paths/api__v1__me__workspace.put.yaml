@@ -1,10 +1,12 @@
+deprecated: true
 tags:
   - me
 operationId: putCurrentUserWorkspace
 summary: Upsert the authenticated user's console workspace layout
 description: >-
   Stores the caller's Oyatie Console layout verbatim. The `layout` must be
-  a JSON object and is bounded in size by the server.
+  a JSON object and is bounded in size by the server. No screen writes it
+  since the screen style choice was retired; it stays for released clients.
 security:
 - bearerAuth: []
 requestBody:
