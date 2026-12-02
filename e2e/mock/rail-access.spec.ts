@@ -67,10 +67,13 @@ for (const destination of ["/", "/org"]) for (const revoked of [false, true]) {
       const after = await snapshot();
       await info.attach("rail-entries", { body: JSON.stringify({ destination, revoked, before, after }), contentType: "application/json" });
       expect(after).toEqual(before);
+      // Modules the bar cannot fit (a font that missed first paint keeps the wider system face) are read in its overflow.
+      await openNav(page);
       for (const label of ["shell.link.attendance", "shell.link.statutory"] as const) {
         await expect(rail.getByRole("link", { name: t(label), exact: true })).toHaveCount(revoked ? 1 : 0);
       }
       await go(page, "/people");
+      await openNav(page);
       for (const label of ["shell.link.attendance", "shell.link.statutory"] as const) {
         await expect(rail.getByRole("link", { name: t(label), exact: true })).toHaveCount(revoked ? 0 : 1);
       }

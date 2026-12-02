@@ -9,7 +9,8 @@ import { todayKst } from "../../../lib/pure/today";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { StatRow } from "../../../ui/key-value/key-value";
-import { entityEndQuery, entityHistoryQuery } from "../api";
+import { entityEndQuery, entityHistoryQuery, registrationChecksQuery } from "../api";
+import { Skeleton } from "../../../ui/skeleton/skeleton";
 import { refusalText } from "../../../reference/crud/present";
 import { NtsCheck } from "./nts-check";
 import { primaryRegistration } from "../domain/view";
@@ -21,7 +22,7 @@ import type { Act } from "./record-revise-sheet";
 import s from "./record.module.css";
 import { Muted } from "../../../ui/muted/muted";
 import { QueryState } from "../../../lib/react/query-state";
-import { held, useRecordLock } from "./use-record-lock";
+import { held, useAnswered, useRecordLock } from "./use-record-lock";
 
 /** What still needs doing on this entity (to-dos, never errors): a certificate to enter, a number to compare, a confirmation. */
 function todos(e: LegalEntity) {
@@ -40,13 +41,20 @@ export function RecordAside({ e, phase, depts, docs, act, onTab, flat }: { e: Le
   const locked = lock !== null && !hold;
   const setup = phase === "SETUP";
   // CRUD: delete or closure is decided by use, in either phase (the server's end-options read; the phase until it answers).
-  const end = useQuery(entityEndQuery(e.id)).data;
+  const endQ = useQuery(entityEndQuery(e.id));
+  const end = endQ.data;
   const erase = end ? end.delete.allowed : setup;
   const history = useQuery({ ...entityHistoryQuery(e.id), retry: false });
+  // The check card's own read (NtsCheck asks the same key): the column waits for it with the others.
+  const checks = useQuery({ ...registrationChecksQuery(primary?.id ?? ""), enabled: Boolean(primary) && lock !== "asof" });
+  // Drawn before its cards' reads answered, the column moved under the pointer as each landed: the check card's loading
+  // block, the history's loading line and the close card's guess gave way to answers of other heights.
+  const answered = useAnswered(checks, history, endQ);
   const items: Revision[] = history.data?.items ?? [];
   const left = todos(e);
   const todo = left.length > 0 ? <p className={s.todo}><TriangleAlert size={14} aria-hidden /> {t("entityRecord.state.todos", { count: left.length, first: left[0] })}</p> : null;
   const card = flat ? undefined : "card";
+  if (!answered) return <aside className={s.aside}><Skeleton bones={["spine"]} label={t("common.loading")} /></aside>;
   return (
     <aside className={s.aside}>
       {primary && <NtsCheck flat={flat} historical={lock === "asof"} registration={primary} entity={e} canManage={e.can_manage && !locked} held={!!hold} onAttach={() => act.attach(primary.id)} />}

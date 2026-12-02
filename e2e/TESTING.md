@@ -33,6 +33,11 @@ Known gaps:
 - `second-person-fixture.ts::letGrantsAge` still backdates the grant ledger and
   role-definition timestamps for minimum-age scenarios. It is test-only; replace
   it when the eligibility SQL and authorization readers share the kernel clock.
+- Optional modules (equipment, work orders, notices, consulting, evaluation)
+  have no tenant enrollment API. `perf/fixture.ts::moduleRecords` records the
+  enrollment as the release operator does (docs/ops/mvp-build.md) and writes one
+  record per module through the API. The route-load run and the link walk in
+  `link-style.spec.ts` use it; neither proves the modules' create screens.
 - `terms-fixture.ts` supplies the synthetic terms document outside the product
   because tenant users cannot publish platform terms.
 

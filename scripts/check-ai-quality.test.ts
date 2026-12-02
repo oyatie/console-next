@@ -10,6 +10,7 @@ import { deadCode } from "./quality/dead-code.mjs";
 import { ratchet, baselineGrowth } from "./quality/ratchet.mjs";
 import { checkDependencyNotes } from "./check-deps.mjs";
 import { dependencyProblems } from "./quality/dependencies.mjs";
+import { generated } from "./quality/project.mjs";
 
 const repo = path.resolve(import.meta.dirname, "..");
 const dirs: string[] = [];
@@ -48,16 +49,40 @@ function parse(files: Record<string, string>) {
   const program = ts.createProgram(paths, { noLib: true, types: [], module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler });
   const sources = paths.map((f) => program.getSourceFile(f)!);
   const relative = (file: string) => path.relative(root, file);
-  return { sources, checker: program.getTypeChecker(), relative };
+  return { program, sources, checker: program.getTypeChecker(), relative };
+}
+
+/** Answering getSymbolAtLocation for a member name type-checks its receiver; record every identifier the gate asks about. */
+function counted(checker: ts.TypeChecker) {
+  const asked: string[] = [];
+  const getSymbolAtLocation = (node: ts.Node) => {
+    if (ts.isIdentifier(node)) {
+      const parent = node.parent;
+      const member = ts.isPropertyAccessExpression(parent) && parent.name === node || ts.isQualifiedName(parent) && parent.right === node ||
+        ts.isBindingElement(parent) && parent.propertyName === node;
+      asked.push(member ? `.${node.text}` : node.text);
+    }
+    return checker.getSymbolAtLocation(node);
+  };
+  return { asked, checker: new Proxy(checker, { get: (target, key) => key === "getSymbolAtLocation" ? getSymbolAtLocation : Reflect.get(target, key) }) };
 }
 
 const repeated = Array.from({ length: 14 }, (_, i) => `total += costs[${i}] * rates[${i}];`).join("\n");
 test("clone control: copied token blocks fail; whitespace/comments do not hide them", () => {
   const found = clones([{ file: "a.ts", text: repeated }, { file: "b.ts", text: repeated.replaceAll(" += ", "/* copied */+=") }]);
-  expect(Object.keys(found)).toHaveLength(1);
+  // The key is what baseline.json records: the digest of the copied block's tokens.
+  expect(found).toEqual({ "clone:a.ts:b.ts:075cd52318439f6081ce": 1 });
   expect(ratchet(found, {})).toContainEqual(expect.stringContaining("new debt"));
   expect(clones([{ file: "a.ts", text: repeated }])).toEqual({});
   expect(clones([{ file: "a.ts", text: "x();" }, { file: "b.ts", text: "x();" }])).toEqual({});
+  // A copy that starts mid-file is found by the rolling window and keyed like an aligned one.
+  expect(clones([{ file: "a.ts", text: repeated }, { file: "b.ts", text: `let pad = 0;\n${repeated}` }])).toEqual(found);
+  // Windows too short in lines to report still advance the rolling hash, so a long one-line call cannot hide a later copy.
+  expect(clones([{ file: "a.ts", text: repeated }, { file: "b.ts", text: `call(${"1, ".repeat(60)}0);\n${repeated}` }])).toEqual(found);
+  // Exactly 100 tokens: a copy needs its window to span 8 lines.
+  const lines = (breaks: number) => Array.from({ length: 100 }, (_, i) => `${i && i <= breaks ? "\n" : " "}v${i}`).join("");
+  expect(Object.keys(clones([{ file: "a.ts", text: lines(7) }, { file: "b.ts", text: lines(7) }]))).toHaveLength(1);
+  expect(clones([{ file: "a.ts", text: lines(6) }, { file: "b.ts", text: lines(6) }])).toEqual({});
 });
 
 test.each([
@@ -93,6 +118,28 @@ test("registration/assertion aliases and named callbacks keep assertion controls
   expect(Object.keys(found)[0]).toMatch(/^assertionless-test:apps\/web\/src\/alias.test.ts:/);
 });
 
+test("a test that asserts directly asks the type checker nothing; helper-only tests are still followed", () => {
+  const p = parse({
+    "apps/web/src/helper.ts": "export function check(v) { expect(v).toBe(2); } export function snap(v) { expect(v).toMatchSnapshot(); } export function noop() {}",
+    "apps/web/src/rule.test.ts": [
+      'import { check, snap, noop } from "./helper";',
+      "const page = { wait() {} };",
+      'test("direct", () => { page.wait(); expect(rule()).toBe(2); });',
+      'test("helper", () => check(rule()));',
+      'test("snapshot helper", () => snap(rule()));',
+      'test("empty helper", () => noop());',
+      // A direct snapshot does not settle the verdict: the helper's behavior assertion is still followed.
+      'test("snapshot then helper", () => { expect(rule()).toMatchSnapshot(); check(rule()); });',
+    ].join("\n"),
+  });
+  const { asked, checker } = counted(p.checker);
+  const found = Object.keys(patterns(p.sources, checker, p.relative)).map((key) => key.split(":")[0]);
+  expect(found.sort()).toEqual(["assertionless-test", "snapshot-only-logic"]);
+  expect(asked).toEqual(expect.arrayContaining(["check", "snap", "noop"]));
+  expect(asked).not.toContain(".wait");
+  expect(asked).not.toContain(".toBe");
+});
+
 test("dead-file/export controls fail, live imports/re-exports/literal dynamic imports/globs pass", () => {
   const p = parse({
     "apps/web/src/main.tsx": 'import { value } from "./bridge"; value(); import("./lazy"); import.meta.glob("./*.gallery.tsx", { eager: true });',
@@ -102,7 +149,7 @@ test("dead-file/export controls fail, live imports/re-exports/literal dynamic im
     "apps/web/src/view.gallery.tsx": 'export default function View() {} export const order = 1;',
     "apps/web/src/orphan.ts": 'export const orphan = 2;',
   });
-  expect(deadCode(p.sources, p.checker, p.relative)).toEqual({
+  expect(deadCode(p.sources, p.checker, p.relative, p.program.getSourceFiles())).toEqual({
     "unused-export:apps/web/src/values.ts:forgotten": 1,
     "dead-file:apps/web/src/orphan.ts": 1,
   });
@@ -114,10 +161,42 @@ test("lazy routes read their named export and still reject unused siblings and w
     "apps/web/src/page.ts": 'export function Page() {} export function Unused() {}',
     "apps/web/src/wrong.ts": 'export function Other() {}',
   });
-  expect(deadCode(p.sources, p.checker, p.relative)).toEqual({
+  expect(deadCode(p.sources, p.checker, p.relative, p.program.getSourceFiles())).toEqual({
     "unused-export:apps/web/src/page.ts:Unused": 1,
     "unused-export:apps/web/src/wrong.ts:Other": 1,
   });
+});
+
+test("member reads keep namespace, alias, nested-namespace and dynamic-import exports live; other members are never type-checked", () => {
+  const p = parse({
+    "apps/web/src/promise.d.ts": "interface Promise<T> { then<R>(done: (value: T) => R): Promise<R>; }",
+    "apps/web/src/main.tsx": [
+      'import * as values from "./values"; import * as bridge from "./bridge"; import { used } from "./values"; import { nested } from "./bridge";',
+      'import * as gen from "./routes.gen";',
+      "const box = { width: 1, used() {} };",
+      "used(box.width, box.used(), values.viaNamespace, bridge.renamed, bridge.nested, nested.alsoNested, gen.aliasGen);",
+      "const { width: wide } = box; enum Mode { On } const mode: Mode.On = Mode.On; used(wide, mode);",
+      'import("./later").then((m) => used(m.viaThen));',
+      'async function go() { const later = await import("./later"); const { viaBinding: bound } = await import("./later"); used(later.viaAwait, bound); }',
+      "go();",
+    ].join("\n"),
+    "apps/web/src/values.ts": "export function used(...a: unknown[]) {} export const viaNamespace = 1; export const viaAlias = 2; export const unread = 3; export const viaGen = 10;",
+    "apps/web/src/bridge.ts": 'export { viaAlias as renamed } from "./values"; export * as nested from "./deep";',
+    // Generated files are not gate sources, but an alias declared in one still names its target.
+    "apps/web/src/routes.gen.ts": 'export { viaGen as aliasGen } from "./values";',
+    "apps/web/src/deep.ts": "export const viaNested = 4; export const alsoNested = 5;",
+    "apps/web/src/later.ts": "export const viaThen = 6; export const viaAwait = 7; export const viaBinding = 9; export const notRead = 8;",
+    "apps/web/src/orphan.ts": 'import * as values from "./values"; export const orphan = values.unread;',
+  });
+  const { asked, checker } = counted(p.checker);
+  const sources = p.sources.filter((s) => !generated(s.fileName));
+  expect(deadCode(sources, checker, p.relative, p.program.getSourceFiles())).toEqual({
+    "unused-export:apps/web/src/values.ts:unread": 1,
+    "unused-export:apps/web/src/later.ts:notRead": 1,
+    "dead-file:apps/web/src/orphan.ts": 1,
+  });
+  // Members no export carries, exports another file already reads by name, and dead files' members never reach the checker.
+  expect(asked.filter((name) => name.startsWith(".")).sort()).toEqual([".aliasGen", ".alsoNested", ".nested", ".renamed", ".viaAwait", ".viaBinding", ".viaNamespace", ".viaThen"]);
 });
 
 test("ratchet controls reject additions, extra occurrences, stale entries and baseline growth", () => {
@@ -166,7 +245,13 @@ test("dependency control: notes bind added/changed requirements to exact lock ve
 });
 
 test("CLI control: pass fixture → planted refusal → baseline laundering refusal → restored pass", () => {
-  const root = fixture({});
+  // The gate hands dead-code every program module: an export read only through an alias in an unscanned generated file stays live.
+  const main = 'import "./values"; import * as gen from "./routes.gen"; void gen.aliasGen;\n';
+  const root = fixture({
+    "apps/web/src/main.tsx": main,
+    "apps/web/src/values.ts": "export const viaGen = 1;",
+    "apps/web/src/routes.gen.ts": 'export { viaGen as aliasGen } from "./values";',
+  });
   const cli = (args: string[] = []) => run(["--root", root, "--base", "fixture-base", ...args]);
   expect(cli().status).toBe(0);
   put(root, "apps/web/src/main.tsx", "try { write(); } catch {}\n");
@@ -177,7 +262,7 @@ test("CLI control: pass fixture → planted refusal → baseline laundering refu
   expect(report.status).toBe(0);
   put(root, "scripts/quality/baseline.json", report.stdout);
   expect(cli().stderr).toContain("baseline must only shrink");
-  put(root, "apps/web/src/main.tsx", "export {};\n");
+  put(root, "apps/web/src/main.tsx", main);
   put(root, "scripts/quality/baseline.json", "{}");
   expect(cli().status).toBe(0);
   expect(cli(["--base", "missing-ref"]).status).toBe(1);

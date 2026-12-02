@@ -9,7 +9,8 @@ type SideColumn<R> = { key: string; header: ReactNode; cell: (r: R) => ReactNode
 type CellLook = "draft" | "refused" | "saved" | "locked" | undefined;
 export type GridFooterRow = {
   key: string;
-  label: ReactNode;
+  /** Text, since a label cut short within the lead columns shows it in full as its title. */
+  label: string;
   day: (dayIndex: number) => ReactNode;
   tail: readonly ReactNode[];
 };
@@ -276,7 +277,7 @@ export function PersonDayGrid<R>(p: Props<R>) {
           <tfoot>
             {p.footerRows.map((fr, fi) => (
               <tr key={fr.key} aria-rowindex={p.total + headerRows + 1 + fi} className={s.footRow}>
-                <th scope="row" colSpan={Math.min(2, p.lead.length)} className={s.footLead}>{fr.label}</th>
+                <th scope="row" colSpan={Math.min(2, p.lead.length)} className={s.footLead} title={fr.label}>{fr.label}</th>
                 {p.lead.slice(2).map((c) => (
                   <td key={c.key} className={s.footLeadFiller} data-hide-phone={c.hideOnPhone || undefined} aria-hidden="true" />
                 ))}

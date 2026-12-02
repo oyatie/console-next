@@ -42,7 +42,7 @@ function functionBody(node, checker) {
 }
 
 function assertionKinds(body, checker, seen = new Set()) {
-  const kinds = new Set();
+  const kinds = new Set(), calls = [];
   const names = bindings(body.getSourceFile());
   const visit = (node) => {
     if (ts.isCallExpression(node)) {
@@ -50,19 +50,24 @@ function assertionKinds(body, checker, seen = new Set()) {
       if (ts.isPropertyAccessExpression(call) && /^to[A-Z]/.test(call.name.text) && names.expectations.has(callRoot(call)))
         kinds.add(SNAPSHOT.test(call.name.text) ? "snapshot" : "behavior");
       if (names.assertions.has(callRoot(call))) kinds.add("behavior");
-      const symbol = actual(checker, checker.getSymbolAtLocation(ts.isPropertyAccessExpression(call) ? call.name : call));
-      for (const decl of symbol?.declarations ?? []) {
-        if (decl.getSourceFile().fileName.includes("node_modules") || seen.has(decl)) continue;
-        const fn = ts.isVariableDeclaration(decl) ? decl.initializer : decl;
-        if (fn && (ts.isFunctionLike(fn)) && fn.body) {
-          seen.add(decl);
-          assertionKinds(fn.body, checker, seen).forEach((kind) => kinds.add(kind));
-        }
-      }
+      calls.push(call);
     }
     ts.forEachChild(node, visit);
   };
   visit(body);
+  // A behavior assertion settles the verdict, and resolving a callee type-checks it: follow helpers only without one.
+  for (const call of calls) {
+    if (kinds.has("behavior")) break;
+    const symbol = actual(checker, checker.getSymbolAtLocation(ts.isPropertyAccessExpression(call) ? call.name : call));
+    for (const decl of symbol?.declarations ?? []) {
+      if (decl.getSourceFile().fileName.includes("node_modules") || seen.has(decl)) continue;
+      const fn = ts.isVariableDeclaration(decl) ? decl.initializer : decl;
+      if (fn && (ts.isFunctionLike(fn)) && fn.body) {
+        seen.add(decl);
+        assertionKinds(fn.body, checker, seen).forEach((kind) => kinds.add(kind));
+      }
+    }
+  }
   return kinds;
 }
 

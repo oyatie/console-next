@@ -17,6 +17,28 @@ fn fingerprint_ignores_proof_but_binds_actual_inputs() {
     );
 }
 
+#[test]
+fn a_body_larger_than_an_ordinary_command_is_bound_by_its_wire_bytes() {
+    let json = |len: usize| {
+        let mut body = br#"{ "b": 1, "a": ""#.to_vec();
+        body.resize(len - 2, b'x');
+        body.extend_from_slice(br#""}"#);
+        body
+    };
+    let ordinary = json(crate::DEFAULT_REQUEST_BODY_BYTES);
+    let canonical = super::fingerprint(&ordinary);
+    assert!(
+        canonical.starts_with(br#"{"a":"x"#),
+        "an ordinary body is canonicalized"
+    );
+    let upload = json(crate::DEFAULT_REQUEST_BODY_BYTES + 1);
+    // Not assert_eq: a failure would print two megabytes.
+    assert!(
+        super::fingerprint(&upload) == upload,
+        "an upload-sized body keeps its wire bytes"
+    );
+}
+
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn invalid_request_key_is_422_and_audited_without_registering_or_writing(pool: PgPool) {
     let f = Fixture::new(pool).await;

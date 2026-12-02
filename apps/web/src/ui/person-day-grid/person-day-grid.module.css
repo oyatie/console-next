@@ -77,7 +77,9 @@
 .cellBadge[data-badge="blocking"] { border: 1px solid var(--danger-solid); background: var(--danger-bg); color: var(--danger-tx); }
 .footRow { height: var(--row-h-compact); }
 .footRow > * { background: var(--surface-2); border-top: 1px solid var(--border); font-size: var(--text-xs); }
-.footLead { position: sticky; left: 0; z-index: 1; text-align: left; padding: 0 var(--space-1-5); font-weight: var(--fw-semibold); color: var(--ink); white-space: nowrap; }
+/* The label spans the name and number columns and never widens them (a longer label, or the system font a slow web
+   font leaves, would push the days under the sticky total): a cell capped at no width takes no part in sizing them. */
+.footLead { position: sticky; left: 0; z-index: 1; max-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; padding: 0 var(--space-1-5); font-weight: var(--fw-semibold); color: var(--ink); white-space: nowrap; }
 .footLeadFiller { background: var(--surface-2); }
 .footDay { text-align: center; padding: 0 var(--space-half); font-weight: var(--fw-semibold); color: var(--ink); }
 .footDay[data-tone="rest"] { background: var(--surface-rest); }

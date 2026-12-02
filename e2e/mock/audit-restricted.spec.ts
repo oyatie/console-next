@@ -29,6 +29,8 @@ async function setup(page: Page, permissions: { events: boolean; access_events: 
 
 for (const width of [1440, 390]) test(`one audited read per selected stream or page, with keyboard detail at ${width}px`, async ({ page }) => {
   const screen = await setup(page, { events: true, access_events: true });
+  let checks = 0;
+  await mockRoute(page, "get", eligibility, () => (++checks, { status: 200, json: { events: true, access_events: true } }));
   await page.setViewportSize({ width, height: 900 });
   const calls: string[] = [];
   await mockRoute(page, "get", events, req => {
@@ -49,9 +51,12 @@ for (const width of [1440, 390]) test(`one audited read per selected stream or p
   await expect(page.getByText(/Before: pending.*After: completed/)).toBeVisible();
   await fits(page, "restricted audit record");
   await expectAxe(page, "restricted audit record");
+  const before = checks;
   await page.evaluate(() => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("online")); });
-  expect(calls).toEqual(["events 0"]);
   if (width === 390) await page.keyboard.press("Escape");
+  // The reconnect re-reads what is shown, the availability check included; the audited stream is not re-read.
+  await expect.poll(() => checks).toBeGreaterThan(before);
+  expect(calls).toEqual(["events 0"]);
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("Earlier decision", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Access history", exact: true }).click();
