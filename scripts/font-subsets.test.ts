@@ -31,7 +31,8 @@ describe("the catalog subset in a browser", () => {
     const font = readFileSync("apps/web/src/generated/fonts/catalog.woff2").toString("base64");
     const widths = await page.evaluate(async woff2 => {
       document.fonts.add(await new FontFace("Catalog", `url(data:font/woff2;base64,${woff2})`).load());
-      document.body.innerHTML = [..."0123456789"].map(d => `<span style="font: 100px Catalog; font-variant-numeric: tabular-nums">${d.repeat(4)}</span>`).join("<br>");
+      // Exact glyph geometry: Linux hinting moves each glyph's advance by up to a pixel, which is the rasterizer, not the font.
+      document.body.innerHTML = [..."0123456789"].map(d => `<span style="font: 100px Catalog; font-variant-numeric: tabular-nums; text-rendering: geometricPrecision">${d.repeat(4)}</span>`).join("<br>");
       return [...document.querySelectorAll("span")].map(span => span.getBoundingClientRect().width);
     }, font);
     expect(new Set(widths).size).toBe(1);
