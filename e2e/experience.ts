@@ -13,7 +13,8 @@ export const BASELINE = /@baseline/;
  * paints before the first frame. Stored with no source it reads as a personal choice, so it also outranks an
  * organization default. No id stores nothing, so the shipped default runs. The mock config builds its own seed
  * here, so a spec that names a style keeps every origin the config sets. The product opens a stored Classic in
- * Console; a Classic seed reaches Classic through the kill switch the mocked shell turns on (`classicKillSwitch`).
+ * Console and rewrites it on its first sync; a Classic seed reaches Classic through the kill switch the mocked shell
+ * turns on (`classicKillSwitch`).
  */
 export function experienceState(id?: string) {
   if (!id) return { cookies: [], origins: [] };
@@ -36,17 +37,26 @@ export function seededExperience(state: PlaywrightTestOptions["storageState"]) {
  */
 export const seededDateStyle = (state: PlaywrightTestOptions["storageState"]): DateStyle => seededExperience(state) === "console" ? "iso" : "locale";
 
+/** Set in the tab once a Classic seed is seen; the product rewrites the stored value itself, so it never decides. */
+const CLASSIC_SEED = "e2e.experience.classic-seed";
+
 /**
- * Classic is reachable only through the organization's emergency kill switch, so a page whose device holds a Classic
- * seed gets the tab cache the shell writes once it has read the switch (public/prefs.js paints Classic from it before
- * the first frame). `principal` is the signed-in session's (any non-empty value for a page with no session), so the
- * shell holds Classic until the workspace answers; the returned check tells a mocked GET /api/v1/me/workspace to
- * answer the switch on.
+ * Classic is reachable only through the organization's emergency kill switch, so a page whose test seeded Classic on
+ * the device gets the tab cache the shell writes once it has read the switch (public/prefs.js paints Classic from it
+ * before the first frame). `principal` is the signed-in session's (any non-empty value for a page with no session), so
+ * the shell holds Classic until the workspace answers; the returned check tells a mocked GET /api/v1/me/workspace to
+ * answer the switch on. The seed is the device value before any product code runs: at document start (a storage
+ * seed) or once parsing ends (a spec's own init script, which may run after this one), and the tab keeps it.
  */
 export async function classicKillSwitch(page: Page, principal: string) {
-  await page.addInitScript(([key, value]) => {
+  await page.addInitScript(([key, seed, value]) => {
     // A document with an opaque origin (a blank page before navigation) has no storage to read.
-    if (self.origin !== "null" && localStorage.getItem(key) === "baseline") sessionStorage.setItem("console.experience.rollback", value);
-  }, [EXPERIENCE_KEY, principal] as const);
-  return () => page.evaluate(key => localStorage.getItem(key) === "baseline", EXPERIENCE_KEY).catch(() => false);
+    if (self.origin === "null") return;
+    const record = () => { if (localStorage.getItem(key) === "baseline") sessionStorage.setItem(seed, "1"); };
+    record();
+    // Parsing ends after every init script and public/prefs.js, before the module entry can sync.
+    document.addEventListener("readystatechange", record, { once: true });
+    if (sessionStorage.getItem(seed)) sessionStorage.setItem("console.experience.rollback", value);
+  }, [EXPERIENCE_KEY, CLASSIC_SEED, principal] as const);
+  return () => page.evaluate(seed => sessionStorage.getItem(seed) !== null, CLASSIC_SEED).catch(() => false);
 }

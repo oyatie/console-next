@@ -132,15 +132,17 @@ async function settledStyle() {
   return page.evaluate(() => new Promise<string | undefined>(done => requestAnimationFrame(() => requestAnimationFrame(() => done(document.documentElement.dataset.experience)))));
 }
 
+// Each case: where the Classic choice is stored, the device seed, the workspace layout, the organization's setting,
+// and what the device holds once the shell has synced (the style key, then its source).
 const storedClassic = [
-  ["on the device", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "personal" }, {}, "console"],
-  ["in the workspace", {}, { experience: "baseline" }, "console"],
-  ["as the organization's default", {}, { experience: "tenant" }, "baseline"],
-  ["as the organization's default cached on the device", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "tenant" }, {}, "baseline"],
+  ["on the device", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "personal" }, {}, "console", ["console", "personal"]],
+  ["in the workspace", {}, { experience: "baseline" }, "console", ["console", "personal"]],
+  ["as the organization's default", {}, { experience: "tenant" }, "baseline", [null, null]],
+  ["as the organization's default cached on the device", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "tenant" }, {}, "baseline", [null, null]],
 ] as const;
 
-for (const [where, seed, layout, tenant] of storedClassic) {
-  test(`a Classic choice stored ${where} opens Console on the first frame and after the reads, and writes nothing back`, async () => {
+for (const [where, seed, layout, tenant, synced] of storedClassic) {
+  test(`a Classic choice stored ${where} opens Console on the first frame and after the reads, writes nothing to the server and leaves no Classic value on the device`, async () => {
     device = seed;
     workspace = { layout: { tabs: ["/people"], ...layout } };
     tenantStyle = tenant;
@@ -152,11 +154,8 @@ for (const [where, seed, layout, tenant] of storedClassic) {
     expect(await atBoot()).toBe("console");
     expect(await settledStyle()).toBe("console");
     expect(writes).toEqual([]);
-    // A Classic value stored on the device stays as it was stored.
-    if (EXPERIENCE_KEY in seed) {
-      expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY]))
-        .toEqual([seed[EXPERIENCE_KEY], seed[EXPERIENCE_SOURCE_KEY]]);
-    }
+    // The first sync rewrote the device: a stored Classic value does not outlive it.
+    expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY])).toEqual(synced);
   });
 }
 

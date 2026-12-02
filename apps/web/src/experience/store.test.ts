@@ -51,7 +51,7 @@ test("personal override beats tenant default and device storage", () => {
   })).toEqual({ id: "warm-clear", choice: "warm-clear", tenantId: "console", source: "personal" });
 });
 
-test("a stored Classic choice, personal or the organization's, resolves to Console on read and keeps the stored data", () => {
+test("a stored Classic choice, personal or the organization's, resolves to Console, keeps the server data and leaves no Classic value on the device", () => {
   const layout = { tabs: ["/people"], experience: "baseline" };
   const settings = [{ key: "display.experience", value: "baseline" }];
   expect(resolveEffectiveExperience({ workspaceLayout: layout, settingsItems: settings, storedDevice: { id: null, source: null } }))
@@ -63,12 +63,17 @@ test("a stored Classic choice, personal or the organization's, resolves to Conso
   // Read only: the server layout and setting rows stay as they were stored.
   expect(layout).toEqual({ tabs: ["/people"], experience: "baseline" });
   expect(settings).toEqual([{ key: "display.experience", value: "baseline" }]);
-  for (const source of ["personal", "tenant"]) {
+  for (const [source, rewritten] of [
+    ["personal", { [EXPERIENCE_KEY]: "console", [EXPERIENCE_SOURCE_KEY]: "personal" }],
+    ["tenant", {}],
+  ] as const) {
     const device = memoryStorage({ [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: source });
-    expect(readStoredExperience(device)).toEqual({ id: "console", source });
-    // The shell's cache writes leave it in place too.
-    for (const [id, writer] of [["console", "tenant"], ["console", "personal"], ["warm-clear", "personal"]] as const) writeStoredExperience(id, writer, device);
-    expect(device.snapshot()).toEqual({ [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: source });
+    const stored = readStoredExperience(device);
+    expect(stored).toEqual({ id: "console", source });
+    // The shell's first sync writes back what it resolved, so the device keeps no Classic value.
+    const resolved = resolveEffectiveExperience({ workspaceLayout: {}, settingsItems: [], storedDevice: stored });
+    expect(writeStoredExperience(resolved.id, resolved.source, device)).toBe(true);
+    expect(device.snapshot()).toEqual(rewritten);
   }
 });
 

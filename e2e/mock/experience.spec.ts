@@ -84,19 +84,19 @@ test.describe("on a fresh device", () => {
 });
 
 // A Classic choice stored before the choice was retired: on the device as a person's own, in the person's workspace,
-// or as the organization's default (which the device caches). Each opens in Console, and a Classic value on the device
-// stays as it was stored.
+// or as the organization's default (which the device caches). Each opens in Console, and the shell's first sync leaves
+// the device what it resolved (the style key, then its source), never Classic.
 const classicChoices = [
-  { where: "on the device", source: "personal", layout: {}, tenant: "console" },
-  { where: "in the person's workspace", source: undefined, layout: { experience: "baseline" }, tenant: "console" },
-  { where: "as the organization's default", source: "tenant", layout: {}, tenant: "baseline" },
+  { where: "on the device", source: "personal", layout: {}, tenant: "console", synced: ["console", "personal"] },
+  { where: "in the person's workspace", source: undefined, layout: { experience: "baseline" }, tenant: "console", synced: ["console", "personal"] },
+  { where: "as the organization's default", source: "tenant", layout: {}, tenant: "baseline", synced: [null, null] },
 ] as const;
 
 for (const choice of classicChoices) test.describe(`a Classic choice stored ${choice.where}`, () => {
   const state = experienceState(choice.source && "baseline");
   if (choice.source) state.origins[0]!.localStorage.push({ name: EXPERIENCE_SOURCE_KEY, value: choice.source });
   test.use({ storageState: state });
-  test("opens Console on the first frame and once the shell has read it, and writes nothing back", async ({ page }) => {
+  test("opens Console on the first frame and once the shell has read it, rewrites the device and writes nothing to the server", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await watchFirstPaint(page);
     const fixture = await mockScreen(page, screens[0], "populated");
@@ -132,7 +132,7 @@ for (const choice of classicChoices) test.describe(`a Classic choice stored ${ch
       expect(await atBoot(page)).toBe("console");
       expect(seen).not.toContain("baseline");
       await expect(page.locator("html")).toHaveAttribute("data-experience", "console");
-      if (choice.source) expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY])).toEqual(["baseline", choice.source]);
+      await expect.poll(() => page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY])).toEqual(choice.synced);
       expect(writes).toEqual([]);
       expect(fixture.unexpected).toEqual([]);
     } finally { fixture.release(); }
