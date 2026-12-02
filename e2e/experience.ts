@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, type Page, type PlaywrightTestOptions } from "@playwright/test";
+import { expect, test, type Page, type PlaywrightTestOptions } from "@playwright/test";
 import type { DateStyle } from "@console/i18n";
 import { experiences, resolveExperience } from "../apps/web/src/experience/table";
 import { EXPERIENCE_KEY } from "../apps/web/src/lib/prefs";
@@ -42,6 +42,37 @@ export const seededDateStyle = (state: PlaywrightTestOptions["storageState"]): D
  * would pass with the kill switch gone.
  */
 export const expectClassic = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
+
+const classicLegs = new WeakMap<Page, () => void>();
+
+/**
+ * The same proof for every leg of a project seeded Classic, whatever the spec asserts: the page reports, from each
+ * document's start, the device value the test left and each style it puts on. The returned check fails the test
+ * (softly, like guardRawIds) when the device was seeded Classic and nothing painted Classic. It reads the paint, not
+ * the kill switch, so it stands when the switch is gone. A test that seeds another style itself is not checked.
+ */
+export async function guardClassicLeg(page: Page) {
+  if (seededExperience(test.info().project.use.storageState) !== "baseline") return () => {};
+  const known = classicLegs.get(page);
+  if (known) return known;
+  let seed: string | null | undefined;
+  const painted = new Set<string>();
+  await page.exposeBinding("__e2eExperience", (_source, kind: "seed" | "paint", value: string | null) => {
+    if (kind === "seed") seed ??= value;
+    else if (value) painted.add(value);
+  });
+  await page.addInitScript(key => {
+    if (self.origin === "null") return;
+    const report = (window as unknown as { __e2eExperience: (kind: string, value: string | null) => void }).__e2eExperience;
+    report("seed", localStorage.getItem(key));
+    // Chromium runs this before the parser creates <html>, so the observer watches the document.
+    new MutationObserver(() => report("paint", document.documentElement.dataset.experience ?? null))
+      .observe(document, { subtree: true, attributes: true, attributeFilter: ["data-experience"] });
+  }, EXPERIENCE_KEY);
+  const check = () => { if (seed === "baseline") expect.soft([...painted], "a leg seeded Classic paints Classic").toContain("baseline"); };
+  classicLegs.set(page, check);
+  return check;
+}
 
 /** Set in the tab once a Classic seed is seen; the product rewrites the stored value itself, so it never decides. */
 const CLASSIC_SEED = "e2e.experience.classic-seed";
