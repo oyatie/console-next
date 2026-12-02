@@ -102,12 +102,13 @@ for (const choice of classicChoices) test.describe(`a Classic choice stored ${ch
     const fixture = await mockScreen(page, screens[0], "populated");
     // This spec proves the stored choice alone, so the mocked organization's kill switch stays off.
     await page.addInitScript(() => sessionStorage.removeItem("console.experience.rollback"));
-    // Every style the page puts on, from the first paint on.
+    // Every style the page puts on, from the first paint on. Chromium runs this before the parser creates <html>, so
+    // the observer watches the document.
     await page.addInitScript(() => {
       const seen: (string | undefined)[] = [];
       Object.assign(window, { experiencesSeen: seen });
       new MutationObserver(() => seen.push(document.documentElement.dataset.experience))
-        .observe(document.documentElement, { attributes: true, attributeFilter: ["data-experience"] });
+        .observe(document, { subtree: true, attributes: true, attributeFilter: ["data-experience"] });
     });
     const writes: string[] = [];
     await mockRoute(page, "get", "/api/v1/me/workspace", () => ({ status: 200, json: { layout: { tabs: ["/people"], ...choice.layout } } }));
