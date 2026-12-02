@@ -109,3 +109,34 @@ test("a page asked for at the grid's end moves nothing in view, when its read st
   await grid.evaluate(el => (el.scrollTop = el.scrollHeight));
   await dom(grid.locator("[data-row-id=E-0200]")).toBeVisible();
 });
+
+/** Whether the note's text is drawn inside the grid's visible area (the text's own box: a cell may draw no box of its own). */
+const noteInView = (el: Element) => {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const text = range.getBoundingClientRect();
+  const grid = document.querySelector("[role=grid]")!.getBoundingClientRect();
+  return text.height > 0 && text.bottom > grid.top && text.top < grid.bottom && text.top < innerHeight;
+};
+
+// React Aria asks for the next page a screen before the end. A person still reading the rows above it sees no note
+// over them: the note stands at the end of what is loaded, and shows once they reach it.
+test("a page asked for before the grid's end draws its note at the end, not over the rows in view", async () => {
+  const { page } = mounted;
+  const grid = page.getByRole("grid");
+  // From the top, so the sentinel enters React Aria's margin (a screen below the grid) and the next page is asked for.
+  await grid.evaluate(el => (el.scrollTop = 0));
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const asked = await page.evaluate(() => (window as unknown as Win).asked);
+  await grid.evaluate(el => (el.scrollTop = el.scrollHeight - el.clientHeight * 1.5));
+  await page.waitForFunction(n => (window as unknown as Win).asked > n, asked);
+  await page.evaluate(() => (window as unknown as Win).start());
+  const note = page.getByText(t("uiLongTable.loadingMore"), { exact: true });
+  await dom(note).toHaveCount(1);
+  expect(await note.evaluate(noteInView)).toBe(false);
+
+  await grid.evaluate(el => (el.scrollTop = el.scrollHeight));
+  await dom.poll(() => note.evaluate(noteInView)).toBe(true);
+  await page.evaluate(() => (window as unknown as Win).land());
+  await dom(note).toHaveCount(0);
+});

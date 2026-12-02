@@ -224,8 +224,6 @@ export function LongTable<R>(p: {
       {sel && p.onSelectionChange && (
         <SelectionBar sel={sel} loaded={loaded.length} total={p.total ?? undefined} hasMore={p.hasMore} limit={p.selectAllLimit} actions={p.selectionActions} unit={p.countUnit ?? "item"} onChange={p.onSelectionChange} />
       )}
-      {/* Over the grid's foot, not a row in it: the page it announces would push a loading row out of view as it lands. */}
-      {p.hasMore && p.loadingMore && <div className={css.more} role="status">{t("uiLongTable.loadingMore")}</div>}
       <ResizableTableContainer>
       <Virtualizer layout={tableLayout} layoutOptions={layout}>
         <Table
@@ -307,8 +305,11 @@ export function LongTable<R>(p: {
                 );
               }}
             </Collection>
-            {/* The sentinel alone: without isLoading it takes no height. */}
-            {p.hasMore && <TableLoadMoreItem onLoadMore={p.onLoadMore} />}
+            {p.hasMore && (
+              <TableLoadMoreItem className={css.more} onLoadMore={p.onLoadMore} isLoading={p.loadingMore}>
+                {t("uiLongTable.loadingMore")}
+              </TableLoadMoreItem>
+            )}
           </TableBody>
         </Table>
       </Virtualizer>
