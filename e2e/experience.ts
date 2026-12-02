@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { Page, PlaywrightTestOptions } from "@playwright/test";
+import { expect, type Page, type PlaywrightTestOptions } from "@playwright/test";
 import type { DateStyle } from "@console/i18n";
 import { experiences, resolveExperience } from "../apps/web/src/experience/table";
 import { EXPERIENCE_KEY } from "../apps/web/src/lib/prefs";
@@ -36,6 +36,12 @@ export function seededExperience(state: PlaywrightTestOptions["storageState"]) {
  * default to the locale form. Console writes ISO days, as the app's experience DOM sets `i18n.dateStyle`.
  */
 export const seededDateStyle = (state: PlaywrightTestOptions["storageState"]): DateStyle => seededExperience(state) === "console" ? "iso" : "locale";
+
+/**
+ * Proof that a Classic leg reached Classic, for a leg whose other assertions hold in Console too: without it the leg
+ * would pass with the kill switch gone.
+ */
+export const expectClassic = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
 
 /** Set in the tab once a Classic seed is seen; the product rewrites the stored value itself, so it never decides. */
 const CLASSIC_SEED = "e2e.experience.classic-seed";

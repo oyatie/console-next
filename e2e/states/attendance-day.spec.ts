@@ -4,7 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api";
 import { expectAxe, fits } from "../a11y";
 import { expectStable, recordShifts } from "../stability";
-import { experienceState, seededExperience } from "../experience";
+import { expectClassic, experienceState, seededExperience } from "../experience";
 import { id } from "../mock/fixtures";
 import { attendanceDayBoard, dayTitle } from "../mock/attendance-board";
 import { mockRoute } from "../mock/route";
@@ -241,6 +241,7 @@ for (const width of [1440, 390]) for (const colorScheme of ["light", "dark"] as 
   };
   await mockRoute(page, "get", "/api/v1/attendance/days", { status: 200, json: board });
   await page.goto(screen.path);
+  await expectClassic(page);
   if (width === 1440) await expect(page.locator("[data-board-head]")).toBeVisible();
   else await expect(page.locator("[data-board-head]")).toBeHidden();
   const inputs = page.getByRole("textbox", { name: /^근태직원 \d+ 기록/ });

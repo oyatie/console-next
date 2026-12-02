@@ -132,7 +132,7 @@ for (const choice of classicChoices) test.describe(`a Classic choice stored ${ch
       expect(await atBoot(page)).toBe("console");
       expect(seen).not.toContain("baseline");
       await expect(page.locator("html")).toHaveAttribute("data-experience", "console");
-      await expect.poll(() => page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY])).toEqual(choice.synced);
+      expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY])).toEqual(choice.synced);
       expect(writes).toEqual([]);
       expect(fixture.unexpected).toEqual([]);
     } finally { fixture.release(); }
