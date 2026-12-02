@@ -15,7 +15,7 @@ import { RosterConsolePanel } from "./roster-console-panel";
 vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   useNavigate: () => () => {},
-  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+  Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 // Every optional tab and the record's end actions are granted; only whether a read has answered varies.
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (permission: string) => permission === "user_manage" || permission === "employee_directory_manage" }));
