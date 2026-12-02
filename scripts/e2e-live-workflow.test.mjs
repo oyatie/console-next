@@ -98,7 +98,7 @@ test("Firefox live discovery preserves Chromium's live scope except visual basel
 });
 
 test("the live timing table measures most of each browser's live inventory", async t => {
-  // Unmeasured tests are planned from their file's mean; refresh the table (scripts/e2e-live-timings.mjs) when this fails.
+  // The planner estimates an unmeasured test from its file's mean, which drifts as tests are added or changed.
   const table = JSON.parse(readFileSync(TABLE, "utf8"));
   const dir = mkdtempSync(path.join(tmpdir(), "live-timings-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -110,7 +110,8 @@ test("the live timing table measures most of each browser's live inventory", asy
       { cwd: root, env, maxBuffer: 64 * 1024 * 1024 });
     const tests = listedTests(JSON.parse(readFileSync(output, "utf8")));
     const measured = tests.filter(test => measuredSeconds(table[browser] ?? {}, test) !== undefined).length;
-    assert.ok(tests.length && measured >= 0.9 * tests.length, `${browser}: ${measured} of ${tests.length} live tests measured`);
+    assert.ok(tests.length && measured >= 0.9 * tests.length,
+      `${browser}: ${measured} of ${tests.length} live tests measured; refresh scripts/e2e-live-timings.json from a complete live run (scripts/e2e-live-timings.mjs)`);
   }));
 });
 
