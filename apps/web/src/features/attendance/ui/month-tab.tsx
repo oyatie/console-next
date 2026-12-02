@@ -53,18 +53,21 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const month = search.month ?? todayKst().slice(0, 7);
-  const days = useMemo(() => daysOf(month), [month]);
   const gridRead = monthGridPages(month, search.wp, search.unit);
   // A month a command changed since it was read (a schedule just assigned) is drawn once re-read, not swapped under
   // input; stepped onto, the month on screen stays until then.
   const grid = useFreshOnArrival(useInfiniteQuery({ ...gridRead, placeholderData: keepPreviousData }), gridRead, true);
   const firstPage = grid.data?.pages[0];
+  // The month on screen stays whole: its rows under its own days, its drafts and its labels. The stepper and the next
+  // step follow the month asked for.
+  const shown = grid.isPlaceholderData ? firstPage?.month ?? month : month;
+  const days = useMemo(() => daysOf(shown), [shown]);
   const rows: GridRow[] = useMemo(() => grid.data?.pages.flatMap((p) => p.rows) ?? [], [grid.data]);
   const total = firstPage?.people_total ?? 0;
   const workPatternSummary = firstPage?.work_pattern_summary ?? null;
   const serverSummary = firstPage?.summary;
   const monthState = useMemo(() => pageState(rows.map((r) => r.month_state)), [rows]);
-  const store = useDrafts(`${month}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
+  const store = useDrafts(`${shown}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
   const online = useOnline();
   const narrow = useNarrow();
   // Keep hook indices 0..5 stable for unit-test mocks.
@@ -141,7 +144,7 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const notes = (
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
-      <MonthStateBanner state={monthState} month={month} />
+      <MonthStateBanner state={monthState} month={shown} />
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}
@@ -178,7 +181,7 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const overlays = (
     <>
       {narrow && dock?.kind === "save" && drafts.length > 0 && (
-        <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={month} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
+        <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
       )}
       {undo && receipt && <UndoBatchSheet batchId={receipt.batch_id} saved={receipt.saved} month={month} onClose={() => setUndo(false)} onDone={(m) => (setUndo(false), setReceipt(null), setNote(m))} />}
       {assign && <PersonScheduleSheet target={assign} onClose={() => setAssign(null)} onAssigned={(message) => (setAssign(null), setNote(message))} />}
@@ -190,9 +193,9 @@ export function MonthTab({ head }: { head?: ReactNode }) {
         id: "save",
         label: t("attendanceRecords.save.title", { count: drafts.length }),
         title: t("attendanceRecords.save.title", { count: drafts.length }),
-        meta: monthText(month),
+        meta: monthText(shown),
         onClose: closeDock,
-        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={month} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />,
+        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />,
       }
     : dock?.kind === "day"
       ? {
@@ -262,7 +265,7 @@ export function MonthTab({ head }: { head?: ReactNode }) {
               )}
             </div>
             {dock?.kind === "save" && drafts.length > 0 && (
-              <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={month} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
+              <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
             )}
             {dock?.kind === "day" && (
               <DayDock employeeId={dock.employeeId} date={dock.date} own={dock.own} onClose={closeDock} onRewrite={closeDock} onDone={(m) => (closeDock(), setNote(m))} />

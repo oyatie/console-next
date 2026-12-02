@@ -48,8 +48,8 @@ afterAll(async () => {
   await server?.close();
 });
 
-/** The tab over a held server: each month's first read answers the old month; later ones wait for `release`. */
-async function open(search: string, width = 1280) {
+/** The tab over a held server: each month's first read answers the old month; later ones, and the first of `heldMonth`, wait for `release`. */
+async function open(search: string, width = 1280, heldMonth?: string) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.setViewportSize({ width, height: 720 });
   const reads: string[] = [];
@@ -60,7 +60,7 @@ async function open(search: string, width = 1280) {
     const m = new URL(route.request().url()).searchParams.get("month")!;
     reads.push(m);
     const again = reads.filter((r) => r === m).length > 1;
-    if (again) await new Promise<void>((go) => held.push(go));
+    if (again || m === heldMonth) await new Promise<void>((go) => held.push(go));
     // November's old read says it has a second page, which a kept December must not offer to load.
     await route.fulfill({ json: { ...month(m, again), next_cursor: m === "2026-11" && !again ? "page-2" : null } });
   });
@@ -76,6 +76,8 @@ async function open(search: string, width = 1280) {
 const grid = () => page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
 const issues = () => page.getByRole("grid", { name: t("attendance.monthConsole.bottom.issuesTitle"), exact: true });
 const day = (name: string, date: string) => grid().getByRole("gridcell", { name: new RegExp(`^${name} ${date}`) });
+/** The grid's cells named for a date of `month`. */
+const dated = (month: string) => grid().getByRole("gridcell", { name: new RegExp(` ${month}-\\d\\d`) });
 const unscheduled = () => new RegExp(t("attendanceRecords.mark.NO_SCHEDULE"));
 const ready = (look: string) => browserExpect(look === "console"
   ? page.getByRole("heading", { level: 1, name: t("attendance.title") })
@@ -123,14 +125,43 @@ test.each(looks)("in %s, stepping onto a month a command changed keeps the month
   await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(unscheduled());
   await page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true }).click();
   await browserExpect.poll(() => readsOf("2026-11")).toBe(2);
-  // Until November's re-read lands the grid keeps December's rows, busy, as for a month never read; November's old read
-  // (Kim unscheduled) is never drawn, nor the grid dropped to a loading placeholder.
+  // Until November's re-read lands the grid keeps December, busy, as for a month never read: its rows under its own days.
+  // November's old read (Kim unscheduled) is never drawn, nor the grid dropped to a loading placeholder.
   await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
-  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
-  await browserExpect(day("Kim", "2026-11-02")).not.toHaveAccessibleName(unscheduled());
+  await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
+  await browserExpect(day("Kim", "2026-12-01")).not.toHaveAccessibleName(unscheduled());
+  await browserExpect(dated("2026-11")).toHaveCount(0);
   await browserExpect(more()).toHaveCount(0);
   release();
   await browserExpect(page.locator("[data-read-region][aria-busy]")).toHaveCount(0);
   await browserExpect(day("Kim", "2026-11-02")).not.toHaveAccessibleName(unscheduled());
   expect(readsOf("2026-11")).toBe(2);
+});
+
+// Last in the file: the clock these cases set stays on the page. Opened on a first working day, the tab shows the clock's
+// month; a step back to a month not read yet keeps the clock's month drawn whole, its rows under its own days, until the month
+// before lands. Drawn under the new month's days, a row's cells shift when the right ones land (a mark widens a day), so
+// a press aimed at one day lands on its neighbour, and a draft typed meanwhile is dated in a month the cell does not show.
+test.each([["2026-12-01", "2026-11"], ["2026-11-02", "2026-10"], ["2026-03-02", "2026-02"], ["2027-01-04", "2026-12"]] as const)("opened on %s and stepped back, the grid keeps its own month whole until %s lands", async (today, before) => {
+  await page.clock.setFixedTime(new Date(`${today}T09:00:00+09:00`));
+  const { release } = await open("today&look=console", 1280, before);
+  const shown = today.slice(0, 7);
+  await browserExpect(day("Kim", `${shown}-01`)).toBeVisible();
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true }).click();
+  await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
+  await browserExpect(day("Kim", `${shown}-01`)).toBeVisible();
+  await browserExpect(dated(before)).toHaveCount(0);
+  // Typed meanwhile, the draft is the drawn day's, kept with that month's drafts: the month that lands has none.
+  await day("Kim", `${shown}-01`).click();
+  await page.keyboard.type("9-18");
+  await page.keyboard.press("Enter");
+  await browserExpect(day("Kim", `${shown}-01`)).toHaveAccessibleName(/9-18/);
+  release();
+  await browserExpect(day("Kim", days(before).at(-1)!)).toBeVisible();
+  await browserExpect(page.locator("[data-read-region][aria-busy]")).toHaveCount(0);
+  await browserExpect(dated(shown)).toHaveCount(0);
+  await browserExpect(grid().getByRole("gridcell", { name: /9-18/ })).toHaveCount(0);
+  // The head's tools are drawn again (not while busy), and count no draft.
+  await browserExpect(page.getByRole("group", { name: t("attendance.period.label"), exact: true })).toBeVisible();
+  await browserExpect(page.getByRole("status").filter({ hasText: new RegExp(`^${t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 }).split(" · ")[0]} `) })).toHaveCount(0);
 });
