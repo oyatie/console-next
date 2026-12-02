@@ -138,14 +138,19 @@ test.each(looks)("in %s, stepping onto a month a command changed keeps the month
   expect(readsOf("2026-11")).toBe(2);
 });
 
-// Last in the file: the clock these cases set stays on the page. Opened on a first working day, the tab shows the clock's
-// month; a step back to a month not read yet keeps the clock's month drawn whole, its rows under its own days, until the month
-// before lands. Drawn under the new month's days, a row's cells shift when the right ones land (a mark widens a day), so
-// a press aimed at one day lands on its neighbour, and a draft typed meanwhile is dated in a month the cell does not show.
-test.each([["2026-12-01", "2026-11"], ["2026-11-02", "2026-10"], ["2026-03-02", "2026-02"], ["2027-01-04", "2026-12"]] as const)("opened on %s and stepped back, the grid keeps its own month whole until %s lands", async (today, before) => {
-  await page.clock.setFixedTime(new Date(`${today}T09:00:00+09:00`));
+// Last in the file: the clock these cases set stays on the page. Opened by the clock (KST), the tab shows its month; a step
+// back to a month not read yet keeps the clock's month drawn whole, its rows under its own days, until the month before
+// lands. Drawn under the new month's days, a row's cells shift when the right ones land (a mark widens a day), so a press
+// aimed at one day lands on its neighbour, and a draft typed meanwhile is dated in a month the cell does not show.
+// First working days, last days, and half past midnight on a 1st, when UTC is still on the month before.
+test.each([
+  ["2026-12-01T09:00", "2026-11"], ["2026-11-02T09:00", "2026-10"], ["2026-03-02T09:00", "2026-02"], ["2027-01-04T09:00", "2026-12"],
+  ["2026-11-30T18:00", "2026-10"], ["2026-02-28T18:00", "2026-01"], ["2026-12-31T23:30", "2026-11"],
+  ["2026-12-01T00:30", "2026-11"],
+] as const)("opened at %s KST and stepped back, the grid keeps its own month whole until %s lands", async (now, before) => {
+  await page.clock.setFixedTime(new Date(`${now}:00+09:00`));
   const { release } = await open("today&look=console", 1280, before);
-  const shown = today.slice(0, 7);
+  const shown = now.slice(0, 7);
   await browserExpect(day("Kim", `${shown}-01`)).toBeVisible();
   await page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true }).click();
   await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
