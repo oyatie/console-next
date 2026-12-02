@@ -94,10 +94,11 @@ test("sign-in ID: handed over with the code, identifier-first, the button, autof
 
   // Autofill: a new page, the same passkey, nobody pressing anything. Both engines' test authenticators answer a
   // conditional request at once (Playwright's Firefox credentials ignore mediation), so the page signs itself in and
-  // the field is gone; the field's autocomplete is proven after the sign-out above, where autofill is paused.
+  // leaves the login screen, then the shell loads; the field's autocomplete is proven above, where autofill is paused.
   const page = await (await newContext(browser)).newPage();
   await (await virtualAuthenticator(page)).import(await authenticatorOf(kim).export());
   await page.goto("/login");
+  await expect(page).not.toHaveURL(/\/login/);
   await signedIn(page);
   await page.context().close();
 });
