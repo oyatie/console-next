@@ -140,7 +140,8 @@ async fn hiring_many_places_each_unplaced_person_once_from_the_later_of_hire_and
 ) {
     let w = world(&owner, "2020-01-02", "2021-06-01").await;
     let day = |year, month, day| Date::from_calendar_date(year, month, day).unwrap();
-    let (placed, hired, early) = (
+    let (placed, hired, early, shut) = (
+        employee(&owner, &w.actor).await,
         employee(&owner, &w.actor).await,
         employee(&owner, &w.actor).await,
         employee(&owner, &w.actor).await,
@@ -154,6 +155,12 @@ async fn hiring_many_places_each_unplaced_person_once_from_the_later_of_hire_and
     )
     .await
     .unwrap();
+    // A closed workplace takes nobody.
+    sqlx::query("UPDATE workplaces SET closed_on = DATE '2024-01-01' WHERE id = $1")
+        .bind(w.source)
+        .execute(&owner)
+        .await
+        .unwrap();
     let mut tx = owner.begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org',$1,true)")
         .bind(w.actor.org.to_string())
@@ -169,6 +176,7 @@ async fn hiring_many_places_each_unplaced_person_once_from_the_later_of_hire_and
             (placed, w.target, on),
             (hired, w.target, on),
             (early, w.target, day(2019, Month::May, 1)),
+            (shut, w.source, on),
         ],
     )
     .await
@@ -185,7 +193,7 @@ async fn hiring_many_places_each_unplaced_person_once_from_the_later_of_hire_and
     .await
     .unwrap();
     expected.sort();
-    // The person already placed keeps their one assignment; one hired before the 사업장 opened starts at its opening.
+    // The person already placed keeps their one assignment; one hired before the workplace opened starts at its opening.
     assert_eq!(
         written,
         expected

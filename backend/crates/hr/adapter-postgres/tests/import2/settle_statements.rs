@@ -20,7 +20,7 @@ use tracing::{
 };
 use uuid::Uuid;
 
-use crate::harness::{Importer, decisions, importer, table};
+use crate::harness::{Importer, importer};
 use crate::mig_job::body;
 
 use crate::shared;
@@ -48,39 +48,19 @@ impl Subscriber for Statements {
     }
 }
 
-/// A current employee placed at 본사 for each hire date.
+/// A current employee at the headquarters workplace for each hire date, on a sheet named `prefix`.
 async fn staged(i: &Importer, prefix: &str, hired: &[&str]) -> (Uuid, String) {
-    let rows: Vec<[String; 5]> = hired
-        .iter()
-        .enumerate()
-        .map(|(n, hired)| {
-            [
-                format!("{prefix}-{n:04}"),
-                format!("정착{prefix}{n:04}"),
-                (*hired).to_owned(),
-                "정규직".to_owned(),
-                "본사".to_owned(),
-            ]
-        })
+    let [_, name, _, kind, workplace, _, _] = shared::HQ_ROW;
+    let people: Vec<[String; 2]> = (0..hired.len())
+        .map(|n| [format!("{prefix}-{n:04}"), format!("{name}{prefix}{n:04}")])
         .collect();
-    let mut lines: Vec<Vec<&str>> = vec![vec!["사번", "성명", "입사일", "고용형태", "사업장"]];
-    lines.extend(
-        rows.iter()
-            .map(|row| row.iter().map(String::as_str).collect()),
-    );
-    let lines: Vec<&[&str]> = lines.iter().map(Vec::as_slice).collect();
-    let run = i
-        .preview(
-            &format!("{prefix}.xlsx"),
-            &[table("명부", 0, &lines)],
-            &Default::default(),
-        )
-        .await
-        .unwrap()
-        .run_id;
-    let plan = i.dry_run(run, decisions()).await;
-    assert_eq!(plan.review.blocking, 0, "{:?}", plan.review.items);
-    (run, plan.dry_run_digest)
+    let rows: Vec<[&str; 7]> = people
+        .iter()
+        .zip(hired)
+        .map(|([number, name], hired)| [number.as_str(), name, hired, kind, workplace, "", ""])
+        .collect();
+    let rows: Vec<&[&str]> = rows.iter().map(|row| row.as_slice()).collect();
+    shared::stage_roster(i, prefix, &rows).await
 }
 
 /// Starts the staged run's apply as a job.
@@ -120,7 +100,7 @@ async fn a_settle_chunk_opens_employments_and_placements_without_a_round_trip_pe
 ) {
     let i = importer(pool).await;
     shared::setup_headquarters(&i, i.f.branch).await;
-    // Hired before 본사 opened (2020-01-01): placed from its opening.
+    // Hired before the workplace opened (2020-01-01): placed from its opening.
     let few = drive(
         &i,
         start(&i, staged(&i, "FEW", &["2019-06-03"; 10]).await).await,
@@ -179,7 +159,7 @@ async fn a_person_the_employment_owner_refuses_stays_unappointed_and_the_rest_ar
     shared::setup_headquarters(&i, i.f.branch).await;
     sqlx::query(
         "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
-         VALUES ($1, 'payroll', DATE '2023-01-01', DATE '2023-01-31', '1월 급여 마감')",
+         VALUES ($1, 'payroll', DATE '2023-01-01', DATE '2023-01-31', 'January payroll closed')",
     )
     .bind(i.org())
     .execute(&i.owner)
@@ -229,27 +209,21 @@ async fn a_person_the_employment_owner_refuses_stays_unappointed_and_the_rest_ar
 async fn a_former_employee_on_the_roster_is_neither_opened_nor_placed(pool: PgPool) {
     let i = importer(pool).await;
     shared::setup_headquarters(&i, i.f.branch).await;
+    let [_, name, _, kind, workplace, _, _] = shared::HQ_ROW;
+    let (current, former) = (format!("{name}1"), format!("{name}2"));
     let rows: [&[&str]; 2] = [
-        &[
-            "NOW-1",
-            "재직자",
-            "2024-03-04",
-            "정규직",
-            "본사",
-            "",
-            "사원",
-        ],
+        &["NOW-1", &current, "2024-03-04", kind, workplace, "", ""],
         &[
             "GONE-1",
-            "퇴직자",
+            &former,
             "2021-03-02",
-            "정규직",
-            "본사",
+            kind,
+            workplace,
             "2023-06-30",
-            "사원",
+            "",
         ],
     ];
-    let run = start(&i, shared::stage_roster(&i, "명부", &rows).await).await;
+    let run = start(&i, shared::stage_roster(&i, "Former", &rows).await).await;
     drive(&i, run).await;
     let placed: Vec<String> = sqlx::query_scalar(
         "SELECT e.employee_number FROM employment_assignments a JOIN employees e \
