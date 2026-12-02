@@ -189,8 +189,9 @@ for (const width of [1440, 390]) for (const active of [true, false]) test(`the r
     const rollout = page.getByRole("main").getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
     await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchTitle"));
     await expect(rollout).toContainText(t(active ? "settingsHub.rollout.killSwitchActive" : "settingsHub.rollout.killSwitchInactive"));
-    // The organization flag and the personal opt-in remain; the kill switch is set only by the operator.
-    await expect(rollout.getByRole("button")).toHaveCount(2);
+    // The card only reports: the kill switch is set by the operator, and the rollout toggles that changed no screen are gone.
+    await expect(rollout.getByRole("button")).toHaveCount(0);
+    await expect(rollout.getByRole("textbox")).toHaveCount(0);
     await expect(page.getByRole("main").getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
     await fits(page, `settings/rollout/${active}/${width}`);
     await expectAxe(page, `settings/rollout/${active}/${width}`);

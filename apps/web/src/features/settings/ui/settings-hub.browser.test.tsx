@@ -192,11 +192,12 @@ test("an administrator who may change settings gets no screen style choice and n
         await expect(main).not.toContainText(t("settingsHub.key.display.experience"));
         continue;
       }
-      // The rollout card still reports an operator-set kill switch, and offers only the two rollout toggles.
+      // The rollout card still reports an operator-set kill switch and offers no control.
       const rollout = main.getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
       await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchTitle"));
       await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchActive"));
-      await expect(rollout.getByRole("button")).toHaveCount(2);
+      await expect(rollout.getByRole("button")).toHaveCount(0);
+      await expect(rollout.getByRole("textbox")).toHaveCount(0);
       await expect(main.getByRole("region")).toHaveCount(1);
     }
     expect(writes).toEqual([]);

@@ -50,9 +50,9 @@ Partially exposed operations keep their current route and component; their refus
 | `PATCH /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Separate branch and region drafting is retired under the workplace model. Workplace changes own placement; retain these protocol URLs until compatibility retirement. Release gate: place-model compatibility retirement. |
 | `DELETE /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Separate branch and region drafting is retired under the workplace model. Workplace changes own placement; retain these protocol URLs until compatibility retirement. Release gate: place-model compatibility retirement. |
 | `POST /api/v1/console/kill-switch` | hidden | internal | Deprecated; refuses every tenant principal. The Classic kill switch is the operator's emergency lever, set directly outside the product (deploy runbook); `RolloutPanel` only reports it. |
-| `GET /api/v1/console/rollout` | exposed | expose | `/settings?section=rollout` · `RolloutPanel` reads tenant rollout flag, personal opt-in, and emergency fallback state. |
-| `PUT /api/v1/console/rollout/opt-in` | exposed | expose | `/settings?section=rollout` · `RolloutPanel` updates personal Console rollout opt-in. |
-| `PUT /api/v1/console/rollout/org-flag` | exposed | expose | `/settings?section=rollout` · `RolloutPanel` updates tenant Console rollout flag with audit note. |
+| `GET /api/v1/console/rollout` | exposed | expose | `/settings?section=rollout` · `RolloutPanel` reports the emergency fallback state. |
+| `PUT /api/v1/console/rollout/opt-in` | hidden | internal | Deprecated; no screen offers the personal Console opt-in since the screen style choice was retired, and it changes no screen. |
+| `PUT /api/v1/console/rollout/org-flag` | hidden | internal | Deprecated; no screen offers the tenant Console rollout flag since the screen style choice was retired, and it changes no screen. |
 | `POST /api/v1/console/telemetry/route` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `GET /api/v1/group-admin/groups` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `POST /api/v1/group-admin/tenant-context` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |

@@ -1,7 +1,12 @@
+deprecated: true
 tags:
   - console
 operationId: updateConsoleRolloutOptIn
 summary: Update the current user's new-console opt-in preference
+description: >-
+  No screen offers this toggle since the screen style choice was retired, and
+  the stored preference changes no screen. It stays for released clients; the
+  console rollout read still reports it.
 security:
 - bearerAuth: []
 requestBody:

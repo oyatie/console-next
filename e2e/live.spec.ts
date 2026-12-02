@@ -224,7 +224,7 @@ test("no tenant principal chooses a screen style or sets the kill switch, and th
   const rollout = admin.getByRole("main").getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
   await go(admin, "/settings?section=rollout");
   await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchInactive"));
-  await expect(rollout.getByRole("button")).toHaveCount(2);
+  await expect(rollout.getByRole("button")).toHaveCount(0);
   await expect(admin.getByRole("main").getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
 
   // The founding administrator holds every grant, and the route still refuses to set or clear the switch.
@@ -245,7 +245,7 @@ test("no tenant principal chooses a screen style or sets the kill switch, and th
     await admin.reload();
     await expect(admin.locator("html")).toHaveAttribute("data-experience", "baseline");
     await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchActive"));
-    await expect(rollout.getByRole("button")).toHaveCount(2);
+    await expect(rollout.getByRole("button")).toHaveCount(0);
   } finally {
     operatorKillSwitch(org, false);
   }
