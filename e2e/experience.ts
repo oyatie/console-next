@@ -103,13 +103,15 @@ export async function classicKillSwitch(page: Page, principal: string) {
     window.fetch = async (...args) => {
       const response = await fetchFirst(...args);
       if (!sessionStorage.getItem(seed) || !response.ok || !new URL(response.url, location.href).pathname.startsWith("/api/v1/auth/")) return response;
-      try {
-        const token: unknown = (await response.clone().json())?.access_token;
-        if (typeof token !== "string") return response;
-        const part = token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
-        const claims = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, "=")));
-        sessionStorage.setItem(cache, JSON.stringify([claims.org, claims.sub]));
-      } catch { /* Not a session token: the product reads the response, untouched, as it would anyway. */ }
+      const claims = await response.clone().json()
+        .then((body: { access_token?: unknown } | null) => {
+          if (typeof body?.access_token !== "string") return null;
+          const part = body.access_token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+          return JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, "="))) as { org?: unknown; sub?: unknown };
+        })
+        // Not a session token (no JSON body, no token, a token that does not decode): there is no principal to record.
+        .catch(() => null);
+      if (claims) sessionStorage.setItem(cache, JSON.stringify([claims.org, claims.sub]));
       return response;
     };
   }, [EXPERIENCE_KEY, CLASSIC_SEED, "console.experience.rollback", principal] as const);
