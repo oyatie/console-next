@@ -17,17 +17,15 @@ export function livePlan(report, measured = {}) {
   const ids = tests.map(test => test.key.slice(test.key.indexOf(" › ")));
   if (!tests.length || new Set(ids).size !== ids.length) throw new Error("LIVE_INVALID_INVENTORY");
   const project = [...new Set(tests.map(test => test.project))].join("+");
-  // A test the table lacks is estimated at its file's measured mean, else the browser's. Durations run from under a
-  // second to minutes, so plan()'s median default would count a new test at a fifth of the mean.
-  const seconds = tests.map(test => measuredSeconds(measured, test));
-  const byFile = new Map();
-  tests.forEach((test, i) => seconds[i] !== undefined && byFile.set(test.file, [...(byFile.get(test.file) ?? []), seconds[i]]));
-  const all = mean([...byFile.values()].flat());
+  // A test the table lacks is estimated at its file's mean in the table, else the table's mean, so renamed titles keep
+  // their file's weight. Durations run from under a second to minutes: plan()'s median default would count a new test at
+  // a fifth of the mean, and with no title matching it would reverse the plan.
+  const all = mean(Object.values(measured).flatMap(Object.values));
   const timings = {};
-  tests.forEach((test, i) => {
-    const s = seconds[i] ?? mean(byFile.get(test.file)) ?? all;
+  for (const test of tests) {
+    const s = measuredSeconds(measured, test) ?? mean(Object.values(measured[test.file] ?? {})) ?? all;
     if (s !== undefined) timings[test.key] = { s };
-  });
+  }
   // boot: setup and the slower worker's tail measure 30-60 s a shard; the rest is headroom for runner speed and for a
   // file whose tests share one worker, which runs about twice its estimate.
   const shards = plan(tests.map(test => ({ ...test, project })), timings, { target: 2400, boot: 300, workers: 2, strict: true, minShards: 8 });

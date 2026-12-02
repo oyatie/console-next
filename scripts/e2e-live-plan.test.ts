@@ -56,6 +56,14 @@ test("growing suites expand the matrix while preserving its forty-minute limit",
   expect(shards.flatMap(shard => shard.files).sort()).toEqual(report.suites.map(suite => suite.file).sort());
 });
 
+test("renaming every title keeps each file's measured weight, so a stale table still plans from measurements", () => {
+  // The run that refreshes a stale table is planned from it; plan()'s flat default reverses the plan (one long file alone).
+  const report = inventory();
+  const { section } = liveTimings([ran(report, file => (file === "0.spec.ts" ? 900 : 30))]);
+  const renamed = { ...report, suites: report.suites.map(suite => ({ ...suite, specs: suite.specs.map(spec => ({ ...spec, title: `renamed ${spec.title}` })) })) };
+  expect(livePlan(renamed, section)).toEqual(livePlan(report, section));
+});
+
 test("live plans use measured seconds and estimate an unmeasured test from its file, then from the browser", () => {
   // Nine files: 0.spec.ts holds two 600 s tests and one new test, 1-7 one 60 s test each, and new.spec.ts is unmeasured.
   const report = { errors: [], suites: [
