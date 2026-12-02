@@ -4162,7 +4162,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update the current user's new-console opt-in preference */
+        /**
+         * Update the current user's new-console opt-in preference
+         * @deprecated
+         * @description No screen offers this toggle since the screen style choice was retired, and the stored preference changes no screen. It stays for released clients; the console rollout read still reports it.
+         */
         put: operations["updateConsoleRolloutOptIn"];
         post?: never;
         delete?: never;
@@ -4179,7 +4183,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update the org-level new-console rollout flag */
+        /**
+         * Update the org-level new-console rollout flag
+         * @deprecated
+         * @description No screen offers this toggle since the screen style choice was retired, and the flag changes no screen. It stays for released clients; the console rollout read still reports it.
+         */
         put: operations["updateConsoleRolloutOrgFlag"];
         post?: never;
         delete?: never;
