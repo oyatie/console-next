@@ -41,6 +41,7 @@ export async function pastWorkDay(api: ReturnType<typeof apiOf>, employeeId: str
  * The month timesheet of `month` (the month the tab opens on, or an earlier one). The tab opens on the address's
  * month, this month when it names none; each "이전 달" press then waits for the stepper to show the month it moved to,
  * in the product's own month format, so a press that cannot land fails at once instead of stepping past the month.
+ * The grid keeps the month it shows until the stepped-to month's read lands: it is returned once it draws that month.
  */
 export async function openMonth(admin: Page, month: string) {
   await loadCatalog("ko");
@@ -58,7 +59,7 @@ export async function openMonth(admin: Page, month: string) {
     await expect(period.getByText(fmtMonth(shown), { exact: true })).toBeVisible();
   }
   const grid = admin.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
-  await expect(grid).toBeVisible();
+  await expect(grid.getByRole("gridcell", { name: new RegExp(` ${month}-\\d\\d`) }).first()).toBeVisible();
   return grid;
 }
 
