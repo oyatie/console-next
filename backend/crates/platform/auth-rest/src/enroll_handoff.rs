@@ -7,7 +7,7 @@ use crate::dto::device::EnrollHandoffResponse;
 use crate::error::RestError;
 use crate::limits::DEVICE_LOGIN_HANDOFF_TTL;
 use crate::limits::ENROLL_HANDOFF_TTL;
-use crate::rate_limit::passkey_error;
+use crate::rate_limit::step_up_error;
 use crate::state::AuthRestState;
 use crate::urls::build_enroll_url;
 use axum::Json;
@@ -71,7 +71,7 @@ pub(crate) async fn enroll_handoff(
                 user_id,
             )
             .await
-            .map_err(|err| passkey_error(err, "passkey step-up failed"))?;
+            .map_err(step_up_error)?;
     }
 
     let now = OffsetDateTime::now_utc();

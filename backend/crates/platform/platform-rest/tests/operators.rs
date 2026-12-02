@@ -92,7 +92,7 @@ async fn operators_rest_enforces_authz_step_up_conflicts_and_isolation(owner: Pg
         )
         .await,
         StatusCode::UNAUTHORIZED,
-        "unauthorized",
+        "passkey_step_up_failed",
     );
 
     // Valid invite succeeds -> 201 with cop_ token.
@@ -241,7 +241,7 @@ async fn operators_rest_enforces_authz_step_up_conflicts_and_isolation(owner: Pg
         h.send_as("POST", &revoke_b_path, json!({"step_up": b_proof}), &at)
             .await,
         StatusCode::UNAUTHORIZED,
-        "unauthorized",
+        "passkey_step_up_failed",
     );
 
     // Self-revoke -> 403 cannot_revoke_self.

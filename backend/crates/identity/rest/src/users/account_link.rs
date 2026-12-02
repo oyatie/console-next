@@ -48,7 +48,7 @@ pub(super) async fn change_account_link(
         if error.code == "passkey_step_up_required" {
             error.code = "step_up_required";
         }
-        if error.code == "unauthorized" {
+        if error.code == "passkey_step_up_failed" {
             error.code = "step_up_failed";
             error.message =
                 "패스키를 확인하지 못했습니다. 내 패스키로 다시 확인하십시오".to_owned();

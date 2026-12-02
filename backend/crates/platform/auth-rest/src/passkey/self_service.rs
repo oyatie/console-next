@@ -3,7 +3,7 @@ use crate::dto::passkey::StepUpAssertion;
 use crate::dto::passkey::{PasskeyLabelPolicy, PasskeySummary};
 use crate::error::RestError;
 use crate::limits::PASSKEY_LABEL_MAX_LENGTH;
-use crate::rate_limit::passkey_error;
+use crate::rate_limit::step_up_error;
 use crate::state::AuthRestState;
 use axum::Json;
 use axum::extract::Path;
@@ -166,7 +166,7 @@ pub(crate) async fn delete_self_passkey(
             user_id,
         )
         .await
-        .map_err(|err| passkey_error(err, "passkey step-up failed"))?;
+        .map_err(step_up_error)?;
     let now = OffsetDateTime::now_utc();
 
     with_audits::<_, (), RestError>(&state.pool, org_id, move |tx| {

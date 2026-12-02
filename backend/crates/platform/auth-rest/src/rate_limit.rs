@@ -204,6 +204,17 @@ pub(crate) fn passkey_error(
     }
 }
 
+/// A step-up assertion that did not verify, as `passkey_error` answers it, but
+/// coded `passkey_step_up_failed`: on `unauthorized` a client renews an expired
+/// token and sends the refused command again.
+pub(crate) fn step_up_error(err: console_platform_auth::AuthError) -> RestError {
+    let mut error = passkey_error(err, "passkey step-up failed");
+    if error.code == "unauthorized" {
+        error.code = "passkey_step_up_failed";
+    }
+    error
+}
+
 /// Atomically increment (or insert) the fixed-window counter for one bucket and
 /// return the new attempt count. The UPSERT makes the increment correct across
 /// concurrent requests and across app instances.

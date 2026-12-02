@@ -92,9 +92,10 @@ pub(crate) async fn require_platform_step_up(
                     "internal server error",
                 )
             }
+            // Not `unauthorized`: a client renews an expired token on that code and sends the command again.
             _ => PlatformError::new(
                 StatusCode::UNAUTHORIZED,
-                "unauthorized",
+                "passkey_step_up_failed",
                 "passkey step-up failed",
             ),
         })
@@ -188,7 +189,7 @@ pub(crate) async fn require_bound_operator_step_up(
         .map_err(|_| {
             PlatformError::new(
                 StatusCode::UNAUTHORIZED,
-                "unauthorized",
+                "passkey_step_up_failed",
                 "passkey step-up failed",
             )
         })?;

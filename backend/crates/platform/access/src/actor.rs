@@ -160,10 +160,11 @@ pub(crate) async fn verify_step_up(
             *principal.user_id.as_uuid(),
         )
         .await
+        // Not `unauthorized`: a client renews an expired token on that code and sends the command again.
         .map_err(|_| {
             AccessError::new(
                 Refusal::StepUpFailed,
-                "unauthorized",
+                "passkey_step_up_failed",
                 "passkey step-up failed",
             )
         })

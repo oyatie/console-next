@@ -70,19 +70,32 @@ async fn group_join_invitation_lifecycle_accept_decline_and_cancel(owner: PgPool
     let mut admin_key =
         SoftKey::enroll(&h.owner, OrgId::platform(), UserId::from_uuid(admin_id)).await;
 
+    let invite_a = json!({
+        "org_id": org_a_uuid,
+        "step_up": admin_key.step_up(&h.owner).await,
+    });
     let (status, inv_a) = h
         .send(
             "POST",
             &format!("/api/platform/groups/{group_id}/invitations"),
-            json!({
-                "org_id": org_a_uuid,
-                "step_up": admin_key.step_up(&h.owner).await,
-            }),
+            invite_a.clone(),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{inv_a}");
     let inv_a_id = inv_a["id"].as_str().unwrap().to_owned();
     assert_eq!(inv_a["status"], "PENDING");
+
+    // A spent assertion is a refused step-up, not an expired token: its code says so, so no
+    // client renews the session and sends the refused command again.
+    let (status, replayed) = h
+        .send(
+            "POST",
+            &format!("/api/platform/groups/{group_id}/invitations"),
+            invite_a,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{replayed}");
+    assert_eq!(replayed["error"]["code"], "passkey_step_up_failed");
 
     // Duplicate pending invitation is refused with 409.
     let (status, _) = h

@@ -45,11 +45,11 @@ app/tests/platform_onboarding_e2e.rs	544
 app/tests/purchase_request_collection_api.rs	645
 app/tests/realtime_authority.rs	649
 app/tests/recruiting_pipeline_api.rs	767
-app/tests/registry_api.rs	561
+app/tests/registry_api.rs	496
 app/tests/search_api.rs	505
 app/tests/submittable_definitions_api.rs	385
 app/tests/workbench_native_api.rs	530
-app/tests/workflow_four_eyes_publish.rs	967
+app/tests/workflow_four_eyes_publish.rs	924
 app/tests/workflow_object_context_api.rs	547
 app/tests/workflow_run_read_surface.rs	606
 app/tests/workflow_runtime_finalize_api.rs	835
@@ -125,7 +125,7 @@ crates/identity/application/src/org.rs	371
 crates/identity/rest/tests/authentication_locking.rs	862
 crates/identity/rest/tests/org_setup.rs	4041
 crates/inbox/adapter-postgres/tests/inbox_docs_rls_surfaces_as_runtime_role.rs	306
-crates/inbox/rest/tests/api.rs	693
+crates/inbox/rest/tests/api.rs	540
 crates/inspection/adapter-postgres/src/lib.rs	523
 crates/inspection/rest/src/lib.rs	311
 crates/inventory/adapter-postgres/src/lib.rs	1455
@@ -253,7 +253,7 @@ crates/registry/adapter-postgres/tests/create_rls_surfaces_as_runtime_role.rs	34
 crates/registry/adapter-postgres/tests/master_list_import.rs	644
 crates/registry/application/src/lib.rs	838
 crates/registry/domain/src/lib.rs	381
-crates/registry/rest/src/lib.rs	1792
+crates/registry/rest/src/lib.rs	1768
 crates/registry/rest/tests/equipment_admin.rs	1242
 crates/reporting/adapter-postgres/src/lib.rs	1232
 crates/reporting/adapter-postgres/tests/excel_exports.rs	615

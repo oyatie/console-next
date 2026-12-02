@@ -7,7 +7,7 @@ use crate::dto::passkey::RegisterFinishResponse;
 use crate::dto::passkey::RegisterStartRequest;
 use crate::dto::passkey::RegisterStartResponse;
 use crate::error::RestError;
-use crate::rate_limit::passkey_error;
+use crate::rate_limit::step_up_error;
 use crate::state::AuthRestState;
 use axum::Json;
 use axum::extract::State;
@@ -69,7 +69,7 @@ pub(crate) async fn start_registration(
                 user_id,
             )
             .await
-            .map_err(|err| passkey_error(err, "passkey step-up failed"))?;
+            .map_err(step_up_error)?;
     }
 
     let username = body

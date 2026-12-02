@@ -211,9 +211,9 @@ async fn completion_refuses_expired_or_wrong_user_step_up_and_rolls_back_audit_f
         .await
         .unwrap_err();
         assert_eq!(error.kind, Refusal::StepUpFailed);
-        assert_eq!(error.code, "unauthorized");
+        assert_eq!(error.code, "passkey_step_up_failed");
     }
-    assert_eq!(refused_count(&pool, org, "unauthorized").await, 2);
+    assert_eq!(refused_count(&pool, org, "passkey_step_up_failed").await, 2);
     sqlx::raw_sql("CREATE FUNCTION reject_complete_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='access_log_review.complete' THEN RAISE EXCEPTION 'test write failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER reject_complete_audit BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION reject_complete_audit()")
         .execute(&pool).await.unwrap();
     let step = serde_json::from_value(soft.step_up(&pool).await).unwrap();
