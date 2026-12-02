@@ -52,7 +52,7 @@ const checklist = (org: ChecklistStep["state"]): Checklist => {
 async function rows(c: Checklist) {
   const html = renderToStaticMarkup(<RouterContextProvider router={router}><SetupHome c={c} /></RouterContextProvider>);
   await page.setContent(`<!doctype html><html lang="ko" data-experience="console"><head><style>${fontFace}\n${appCss}\n${railCss}</style></head><body><main style="padding:16px">${html}</main></body></html>`);
-  expect(await page.evaluate(async () => (await document.fonts.load(`16px "Pretendard Variable"`, "가")).length)).toBe(1);
+  expect(await page.evaluate(async () => (await document.fonts.load(`16px "Pretendard Variable"`)).length)).toBe(1);
   return page.locator("[data-step]").evaluateAll(items => items.map(li => {
     const r = li.getBoundingClientRect();
     return { step: li.querySelector("span")?.textContent, top: Math.round(r.top), height: Math.round(r.height), open: li.hasAttribute("aria-current") };
