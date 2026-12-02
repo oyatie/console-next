@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -127,7 +128,16 @@ export function SidePane({
   const backRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const closeLabel = pane.closeLabel ?? t(kind === "related" ? "common.closeRelated" : "common.closePanel");
+
+  // Another record opens at its top: kept at the last one's offset, it is clamped part-way down and its controls
+  // move under the pointer as its reads land and its height changes.
+  useLayoutEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    // The record shown is the trigger, before it paints.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [pane.id]);
 
   useMountFocus(pane.id, () => {
     const singleCol = centerRef.current && getComputedStyle(centerRef.current).display === "none";
@@ -189,8 +199,10 @@ export function SidePane({
         </div>
       </header>
       <SidePanelReadContext value={true}>
+        {/* The router restores a scroll position by this id, else by the element's place in the page: one record's
+            position is never put on the next record shown in the same place. */}
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Scrollable read content must be keyboard reachable (WCAG 2.1.1). */}
-        <div className={s.paneBody} tabIndex={0}>
+        <div ref={bodyRef} className={s.paneBody} tabIndex={0} data-scroll-restoration-id={`${kind}-pane-${pane.id}`}>
           {pane.children}
         </div>
       </SidePanelReadContext>

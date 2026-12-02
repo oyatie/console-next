@@ -7419,7 +7419,7 @@ async fn verify_workflow_step_up(
             *principal.user_id.as_uuid(),
         )
         .await
-        .map_err(|_| WorkflowStudioError::unauthorized("passkey step-up failed"))?;
+        .map_err(|_| WorkflowStudioError::step_up_failed("passkey step-up failed"))?;
     Ok(())
 }
 
@@ -7704,8 +7704,9 @@ impl WorkflowStudioError {
         Self::from(KernelError::validation(message.into()))
     }
 
-    fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, "unauthorized", message)
+    /// Not `unauthorized`: a client renews an expired token on that code and sends the command again.
+    fn step_up_failed(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, "passkey_step_up_failed", message)
     }
 
     fn unavailable(message: impl Into<String>) -> Self {

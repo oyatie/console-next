@@ -13,8 +13,7 @@
 //! Each write is skipped when already there, so a replayed settle (a second
 //! apply, or one after a failure here) completes the run without doubling.
 
-use console_entity_adapter_postgres::employment_hire::{hire_in_tx, initial_placement_start};
-use console_entity_adapter_postgres::employment_moves::MoveWrite;
+use console_entity_adapter_postgres::employment_hire::hire_all_in_tx;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use serde_json::{Value, json};
 use sqlx::Postgres;
@@ -147,59 +146,27 @@ async fn ledger(
     Ok(inserted.is_some())
 }
 
-/// The first assignment of a current person the plan placed, unless they
-/// have one already.
+/// The first assignment of each current person the plan placed who has none
+/// yet, in one write, with its `placed` effect; how many were placed. A
+/// workplace closed after the apply re-planned (which re-checks it) leaves its
+/// people unplaced rather than a settle that can never finish.
 async fn place(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    org: Uuid,
-    actor: Uuid,
-    employee: Uuid,
-    person: &Value,
-) -> Result<Option<Uuid>, HrError> {
-    let Some(workplace) = person["workplace_id"].as_str() else {
-        return Ok(None);
-    };
-    let placed: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM employment_assignments \
-         WHERE org_id = $1 AND employee_id = $2 AND superseded_at IS NULL)",
-    )
-    .bind(org)
-    .bind(employee)
-    .fetch_one(tx.as_mut())
-    .await?;
-    if placed || person["status"] == "EXITED" {
-        return Ok(None);
+    (org, actor, run): (Uuid, Uuid, Uuid),
+    people: &[(Uuid, &Value)],
+) -> Result<usize, HrError> {
+    let mut hires = Vec::with_capacity(people.len());
+    for (employee, person) in people {
+        let workplace = Uuid::parse_str(person["workplace_id"].as_str().unwrap_or_default())
+            .map_err(|_| HrError::internal("stored import plan has a malformed workplace id"))?;
+        let hire = parse_yyyy_mm_dd(person["hire_date"].as_str().unwrap_or_default())?;
+        hires.push((*employee, workplace, hire));
     }
-    let workplace = Uuid::parse_str(workplace)
-        .map_err(|_| HrError::internal("stored import plan has a malformed workplace id"))?;
-    let hire = parse_yyyy_mm_dd(person["hire_date"].as_str().unwrap_or_default())?;
-    let command_id = Uuid::new_v4();
-    let write = MoveWrite {
-        org_id: org,
-        employee_id: employee,
-        actor_id: actor,
-        command_id,
-    };
-    let from = initial_placement_start(tx.as_mut(), workplace, hire)
+    let assigned = hire_all_in_tx(tx.as_mut(), org, actor, &hires)
         .await
         .map_err(coded)?;
-    match hire_in_tx(tx.as_mut(), write, workplace, from).await {
-        Ok(_) => Ok(Some(
-            sqlx::query_scalar(
-                "SELECT id FROM employment_assignments \
-                 WHERE org_id = $1 AND employee_id = $2 AND command_id = $3",
-            )
-            .bind(org)
-            .bind(employee)
-            .bind(command_id)
-            .fetch_one(tx.as_mut())
-            .await?,
-        )),
-        // Closed after the apply re-planned (which re-checks it): the person
-        // stays unplaced rather than a settle that can never finish.
-        Err(error) if error.code == Some("workplace_not_open") => Ok(None),
-        Err(error) => Err(coded(error)),
-    }
+    super::effects::record_all(tx, org, run, "placed", &assigned).await?;
+    Ok(assigned.len())
 }
 
 /// Records the profile, placement and ledger rows of the rows `keys` of an
@@ -227,6 +194,7 @@ pub async fn record_import_facts(
     // W12: the staged mobile phones of these rows, taken (deleted) as they are stored.
     let phones = crate::import::phones::take(tx, org, run, keys).await?;
     let mut recorded = Recorded::default();
+    let mut placing = Vec::new();
     for (source_key, employee, outcome, row) in &rows {
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
@@ -243,9 +211,8 @@ pub async fn record_import_facts(
             if first_sex(tx, (org, actor, run, *employee), person).await? {
                 recorded.ledgered += 1;
             }
-            if let Some(assignment) = place(tx, org, actor, *employee, person).await? {
-                super::effects::record(tx, org, run, *employee, "placed", assignment).await?;
-                recorded.placed += 1;
+            if person["workplace_id"].is_string() && person["status"] != "EXITED" {
+                placing.push((*employee, person));
             }
             continue;
         }
@@ -263,6 +230,7 @@ pub async fn record_import_facts(
             }
         }
     }
+    recorded.placed = place(tx, (org, actor, run), &placing).await?;
     Ok(recorded)
 }
 

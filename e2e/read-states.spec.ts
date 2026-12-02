@@ -10,6 +10,7 @@ import { go, routeReady, vendorPage } from "./flows";
 import { expectStable } from "./stability";
 import { setupCompany, startOperations, tenantBeforeSetup } from "./setup-flows";
 import { registerCommit } from "./helpers/register";
+import { expectHeldReadLayout } from "./helpers/read";
 
 const record = randomUUID();
 const routes = [
@@ -109,41 +110,46 @@ test.describe("one state contract across console routes", () => {
     });
   }
 
-  for (const { path, read } of routes) {
-    test(`${path.replaceAll(record, "$id")}: held reads and 503 keep the shell, with a retry and reference`, async () => {
-      const page = await context(path).newPage();
-      let held = true;
-      let release!: () => void;
-      const wait = new Promise<void>(resolve => { release = resolve; });
-      await page.route("**/api/**", async route => {
-        if (route.request().method() !== "GET" || new URL(route.request().url()).pathname !== read) return route.continue();
-        if (held) await wait;
-        await route.fulfill(failure(503));
-      });
-      try {
-        // A fresh tab must restore its session before issuing the protected read. Time the
-        // loading UI from that read, holding its answer until the shell and skeleton are visible.
-        await Promise.all([
-          page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === read),
-          page.goto(path),
-        ]);
-        await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
-        await expect(page.getByRole("main").locator('[aria-busy="true"]').last()).toBeVisible({ timeout: 1500 });
-        await expect(page.getByRole("main").locator("[data-read-layout]").last()).toBeVisible({ timeout: 1500 });
-        held = false;
-        release();
-        await expect(page.getByRole("main").getByText("불러오지 못했습니다", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
-        await expect(page.getByRole("main").getByRole("button", { name: "다시 불러오기", exact: true }).first()).toBeVisible();
-        await expect(page.getByRole("main").getByText(reference, { exact: true }).first()).toBeVisible();
-        await expect(page.getByText("화면을 표시하지 못했습니다", { exact: true })).toHaveCount(0);
-        await expectAccessible(page, `${path} read failure`);
-      } finally {
-        held = false;
-        release();
-        await page.unrouteAll({ behavior: "wait" });
-        await page.close();
-      }
+  // `phase` also holds the shell's phase read (/access/me), as a loaded server answers it late.
+  const heldReads = (path: string, read: string, phase = false) => async () => {
+    const page = await context(path).newPage();
+    let held = true;
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/**", async route => {
+      const { pathname } = new URL(route.request().url());
+      if (phase && pathname === "/api/v1/access/me" && held) await wait;
+      if (route.request().method() !== "GET" || pathname !== read) return route.continue();
+      if (held) await wait;
+      await route.fulfill(failure(503));
     });
+    try {
+      // A fresh tab must restore its session before issuing the protected read. Time the
+      // loading UI from that read, holding its answer until the shell and skeleton are visible.
+      await Promise.all([
+        page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === read),
+        page.goto(path),
+      ]);
+      await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
+      await expectHeldReadLayout(page.getByRole("main"));
+      held = false;
+      release();
+      await expect(page.getByRole("main").getByText("불러오지 못했습니다", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("main").getByRole("button", { name: "다시 불러오기", exact: true }).first()).toBeVisible();
+      await expect(page.getByRole("main").getByText(reference, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText("화면을 표시하지 못했습니다", { exact: true })).toHaveCount(0);
+      await expectAccessible(page, `${path} read failure`);
+    } finally {
+      held = false;
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+      await page.close();
+    }
+  };
+  test(`/people/$id?act=menu: a phase read slower than the loading window keeps a loading state in sight`, heldReads(`/people/${record}?act=menu`, `/api/v1/employees/${record}`, true));
+
+  for (const { path, read } of routes) {
+    test(`${path.replaceAll(record, "$id")}: held reads and 503 keep the shell, with a retry and reference`, heldReads(path, read));
 
     test(`${path.replaceAll(record, "$id")}: a failed cold refresh stays inside the shell and recovers`, async () => {
       const page = await context(path).newPage();

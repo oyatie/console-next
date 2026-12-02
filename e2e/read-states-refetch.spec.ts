@@ -7,6 +7,7 @@ import { apiOf, bearerOf, stepUpAssertion } from "./helpers/api";
 import { go, kstDate, registerEmployee, routeReady } from "./flows";
 import { EXEC_NAME, SETUP_DEPARTMENT, setupCompany, tenantBeforeSetup } from "./setup-flows";
 import { openAsOf } from "./dates";
+import { expectHeldReadLayout } from "./helpers/read";
 
 const cases = [
   { path: "/inbox", read: "/api/v1/me/action-inbox", button: /^요청한 일/ },
@@ -86,7 +87,8 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
   for (const row of cases) {
     const resolve = (value: string) => value.replace("$entityRead", `/api/v1/legal-entities/${entity.split("/").pop()}`).replace("$entity", entity).replace("$site", site).replace("$role", role.id);
     const name = `${row.path} ${"date" in row ? "date" : "search" in row ? "search" : "select" in row ? row.select : row.button}`;
-    for (const first of [true, false]) test(`${name}: held ${first ? "first load" : "refetch"}`, async () => {
+    // A record's first load also runs behind a late phase read (/access/me), as a loaded server answers it.
+    for (const [first, phase] of [[true, false], [false, false], ...(row.path === "$entity" ? [[true, true]] : [])] as [boolean, boolean][]) test(`${name}: held ${first ? "first load" : "refetch"}${phase ? " behind a late phase read" : ""}`, async () => {
       const page = await admin.context().newPage();
       const read = resolve(row.read);
       let held = first;
@@ -94,6 +96,7 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
       const wait = new Promise<void>(done => { release = done; });
       let requested = false;
       await page.route("**/api/**", async route => {
+        if (phase && held && new URL(route.request().url()).pathname === "/api/v1/access/me") await wait;
         if (row.path === "/inbox" && !first && route.request().method() === "GET" && new URL(route.request().url()).pathname === "/api/v1/users/me") {
           const response = await route.fetch();
           const data = await response.json();
@@ -120,8 +123,7 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
         await expect(page.getByRole("navigation", { name: "주 메뉴" })).toBeVisible({ timeout: 1500 });
         if (first) {
           await expect.poll(() => requested).toBe(true);
-          await expect(main.locator('[aria-busy="true"]').last()).toBeVisible({ timeout: 1500 });
-          await expect(main.locator("[data-read-layout]").last()).toBeVisible({ timeout: 1500 });
+          await expectHeldReadLayout(main);
           return;
         }
         if ("finished" in arrival) await arrival.finished();

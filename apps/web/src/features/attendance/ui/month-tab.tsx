@@ -53,18 +53,23 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const month = search.month ?? todayKst().slice(0, 7);
-  const days = useMemo(() => daysOf(month), [month]);
   const gridRead = monthGridPages(month, search.wp, search.unit);
   // A month a command changed since it was read (a schedule just assigned) is drawn once re-read, not swapped under
   // input; stepped onto, the month on screen stays until then.
   const grid = useFreshOnArrival(useInfiniteQuery({ ...gridRead, placeholderData: keepPreviousData }), gridRead, true);
   const firstPage = grid.data?.pages[0];
+  // The month on screen stays whole: its rows under its own days, its drafts and its labels. The stepper and the next
+  // step follow the month asked for.
+  const shown = grid.isPlaceholderData ? firstPage?.month ?? month : month;
+  // Under a stepper or scope that names another read, the rows on screen are shown, never edited or saved, until it lands.
+  const held = grid.isPlaceholderData;
+  const days = useMemo(() => daysOf(shown), [shown]);
   const rows: GridRow[] = useMemo(() => grid.data?.pages.flatMap((p) => p.rows) ?? [], [grid.data]);
   const total = firstPage?.people_total ?? 0;
   const workPatternSummary = firstPage?.work_pattern_summary ?? null;
   const serverSummary = firstPage?.summary;
   const monthState = useMemo(() => pageState(rows.map((r) => r.month_state)), [rows]);
-  const store = useDrafts(`${month}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
+  const store = useDrafts(`${shown}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
   const online = useOnline();
   const narrow = useNarrow();
   // Keep hook indices 0..5 stable for unit-test mocks.
@@ -91,12 +96,13 @@ export function MonthTab({ head }: { head?: ReactNode }) {
     setDayMode("view");
     setDock({ kind: "day", employeeId, date, own });
   };
+  const openSave = () => (held ? setNote(t("attendanceRecords.grid.held")) : setDock({ kind: "save" }));
   const closeDock = () => {
     setDayMode("view");
     setDock(null);
   };
   const act = (a: GridAct) => {
-    if (a.kind === "save") setDock({ kind: "save" });
+    if (a.kind === "save") openSave();
     else if (a.kind === "month") go({ month: shiftMonth(month, a.step) });
     else if (a.kind === "note") setNote(a.message);
     else if (a.kind === "assign") setAssign({ kind: "PERSON", id: a.row.employee_id, name: a.row.name });
@@ -106,10 +112,11 @@ export function MonthTab({ head }: { head?: ReactNode }) {
     const { employee_id, work_date } = splitKey(key);
     setRange(at(employee_id, work_date));
   };
+  const saving = dock?.kind === "save" && drafts.length > 0 && !held;
   const saveWhy = !online ? t("attendanceRecords.save.offline") : null;
   const empty = grid.isSuccess && firstPage !== undefined && total === 0;
   const saveButton = (
-    <Button variant={dock ? "secondary" : "primary"} disabled={!!saveWhy} onClick={() => setDock({ kind: "save" })}>
+    <Button variant={dock ? "secondary" : "primary"} disabled={!!saveWhy} onClick={openSave}>
       {t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} />
     </Button>
   );
@@ -141,7 +148,7 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const notes = (
     <>
       {!online && <Banner tone="warn">{t("attendanceRecords.offline")}</Banner>}
-      <MonthStateBanner state={monthState} month={month} />
+      <MonthStateBanner state={monthState} month={shown} />
       {focusDraft && focusState && !focusState.ok && (
         <Banner tone="danger" actions={fix ? <Button size="sm" onClick={() => store.put(focusKey!, { ...focusDraft, value: fix })}>{t("attendanceRecords.fix.use", { value: fix })}</Button> : undefined}>
           {t("attendanceRecords.status.refused", { value: focusDraft.value })} {refusalText(focusState.code)}
@@ -177,22 +184,22 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   ) : null;
   const overlays = (
     <>
-      {narrow && dock?.kind === "save" && drafts.length > 0 && (
-        <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={month} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
+      {narrow && saving && (
+        <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
       )}
       {undo && receipt && <UndoBatchSheet batchId={receipt.batch_id} saved={receipt.saved} month={month} onClose={() => setUndo(false)} onDone={(m) => (setUndo(false), setReceipt(null), setNote(m))} />}
       {assign && <PersonScheduleSheet target={assign} onClose={() => setAssign(null)} onAssigned={(message) => (setAssign(null), setNote(message))} />}
     </>
   );
 
-  const record = !narrow && dock?.kind === "save" && drafts.length > 0
+  const record = !narrow && saving
     ? {
         id: "save",
         label: t("attendanceRecords.save.title", { count: drafts.length }),
         title: t("attendanceRecords.save.title", { count: drafts.length }),
-        meta: monthText(month),
+        meta: monthText(shown),
         onClose: closeDock,
-        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={month} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />,
+        children: <SaveDock variant="pane" drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />,
       }
     : dock?.kind === "day"
       ? {
@@ -223,10 +230,11 @@ export function MonthTab({ head }: { head?: ReactNode }) {
       refusedDraftCount={bad.length}
       saveWhy={saveWhy}
       saveOpen={dock?.kind === "save"}
-      onOpenSave={() => setDock({ kind: "save" })}
+      onOpenSave={openSave}
       onGo={go}
       onInspectIssue={openIssue}
       store={store}
+      held={held}
       range={range}
       onRange={(r) => (setNote(null), setRange(r))}
       act={act}
@@ -255,14 +263,14 @@ export function MonthTab({ head }: { head?: ReactNode }) {
             <div className={s.gridCol}>
               {!rows.length ? emptyBlock : (
                 <>
-                  <MonthGridView rows={rows} total={total} days={days} store={store} range={range} onRange={(r) => (setNote(null), setRange(r))} act={act} />
+                  <MonthGridView rows={rows} total={total} days={days} store={store} held={held} range={range} onRange={(r) => (setNote(null), setRange(r))} act={act} />
                   {noScheduleBanner}
                   {moreButton}
                 </>
               )}
             </div>
-            {dock?.kind === "save" && drafts.length > 0 && (
-              <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={month} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
+            {saving && (
+              <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
             )}
             {dock?.kind === "day" && (
               <DayDock employeeId={dock.employeeId} date={dock.date} own={dock.own} onClose={closeDock} onRewrite={closeDock} onDone={(m) => (closeDock(), setNote(m))} />

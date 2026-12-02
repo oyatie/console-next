@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-# Prove this run's own commit, the dev tip when the schedule fires, with the database, live browser and route load suites.
+# Prove this run's own commit, the dev tip when the schedule fires or a dispatch on dev starts it, with the database, live
+# browser and route load suites. A dispatch takes no input, so it chooses no commit, run or image; on any other ref the run
+# plans nothing and calls no suite.
 # It is scheduled at 10:07 and 14:07 KST: GitHub starts scheduled runs hours late, and the first run should be proven
 # before the production host's 00:00-05:59 KST window closes. The second run is the backup when GitHub drops the first, and
 # proves a newer tip the same day when dev moved. A run calls no suite, and names why, when its commit is the one
@@ -12,6 +14,8 @@ on:
   schedule:
     - cron: '7 1 * * *'
     - cron: '7 5 * * *'
+  # GitHub runs schedules best effort and can drop them; a dispatch on dev proves the tip as a scheduled run does.
+  workflow_dispatch:
 permissions: {}
 concurrency:
   group: nightly-production

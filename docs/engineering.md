@@ -39,7 +39,9 @@ the journey specs, a pull request runs one (`e2e/performance/home-inbox.spec.ts`
 the nightly production run (`.github/workflows/e2e-live.yml`).
 
 The nightly production run is scheduled at 10:07 and 14:07 KST, often starts hours late, and tests the `dev` tip at
-that moment; production moves at most once a night, and the production host takes the proven candidate in its
+that moment. GitHub can also skip a schedule; then `gh workflow run nightly.yml --ref dev`, which takes no input, starts
+the same run at the tip under the same rules, and on any other ref it calls no suite. Production moves at most once a
+night, and the production host takes the proven candidate in its
 00:00-05:59 KST window. Only its first attempt calls suites, and it calls a suite only when all of these hold: the
 tip has a green first-attempt `dev` push platform run, and no platform run there, from any event, is red or re-run
 (it waits up to 100 minutes for unfinished ones); the newest `dev` push run of each release-gate workflow at the tip
@@ -72,6 +74,7 @@ When renaming a check, inspect the active repository rulesets read-only and upda
 | `deploy/gates.json` environment suites | Production selects suite runs by exact workflow filename |
 | `scripts/pull-measured-evidence.sh` and `scripts/pull_measured_evidence_test.py` | Evidence ingestion matches **Collect release test evidence** and reports its job ID in diagnostics |
 | `.github/workflows/promote.yml` | `workflow_run.workflows` and the proof job's `workflow_run.name` conditions match `Platform validation and images` and `Nightly production candidate` |
+| `.github/workflows/db-tests.yml`, `e2e-live.yml` and `route-load.yml` | Each concurrency group puts a run called by `Nightly production candidate` (its `github.workflow`) in the suite's nightly queue |
 | `deploy/gates.json` `suiteCallers` and `.github/workflows/nightly.yml` | Production reads suite jobs under the calling job whose `uses:` names the suite, by its exact display name plus ` / `. Caller files are only added to `suiteCallers`, never removed |
 | `.github/release-admission-policy.json` and `.github/release-admission.cjs` | The production signer binds dev pushes to the workflow name `ci` and path `.github/workflows/ci.yml`. Admission also checks the required job contexts |
 | `deploy/ci/promote.test.mjs`, `deploy/ci/gates.test.mjs`, `scripts/ci-backend.test.mjs` and `scripts/workflow-names.test.ts` | Fixtures and contract checks use the same display names, including reusable-workflow prefixes; dependency wiring still uses job IDs |

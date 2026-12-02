@@ -20,10 +20,10 @@ on:
 permissions: {}
 concurrency:
   # Separate queues keep dispatches, pushes and nightly runs from replacing each other's pending proof. A called run
-  # sees its caller's schedule event, which this workflow never has on its own.
+  # sees its caller's workflow name, so a nightly run, scheduled or dispatched, queues apart from a direct dispatch.
   group: >-
     db-tests-${{ github.event_name == 'pull_request' && github.ref ||
-    github.event_name == 'schedule' && 'nightly' ||
+    github.workflow == 'Nightly production candidate' && 'nightly' ||
     github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref) || 'trunk' }}
   cancel-in-progress: false
 

@@ -112,7 +112,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const ready = !access.isPending && !support.isPending && !me.isPending && (!checklistEnabled || !checklist.isPending) && (!modulesEnabled || !modules.isPending);
   const setupTargets = checklist.data?.steps.filter(s => s.state !== "blocked")
     .flatMap(s => { const target = fixFor(s.action); return target ? [target.to] : []; });
-  const [railTargets, setRailTargets] = useState<{ key: typeof railKey; pathname: string; phase: typeof phase; tenantName?: string; linkStatus?: "LINKED" | "UNLINKED"; value: typeof setupTargets; modules: typeof modules.data | null; access: typeof access.data; supportApproval: boolean }>();
+  const [railTargets, setRailTargets] = useState<{ key: typeof railKey; pathname: string; phase: typeof phase; tenantName?: string; linked?: boolean; value: typeof setupTargets; modules: typeof modules.data | null; access: typeof access.data; supportApproval: boolean }>();
   const modulesFault = modules.isError && !isAnswer(modules.error);
   const supportFault = support.isError && !isAnswer(support.error);
   const checklistFault = checklistEnabled && checklist.isError && !isAnswer(checklist.error);
@@ -134,11 +134,11 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const answered = ready && access.isSuccess && me.isSuccess && !supportFault;
   // Late readiness reads reveal entries on the next navigation, never between inputs.
   // A cold fault has no readiness snapshot; its first answer can recover immediately after retry.
-  if (answered && (railTargets?.key !== railKey || railTargets?.pathname !== pathname || modules.isSuccess && railTargets.modules == null)) setRailTargets({ key: railKey, pathname, phase, tenantName: me.data?.tenant?.name, linkStatus: me.data?.employee_link_status, value: setupTargets,
+  if (answered && (railTargets?.key !== railKey || railTargets?.pathname !== pathname || modules.isSuccess && railTargets.modules == null)) setRailTargets({ key: railKey, pathname, phase, tenantName: me.data?.tenant?.name, linked: me.data?.employee_link_status === "LINKED", value: setupTargets,
     access: access.data, supportApproval: support.isSuccess && !!support.data?.can_approve,
     modules: modules.isSuccess ? modules.data : modulesFault && savedRail.key === railKey ? savedRail.answer?.context.modules : undefined });
   const answer = useMemo(() => answered && railTargets?.access ? { access: railTargets.access, supportApproval: railTargets.supportApproval,
-    tenantName: railTargets.tenantName, linkStatus: railTargets.linkStatus, context: { pathname, phase: railTargets?.phase, setupTargets: railTargets?.value,
+    tenantName: railTargets.tenantName, linked: railTargets.linked, context: { pathname, phase: railTargets?.phase, setupTargets: railTargets?.value,
       modules: modules.isSuccess ? railTargets?.modules : modulesFault ? railTargets?.modules ?? null : undefined } } : undefined,
   [answered, pathname, railTargets, modules.isSuccess, modulesFault]);
   if (answer && savedRail.answer !== answer) setSavedRail({ key: railKey, answer });
@@ -192,7 +192,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   );
   // A fault draws the remembered menu and, from the same answer, the tenant and the reader's link beside it: other words
   // in the bar would fold that menu in other room, and another link would swap the phone's self-service bar.
-  const profile = identity.data ?? (displayed && { employee_link_status: displayed.linkStatus });
+  const profile = identity.data ?? (displayed && { employee_link_status: displayed.linked === undefined ? undefined : displayed.linked ? "LINKED" : "UNLINKED" });
   const isSelfService =
     !platform &&
     profile?.employee_link_status === "LINKED" &&

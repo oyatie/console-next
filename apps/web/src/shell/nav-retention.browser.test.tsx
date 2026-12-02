@@ -175,6 +175,10 @@ for (const engine of [browserEngine()]) test.each([["UNLINKED", "OPERATING"], ["
     const before = await bar();
     expect(before.brand).toBe(user.tenant!.name + (phase === "SETUP" ? t("shell.phase.setup") : ""));
     expect(before.menu.includes("/me/desk")).toBe(link === "LINKED");
+    // The bar needs one bit of the reader's link, so storage keeps that bit and never the status the server answered.
+    const stored = await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("console.nav.")).map(key => localStorage.getItem(key)!));
+    expect(stored.length).toBeGreaterThan(0);
+    for (const value of stored) expect(value).not.toMatch(/LINKED|employee_link_status|linkStatus/);
     await page.route("**/api/v1/users/me", route => route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }));
     await page.reload();
     await element(rail.getByRole("link").first()).toBeVisible();

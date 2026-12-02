@@ -23,13 +23,15 @@ export function useCodeSearch(key: RefListKey, title?: string) {
   const [query, setQuery] = useState("");
   const q = useSettled(query.trim());
   // The list's state comes from its unfiltered read, so a search that fails or is still loading never turns a
-  // loaded list into "not loaded" (and never swaps the field's shape under the pointer); the last page stays meanwhile.
+  // loaded list into "not loaded" (and never swaps the field's shape under the pointer); the last page keeps it ready.
   const head = useQuery({ ...codesQuery(key, ""), retry: false });
   const r = useQuery({ ...codesQuery(key, q), retry: false, placeholderData: keepPreviousData });
   const info = head.data?.list;
   const list: CodeList = { title: info?.title ?? title ?? t(`entity.list.${key as "tax_office" | "nts_industry_code"}`), version: info?.version ?? undefined, loaded: info?.status === "LOADED" };
-  const options: CodeOption[] = (r.data?.items ?? []).map((i) => ({ code: i.code, label: i.label, context: i.parent_label ?? undefined, isAbstract: i.abstract_workplace ?? undefined }));
-  return { query, setQuery, list, options, loading: r.isFetching, ready: r.isSuccess };
+  // Only the answer to the text as typed is offered: an earlier text's page is replaced when that answer lands, mid-press too.
+  const answered = q === query.trim() && !r.isPlaceholderData;
+  const options: CodeOption[] = answered ? (r.data?.items ?? []).map((i) => ({ code: i.code, label: i.label, context: i.parent_label ?? undefined, isAbstract: i.abstract_workplace ?? undefined })) : [];
+  return { query, setQuery, list, options, loading: !answered || r.isFetching, ready: r.isSuccess };
 }
 
 /**

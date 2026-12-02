@@ -81,7 +81,8 @@ export function Members({
           {joinerNote}
         </p>
       )}
-      {directory && <QueryState q={{ ...preHireQ, data: preHire }} inline own={() => t("orgStructure.members.joinersFailed")} loading={<p className={css.note} role="status">{t("enum.employeeStatus.PRE_HIRE")} · {t("common.loading")}</p>}>{() => null}</QueryState>}
+      {/* Announced, not drawn: a line that went away when no joiner came would pull a panel scrolled to its end. */}
+      {directory && <QueryState q={{ ...preHireQ, data: preHire }} inline own={() => t("orgStructure.members.joinersFailed")} loading={<p className="sr-only" role="status">{t("enum.employeeStatus.PRE_HIRE")} · {t("common.loading")}</p>}>{() => null}</QueryState>}
       {held > 0 ? (
         <ul className={css.list} aria-busy="true">
           {Array.from({ length: held }, (_, i) => <li key={i}><span className={css.av} aria-hidden /></li>)}

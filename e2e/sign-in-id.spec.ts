@@ -57,7 +57,7 @@ async function signInById(page: Page, id: string) {
   await named;
 }
 
-test("sign-in ID: handed over with the code, identifier-first, the button, autofill, and unknown IDs read as no passkey", async ({ browser, browserName }) => {
+test("sign-in ID: handed over with the code, identifier-first, the button, autofill, and unknown IDs read as no passkey", async ({ browser }) => {
   const { admin, domain } = await tenant(browser, "signinid");
   const { code, signInId } = await invite(admin, "김아이디", "kim.id", true);
   expect(signInId).toBe(`kim.id@${domain}`);
@@ -92,13 +92,14 @@ test("sign-in ID: handed over with the code, identifier-first, the button, autof
   await kim.getByRole("button", { name: "아이디로 계속" }).click();
   await expect(kim.getByText("기호로 시작하거나 끝나거나 연달아 쓸 수 없습니다")).toBeVisible();
 
-  // Autofill: a new page, the same passkey, nobody pressing anything. Chromium's virtual authenticator answers a
-  // conditional request at once; Playwright's Firefox credentials only answer a modal one, so there the field offers it.
+  // Autofill: a new page, the same passkey, nobody pressing anything. Both engines' test authenticators answer a
+  // conditional request at once (Playwright's Firefox credentials ignore mediation), so the page signs itself in and
+  // leaves the login screen, then the shell loads; the field's autocomplete is proven above, where autofill is paused.
   const page = await (await newContext(browser)).newPage();
   await (await virtualAuthenticator(page)).import(await authenticatorOf(kim).export());
   await page.goto("/login");
-  if (browserName === "chromium") await signedIn(page);
-  else await expect(idField(page)).toHaveAttribute("autocomplete", "username webauthn");
+  await expect(page).not.toHaveURL(/\/login/);
+  await signedIn(page);
   await page.context().close();
 });
 

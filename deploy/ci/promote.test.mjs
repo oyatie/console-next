@@ -75,8 +75,10 @@ test('proof promotes preview for a dev push or a dispatch, and production only f
     for (const [context, inputs, environment] of [
       [{event:{workflow_run:{event:'push', id:42}}}, {}, 'preview'],
       [{event:{}}, {platform_run_id:'42'}, 'preview'],
-      [{event:{workflow_run:{event:'schedule', id:77}}}, {}, 'production'],
+      // A nightly run dispatched on dev, which takes no input, proves its commit as a scheduled one does.
+      ...['schedule', 'workflow_dispatch'].map(event => [{event:{workflow_run:{event, id:77}}}, {}, 'production']),
     ]) {
+      if (environment === 'production') nightly.event = context.event.workflow_run.event;
       rmSync('promotion-proof.json', {force:true});
       const outputs = {};
       await runProof(github, {setOutput:(key, value) => { outputs[key] = value; }}, {env:{
@@ -86,6 +88,11 @@ test('proof promotes preview for a dev push or a dispatch, and production only f
       assert.equal(outputs.sha, sha);
       assert.equal(JSON.parse(readFileSync('promotion-proof.json')).sha, sha);
     }
+    // A dispatch of promotion that names a dispatched nightly run reads it as a platform run, and refuses it.
+    rmSync('promotion-proof.json', {force:true});
+    await assert.rejects(runProof(github, {setOutput:() => assert.fail('no output')}, {env:{
+      GITHUB_WORKSPACE:workspace, GITHUB_REPOSITORY:repository, ...env({event:{}}, {platform_run_id:'77'})}}), /PROMOTE_FORK/);
+    assert.equal(existsSync('promotion-proof.json'), false);
     // A nightly run that shipped nothing leaves promotion nothing to publish, and it says why without failing. A green run
     // that called no suite, such as one that skipped or waited, is no fresh green.
     for (const [change, reason] of [
@@ -116,10 +123,13 @@ test('proof runs on dev for a dispatch, a green platform push or a green nightly
   const evaluate = github => Boolean(runInNewContext(condition, {github:{repository, ref:'refs/heads/dev', event:{}, ...github}}));
   assert.equal(evaluate({event_name:'workflow_dispatch'}), true);
   assert.equal(evaluate({event_name:'workflow_dispatch', ref:'refs/heads/feature'}), false);
-  for (const run of [{}, {event:'schedule', name:nightly}]) assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...run}}}), true, JSON.stringify(run));
-  // The weekly platform schedule wakes nothing.
+  // A nightly run dispatched on dev, which takes no input, wakes it as a scheduled one does.
+  for (const run of [{}, {event:'schedule', name:nightly}, {event:'workflow_dispatch', name:nightly}])
+    assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...run}}}), true, JSON.stringify(run));
+  // Neither the weekly platform schedule nor a platform dispatch wakes it, nor a nightly run dispatched off dev.
   for (const change of [{conclusion:'failure'}, {event:'pull_request'}, {event:'workflow_dispatch'}, {event:'schedule'}, {name:nightly},
-    {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}])
+    {head_branch:'feature'}, {head_repository:{full_name:'fork/console'}}, {event:'workflow_dispatch', name:nightly, head_branch:'feature'},
+    {event:'workflow_dispatch', name:nightly, head_repository:{full_name:'fork/console'}}, {event:'workflow_dispatch', name:nightly, conclusion:'failure'}])
     assert.equal(evaluate({event_name:'workflow_run', event:{workflow_run:{...push, ...change}}}), false, JSON.stringify(change));
   // Every other job, including the signing one, waits for a proof that named a commit.
   // Neither case nor a space before the parenthesis hides a status function.
@@ -822,6 +832,25 @@ test('production attests every accepted run, including two for a suite proven by
     assert.deepEqual(fixture.attested().suites, [['db-tests.yml', 1], ['db-tests.yml', nightly.id], ['e2e-live.yml', nightly.id],
       ['e2e-live.yml', 4], ['route-load.yml', nightly.id], ['route-load.yml', 4]].map(([workflow, id]) => ({workflow, id, run_attempt:1})));
   } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+});
+
+test('a nightly run dispatched on dev publishes production as a scheduled one does; one dispatched off dev proves nothing', async () => {
+  for (const head_branch of ['dev', 'feature']) {
+    const suites = candidateEvidence();
+    Object.assign(suites.caller, {event:'workflow_dispatch', head_branch});
+    const fixture = await publishingFixture({github:suites.github});
+    try {
+      const result = await fixture.publish();
+      if (head_branch === 'dev') {
+        assert.equal(result.published, true);
+        assert.deepEqual(fixture.attested().suites, acceptedRuns);
+      } else {
+        assert.deepEqual(result, {published:false, code:'PROMOTE_SUITES',
+          summary:'production not published: e2e-live.yml (missing candidate run), route-load.yml (missing candidate run)'});
+        assert.equal(fixture.calls.length, 0, 'refused before reading or writing artifacts');
+      }
+    } finally { rmSync(fixture.directory, {recursive:true, force:true}); }
+  }
 });
 
 for (const [reason, change, environment] of [

@@ -5,6 +5,8 @@
 mod common;
 #[path = "placement_dates/first_registration.rs"]
 mod first_registration;
+#[path = "placement_dates/hire_many.rs"]
+mod hire_many;
 #[path = "placement_dates/reads.rs"]
 mod reads;
 

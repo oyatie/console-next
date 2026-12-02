@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::dto::admin::{AdminCredentialResetRequest, AdminCredentialResetResponse};
 use crate::error::RestError;
 use crate::limits::DEFAULT_OTP_TTL;
-use crate::rate_limit::passkey_error;
+use crate::rate_limit::step_up_error;
 use crate::state::AuthRestState;
 
 pub(crate) async fn target_is_ops_holder(
@@ -67,7 +67,7 @@ pub(crate) async fn reset_other_ops_holder(
             *principal.user_id.as_uuid(),
         )
         .await
-        .map_err(|err| passkey_error(err, "passkey step-up failed"))?;
+        .map_err(step_up_error)?;
 
     let org = principal.org_id;
     let actor: UserId = principal.user_id;

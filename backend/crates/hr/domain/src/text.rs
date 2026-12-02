@@ -71,7 +71,8 @@ pub fn normalize_optional_limited_text(
     match normalize_optional_text(value) {
         Some(value) if value.chars().count() > max_chars => Err(KernelError::validation(format!(
             "{field} must be {max_chars} characters or fewer"
-        ))),
+        ))
+        .with_field(field)),
         value => Ok(value),
     }
 }

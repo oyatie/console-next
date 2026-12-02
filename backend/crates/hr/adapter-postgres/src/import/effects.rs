@@ -18,18 +18,37 @@ pub async fn record(
     effect: &str,
     target: Uuid,
 ) -> Result<(), HrError> {
+    record_all(tx, org, run, effect, &[(employee, target)]).await
+}
+
+/// [`record`] for many `(employee, target)` writes of one effect, in one statement.
+///
+/// # Errors
+/// A database error, including an invalid effect or mismatched tenant.
+pub async fn record_all(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    run: Uuid,
+    effect: &str,
+    writes: &[(Uuid, Uuid)],
+) -> Result<(), HrError> {
+    if writes.is_empty() {
+        return Ok(());
+    }
+    let (employees, targets): (Vec<Uuid>, Vec<Uuid>) = writes.iter().copied().unzip();
     sqlx::query(
         "INSERT INTO import_run_effects (org_id, run_id, employee_id, effect, target_id, target_digest) \
-         VALUES ($1, $2, $3, $4, $5, CASE WHEN $4 = 'profile_created' THEN \
+         SELECT $1, $2, w.employee, $3, w.target, CASE WHEN $3 = 'profile_created' THEN \
            (SELECT encode(sha256(convert_to(to_jsonb(p)::text,'UTF8')),'hex') FROM employee_employment_profiles p \
-            WHERE p.org_id=$1 AND p.employee_id=$5) END) \
+            WHERE p.org_id=$1 AND p.employee_id=w.target) END \
+         FROM unnest($4::uuid[], $5::uuid[]) w(employee, target) \
          ON CONFLICT (org_id, run_id, employee_id, effect, target_id) DO NOTHING",
     )
     .bind(org)
     .bind(run)
-    .bind(employee)
     .bind(effect)
-    .bind(target)
+    .bind(employees)
+    .bind(targets)
     .execute(tx.as_mut())
     .await?;
     Ok(())

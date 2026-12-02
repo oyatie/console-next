@@ -9,8 +9,8 @@ use crate::error::RestError;
 use crate::limits::DEFAULT_OTP_TTL;
 use crate::otp::authorizable_target_branches;
 use crate::rate_limit::RateLimitEndpoint;
-use crate::rate_limit::passkey_error;
 use crate::rate_limit::rate_limit_caller;
+use crate::rate_limit::step_up_error;
 use crate::state::AuthRestState;
 use crate::util::forbidden_if_unauthorized;
 use crate::util::parse_roles;
@@ -191,7 +191,7 @@ pub(crate) async fn issue_admin_otp(
             *principal.user_id.as_uuid(),
         )
         .await
-        .map_err(|err| passkey_error(err, "passkey step-up failed"))?;
+        .map_err(step_up_error)?;
     let org = principal.org_id;
     let actor = principal.user_id;
     let target = body.user_id;
@@ -337,7 +337,7 @@ pub(crate) async fn admin_credential_reset(
             *principal.user_id.as_uuid(),
         )
         .await
-        .map_err(|err| passkey_error(err, "passkey step-up failed"))?;
+        .map_err(step_up_error)?;
 
     let org = principal.org_id;
     let actor = principal.user_id;

@@ -16,7 +16,8 @@ import { EntityError } from "./entity-error";
 
 export function WorkplaceClosureFilings({ workplaceId, closed }: { workplaceId: string; closed: boolean }) {
   const q = useQuery(closureFilingsQuery(workplaceId));
-  return <QueryState q={q} compact>{({ items }) => {
+  // Most open workplaces have no filings: a placeholder that then vanished would pull a panel scrolled to its end.
+  return <QueryState q={q} compact loading={null}>{({ items }) => {
     if (!closed && !items.length) return null;
     return <section aria-label={t("entityRecordClose.filing.title")}>
       <h3>{t("entityRecordClose.filing.title")}</h3>

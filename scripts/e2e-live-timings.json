@@ -1,0 +1,3535 @@
+{
+ "chromium": {
+  "access-hr-walk.spec.ts": {
+   "nFZtjQRZCpf6": 65.7
+  },
+  "access-log-api.spec.ts": {
+   "EDGq4zu3QQYp": 10.9,
+   "OI-ZvxquJfM4": 6.2
+  },
+  "access-log-review.spec.ts": {
+   "cG51TkrhEhR1": 10.8
+  },
+  "access-parity.spec.ts": {
+   "BVPu_YAGD_oY": 0
+  },
+  "access-roles.spec.ts": {
+   "Bfc2VyvmVNgt": 40.9
+  },
+  "access-same-name.spec.ts": {
+   "6L4BE6utpZIL": 35
+  },
+  "access-scope.spec.ts": {
+   "7cF_YIy7HYCQ": 34.4,
+   "WfvHOknXiEiQ": 25.9,
+   "hPLNFCaC6wB3": 32.8,
+   "nYSh24hS1gKW": 29.7,
+   "q4K8LZiqOyT6": 20.6,
+   "qJKe0j9_yZUW": 44
+  },
+  "account-link-guard.spec.ts": {
+   "ZQNoHAUJDdKw": 38.2
+  },
+  "account.spec.ts": {
+   "DPXxQ0X7ULKy": 2,
+   "jrCRC67uqtmM": 36.3,
+   "qXvekN7KKZTZ": 13.3,
+   "yLRNCVwhqlRO": 12.6
+  },
+  "accounts.spec.ts": {
+   "fPii0sayrnmo": 38.7
+  },
+  "admin-otp-single-use.spec.ts": {
+   "PGEDG8dCkUQx": 15
+  },
+  "approval-document.spec.ts": {
+   "8KZxfr1K85eB": 22.2
+  },
+  "approvals-list-api.spec.ts": {
+   "mAmEIk-c9_d2": 12.3
+  },
+  "asof-integrity.spec.ts": {
+   "KmQ5kdHXDKK3": 20.5,
+   "eWd9zd9XQWzp": 35.4
+  },
+  "asof-load.spec.ts": {
+   "NyWUJZS3ORtJ": 137.4
+  },
+  "asof-refusals.spec.ts": {
+   "pmfIXfM6ZzB5": 6.2
+  },
+  "asof-solo.spec.ts": {
+   "hJSiwjdwRRqa": 47
+  },
+  "attendance-access-log.spec.ts": {
+   "RBSKp0WQa205": 35.2
+  },
+  "attendance-approvals.spec.ts": {
+   "50E-GEozcKVk": 32.5
+  },
+  "attendance-close-scope.spec.ts": {
+   "xXiXyY9MsjMi": 24
+  },
+  "attendance-closed-month.spec.ts": {
+   "jyUASxiEIw0B": 51.9
+  },
+  "attendance-grammar.spec.ts": {
+   "PV2B-7oRzxLJ": 34.3,
+   "fxJzkyTGmbZy": 39.5
+  },
+  "attendance-grid-safety.spec.ts": {
+   "3m74oXHHxWer": 51.2,
+   "3t7geFCPqhhF": 38
+  },
+  "attendance-import-authority.spec.ts": {
+   "EJjmd8aNHGRq": 11.2
+  },
+  "attendance-long-span.spec.ts": {
+   "uOiRFz1VFLcv": 39
+  },
+  "attendance-overview-api.spec.ts": {
+   "uJSKxibkbFy-": 30.2
+  },
+  "attendance-paste-native.spec.ts": {
+   "0sBeXhOyXoO2": 38.6,
+   "HVxREiIR0jo-": 35
+  },
+  "attendance-records-security.spec.ts": {
+   "N3WBaiP2B4N7": 40.6,
+   "SIrEbH3lj_Rq": 46.2,
+   "YxDm0UZRxyCf": 36,
+   "aF1ZFtK_LUqV": 31.2
+  },
+  "attendance-records.spec.ts": {
+   "1n8CKIiEVyvr": 52.7,
+   "_z7hV45Dy0eP": 30.5
+  },
+  "attendance-rowid.spec.ts": {
+   "EBTwKsAEmhIC": 59
+  },
+  "attendance-schedule.spec.ts": {
+   "wjaN_TbsiLQS": 48.4
+  },
+  "attendance-timestamps.spec.ts": {
+   "D9Lph70lhwdo": 12.4
+  },
+  "attendance-tree.spec.ts": {
+   "rD7nkCFJZEuO": 51.1
+  },
+  "attendance-unscheduled.spec.ts": {
+   "rw6JrN1sUV1L": 56.9
+  },
+  "attendance-week52-totals.spec.ts": {
+   "qbEmArGBoq18": 53.8
+  },
+  "attendance-weekly-limits.spec.ts": {
+   "LJ7i7URoE0IY": 21.7
+  },
+  "certificates.spec.ts": {
+   "WHoqLXv-ejHn": 37.5
+  },
+  "chaos-people.spec.ts": {
+   "DOhUzfxh1fDM": 21,
+   "IhLBOGzv1kwK": 29.6,
+   "iW1R9Cryfa89": 21.7
+  },
+  "chaos-setup.spec.ts": {
+   "RRa4BsgeQyyv": 17.4,
+   "Tk6IH5bVoAnZ": 19.2
+  },
+  "chaos-stale.spec.ts": {
+   "7mbM8FvX0MGh": 19.8,
+   "HS0bHLNHXqLS": 33
+  },
+  "checks-audit.spec.ts": {
+   "MDrk3sbmElEZ": 0
+  },
+  "chunk-reload.spec.ts": {
+   "1IBTPsJvVkpA": 2.2,
+   "1Y-_pLCCsmyQ": 4.3,
+   "GQNWFiwS6ChF": 4.7,
+   "X1s86lTFlDN_": 9.6
+  },
+  "company-domain.spec.ts": {
+   "artpMzNYQ2HI": 13.7
+  },
+  "components/collections.spec.ts": {
+   "y-lBeFSmxBm4": 30.9
+  },
+  "components/controls.spec.ts": {
+   "SF_2rMKp-CNf": 0,
+   "dTbc2dbapZKr": 0
+  },
+  "components/pickers.spec.ts": {
+   "2vLF7EShtPbR": 0,
+   "CQDirUIZ2_1U": 0,
+   "HXcuEKsFm7Zb": 0,
+   "PagyTSMCaDSk": 0,
+   "_s0dpvafks2B": 0,
+   "sv0yx8238h9K": 0
+  },
+  "composer-readiness.spec.ts": {
+   "KPSpeHFEn3tm": 9.1
+  },
+  "context-lifetime.spec.ts": {
+   "BPX75oWll9mQ": 0.1,
+   "T7g-Zz1FLruv": 0.1
+  },
+  "contract-wage-conflict.spec.ts": {
+   "8SGdcF5rOyP6": 32.1
+  },
+  "crud-people.spec.ts": {
+   "BF7eLDeWnQTi": 31.9,
+   "Q4QwA-fq1QV7": 34.3,
+   "kuOj-SYlhX8x": 24.2
+  },
+  "crud-structure.spec.ts": {
+   "_zQYT2XbPh3n": 29.8
+  },
+  "d26-solo-exit.spec.ts": {
+   "zhAvOcJb-6zZ": 33.7
+  },
+  "date-locale.spec.ts": {
+   "mBeC9xWsTbZp": 15.4,
+   "paukk0l4bKj5": 15.2
+  },
+  "dead-controls.spec.ts": {
+   "OKSjZbVL1pPb": 53.3,
+   "PPKcoHFszK2D": 79.1
+  },
+  "dept-complete.spec.ts": {
+   "2M_w6e8RR8YU": 34.3,
+   "o4lHk6BpPX7D": 36.7
+  },
+  "dob-mask.spec.ts": {
+   "1PqNq4sOMjYT": 36,
+   "ptVoE_XuRl0w": 42.8
+  },
+  "emp/parity.spec.ts": {
+   "P5uZNKki62tt": 0
+  },
+  "emp/record-head.spec.ts": {
+   "RSMfP-mS0v-i": 40.6,
+   "dIKCIZxn1aoj": 49.9
+  },
+  "emp/record.spec.ts": {
+   "Xfuk09fftGp1": 74.6,
+   "bOgsLfQWHfYg": 65.8,
+   "gZ4kmbJRMF6q": 48.3
+  },
+  "employee-views.spec.ts": {
+   "9EQRBc3IFP77": 31
+  },
+  "employment-record.spec.ts": {
+   "sLHt9421oddD": 49.6
+  },
+  "entity-attach.spec.ts": {
+   "jVikCfSI7US4": 14.6
+  },
+  "entity-capture.spec.ts": {
+   "4kcrpFkkI2M3": 0.2,
+   "P1gNOQIGNKtV": 15.6,
+   "aM7sEysT7ADb": 12.6
+  },
+  "entity-close-exited.spec.ts": {
+   "e1gIQpfh7z1e": 38.5,
+   "yZ1s5FdlUhEq": 43.7
+  },
+  "entity-close-staffed.spec.ts": {
+   "dMx-qIAVHOW2": 33.4
+  },
+  "entity-close-withdraw.spec.ts": {
+   "SOyGC7B6Isug": 13
+  },
+  "entity-create.spec.ts": {
+   "DE0PLbcyzHsN": 12.9,
+   "drXaDSxlsQF4": 16,
+   "nfQxjbXeQKDk": 11.1
+  },
+  "entity-export-access-log.spec.ts": {
+   "LvpkXgztJjQj": 39
+  },
+  "entity-identifier-review.spec.ts": {
+   "iZyTuodLgbJT": 77.4
+  },
+  "entity-individual-trade-name.spec.ts": {
+   "S5m5exkhNVnU": 13.6,
+   "lYiw2oMSjHX_": 9.3
+  },
+  "entity-live-notice.spec.ts": {
+   "O39MaMe_3j3T": 23.9
+  },
+  "entity-name-en.spec.ts": {
+   "Y3bya8OLKpxp": 11.9,
+   "xIq9zoI6JJov": 26.3
+  },
+  "entity-name-evidence.spec.ts": {
+   "C8-k3XjxbT5w": 10.9,
+   "HJMdXocRKgAp": 11,
+   "hy-bi4RWwl_r": 25.6,
+   "mAkP8QwpJsQw": 19.5
+  },
+  "entity-no-ocr.spec.ts": {
+   "2a_gajeO4m4R": 9.7
+  },
+  "entity-nts-check.spec.ts": {
+   "njyBf1zRWTjE": 0,
+   "tV18mWBj0qpQ": 12.8
+  },
+  "entity-ops.spec.ts": {
+   "EaF57K7EQfOx": 22.9,
+   "belwM2QEjihw": 10,
+   "i4IH0ANYTVqW": 12.9
+  },
+  "entity-record-actions.spec.ts": {
+   "RkOaX_-aFmy-": 31.9,
+   "ShcIgAWbfQ9E": 32.7,
+   "s7KNIbM5LKYh": 30.3
+  },
+  "entity-record-fixes.spec.ts": {
+   "35FzovAgA0DL": 13.4,
+   "fESXzWuUkgpb": 11.9,
+   "iIQhxERoRBAu": 21.2
+  },
+  "entity-record.spec.ts": {
+   "DLLTy3dE-oDD": 36.8,
+   "L-yjL0xsongS": 19.7
+  },
+  "entity-reissue.spec.ts": {
+   "-EMhuoIub0N-": 21,
+   "Tm_eXO4GVzM_": 14.7,
+   "mvGC5IOmCymw": 12.6,
+   "nUQtheZRlIJB": 13.9
+  },
+  "entity-wizard-honesty.spec.ts": {
+   "L95aSucGzKL_": 11.3
+  },
+  "entity-wizard-layout.spec.ts": {
+   "b2j2QRIKcrlP": 6.9,
+   "d-ZHY0j9vRv0": 7.6
+  },
+  "exit-guards.spec.ts": {
+   "uiECTHttIdog": 45.3
+  },
+  "exit-short-tenure.spec.ts": {
+   "XKR98IbZIgY7": 25,
+   "xQWpbGtFyPy2": 25.8
+  },
+  "first-paint.spec.ts": {
+   "0UfiBfIMZM2g": 19,
+   "CP8sVMFlZDTW": 31.7,
+   "gPIP_NW8ZO8S": 4.4,
+   "ghME-IM8Qk7v": 19.8,
+   "ytRm1310Td6L": 3.4
+  },
+  "go-live-receipt.spec.ts": {
+   "abcgkBg-78dO": 21.4
+  },
+  "golive-blockers.spec.ts": {
+   "euK4UKD4Xr3p": 20
+  },
+  "grade-fix.spec.ts": {
+   "c8EDjjRYQQA0": 26.1,
+   "h9PACAsW4lAF": 36.2
+  },
+  "grant-delay.spec.ts": {
+   "JFqJZD8D3w4-": 31.5,
+   "n2et5DS6tncC": 26.5
+  },
+  "group-transfer.spec.ts": {
+   "oXMbkJn-juzT": 41.1,
+   "okoF9xNde8BH": 48.5
+  },
+  "guards.spec.ts": {
+   "BeFFOE15Z9V_": 71
+  },
+  "hcm.spec.ts": {
+   "z3XPeG3K-o-C": 75.8
+  },
+  "holidays-2027.spec.ts": {
+   "FDXVBYLOXEKP": 33
+  },
+  "home-inbox.spec.ts": {
+   "m8JHUhKXxYxO": 45.4
+  },
+  "home-truth.spec.ts": {
+   "0R3a9jm4X_qE": 26.7,
+   "nq3CMU_Epo_0": 43.4,
+   "rImZzJRSqMi7": 37.6
+  },
+  "ideal-first-run-access.spec.ts": {
+   "C52xCVIyI23z": 28.5,
+   "e3DFlW8BfLgm": 16.3
+  },
+  "ideal-first-run-preview.spec.ts": {
+   "LvNoQ-9YQGLM": 19.5,
+   "UCgDGvrk8ab5": 26.9
+  },
+  "ideal-first-run-rail.spec.ts": {
+   "Xe1HcAlvoy1y": 9.6,
+   "hjNDiPApEwbb": 8,
+   "ks2Xoe_T8YJq": 73
+  },
+  "ideal-first-run-terms-compat.spec.ts": {
+   "0XE-W8buD0wJ": 17
+  },
+  "ideal-ledger-conflict.spec.ts": {
+   "IMV6kp3acXuW": 33.5
+  },
+  "ideal-ledger.spec.ts": {
+   "HnH5RV_28bnD": 8.9,
+   "f3wVhU6CASJ_": 17.6,
+   "riq_jrCkaFmx": 22.5
+  },
+  "idle.spec.ts": {
+   "3YgWyuA05M7c": 6.3,
+   "D401ZMBKyr31": 4.8,
+   "GrlDzrYGKxlp": 12.1,
+   "Oy_kSl3pqq1s": 14.6,
+   "X9y01LBr9qMX": 13.4,
+   "XDPPlsHYmMJM": 28.9,
+   "_p5S46VXcz7E": 70.7,
+   "dcBC_RVESNx-": 15.2,
+   "hNFpBq4Nx4Jy": 11.6,
+   "i41DqKD-RtRB": 14
+  },
+  "import-reds-layout.spec.ts": {
+   "B-ZINHcJiLuY": 20.1,
+   "OH9fKSrXWTR8": 11.2
+  },
+  "import/any-layout.spec.ts": {
+   "W8uxHpcNa-O9": 50.7
+  },
+  "import/apply-lost.spec.ts": {
+   "FCem58DbXfKs": 32.8
+  },
+  "import/apply-refusals.spec.ts": {
+   "wTinKt5DM0sx": 43.5
+  },
+  "import/atomic-apply.spec.ts": {
+   "YbKAIlBLPFkG": 22.4,
+   "rCA1pHqNhR30": 22.6
+  },
+  "import/column-confirmation.spec.ts": {
+   "BWFXYKm72jOp": 13,
+   "XQCoH2YqhIXP": 14
+  },
+  "import/company-names.spec.ts": {
+   "7S19oChdE4dO": 34.5
+  },
+  "import/conflict-answers.spec.ts": {
+   "0j-eCnngeZfU": 31.8
+  },
+  "import/correctness.spec.ts": {
+   "fHv0rJOVIYLV": 33.9
+  },
+  "import/csv.spec.ts": {
+   "SgXh1g28UNYd": 30.3
+  },
+  "import/identifiers.spec.ts": {
+   "itGcB1ino2-h": 35.9
+  },
+  "import/large.spec.ts": {
+   "kQK6Q7u4Roed": 35.4
+  },
+  "import/queue-layout.spec.ts": {
+   "reMCcUfFloA0": 27.7
+  },
+  "import/reconcile.spec.ts": {
+   "jOn38nXp03nH": 33.9
+  },
+  "import/register-facts.spec.ts": {
+   "R1hDbIZKCc39": 32.2
+  },
+  "import/rollback.spec.ts": {
+   "DiYQFl-8yIW1": 32.5,
+   "EItJWtB6xfHe": 40.4,
+   "IeZtEUX4QpSp": 48.6,
+   "Q7yeyRxtgOs4": 54.6,
+   "ar8WbCCIRhZU": 41.5
+  },
+  "import/two-entities.spec.ts": {
+   "iFB-LnI08eFM": 35.4,
+   "lqGKMaIAyZ9K": 86.4,
+   "w-FkuvbC7doY": 17.3
+  },
+  "import/zip-headers.spec.ts": {
+   "-6OXBBflV-_Z": 12.1,
+   "A66Lbs1TVaAC": 11.3,
+   "Ffpa26mybIVS": 14.1,
+   "HX9a3wE93q0N": 11.1,
+   "aZr6O_Orzo5N": 10.9
+  },
+  "inbox-attention.spec.ts": {
+   "zi7pjC20haD9": 8.5
+  },
+  "inbox-deadline.spec.ts": {
+   "odaHd8dFxjLA": 34
+  },
+  "inbox-live.spec.ts": {
+   "nvdK3MXgO5bL": 41
+  },
+  "inbox-rank.spec.ts": {
+   "c1MEcz7UrxMq": 14.8
+  },
+  "j1-register.spec.ts": {
+   "nzlhdW1t8i-F": 49.2
+  },
+  "j3-renewal.spec.ts": {
+   "j1r2NcCdxiCe": 46.6
+  },
+  "j4-leave.spec.ts": {
+   "O0T1wuDAVd5I": 43
+  },
+  "j6-bulk.spec.ts": {
+   "-tIxX71MOwwT": 54.2,
+   "RfEN4QSvkDtA": 52.8
+  },
+  "j6-grid-typing.spec.ts": {
+   "Gwgcz0tQweMT": 42.5
+  },
+  "j6-grid.spec.ts": {
+   "5QEgOsuK4N15": 49.4
+  },
+  "j7-dissolve.spec.ts": {
+   "6-pr7K56vv6a": 52
+  },
+  "layout/phone-lists.spec.ts": {
+   "40P_RPysVdDW": 44.6
+  },
+  "leave-grants.spec.ts": {
+   "fpaM3ltrbwql": 45.8,
+   "wW_0JlvtSfUv": 45.1
+  },
+  "legal-guards.spec.ts": {
+   "VkIHFYehcajg": 80.5
+  },
+  "life.spec.ts": {
+   "4O22YcG35UPc": 40,
+   "5Tw_IAF21ikg": 40.4,
+   "IXuxweSLdG3m": 52.7,
+   "vx5jMvoU1yUu": 38.4
+  },
+  "lifecycle-sheets.spec.ts": {
+   "6DXS4zrXZ26z": 38.8,
+   "6UWmjOw027Kq": 42.6,
+   "7Tyr5a3P23tG": 34.7
+  },
+  "lifecycle-solo-correction.spec.ts": {
+   "L0opRLBAq_f7": 22
+  },
+  "lifecycle-trail.spec.ts": {
+   "3PUVqVNpZOrp": 54.8,
+   "80-hvHZPQ8tU": 36.4,
+   "CpCHu2fuyYRj": 31.5,
+   "cj3fc8Az9txa": 31.5,
+   "xhEUvv3vHLLa": 49.3
+  },
+  "link-style.spec.ts": {
+   "0dGuv5U-U_54": 442.3,
+   "2xoqOm2d0lEL": 118.5
+  },
+  "live.spec.ts": {
+   "1F01ph4AzTKN": 85,
+   "1Mhrf6I8cpRb": 14.6,
+   "JzgFpN0rO02d": 42.5,
+   "vhhtmyK3WlUS": 21
+  },
+  "multi-entity.spec.ts": {
+   "HCzb1yuxXaIB": 31.5,
+   "NC9H16-6G7HG": 34.3
+  },
+  "nationality-catalog.spec.ts": {
+   "VmMpfEvnQv8s": 22.6
+  },
+  "nav-shell.spec.ts": {
+   "MWgW-kEfG7w9": 62.3
+  },
+  "navigation-ready.spec.ts": {
+   "-bhF6gfExQHt": 1,
+   "2drpoCFu0a9w": 0.9,
+   "EoAAFP0gdWTp": 0.5,
+   "FKiRaRd_qzGb": 0.8,
+   "Iznv3exELa-M": 1.7,
+   "R-XH6ao1_t4Q": 0.4,
+   "RTvwRLbiT883": 1.3,
+   "Trn0nf07ewg4": 1.2,
+   "bsRfimFoEH76": 1.8,
+   "cKQ5K9Fw18iE": 0.8,
+   "i4ubd233Pgrz": 0.8,
+   "lEsfQlAZQASJ": 1.2,
+   "mUxV70Ykktnv": 1,
+   "p0UsyzKmQvav": 1.1,
+   "q8KQYwXajAKk": 0.8,
+   "uxeLtbs5zPsP": 0.3,
+   "zybzKELDPQeQ": 0.4
+  },
+  "notice-compose.spec.ts": {
+   "VWD2ccvlihS-": 44.5
+  },
+  "onboarding.spec.ts": {
+   "3pyguMd4GrPw": 49.9
+  },
+  "ops-recovery.spec.ts": {
+   "d0ZyW0ckLNsP": 5.4,
+   "j3cmdw6m-cpu": 32.5
+  },
+  "org-after-go-live.spec.ts": {
+   "cBYEbn7LL9lQ": 22.3
+  },
+  "org-approval-delivery.spec.ts": {
+   "CXpxttN2q-Xl": 34.5,
+   "Sw_YueQy9_PN": 33.7
+  },
+  "org-bulk-edit.spec.ts": {
+   "lI5Xs2i80XFT": 29.6
+  },
+  "org-bulk.spec.ts": {
+   "djTm_e6syTW_": 43.1
+  },
+  "org-change-withdrawal.spec.ts": {
+   "s--Rdk4IcLeQ": 21.2
+  },
+  "org-chart.spec.ts": {
+   "Jjd_M80Nu0oU": 18,
+   "aRxLZ5FSP3cI": 20.3,
+   "cCBKGkscdEYH": 8.7,
+   "w9vNnuTrQ5s3": 18.3
+  },
+  "org-decision-guards.spec.ts": {
+   "PIzEzQA5dKQy": 0,
+   "W8JoYwn7Kmj5": 25.8
+  },
+  "org-draft-admission.spec.ts": {
+   "20Ka7i6jjv3n": 20.9,
+   "hrM_n96Nl2sE": 37.6
+  },
+  "org-ends-r3.spec.ts": {
+   "PeEie7UbluF1": 32.2,
+   "z59Lpq5U3e7f": 19.3
+  },
+  "org-import-parent.spec.ts": {
+   "0ljx6ilcTKpX": 27.7
+  },
+  "org-import.spec.ts": {
+   "1ejhunKRR9Pz": 29.6
+  },
+  "org-move-hired-today.spec.ts": {
+   "-nHm0TdYKscc": 48.3
+  },
+  "org-sole-holder-live.spec.ts": {
+   "bBIOaz7OToth": 41.2
+  },
+  "org-tabs.spec.ts": {
+   "-DQ1uPeQ8uFy": 2.4,
+   "0pQpJ_55q0he": 7.7,
+   "5PsoFGa_L-AJ": 8.1,
+   "5YfhZ9QCvSKr": 9,
+   "6BZdFC92dSY6": 14.3,
+   "95dcQDGnWjrD": 2.4,
+   "Bq9atqQvCkTU": 2.4,
+   "DIw-2SpHg4__": 2.5,
+   "HuN_tU47wR-X": 2.2,
+   "M-eUFTC-tJzH": 2.7,
+   "M2eDo5qF_bTq": 4.4,
+   "MEj3HVXfVbwI": 3,
+   "NmjtE6UsDdN5": 2.3,
+   "X_oyS1N7SuBR": 2.9,
+   "cy99OqCRIrH_": 8.4,
+   "fYU0IVhmdCHq": 4.8,
+   "ffLYIDtIe--h": 4,
+   "noDK0RjWPCht": 8.1,
+   "pa69cMtWRBEZ": 2.2,
+   "tOpPfdiTcXCG": 3.2
+  },
+  "org.spec.ts": {
+   "OswhhU_6L3G7": 61
+  },
+  "orgchange-r2.spec.ts": {
+   "meWknOmKH_16": 51.1
+  },
+  "parity-regressions.spec.ts": {
+   "4gtGErsGmRXL": 10,
+   "5K1POVjBqU6Y": 6,
+   "7Z1-Bl6BtyfR": 23.4,
+   "bp1wEAnAagRA": 16
+  },
+  "parity/employee-b.capture.spec.ts": {
+   "Z32UyX2AOrB0": 0
+  },
+  "parity/employee-e7.capture.spec.ts": {
+   "JHkKQJRMBUWx": 0
+  },
+  "passkey-sign-in.spec.ts": {
+   "2s6xHJXJVReh": 5.2,
+   "BpMZXohW62sv": 13.4,
+   "Lq_2RSdY2_64": 6.3
+  },
+  "pay-group-setup.spec.ts": {
+   "KIbR6FedDfPN": 23.2
+  },
+  "payroll-reference-2027.spec.ts": {
+   "5Sbe0nusZAl1": 32.8
+  },
+  "payroll-reference-rates.spec.ts": {
+   "4v2-l_ynRofP": 18
+  },
+  "payroll-run-access.spec.ts": {
+   "EjV9NnK2dCKr": 34.8
+  },
+  "payroll-run-preview.spec.ts": {
+   "OsvjjBv-Va6Q": 16
+  },
+  "people-actions/act-after-act.spec.ts": {
+   "acalTI_AAzLR": 45
+  },
+  "people-actions/appoint.spec.ts": {
+   "pSS0aIVR5ixY": 41.3
+  },
+  "people-actions/bulk-arrival.spec.ts": {
+   "Iboe9wNLwpEu": 41.1
+  },
+  "people-actions/exit-blockers.spec.ts": {
+   "B0lDLe5P_6BN": 36.5
+  },
+  "people-actions/notice.spec.ts": {
+   "fMLMexvNZEXb": 49.6
+  },
+  "people-actions/promote.spec.ts": {
+   "4xXRU3lsdAhV": 50.1
+  },
+  "people-actions/register-new-unit.spec.ts": {
+   "6kEeUL56DaRt": 44.1
+  },
+  "people-actions/register-run.spec.ts": {
+   "tuIpQN3Rm8Co": 46.5
+  },
+  "people-actions/rehire.spec.ts": {
+   "c2kyCTa7831A": 43
+  },
+  "people-actions/renew.spec.ts": {
+   "33JyjUwx92CE": 49.8
+  },
+  "people-directory.spec.ts": {
+   "hoI0bmaIk3Gv": 87.1
+  },
+  "people-fixes/choices.spec.ts": {
+   "3AiLFWNnoQy9": 32.7,
+   "4b5etqu5U4Dt": 39.7
+  },
+  "people-fixes/emergency-contacts.spec.ts": {
+   "HFfXBShv0lQB": 25.7
+  },
+  "people-fixes/import.spec.ts": {
+   "VRIAQkTtxNjJ": 35.1
+  },
+  "people-fixes/messages.spec.ts": {
+   "pTfNGLw7z8bJ": 32.5
+  },
+  "people-fixes/placement.spec.ts": {
+   "xpgcKPmv8JqW": 42.7
+  },
+  "people-privacy.spec.ts": {
+   "E0Fpb-S0QeyV": 39.1
+  },
+  "people-reads.spec.ts": {
+   "aeAfXFnwBxjo": 45.2
+  },
+  "people-rrn-record.spec.ts": {
+   "zCHpcPfq9nzn": 30.9
+  },
+  "people.spec.ts": {
+   "Je_avJC8Pzgu": 41
+  },
+  "performance/home-inbox.spec.ts": {
+   "n_pLIYbIj635": 67.9
+  },
+  "performance/people-directory.spec.ts": {
+   "xx5mAYuw_l0E": 60.7
+  },
+  "period-locks.spec.ts": {
+   "V3hCcC8NhH_x": 54
+  },
+  "period-unlock-approve.spec.ts": {
+   "-c1PTuZ5faSA": 53.6,
+   "12y8SmUrjYEd": 91.5
+  },
+  "person-binding.spec.ts": {
+   "4_kyBwGYIe0s": 41.5
+  },
+  "person-pickers.spec.ts": {
+   "vvfWTMK3m-C2": 46.5
+  },
+  "person.spec.ts": {
+   "QEjQt8auF1go": 61.5
+  },
+  "place-model.spec.ts": {
+   "WanXR1Dj2xXE": 70.9
+  },
+  "placement.spec.ts": {
+   "bALwImB9Rozw": 44.5
+  },
+  "platform-tenants.spec.ts": {
+   "YcDl-S1-pOvh": 12.5,
+   "bFU_eq1E62nm": 14.5
+  },
+  "policy-bulk-limits.spec.ts": {
+   "yxOQJup2zWrd": 5.9
+  },
+  "privacy-consent-first.spec.ts": {
+   "8fMij7qcOavD": 5.6,
+   "QT7YfEGQHpWm": 7.2,
+   "gwyU6-T9V_t1": 0.8,
+   "o6X_WuHpoQSU": 10.3
+  },
+  "privacy-filing.spec.ts": {
+   "Qzi_ldGwTYb2": 45.2
+  },
+  "privacy-rights-policy.spec.ts": {
+   "TrbkPrUU-Vj9": 7.7
+  },
+  "raw-copy.spec.ts": {
+   "OQ6qeJFlFxa5": 45
+  },
+  "raw-id-guard.spec.ts": {
+   "AXRLBZFELdR5": 0.3,
+   "KZe1J4P2d5VK": 0.2,
+   "djOJA-21xeAl": 0.2,
+   "gSx2dFCHTcdW": 0.2,
+   "pOg4xhlS6sv_": 0.3,
+   "sA5wHcUGM8iN": 0.2
+  },
+  "read-retry-bound.spec.ts": {
+   "0hiFU9cI7CdK": 19.9,
+   "JwhZErLzFdoF": 19.4,
+   "SRNyxRRKaGp1": 19.1,
+   "dEQi10wPC0Fj": 20.5,
+   "fWALXPPKcT3b": 19.2,
+   "hOW4cUqpjGzV": 19.3,
+   "kIDshR7RkbUG": 19.6,
+   "lnwnfZ4HQt-h": 19.5,
+   "zm77Z2-rZFq6": 19.2,
+   "zv0GzA4qD733": 19.5
+  },
+  "read-states-grantless-people.spec.ts": {
+   "--4YUaOTYucc": 0.1,
+   "-qiq0JEvFv4b": 0.2,
+   "-zO_rwFtE5Tz": 0.1,
+   "08xANEx1XEfl": 0.1,
+   "0BCsqiwJ05_c": 0.1,
+   "0EVhQ9QaoYQL": 0.1,
+   "23bbmrGPhWAD": 0.3,
+   "2aeWHizhL_nh": 0,
+   "2oflFoGfYH85": 0.1,
+   "3qsN6kbD7kun": 0.7,
+   "3qwV_6huH05N": 0.1,
+   "45xtwocpkb7L": 0,
+   "4OMXZoeG9iGX": 0.1,
+   "4tWCYsbSjImv": 0.1,
+   "4vgPPsiUEPOQ": 0.1,
+   "5Be-JKYaCSks": 0.1,
+   "5aNvpLqz26wU": 0.1,
+   "5rNRiBoEB_qo": 0,
+   "5rlrDis2TQt1": 0,
+   "6CYXnrlU7eOb": 0.1,
+   "6jvTEAI3eGep": 0.1,
+   "7IrBF57SawCf": 0.1,
+   "7LSRFJS45Cjf": 0.1,
+   "7mGT63PUvHHT": 0.1,
+   "7wlmrQ3njRux": 0.1,
+   "85HA-Ukh4Xfu": 0.1,
+   "8LhFYiSo0CzO": 0.3,
+   "8YOX090NPAgS": 0.1,
+   "8jahjjbijREF": 0.5,
+   "9QoGYW-qI1n_": 0.1,
+   "9ZLkj0rEcRlu": 0.1,
+   "9ozRclQY4RSS": 0.1,
+   "A5cs7-Atfsew": 0.1,
+   "A6cZzIGPbZ8x": 0.1,
+   "AC3XH5O68rBW": 0.5,
+   "ALNIaFuKxklu": 0.1,
+   "AQleAKl2cfsR": 0.1,
+   "B1rL10Apb0Wa": 0,
+   "BGAO9_DMCG6q": 1.1,
+   "BpX2jOLTqXWb": 0.2,
+   "C73tWdjyGBB2": 0,
+   "C8p_6e9eE-Ha": 0.1,
+   "ClfTFH4B3LmU": 0.1,
+   "CxWj8XV0R11Y": 0.1,
+   "D8AB1qWfoyaz": 0.1,
+   "DSuNf-UeKCqZ": 0,
+   "DgDiFUj8N4bL": 0.1,
+   "DgNy6Q-e30s-": 0,
+   "ESugT0Zgovwr": 0.1,
+   "EpEdH7SzdRtb": 0.1,
+   "EwrEjYwr0nPY": 0.1,
+   "F1HPKx-z0hge": 0.1,
+   "F2EgTFg-7uu_": 0.1,
+   "GJ06d5cXMl4P": 0.1,
+   "GJS9MKo9ikBf": 0.1,
+   "GVROUf6UiKKF": 0.1,
+   "Ge7wP1ApO6bI": 0.1,
+   "GiomWJbwo9qb": 0.2,
+   "H0yO9e42V4Ds": 0.1,
+   "HFPJGdIT14jb": 0.1,
+   "HJZDocg6CS6c": 0.1,
+   "HbIiQskAuP3g": 0.1,
+   "I9oMcAfCUdnS": 0.1,
+   "IQeZbMMN37k5": 0.1,
+   "IdpUWHbL3azL": 0,
+   "Ig0jBuGVvVuF": 0.1,
+   "Ii0fSg9B7lR3": 0.1,
+   "JSY5MEEd_a-H": 0,
+   "JqB4WhD3pHub": 0.5,
+   "JrZb5q6ZgwWq": 0.2,
+   "KLJ_yzGltsGY": 1.1,
+   "KPN_uPbpWNbi": 0.1,
+   "KQcjRbT9JXsy": 0.1,
+   "KY4YJVAlychW": 0.7,
+   "L62gNreL4aAj": 0.4,
+   "Lgw6nxVwGQ7c": 0.1,
+   "M5N-0-0kizUX": 0.1,
+   "MG-N4Sc-fg4J": 0,
+   "N0j9GbIqxiFz": 0.1,
+   "NvsYClZoAtqj": 0.1,
+   "OPG6wY8saxQC": 0.2,
+   "O_1CAb7wh-Fu": 0.1,
+   "PDeprIHCk2UV": 0.1,
+   "PPUe3sA1mcPF": 0.2,
+   "PQDlZoNu_Bzx": 0.3,
+   "PhBbjAIW6FB-": 0,
+   "PmocHAWihelI": 0.1,
+   "QcU7cx3ncRAh": 0,
+   "QgTVl8k6ZJs7": 0.1,
+   "R2c0sDSe8QdF": 0,
+   "R52s9V-G58cH": 0.1,
+   "RD9sc85LNHhG": 0.1,
+   "RXxWiYQ4vEJH": 0,
+   "Rcb_uI4TG-GV": 0.1,
+   "ReTy5G4Al6Ey": 0.6,
+   "Ru1byviIGVUj": 0.8,
+   "Rv1YmGDS7suS": 0.1,
+   "Tv_Qcn8P-Sxc": 0,
+   "Uh9Sa5f1yiLl": 0.1,
+   "VMN1lOAvfCGF": 0.1,
+   "Wks0K84stDi_": 0.1,
+   "WtyeEYAhLrdZ": 0.1,
+   "XaFdS3996fIN": 0.1,
+   "XaGJJ4u0Hwu_": 0.1,
+   "Y2ZISdKD2xf6": 0.1,
+   "ZIHy7ntAcCtz": 0.1,
+   "ZaQQzzCcFi1b": 0.1,
+   "_R1FkO3W6HrR": 0.1,
+   "a89m0Kpd6qJM": 0,
+   "aIPm5exHgaTN": 0.1,
+   "aT07eiBZ1W48": 0.1,
+   "afH_GY3EeabE": 0.1,
+   "ajF4Lfj3bsGN": 0.1,
+   "ani9yc4mlY7g": 0.1,
+   "at72IdKE7iRY": 0.1,
+   "avoD8PVVgi_p": 0.1,
+   "b_0Ye0Z5RCMZ": 0.1,
+   "cT_0ZUFAqlEL": 0.2,
+   "crJBpgDUebwK": 0,
+   "cufSqzvjajrw": 0.5,
+   "d2hHPZ5nTZR0": 0.1,
+   "dCmZ0wWFL7h8": 0,
+   "dRJp055z2n2Z": 0.1,
+   "dSc8zZjOOiRf": 0.1,
+   "dTqZCKziN9j9": 0.1,
+   "ds8_2NMDI0Dm": 0.1,
+   "eyT88K1CmBaq": 0.4,
+   "fMPpXuqcGtAW": 0.1,
+   "gvu7tTxOMgI9": 0.5,
+   "h4S2ZTOHLTBr": 0.7,
+   "h9-tr0hNKJYx": 0.1,
+   "hE4V3fYCnkUX": 0.2,
+   "hINVSN8NmY52": 0.2,
+   "hnQnjr3m0dmo": 0,
+   "iAqrwaZjFaFS": 0.7,
+   "iKcLiCIwu5N0": 0.2,
+   "iqfZHET6K3rE": 0.1,
+   "itvsp3SL9ivp": 0.1,
+   "jcUuHnaTJsG6": 0,
+   "jx8ECSO3-33W": 0.2,
+   "k-8yJDrW8qKD": 0.1,
+   "kwAjp8tcy_r8": 0.2,
+   "lNxHjkMqRkig": 0.2,
+   "lOEfSZy_7moO": 0,
+   "lOFBmoGTVEdC": 0,
+   "lOknEoNlqXTI": 0.1,
+   "lQDJxftSRwGG": 0.5,
+   "lTQA3NWXIEYU": 0.1,
+   "lTZufxHtmIv1": 0,
+   "lgKPkMgXn9C9": 0,
+   "ln3tj7Cvpzqx": 0.1,
+   "m8tWCplLYHXf": 0.1,
+   "mCPbDGZg6FKU": 0.1,
+   "mYvxWLFlSRfl": 0.1,
+   "mZZjaCWipfIH": 0.1,
+   "m_jlwCXz6qze": 0.1,
+   "menLPutEyg9E": 0,
+   "nCVlgGLZERBA": 0.1,
+   "ndhQ2WJIbAgG": 0.1,
+   "niXlhjnFZK1j": 0.2,
+   "nkChABdJXK2F": 0.2,
+   "npSM80ELGpqd": 0.1,
+   "nvEQAuxnmyxK": 0.1,
+   "o2LlmD0srspV": 0.4,
+   "ojx0eSETdI0p": 0.1,
+   "oteDKBdzjleM": 0.1,
+   "pL2JSyUt-do5": 0.1,
+   "pLjXBphcxYNV": 0.1,
+   "pmFUaXZBgpyu": 0.2,
+   "q884nCC_Z-Qj": 0.1,
+   "qd_FbDczS91R": 0.3,
+   "qptLLyUGLyAc": 0.1,
+   "qy3DqSmnin7A": 0.1,
+   "r5iIYq4tnUDq": 0.1,
+   "rjc7pHmM1UTR": 0,
+   "rnCvUxjZdUtO": 0,
+   "sFjU4CJyCjSs": 0.1,
+   "sFpz2yEFZLAq": 0.1,
+   "sXGqoK9RulbI": 0.1,
+   "tIT3B6w4tRS5": 0.1,
+   "tL-i1-YXg4yY": 0.2,
+   "thqrbbQLMbH_": 0.1,
+   "u-VmbOS9kG9K": 0.1,
+   "uBOiASQ3M1SD": 0.1,
+   "uKzCAb-lNOfa": 0,
+   "vCcTke7KsA6V": 0.5,
+   "wLPL_I3s_WDi": 0.1,
+   "wXMvZGCfu_KJ": 0.1,
+   "wZj-Sbnw7yrO": 0.1,
+   "wmQkqG9nGQhE": 0.1,
+   "x8duMXIdtfy3": 0.2,
+   "xZqZyzbKpszs": 0.1,
+   "xeV_OIty3cic": 0.1,
+   "xm91q3CE8eOY": 0,
+   "xqSPGB4ihgcD": 0,
+   "y0p74EGmSjSc": 0.1,
+   "yZ5aWsuo9GaZ": 0.1,
+   "yidniWm6kzAN": 0.1,
+   "yojPH-k9FOuB": 0,
+   "z1WdmCxk0iDN": 0.1,
+   "z7-GIUGiFOsB": 0.1,
+   "zA1DjOR9hKCU": 0.1,
+   "zJWffFfuSjfY": 0.1,
+   "zOgl75bnFOuw": 0.1,
+   "zQ2n-4koOwbW": 0,
+   "zjoN8p38OHNk": 0.1,
+   "zuAEYKF7TA37": 0.2
+  },
+  "read-states-grantless-rest.spec.ts": {
+   "-HyQNiGa68WN": 0.1,
+   "-ftPlEl94hDw": 0.1,
+   "-lyNdN5SZZrR": 0.1,
+   "0ErrJQLRSEEJ": 0,
+   "0bq9w58O5wDt": 0.1,
+   "1Mf9tXqG3Qq2": 0.1,
+   "1WVo-cm4j9gy": 0.1,
+   "1rzvc1UG_yrv": 0.1,
+   "1x0Umxm-GeZu": 0.1,
+   "2-0wzvlL-hpR": 0,
+   "22s7WbD3SNXr": 0.1,
+   "23W6C1kt9IWa": 0.1,
+   "24zGkn836ncN": 0.1,
+   "2iT4T_HHdyL0": 0.1,
+   "39iC4KBkIb3P": 0.1,
+   "3NUehM5imtUz": 0.1,
+   "3bbNd1cyglCg": 0.1,
+   "3qMzGGdtFp_Q": 0.1,
+   "485mkRJRnyWp": 0.1,
+   "4CFG1ZjFRXFM": 0.2,
+   "4L05LwLr9_fY": 0.2,
+   "4OBJFF0gJQZf": 0.1,
+   "4kjX4sSbrADx": 0.1,
+   "5-_D-BLek9SJ": 0.1,
+   "539kwVv58Cch": 0.1,
+   "54op-mxMEg0s": 0,
+   "5C61AHEWQHkT": 0.2,
+   "5SU_ryqRmYuh": 0.1,
+   "5Wd-HDZflxa9": 0.1,
+   "5gTAXMKV9DWY": 0.1,
+   "5hU-kqEl7w0P": 0.1,
+   "5jiXLlvXIINm": 0.1,
+   "60WOb8fVegnJ": 0.1,
+   "65AZqKovkbhx": 0,
+   "672y3dmcMtVC": 0.1,
+   "6AECxnEcD1c1": 0.1,
+   "6BoizEmbvl3r": 0.1,
+   "6bhEESC5eP0P": 0.1,
+   "6kw0MYliRrke": 0.1,
+   "6nO6JuLco5nf": 0.1,
+   "70kY0RRJjuXr": 0.1,
+   "7hcd5mzhtBbs": 0,
+   "7ouNHFUWeXT3": 0.1,
+   "7p49S_wOXsTZ": 0.1,
+   "7xQHmRX8Fk0J": 0.1,
+   "8U84Mlew5ZFs": 0.1,
+   "8XuiIk_nrORR": 0.1,
+   "8e17tch_U17T": 0.1,
+   "8keGXxQWmjET": 0.1,
+   "8nwUqzOD52sG": 0.1,
+   "99WqVERcvp4Y": 0.1,
+   "9Byb93gkrEAc": 0.1,
+   "9x0uMe0kMni-": 0.1,
+   "A0dVfBBeGN1Y": 0,
+   "AD9p2V0fNYCL": 0.1,
+   "AOxFAfcBTE7l": 0.1,
+   "AZ3JV7hslXyn": 0.1,
+   "AaGN765CVRYG": 0.1,
+   "AcDJjxzqXj5q": 0.1,
+   "Ac_l99NH6DJW": 0.1,
+   "Alatm1_Qh-qj": 0.1,
+   "Au1zGXmOQra6": 0.1,
+   "B8HtW1QRCxOU": 0.1,
+   "BK6vbn0jFCkX": 0.1,
+   "BS-szY2SHRJN": 0.1,
+   "B_p04OxbxbrE": 0.1,
+   "BqjttECEC8Xm": 0.1,
+   "CGBTn632uSqP": 0.1,
+   "Cp5dKhfnz_u6": 0.1,
+   "D6Z20OXg73Be": 0.1,
+   "DIltH231kpIm": 0,
+   "DSuFlXjg3eNL": 0,
+   "DeeMwpitNmM7": 0.2,
+   "DgmFsODkIXCo": 0.1,
+   "Dw7U4qk5bfiE": 0.1,
+   "DymvRKt8_L7K": 0,
+   "E-CLtLvq84Ei": 0.1,
+   "E3gWEOjLWHkc": 0.1,
+   "E5337itLYqZq": 0.1,
+   "F2i0zB9b7p55": 0,
+   "F6IMMr8W4Y5D": 0,
+   "FHtGk7uML3Er": 0.1,
+   "FWNTAaUXaHnu": 0.1,
+   "FvmoRnlqeYB7": 0.1,
+   "G0bx0SzArBvd": 0,
+   "GLLtVkKvBnYl": 0,
+   "GOcVg4ocFO-J": 0.1,
+   "GSXFz6xUJlz2": 0.1,
+   "GZR0_pQnXNqT": 0.1,
+   "GoqwDGGlkBrY": 0.1,
+   "GsTootWNU3sN": 0,
+   "HNmJJFj41-Pq": 0.1,
+   "Hc3nEZM6tXPV": 0.1,
+   "HfYkTM75zv50": 0.1,
+   "HnPcKqjXOx6K": 0.1,
+   "HrU_FAbVj4Z8": 0,
+   "I9bCBCVILKHx": 0.1,
+   "IJ8iL0RDHRux": 0.1,
+   "IoOYx9qeEus-": 0,
+   "JC3Oi7nL1h5B": 0.1,
+   "JOjj78IE_n8X": 0.1,
+   "JSilh2gmdh_v": 0.1,
+   "JcDWWF2GhRqQ": 0.1,
+   "K0nNZGPv9od-": 0.1,
+   "KKriEMq7-gWp": 0.3,
+   "KUmrQtXQqzk1": 0,
+   "KijXehSI0LDQ": 0.2,
+   "KpXvlKsPsDi-": 0.1,
+   "LRYfS6OA7axm": 0.1,
+   "LatewAyp5Svq": 0.1,
+   "MARSCGiZmn8H": 0,
+   "MS2o3u5UBQFB": 0.1,
+   "NAgRUyH7cJ9p": 0.1,
+   "NngHE44VT81Z": 0,
+   "OCBCxD0ZjWI1": 0.1,
+   "OVKmYn2itesZ": 0.1,
+   "OWWmM8sPxA7-": 0.1,
+   "PBLcTmq42v85": 0.1,
+   "PH9N-LAOFyey": 0.8,
+   "Q1tlD7P5a_oo": 0.1,
+   "Q9Zcrkx1FBV4": 0.1,
+   "QLody70RtF2w": 0.1,
+   "QP3x2Yexg65u": 0.1,
+   "QTWhjhT5AT5r": 0.1,
+   "QWN6gUi6EDqt": 0.1,
+   "Qur67zgeDKBy": 0,
+   "R_tDpD7FadO-": 0.1,
+   "RgwQ77s1BMr2": 0.1,
+   "SX1r_GOkGGBF": 0.1,
+   "SdyrKwjr77ve": 0.1,
+   "T2dyQD6tjXfX": 0,
+   "TGAkHOZ0_5BP": 0.1,
+   "TlJRQQPSEx0J": 0.1,
+   "U3mJw0xI032a": 0.1,
+   "UVX2uvbaM03Z": 0.1,
+   "Uf6HD7QFzV0f": 0.1,
+   "Un12K22Bw14G": 0.1,
+   "UnhwoWA5VnjG": 0,
+   "UpqKuN8DQfjR": 0.1,
+   "VAhxe3fDT6sO": 0.1,
+   "Va6RDoW3kGxr": 0.1,
+   "W2Sy865RqJeJ": 0,
+   "WB316MHfBRcE": 0,
+   "WMtDur2iiSlJ": 0.3,
+   "X-lpm_jIcSIh": 0.1,
+   "X0nlLVw10X5M": 0.1,
+   "XHocHEORV6lX": 0.1,
+   "XKOWr4WqfEpt": 0.1,
+   "XM8bSFZkfLn-": 0.1,
+   "XMfQZ0qKIDMR": 0.1,
+   "XNnhBFfj7VtM": 0.1,
+   "XXMZz15nkb5u": 0.2,
+   "Xr8xY6WVUm3n": 0.1,
+   "YLWOKkF8Uitq": 0.1,
+   "YSx-DbWz5ZF6": 0,
+   "Yii9amYOUAHt": 0.1,
+   "YjWCuLK5Squg": 0.1,
+   "YqwSNqUyB8Cz": 0.1,
+   "Z3cy6uqWNdtf": 0,
+   "Z6ZzFSQKwLqv": 0,
+   "Z9ZW3xr3NBEK": 0.1,
+   "ZAhlfsMvsRiY": 0.1,
+   "ZL3rigsHQ0s3": 0.1,
+   "ZLENGf5gu2wa": 0.1,
+   "ZaGBHNMe7L3g": 0.1,
+   "ZiLT-xjxxQXV": 0.1,
+   "_I9AValNsfOm": 0.1,
+   "_IymMtOmMO6X": 0.1,
+   "_WEKOS_ImlyJ": 0,
+   "_hTEF6NyjlCp": 0.1,
+   "_oVADfq6Mth_": 0,
+   "_vEpKnZ0zZDa": 0.1,
+   "a4r4zVzECfjT": 0.1,
+   "a5TL8bF4W0IZ": 0.1,
+   "a7OCiNpevgZM": 0.1,
+   "aCJxh__ssq8N": 0,
+   "aEUEYfXfvBl5": 0.1,
+   "aY5boMndMWWE": 0.1,
+   "aZ4Q-LcaUhrq": 0.1,
+   "b7RFZrdUbTOr": 0.1,
+   "c4h3rv0p6FAG": 0.8,
+   "cLBJ5XA6A71h": 0.1,
+   "cRZ0XFOl2DcM": 0,
+   "cZDjhmZFu8yT": 0.1,
+   "can8Oy1NHlxp": 0.1,
+   "cehO3cMwY3Jr": 0.1,
+   "cko6bFKCO09Y": 0.1,
+   "dV4SMejI3gdI": 0,
+   "dhGz5HQK209R": 0.1,
+   "eCqLN8zOPOJh": 0.1,
+   "eMDQ9waB-hbE": 0.1,
+   "eQgvAYvJInrD": 0.1,
+   "eoNAF_eLoyWt": 0.1,
+   "eozM14mzp5Yq": 0.1,
+   "ezpgB-vIIuC-": 0.2,
+   "fH7rD_Dm9dPt": 0.1,
+   "fcfwqErxjNk4": 0.1,
+   "foJs5zr_aqD2": 0.1,
+   "fq3ucIaEaPmV": 0.1,
+   "ftkek8AJv5bu": 0.1,
+   "g47g69Grr-OL": 0.2,
+   "gWSRN4LNhZFq": 0.1,
+   "gzJ-k3FTponm": 0.2,
+   "hNTl0B_xQLvp": 0.1,
+   "hTqWkfe0Tonc": 0.1,
+   "i0-mlgTXU5i_": 0.1,
+   "iAi6kOqDehIG": 0.1,
+   "iF5PWi9Clbiw": 0.1,
+   "jPvIw3hP0Y4Q": 0.1,
+   "jj_KsNtvlW9N": 0.2,
+   "k59bt_alY4Kb": 0.1,
+   "k9MhpPaaf4LN": 0.1,
+   "kI1tuVmVwcaE": 0.1,
+   "kP3iNr_czbMN": 0.2,
+   "kX7E0c9Gsm73": 0.1,
+   "lssD2rwPxhST": 0.1,
+   "luSKkXIrKI3w": 0,
+   "mN18QmAeXNf-": 0.1,
+   "mOOZPhiGp1zU": 0.1,
+   "mYCnEem0S_wV": 0.1,
+   "mZZY9FakQtE-": 0.2,
+   "n8R7gbJMgPrF": 0.1,
+   "nZRUnSNDOgRy": 0.1,
+   "netRf_pyvSfV": 0.1,
+   "oAYc3VLSk7xa": 0.4,
+   "oN-8vTJJcwGU": 0.1,
+   "oTovV3HZprfh": 0.1,
+   "oWsCyBqycRCa": 0.2,
+   "ogXl48ihdadJ": 0.2,
+   "ohl0CoJBwhKF": 0.1,
+   "om1Rolr8-Izj": 0.1,
+   "p02BF8REFHdf": 0.1,
+   "pWMKJs1v6cdQ": 0.1,
+   "pb4kZdNuViUV": 0.1,
+   "pgNvRtELpBxh": 0.1,
+   "porYk2V1E6U5": 0.1,
+   "pswSiaA_pNZv": 0.1,
+   "pzpwztZLcWVt": 0.3,
+   "q40Q14wc6_o5": 0.1,
+   "qSy-38JqYt--": 0.1,
+   "qfavlRAvS-pC": 0.1,
+   "qi8DDI03AllB": 0.1,
+   "qnwSuPbhIJ2e": 0.1,
+   "qpEkwVelGlNB": 0.1,
+   "r2roMVsFVrnr": 0.1,
+   "r70SeV_yntGF": 0.1,
+   "rEvYko7NsZcF": 0,
+   "r_4MbWiPjrXo": 0.1,
+   "s4NCH4wQpn-6": 0.1,
+   "s9wT1ycWnHuS": 0.1,
+   "sXXRnU3QXJ04": 0.1,
+   "scuI_5VU7hL3": 0,
+   "sqOrdWdjzzen": 0.1,
+   "t-KssIMhRXXn": 0.1,
+   "tIJe-3e1O-TJ": 0,
+   "tXrzkCrlxSh2": 0.1,
+   "tpPK_VAdNTN8": 0.1,
+   "tq-GHbtV1L-1": 0.1,
+   "uFJxHfihZ7rL": 0.1,
+   "uI2lwR551JiR": 0.1,
+   "uhnrY8fQVPei": 0.1,
+   "umZgf66MnK4G": 0.1,
+   "uoUR_D_c9T26": 0.1,
+   "urWnTrKvp3gx": 0.1,
+   "v8V0jPpp1jbH": 0.1,
+   "v9zKSJpwxkY5": 0.1,
+   "vONQ5jtSsxTR": 0.1,
+   "vVaqCCTnPAEP": 0,
+   "vgrlUcwv8A36": 0,
+   "vm0hhjjj_ySc": 0.1,
+   "vnCFEOK7FYWn": 0.1,
+   "vqgjOgs8bt4z": 0.1,
+   "wJFm_03B0wrf": 0,
+   "wKW9vLpGhc2s": 0.1,
+   "wT0zt6OpFNCm": 0,
+   "wV0-1Kuur9uk": 0.1,
+   "xBPWLkpRuaFe": 0.1,
+   "xL1A6XnTvA4U": 0,
+   "xeu9twMCZTRW": 0.1,
+   "xnBdG2UMJX8x": 0.1,
+   "xvc8f8xQhqaY": 0,
+   "y28LlaU4PDoG": 0.1,
+   "yHLnAVYU-HMQ": 0.2,
+   "yXYORs67jt9p": 0,
+   "ydNXzM52Nm59": 0.1,
+   "ysGwE0DQ5CLE": 0,
+   "yt6xDZc0Vg_l": 0.1,
+   "zDU9cFLD2hGh": 0.1,
+   "zH8-R7TmNgXH": 0.1,
+   "zIUzLd75a-De": 0.2
+  },
+  "read-states-refetch.spec.ts": {
+   "1A7mnkUfE8zc": 4.2,
+   "1J52ThXzkySt": 4,
+   "223gxoStuaeN": 4.5,
+   "2ga89F-gB843": 3.5,
+   "311lF7TTcAZF": 5.2,
+   "3JqeAkCvfHHo": 3.5,
+   "BHxn4MeMHJk1": 5.6,
+   "Bfn1b3Yxu2zm": 5.9,
+   "CRaFL4ihxXeM": 4.5,
+   "CWMw61KYnqtf": 6,
+   "CboeKJTxX5E7": 3.6,
+   "D762ZiMaZ-xF": 5.4,
+   "Et_cfhStDr0a": 2.6,
+   "GKWyF9aGFdPy": 5.1,
+   "HNkHMOi5UpDx": 3.4,
+   "IUpVYoWKtlZH": 5,
+   "IfZswL_8WDFS": 2.6,
+   "In6B_t0TdTzj": 3.5,
+   "KOczz24g8so9": 4.9,
+   "KiwkDKWPlrRb": 5.3,
+   "Mb3yqsgA69v0": 2.9,
+   "N029HDEP-QNB": 2.6,
+   "PJ_KKaQ7hTvp": 5.7,
+   "Q3iejpqm7VEa": 3.4,
+   "QzFtupK0ACiY": 2.5,
+   "R0V3ElW3zeDG": 5.1,
+   "Rlg1yupsWm2I": 5.8,
+   "SAbD2ecZ2NHr": 4.7,
+   "TIYi0SHyI2CP": 6.5,
+   "TQiykgQqcFVg": 5.5,
+   "UJGJywTKGCef": 5.7,
+   "WZi2N9a0Z6mc": 4.8,
+   "WZkXdusJtyQ0": 6,
+   "X1J1bnbPAGgr": 3,
+   "XCyPPjf75MII": 3.8,
+   "_ArUM3VUkImL": 2.1,
+   "_zrlDM0zL1Wi": 4.8,
+   "cnGnGTylmgwb": 5.5,
+   "coPyiUcHbk_W": 4.4,
+   "eJVXzKgDxoK2": 4.9,
+   "ehT90rD4Njwx": 2.6,
+   "govWd8t8ZtcX": 4.8,
+   "h6K-foy_3bfS": 4.5,
+   "hROG7f3aRWY9": 2.5,
+   "iu3kjB-o-4T2": 5.6,
+   "lXDTXAvVT1Xg": 6.5,
+   "lfuHunZdWuu6": 6,
+   "lru6GXmkZJzH": 2.4,
+   "pf--bsa_m11U": 3.1,
+   "s2WuDiY7Bq2C": 5,
+   "s_GsjjRxF2Pu": 2.8,
+   "sb6gbZsLfo4k": 2.4,
+   "stjsm10q6iBX": 4.8,
+   "vsFhYqX7SzHh": 3.5,
+   "wrYPkZI6y_Tm": 5.7
+  },
+  "read-states.spec.ts": {
+   "--aOxWbPcfeh": 2.7,
+   "-81AOTdyrhPW": 8.1,
+   "-IIZwibUzHDx": 2.3,
+   "-J2Bva8A0vVq": 2,
+   "0jx90mYbLDDB": 7,
+   "2CTG64L6IhCT": 8.4,
+   "2EDr3XHyoRlO": 3.4,
+   "2IOOgttuqlm4": 0.1,
+   "33PoiTD9ZYlr": 3.3,
+   "3RfQ0LB-tsxg": 2.7,
+   "48ev3BGHK1c6": 8.4,
+   "4IPbBC80EfV4": 2.3,
+   "4RmrSZG3uyd4": 0.1,
+   "4tN2_MxvJOZb": 3.7,
+   "5ZlDoIvjXZ_3": 3.3,
+   "5eY4f0brtNYs": 3.5,
+   "6J8L-ZuxqdJr": 8.4,
+   "6dTjiIOTb3mK": 2.3,
+   "7w34Iqek8ux7": 2.9,
+   "8aoddcy7zYJJ": 3.5,
+   "9jAv-0Ha8b8L": 2.2,
+   "9x6uJjegBLk2": 2.1,
+   "BA3tuCzReKl_": 2.4,
+   "BgYFoIYCGUMV": 0.1,
+   "CG-1hOMWmptC": 3.8,
+   "CRZXFBTTHPhK": 8.8,
+   "CmnS50oLfZ71": 3.1,
+   "D7o5XKp_42Vd": 1.8,
+   "DVHP0t-SPCV7": 8.9,
+   "EgP5t6AIyuxD": 2.9,
+   "Egsrvx3y0nnx": 3.2,
+   "Eh_Y9ONLgWuK": 9.2,
+   "EtkPBhBX4roh": 2.9,
+   "FFsixmhXVeeL": 1.8,
+   "FXwgCXk9kdt2": 1.6,
+   "GaB4D0CGlxxj": 2.7,
+   "Gb63mvePSb-B": 0.2,
+   "GkFQ31mrO5Q0": 4,
+   "GlshL8UtGsYF": 6.7,
+   "HDRXKfBK3qFn": 3.6,
+   "I83LgI2Ol-kE": 2.2,
+   "IFLHo-ZOyko-": 1.7,
+   "J47whzcH_baM": 2.2,
+   "J6CjPdq5aeDX": 9.3,
+   "KhhhS_iRlFeW": 2.2,
+   "L25glCXaf8OH": 2.2,
+   "LOxjrMmFCBLF": 6.9,
+   "LZ_TRIOsqQw1": 1.7,
+   "LbHUlsvPG4pv": 7.7,
+   "M0LznwGy2sb5": 2.2,
+   "M2Kn0ua3odU5": 2.7,
+   "MG4Ag8_XEJUZ": 0.1,
+   "MlsyTYBOEMe2": 4,
+   "MsQNoEbwmt8v": 2.1,
+   "NC9BC2uHICct": 2.3,
+   "NDVynl1A25dk": 1.7,
+   "NNXrInPnJ7ZS": 9.7,
+   "OOzHepYaK36K": 3.2,
+   "Q35QElu_FTkX": 1.7,
+   "QntE23XG-zF3": 1.9,
+   "REG0xejBfOzm": 0.4,
+   "RSoaBa91O11c": 0.9,
+   "S0C7jNKLhP_X": 3.2,
+   "SAJ-n_MuDK0S": 9.7,
+   "STfqry1rveAD": 0.1,
+   "Sle29y-dwBeM": 8,
+   "UX9kncsZP2Jm": 8.3,
+   "UmsSX7CeJ41M": 2.3,
+   "UtW5FcfSyfj3": 1.7,
+   "VN6_CZUgZLku": 0.1,
+   "VPno0OtB2HUx": 2.7,
+   "VXWI6Sp4oThi": 6.9,
+   "Wm1qP2TXSHDv": 2.4,
+   "WspVi9aRsKnC": 1.4,
+   "Xz8kHHzCAe-p": 3.4,
+   "YPR3A2msQ-_Q": 4.2,
+   "Yx0mX_mg5q2H": 3.7,
+   "_gf1lQEn4dgI": 2.7,
+   "_pcU8ShXIm4w": 2.7,
+   "a4C_u9BELqnO": 0.1,
+   "a9iVcCcGE1Y3": 3.5,
+   "aPlIYzoy_Bmm": 3.4,
+   "aYg79PzS9EqZ": 0.4,
+   "avTFseb4nbuM": 8.1,
+   "b-Cy3kcqB-l0": 2.4,
+   "cSGvnzVxIPOf": 2.3,
+   "d1lNnC2iLJYp": 3.2,
+   "dUJYYIgnGFpc": 3.3,
+   "dkUG6m1ZcnQx": 3.5,
+   "dnDarkkxPdoe": 6.9,
+   "eT57f1TLrffW": 8,
+   "eV01dqVbFXmx": 3,
+   "f22YXWApn1wT": 8.1,
+   "fxo1IVwhyzhV": 2.2,
+   "gglvhRNzAcbl": 4,
+   "hPkCrdettB5l": 2.1,
+   "hSMlQi5Xqzo3": 7.9,
+   "hqfvc2qFinoV": 2.3,
+   "iB4jyOq3QE2x": 2.2,
+   "j50ATxuLlAv6": 2.5,
+   "jVNOTw1nfRPd": 1.8,
+   "kq3W6j9aDGNM": 2.3,
+   "lCVfO_utgUt6": 8.4,
+   "lV0nDRBElWnT": 2.2,
+   "lnHOpwZy5Y8x": 2.3,
+   "mS9M5xTpQ2mf": 2.2,
+   "n2Fh2MloNpwH": 2,
+   "oLNLRcLK-NSO": 8,
+   "ofKSiCNf71Oz": 0.2,
+   "omCFsRxLt6jo": 1.8,
+   "ovNa7YznK2to": 2.4,
+   "oyq4aVVTKL7F": 8.5,
+   "pFs3pc6_xzlw": 2.2,
+   "ptCpsSEhQzpn": 2.9,
+   "qsgzGJ5TZP5g": 3.2,
+   "r3KdXE9uUAVq": 0.2,
+   "rJFi68EkChFn": 2.8,
+   "rSid1fsOV6tN": 8.2,
+   "rZytkm3bpOit": 3,
+   "sfIkSqgnWTk0": 8.4,
+   "sn2DPTcqg56s": 3.2,
+   "swTKqSQyhPjh": 2.2,
+   "sz2IPcLwrdWn": 2.3,
+   "tG3zQK8QurFe": 3.2,
+   "tG4VgKs5fmIu": 2,
+   "tZZ32Av-O6pI": 2.2,
+   "tkhakHZIzJRb": 0.2,
+   "tmC4scLMaOfC": 1.5,
+   "tmTB-8AwG_rT": 7.6,
+   "tsM25YjYJJDJ": 7.3,
+   "u08cYPVQOtTZ": 8.6,
+   "uqOa_orrDFvB": 9.2,
+   "vQj8jICVGzSn": 1.5,
+   "w61_-G8QvDcp": 2.1,
+   "xmzajUlx1Thy": 7.5,
+   "yrZsZeGtubyB": 3.8,
+   "z1hW4aZd5sHP": 0.1,
+   "z6A0jtLR0vo5": 2.3,
+   "zC-u8eTHbbWl": 3.2,
+   "z_qtDD1DWbZK": 3.1
+  },
+  "record-actions/card.spec.ts": {
+   "4T35D5xJSEza": 37.7,
+   "8mLe3LCn_crW": 26.9
+  },
+  "record-actions/goals.spec.ts": {
+   "_zuCk1-PGPHb": 25.3,
+   "yrVGqlsoM9OF": 26.1
+  },
+  "record-actions/propagation.spec.ts": {
+   "4Nz--1CHXtLM": 30.1,
+   "ANbngLLjIdIl": 23,
+   "EylSahxf__GR": 27.9,
+   "G4QNaIAl7cC-": 30.8,
+   "OU3g3mgNStFK": 25.6,
+   "QvII3wIrrnKz": 33.3,
+   "TN2MN8waPAcH": 21.9,
+   "Ty21RN_lcN0G": 29.3,
+   "W7sv9KJVSQXT": 25.2,
+   "W8EQziEzkn27": 32.8,
+   "btj_M3maVpYF": 29.8,
+   "i0JW8lR6Hlag": 37.6,
+   "kBBBHF2M4IqQ": 27.8,
+   "nhOA21t29jxg": 29.4,
+   "sTxMuAYnrwjc": 32.4,
+   "yQKGY1fLNB8_": 38.5
+  },
+  "record-actions/reach.spec.ts": {
+   "78faafsR6KfI": 29.6,
+   "H6iJiwUVqqoE": 21.5,
+   "tTJ7XY6nJCU2": 28.3
+  },
+  "record-actions/workplace.spec.ts": {
+   "Z843yvZJRLfV": 30.3,
+   "hIgx1Cj76eBT": 32.7
+  },
+  "recovery.spec.ts": {
+   "tjqCZcJqhK3H": 44.2
+  },
+  "recruiting-publish-refusal.spec.ts": {
+   "X1Jf2xJnjRCh": 6.3
+  },
+  "register-validation.spec.ts": {
+   "GVN312_2jRu6": 20,
+   "nHKm76By0Qt-": 16.3,
+   "tT8Ddu2UBihE": 19.2
+  },
+  "registration-void.spec.ts": {
+   "Uh7K7SIKmYqa": 22.6,
+   "jnYZg2O_GtqV": 19,
+   "ybdAELBl78kJ": 12.2
+  },
+  "release-api-compat.spec.ts": {
+   "_lAvEnzwgiiQ": 30,
+   "iagfqzMX-I5M": 31.6
+  },
+  "retry-after.spec.ts": {
+   "tmDs1uv80qNM": 4.8
+  },
+  "role-no-workplace.spec.ts": {
+   "FqCUnQNFlELQ": 21.5
+  },
+  "roster.spec.ts": {
+   "S-X42pLjKL5r": 125.1
+  },
+  "scale-out.spec.ts": {
+   "yunPGjvm5c8g": 7.1
+  },
+  "security-headers.spec.ts": {
+   "B3gupia8nPWa": 0.1,
+   "FExkWD9DhRzn": 0,
+   "vXhaFNKp2VWU": 26.2
+  },
+  "session-recovery.spec.ts": {
+   "-ZCaLoEtAcTR": 26.8,
+   "3WlKryrMOK5m": 42.1,
+   "Hwl6ZrXCFUzK": 24.7,
+   "Mdp4JM2MM4_q": 31.4,
+   "O-r19brdjbag": 26.3,
+   "WhhGQD4EJmU8": 19.2,
+   "bjweaygme46R": 53.6,
+   "cxhVyGQhJ8ti": 42.9,
+   "d_VOtkTqOnBC": 25,
+   "fhHir1Mzc4D8": 63.3,
+   "lkRnQuG4EayW": 49.7,
+   "mH62mxojUwgD": 20.7,
+   "xnxaeUDURZIJ": 26.7
+  },
+  "settings-cedar.spec.ts": {
+   "r6GUQTGnwcZh": 6.9
+  },
+  "settings-dry-run.spec.ts": {
+   "3pbcWaStNO_K": 6.1
+  },
+  "settings-hub.spec.ts": {
+   "8M6ssIsNJAe7": 12.4
+  },
+  "settings-workplace.spec.ts": {
+   "NK2ydP5j7KQp": 25.4,
+   "bQpEzFFUuUX0": 26.9
+  },
+  "setup-edits.spec.ts": {
+   "dR9Qbh39RE7p": 28.2,
+   "tfn_fU74n0nH": 20.6,
+   "vVVMcO9Beliw": 18.7
+  },
+  "setup-truth.spec.ts": {
+   "DUc8JC-2Rcjr": 25.8,
+   "VQWWuFA4Rh_k": 34
+  },
+  "shell-ia.spec.ts": {
+   "DE-aKkZiGCT6": 7.2,
+   "Icrp3lxKoRgm": 8,
+   "WqGWCwk22cWA": 7.4,
+   "qvEqnEkDb-jR": 26.6,
+   "s9JGs9bJDx7x": 7.9
+  },
+  "shell-keyboard.spec.ts": {
+   "J0fOrdiB-E0J": 7.8
+  },
+  "shots.spec.ts": {
+   "k9VKQiEmIaDJ": 2.3
+  },
+  "sign-in-id.spec.ts": {
+   "-ZT6cqLrpwUS": 20,
+   "eBdvwZxnPTGv": 11.2,
+   "iMNfsVFJrbsQ": 8.7,
+   "pKdtfzSDWDsU": 17.7
+  },
+  "slow-server-waits.spec.ts": {
+   "tuYJuD1mTQSm": 16.7
+  },
+  "spa-serving.spec.ts": {
+   "QhH3cvVLmDQe": 1.1
+  },
+  "standing-text.spec.ts": {
+   "13OE6oMfhZIP": 13.1
+  },
+  "statutory-register-masking.spec.ts": {
+   "pUe1xG9SQ47t": 35
+  },
+  "statutory-windows.spec.ts": {
+   "NjnmxAGvxX77": 43.5
+  },
+  "statutory.spec.ts": {
+   "7zeDx7reRU3_": 75.1
+  },
+  "structure-add-many.spec.ts": {
+   "2JD-7HRHVi5Y": 28.1,
+   "HBGRwv-DWNBI": 17.1,
+   "ma3THnYu8P4h": 23.3,
+   "n_HAOssTZRbr": 25.4,
+   "pFn0QBtTnHx5": 22.3,
+   "pM5_Bvybppmp": 26.5,
+   "vGBIZg1gYSFs": 23.1
+  },
+  "structure-add-validation.spec.ts": {
+   "IUTqQWJsFwNr": 17.1
+  },
+  "structure-canvas-clip.spec.ts": {
+   "CRegquwpTcf8": 31.4,
+   "DvKvfBrHpG12": 27.7
+  },
+  "structure-chart.spec.ts": {
+   "8oaPdsy0vwN0": 42.9
+  },
+  "structure-dept.spec.ts": {
+   "bhNIZ7GDbTN-": 47.6
+  },
+  "structure-entity-order.spec.ts": {
+   "9dnHMFUohZe5": 20.9,
+   "pO1Rm3wNGzm1": 34.7
+  },
+  "structure-governed.spec.ts": {
+   "ulcCtumo3zZv": 61.9
+  },
+  "structure-kind.spec.ts": {
+   "d6NYX3sZwaTs": 53.4
+  },
+  "structure-move.spec.ts": {
+   "_70cH2Dj0m85": 41.7
+  },
+  "structure-order.spec.ts": {
+   "DYgZD0xoBZ6y": 38.7
+  },
+  "structure-receipt.spec.ts": {
+   "K9OjYD9AAG3b": 18.6,
+   "MWWAKO1Hw6wo": 18.7
+  },
+  "structure-views.spec.ts": {
+   "RMDn1T4D8b1M": 27.6
+  },
+  "structure-workplace.spec.ts": {
+   "nx45OBS4oNZx": 44.6
+  },
+  "support-access.spec.ts": {
+   "2fogT_SllEVC": 60.7,
+   "NQKOaUGwWRkR": 5.7
+  },
+  "tenant-legal-hold.spec.ts": {
+   "fkMRELJwVZm8": 6.3
+  },
+  "tenant-not-company.spec.ts": {
+   "sjdD1oJMkK-I": 19.8
+  },
+  "tenant-onboard-refusal.spec.ts": {
+   "_59NCBmiu1rg": 4,
+   "jeFGktRxUvP8": 2.9
+  },
+  "transfer-same-entity.spec.ts": {
+   "N6EXAyHGCq_h": 31.2
+  },
+  "unplaced-place.spec.ts": {
+   "RdcwGbpkQ3Z3": 26.4,
+   "WH2EEafft90L": 23.1,
+   "giV5aiLObftI": 23.7,
+   "i5ckRJcV90Ys": 24.2
+  },
+  "unplaced.spec.ts": {
+   "0WJKrmflCcJF": 41,
+   "MnN1VnF45NzM": 26.2,
+   "w-OqikH99kH7": 36.6
+  },
+  "vendor-passkey.spec.ts": {
+   "BrkS9lvqa6RQ": 9.6
+  },
+  "visual.spec.ts": {
+   "5Ndcweg4r_vE": 0,
+   "9AkyUmuHfNw2": 0,
+   "B9c9nDnvr-7B": 0,
+   "C1t2lQk1r98e": 0,
+   "_eYDxxfDRZV7": 0,
+   "cJD4K-yrFsDU": 0,
+   "kEz0yuhY0QHr": 0,
+   "rFh6y8yRTlbB": 0,
+   "tpq0As8L1_qw": 0,
+   "usFHe0hQMihA": 0,
+   "xTtIArM5a0bj": 0
+  },
+  "workplace-close-api.spec.ts": {
+   "ytnp2wVDoPAG": 32.8
+  },
+  "workplace-close-group.spec.ts": {
+   "TXfG03KniG6O": 55.3
+  },
+  "workplace-close.spec.ts": {
+   "huVewff0NItO": 52.1,
+   "mv3PFfmp5aeV": 50
+  },
+  "workplace-registration-answer.spec.ts": {
+   "-dpMIvvvFNoy": 18.6,
+   "RKCUvHCx8UKn": 17.6,
+   "jBmxzVZFwu8i": 20.3
+  },
+  "worst-case/cx-upstream-ports.spec.ts": {
+   "SzpXqvnHjC3L": 9.2
+  }
+ },
+ "firefox": {
+  "access-hr-walk.spec.ts": {
+   "nFZtjQRZCpf6": 74.7
+  },
+  "access-log-api.spec.ts": {
+   "EDGq4zu3QQYp": 10,
+   "OI-ZvxquJfM4": 6.3
+  },
+  "access-log-review.spec.ts": {
+   "cG51TkrhEhR1": 10.3
+  },
+  "access-parity.spec.ts": {
+   "BVPu_YAGD_oY": 0
+  },
+  "access-roles.spec.ts": {
+   "Bfc2VyvmVNgt": 54
+  },
+  "access-same-name.spec.ts": {
+   "6L4BE6utpZIL": 37.5
+  },
+  "access-scope.spec.ts": {
+   "7cF_YIy7HYCQ": 44.7,
+   "WfvHOknXiEiQ": 32,
+   "hPLNFCaC6wB3": 43.6,
+   "nYSh24hS1gKW": 34.9,
+   "q4K8LZiqOyT6": 26.5,
+   "qJKe0j9_yZUW": 54.4
+  },
+  "account-link-guard.spec.ts": {
+   "ZQNoHAUJDdKw": 47
+  },
+  "account.spec.ts": {
+   "DPXxQ0X7ULKy": 1.6,
+   "jrCRC67uqtmM": 41,
+   "qXvekN7KKZTZ": 21.7,
+   "yLRNCVwhqlRO": 16.8
+  },
+  "accounts.spec.ts": {
+   "fPii0sayrnmo": 42.5
+  },
+  "admin-otp-single-use.spec.ts": {
+   "PGEDG8dCkUQx": 20.4
+  },
+  "approval-document.spec.ts": {
+   "8KZxfr1K85eB": 24.1
+  },
+  "approvals-list-api.spec.ts": {
+   "mAmEIk-c9_d2": 12.9
+  },
+  "asof-integrity.spec.ts": {
+   "KmQ5kdHXDKK3": 24.3,
+   "eWd9zd9XQWzp": 39.2
+  },
+  "asof-load.spec.ts": {
+   "NyWUJZS3ORtJ": 108.6
+  },
+  "asof-refusals.spec.ts": {
+   "pmfIXfM6ZzB5": 5.3
+  },
+  "asof-solo.spec.ts": {
+   "hJSiwjdwRRqa": 54.4
+  },
+  "attendance-access-log.spec.ts": {
+   "RBSKp0WQa205": 47.6
+  },
+  "attendance-approvals.spec.ts": {
+   "50E-GEozcKVk": 38.9
+  },
+  "attendance-close-scope.spec.ts": {
+   "xXiXyY9MsjMi": 26.1
+  },
+  "attendance-closed-month.spec.ts": {
+   "jyUASxiEIw0B": 61.6
+  },
+  "attendance-grammar.spec.ts": {
+   "PV2B-7oRzxLJ": 44.6,
+   "fxJzkyTGmbZy": 47.2
+  },
+  "attendance-grid-safety.spec.ts": {
+   "3m74oXHHxWer": 63,
+   "3t7geFCPqhhF": 49.9
+  },
+  "attendance-import-authority.spec.ts": {
+   "EJjmd8aNHGRq": 14.2
+  },
+  "attendance-long-span.spec.ts": {
+   "uOiRFz1VFLcv": 51.3
+  },
+  "attendance-overview-api.spec.ts": {
+   "uJSKxibkbFy-": 39.8
+  },
+  "attendance-paste-native.spec.ts": {
+   "0sBeXhOyXoO2": 49.2,
+   "HVxREiIR0jo-": 46.1
+  },
+  "attendance-records-security.spec.ts": {
+   "N3WBaiP2B4N7": 50.2,
+   "SIrEbH3lj_Rq": 58.6,
+   "YxDm0UZRxyCf": 45.4,
+   "aF1ZFtK_LUqV": 40.1
+  },
+  "attendance-records.spec.ts": {
+   "1n8CKIiEVyvr": 63.8,
+   "_z7hV45Dy0eP": 40.2
+  },
+  "attendance-rowid.spec.ts": {
+   "EBTwKsAEmhIC": 65.5
+  },
+  "attendance-schedule.spec.ts": {
+   "wjaN_TbsiLQS": 65.8
+  },
+  "attendance-timestamps.spec.ts": {
+   "D9Lph70lhwdo": 14.8
+  },
+  "attendance-tree.spec.ts": {
+   "rD7nkCFJZEuO": 64
+  },
+  "attendance-unscheduled.spec.ts": {
+   "rw6JrN1sUV1L": 73.8
+  },
+  "attendance-week52-totals.spec.ts": {
+   "qbEmArGBoq18": 59.7
+  },
+  "attendance-weekly-limits.spec.ts": {
+   "LJ7i7URoE0IY": 24.4
+  },
+  "authz/write-refusals.spec.ts": {
+   "6Hy4f8mtm0Sf": 121.8
+  },
+  "certificates.spec.ts": {
+   "WHoqLXv-ejHn": 42.5
+  },
+  "chaos-people.spec.ts": {
+   "DOhUzfxh1fDM": 23.5,
+   "IhLBOGzv1kwK": 32,
+   "iW1R9Cryfa89": 31.6
+  },
+  "chaos-setup.spec.ts": {
+   "RRa4BsgeQyyv": 21.1,
+   "Tk6IH5bVoAnZ": 24.1
+  },
+  "chaos-stale.spec.ts": {
+   "7mbM8FvX0MGh": 22.1,
+   "HS0bHLNHXqLS": 35.1
+  },
+  "checks-audit.spec.ts": {
+   "MDrk3sbmElEZ": 0
+  },
+  "chunk-reload.spec.ts": {
+   "1IBTPsJvVkpA": 3.2,
+   "1Y-_pLCCsmyQ": 5.6,
+   "GQNWFiwS6ChF": 5.6,
+   "X1s86lTFlDN_": 11.9
+  },
+  "company-domain.spec.ts": {
+   "artpMzNYQ2HI": 15.6
+  },
+  "components/collections.spec.ts": {
+   "y-lBeFSmxBm4": 29.5
+  },
+  "components/controls.spec.ts": {
+   "SF_2rMKp-CNf": 0,
+   "dTbc2dbapZKr": 0
+  },
+  "components/pickers.spec.ts": {
+   "2vLF7EShtPbR": 0,
+   "CQDirUIZ2_1U": 0,
+   "HXcuEKsFm7Zb": 0,
+   "PagyTSMCaDSk": 0,
+   "_s0dpvafks2B": 0,
+   "sv0yx8238h9K": 0
+  },
+  "composer-readiness.spec.ts": {
+   "KPSpeHFEn3tm": 9.7
+  },
+  "context-lifetime.spec.ts": {
+   "BPX75oWll9mQ": 1.1,
+   "T7g-Zz1FLruv": 0.5
+  },
+  "contract-wage-conflict.spec.ts": {
+   "8SGdcF5rOyP6": 40.6
+  },
+  "crud-people.spec.ts": {
+   "BF7eLDeWnQTi": 40.9,
+   "Q4QwA-fq1QV7": 44.3,
+   "kuOj-SYlhX8x": 29.4
+  },
+  "crud-structure.spec.ts": {
+   "_zQYT2XbPh3n": 40.1
+  },
+  "d26-solo-exit.spec.ts": {
+   "zhAvOcJb-6zZ": 42.1
+  },
+  "date-locale.spec.ts": {
+   "mBeC9xWsTbZp": 17.9,
+   "paukk0l4bKj5": 18.2
+  },
+  "dead-controls.spec.ts": {
+   "OKSjZbVL1pPb": 64,
+   "PPKcoHFszK2D": 102.9
+  },
+  "dept-complete.spec.ts": {
+   "2M_w6e8RR8YU": 42.8,
+   "o4lHk6BpPX7D": 38.9
+  },
+  "dob-mask.spec.ts": {
+   "1PqNq4sOMjYT": 40.3,
+   "ptVoE_XuRl0w": 48.3
+  },
+  "emp/parity.spec.ts": {
+   "P5uZNKki62tt": 0
+  },
+  "emp/record-head.spec.ts": {
+   "RSMfP-mS0v-i": 43.6,
+   "dIKCIZxn1aoj": 58.1
+  },
+  "emp/record.spec.ts": {
+   "Xfuk09fftGp1": 95,
+   "bOgsLfQWHfYg": 79.9,
+   "gZ4kmbJRMF6q": 57.9
+  },
+  "employee-views.spec.ts": {
+   "9EQRBc3IFP77": 29.3
+  },
+  "employment-record.spec.ts": {
+   "sLHt9421oddD": 61.3
+  },
+  "entity-attach.spec.ts": {
+   "jVikCfSI7US4": 22.3
+  },
+  "entity-capture.spec.ts": {
+   "4kcrpFkkI2M3": 0.7,
+   "aM7sEysT7ADb": 18.6
+  },
+  "entity-close-exited.spec.ts": {
+   "e1gIQpfh7z1e": 51.7,
+   "yZ1s5FdlUhEq": 54.3
+  },
+  "entity-close-staffed.spec.ts": {
+   "dMx-qIAVHOW2": 40.6
+  },
+  "entity-close-withdraw.spec.ts": {
+   "SOyGC7B6Isug": 16.1
+  },
+  "entity-create.spec.ts": {
+   "DE0PLbcyzHsN": 11.8,
+   "drXaDSxlsQF4": 16.1,
+   "nfQxjbXeQKDk": 11.1
+  },
+  "entity-export-access-log.spec.ts": {
+   "LvpkXgztJjQj": 43
+  },
+  "entity-identifier-review.spec.ts": {
+   "iZyTuodLgbJT": 101.3
+  },
+  "entity-individual-trade-name.spec.ts": {
+   "S5m5exkhNVnU": 17.2,
+   "lYiw2oMSjHX_": 10.2
+  },
+  "entity-live-notice.spec.ts": {
+   "O39MaMe_3j3T": 27
+  },
+  "entity-name-en.spec.ts": {
+   "Y3bya8OLKpxp": 15,
+   "xIq9zoI6JJov": 32.8
+  },
+  "entity-name-evidence.spec.ts": {
+   "C8-k3XjxbT5w": 12.1,
+   "HJMdXocRKgAp": 11.2,
+   "hy-bi4RWwl_r": 26.9,
+   "mAkP8QwpJsQw": 20.9
+  },
+  "entity-no-ocr.spec.ts": {
+   "2a_gajeO4m4R": 10.6
+  },
+  "entity-nts-check.spec.ts": {
+   "njyBf1zRWTjE": 0,
+   "tV18mWBj0qpQ": 13.9
+  },
+  "entity-ops.spec.ts": {
+   "EaF57K7EQfOx": 28.2,
+   "belwM2QEjihw": 12.9,
+   "i4IH0ANYTVqW": 14.2
+  },
+  "entity-record-actions.spec.ts": {
+   "RkOaX_-aFmy-": 42.5,
+   "ShcIgAWbfQ9E": 38.2,
+   "s7KNIbM5LKYh": 39.2
+  },
+  "entity-record-fixes.spec.ts": {
+   "35FzovAgA0DL": 14.6,
+   "fESXzWuUkgpb": 12.1,
+   "iIQhxERoRBAu": 26.1
+  },
+  "entity-record.spec.ts": {
+   "DLLTy3dE-oDD": 41.3,
+   "L-yjL0xsongS": 23
+  },
+  "entity-reissue.spec.ts": {
+   "-EMhuoIub0N-": 24.3,
+   "Tm_eXO4GVzM_": 17.7,
+   "mvGC5IOmCymw": 16,
+   "nUQtheZRlIJB": 16.4
+  },
+  "entity-wizard-honesty.spec.ts": {
+   "L95aSucGzKL_": 12
+  },
+  "entity-wizard-layout.spec.ts": {
+   "b2j2QRIKcrlP": 8.2,
+   "d-ZHY0j9vRv0": 9
+  },
+  "error-beacon.spec.ts": {
+   "ACs_gD73eTR9": 5.4,
+   "OD3zR_FAn14V": 0.8,
+   "YLAgQ4wN8c3V": 0.8,
+   "lFaLUeu-Fj9Z": 1.7,
+   "o8J4MKEsDqVP": 1.2
+  },
+  "exit-guards.spec.ts": {
+   "uiECTHttIdog": 51.8
+  },
+  "exit-short-tenure.spec.ts": {
+   "XKR98IbZIgY7": 29.8,
+   "xQWpbGtFyPy2": 29.9
+  },
+  "first-paint.spec.ts": {
+   "0UfiBfIMZM2g": 20.6,
+   "CP8sVMFlZDTW": 36.1,
+   "gPIP_NW8ZO8S": 4.7,
+   "ghME-IM8Qk7v": 21.3,
+   "ytRm1310Td6L": 3.2
+  },
+  "go-live-receipt.spec.ts": {
+   "abcgkBg-78dO": 29.4
+  },
+  "golive-blockers.spec.ts": {
+   "euK4UKD4Xr3p": 22.5
+  },
+  "grade-fix.spec.ts": {
+   "c8EDjjRYQQA0": 34.5,
+   "h9PACAsW4lAF": 46
+  },
+  "grant-delay.spec.ts": {
+   "JFqJZD8D3w4-": 36.7,
+   "n2et5DS6tncC": 30.2
+  },
+  "group-transfer.spec.ts": {
+   "oXMbkJn-juzT": 48.9,
+   "okoF9xNde8BH": 56.6
+  },
+  "guards.spec.ts": {
+   "BeFFOE15Z9V_": 88.8
+  },
+  "hcm.spec.ts": {
+   "z3XPeG3K-o-C": 91.5
+  },
+  "holidays-2027.spec.ts": {
+   "FDXVBYLOXEKP": 36.7
+  },
+  "home-inbox.spec.ts": {
+   "m8JHUhKXxYxO": 54
+  },
+  "home-truth.spec.ts": {
+   "0R3a9jm4X_qE": 35.1,
+   "nq3CMU_Epo_0": 50,
+   "rImZzJRSqMi7": 45.3
+  },
+  "ideal-first-run-access.spec.ts": {
+   "C52xCVIyI23z": 35.9,
+   "e3DFlW8BfLgm": 21.9
+  },
+  "ideal-first-run-preview.spec.ts": {
+   "LvNoQ-9YQGLM": 21.3,
+   "UCgDGvrk8ab5": 29.3
+  },
+  "ideal-first-run-rail.spec.ts": {
+   "Xe1HcAlvoy1y": 12.9,
+   "hjNDiPApEwbb": 8.8,
+   "ks2Xoe_T8YJq": 79.7
+  },
+  "ideal-first-run-terms-compat.spec.ts": {
+   "0XE-W8buD0wJ": 18.8
+  },
+  "ideal-ledger-conflict.spec.ts": {
+   "IMV6kp3acXuW": 40.2
+  },
+  "ideal-ledger.spec.ts": {
+   "HnH5RV_28bnD": 8.8,
+   "f3wVhU6CASJ_": 19.6,
+   "riq_jrCkaFmx": 24.1
+  },
+  "idle.spec.ts": {
+   "3YgWyuA05M7c": 8.4,
+   "D401ZMBKyr31": 6.9,
+   "GrlDzrYGKxlp": 12.3,
+   "Oy_kSl3pqq1s": 18.9,
+   "X9y01LBr9qMX": 15.7,
+   "XDPPlsHYmMJM": 36.2,
+   "_p5S46VXcz7E": 73.3,
+   "dcBC_RVESNx-": 18.6,
+   "hNFpBq4Nx4Jy": 13.9,
+   "i41DqKD-RtRB": 16.9
+  },
+  "import-reds-layout.spec.ts": {
+   "B-ZINHcJiLuY": 22.8,
+   "OH9fKSrXWTR8": 12.5
+  },
+  "import/any-layout.spec.ts": {
+   "W8uxHpcNa-O9": 57.2
+  },
+  "import/apply-lost.spec.ts": {
+   "FCem58DbXfKs": 34.3
+  },
+  "import/apply-refusals.spec.ts": {
+   "wTinKt5DM0sx": 44.6
+  },
+  "import/atomic-apply.spec.ts": {
+   "YbKAIlBLPFkG": 25.1,
+   "rCA1pHqNhR30": 26.1
+  },
+  "import/column-confirmation.spec.ts": {
+   "BWFXYKm72jOp": 16.1,
+   "XQCoH2YqhIXP": 15.1
+  },
+  "import/company-names.spec.ts": {
+   "7S19oChdE4dO": 47.4
+  },
+  "import/conflict-answers.spec.ts": {
+   "0j-eCnngeZfU": 36.5
+  },
+  "import/correctness.spec.ts": {
+   "fHv0rJOVIYLV": 42
+  },
+  "import/csv.spec.ts": {
+   "SgXh1g28UNYd": 33.6
+  },
+  "import/identifiers.spec.ts": {
+   "itGcB1ino2-h": 39.8
+  },
+  "import/large.spec.ts": {
+   "kQK6Q7u4Roed": 43
+  },
+  "import/queue-layout.spec.ts": {
+   "reMCcUfFloA0": 33.6
+  },
+  "import/reconcile.spec.ts": {
+   "jOn38nXp03nH": 41.9
+  },
+  "import/register-facts.spec.ts": {
+   "R1hDbIZKCc39": 33.2
+  },
+  "import/rollback.spec.ts": {
+   "DiYQFl-8yIW1": 36.1,
+   "EItJWtB6xfHe": 46.5,
+   "IeZtEUX4QpSp": 54.7,
+   "Q7yeyRxtgOs4": 59.9,
+   "ar8WbCCIRhZU": 46.3
+  },
+  "import/two-entities.spec.ts": {
+   "iFB-LnI08eFM": 39.4,
+   "lqGKMaIAyZ9K": 84.8,
+   "w-FkuvbC7doY": 19.3
+  },
+  "import/zip-headers.spec.ts": {
+   "-6OXBBflV-_Z": 12.9,
+   "A66Lbs1TVaAC": 13.9,
+   "Ffpa26mybIVS": 17.3,
+   "HX9a3wE93q0N": 14.3,
+   "aZr6O_Orzo5N": 13.1
+  },
+  "inbox-attention.spec.ts": {
+   "zi7pjC20haD9": 10.5
+  },
+  "inbox-deadline.spec.ts": {
+   "odaHd8dFxjLA": 39.6
+  },
+  "inbox-live.spec.ts": {
+   "nvdK3MXgO5bL": 46.1
+  },
+  "inbox-rank.spec.ts": {
+   "c1MEcz7UrxMq": 18
+  },
+  "j1-register.spec.ts": {
+   "nzlhdW1t8i-F": 60.4
+  },
+  "j3-renewal.spec.ts": {
+   "j1r2NcCdxiCe": 60.4
+  },
+  "j4-leave.spec.ts": {
+   "O0T1wuDAVd5I": 53.4
+  },
+  "j6-bulk.spec.ts": {
+   "-tIxX71MOwwT": 71.7,
+   "RfEN4QSvkDtA": 67.1
+  },
+  "j6-grid-typing.spec.ts": {
+   "Gwgcz0tQweMT": 51.9
+  },
+  "j6-grid.spec.ts": {
+   "5QEgOsuK4N15": 62.2
+  },
+  "j7-dissolve.spec.ts": {
+   "6-pr7K56vv6a": 57.8
+  },
+  "layout/phone-lists.spec.ts": {
+   "40P_RPysVdDW": 56.5
+  },
+  "leave-grants.spec.ts": {
+   "fpaM3ltrbwql": 52.6,
+   "wW_0JlvtSfUv": 52.8
+  },
+  "legal-guards.spec.ts": {
+   "VkIHFYehcajg": 97.7
+  },
+  "life.spec.ts": {
+   "4O22YcG35UPc": 51.1,
+   "5Tw_IAF21ikg": 51,
+   "IXuxweSLdG3m": 66,
+   "vx5jMvoU1yUu": 48.6
+  },
+  "lifecycle-sheets.spec.ts": {
+   "6DXS4zrXZ26z": 47.3,
+   "6UWmjOw027Kq": 52.3,
+   "7Tyr5a3P23tG": 42.2
+  },
+  "lifecycle-solo-correction.spec.ts": {
+   "L0opRLBAq_f7": 27.5
+  },
+  "lifecycle-trail.spec.ts": {
+   "3PUVqVNpZOrp": 61.6,
+   "80-hvHZPQ8tU": 46.9,
+   "CpCHu2fuyYRj": 38.1,
+   "cj3fc8Az9txa": 33.8,
+   "xhEUvv3vHLLa": 55
+  },
+  "link-style.spec.ts": {
+   "0dGuv5U-U_54": 567.4,
+   "2xoqOm2d0lEL": 171.4
+  },
+  "live.spec.ts": {
+   "1F01ph4AzTKN": 110.9,
+   "1Mhrf6I8cpRb": 16.7,
+   "JzgFpN0rO02d": 50.2,
+   "vhhtmyK3WlUS": 19.6
+  },
+  "multi-entity.spec.ts": {
+   "HCzb1yuxXaIB": 36.5,
+   "NC9H16-6G7HG": 35.8
+  },
+  "nationality-catalog.spec.ts": {
+   "VmMpfEvnQv8s": 27.8
+  },
+  "nav-shell.spec.ts": {
+   "MWgW-kEfG7w9": 77.3
+  },
+  "navigation-ready.spec.ts": {
+   "-bhF6gfExQHt": 1.4,
+   "2drpoCFu0a9w": 2.5,
+   "EoAAFP0gdWTp": 1.1,
+   "FKiRaRd_qzGb": 1.2,
+   "Iznv3exELa-M": 1.7,
+   "R-XH6ao1_t4Q": 0.8,
+   "RTvwRLbiT883": 2.9,
+   "Trn0nf07ewg4": 1.5,
+   "bsRfimFoEH76": 2.6,
+   "cKQ5K9Fw18iE": 1.4,
+   "i4ubd233Pgrz": 1.2,
+   "lEsfQlAZQASJ": 1.9,
+   "mUxV70Ykktnv": 1.5,
+   "p0UsyzKmQvav": 1.7,
+   "q8KQYwXajAKk": 1.4,
+   "uxeLtbs5zPsP": 0.8,
+   "zybzKELDPQeQ": 0.7
+  },
+  "notice-compose.spec.ts": {
+   "VWD2ccvlihS-": 52.4
+  },
+  "onboarding.spec.ts": {
+   "3pyguMd4GrPw": 61.3
+  },
+  "ops-recovery.spec.ts": {
+   "d0ZyW0ckLNsP": 8.4,
+   "j3cmdw6m-cpu": 41.1
+  },
+  "org-after-go-live.spec.ts": {
+   "cBYEbn7LL9lQ": 33.6
+  },
+  "org-approval-delivery.spec.ts": {
+   "CXpxttN2q-Xl": 42,
+   "Sw_YueQy9_PN": 42.6
+  },
+  "org-bulk-edit.spec.ts": {
+   "lI5Xs2i80XFT": 36.6
+  },
+  "org-bulk.spec.ts": {
+   "djTm_e6syTW_": 43.5
+  },
+  "org-change-withdrawal.spec.ts": {
+   "s--Rdk4IcLeQ": 22.6
+  },
+  "org-chart.spec.ts": {
+   "Jjd_M80Nu0oU": 20.1,
+   "aRxLZ5FSP3cI": 25.3,
+   "cCBKGkscdEYH": 10.1,
+   "w9vNnuTrQ5s3": 19.9
+  },
+  "org-decision-guards.spec.ts": {
+   "PIzEzQA5dKQy": 0,
+   "W8JoYwn7Kmj5": 30.2
+  },
+  "org-draft-admission.spec.ts": {
+   "20Ka7i6jjv3n": 26.5,
+   "hrM_n96Nl2sE": 49
+  },
+  "org-ends-r3.spec.ts": {
+   "PeEie7UbluF1": 37,
+   "z59Lpq5U3e7f": 22.7
+  },
+  "org-import-parent.spec.ts": {
+   "0ljx6ilcTKpX": 32.8
+  },
+  "org-import.spec.ts": {
+   "1ejhunKRR9Pz": 42.1
+  },
+  "org-move-hired-today.spec.ts": {
+   "-nHm0TdYKscc": 54
+  },
+  "org-sole-holder-live.spec.ts": {
+   "bBIOaz7OToth": 43.2
+  },
+  "org-tabs.spec.ts": {
+   "-DQ1uPeQ8uFy": 3.1,
+   "0pQpJ_55q0he": 11.7,
+   "5PsoFGa_L-AJ": 11.2,
+   "5YfhZ9QCvSKr": 9.8,
+   "6BZdFC92dSY6": 15.7,
+   "95dcQDGnWjrD": 2.6,
+   "Bq9atqQvCkTU": 2.7,
+   "DIw-2SpHg4__": 2.6,
+   "HuN_tU47wR-X": 2.6,
+   "M-eUFTC-tJzH": 3,
+   "M2eDo5qF_bTq": 4.8,
+   "MEj3HVXfVbwI": 3.5,
+   "NmjtE6UsDdN5": 3.3,
+   "X_oyS1N7SuBR": 4.1,
+   "cy99OqCRIrH_": 10.7,
+   "fYU0IVhmdCHq": 5.4,
+   "ffLYIDtIe--h": 4.3,
+   "noDK0RjWPCht": 11.6,
+   "pa69cMtWRBEZ": 2.7,
+   "tOpPfdiTcXCG": 3.4
+  },
+  "org.spec.ts": {
+   "OswhhU_6L3G7": 72.8
+  },
+  "orgchange-r2.spec.ts": {
+   "meWknOmKH_16": 62.7
+  },
+  "parity-regressions.spec.ts": {
+   "4gtGErsGmRXL": 12.1,
+   "5K1POVjBqU6Y": 6.8,
+   "7Z1-Bl6BtyfR": 26.1,
+   "bp1wEAnAagRA": 16.4
+  },
+  "parity/employee-b.capture.spec.ts": {
+   "Z32UyX2AOrB0": 0
+  },
+  "parity/employee-e7.capture.spec.ts": {
+   "JHkKQJRMBUWx": 0
+  },
+  "passkey-sign-in.spec.ts": {
+   "2s6xHJXJVReh": 5.5,
+   "BpMZXohW62sv": 14.4,
+   "Lq_2RSdY2_64": 6.9
+  },
+  "pay-group-setup.spec.ts": {
+   "KIbR6FedDfPN": 26.2
+  },
+  "payroll-reference-2027.spec.ts": {
+   "5Sbe0nusZAl1": 45.2
+  },
+  "payroll-reference-rates.spec.ts": {
+   "4v2-l_ynRofP": 24
+  },
+  "payroll-run-access.spec.ts": {
+   "EjV9NnK2dCKr": 52.4
+  },
+  "payroll-run-preview.spec.ts": {
+   "OsvjjBv-Va6Q": 21.9
+  },
+  "people-actions/act-after-act.spec.ts": {
+   "acalTI_AAzLR": 46
+  },
+  "people-actions/appoint.spec.ts": {
+   "pSS0aIVR5ixY": 53.6
+  },
+  "people-actions/bulk-arrival.spec.ts": {
+   "Iboe9wNLwpEu": 48.4
+  },
+  "people-actions/exit-blockers.spec.ts": {
+   "B0lDLe5P_6BN": 52.6
+  },
+  "people-actions/notice.spec.ts": {
+   "fMLMexvNZEXb": 55.9
+  },
+  "people-actions/promote.spec.ts": {
+   "4xXRU3lsdAhV": 54
+  },
+  "people-actions/register-new-unit.spec.ts": {
+   "6kEeUL56DaRt": 60.4
+  },
+  "people-actions/register-run.spec.ts": {
+   "tuIpQN3Rm8Co": 52.2
+  },
+  "people-actions/rehire.spec.ts": {
+   "c2kyCTa7831A": 59.9
+  },
+  "people-actions/renew.spec.ts": {
+   "33JyjUwx92CE": 60.9
+  },
+  "people-directory.spec.ts": {
+   "hoI0bmaIk3Gv": 87.3
+  },
+  "people-fixes/choices.spec.ts": {
+   "3AiLFWNnoQy9": 39.2,
+   "4b5etqu5U4Dt": 44.5
+  },
+  "people-fixes/emergency-contacts.spec.ts": {
+   "HFfXBShv0lQB": 35.1
+  },
+  "people-fixes/import.spec.ts": {
+   "VRIAQkTtxNjJ": 40.3
+  },
+  "people-fixes/messages.spec.ts": {
+   "pTfNGLw7z8bJ": 48.9
+  },
+  "people-fixes/placement.spec.ts": {
+   "xpgcKPmv8JqW": 54.6
+  },
+  "people-privacy.spec.ts": {
+   "E0Fpb-S0QeyV": 41.5
+  },
+  "people-reads.spec.ts": {
+   "aeAfXFnwBxjo": 62.6
+  },
+  "people-rrn-record.spec.ts": {
+   "zCHpcPfq9nzn": 37
+  },
+  "people.spec.ts": {
+   "Je_avJC8Pzgu": 55.3
+  },
+  "performance/home-inbox.spec.ts": {
+   "n_pLIYbIj635": 79.2
+  },
+  "performance/people-directory.spec.ts": {
+   "xx5mAYuw_l0E": 62.7
+  },
+  "period-locks.spec.ts": {
+   "V3hCcC8NhH_x": 70
+  },
+  "period-unlock-approve.spec.ts": {
+   "-c1PTuZ5faSA": 68.3,
+   "12y8SmUrjYEd": 117.5
+  },
+  "person-binding.spec.ts": {
+   "4_kyBwGYIe0s": 55.3
+  },
+  "person-pickers.spec.ts": {
+   "vvfWTMK3m-C2": 58.3
+  },
+  "person.spec.ts": {
+   "QEjQt8auF1go": 71.2
+  },
+  "place-model.spec.ts": {
+   "WanXR1Dj2xXE": 77.9
+  },
+  "placement.spec.ts": {
+   "bALwImB9Rozw": 62
+  },
+  "platform-tenants.spec.ts": {
+   "YcDl-S1-pOvh": 12.3,
+   "bFU_eq1E62nm": 19.9
+  },
+  "policy-bulk-limits.spec.ts": {
+   "yxOQJup2zWrd": 8.9
+  },
+  "privacy-consent-first.spec.ts": {
+   "8fMij7qcOavD": 9.6,
+   "QT7YfEGQHpWm": 9.3,
+   "gwyU6-T9V_t1": 1.3,
+   "o6X_WuHpoQSU": 13
+  },
+  "privacy-filing.spec.ts": {
+   "Qzi_ldGwTYb2": 55.7
+  },
+  "privacy-rights-policy.spec.ts": {
+   "TrbkPrUU-Vj9": 10.3
+  },
+  "raw-copy.spec.ts": {
+   "OQ6qeJFlFxa5": 46
+  },
+  "raw-id-guard.spec.ts": {
+   "AXRLBZFELdR5": 0.6,
+   "KZe1J4P2d5VK": 0.8,
+   "djOJA-21xeAl": 1,
+   "gSx2dFCHTcdW": 0.8,
+   "pOg4xhlS6sv_": 0.7,
+   "sA5wHcUGM8iN": 1.5
+  },
+  "read-retry-bound.spec.ts": {
+   "0hiFU9cI7CdK": 21,
+   "JwhZErLzFdoF": 20.9,
+   "SRNyxRRKaGp1": 21.7,
+   "dEQi10wPC0Fj": 21.9,
+   "fWALXPPKcT3b": 21.2,
+   "hOW4cUqpjGzV": 20.9,
+   "kIDshR7RkbUG": 21.1,
+   "lnwnfZ4HQt-h": 21.4,
+   "zm77Z2-rZFq6": 23.3,
+   "zv0GzA4qD733": 20.7
+  },
+  "read-states-grantless-people.spec.ts": {
+   "--4YUaOTYucc": 0.2,
+   "-qiq0JEvFv4b": 0.3,
+   "-zO_rwFtE5Tz": 0.2,
+   "08xANEx1XEfl": 0.1,
+   "0BCsqiwJ05_c": 0.1,
+   "0EVhQ9QaoYQL": 0.2,
+   "23bbmrGPhWAD": 0.3,
+   "2aeWHizhL_nh": 0,
+   "2oflFoGfYH85": 0.1,
+   "3qsN6kbD7kun": 0.9,
+   "3qwV_6huH05N": 0.2,
+   "45xtwocpkb7L": 0,
+   "4OMXZoeG9iGX": 0.1,
+   "4tWCYsbSjImv": 0.1,
+   "4vgPPsiUEPOQ": 0.2,
+   "5Be-JKYaCSks": 0.2,
+   "5aNvpLqz26wU": 0.2,
+   "5rNRiBoEB_qo": 0,
+   "5rlrDis2TQt1": 0,
+   "6CYXnrlU7eOb": 0.2,
+   "6jvTEAI3eGep": 0.1,
+   "7IrBF57SawCf": 0.2,
+   "7LSRFJS45Cjf": 0.1,
+   "7mGT63PUvHHT": 0.1,
+   "7wlmrQ3njRux": 0.1,
+   "85HA-Ukh4Xfu": 0.1,
+   "8LhFYiSo0CzO": 0.3,
+   "8YOX090NPAgS": 0.2,
+   "8jahjjbijREF": 0.5,
+   "9QoGYW-qI1n_": 0.1,
+   "9ZLkj0rEcRlu": 0.1,
+   "9ozRclQY4RSS": 0.1,
+   "A5cs7-Atfsew": 0.1,
+   "A6cZzIGPbZ8x": 0.1,
+   "AC3XH5O68rBW": 0.9,
+   "ALNIaFuKxklu": 0.1,
+   "AQleAKl2cfsR": 0.2,
+   "B1rL10Apb0Wa": 0,
+   "BGAO9_DMCG6q": 1,
+   "BpX2jOLTqXWb": 0.2,
+   "C73tWdjyGBB2": 0,
+   "C8p_6e9eE-Ha": 0.1,
+   "ClfTFH4B3LmU": 0,
+   "CxWj8XV0R11Y": 0.1,
+   "D8AB1qWfoyaz": 0.2,
+   "DSuNf-UeKCqZ": 0,
+   "DgDiFUj8N4bL": 0.1,
+   "DgNy6Q-e30s-": 0,
+   "ESugT0Zgovwr": 0.1,
+   "EpEdH7SzdRtb": 0.1,
+   "EwrEjYwr0nPY": 0.1,
+   "F1HPKx-z0hge": 0.1,
+   "F2EgTFg-7uu_": 0.2,
+   "GJ06d5cXMl4P": 0.1,
+   "GJS9MKo9ikBf": 0.2,
+   "GVROUf6UiKKF": 0.1,
+   "Ge7wP1ApO6bI": 0.1,
+   "GiomWJbwo9qb": 0.2,
+   "H0yO9e42V4Ds": 0.1,
+   "HFPJGdIT14jb": 0.2,
+   "HJZDocg6CS6c": 0.2,
+   "HbIiQskAuP3g": 0.1,
+   "I9oMcAfCUdnS": 0.1,
+   "IQeZbMMN37k5": 0.2,
+   "IdpUWHbL3azL": 0,
+   "Ig0jBuGVvVuF": 0.1,
+   "Ii0fSg9B7lR3": 0.2,
+   "JSY5MEEd_a-H": 0,
+   "JqB4WhD3pHub": 0.8,
+   "JrZb5q6ZgwWq": 0.2,
+   "KLJ_yzGltsGY": 1.1,
+   "KPN_uPbpWNbi": 0.1,
+   "KQcjRbT9JXsy": 0.2,
+   "KY4YJVAlychW": 0.7,
+   "L62gNreL4aAj": 0.8,
+   "Lgw6nxVwGQ7c": 0.2,
+   "M5N-0-0kizUX": 0.2,
+   "MG-N4Sc-fg4J": 0,
+   "N0j9GbIqxiFz": 0.1,
+   "NvsYClZoAtqj": 0.1,
+   "OPG6wY8saxQC": 0.3,
+   "O_1CAb7wh-Fu": 0.2,
+   "PDeprIHCk2UV": 0.1,
+   "PPUe3sA1mcPF": 0.2,
+   "PQDlZoNu_Bzx": 0.3,
+   "PhBbjAIW6FB-": 0,
+   "PmocHAWihelI": 0.2,
+   "QcU7cx3ncRAh": 0,
+   "QgTVl8k6ZJs7": 0.1,
+   "R2c0sDSe8QdF": 0,
+   "R52s9V-G58cH": 0.2,
+   "RD9sc85LNHhG": 0.1,
+   "RXxWiYQ4vEJH": 0,
+   "Rcb_uI4TG-GV": 0.1,
+   "ReTy5G4Al6Ey": 0.9,
+   "Ru1byviIGVUj": 0.9,
+   "Rv1YmGDS7suS": 0.2,
+   "Tv_Qcn8P-Sxc": 0,
+   "Uh9Sa5f1yiLl": 0.1,
+   "VMN1lOAvfCGF": 0.1,
+   "Wks0K84stDi_": 0.2,
+   "WtyeEYAhLrdZ": 0.1,
+   "XaFdS3996fIN": 0.1,
+   "XaGJJ4u0Hwu_": 0.1,
+   "Y2ZISdKD2xf6": 0.2,
+   "ZIHy7ntAcCtz": 0.1,
+   "ZaQQzzCcFi1b": 0.1,
+   "_R1FkO3W6HrR": 0.1,
+   "a89m0Kpd6qJM": 0,
+   "aIPm5exHgaTN": 0.1,
+   "aT07eiBZ1W48": 0.2,
+   "afH_GY3EeabE": 0.1,
+   "ajF4Lfj3bsGN": 0.1,
+   "ani9yc4mlY7g": 0.2,
+   "at72IdKE7iRY": 0.1,
+   "avoD8PVVgi_p": 0.2,
+   "b_0Ye0Z5RCMZ": 0.2,
+   "cT_0ZUFAqlEL": 0.2,
+   "crJBpgDUebwK": 0,
+   "cufSqzvjajrw": 0.8,
+   "d2hHPZ5nTZR0": 0.1,
+   "dCmZ0wWFL7h8": 0,
+   "dRJp055z2n2Z": 0.2,
+   "dSc8zZjOOiRf": 0.1,
+   "dTqZCKziN9j9": 0.2,
+   "ds8_2NMDI0Dm": 0.1,
+   "eyT88K1CmBaq": 0.8,
+   "fMPpXuqcGtAW": 0.1,
+   "gvu7tTxOMgI9": 0.8,
+   "h4S2ZTOHLTBr": 0.9,
+   "h9-tr0hNKJYx": 0.2,
+   "hE4V3fYCnkUX": 0.3,
+   "hINVSN8NmY52": 0.2,
+   "hnQnjr3m0dmo": 0,
+   "iAqrwaZjFaFS": 1,
+   "iKcLiCIwu5N0": 0.2,
+   "iqfZHET6K3rE": 0.2,
+   "itvsp3SL9ivp": 0.2,
+   "jcUuHnaTJsG6": 0,
+   "jx8ECSO3-33W": 0.2,
+   "k-8yJDrW8qKD": 0.2,
+   "kwAjp8tcy_r8": 0.2,
+   "lNxHjkMqRkig": 0.2,
+   "lOEfSZy_7moO": 0,
+   "lOFBmoGTVEdC": 0,
+   "lOknEoNlqXTI": 0.1,
+   "lQDJxftSRwGG": 0.9,
+   "lTQA3NWXIEYU": 0.1,
+   "lTZufxHtmIv1": 0,
+   "lgKPkMgXn9C9": 0,
+   "ln3tj7Cvpzqx": 0,
+   "m8tWCplLYHXf": 0.1,
+   "mCPbDGZg6FKU": 0.1,
+   "mYvxWLFlSRfl": 0.1,
+   "mZZjaCWipfIH": 0.1,
+   "m_jlwCXz6qze": 0.2,
+   "menLPutEyg9E": 0,
+   "nCVlgGLZERBA": 0.2,
+   "ndhQ2WJIbAgG": 0.1,
+   "niXlhjnFZK1j": 0.3,
+   "nkChABdJXK2F": 0.2,
+   "npSM80ELGpqd": 0.2,
+   "nvEQAuxnmyxK": 0.1,
+   "o2LlmD0srspV": 0.4,
+   "ojx0eSETdI0p": 0.2,
+   "oteDKBdzjleM": 0.1,
+   "pL2JSyUt-do5": 0.2,
+   "pLjXBphcxYNV": 0.1,
+   "pmFUaXZBgpyu": 0.2,
+   "q884nCC_Z-Qj": 0.2,
+   "qd_FbDczS91R": 0.2,
+   "qptLLyUGLyAc": 0.2,
+   "qy3DqSmnin7A": 0.1,
+   "r5iIYq4tnUDq": 0.2,
+   "rjc7pHmM1UTR": 0,
+   "rnCvUxjZdUtO": 0,
+   "sFjU4CJyCjSs": 0.2,
+   "sFpz2yEFZLAq": 0.2,
+   "sXGqoK9RulbI": 0.1,
+   "tIT3B6w4tRS5": 0.2,
+   "tL-i1-YXg4yY": 0.2,
+   "thqrbbQLMbH_": 0.1,
+   "u-VmbOS9kG9K": 0.2,
+   "uBOiASQ3M1SD": 0.1,
+   "uKzCAb-lNOfa": 0,
+   "vCcTke7KsA6V": 0.8,
+   "wLPL_I3s_WDi": 0.2,
+   "wXMvZGCfu_KJ": 0.2,
+   "wZj-Sbnw7yrO": 0.1,
+   "wmQkqG9nGQhE": 0.1,
+   "x8duMXIdtfy3": 0.2,
+   "xZqZyzbKpszs": 0.1,
+   "xeV_OIty3cic": 0.1,
+   "xm91q3CE8eOY": 0,
+   "xqSPGB4ihgcD": 0,
+   "y0p74EGmSjSc": 0.2,
+   "yZ5aWsuo9GaZ": 0.2,
+   "yidniWm6kzAN": 0.1,
+   "yojPH-k9FOuB": 0,
+   "z1WdmCxk0iDN": 0.1,
+   "z7-GIUGiFOsB": 0.2,
+   "zA1DjOR9hKCU": 0.1,
+   "zJWffFfuSjfY": 0.2,
+   "zOgl75bnFOuw": 0.2,
+   "zQ2n-4koOwbW": 0,
+   "zjoN8p38OHNk": 0.1,
+   "zuAEYKF7TA37": 0.2
+  },
+  "read-states-grantless-rest.spec.ts": {
+   "-HyQNiGa68WN": 0.2,
+   "-ftPlEl94hDw": 0.2,
+   "-lyNdN5SZZrR": 0.2,
+   "0ErrJQLRSEEJ": 0,
+   "0bq9w58O5wDt": 0.1,
+   "1Mf9tXqG3Qq2": 0.2,
+   "1WVo-cm4j9gy": 0.1,
+   "1rzvc1UG_yrv": 0.2,
+   "1x0Umxm-GeZu": 0.2,
+   "2-0wzvlL-hpR": 0,
+   "22s7WbD3SNXr": 0.2,
+   "23W6C1kt9IWa": 0.2,
+   "24zGkn836ncN": 0.2,
+   "2iT4T_HHdyL0": 0.2,
+   "39iC4KBkIb3P": 0.2,
+   "3NUehM5imtUz": 0.2,
+   "3bbNd1cyglCg": 0.1,
+   "3qMzGGdtFp_Q": 0.1,
+   "485mkRJRnyWp": 0.2,
+   "4CFG1ZjFRXFM": 0.3,
+   "4L05LwLr9_fY": 0.2,
+   "4OBJFF0gJQZf": 0.1,
+   "4kjX4sSbrADx": 0.2,
+   "5-_D-BLek9SJ": 0.2,
+   "539kwVv58Cch": 0.1,
+   "54op-mxMEg0s": 0,
+   "5C61AHEWQHkT": 0.3,
+   "5SU_ryqRmYuh": 0.1,
+   "5Wd-HDZflxa9": 0.1,
+   "5gTAXMKV9DWY": 0.2,
+   "5hU-kqEl7w0P": 0.1,
+   "5jiXLlvXIINm": 0.2,
+   "60WOb8fVegnJ": 0.1,
+   "65AZqKovkbhx": 0.1,
+   "672y3dmcMtVC": 0.1,
+   "6AECxnEcD1c1": 0.1,
+   "6BoizEmbvl3r": 0.2,
+   "6bhEESC5eP0P": 0.1,
+   "6kw0MYliRrke": 0.1,
+   "6nO6JuLco5nf": 0.2,
+   "70kY0RRJjuXr": 0.2,
+   "7hcd5mzhtBbs": 0,
+   "7ouNHFUWeXT3": 0.1,
+   "7p49S_wOXsTZ": 0.2,
+   "7xQHmRX8Fk0J": 0.1,
+   "8U84Mlew5ZFs": 0.1,
+   "8XuiIk_nrORR": 0.1,
+   "8e17tch_U17T": 0.1,
+   "8keGXxQWmjET": 0.2,
+   "8nwUqzOD52sG": 0.2,
+   "99WqVERcvp4Y": 0.2,
+   "9Byb93gkrEAc": 0.2,
+   "9x0uMe0kMni-": 0.2,
+   "A0dVfBBeGN1Y": 0,
+   "AD9p2V0fNYCL": 0.2,
+   "AOxFAfcBTE7l": 0.2,
+   "AZ3JV7hslXyn": 0.2,
+   "AaGN765CVRYG": 0.2,
+   "AcDJjxzqXj5q": 0.1,
+   "Ac_l99NH6DJW": 0.2,
+   "Alatm1_Qh-qj": 0.1,
+   "Au1zGXmOQra6": 0.2,
+   "B8HtW1QRCxOU": 0.2,
+   "BK6vbn0jFCkX": 0.1,
+   "BS-szY2SHRJN": 0.1,
+   "B_p04OxbxbrE": 0.1,
+   "BqjttECEC8Xm": 0.2,
+   "CGBTn632uSqP": 0.1,
+   "Cp5dKhfnz_u6": 0.1,
+   "D6Z20OXg73Be": 0.1,
+   "DIltH231kpIm": 0,
+   "DSuFlXjg3eNL": 0,
+   "DeeMwpitNmM7": 0.2,
+   "DgmFsODkIXCo": 0.2,
+   "Dw7U4qk5bfiE": 0.2,
+   "DymvRKt8_L7K": 0.1,
+   "E-CLtLvq84Ei": 0.1,
+   "E3gWEOjLWHkc": 0.1,
+   "E5337itLYqZq": 0.2,
+   "F2i0zB9b7p55": 0,
+   "F6IMMr8W4Y5D": 0,
+   "FHtGk7uML3Er": 0.1,
+   "FWNTAaUXaHnu": 0.1,
+   "FvmoRnlqeYB7": 0.1,
+   "G0bx0SzArBvd": 0.1,
+   "GLLtVkKvBnYl": 0,
+   "GOcVg4ocFO-J": 0.1,
+   "GSXFz6xUJlz2": 0.2,
+   "GZR0_pQnXNqT": 0.1,
+   "GoqwDGGlkBrY": 0.1,
+   "GsTootWNU3sN": 0,
+   "HNmJJFj41-Pq": 0.2,
+   "Hc3nEZM6tXPV": 0.1,
+   "HfYkTM75zv50": 0.1,
+   "HnPcKqjXOx6K": 0,
+   "HrU_FAbVj4Z8": 0,
+   "I9bCBCVILKHx": 0.1,
+   "IJ8iL0RDHRux": 0.1,
+   "IoOYx9qeEus-": 0,
+   "JC3Oi7nL1h5B": 0.1,
+   "JOjj78IE_n8X": 0.2,
+   "JSilh2gmdh_v": 0.1,
+   "JcDWWF2GhRqQ": 0.1,
+   "K0nNZGPv9od-": 0.1,
+   "KKriEMq7-gWp": 0.4,
+   "KUmrQtXQqzk1": 0,
+   "KijXehSI0LDQ": 0.3,
+   "KpXvlKsPsDi-": 0.2,
+   "LRYfS6OA7axm": 0.1,
+   "LatewAyp5Svq": 0.2,
+   "MARSCGiZmn8H": 0,
+   "MS2o3u5UBQFB": 0.1,
+   "NAgRUyH7cJ9p": 0.1,
+   "NngHE44VT81Z": 0,
+   "OCBCxD0ZjWI1": 0.1,
+   "OVKmYn2itesZ": 0.1,
+   "OWWmM8sPxA7-": 0.1,
+   "PBLcTmq42v85": 0.1,
+   "PH9N-LAOFyey": 0.9,
+   "Q1tlD7P5a_oo": 0.1,
+   "Q9Zcrkx1FBV4": 0.2,
+   "QLody70RtF2w": 0.1,
+   "QP3x2Yexg65u": 0.2,
+   "QTWhjhT5AT5r": 0.1,
+   "QWN6gUi6EDqt": 0.1,
+   "Qur67zgeDKBy": 0,
+   "R_tDpD7FadO-": 0.1,
+   "RgwQ77s1BMr2": 0.2,
+   "SX1r_GOkGGBF": 0.1,
+   "SdyrKwjr77ve": 0.1,
+   "T2dyQD6tjXfX": 0.1,
+   "TGAkHOZ0_5BP": 0.1,
+   "TlJRQQPSEx0J": 0.1,
+   "U3mJw0xI032a": 0.1,
+   "UVX2uvbaM03Z": 0.1,
+   "Uf6HD7QFzV0f": 0.1,
+   "Un12K22Bw14G": 0.1,
+   "UnhwoWA5VnjG": 0,
+   "UpqKuN8DQfjR": 0.1,
+   "VAhxe3fDT6sO": 0.2,
+   "Va6RDoW3kGxr": 0.2,
+   "W2Sy865RqJeJ": 0,
+   "WB316MHfBRcE": 0,
+   "WMtDur2iiSlJ": 0.4,
+   "X-lpm_jIcSIh": 0.2,
+   "X0nlLVw10X5M": 0.1,
+   "XHocHEORV6lX": 0.2,
+   "XKOWr4WqfEpt": 0.1,
+   "XM8bSFZkfLn-": 0.1,
+   "XMfQZ0qKIDMR": 0.2,
+   "XNnhBFfj7VtM": 0.1,
+   "XXMZz15nkb5u": 0.2,
+   "Xr8xY6WVUm3n": 0.2,
+   "YLWOKkF8Uitq": 0.1,
+   "YSx-DbWz5ZF6": 0,
+   "Yii9amYOUAHt": 0.2,
+   "YjWCuLK5Squg": 0.1,
+   "YqwSNqUyB8Cz": 0.2,
+   "Z3cy6uqWNdtf": 0,
+   "Z6ZzFSQKwLqv": 0,
+   "Z9ZW3xr3NBEK": 0.2,
+   "ZAhlfsMvsRiY": 0.2,
+   "ZL3rigsHQ0s3": 0.1,
+   "ZLENGf5gu2wa": 0.1,
+   "ZaGBHNMe7L3g": 0.1,
+   "ZiLT-xjxxQXV": 0.1,
+   "_I9AValNsfOm": 0.2,
+   "_IymMtOmMO6X": 0.1,
+   "_WEKOS_ImlyJ": 0,
+   "_hTEF6NyjlCp": 0.1,
+   "_oVADfq6Mth_": 0,
+   "_vEpKnZ0zZDa": 0.1,
+   "a4r4zVzECfjT": 0.1,
+   "a5TL8bF4W0IZ": 0.1,
+   "a7OCiNpevgZM": 0.2,
+   "aCJxh__ssq8N": 0,
+   "aEUEYfXfvBl5": 0.1,
+   "aY5boMndMWWE": 0.1,
+   "aZ4Q-LcaUhrq": 0.1,
+   "b7RFZrdUbTOr": 0.1,
+   "c4h3rv0p6FAG": 0.9,
+   "cLBJ5XA6A71h": 0.1,
+   "cRZ0XFOl2DcM": 0,
+   "cZDjhmZFu8yT": 0.2,
+   "can8Oy1NHlxp": 0.1,
+   "cehO3cMwY3Jr": 0.2,
+   "cko6bFKCO09Y": 0.2,
+   "dV4SMejI3gdI": 0,
+   "dhGz5HQK209R": 0.1,
+   "eCqLN8zOPOJh": 0.2,
+   "eMDQ9waB-hbE": 0.1,
+   "eQgvAYvJInrD": 0.1,
+   "eoNAF_eLoyWt": 0.2,
+   "eozM14mzp5Yq": 0.2,
+   "ezpgB-vIIuC-": 0.2,
+   "fH7rD_Dm9dPt": 0.2,
+   "fcfwqErxjNk4": 0.2,
+   "foJs5zr_aqD2": 0.1,
+   "fq3ucIaEaPmV": 0.2,
+   "ftkek8AJv5bu": 0.1,
+   "g47g69Grr-OL": 0.3,
+   "gWSRN4LNhZFq": 0.2,
+   "gzJ-k3FTponm": 0.2,
+   "hNTl0B_xQLvp": 0.1,
+   "hTqWkfe0Tonc": 0.2,
+   "i0-mlgTXU5i_": 0.2,
+   "iAi6kOqDehIG": 0.2,
+   "iF5PWi9Clbiw": 0.1,
+   "jPvIw3hP0Y4Q": 0.1,
+   "jj_KsNtvlW9N": 0.2,
+   "k59bt_alY4Kb": 0.2,
+   "k9MhpPaaf4LN": 0.1,
+   "kI1tuVmVwcaE": 0.3,
+   "kP3iNr_czbMN": 0.2,
+   "kX7E0c9Gsm73": 0.1,
+   "lssD2rwPxhST": 0.2,
+   "luSKkXIrKI3w": 0,
+   "mN18QmAeXNf-": 0.1,
+   "mOOZPhiGp1zU": 0.1,
+   "mYCnEem0S_wV": 0.2,
+   "mZZY9FakQtE-": 0.3,
+   "n8R7gbJMgPrF": 0.2,
+   "nZRUnSNDOgRy": 0.2,
+   "netRf_pyvSfV": 0.2,
+   "oAYc3VLSk7xa": 0.4,
+   "oN-8vTJJcwGU": 0.2,
+   "oTovV3HZprfh": 0.2,
+   "oWsCyBqycRCa": 0.2,
+   "ogXl48ihdadJ": 0.2,
+   "ohl0CoJBwhKF": 0.2,
+   "om1Rolr8-Izj": 0.2,
+   "p02BF8REFHdf": 0.1,
+   "pWMKJs1v6cdQ": 0.1,
+   "pb4kZdNuViUV": 0.2,
+   "pgNvRtELpBxh": 0.1,
+   "porYk2V1E6U5": 0.2,
+   "pswSiaA_pNZv": 0.1,
+   "pzpwztZLcWVt": 0.3,
+   "q40Q14wc6_o5": 0.1,
+   "qSy-38JqYt--": 0.2,
+   "qfavlRAvS-pC": 0.2,
+   "qi8DDI03AllB": 0.2,
+   "qnwSuPbhIJ2e": 0.1,
+   "qpEkwVelGlNB": 0.1,
+   "r2roMVsFVrnr": 0.1,
+   "r70SeV_yntGF": 0.1,
+   "rEvYko7NsZcF": 0,
+   "r_4MbWiPjrXo": 0.1,
+   "s4NCH4wQpn-6": 0.1,
+   "s9wT1ycWnHuS": 0.1,
+   "sXXRnU3QXJ04": 0.2,
+   "scuI_5VU7hL3": 0,
+   "sqOrdWdjzzen": 0.1,
+   "t-KssIMhRXXn": 0.2,
+   "tIJe-3e1O-TJ": 0,
+   "tXrzkCrlxSh2": 0.1,
+   "tpPK_VAdNTN8": 0.1,
+   "tq-GHbtV1L-1": 0.2,
+   "uFJxHfihZ7rL": 0.1,
+   "uI2lwR551JiR": 0.2,
+   "uhnrY8fQVPei": 0.1,
+   "umZgf66MnK4G": 0.2,
+   "uoUR_D_c9T26": 0.2,
+   "urWnTrKvp3gx": 0.1,
+   "v8V0jPpp1jbH": 0.2,
+   "v9zKSJpwxkY5": 0.1,
+   "vONQ5jtSsxTR": 0.1,
+   "vVaqCCTnPAEP": 0,
+   "vgrlUcwv8A36": 0,
+   "vm0hhjjj_ySc": 0.1,
+   "vnCFEOK7FYWn": 0.2,
+   "vqgjOgs8bt4z": 0.2,
+   "wJFm_03B0wrf": 0,
+   "wKW9vLpGhc2s": 0.1,
+   "wT0zt6OpFNCm": 0,
+   "wV0-1Kuur9uk": 0.1,
+   "xBPWLkpRuaFe": 0.2,
+   "xL1A6XnTvA4U": 0,
+   "xeu9twMCZTRW": 0.2,
+   "xnBdG2UMJX8x": 0.2,
+   "xvc8f8xQhqaY": 0,
+   "y28LlaU4PDoG": 0.2,
+   "yHLnAVYU-HMQ": 0.2,
+   "yXYORs67jt9p": 0,
+   "ydNXzM52Nm59": 0.1,
+   "ysGwE0DQ5CLE": 0,
+   "yt6xDZc0Vg_l": 0.1,
+   "zDU9cFLD2hGh": 0.1,
+   "zH8-R7TmNgXH": 0.2,
+   "zIUzLd75a-De": 0.2
+  },
+  "read-states-refetch.spec.ts": {
+   "1A7mnkUfE8zc": 4.9,
+   "1J52ThXzkySt": 4.8,
+   "223gxoStuaeN": 7.2,
+   "2ga89F-gB843": 4.1,
+   "311lF7TTcAZF": 5.4,
+   "3JqeAkCvfHHo": 3.7,
+   "BHxn4MeMHJk1": 6.4,
+   "Bfn1b3Yxu2zm": 5.3,
+   "CRaFL4ihxXeM": 4.2,
+   "CWMw61KYnqtf": 6.5,
+   "CboeKJTxX5E7": 4.3,
+   "D762ZiMaZ-xF": 6.5,
+   "Et_cfhStDr0a": 3.3,
+   "GKWyF9aGFdPy": 5.1,
+   "HNkHMOi5UpDx": 5.2,
+   "IUpVYoWKtlZH": 5.4,
+   "IfZswL_8WDFS": 3.1,
+   "In6B_t0TdTzj": 4.3,
+   "KOczz24g8so9": 5.5,
+   "KiwkDKWPlrRb": 6.5,
+   "Mb3yqsgA69v0": 3,
+   "N029HDEP-QNB": 3,
+   "PJ_KKaQ7hTvp": 7.1,
+   "Q3iejpqm7VEa": 3.9,
+   "QzFtupK0ACiY": 3.4,
+   "R0V3ElW3zeDG": 5.6,
+   "Rlg1yupsWm2I": 6.7,
+   "SAbD2ecZ2NHr": 5.7,
+   "TIYi0SHyI2CP": 7.1,
+   "TQiykgQqcFVg": 5.3,
+   "UJGJywTKGCef": 6.6,
+   "WZi2N9a0Z6mc": 3.6,
+   "WZkXdusJtyQ0": 6.3,
+   "X1J1bnbPAGgr": 3,
+   "XCyPPjf75MII": 4.1,
+   "_ArUM3VUkImL": 2.5,
+   "_zrlDM0zL1Wi": 5.5,
+   "cnGnGTylmgwb": 6,
+   "coPyiUcHbk_W": 5.6,
+   "eJVXzKgDxoK2": 5,
+   "ehT90rD4Njwx": 3,
+   "govWd8t8ZtcX": 5.6,
+   "h6K-foy_3bfS": 4.7,
+   "hROG7f3aRWY9": 3.1,
+   "iu3kjB-o-4T2": 6.1,
+   "lXDTXAvVT1Xg": 7.1,
+   "lfuHunZdWuu6": 5.2,
+   "lru6GXmkZJzH": 2.8,
+   "pf--bsa_m11U": 2.9,
+   "s2WuDiY7Bq2C": 4.9,
+   "s_GsjjRxF2Pu": 2.7,
+   "sb6gbZsLfo4k": 2.9,
+   "stjsm10q6iBX": 5,
+   "vsFhYqX7SzHh": 4,
+   "wrYPkZI6y_Tm": 6.2
+  },
+  "read-states.spec.ts": {
+   "--aOxWbPcfeh": 2.7,
+   "-81AOTdyrhPW": 8,
+   "-IIZwibUzHDx": 2.6,
+   "-J2Bva8A0vVq": 2.3,
+   "0jx90mYbLDDB": 5.8,
+   "2CTG64L6IhCT": 7.1,
+   "2EDr3XHyoRlO": 3.6,
+   "2IOOgttuqlm4": 0.1,
+   "33PoiTD9ZYlr": 3.6,
+   "3RfQ0LB-tsxg": 2.5,
+   "48ev3BGHK1c6": 8.1,
+   "4IPbBC80EfV4": 2.6,
+   "4RmrSZG3uyd4": 0.1,
+   "4tN2_MxvJOZb": 3.2,
+   "5ZlDoIvjXZ_3": 3.8,
+   "5eY4f0brtNYs": 3.4,
+   "6J8L-ZuxqdJr": 7.8,
+   "6dTjiIOTb3mK": 2.6,
+   "7w34Iqek8ux7": 3.3,
+   "8aoddcy7zYJJ": 3.6,
+   "9jAv-0Ha8b8L": 2.7,
+   "9x6uJjegBLk2": 2.5,
+   "BA3tuCzReKl_": 2.7,
+   "BgYFoIYCGUMV": 0.1,
+   "CG-1hOMWmptC": 3.6,
+   "CRZXFBTTHPhK": 9.5,
+   "CmnS50oLfZ71": 3.4,
+   "D7o5XKp_42Vd": 2.2,
+   "DVHP0t-SPCV7": 8.8,
+   "EgP5t6AIyuxD": 2.9,
+   "Egsrvx3y0nnx": 3.7,
+   "Eh_Y9ONLgWuK": 9.9,
+   "EtkPBhBX4roh": 3.2,
+   "FFsixmhXVeeL": 2,
+   "FXwgCXk9kdt2": 2.2,
+   "GaB4D0CGlxxj": 3.3,
+   "Gb63mvePSb-B": 0.2,
+   "GkFQ31mrO5Q0": 3.4,
+   "GlshL8UtGsYF": 7.8,
+   "HDRXKfBK3qFn": 3.7,
+   "I83LgI2Ol-kE": 2.7,
+   "IFLHo-ZOyko-": 2.1,
+   "J47whzcH_baM": 2.5,
+   "J6CjPdq5aeDX": 9.4,
+   "KhhhS_iRlFeW": 2.7,
+   "L25glCXaf8OH": 2.7,
+   "LOxjrMmFCBLF": 7.8,
+   "LZ_TRIOsqQw1": 2,
+   "LbHUlsvPG4pv": 7.9,
+   "M0LznwGy2sb5": 2.6,
+   "M2Kn0ua3odU5": 2.7,
+   "MG4Ag8_XEJUZ": 0.1,
+   "MlsyTYBOEMe2": 3.7,
+   "MsQNoEbwmt8v": 2.6,
+   "NC9BC2uHICct": 2.5,
+   "NDVynl1A25dk": 1.9,
+   "NNXrInPnJ7ZS": 8.4,
+   "OOzHepYaK36K": 3.8,
+   "Q35QElu_FTkX": 2,
+   "QntE23XG-zF3": 2.2,
+   "REG0xejBfOzm": 0.4,
+   "RSoaBa91O11c": 1.2,
+   "S0C7jNKLhP_X": 2.9,
+   "SAJ-n_MuDK0S": 9.4,
+   "STfqry1rveAD": 0.1,
+   "Sle29y-dwBeM": 8.3,
+   "UX9kncsZP2Jm": 8.1,
+   "UmsSX7CeJ41M": 2.6,
+   "UtW5FcfSyfj3": 1.9,
+   "VN6_CZUgZLku": 0.1,
+   "VPno0OtB2HUx": 2.9,
+   "VXWI6Sp4oThi": 7,
+   "Wm1qP2TXSHDv": 2.7,
+   "WspVi9aRsKnC": 1.9,
+   "Xz8kHHzCAe-p": 3.3,
+   "YPR3A2msQ-_Q": 3.6,
+   "Yx0mX_mg5q2H": 3.7,
+   "_gf1lQEn4dgI": 2.6,
+   "_pcU8ShXIm4w": 2.7,
+   "a4C_u9BELqnO": 0.1,
+   "a9iVcCcGE1Y3": 3.5,
+   "aPlIYzoy_Bmm": 3.3,
+   "aYg79PzS9EqZ": 0.4,
+   "avTFseb4nbuM": 7.2,
+   "b-Cy3kcqB-l0": 2.7,
+   "cSGvnzVxIPOf": 2.5,
+   "d1lNnC2iLJYp": 3.7,
+   "dUJYYIgnGFpc": 3.8,
+   "dkUG6m1ZcnQx": 3.9,
+   "dnDarkkxPdoe": 7.6,
+   "eT57f1TLrffW": 7.2,
+   "eV01dqVbFXmx": 2.7,
+   "f22YXWApn1wT": 7.2,
+   "fxo1IVwhyzhV": 2.7,
+   "gglvhRNzAcbl": 4,
+   "hPkCrdettB5l": 2.5,
+   "hSMlQi5Xqzo3": 8.7,
+   "hqfvc2qFinoV": 2.1,
+   "iB4jyOq3QE2x": 2.4,
+   "j50ATxuLlAv6": 2.2,
+   "jVNOTw1nfRPd": 2.4,
+   "kq3W6j9aDGNM": 2.2,
+   "lCVfO_utgUt6": 8.4,
+   "lV0nDRBElWnT": 2.3,
+   "lnHOpwZy5Y8x": 2.6,
+   "mS9M5xTpQ2mf": 2.2,
+   "n2Fh2MloNpwH": 2.3,
+   "oLNLRcLK-NSO": 7.6,
+   "ofKSiCNf71Oz": 0.2,
+   "omCFsRxLt6jo": 2.2,
+   "ovNa7YznK2to": 2.3,
+   "oyq4aVVTKL7F": 8.2,
+   "pFs3pc6_xzlw": 2.4,
+   "ptCpsSEhQzpn": 3,
+   "qejAeLqVVk6X": 9.5,
+   "qsgzGJ5TZP5g": 3.5,
+   "r3KdXE9uUAVq": 0.3,
+   "rJFi68EkChFn": 2.8,
+   "rSid1fsOV6tN": 8.9,
+   "rZytkm3bpOit": 2.6,
+   "sfIkSqgnWTk0": 7.1,
+   "sn2DPTcqg56s": 3.4,
+   "swTKqSQyhPjh": 2.8,
+   "sz2IPcLwrdWn": 2.5,
+   "tG3zQK8QurFe": 3.6,
+   "tG4VgKs5fmIu": 2.3,
+   "tZZ32Av-O6pI": 2.5,
+   "tkhakHZIzJRb": 0.2,
+   "tmC4scLMaOfC": 1.8,
+   "tmTB-8AwG_rT": 7.2,
+   "tsM25YjYJJDJ": 7.5,
+   "u08cYPVQOtTZ": 7.3,
+   "uqOa_orrDFvB": 7.4,
+   "vQj8jICVGzSn": 1.4,
+   "w61_-G8QvDcp": 2.6,
+   "xmzajUlx1Thy": 8.2,
+   "yrZsZeGtubyB": 3,
+   "z1hW4aZd5sHP": 0.1,
+   "z6A0jtLR0vo5": 2.7,
+   "zC-u8eTHbbWl": 3,
+   "z_qtDD1DWbZK": 3.1
+  },
+  "record-actions/card.spec.ts": {
+   "4T35D5xJSEza": 48.8,
+   "8mLe3LCn_crW": 34.4
+  },
+  "record-actions/goals.spec.ts": {
+   "_zuCk1-PGPHb": 30.2,
+   "yrVGqlsoM9OF": 31.4
+  },
+  "record-actions/propagation.spec.ts": {
+   "4Nz--1CHXtLM": 39.2,
+   "ANbngLLjIdIl": 32,
+   "EylSahxf__GR": 29.1,
+   "G4QNaIAl7cC-": 45.3,
+   "OU3g3mgNStFK": 32,
+   "QvII3wIrrnKz": 38.8,
+   "TN2MN8waPAcH": 31.2,
+   "Ty21RN_lcN0G": 45.5,
+   "W7sv9KJVSQXT": 30.8,
+   "W8EQziEzkn27": 49.8,
+   "btj_M3maVpYF": 40.6,
+   "i0JW8lR6Hlag": 47.6,
+   "kBBBHF2M4IqQ": 44.9,
+   "nhOA21t29jxg": 46,
+   "sTxMuAYnrwjc": 51.1,
+   "yQKGY1fLNB8_": 43.9
+  },
+  "record-actions/reach.spec.ts": {
+   "78faafsR6KfI": 41.7,
+   "H6iJiwUVqqoE": 25.7,
+   "tTJ7XY6nJCU2": 38.4
+  },
+  "record-actions/workplace.spec.ts": {
+   "Z843yvZJRLfV": 36.6,
+   "hIgx1Cj76eBT": 38.4
+  },
+  "recovery.spec.ts": {
+   "tjqCZcJqhK3H": 51.5
+  },
+  "recruiting-publish-refusal.spec.ts": {
+   "X1Jf2xJnjRCh": 7.4
+  },
+  "register-validation.spec.ts": {
+   "GVN312_2jRu6": 23.6,
+   "nHKm76By0Qt-": 20.8,
+   "tT8Ddu2UBihE": 24.7
+  },
+  "registration-void.spec.ts": {
+   "Uh7K7SIKmYqa": 24.2,
+   "jnYZg2O_GtqV": 23.4,
+   "ybdAELBl78kJ": 15.1
+  },
+  "release-api-compat.spec.ts": {
+   "_lAvEnzwgiiQ": 40.6,
+   "iagfqzMX-I5M": 42.5
+  },
+  "retry-after.spec.ts": {
+   "tmDs1uv80qNM": 5.4
+  },
+  "role-no-workplace.spec.ts": {
+   "FqCUnQNFlELQ": 26.4
+  },
+  "roster.spec.ts": {
+   "S-X42pLjKL5r": 156.9
+  },
+  "scale-out.spec.ts": {
+   "yunPGjvm5c8g": 7.8
+  },
+  "security-headers.spec.ts": {
+   "B3gupia8nPWa": 0.1,
+   "FExkWD9DhRzn": 0,
+   "vXhaFNKp2VWU": 33.7
+  },
+  "session-recovery.spec.ts": {
+   "-ZCaLoEtAcTR": 31.6,
+   "3WlKryrMOK5m": 53,
+   "Hwl6ZrXCFUzK": 30.7,
+   "Mdp4JM2MM4_q": 36.9,
+   "O-r19brdjbag": 30.7,
+   "WhhGQD4EJmU8": 24.8,
+   "bjweaygme46R": 63.7,
+   "cxhVyGQhJ8ti": 58.2,
+   "d_VOtkTqOnBC": 30.6,
+   "fhHir1Mzc4D8": 75.6,
+   "lkRnQuG4EayW": 60.4,
+   "mH62mxojUwgD": 25.8,
+   "xnxaeUDURZIJ": 31.3
+  },
+  "settings-cedar.spec.ts": {
+   "r6GUQTGnwcZh": 7.5
+  },
+  "settings-dry-run.spec.ts": {
+   "3pbcWaStNO_K": 8.6
+  },
+  "settings-hub.spec.ts": {
+   "8M6ssIsNJAe7": 15.6
+  },
+  "settings-workplace.spec.ts": {
+   "NK2ydP5j7KQp": 36.9,
+   "bQpEzFFUuUX0": 33.3
+  },
+  "setup-edits.spec.ts": {
+   "dR9Qbh39RE7p": 31,
+   "tfn_fU74n0nH": 23,
+   "vVVMcO9Beliw": 21.3
+  },
+  "setup-truth.spec.ts": {
+   "DUc8JC-2Rcjr": 33.4,
+   "VQWWuFA4Rh_k": 48.2
+  },
+  "shell-ia.spec.ts": {
+   "DE-aKkZiGCT6": 9.7,
+   "Icrp3lxKoRgm": 9.3,
+   "WqGWCwk22cWA": 9.5,
+   "qvEqnEkDb-jR": 33.8,
+   "s9JGs9bJDx7x": 9.5
+  },
+  "shell-keyboard.spec.ts": {
+   "J0fOrdiB-E0J": 10.8
+  },
+  "shots.spec.ts": {
+   "k9VKQiEmIaDJ": 2.8
+  },
+  "sign-in-id.spec.ts": {
+   "eBdvwZxnPTGv": 17.1,
+   "iMNfsVFJrbsQ": 0,
+   "pKdtfzSDWDsU": 22
+  },
+  "slow-server-waits.spec.ts": {
+   "tuYJuD1mTQSm": 18.1
+  },
+  "spa-serving.spec.ts": {
+   "QhH3cvVLmDQe": 2.2
+  },
+  "standing-text.spec.ts": {
+   "13OE6oMfhZIP": 16.1
+  },
+  "statutory-register-masking.spec.ts": {
+   "pUe1xG9SQ47t": 42.5
+  },
+  "statutory-windows.spec.ts": {
+   "NjnmxAGvxX77": 60.4
+  },
+  "statutory.spec.ts": {
+   "7zeDx7reRU3_": 78.5
+  },
+  "structure-add-many.spec.ts": {
+   "2JD-7HRHVi5Y": 30.6,
+   "HBGRwv-DWNBI": 20.2,
+   "ma3THnYu8P4h": 27,
+   "n_HAOssTZRbr": 31.4,
+   "pFn0QBtTnHx5": 27.6,
+   "pM5_Bvybppmp": 31.7,
+   "vGBIZg1gYSFs": 27
+  },
+  "structure-add-validation.spec.ts": {
+   "IUTqQWJsFwNr": 21.5
+  },
+  "structure-canvas-clip.spec.ts": {
+   "CRegquwpTcf8": 35.8,
+   "DvKvfBrHpG12": 32.5
+  },
+  "structure-chart.spec.ts": {
+   "8oaPdsy0vwN0": 49.9
+  },
+  "structure-dept.spec.ts": {
+   "bhNIZ7GDbTN-": 61
+  },
+  "structure-entity-order.spec.ts": {
+   "9dnHMFUohZe5": 24.5,
+   "pO1Rm3wNGzm1": 40.8
+  },
+  "structure-governed.spec.ts": {
+   "ulcCtumo3zZv": 78.5
+  },
+  "structure-kind.spec.ts": {
+   "d6NYX3sZwaTs": 68.1
+  },
+  "structure-move.spec.ts": {
+   "_70cH2Dj0m85": 50.5
+  },
+  "structure-order.spec.ts": {
+   "DYgZD0xoBZ6y": 50
+  },
+  "structure-receipt.spec.ts": {
+   "K9OjYD9AAG3b": 23.2,
+   "MWWAKO1Hw6wo": 20.8
+  },
+  "structure-views.spec.ts": {
+   "RMDn1T4D8b1M": 36.6
+  },
+  "structure-workplace.spec.ts": {
+   "nx45OBS4oNZx": 53.3
+  },
+  "support-access.spec.ts": {
+   "2fogT_SllEVC": 70.3,
+   "NQKOaUGwWRkR": 7.6
+  },
+  "tenant-legal-hold.spec.ts": {
+   "fkMRELJwVZm8": 6.8
+  },
+  "tenant-not-company.spec.ts": {
+   "sjdD1oJMkK-I": 23.5
+  },
+  "tenant-onboard-refusal.spec.ts": {
+   "_59NCBmiu1rg": 5.3,
+   "jeFGktRxUvP8": 3.9
+  },
+  "transfer-same-entity.spec.ts": {
+   "N6EXAyHGCq_h": 38.8
+  },
+  "unplaced-place.spec.ts": {
+   "RdcwGbpkQ3Z3": 30.9,
+   "WH2EEafft90L": 28.6,
+   "giV5aiLObftI": 28.8,
+   "i5ckRJcV90Ys": 29.6
+  },
+  "unplaced.spec.ts": {
+   "0WJKrmflCcJF": 52.5,
+   "MnN1VnF45NzM": 34.6,
+   "w-OqikH99kH7": 44.3
+  },
+  "vendor-passkey.spec.ts": {
+   "BrkS9lvqa6RQ": 17.4
+  },
+  "workplace-close-api.spec.ts": {
+   "ytnp2wVDoPAG": 38.5
+  },
+  "workplace-close-group.spec.ts": {
+   "TXfG03KniG6O": 67.1
+  },
+  "workplace-close.spec.ts": {
+   "mv3PFfmp5aeV": 63.9
+  },
+  "workplace-registration-answer.spec.ts": {
+   "jBmxzVZFwu8i": 24.7,
+   "-dpMIvvvFNoy": 24.1,
+   "RKCUvHCx8UKn": 23.1
+  },
+  "worst-case/cx-upstream-ports.spec.ts": {
+   "SzpXqvnHjC3L": 10.3
+  }
+ }
+}

@@ -363,55 +363,9 @@ async fn create_and_activate(
     id
 }
 
-async fn edit_and_stage(
-    service: &axum::Router,
-    owner_pool: &PgPool,
-    svc: &PasskeyService,
-    token: &str,
-    authenticator: &mut WebauthnAuthenticator<SoftPasskey>,
-    cred_id: &str,
-    id: &str,
-) -> (i64, i64) {
-    // Edit the live definition → stages a DRAFT revision, active keeps serving.
-    let edited = send(
-        service.clone(),
-        "PATCH",
-        &format!("/api/v1/workflow-studio/definitions/{id}"),
-        token,
-        Some(json!({ "display_name": "Four eyes (revised)" })),
-    )
-    .await;
-    assert_eq!(edited.status, StatusCode::OK, "{:?}", edited.json);
-    assert_eq!(
-        edited.json["status"], "ACTIVE",
-        "editing a live def must not take it out of service"
-    );
-    let active_before = edited.json["active_version"].as_i64().unwrap();
-
-    // Publish → STAGE (does not apply).
-    let body = step_up(owner_pool, svc, authenticator, cred_id).await;
-    let staged = send(
-        service.clone(),
-        "POST",
-        &format!("/api/v1/workflow-studio/definitions/{id}/publish"),
-        token,
-        Some(body),
-    )
-    .await;
-    assert_eq!(staged.status, StatusCode::OK, "{:?}", staged.json);
-    assert_eq!(staged.json["status"], "ACTIVE");
-    assert_eq!(
-        staged.json["active_version"].as_i64().unwrap(),
-        active_before,
-        "staging must NOT change the active version"
-    );
-    let pending = staged.json["pending_version"].as_i64().unwrap();
-    assert!(
-        pending > active_before,
-        "the staged pending revision is a newer version"
-    );
-    (active_before, pending)
-}
+#[path = "workflow_four_eyes_publish/stage.rs"]
+mod stage;
+use stage::edit_and_stage;
 
 /// Start a run over the real router. `version` pins `definition_version`; `None`
 /// resolves the definition's active version.

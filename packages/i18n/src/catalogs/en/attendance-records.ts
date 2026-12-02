@@ -61,6 +61,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.grid.editKept": "{name}'s row left the view · what you were typing stays as {name}'s draft",
   "attendanceRecords.grid.editNotKept": "{name}'s row left the view · what you were typing could not be kept as a draft in this tab · enter it again",
   "attendanceRecords.grid.editDiscarded": "{name}'s row left the view · it is your own row, so what you were typing was not kept",
+  "attendanceRecords.grid.held": "The rows on screen are not the ones asked for yet · edit once they are shown",
   "attendanceRecords.grid.holidayShort": "Hol",
   "attendanceRecords.grid.draftOf": "draft {value}",
   "attendanceRecords.grid.cellLabel": "{name} {date} {value} {marks}",

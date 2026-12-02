@@ -146,23 +146,31 @@ fn grid_row(row: BulkCorrectionRow) -> Result<GridRow, HrError> {
     })
 }
 
+pub(super) struct ResolvedRows<'a> {
+    pub rows: Vec<RowInput<'a>>,
+    pub shared_changes: &'a [CheckedChange],
+}
+
 /// Every employee the request names, in id order, with its values.
 pub(super) async fn resolve<'a>(
     tx: &mut Transaction<'_, Postgres>,
     targets: &'a mut Targets,
-) -> Result<Vec<RowInput<'a>>, HrError> {
+) -> Result<ResolvedRows<'a>, HrError> {
     let (selection, changes) = match targets {
         Targets::Selection { selection, changes } => (selection, changes),
         Targets::Grid(grid) => {
-            return Ok(grid
-                .iter_mut()
-                .map(|row| RowInput {
-                    employee_id: row.employee_id,
-                    changes: &row.changes,
-                    refusals: std::mem::take(&mut row.refusals),
-                    expected_updated_at: row.expected_updated_at,
-                })
-                .collect());
+            return Ok(ResolvedRows {
+                shared_changes: &[],
+                rows: grid
+                    .iter_mut()
+                    .map(|row| RowInput {
+                        employee_id: row.employee_id,
+                        changes: &row.changes,
+                        refusals: std::mem::take(&mut row.refusals),
+                        expected_updated_at: row.expected_updated_at,
+                    })
+                    .collect(),
+            });
         }
     };
     let filters = filters(selection)?;
@@ -171,7 +179,10 @@ pub(super) async fn resolve<'a>(
     query.push_bind(selection.exclude_ids.clone());
     query.push(")) ORDER BY e.id");
     let ids: Vec<Uuid> = query.build_query_scalar().fetch_all(tx.as_mut()).await?;
-    selected_rows(ids, changes)
+    Ok(ResolvedRows {
+        rows: selected_rows(ids, changes)?,
+        shared_changes: changes,
+    })
 }
 
 fn selected_rows(ids: Vec<Uuid>, changes: &[CheckedChange]) -> Result<Vec<RowInput<'_>>, HrError> {

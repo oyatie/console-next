@@ -5,7 +5,7 @@ import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync 
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { readEnvironment } from './environment.mjs';
-import { attemptJobs, calledSuite, candidateRuns, collectSuiteRuns, jobNames, missingRun, rerunGate } from './gates.mjs';
+import { attemptJobs, calledSuite, candidateRuns, collectSuiteRuns, devNightly, jobNames, missingRun, rerunGate } from './gates.mjs';
 import gatesPolicy from '../gates.json' with {type:'json'};
 
 export function discoverEnvironments(root = '.', environment) {
@@ -220,13 +220,13 @@ export async function pollNightly(github, repository, watch, now = Date.now()) {
   if (promotion?.status !== 'completed') return awaiting(watch, promotion);
 }
 
-// Production follows only a green first-attempt scheduled nightly run on dev in this repository, at that run's commit. A
-// run that called no suite, such as one that skipped or waited, proves nothing new: it is no fresh green, and the run that
-// called the suites was the one promotion acted on.
+// Production follows only a green first-attempt nightly run on dev in this repository, scheduled or dispatched there, at
+// that run's commit. A run that called no suite, such as one that skipped or waited, proves nothing new: it is no fresh
+// green, and the run that called the suites was the one promotion acted on.
 export async function nightlyProof(github, repository, runId, root = '.') {
   const [owner, repo] = repository.split('/');
   const {data:run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id:runId});
-  if (run.id !== runId || run.event !== 'schedule' || run.head_branch !== 'dev' || run.head_repository?.full_name !== repository ||
+  if (run.id !== runId || !devNightly(run) || run.head_repository?.full_name !== repository ||
     !gatesPolicy.suiteCallers.some(file => run.path === `.github/workflows/${file}`)) {
     return {reason:`run ${runId} is not a nightly production run`};
   }
