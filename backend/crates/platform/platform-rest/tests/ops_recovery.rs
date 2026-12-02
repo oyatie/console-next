@@ -180,7 +180,7 @@ async fn ops_recovery_http_step_up_and_tier_boundaries(owner: PgPool) {
         )
         .await,
         StatusCode::UNAUTHORIZED,
-        "unauthorized",
+        "passkey_step_up_failed",
     );
     let unkeyed = UserId::new();
     sqlx::query("INSERT INTO users(id,org_id,display_name,roles) VALUES($1,$2,'No passkey',ARRAY['SUPER_ADMIN'])").bind(unkeyed.as_uuid()).bind(OrgId::platform().as_uuid()).execute(&h.owner).await.unwrap();
