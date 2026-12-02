@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { promisify } from "node:util";
 import yaml from "js-yaml";
+import { measuredSeconds, TABLE } from "./e2e-live-timings.mjs";
+import { listedTests } from "./e2e-timings.mjs";
 
 const root = process.env.CONSOLE_TEST_ROOT ?? path.resolve(import.meta.dirname, "..");
 const read = (file) => readFileSync(path.join(root, file), "utf8");
@@ -92,6 +95,23 @@ test("Firefox live discovery preserves Chromium's live scope except visual basel
     assert.ok(chromium.length > 0);
     assert.deepEqual(discover("firefox"), chromium);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the live timing table measures most of each browser's live inventory", async t => {
+  // Unmeasured tests are planned from their file's mean; refresh the table (scripts/e2e-live-timings.mjs) when this fails.
+  const table = JSON.parse(readFileSync(TABLE, "utf8"));
+  const dir = mkdtempSync(path.join(tmpdir(), "live-timings-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  await Promise.all([["chromium", "parallel"], ["firefox", "firefox"]].map(async ([browser, project]) => {
+    const output = path.join(dir, `${browser}.json`);
+    const env = { ...process.env, E2E_BROWSER: browser, PLAYWRIGHT_JSON_OUTPUT_FILE: output };
+    delete env.NODE_TEST_CONTEXT;
+    await promisify(execFile)(process.execPath, ["node_modules/@playwright/test/cli.js", "test", "--list", `--project=${project}`, "--reporter=json"],
+      { cwd: root, env, maxBuffer: 64 * 1024 * 1024 });
+    const tests = listedTests(JSON.parse(readFileSync(output, "utf8")));
+    const measured = tests.filter(test => measuredSeconds(table[browser] ?? {}, test) !== undefined).length;
+    assert.ok(tests.length && measured >= 0.9 * tests.length, `${browser}: ${measured} of ${tests.length} live tests measured`);
+  }));
 });
 
 test("the NTS check refuses a reused backend, which keeps the NTS endpoint and key it started with", () => {
