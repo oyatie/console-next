@@ -53,7 +53,6 @@ export function MonthConsoleBottom({
             label={t("attendance.monthConsole.bottom.issuesTitle")}
             density="compact"
             mobileLayout="compact"
-            tableClassName={s.issuesTable}
             rows={[...shown]}
             rowId={item => item.key}
             selected={selectedKey}
