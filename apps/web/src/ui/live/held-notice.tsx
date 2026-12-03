@@ -17,8 +17,11 @@ const lists = {
   },
 };
 
-/** Held changes overlay the list; the shell remains the fallback for other notice holds. `label` says what changed (new rows by default). */
-export function HeldNotice({ placement = "float", align = "end", label }: { placement?: "float" | "list"; align?: "start" | "end"; label?: string }) {
+/**
+ * Held changes overlay the list; the shell remains the fallback for other notice holds. `label` says what changed (new
+ * rows by default); `offer` false keeps the chip back while none of the held changes reached what the view shows.
+ */
+export function HeldNotice({ placement = "float", align = "end", label, offer = true }: { placement?: "float" | "list"; align?: "start" | "end"; label?: string; offer?: boolean }) {
   const count = useSyncExternalStore(liveHeld.subscribe, liveHeld.get, liveHeld.get);
   const visible = useSyncExternalStore(lists.subscribe, lists.get, lists.get);
   const notice = useRef<HTMLDivElement>(null);
@@ -51,7 +54,7 @@ export function HeldNotice({ placement = "float", align = "end", label }: { plac
   if (placement === "float" && (visible || !count)) return null;
   const content = (
     <div ref={notice} className={placement === "list" ? s.list : `notice ${s.held}`} role="status">
-      {!!count && <Button variant="ghost" className={placement === "list" ? `${s.listChip}${align === "start" ? ` ${s.listChipStart}` : ""}` : undefined} onClick={() => void apply()}>{label ?? t("live.list.new_rows", { count })}</Button>}
+      {!!count && offer && <Button variant="ghost" className={placement === "list" ? `${s.listChip}${align === "start" ? ` ${s.listChipStart}` : ""}` : undefined} onClick={() => void apply()}>{label ?? t("live.list.new_rows", { count })}</Button>}
     </div>
   );
   return placement === "list" ? content : <StatusDock>{content}</StatusDock>;

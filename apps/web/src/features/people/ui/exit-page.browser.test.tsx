@@ -90,6 +90,9 @@ const trail = { id: "trail", employee_id: "person", kind: "EXIT", state: "OPEN",
 const hqCase = { id: "case", employee_id: "person", employee_name: "Test Person", status: "HQ_CONFIRMED", effective_exit_date: "2026-10-25", hr_confirmed_by: "someone-else", hq_confirmed_by_name: "Exec Reader", hq_confirmed_at: "2026-10-03T01:00:00Z", next_actions: [{ key: "prepare_settlement" }, { key: "reject_exit" }] };
 /** The current step's block while the case waits for its settlement. */
 const settlementNow = () => page.getByRole("region", { name: t("exit.now", { step: t("exit.step.SETTLEMENT_READY") }), exact: true });
+type Live = { liveChange: (data: object) => void; liveHeld: () => number };
+/** Sends each of `changes` as a `change` frame on the fixture's event stream. */
+const send = (...changes: object[]) => page.evaluate(list => list.forEach(data => (window as unknown as Live).liveChange(data)), changes);
 
 /**
  * Opens the case as the fixture reads `query` for a reader who holds only the HQ grant, with its trail answered and the
@@ -119,11 +122,11 @@ test("console: someone else's change to the case waits behind a notice until the
   await element(board[0]!).toBeVisible();
   const places = () => Promise.all(board.map(region => region.boundingBox()));
   const drawn = await places();
-  await page.evaluate(() => (window as unknown as { liveChange: (data: object) => void }).liveChange({ type: "exit_case", id: "case", at: "2026-10-04T01:00:00Z" }));
+  await send({ type: "exit_case", id: "case", at: "2026-10-04T01:00:00Z" });
   // After the stream's debounce either the notice shows or the case is read again and redrawn without its current step.
   await page.waitForFunction(label => !document.getElementById("exit-now") || [...document.querySelectorAll("button")].some(button => button.textContent === label), t("exit.changed"));
   await frames(5);
-  expect(await places(), "the board (사건 일정 and the trail) stays where it was drawn, the notice over it").toEqual(drawn);
+  expect(await places(), "the board (the case schedule and the trail) stays where it was drawn, the notice over it").toEqual(drawn);
   const notice = page.getByRole("button", { name: t("exit.changed"), exact: true });
   await element(notice).toBeVisible();
   expect(reads, "the held change is not read until the reader asks").toBe(0);
@@ -131,6 +134,13 @@ test("console: someone else's change to the case waits behind a notice until the
   await notice.click();
   await element(settlementNow()).toHaveCount(0);
   await element(page.getByRole("list", { name: t("uiChainStepper.label"), exact: true })).toContainText(t("exit.event.submitted", { actor: "Ops Account" }));
+  expect(reads).toBe(1);
+
+  // Changes that did not reach this case (another case, the inbox, an attendance day) are held too, but not offered as it.
+  await send({ type: "exit_case", id: "other-case" }, { type: "inbox", id: null }, { type: "attendance_day", id: "day" });
+  await page.waitForFunction(() => (window as unknown as Live).liveHeld() > 0);
+  await frames(2);
+  expect(await notice.count(), "no notice for changes this case did not take").toBe(0);
   expect(reads).toBe(1);
 }, 60_000);
 

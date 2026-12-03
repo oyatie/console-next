@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { loadCatalog } from "@console/i18n";
-import { openLive } from "../../../lib/live/live";
+import { liveHeld, openLive } from "../../../lib/live/live";
 import { authzQuery } from "../../../reference/authz/api";
 import { caseQuery } from "../api";
 import { ExitCasePage } from "./exit-page";
@@ -21,9 +21,9 @@ const hqConfirmed = { status: "HQ_CONFIRMED", hq_confirmed_by_name: "Exec Reader
 // The case and the reader's grants have answered; the case's trail is read from the network, which the test holds.
 await client.fetchQuery({ ...caseQuery("case"), queryFn: async () => ({ id: "case", employee_id: "person", employee_name: "Test Person", status: "HR_CONFIRMED", effective_exit_date: "2026-10-25", hr_confirmed_by: "someone-else", next_actions: [{ key: "confirm_exit_hq" }], ...(search.get("case") === "hq" ? hqConfirmed : {}) }) as never });
 await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "exit_case_hq_confirm", permission: "allow", org_wide: true }] }) as never });
-// The event stream, driven by the test: `liveChange(data)` is a `change` frame on it.
+// The event stream, driven by the test: `liveChange(data)` is a `change` frame on it; `liveHeld()` counts those held.
 openLive(client, location.origin, (options) => {
-  Object.assign(window, { liveChange: (data: object) => options.onFrame({ event: "change", data }) });
+  Object.assign(window, { liveChange: (data: object) => options.onFrame({ event: "change", data }), liveHeld: liveHeld.get });
   return { get: () => ({ state: "live", since: 0, lastEventAt: null, partial: [] }), subscribe: () => () => {}, close() {}, reconnect() {}, lastEventId: "" };
 });
 const root = createRootRoute();
