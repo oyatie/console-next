@@ -54,6 +54,9 @@ async function setupLeaveMock(
     installDraftClock?: boolean;
   } = {},
 ) {
+  // A section reuses the page: the last section's app must stop before this one installs its clock and mocks, or its
+  // reads land on this section's catch-all as unexpected requests.
+  await page.goto("about:blank");
   await setExperience(page, experience, theme);
   if (installDraftClock && state !== "failed") {
     await page.clock.install({ time: FIXED_TIME });
