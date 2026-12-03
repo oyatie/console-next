@@ -145,9 +145,16 @@ test("console: someone else's change to the case waits behind a notice until the
   expect(reads).toBe(1);
 }, 60_000);
 
-// The hold is for other people's changes: the reader's own step is what they pressed for, so the case redraws at once.
-test("console: the reader's own step redraws the case at once", async () => {
+// The hold is for other people's changes: with one held, the reader's own step is what they pressed for, so the case
+// redraws at once, and the notice goes with the stale read.
+test("console: the reader's own step redraws the case at once while someone else's change is held", async () => {
   await openCase("act=confirm_exit_hq", () => hqCase);
-  await page.getByRole("button", { name: "퇴직 본사 확인 1명 적용", exact: true }).click();
+  const confirm = page.getByRole("button", { name: "퇴직 본사 확인 1명 적용", exact: true });
+  await element(confirm).toBeVisible();
+  await send({ type: "exit_case", id: "case" });
+  const notice = page.getByRole("button", { name: t("exit.changed"), exact: true });
+  await element(notice).toBeVisible();
+  await confirm.click();
   await element(settlementNow()).toBeVisible();
+  await element(notice).toHaveCount(0);
 }, 60_000);
