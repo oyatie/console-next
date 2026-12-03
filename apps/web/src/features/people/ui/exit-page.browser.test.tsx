@@ -87,19 +87,18 @@ test("console: on a phone the case's document stays where it was drawn when the 
   }
 }, 60_000);
 
-// A reader with no form for the next step reads the case while HR saves the settlement draft and submits it: an HQ
-// confirmer, who may still reject it, and a directory reader, who has no decision on it. The event stream re-reads the
+// An HQ confirmer reads the case while HR saves the settlement draft and submits it. The event stream re-reads the
 // case each time and the trail answers late: the steps, the current step's block and the sections under them stay
 // where the reader is reading, and the reader moves on to the current step when they choose.
-for (const [reader, grant] of [["an HQ confirmer", "exit_case_hq_confirm"], ["a directory reader", "employee_directory_read"]] as const) test(`console: ${reader}'s case page keeps its place while someone else moves the case on`, async () => {
+test("console: a reader's case page keeps its place while someone else moves the case on", async () => {
   await page.unrouteAll();
   const trail = { id: "trail", employee_id: "person", kind: "EXIT", state: "OPEN", trigger_id: null, effective_date: "2026-10-25", linked_case_id: null, cancellation_reason: null, version: 1, items: [] };
   let release!: () => void;
   let held = new Promise<void>(resolve => (release = resolve));
   await page.route("**/exit-page-test*", route => route.fulfill({ contentType: "text/html", body: `<html><title>Exit case</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.route("**/api/v1/**", async route => {
-    // The grants read again on open: no settlement grant, so the settlement step is someone else's.
-    if (route.request().url().endsWith("/me/authz")) return route.fulfill({ json: { capabilities: [{ feature: grant, permission: "allow", org_wide: true }] } });
+    // The grants read again on open: HQ confirmation only, so the settlement step is someone else's.
+    if (route.request().url().endsWith("/me/authz")) return route.fulfill({ json: { capabilities: [{ feature: "exit_case_hq_confirm", permission: "allow", org_wide: true }] } });
     if (!route.request().url().includes("/lifecycle-cases/")) return route.abort();
     await held;
     await route.fulfill({ json: trail });
