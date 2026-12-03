@@ -78,8 +78,7 @@ export function HistoryPage() {
             {actors.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </SelectInput>}
         </Field>
-        {/* Always in the row, as the filter rail's reset is: mounting it with the first filter wrapped the head and moved the list. */}
-        <Button variant="ghost" disabled={!filtered} onClick={reset}>{t("orgHistory.filter.reset")}</Button>
+        {filtered && <Button variant="ghost" onClick={reset}>{t("orgHistory.filter.reset")}</Button>}
       </div>
     );
     const listContent = shown.length ? (
