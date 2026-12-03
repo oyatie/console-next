@@ -286,6 +286,14 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
       }
       refused = true;
       release();
+      // The exit case holds other people's changes behind its notice: the reset is offered there, the record stays as
+      // drawn until the reader asks, and their press is the re-read.
+      if (row.path.includes("$exit")) {
+        const notice = main.getByRole("button", { name: ko["exit.changed"], exact: true });
+        await expect(notice).toBeVisible({ timeout: 15_000 });
+        await expect(main.getByText(facts)).not.toHaveCount(0);
+        await notice.click();
+      }
       if (status === 403) await expect(main.getByRole("region", { name: "이 화면에 접근 권한이 없습니다" })).toBeVisible({ timeout: 15_000 });
       else await expect(main.getByText("기록을 찾을 수 없습니다", { exact: true })).toBeVisible({ timeout: 15_000 });
       await expect(main.locator("form")).toHaveCount(0);
