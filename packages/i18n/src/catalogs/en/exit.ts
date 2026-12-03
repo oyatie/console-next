@@ -143,7 +143,7 @@ export const enExit = {
   "exit.hr.blocking.open": "Withdraw in the history",
   "exit.hr.blocking.cancel": "Withdraw that reservation",
   "exit.follow": "Show the current step",
-  "exit.changed": "This case may have changed elsewhere · Show the latest",
+  "exit.changed": "This case may have changed · Show the latest",
   "exit.draft": "Your unsent memo (you can copy it)",
   "exit.acks": "Statements · all are required to record",
   "exit.blocker.schedule.title": "Scheduled records block this exit",
