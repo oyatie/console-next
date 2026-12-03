@@ -6,6 +6,7 @@ import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
+import { commitLabel } from "../../../ui/composer/actions";
 
 const [fixture] = Object.values(import.meta.glob<string>("./exit-page.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let server: ViteDevServer;
@@ -149,7 +150,7 @@ test("console: someone else's change to the case waits behind a notice until the
 // redraws at once, and the notice goes with the stale read.
 test("console: the reader's own step redraws the case at once while someone else's change is held", async () => {
   await openCase("act=confirm_exit_hq", () => hqCase);
-  const confirm = page.getByRole("button", { name: "퇴직 본사 확인 1명 적용", exact: true });
+  const confirm = page.getByRole("button", { name: commitLabel({ kind: "exitHq", mode: "apply", count: 1 }), exact: true });
   await element(confirm).toBeVisible();
   await send({ type: "exit_case", id: "case" });
   const notice = page.getByRole("button", { name: t("exit.changed"), exact: true });
