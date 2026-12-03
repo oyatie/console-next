@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { apiOf, bearerOf } from "./helpers/api";
 import { expectDrafts, cellOf, officeSchedule, openMonth, pastWorkDay } from "./helpers/attendance-records";
 import { chooseRadio, kstDate, newContext, passkeyLogin, registerEmployee } from "./flows";
 import { staffedTenant } from "./setup-flows";
+
+test.beforeAll(() => loadCatalog("ko"));
 
 type Month = { history: { date: string; entry: { segments: { start: number; end: number }[] } }[] };
 
@@ -49,7 +52,7 @@ test("regression: a re-read inserting a row above the cell being typed never mov
   const reading = new Promise<void>((resolve) => { started = resolve; });
   await admin.route(monthRead, async (route) => { started(); await held; await route.continue(); });
   const receipt = admin.getByRole("status").filter({ hasText: "1칸을 저장했습니다" });
-  const pending = save.getByRole("button", { name: "저장 중…" });
+  const pending = save.getByRole("button", { name: t("attendanceRecords.save.saving") });
   try {
     await save.getByRole("button", { name: "1칸 저장" }).click();
     await reading;

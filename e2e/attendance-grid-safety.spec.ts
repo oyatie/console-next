@@ -34,8 +34,8 @@ test("regression: a re-read inserting a row inside the selection while typing ne
   await elsewhere.context().close();
   await expect(cellOf(admin, "한지민", date)).toHaveCount(0);
 
-  // A save re-reads the grid and answers once that read is drawn; the read is held while 윤하준–황정우 is selected and
-  // 황정우's cell is being typed.
+  // A save re-reads the grid and answers once that read is drawn. The read is held while
+  // 윤하준–황정우 is selected and 황정우's cell is being typed.
   await cellOf(admin, "윤하준", other).click();
   await admin.keyboard.type("9-18");
   await admin.keyboard.press("Enter");
@@ -50,7 +50,7 @@ test("regression: a re-read inserting a row inside the selection while typing ne
   await admin.route((url) => url.pathname === "/api/v1/attendance/month", async (route) => { started(); await held; await route.continue(); });
   const typing = admin.getByRole("textbox", { name: new RegExp(`^황정우 ${date}`) });
   const receipt = admin.getByRole("status").filter({ hasText: "1칸을 저장했습니다" });
-  const pending = save.getByRole("button", { name: "저장 중…" });
+  const pending = save.getByRole("button", { name: t("attendanceRecords.save.saving") });
   try {
     await save.getByRole("button", { name: "1칸 저장" }).click();
     await reading;
