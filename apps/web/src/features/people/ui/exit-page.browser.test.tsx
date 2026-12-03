@@ -146,6 +146,18 @@ test("console: someone else's change to the case waits behind a notice until the
   expect(reads).toBe(1);
 }, 60_000);
 
+// The notice hold keeps the page still, not a decision being made over it: the close sheet still re-reads its case on
+// someone else's change, so nobody decides on a case that has moved on.
+test("console: the close sheet follows its case while the page holds someone else's change", async () => {
+  let reads = 0;
+  await openCase("act=reject_exit&case=hq", () => (reads++, hqCase));
+  await element(page.locator("textarea")).toBeVisible();
+  await send({ type: "exit_case", id: "case" });
+  await page.waitForFunction(() => (window as unknown as Live).liveHeld() > 0);
+  await expect.poll(() => reads, { timeout: 5000 }).toBe(1);
+  expect(await page.getByRole("button", { name: t("live.notice.dismiss"), exact: true }).count(), "the shell's record notice does not say the change is shown").toBe(0);
+}, 60_000);
+
 // The hold is for other people's changes: with one held, the reader's own step is what they pressed for, so the case
 // redraws at once, and the notice goes with the stale read.
 test("console: the reader's own step redraws the case at once while someone else's change is held", async () => {
