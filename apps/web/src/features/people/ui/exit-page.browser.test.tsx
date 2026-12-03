@@ -87,50 +87,66 @@ test("console: on a phone the case's document stays where it was drawn when the 
   }
 }, 60_000);
 
-// A reader with no form for the next step reads the case while HR saves the settlement draft and submits it: an HQ
-// confirmer, who may still reject it, and a directory reader, who has no decision on it. The event stream re-reads the
-// case each time and the trail answers late: the steps, the current step's block and the sections under them stay
-// where the reader is reading, and the reader moves on to the current step when they choose.
-for (const [reader, grant] of [["an HQ confirmer", "exit_case_hq_confirm"], ["a directory reader", "employee_directory_read"]] as const) test(`console: ${reader}'s case page keeps its place while someone else moves the case on`, async () => {
+/** Opens the case HQ-confirmed for a reader holding only `grant`, so the settlement step is someone else's; the trail answers when `release` lets it. */
+async function openReader(grant: string) {
   await page.unrouteAll();
   const trail = { id: "trail", employee_id: "person", kind: "EXIT", state: "OPEN", trigger_id: null, effective_date: "2026-10-25", linked_case_id: null, cancellation_reason: null, version: 1, items: [] };
-  let release!: () => void;
-  let held = new Promise<void>(resolve => (release = resolve));
+  const gate = { held: Promise.resolve(), release: () => {} };
+  const hold = () => (gate.held = new Promise<void>(resolve => (gate.release = resolve)));
+  hold();
   await page.route("**/exit-page-test*", route => route.fulfill({ contentType: "text/html", body: `<html><title>Exit case</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.route("**/api/v1/**", async route => {
-    // The grants read again on open: no settlement grant, so the settlement step is someone else's.
+    // The grants read again on open.
     if (route.request().url().endsWith("/me/authz")) return route.fulfill({ json: { capabilities: [{ feature: grant, permission: "allow", org_wide: true }] } });
     if (!route.request().url().includes("/lifecycle-cases/")) return route.abort();
-    await held;
+    await gate.held;
     await route.fulfill({ json: trail });
   });
   await page.goto(`${server.resolvedUrls!.local[0]}exit-page-test?look=console&act=&reader=1`);
   await frames(10);
-  release();
-  const now = page.getByRole("region", { name: t("exit.now", { step: t("exit.step.SETTLEMENT_READY") }), exact: true });
-  await element(now).toContainText(t("exit.next.others"));
+  gate.release();
+  await element(nowAt("SETTLEMENT_READY")).toContainText(t("exit.next.others"));
   await element(page.getByRole("region", { name: t("exit.board.ribbon"), exact: true })).toBeVisible();
-  // Where each step, the current step's block and each section under them is drawn (the document, not the facts rail).
+  return { hold, release: () => gate.release() };
+}
+
+/** The current step's block, by the step it is at. */
+const nowAt = (step: "SETTLEMENT_READY" | "SUBMITTED") => page.getByRole("region", { name: t("exit.now", { step: t(`exit.step.${step}`) }), exact: true });
+const steps = () => page.getByRole("list", { name: t("uiChainStepper.label"), exact: true });
+/** What the event stream does when someone acts: the case's next read answers with `patch`. */
+const read = async (patch: object) => {
+  await page.evaluate(p => (window as unknown as { exitCaseRead: (p: object) => void }).exitCaseRead(p), patch);
+  await frames(5);
+};
+
+// A reader with no form for the next step reads the case while HR saves the settlement draft and submits it: an HQ
+// confirmer, who may still reject it, and a directory reader, who has no decision on it. The event stream re-reads the
+// case each time and the trail answers late. The draft keeps a next step, so the page follows it at once; the submission
+// takes the step away, so the block waits for the reader. Either way no step, the block or a section under it moves.
+for (const [reader, grant, decides] of [["an HQ confirmer", "exit_case_hq_confirm", true], ["a directory reader", "employee_directory_read", false]] as const) test(`console: ${reader}'s case page keeps its place while someone else moves the case on`, async () => {
+  const { hold, release } = await openReader(grant);
+  // Where each step's number and name, the current step's block and each section under it is drawn (the document,
+  // not the facts rail).
   const places = () => page.evaluate(label => {
-    const steps = document.querySelector(`ol[aria-label="${label}"]`)!;
-    let doc = steps.parentElement!;
+    const list = document.querySelector(`ol[aria-label="${label}"]`)!;
+    let doc = list.parentElement!;
     while (!doc.querySelector("section[aria-label]")) doc = doc.parentElement!;
     const block = doc.querySelector("[aria-labelledby=exit-now]");
-    const shown = [...steps.children, ...(block ? [block] : []), ...doc.querySelectorAll("section[aria-label]")];
+    const shown = [...Array.from(list.children, step => [...step.children].slice(0, 2)).flat(), ...(block ? [block] : []), ...doc.querySelectorAll("section[aria-label]")];
     return shown.map((el, i) => {
       const r = el.getBoundingClientRect();
-      return `${i} ${el.getAttribute("aria-label") ?? el.tagName} ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}×${Math.round(r.height)}`;
+      return `${i} ${el.getAttribute("aria-label") ?? el.tagName} ${Math.round(r.x)},${Math.round(r.y)} h${Math.round(r.height)}`;
     });
   }, t("uiChainStepper.label"));
   const drawn = await places();
-  const read = async (patch: object) => {
-    await page.evaluate(p => (window as unknown as { exitCaseRead: (p: object) => void }).exitCaseRead(p), patch);
-    await frames(5);
-  };
 
   await read({ status: "APPROVAL_DRAFTED", settlement_package: { status: "APPROVAL_DRAFTED" } });
   expect(await places(), "after the draft is saved").toEqual(drawn);
-  held = new Promise<void>(resolve => (release = resolve));
+  // The case is followed at once: its current step, who takes it, and the decisions the reader still has on it.
+  const now = nowAt("SUBMITTED");
+  await element(now).toContainText(`${t("exit.next", { step: t("exit.step.SUBMITTED") })} · ${t("exit.next.others")}`);
+  await element(now.getByRole("group", { name: t("exit.actions"), exact: true })).toHaveCount(decides ? 1 : 0);
+  hold();
   await page.evaluate(() => void (window as unknown as { exitTrailRead: () => Promise<void> }).exitTrailRead());
   await frames(10);
   release();
@@ -144,5 +160,15 @@ for (const [reader, grant] of [["an HQ confirmer", "exit_case_hq_confirm"], ["a 
   await element(now.getByRole("group", { name: t("exit.actions"), exact: true })).toHaveCount(0);
   await now.getByRole("button", { name: t("exit.follow"), exact: true }).click();
   await element(now).toHaveCount(0);
-  await element(page.getByRole("list", { name: t("uiChainStepper.label"), exact: true })).toContainText(t("exit.event.submitted", { actor: "Ops Account" }));
+  await element(steps()).toContainText(t("exit.event.submitted", { actor: "Ops Account" }));
+}, 60_000);
+
+// Closing the case takes its step away. The reader's own close is no news to them, so the page follows it at once;
+// someone else's waits for the reader like a submission does.
+for (const [closer, name, follows] of [["reader", "Exec Reader", true], ["someone-else", "Ops Account", false]] as const) test(`console: an HQ confirmer's case page ${follows ? "follows their own close at once" : "waits for them when someone else closes it"}`, async () => {
+  await openReader("exit_case_hq_confirm");
+  await read({ status: "REJECTED", closed_by: closer, closed_by_name: name, closed_at: "2026-10-04T01:00:00Z", closed_reason: "Withdrawn", next_actions: [] });
+  await element(nowAt("SETTLEMENT_READY")).toHaveCount(follows ? 0 : 1);
+  if (follows) await element(steps()).toContainText(t("exit.event.rejected", { actor: name }));
+  else await element(nowAt("SETTLEMENT_READY")).toContainText(t("live.notice.done_elsewhere", { actor: name, time: fmtDateTime("2026-10-04T01:00:00Z") }));
 }, 60_000);
