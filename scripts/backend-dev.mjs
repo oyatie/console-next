@@ -86,8 +86,12 @@ const must = (r, what) => {
 
 function resetServicePostgres() {
   const psql = (database, sql) => docker(["exec", postgresContainer, "psql", "--set", "ON_ERROR_STOP=1", "--username", "console_cluster_admin", "--dbname", database, "--command", sql]);
+  const bootstrap = readFileSync(path.join(ROOT, "deploy/dev/postgres-init.sh"), "utf8");
+  // Roles are cluster-wide and outlive the database drop: drop every role the bootstrap creates, so it recreates each as defined.
+  const roles = [...bootstrap.matchAll(/^CREATE ROLE (\w+)/gm)].map((m) => m[1]);
+  if (!roles.length) throw new Error("deploy/dev/postgres-init.sh creates no roles to reset");
   must(psql("postgres", `DROP DATABASE IF EXISTS "${DB}" WITH (FORCE)`), "service database drop");
-  must(psql("postgres", "DROP ROLE IF EXISTS console_rt, console_leave_cmd, console_ontology_cmd, console_platform_force_cmd, console_auth_cmd, console_app, console_leave_definer, console_ontology_writer"), "service role reset");
+  must(psql("postgres", `DROP ROLE IF EXISTS ${roles.join(", ")}`), "service role reset");
   must(psql("postgres", `CREATE DATABASE "${DB}"`), "service database create");
   const initEnv = {
     POSTGRES_DB: DB,
@@ -100,7 +104,7 @@ function resetServicePostgres() {
   };
   const exports = Object.entries(initEnv).map(([name, value]) => `export ${name}=${JSON.stringify(value)}`).join("\n");
   must(docker(["exec", "-i", postgresContainer, "bash", "-s"], {
-    input: `${exports}\n${readFileSync(path.join(ROOT, "deploy/dev/postgres-init.sh"), "utf8")}`,
+    input: `${exports}\n${bootstrap}`,
     stdio: ["pipe", "inherit", "inherit"],
   }), "service role bootstrap");
 }
