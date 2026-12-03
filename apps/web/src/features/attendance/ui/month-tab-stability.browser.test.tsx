@@ -129,13 +129,14 @@ test("a save and its batch undo answer once the month they change is drawn: noth
 /** One locator for each element `all` finds now. */
 const each = async (all: Locator) => [...Array(await all.count()).keys()].map((i) => all.nth(i));
 /**
- * Where `targets` are drawn before and after an unattended re-read (another person's save, the live stream's echo)
- * with the same people and exceptions, in which Kim's 1st is kept past the schedule: a total and its meta line
- * appear, and one exception's kind and summary get longer.
+ * Where `targets` are drawn, with `style` added, before and after an unattended re-read (another person's save, the
+ * live stream's echo) with the same people and exceptions, in which Kim's 1st is kept past the schedule: a total and
+ * its meta line appear.
  */
-async function acrossReread(targets: () => Promise<Locator[]>) {
+async function acrossReread(targets: () => Promise<Locator[]>, style = "") {
   const served = await serve([unrecorded, december({ Kim: excess, Lee: noRecord })]);
   await browserExpect(exception("2026-12-02", "Kim")).toBeVisible();
+  if (style) await page.addStyleTag({ content: style });
   const drawn = await targets();
   const before = await boxes(drawn);
   await page.evaluate(() => void (window as unknown as { changeMonth: () => unknown }).changeMonth());
@@ -145,7 +146,23 @@ async function acrossReread(targets: () => Promise<Locator[]>) {
   return { before, after: await boxes(drawn) };
 }
 
+const summary = () => `dl[aria-label="${t("attendance.title")}"]`;
 test("every count in the month's summary keeps its place when a re-read adds its meta line", async () => {
-  const { before, after } = await acrossReread(() => each(page.locator(`dl[aria-label="${t("attendance.title")}"] dd:first-of-type`)));
+  const { before, after } = await acrossReread(() => each(page.locator(`${summary()} dd:first-of-type`)));
+  expect(after).toEqual(before);
+});
+
+test("the month's summary counts share one line, and keep it, when a label wraps", async () => {
+  // Go-live lets its labels wrap; narrow tiles here wrap the longer labels to two lines.
+  const dl = summary();
+  const { before, after } = await acrossReread(() => each(page.locator(`${dl} dd:first-of-type`)), `${dl} { max-inline-size: 30rem } ${dl} dt { white-space: normal }`);
+  // The text's own height: the label cell itself stretches to its row.
+  const labels = await page.locator(`${dl} dt`).evaluateAll((dts) => dts.map((dt) => {
+    const text = document.createRange();
+    text.selectNodeContents(dt);
+    return text.getBoundingClientRect().height;
+  }));
+  expect(new Set(labels).size, "some labels wrap and some do not").toBeGreaterThan(1);
+  expect(new Set(before.map((box) => box!.y)).size).toBe(1);
   expect(after).toEqual(before);
 });
