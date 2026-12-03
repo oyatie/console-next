@@ -13,7 +13,6 @@ import { EnumValue } from "../../../ui/enum-value";
 import { KeyValue, type KeyValueItem } from "../../../ui/key-value/key-value";
 import { RecordIdentityBar, RecordPaneGroup, RecordPaneSection, RecordPaneState } from "../../../ui/patterns/list-record-parts";
 import { eraseQuery, recoveryQuery, supportSessionsQuery, type EraseRead, type Health, type Issued, type OpsRecoveryRead, type Org, type Recorded } from "../api";
-import { NO_RECOVERY } from "../domain/ops-recovery";
 import { MOVES, type Move } from "../domain/tenants";
 import { DomainDialog } from "./domain-dialog";
 import { OpsRecovery } from "./ops-recovery";
@@ -23,6 +22,10 @@ import { RemoveDialog } from "./remove-dialog";
 import { StatusDialog } from "./status-dialog";
 import { EraseControls, type EraseRenderSlots } from "./tenant-erase";
 import s from "./platform-console.module.css";
+
+/** A tenant with no recovery under way: its sections hold the room while the recovery read is out. */
+const NO_RECOVERY: OpsRecoveryRead = { request: null, state: null, recovery_available: false, ops_has_passkey: false, ops_enrolled: false,
+  second_operator_available: true, active_accounts: 0, hold_hours: 24, code_ttl_minutes: 10 };
 
 export function TenantConsolePanel({
   org,

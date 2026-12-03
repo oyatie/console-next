@@ -12,8 +12,7 @@ import { TENANT_STATUS, TENANT_LIFECYCLE, labeled } from "../../../lib/labels";
 import { Chip } from "../../../ui/chip";
 import { Button } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
-import type { Health, Issued, OpsRecoveryRead, Org, Recorded } from "../api";
-import { NO_RECOVERY } from "../domain/ops-recovery";
+import type { Health, Issued, Org, Recorded } from "../api";
 import { MOVES, type Move } from "../domain/tenants";
 import { EraseControls } from "./tenant-erase";
 import { Reissue } from "./reissue";
@@ -51,10 +50,6 @@ export function TenantPanel({ org, health, onIssued, onRecorded, onRemoved, onCl
     setRemoving(null);
     onRemoved(r);
   };
-  const sections = (data: OpsRecoveryRead) => <>
-    {org.status === "ACTIVE" && <Reissue org={org} enrolled={data.ops_enrolled} onEnrolled={() => { void recovery.refetch(); }} onIssued={onIssued} />}
-    <OpsRecovery org={org} data={data} onIssued={onIssued} />
-  </>;
   return (
     <aside className="card panel" aria-labelledby="tenant-title">
       <div className="panel__head">
@@ -84,11 +79,12 @@ export function TenantPanel({ org, health, onIssued, onRecorded, onRemoved, onCl
         </div>
       </section>
 
-      {/* Reserve the account-read area so deletion stays last without moving during a read or retry; until the read
-          answers, a hidden copy of a new tenant's answer holds its room in whatever face the page drew. */}
-      <div className={s.readSlot} data-status={org.status} data-held={recovery.data === undefined || undefined} role="region" aria-label={`${t("tenants.section.code")} · ${t("opsRecovery.title")}`}>
-        {recovery.data === undefined && <div className={s.readPlaceholder} aria-hidden inert>{sections(NO_RECOVERY)}</div>}
-        <QueryState q={recovery} compact failedTitle={t("tenants.recoveryFailed")}>{sections}</QueryState>
+      {/* Reserve the account-read area so deletion stays last without moving during a read or retry. */}
+      <div className={s.readSlot} data-status={org.status} role="region" aria-label={`${t("tenants.section.code")} · ${t("opsRecovery.title")}`}>
+        <QueryState q={recovery} compact failedTitle={t("tenants.recoveryFailed")}>{data => <>
+          {org.status === "ACTIVE" && <Reissue org={org} enrolled={data.ops_enrolled} onEnrolled={() => { void recovery.refetch(); }} onIssued={onIssued} />}
+          <OpsRecovery org={org} data={data} onIssued={onIssued} />
+        </>}</QueryState>
       </div>
 
       <section className={s.section} aria-labelledby="tenant-remove">

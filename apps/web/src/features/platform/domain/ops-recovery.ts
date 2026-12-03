@@ -1,10 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { OpsRecoveryRead } from "../api";
-
-/** A tenant with no recovery under way: its sections hold the room while the recovery read is out. */
-export const NO_RECOVERY: OpsRecoveryRead = { request: null, state: null, recovery_available: false, ops_has_passkey: false, ops_enrolled: false,
-  second_operator_available: true, active_accounts: 0, hold_hours: 24, code_ttl_minutes: 10 };
-
 /** One primary action, or the prerequisite the operator must satisfy. */
 export function recoveryAction(state: "WAITING_APPROVAL" | "HOLD" | "READY" | "ISSUED" | "CANCELLED" | null, enrolled: boolean, second: boolean, party: boolean, active = true, holdUntil?: string | null, now = Date.now()) {
   if (state === "HOLD" && holdUntil && Date.parse(holdUntil) <= now) state = "READY";
