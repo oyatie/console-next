@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { supportLogs } from "./e2e-support-logs.mjs";
 import { startupHealthcheckFiles } from "./compose-health.mjs";
+import { bootstrapRoles } from "./service-roles.mjs";
 import { CACHE_DIR, COMPOSE_PROJECT, PORTS } from "../e2e/slot.ts";
 import { DEV_SECRETS_FILE, ensureDevSecrets } from "./dev-secrets.ts";
 import { backendReady, installBackendCleanup, reapOrphanListener, startBackend, stopBackend } from "./backend-process.mjs";
@@ -88,8 +89,7 @@ function resetServicePostgres() {
   const psql = (database, sql) => docker(["exec", postgresContainer, "psql", "--set", "ON_ERROR_STOP=1", "--username", "console_cluster_admin", "--dbname", database, "--command", sql]);
   const bootstrap = readFileSync(path.join(ROOT, "deploy/dev/postgres-init.sh"), "utf8");
   // Roles are cluster-wide and outlive the database drop: drop every role the bootstrap creates, so it recreates each as defined.
-  const roles = [...bootstrap.matchAll(/^CREATE ROLE (\w+)/gm)].map((m) => m[1]);
-  if (!roles.length) throw new Error("deploy/dev/postgres-init.sh creates no roles to reset");
+  const roles = bootstrapRoles(bootstrap);
   must(psql("postgres", `DROP DATABASE IF EXISTS "${DB}" WITH (FORCE)`), "service database drop");
   must(psql("postgres", `DROP ROLE IF EXISTS ${roles.join(", ")}`), "service role reset");
   must(psql("postgres", `CREATE DATABASE "${DB}"`), "service database create");
