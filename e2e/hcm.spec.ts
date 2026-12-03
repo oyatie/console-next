@@ -207,7 +207,8 @@ test("HCM journey: org structure → staffing → transfer → promotion → lea
   await c.click(admin.getByRole("dialog").getByRole("button", { name: "퇴직 보고 1명 적용" }));
   await c.click(admin.getByRole("button", { name: "인사 확인하고 퇴직 처리" }));
   await expectAccessible(admin, "exit: HR confirmation dialog");
-  await signOff(admin.getByRole("dialog"), c.click);
+  // The named group waits for its statements: the dialog draws them only once it has read the case.
+  await signOff(admin.getByRole("dialog").getByRole("group", { name: ko["composer.signoffs"] }), c.click);
   await c.click(admin.getByRole("dialog").getByRole("button", { name: "퇴직 1명 적용" }));
   await expect(admin.getByRole("dialog")).toBeHidden();
   await expect(admin.getByRole("heading", { name: /윤바다/, level: 1 }).locator("..").getByText("퇴직")).toBeVisible();
