@@ -78,7 +78,7 @@ export function HistoryPage() {
             {actors.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </SelectInput>}
         </Field>
-        {filtered && <Button variant="ghost" onClick={reset}>{t("orgHistory.filter.reset")}</Button>}
+        <Button variant="ghost" className={s.reset} data-hidden={!filtered || undefined} onClick={reset}>{t("orgHistory.filter.reset")}</Button>
       </div>
     );
     const listContent = shown.length ? (
