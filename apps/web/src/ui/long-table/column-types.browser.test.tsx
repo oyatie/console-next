@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { expect as visible } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, waitForBrowserTestPage, type Browser, type Page } from "../../lib/browser-test";
 import type { KeysetCursor, ListPage } from "./paging";
 
 let server: ViteDevServer;
@@ -73,9 +73,9 @@ async function open(query: string, width = 1440, theme = "light") {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${server.resolvedUrls!.local[0]}columns?${query}`);
   await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
-  await visible(page.locator('table, [role="grid"]').last()).toBeAttached();
+  // The first render grows with the rows (2,000 in `large`), so the table is awaited within the test's budget, not a 5 s step.
+  await waitForBrowserTestPage(page, page.locator('table, [role="grid"]').last());
   if (!query.includes("cards")) await visible(page.getByRole("columnheader", { name: "num", exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
 }
 
 for (const long of [false, true]) for (const theme of ["light", "dark"]) {

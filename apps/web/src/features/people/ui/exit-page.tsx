@@ -15,6 +15,8 @@ import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { focusSoon, onUserInput } from "../../../lib/react/announce";
+import { useHeldFor, useLiveHold } from "../../../lib/live/hold";
+import { HeldNotice } from "../../../ui/live/held-notice";
 import { usePageActive } from "../../../lib/react/page-active";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
@@ -113,6 +115,10 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
   const pageActive = usePageActive();
   const handled = useRef(false);
   const settled = Boolean(c && ready && !trail.isPending);
+  // Once drawn, someone else's change waits behind the notice for the reader's press instead of moving the case under
+  // them; the reader's own commands re-read at once.
+  useLiveHold(settled, true);
+  const caseHeld = useHeldFor(c ? [caseQuery(c.id), lifecycleCaseQuery(c.id)] : []);
   // A key or pointer press while the step is still loading is the user's own move: focus stays where they put it.
   useEffect(() => onUserInput(() => { handled.current = true; }), []);
   // The step's form is drawn once the trail settles, however long that takes: focus it then, once.
@@ -192,16 +198,20 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
           !settled ? (
             <ReadSkeleton layout="record" />
           ) : (
-            <div className={s.stack}>
-              <CaseAxis c={c} onBack={setClosing} onDone={done} consoleMode />
-              <QueryState q={trail} own={lifecycleTrailError}>
-                {(value) => (
-                  <>
-                    <ExitBoard value={value} lastWorkingDay={c.effective_exit_date} dueSoonDays={typeof dueSoonDays === "number" ? dueSoonDays : null} consoleMode />
-                    {value.linked_case_id && <LinkedCase id={value.linked_case_id} />}
-                  </>
-                )}
-              </QueryState>
+            // A block, so the notice (no height of its own, over the document's top) adds no gap to the column.
+            <div>
+              <HeldNotice placement="list" label={t("exit.changed")} offer={caseHeld} />
+              <div className={s.stack}>
+                <CaseAxis c={c} onBack={setClosing} onDone={done} consoleMode />
+                <QueryState q={trail} own={lifecycleTrailError}>
+                  {(value) => (
+                    <>
+                      <ExitBoard value={value} lastWorkingDay={c.effective_exit_date} dueSoonDays={typeof dueSoonDays === "number" ? dueSoonDays : null} consoleMode />
+                      {value.linked_case_id && <LinkedCase id={value.linked_case_id} />}
+                    </>
+                  )}
+                </QueryState>
+              </div>
             </div>
           )
         ) : null

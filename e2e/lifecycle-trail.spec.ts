@@ -196,8 +196,13 @@ test("a solo hire and exit share their filings and show every administrative leg
   try {
     await report.getByRole("button", { name: /^퇴직 보고 1명 적용/ }).click();
     await heldTrail.requested;
+    // The receipt waits for the employee's trail too: while it re-reads, the report stays over the record.
+    const receipt = exitPanel.getByRole("status").filter({ hasText: "퇴직을 보고했습니다" });
+    await expect(report).toBeVisible();
+    await expect(receipt).toHaveCount(0);
+    await heldTrail.release();
     await expect(report).toBeHidden();
-    await expect(exitPanel.getByRole("status")).toContainText("퇴직을 보고했습니다");
+    await expect(receipt).toBeVisible();
   } finally {
     await heldTrail.release();
   }

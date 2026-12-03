@@ -79,6 +79,7 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
   const run = useCommand({
     run: (_: void, key: string) => saveEntries({ cells, source: cells.length > 1 ? "BULK" : "MANUAL", evidence: ev! }, key),
     invalidates: ["/api/v1/attendance"],
+    settle: true,
     onSuccess: (r) => onSaved(r, cells.map((c) => `${c.employee_id}|${c.work_date}`).concat(entries.filter(([k]) => choices[k] === "theirs").map(([k]) => k))),
   });
   // A 409 replaces the conflicts shown; they stay while the person chooses and saves again.

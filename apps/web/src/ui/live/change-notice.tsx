@@ -13,7 +13,8 @@ import s from "./live.module.css";
  */
 export function ChangeNotice() {
   const [change, setChange] = useState<RecordChange | null>(null);
-  useEffect(() => onRecordChange(setChange), []);
+  // A change held behind a notice is not on screen yet, so this would say otherwise; the held notice offers it.
+  useEffect(() => onRecordChange((c) => { if (!c.held) setChange(c); }), []);
   if (!change) return null;
   return (
     <StatusDock><div className={`notice ${s.notice}`} role="status">

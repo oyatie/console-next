@@ -41,11 +41,14 @@ export function useExitCommand<I>(opts: {
     setPhase({ kind: "idle" });
     opts.onSuccess(out, input);
   };
-  const cmd = useCommand({ run: opts.run, invalidates: EXIT_INVALIDATES, awaitFirstRead: true, onSuccess: done });
+  // The receipt waits for every open read the step changed: the record page redraws from several (the person, their
+  // cases, their trail), and one landing after the receipt moved the page under the next click.
+  const cmd = useCommand({ run: opts.run, invalidates: EXIT_INVALIDATES, awaitFirstRead: true, settle: true, onSuccess: done });
   const lookup = useCommand({
     run: () => caseQuery(opts.caseId!).queryFn(),
     invalidates: EXIT_INVALIDATES,
     awaitFirstRead: true,
+    settle: true,
     onSuccess: (now) => {
       if (opts.check === "resend") return;
       const e = effectOf(opts.check, now);

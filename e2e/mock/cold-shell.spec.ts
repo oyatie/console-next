@@ -25,7 +25,8 @@ test("cold shell chunk has a loading fallback", async ({ page }) => {
   } finally {
     held.resolve();
     fixture.release();
-    await page.unrouteAll({ behavior: "wait" });
+    // "wait" empties the route list before it waits, so a finishing handler drops the interceptor and a slower reply fails.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   }
 });
 
@@ -47,7 +48,8 @@ for (const path of ["/org/nope", "/people/x/nope/deeper"]) for (const width of [
     expect(fixture.unexpected).toEqual([]);
   } finally {
     fixture.release();
-    await page.unrouteAll({ behavior: "wait" });
+    // As above.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   }
 });
 
@@ -83,6 +85,7 @@ for (const path of ["/people", "/inbox"]) for (const width of [1440, 390]) for (
   } finally {
     held.resolve();
     fixture.release();
-    await page.unrouteAll({ behavior: "wait" });
+    // As above.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   }
 });

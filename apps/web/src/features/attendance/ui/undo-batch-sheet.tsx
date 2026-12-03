@@ -16,6 +16,7 @@ export function UndoBatchSheet({ batchId, saved, month, onClose, onDone }: { bat
   const run = useCommand({
     run: () => undoBatch(batchId, reason.trim()),
     invalidates: ["/api/v1/attendance"],
+    settle: true,
     onSuccess: () => onDone(t("attendanceRecords.undo.done", { count: saved })),
   });
   const label = t("attendanceRecords.undo.commit", { count: saved });

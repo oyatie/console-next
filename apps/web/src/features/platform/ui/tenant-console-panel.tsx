@@ -16,6 +16,7 @@ import { eraseQuery, recoveryQuery, supportSessionsQuery, type EraseRead, type H
 import { MOVES, type Move } from "../domain/tenants";
 import { DomainDialog } from "./domain-dialog";
 import { OpsRecovery } from "./ops-recovery";
+import { RecoveryFailureExample } from "./recovery-failure-example";
 import { Reissue } from "./reissue";
 import { RemoveDialog } from "./remove-dialog";
 import { StatusDialog } from "./status-dialog";
@@ -142,14 +143,15 @@ export function TenantConsolePanel({
       </RecordPaneSection>
 
       {/* One read fills both sections: until it answers, its loading or failure shows once over room held for a new tenant's
-          answer, and that room stays (an established tenant's answer is shorter), so deletion moves only for a taller answer
-          or refusal. Offline, the page's own notice says so. */}
-      <RecordPaneGroup held={!answered} shape={org.status} className={s.readSlot}>
+          answer or a failure, whichever is taller in the face drawn, and that room stays (an established tenant's answer is
+          shorter), so deletion moves only for a taller answer or refusal. Offline, the page's own notice says so. */}
+      <RecordPaneGroup held={!answered} shape={org.status}>
         {answered && recovery.data ? <>
           <RecordPaneState>{online ? recoveryState : null}</RecordPaneState>
           {recoverySections(recovery.data)}
         </> : <div className={s.readHold}>
           <div className={s.readPlaceholder} aria-hidden inert>{recoverySections(NO_RECOVERY)}</div>
+          <div className={s.readPlaceholder} aria-hidden inert><RecordPaneState><RecoveryFailureExample /></RecordPaneState></div>
           <RecordPaneState>{recoveryState}</RecordPaneState>
         </div>}
       </RecordPaneGroup>

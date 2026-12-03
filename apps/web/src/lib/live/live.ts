@@ -8,8 +8,11 @@ import { invalidateWhere, shownWhere } from "../query";
 import { INVALIDATE_DEBOUNCE_MS, OWN_ECHO_MS, REALTIME, RESET_JITTER_MAX_MS } from "../freshness";
 import { ALL, matchChange, matchRecord, type Match } from "./topics";
 
-/** A record on screen changed, and not by this tab's own write: `at` is the server's emit time (else arrival). */
-export type RecordChange = { type: string; id: string; at: string };
+/**
+ * A record on screen changed, and not by this tab's own write: `at` is the server's emit time (else arrival); `held`
+ * when a notice holds re-reads, so the screen does not show the change yet.
+ */
+export type RecordChange = { type: string; id: string; at: string; held: boolean };
 
 const IDLE: StreamSnapshot = { state: "offline", since: 0, lastEventAt: null, partial: [] };
 let stream: EventStream | null = null;
@@ -179,7 +182,7 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
     const id = str(d.id);
     const record = matchRecord(d.type, id);
     if (record && id && shownWhere(qc, record)) {
-      const c = { type: d.type, id, at: str(d.at) ?? new Date().toISOString() };
+      const c = { type: d.type, id, at: str(d.at) ?? new Date().toISOString(), held: noticeHolds > 0 };
       changeListeners.forEach((l) => l(c));
     }
     const changed = matchChange(d.type, id);

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { supportLogs } from "./e2e-support-logs.mjs";
 import { startupHealthcheckFiles } from "./compose-health.mjs";
+import { bootstrapRoles } from "./service-roles.mjs";
 import { CACHE_DIR, COMPOSE_PROJECT, PORTS } from "../e2e/slot.ts";
 import { DEV_SECRETS_FILE, ensureDevSecrets } from "./dev-secrets.ts";
 import { backendReady, installBackendCleanup, reapOrphanListener, startBackend, stopBackend } from "./backend-process.mjs";
@@ -86,8 +87,11 @@ const must = (r, what) => {
 
 function resetServicePostgres() {
   const psql = (database, sql) => docker(["exec", postgresContainer, "psql", "--set", "ON_ERROR_STOP=1", "--username", "console_cluster_admin", "--dbname", database, "--command", sql]);
+  const bootstrap = readFileSync(path.join(ROOT, "deploy/dev/postgres-init.sh"), "utf8");
+  // Roles are cluster-wide and outlive the database drop: drop every role the bootstrap creates, so it recreates each as defined.
+  const roles = bootstrapRoles(bootstrap);
   must(psql("postgres", `DROP DATABASE IF EXISTS "${DB}" WITH (FORCE)`), "service database drop");
-  must(psql("postgres", "DROP ROLE IF EXISTS console_rt, console_leave_cmd, console_ontology_cmd, console_platform_force_cmd, console_auth_cmd, console_app, console_leave_definer, console_ontology_writer"), "service role reset");
+  must(psql("postgres", `DROP ROLE IF EXISTS ${roles.join(", ")}`), "service role reset");
   must(psql("postgres", `CREATE DATABASE "${DB}"`), "service database create");
   const initEnv = {
     POSTGRES_DB: DB,
@@ -100,7 +104,7 @@ function resetServicePostgres() {
   };
   const exports = Object.entries(initEnv).map(([name, value]) => `export ${name}=${JSON.stringify(value)}`).join("\n");
   must(docker(["exec", "-i", postgresContainer, "bash", "-s"], {
-    input: `${exports}\n${readFileSync(path.join(ROOT, "deploy/dev/postgres-init.sh"), "utf8")}`,
+    input: `${exports}\n${bootstrap}`,
     stdio: ["pipe", "inherit", "inherit"],
   }), "service role bootstrap");
 }
