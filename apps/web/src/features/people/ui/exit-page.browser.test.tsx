@@ -85,3 +85,58 @@ test("console: on a phone the case's document stays where it was drawn when the 
     await page.setViewportSize({ width: 1280, height: 720 });
   }
 }, 60_000);
+
+const trail = { id: "trail", employee_id: "person", kind: "EXIT", state: "OPEN", trigger_id: null, effective_date: "2026-10-25", linked_case_id: null, cancellation_reason: null, version: 1, items: [] };
+const hqCase = { id: "case", employee_id: "person", employee_name: "Test Person", status: "HQ_CONFIRMED", effective_exit_date: "2026-10-25", hr_confirmed_by: "someone-else", hq_confirmed_by_name: "Exec Reader", hq_confirmed_at: "2026-10-03T01:00:00Z", next_actions: [{ key: "prepare_settlement" }, { key: "reject_exit" }] };
+/** The current step's block while the case waits for its settlement. */
+const settlementNow = () => page.getByRole("region", { name: t("exit.now", { step: t("exit.step.SETTLEMENT_READY") }), exact: true });
+
+/**
+ * Opens the case as the fixture reads `query` for a reader who holds only the HQ grant, with its trail answered and the
+ * case's own reads and writes answered by `answer`.
+ */
+async function openCase(query: string, answer: () => object) {
+  await page.unrouteAll();
+  await page.route("**/exit-page-test*", route => route.fulfill({ contentType: "text/html", body: `<html><title>Exit case</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
+  await page.route("**/api/v1/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    // The grants are read again on open; a failed read would grant every step.
+    if (path === "/api/v1/me/authz") return route.fulfill({ json: { capabilities: [{ feature: "exit_case_hq_confirm", permission: "allow", org_wide: true }] } });
+    if (path.includes("/lifecycle-cases/")) return route.fulfill({ json: trail });
+    if (path === "/api/v1/hr/exit-cases/case" || path === "/api/v1/hr/exit-cases/case/confirm") return route.fulfill({ json: answer() });
+    return route.abort();
+  });
+  await page.goto(`${server.resolvedUrls!.local[0]}exit-page-test?look=console&${query}`);
+}
+
+// Someone else submits the settlement while an HQ confirmer with no step left on the case reads it. The stream says the
+// case changed; the page holds the change behind a notice, so nothing moves under the reader, until they press it.
+test("console: someone else's change to the case waits behind a notice until the reader presses it", async () => {
+  let reads = 0;
+  const submitted = { ...hqCase, status: "SUBMITTED", settlement_package: { status: "SUBMITTED" }, approval_submitted_by: "someone-else", approval_submitted_by_name: "Ops Account", approval_submitted_at: "2026-10-04T01:00:00Z", next_actions: [] };
+  await openCase("act=&case=hq", () => (reads++, submitted));
+  const board = [page.getByRole("region", { name: t("exit.board.ribbon"), exact: true }), page.getByRole("region", { name: t("lifecycle.trail.title"), exact: true })];
+  await element(board[0]!).toBeVisible();
+  const places = () => Promise.all(board.map(region => region.boundingBox()));
+  const drawn = await places();
+  await page.evaluate(() => (window as unknown as { liveChange: (data: object) => void }).liveChange({ type: "exit_case", id: "case", at: "2026-10-04T01:00:00Z" }));
+  // After the stream's debounce either the notice shows or the case is read again and redrawn without its current step.
+  await page.waitForFunction(label => !document.getElementById("exit-now") || [...document.querySelectorAll("button")].some(button => button.textContent === label), t("exit.changed"));
+  await frames(5);
+  expect(await places(), "the board (사건 일정 and the trail) stays where it was drawn, the notice over it").toEqual(drawn);
+  const notice = page.getByRole("button", { name: t("exit.changed"), exact: true });
+  await element(notice).toBeVisible();
+  expect(reads, "the held change is not read until the reader asks").toBe(0);
+
+  await notice.click();
+  await element(settlementNow()).toHaveCount(0);
+  await element(page.getByRole("list", { name: t("uiChainStepper.label"), exact: true })).toContainText(t("exit.event.submitted", { actor: "Ops Account" }));
+  expect(reads).toBe(1);
+}, 60_000);
+
+// The hold is for other people's changes: the reader's own step is what they pressed for, so the case redraws at once.
+test("console: the reader's own step redraws the case at once", async () => {
+  await openCase("act=confirm_exit_hq", () => hqCase);
+  await page.getByRole("button", { name: "퇴직 본사 확인 1명 적용", exact: true }).click();
+  await element(settlementNow()).toBeVisible();
+}, 60_000);
