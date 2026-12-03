@@ -57,6 +57,8 @@ const RECOVERY: OpsRecoveryRead = { request: null, state: null, recovery_availab
 const erased = (status: OrgStatus): EraseRead => ({ request: null, archived: status === "ARCHIVED", legal_hold: false, second_operator_available: true, cooling_hours: 24 });
 // As the server answers when it is down: a Retry-After past the client's cap, which the failure's reason then names.
 const unavailable = { status: 503, json: failure("upstream_failure"), headers: { "retry-after": String(Math.ceil(MAX_RETRY_AFTER_MS / 1000) + 1) } };
+// The server's own error bodies also carry a support reference, which a failure shortens, and the time it was recorded.
+const referenced = { ...unavailable, json: { error: { ...unavailable.json.error, support_ref: id(98).replaceAll("-", ""), support_ref_at: AT } } };
 
 /** Answers `path` with what `answer` returns once `hold` resolves, so a test can see the page before and after it lands. */
 async function held(path: string, answer: () => { status?: number; json: unknown; headers?: Record<string, string> }) {
@@ -170,14 +172,19 @@ const deadSpace = (panel: Locator) => panel.evaluate((aside, { recoveryTitle, re
   return titled(removeTitle).getBoundingClientRect().top - Math.max(...content);
 }, { recoveryTitle: t("opsRecovery.title"), removeTitle: t("tenants.section.remove") });
 
-test.each((["ACTIVE", "SUSPENDED", "ARCHIVED"] as const).flatMap(status => [1440, 390].map(width => ({ status, width }))))(
-  "$status record at $width px keeps deletion still while its recovery read loads, fails and retries",
-  async ({ status, width }) => {
+const ROOM = [[1440, "page", "operation"], [390, "page", "operation"], [390, "wide fallback", "operation"], [390, "page", "server"], [390, "wide fallback", "server"]] as const;
+test.each((["ACTIVE", "SUSPENDED", "ARCHIVED"] as const).flatMap(status => ROOM.map(([width, face, reference]) => ({ status, width, face, reference }))))(
+  "$status record at $width px in the $face face keeps deletion still while its recovery read loads, fails with a $reference reference and retries",
+  async ({ status, width, face, reference }) => {
     await page.setViewportSize({ width, height: 1600 });
     await page.route("**/api/platform/orgs/*/erase", route => route.fulfill({ json: erased(status) }));
     let fails = true;
-    let recovery = await held("**/api/platform/orgs/*/ops-recovery", () => fails ? unavailable : { json: RECOVERY });
+    let recovery = await held("**/api/platform/orgs/*/ops-recovery", () => fails ? reference === "server" ? referenced : unavailable : { json: RECOVERY });
     const list = await platform(() => ({ json: [org(status)] }), "/platform?view=all");
+    // A page that booted before its font arrived draws the system face; where that face is wider than this machine's,
+    // as on Linux, the failure's reason takes two lines.
+    if (face === "wide fallback") await page.addStyleTag({ content: ":root[data-font-fallback] .state--compact > .muted { letter-spacing: 0.08em; }" })
+      .then(() => page.evaluate(() => { document.documentElement.dataset.fontFallback = ""; }));
     list.hold.resolve();
     await page.getByRole("gridcell", { name: "Synthetic customer", exact: true }).click();
     const panel = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
@@ -193,8 +200,11 @@ test.each((["ACTIVE", "SUSPENDED", "ARCHIVED"] as const).flatMap(status => [1440
     const failed = panel.getByRole("alert").filter({ has: page.getByRole("heading", { name: t("tenants.recoveryFailed"), exact: true }) });
     await element(failed).toHaveCount(1);
     await element(panel.getByRole("button", { name: t("common.retry"), exact: true })).toHaveCount(1);
+    await element(failed.locator("time")).toHaveCount(reference === "server" ? 1 : 0);
     // The failure is inset like the record's sections.
     expect((await box(failed)).left).toBe((await box(panel.getByRole("heading", { name: t("tenants.panel.overview"), exact: true }))).left);
+    if (face === "wide fallback") expect(await failed.locator(".muted").evaluate(reason => { const text = document.createRange(); text.selectNodeContents(reason);
+      return new Set([...text.getClientRects()].map(line => Math.round(line.top))).size; })).toBeGreaterThan(1);
     expect((await pane(panel)).deletion).toBe(loading.deletion);
     fails = false;
     await page.unroute("**/api/platform/orgs/*/ops-recovery");
@@ -210,8 +220,8 @@ test.each((["ACTIVE", "SUSPENDED", "ARCHIVED"] as const).flatMap(status => [1440
       ? [t("tenants.section.code"), t("opsRecovery.title"), t("tenants.section.remove")]
       : [t("tenants.panel.overview"), t("opsRecovery.title"), t("tenants.section.remove")]);
     expect(settled.rule).toBe("1px");
-    // The reserved room stays close to what a settled read draws.
-    expect(await deadSpace(panel)).toBeLessThan(80);
+    // The reserved room stays close to what a settled read draws (in a wider face it is a two-line failure's).
+    if (face === "page") expect(await deadSpace(panel)).toBeLessThan(80);
   }, 60_000);
 
 // An established tenant: its first admin has a passkey, so its answer is shorter than the held room.
