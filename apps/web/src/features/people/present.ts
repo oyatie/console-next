@@ -3,7 +3,6 @@ import type { components } from "@console/api/schema";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtKrw, fmtNumber } from "@console/i18n/format";
 import type { IneligibleSeverance } from "./domain/severance";
-import type { Effect } from "./domain/exits";
 import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, LEAVE_TYPE, LIFECYCLE_EVENT, LIFECYCLE_STATE, actor, codeText, label, labeled, type Labeled } from "../../lib/labels";
 import { phoneDisplay } from "../../lib/pure/formats";
 import type { ChangeRequest, LifecycleEvent } from "./api";
@@ -107,10 +106,6 @@ export const hrConfirmedTitle = (state: Case["exit_event_state"]) =>
   state === "APPLY_FAILED" ? "exit.event.hrConfirmed.failed"
   : state === "SCHEDULED" || state === "CANCELLED" ? "exit.event.hrConfirmed.scheduled"
   : "exit.event.hrConfirmed";
-
-/** Who moved an exit case past the step on screen and when; unrecorded, that it moved on. */
-export const elsewhereText = (effect: Effect) =>
-  effect.at ? t("live.notice.done_elsewhere", { actor: actor(effect.name), time: fmtDateTime(effect.at) }) : `${t("exit.unavailable")} · ${t("exit.unavailable.reason")}`;
 
 /** Shrink-only compatibility for the one legacy system sentence; new writers use codes. */
 export const LEGACY_SYSTEM_COMMENTS = { "Created through People & Workforce": "created_by_registration" } as const;

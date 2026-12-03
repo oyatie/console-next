@@ -2,16 +2,15 @@ import { supportReferenceFromError } from "../../../lib/support-reference";
 import type { ComponentProps, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
 import { BlockedPanel } from "../../../ui/blocker/blocked-panel";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { Composer } from "../../../ui/composer/composer";
 import { commitLabel, type ActionDescription } from "../../../ui/composer/actions";
 import { CommandError } from "../../../lib/react/command-error";
-import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
+import { LIFECYCLE_EVENT, actor, label } from "../../../lib/labels";
 import { problemOf } from "../api";
-import { elsewhereText } from "../present";
 import type { Effect, ProtectedPeriod } from "../domain/exits";
 import type { ExitCommand } from "./use-exit-command";
 import { ownRefusal } from "../../../reference/crud/present";
@@ -118,7 +117,9 @@ export function StepFrame(p: {
 function Elsewhere({ effect, draft }: { effect: Effect; draft?: string }) {
   return (
     <>
-      <p className="notice" role="status">{elsewhereText(effect)}</p>
+      <p className="notice" role="status">
+        {effect.at ? t("live.notice.done_elsewhere", { actor: actor(effect.name), time: fmtDateTime(effect.at) }) : `${t("exit.unavailable")} · ${t("exit.unavailable.reason")}`}
+      </p>
       {draft && (
         <div className={s.checking}>
           <span className={s.groupTitle}>{t("exit.draft")}</span>

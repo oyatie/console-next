@@ -11,7 +11,7 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { actor } from "../../../lib/labels";
 import { effectOf, isClosed, stepStates, type BackKey, type Effect, type ForwardKey } from "../domain/exits";
 import { mySub } from "../api";
-import { elsewhereText, hrConfirmedTitle } from "../present";
+import { hrConfirmedTitle } from "../present";
 import { ConfirmForm } from "./exit-confirm";
 import type { SheetSpec } from "./exit-foot";
 import { SettlementForm } from "./exit-settlement";
@@ -48,24 +48,22 @@ const holder = (next: ForwardKey, sameActor: boolean) =>
  * on its left. A closed case shows the steps it reached and its close step.
  */
 export function CaseAxis({ c: live, onBack, onDone, consoleMode }: { c: Case; onBack: (k: BackKey) => void; onDone: (message: string, reference?: string) => void; consoleMode?: boolean }) {
-  // The case the current step was drawn for (C11): a refresh that keeps the step follows along; one that moves the
-  // case (someone else took the step, submitted or closed it) keeps the step, its form read-only, with who did it,
-  // until the user moves on, so nothing moves under a reader with or without a form. My own commit follows the next read.
+  // The case the open form was built for (C11): a refresh that keeps the step follows along; one that moves the
+  // case (someone else took the step) keeps the form, read-only, with who did it, until the user moves on. My
+  // own commit follows the next read.
   const [seen, setSeen] = useState(live);
   // `follow` stays set after a settlement save that leaves the status as it was, so the next move by
   // someone else is followed without a notice; clear it on the next read if that matters.
   const [follow, setFollow] = useState(false);
   const c = seen;
   const { next, forward, back, sameActor } = useCaseActions(c);
-  const effect = next && (effectOf(next, live) ?? effectOf("submit", live) ?? effectOf("reject_exit", live));
-  // Without a current step there is nothing to keep, and my own move needs no notice: follow at once.
-  if (seen !== live && (seen.status === live.status || follow || !next || (effect && effect.by === mySub()))) {
+  const effect = forward && (effectOf(forward, live) ?? effectOf("reject_exit", live));
+  // Without an open form there is nothing to keep, and my own step needs no notice: follow at once.
+  if (seen !== live && (seen.status === live.status || follow || !forward || (effect && effect.by === mySub()))) {
     setSeen(live);
     if (seen.status !== live.status) setFollow(false);
   }
   const moved = seen.status !== live.status;
-  const stale = moved ? (effect || { name: null }) : null;
-  const followNow = <Button variant="primary" onClick={() => setSeen(live)}>{t("exit.follow")}</Button>;
   const done = (message: string, reference?: string) => {
     setFollow(true);
     onDone(message, reference);
@@ -119,19 +117,18 @@ export function CaseAxis({ c: live, onBack, onDone, consoleMode }: { c: Case; on
               k={forward}
               c={c}
               aside={backRow}
-              stale={stale}
+              stale={moved ? (effect || { name: null }) : null}
               onSaved={() => setFollow(true)}
-              follow={followNow}
+              follow={<Button variant="primary" onClick={() => setSeen(live)}>{t("exit.follow")}</Button>}
               onDone={done}
             />
           ) : (
             <>
-              {/* Moved on: who did it takes the next-step line, and following takes the decisions' place, so the block keeps its size. */}
-              <p className="muted" role={stale ? "status" : undefined}>{stale ? elsewhereText(stale) : <>{t("exit.next", { step: t(`exit.step.${current}`) })} · {holder(next, sameActor)}</>}</p>
+              <p className="muted">{t("exit.next", { step: t(`exit.step.${current}`) })} · {holder(next, sameActor)}</p>
               <div className={s.decision}>
-                {!stale && backRow}
+                {backRow}
                 <span className={s.grow} />
-                {stale ? followNow : sameActor && <DisabledReason control={(p) => <Button variant="primary" {...p}>{t("exit.action.confirm_exit_hq")}</Button>} reason={t("exit.hq.sameActor")} />}
+                {sameActor && <DisabledReason control={(p) => <Button variant="primary" {...p}>{t("exit.action.confirm_exit_hq")}</Button>} reason={t("exit.hq.sameActor")} />}
               </div>
             </>
           )}
