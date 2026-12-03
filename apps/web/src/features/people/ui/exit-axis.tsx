@@ -9,7 +9,7 @@ import { Button } from "../../../ui/button/button";
 import { ChainStepper, type ChainStep } from "../../../ui/chain-stepper/chain-stepper";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { actor } from "../../../lib/labels";
-import { effectOf, forwardStep, isClosed, stepStates, type BackKey, type Effect, type ForwardKey } from "../domain/exits";
+import { effectOf, isClosed, stepStates, type BackKey, type Effect, type ForwardKey } from "../domain/exits";
 import { mySub } from "../api";
 import { elsewhereText, hrConfirmedTitle } from "../present";
 import { ConfirmForm } from "./exit-confirm";
@@ -48,19 +48,18 @@ const holder = (next: ForwardKey, sameActor: boolean) =>
  * on its left. A closed case shows the steps it reached and its close step.
  */
 export function CaseAxis({ c: live, onBack, onDone, consoleMode }: { c: Case; onBack: (k: BackKey) => void; onDone: (message: string, reference?: string) => void; consoleMode?: boolean }) {
-  // The case the current step was drawn for: a refresh that keeps the step follows along. When someone else moves the
-  // case on, a form holder keeps the step, the form read-only, with who did it, until they move on; a reader with no
-  // form follows at once, and waits the same way only when the move takes the step away (submitted or closed). My own
-  // move follows the next read.
+  // The case the current step was drawn for (C11): a refresh that keeps the step follows along; one that moves the
+  // case (someone else took the step, submitted or closed it) keeps the step, its form read-only, with who did it,
+  // until the user moves on, so nothing moves under a reader with or without a form. My own commit follows the next read.
   const [seen, setSeen] = useState(live);
-  // shortcut: `follow` stays set after a draft save that keeps the status, so someone else's next move (a submission)
-  // is followed at once, unannounced, even by a form holder; clear it on the next read once my own save's read is known to land first.
+  // `follow` stays set after a settlement save that leaves the status as it was, so the next move by
+  // someone else is followed without a notice; clear it on the next read if that matters.
   const [follow, setFollow] = useState(false);
   const c = seen;
   const { next, forward, back, sameActor } = useCaseActions(c);
   const effect = next && (effectOf(next, live) ?? effectOf("submit", live) ?? effectOf("reject_exit", live));
-  // Nothing to keep (no current step, or a reader's while the moved case still has a next step) or my own move: follow at once.
-  if (seen !== live && (seen.status === live.status || follow || !next || (!forward && forwardStep(live)) || (effect && effect.by === mySub()))) {
+  // Without a current step there is nothing to keep, and my own move needs no notice: follow at once.
+  if (seen !== live && (seen.status === live.status || follow || !next || (effect && effect.by === mySub()))) {
     setSeen(live);
     if (seen.status !== live.status) setFollow(false);
   }
