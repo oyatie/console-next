@@ -2,7 +2,7 @@
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { expect as browserExpect, type Page, type Route } from "@playwright/test";
+import { expect as browserExpect, type Locator, type Page, type Route } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
 import { createServer, type ViteDevServer } from "vite";
@@ -12,6 +12,7 @@ import { browserEngine, browserTestOptimizeDeps, type Browser } from "../../../l
 const [fixtureUrl] = Object.values(import.meta.glob<string>("./month-tab.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 
 type Month = components["schemas"]["AttendanceMonthGrid"];
+type Cell = Month["rows"][number]["cells"][number];
 const days = (m: string) => Array.from({ length: new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate() }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`);
 const weekday = (date: string) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
 const person = (m: string, n: number, name: string, number: string, scheduled: boolean): Month["rows"][number] => ({
@@ -49,8 +50,8 @@ afterAll(async () => {
   await server?.close();
 });
 
-/** The tab over a held server: each month's first read answers the old month; later ones, and the first of `heldMonth`, wait for `release`. */
-async function open(search: string, width = 1280, heldMonth?: string) {
+/** The tab over a held server whose answers `read` draws: each month's first read answers at once; later ones, and the first of `heldMonth`, wait for `release`. */
+async function open(search: string, width = 1280, heldMonth?: string, read = month) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.setViewportSize({ width, height: 720 });
   const reads: string[] = [];
@@ -63,7 +64,7 @@ async function open(search: string, width = 1280, heldMonth?: string) {
     const again = reads.filter((r) => r === m).length > 1;
     if (again || m === heldMonth) await new Promise<void>((go) => held.push(go));
     // November's old read says it has a second page, which a kept December must not offer to load.
-    await route.fulfill({ json: { ...month(m, again), next_cursor: m === "2026-11" && !again ? "page-2" : null } });
+    await route.fulfill({ json: { ...read(m, again), next_cursor: m === "2026-11" && !again ? "page-2" : null } });
   });
   await page.route("**/month-tab-test*", (route) => route.fulfill({
     contentType: "text/html",
@@ -139,6 +140,102 @@ test.each(looks)("in %s, stepping onto a month a command changed keeps the month
   await browserExpect(page.locator("[data-read-region][aria-busy]")).toHaveCount(0);
   await browserExpect(day("Kim", "2026-11-02")).not.toHaveAccessibleName(unscheduled());
   expect(readsOf("2026-11")).toBe(2);
+});
+
+// December as the server answers it: Kim and Lee each with no record on the 1st and 2nd (blocking), with those 1sts
+// saved, or with Kim's 1st kept past the schedule unapproved (a decision, and time outside the schedule).
+const noRecord: Partial<Cell> = { marks: ["NO_RECORD"] };
+const saved: Partial<Cell> = { entry_id: "00000000-0000-4000-8000-0000000000e1", entry_kind: "TIMES", segments: [{ start: 540, end: 1080 }], recognised: 480 };
+const excess: Partial<Cell> = { ...saved, segments: [{ start: 540, end: 1152 }], unrecognised: 72, marks: ["UNAPPROVED_EXCESS"] };
+const december = (first: { Kim: Partial<Cell>; Lee: Partial<Cell> }) => (m: string): Month => ({
+  month: m, people_total: 2, work_pattern_summary: "Office 09-18",
+  rows: (["Kim", "Lee"] as const).map((name, i) => {
+    const on: Record<string, Partial<Cell>> = { [`${m}-01`]: first[name], [`${m}-02`]: noRecord };
+    const cells = days(m).map((date) => ({ date, plan_kind: weekday(date) ? "WORK" : "WEEKLY_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0, ...on[date] }) as Cell);
+    const sum = (k: "recognised" | "unrecognised") => cells.reduce((n, c) => n + c[k], 0);
+    const marked = (mark: string) => cells.filter((c) => c.marks?.includes(mark as never)).length;
+    return {
+      employee_id: `00000000-0000-4000-8000-00000000000${i + 1}`, employee_number: ["E-000001", "GN-0101"][i], name, own: false, month_state: { state: "OPEN" }, cells,
+      totals: { recognised: sum("recognised"), approved: 0, unrecognised: sum("unrecognised"), not_worked: 0, blocking: marked("NO_RECORD"), decision: marked("UNAPPROVED_EXCESS") },
+    };
+  }),
+});
+const unrecorded = december({ Kim: noRecord, Lee: noRecord });
+
+/** Answers a save, its preview and its batch undo at once: the two records close their blocking marks. */
+async function answerSaves() {
+  const none = { blocking: 0, decision: 0, info: 0 };
+  const receipt = { batch_id: "00000000-0000-4000-8000-0000000000b1", saved: 2, unchanged: 0, closes: { ...none, blocking: 2 }, opens: none };
+  await page.route("**/api/v1/attendance/entries/preview", async (route: Route) => {
+    const { cells } = route.request().postDataJSON() as { cells: { employee_id: string; work_date: string }[] };
+    await route.fulfill({ json: { cells: cells.map((c) => ({ employee_id: c.employee_id, work_date: c.work_date, status: "OK" })), ok: cells.length, unchanged: 0, refused: 0, conflicts: 0, closes: receipt.closes, opens: none } });
+  });
+  await page.route("**/api/v1/attendance/entries", (route) => route.fulfill({ status: 201, json: receipt }));
+  await page.route("**/api/v1/attendance/batches/*/undo", (route) => route.fulfill({ json: receipt }));
+}
+
+const exception = (date: string, name: string) => issues().getByRole("row").filter({ hasText: date.slice(5) }).filter({ hasText: name });
+/** Two frames: React has drawn what the last response changed. */
+const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+/** One locator for each element `all` finds now. */
+const each = async (all: Locator) => [...Array(await all.count()).keys()].map((i) => all.nth(i));
+/** Where the month draws what a re-read changes: the summary counts, the filter, and each exception row and cell. */
+const drawn = async () => {
+  const targets = [
+    ...await each(page.locator(`dl[aria-label="${t("attendance.title")}"] dd:first-of-type`)),
+    ...await each(page.getByRole("group", { name: t("attendance.monthConsole.filter.label") }).getByRole("button")),
+    ...await each(issues().getByRole("row")),
+    ...await each(issues().locator("td")),
+  ];
+  await frames();
+  return Promise.all(targets.map((l) => l.boundingBox()));
+};
+
+// A result shown before its re-read lands puts the next press where the re-read then moves the rows.
+test("a save and its batch undo answer only once the month re-read is drawn, and nothing below moves after", async () => {
+  // December's reads in turn: before the save, after it, and after its undo; other months answer the first.
+  const answers = [unrecorded, december({ Kim: excess, Lee: saved }), unrecorded];
+  let asked = 0;
+  const { readsOf, release } = await open("arrival=clean&look=console", 1280, undefined, (m) => answers[m === "2026-12" ? Math.min(asked++, 2) : 0]!(m));
+  await answerSaves();
+  await browserExpect(exception("2026-12-02", "Kim")).toBeVisible();
+  for (const name of ["Kim", "Lee"]) {
+    await day(name, "2026-12-01").click();
+    await page.keyboard.type("9-18");
+    await page.keyboard.press("Enter");
+  }
+  await grid().focus();
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.getByRole("radio", { name: t("attendanceRecords.evidence.PAPER_SHEET") }).locator("xpath=ancestor::label[1]").click();
+  const pending = page.getByRole("button", { name: t("attendanceRecords.save.saving") });
+  const receipt = page.getByText(t("attendanceRecords.receipt.saved", { saved: 2, opens: 0 }));
+  await page.getByRole("button", { name: t("attendanceRecords.save.commit", { count: 2 }), exact: true }).click();
+  await browserExpect.poll(() => readsOf("2026-12")).toBe(2);
+  await frames();
+  expect(await receipt.count(), "no receipt while the month re-reads").toBe(0);
+  await browserExpect(pending).toBeDisabled();
+  release();
+  await browserExpect(receipt).toBeVisible();
+  const atReceipt = await drawn();
+  await browserExpect(exception("2026-12-01", "Kim")).toContainText(t("attendanceRecords.mark.UNAPPROVED_EXCESS"));
+  await browserExpect(issues().getByRole("row")).toHaveCount(4);
+  expect(await drawn()).toEqual(atReceipt);
+  // A later re-read would be held, not drawn: none was asked.
+  expect(readsOf("2026-12")).toBe(2);
+
+  await page.getByRole("button", { name: t("attendanceRecords.receipt.undo"), exact: true }).click();
+  await page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.correct.reason")}`) }).fill("Typed on the wrong row");
+  const note = page.getByText(t("attendanceRecords.undo.done", { count: 2 }));
+  await page.getByRole("button", { name: t("attendanceRecords.undo.commit", { count: 2 }), exact: true }).click();
+  await browserExpect.poll(() => readsOf("2026-12")).toBe(3);
+  await frames();
+  expect(await note.count(), "no undo note while the month re-reads").toBe(0);
+  release();
+  await browserExpect(note).toBeVisible();
+  const atNote = await drawn();
+  await browserExpect(issues().getByRole("row")).toHaveCount(5);
+  expect(await drawn()).toEqual(atNote);
+  expect(readsOf("2026-12")).toBe(3);
 });
 
 // Last in the file: the clock these cases set stays on the page. Opened by the clock (KST), the tab shows its month; a step
