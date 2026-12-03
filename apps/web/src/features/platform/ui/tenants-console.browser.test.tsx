@@ -170,14 +170,19 @@ const deadSpace = (panel: Locator) => panel.evaluate((aside, { recoveryTitle, re
   return titled(removeTitle).getBoundingClientRect().top - Math.max(...content);
 }, { recoveryTitle: t("opsRecovery.title"), removeTitle: t("tenants.section.remove") });
 
-test.each((["ACTIVE", "SUSPENDED", "ARCHIVED"] as const).flatMap(status => [1440, 390].map(width => ({ status, width }))))(
-  "$status record at $width px keeps deletion still while its recovery read loads, fails and retries",
-  async ({ status, width }) => {
+test.each((["ACTIVE", "SUSPENDED", "ARCHIVED"] as const).flatMap(status => [...[1440, 390].map(width => ({ status, width, face: "page" })),
+  { status, width: 390, face: "wide fallback" }]))(
+  "$status record at $width px in the $face face keeps deletion still while its recovery read loads, fails and retries",
+  async ({ status, width, face }) => {
     await page.setViewportSize({ width, height: 1600 });
     await page.route("**/api/platform/orgs/*/erase", route => route.fulfill({ json: erased(status) }));
     let fails = true;
     let recovery = await held("**/api/platform/orgs/*/ops-recovery", () => fails ? unavailable : { json: RECOVERY });
     const list = await platform(() => ({ json: [org(status)] }), "/platform?view=all");
+    // A page that booted before its font arrived draws the system face; where that face is wider than this machine's,
+    // as on Linux, the failure's reason takes two lines.
+    if (face === "wide fallback") await page.addStyleTag({ content: ":root[data-font-fallback] .state--compact > .muted { letter-spacing: 0.08em; }" })
+      .then(() => page.evaluate(() => { document.documentElement.dataset.fontFallback = ""; }));
     list.hold.resolve();
     await page.getByRole("gridcell", { name: "Synthetic customer", exact: true }).click();
     const panel = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
@@ -195,6 +200,8 @@ test.each((["ACTIVE", "SUSPENDED", "ARCHIVED"] as const).flatMap(status => [1440
     await element(panel.getByRole("button", { name: t("common.retry"), exact: true })).toHaveCount(1);
     // The failure is inset like the record's sections.
     expect((await box(failed)).left).toBe((await box(panel.getByRole("heading", { name: t("tenants.panel.overview"), exact: true }))).left);
+    if (face === "wide fallback") expect(await failed.locator(".muted").evaluate(reason => { const text = document.createRange(); text.selectNodeContents(reason);
+      return new Set([...text.getClientRects()].map(line => Math.round(line.top))).size; })).toBeGreaterThan(1);
     expect((await pane(panel)).deletion).toBe(loading.deletion);
     fails = false;
     await page.unroute("**/api/platform/orgs/*/ops-recovery");
@@ -210,8 +217,8 @@ test.each((["ACTIVE", "SUSPENDED", "ARCHIVED"] as const).flatMap(status => [1440
       ? [t("tenants.section.code"), t("opsRecovery.title"), t("tenants.section.remove")]
       : [t("tenants.panel.overview"), t("opsRecovery.title"), t("tenants.section.remove")]);
     expect(settled.rule).toBe("1px");
-    // The reserved room stays close to what a settled read draws.
-    expect(await deadSpace(panel)).toBeLessThan(80);
+    // The reserved room stays close to what a settled read draws (in a wider face it is a two-line failure's).
+    if (face === "page") expect(await deadSpace(panel)).toBeLessThan(80);
   }, 60_000);
 
 // An established tenant: its first admin has a passkey, so its answer is shorter than the held room.
