@@ -149,3 +149,8 @@ test("every count in the month's summary keeps its place when a re-read adds its
   const { before, after } = await acrossReread(() => each(page.locator(`dl[aria-label="${t("attendance.title")}"] dd:first-of-type`)));
   expect(after).toEqual(before);
 });
+
+test("the month's exceptions keep their columns when a re-read lengthens a kind and its summary", async () => {
+  const { before, after } = await acrossReread(() => each(issues().getByRole("columnheader")));
+  expect(after).toEqual(before);
+});
