@@ -125,4 +125,10 @@ test("the CI launcher resets the service Postgres and starts only the object sto
   assert.doesNotMatch(calls, /compose .* up -d --wait\n/);
   assert.doesNotMatch(calls, /exec -T postgres psql/);
   assert.match(readFileSync(input, "utf8"), /CREATE ROLE console_app/);
+  // Roles outlive the database drop, so a second reset in the same cluster must find none of the bootstrap's roles.
+  const created = [...readFileSync(input, "utf8").matchAll(/^CREATE ROLE (\w+)/gm)].map((m) => m[1]).sort();
+  const dropped = (calls.match(/DROP ROLE IF EXISTS (.+)/)?.[1].split(/,\s*/) ?? []).sort();
+  assert.ok(created.length);
+  assert.deepEqual(dropped, created);
+  assert.ok(calls.indexOf("DROP ROLE") < calls.indexOf("exec -i postgres-service bash -s"));
 });
