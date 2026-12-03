@@ -15,9 +15,11 @@ type Month = components["schemas"]["AttendanceMonthGrid"];
 type Cell = Month["rows"][number]["cells"][number];
 const days = (m: string) => Array.from({ length: new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate() }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`);
 const weekday = (date: string) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
-// December as the server answers it: Kim and Lee each with no record on the 1st and 2nd (blocking), or with those 1sts saved.
+// December as the server answers it: Kim and Lee each with no record on the 1st and 2nd (blocking), with those 1sts
+// saved, or with Kim's 1st kept past the schedule unapproved (a decision, and time outside the schedule).
 const noRecord: Partial<Cell> = { marks: ["NO_RECORD"] };
 const saved: Partial<Cell> = { entry_id: "00000000-0000-4000-8000-0000000000e1", entry_kind: "TIMES", segments: [{ start: 540, end: 1080 }], recognised: 480 };
+const excess: Partial<Cell> = { ...saved, segments: [{ start: 540, end: 1152 }], unrecognised: 72, marks: ["UNAPPROVED_EXCESS"] };
 const december = (first: { Kim: Partial<Cell>; Lee: Partial<Cell> }) => (m: string): Month => ({
   month: m, people_total: 2, work_pattern_summary: "Office 09-18",
   rows: (["Kim", "Lee"] as const).map((name, i) => {
@@ -122,4 +124,28 @@ test("a save and its batch undo answer once the month they change is drawn: noth
   await browserExpect.poll(served).toBe(3);
   expect(await boxes(left)).toEqual(atNote);
   await browserExpect(issues().getByRole("row")).toHaveCount(5);
+});
+
+/** One locator for each element `all` finds now. */
+const each = async (all: Locator) => [...Array(await all.count()).keys()].map((i) => all.nth(i));
+/**
+ * Where `targets` are drawn before and after an unattended re-read (another person's save, the live stream's echo)
+ * with the same people and exceptions, in which Kim's 1st is kept past the schedule: a total and its meta line
+ * appear, and one exception's kind and summary get longer.
+ */
+async function acrossReread(targets: () => Promise<Locator[]>) {
+  const served = await serve([unrecorded, december({ Kim: excess, Lee: noRecord })]);
+  await browserExpect(exception("2026-12-02", "Kim")).toBeVisible();
+  const drawn = await targets();
+  const before = await boxes(drawn);
+  await page.evaluate(() => void (window as unknown as { changeMonth: () => unknown }).changeMonth());
+  await browserExpect.poll(served).toBe(2);
+  await browserExpect(exception("2026-12-01", "Kim")).toContainText(t("attendanceRecords.mark.UNAPPROVED_EXCESS"));
+  await browserExpect(page.getByText(t("attendance.monthConsole.summary.unapprovedMeta", { duration: "1:12" }), { exact: true })).toBeVisible();
+  return { before, after: await boxes(drawn) };
+}
+
+test("every count in the month's summary keeps its place when a re-read adds its meta line", async () => {
+  const { before, after } = await acrossReread(() => each(page.locator(`dl[aria-label="${t("attendance.title")}"] dd:first-of-type`)));
+  expect(after).toEqual(before);
 });
