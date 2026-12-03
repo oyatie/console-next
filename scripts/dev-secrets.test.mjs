@@ -10,6 +10,13 @@ import test from "node:test";
 import { OTP_PATTERN } from "../packages/api/src/otp-format.ts";
 import { DEV_SECRETS_FILE, ensureDevSecrets } from "./dev-secrets.ts";
 import { PORTS } from "../e2e/slot.ts";
+import { bootstrapRoles } from "./service-roles.mjs";
+
+test("the service role reset refuses a bootstrap role it would not drop", () => {
+  assert.deepEqual(bootstrapRoles("CREATE ROLE console_app LOGIN;\nCREATE ROLE console_rt NOLOGIN;\n"), ["console_app", "console_rt"]);
+  assert.throws(() => bootstrapRoles("CREATE ROLE console_app LOGIN;\nDO $$ BEGIN\n  CREATE ROLE console_extra NOLOGIN;\nEND $$;\n"), /creates 2 role\(s\) but 1/);
+  assert.throws(() => bootstrapRoles("CREATE ROLE console_app LOGIN;\ncreate user console_extra;\n"), /creates 2 role\(s\) but 1/);
+});
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dockerVersions = `case "$1 $2" in
