@@ -26,7 +26,9 @@ function heldRead(client: QueryClient, path: string) {
   return { read: fetch, descriptor, release: () => release?.(), unsubscribe };
 }
 
-test.each(["exit", "exit lookup", "lifecycle"])("%s confirmation waits for its record, without waiting for the employee trail", async (kind) => {
+// An exit step's receipt also waits for the employee's trail: the record page draws it, and a trail landing after the
+// receipt moved the page under the next click. A lifecycle event waits for its record only.
+test.each(["exit", "exit lookup", "lifecycle"])("%s confirmation waits for its record, and an exit for the employee trail too", async (kind) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const own = heldRead(client, kind === "lifecycle" ? "/api/v1/employees/{id}/lifecycle-events" : "/api/v1/hr/exit-cases");
   const trail = heldRead(client, "/api/v1/employees/{id}/lifecycle-cases");
@@ -50,8 +52,13 @@ test.each(["exit", "exit lookup", "lifecycle"])("%s confirmation waits for its r
     if (kind === "lifecycle") expect(candidates.read).toHaveBeenCalledOnce();
     expect(done).not.toHaveBeenCalled();
     own.release();
+    if (kind !== "lifecycle") {
+      await vi.waitFor(() => expect(client.isFetching(own.descriptor)).toBe(0));
+      expect(done, "no receipt while the employee trail re-reads").not.toHaveBeenCalled();
+      trail.release();
+    }
     await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
-    expect(client.isFetching(trail.descriptor)).toBe(1);
+    expect(client.isFetching(trail.descriptor)).toBe(kind === "lifecycle" ? 1 : 0);
   } finally {
     own.release(); trail.release(); candidates.release(); own.unsubscribe(); trail.unsubscribe(); candidates.unsubscribe(); client.clear();
   }

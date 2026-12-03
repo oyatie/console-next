@@ -3,11 +3,14 @@ import { realpathSync } from "node:fs";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
+import type { components } from "@console/api/schema";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
 import { SINGLE_KEYS_KEY } from "../../../lib/prefs";
+import { commitLabel } from "../../../ui/composer/actions";
 import { authz, failure, id } from "../../../../../../e2e/mock/fixtures";
 import { mockLifecycleSheets, moveDetail } from "../../../../../../e2e/mock/lifecycle-sheets";
+import { exitTrail } from "../../../../../../e2e/mock/people-exits";
 import { mockRoute } from "../../../../../../e2e/mock/route";
 import { lifecycleSheetScreens } from "../../../../../../e2e/states/lifecycle-sheets";
 
@@ -16,7 +19,7 @@ let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 // What the server answers for this reader: read at each request, so a test sets it and opens the card.
-const reader = { manage: true, restricted: false, placed: false };
+const reader = { manage: true, restricted: false, placed: false, exit: false };
 beforeAll(async () => {
   await loadCatalog("en");
   i18n.set("en");
@@ -32,7 +35,7 @@ beforeAll(async () => {
   await page.route(url => url.pathname.startsWith("/api/"), route => route.fulfill({ status: 501, json: failure("unmocked_request") }));
   await mockLifecycleSheets(page, lifecycleSheetScreens[0]);
   const grant = (feature: string) => ({ feature, permission: "allow" as const, branch_scope: { kind: "all" as const }, org_wide: true, scoped: false });
-  await mockRoute(page, "get", "/api/v1/me/authz", () => ({ status: 200, json: { ...authz, capabilities: [...authz.capabilities, grant("documents"), ...(reader.manage ? [grant("employee_directory_manage")] : [])] } }));
+  await mockRoute(page, "get", "/api/v1/me/authz", () => ({ status: 200, json: { ...authz, capabilities: [...authz.capabilities, grant("documents"), ...(reader.manage ? [grant("employee_directory_manage")] : []), ...(reader.exit ? [grant("exit_case_report")] : [])] } }));
   await mockRoute(page, "get", "/api/v1/employees/{id}/records", () => ({ status: 200, json: { sections: reader.restricted ? [{ section: "DISABILITY" as const, enabled: true }] : [], items: [] } }));
   // A placed person is second of three in a unit, so the card can walk to the one before and after.
   await mockRoute(page, "get", "/api/v1/employees/{id}", () => ({ status: 200, json: reader.placed ? { ...moveDetail, employee: { ...moveDetail.employee, org_unit_id: id(4013) } } : moveDetail }));
@@ -45,7 +48,7 @@ const tab = (name: "card" | "ledger") => page.getByRole("navigation", { name: t(
 // A jump lands two frames after its key; a key that must do nothing is given that long, and more, to do it.
 const settle = () => page.evaluate(() => new Promise<void>(done => { let n = 6; const tick = () => (--n ? requestAnimationFrame(tick) : done()); tick(); }));
 async function open(as: Partial<typeof reader> = {}, look = "baseline") {
-  Object.assign(reader, { manage: true, restricted: false, placed: false }, as);
+  Object.assign(reader, { manage: true, restricted: false, placed: false, exit: false }, as);
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}card-sections-test?person=${moveDetail.employee.id}&look=${look}`, page.getByRole("heading", { level: 1, name: moveDetail.employee.name }));
   await element(tab("card")).toHaveAttribute("aria-current", "page");
 }
@@ -273,5 +276,63 @@ test.each(["baseline", "console"])("%s: the first frame that names the person dr
     expect(await named.jsonValue()).toEqual({ sections: true });
   } finally {
     for (const [url, handler] of reads) await page.unroute(url, handler);
+  }
+}, 90_000);
+
+// A reported exit answered while the card's own reads were still re-reading: the receipt showed first, and those reads
+// then redrew the card under the next click. The receipt waits for them, so the record and its next step land as one.
+test("console: the exit report's receipt waits for the card's re-reads, and nothing moves once it shows", async () => {
+  Object.assign(reader, { manage: true, restricted: false, placed: false, exit: true });
+  const person = moveDetail.employee;
+  const reported: components["schemas"]["EmployeeExitCase"] = {
+    id: id(8000), employee_id: person.id, employee_name: person.name, employee_number: person.employee_number ?? undefined, company: "Screen test company",
+    status: "REPORTED", effective_exit_date: "2026-11-30", site_manager_note: "Personal reasons", involuntary: false, notice_required: false,
+    dismissal_notice: null, protected_periods: [], reported_by: id(1), reported_by_name: "Reporter", reported_at: "2026-11-20T00:00:00Z",
+    hr_confirmed_by_name: null, hq_confirmed_by_name: null, approval_submitted_by_name: null, closed_by_name: null,
+    exit_lifecycle_event_id: null, exit_event_state: null, next_actions: [{ key: "confirm_exit" }],
+  };
+  let sent = false;
+  let release!: () => void;
+  const held = new Promise<void>(done => (release = done));
+  const api = (url: URL) => url.pathname.startsWith("/api/v1/");
+  const flow = async (route: Route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && path === "/api/v1/hr/exit-cases") return void (sent = true, await route.fulfill({ status: 201, json: reported }));
+    if (path === "/api/v1/hr/exit-cases") return route.fulfill({ json: { items: sent ? [reported] : [], total: sent ? 1 : 0, offset: 0, limit: 200 } });
+    if (path === `/api/v1/hr/exit-cases/${reported.id}`) return route.fulfill({ json: reported });
+    // The report opens the exit's lifecycle case beside the hire's.
+    if (sent && path.endsWith("/lifecycle-cases")) return void (await held, await route.fulfill({ json: [{ ...exitTrail(), id: id(8100), employee_id: person.id }] }));
+    if (path.endsWith("/exit-guards")) return route.fulfill({ json: { protected_periods: [], notice_required: false, refusal_code: null, notice_pay: null, protection_rules: [] } });
+    // After the report, the card's own reads (the person's record among them) answer only when the test lets them.
+    if (sent && path.startsWith("/api/v1/employees/")) await held;
+    return route.fallback();
+  };
+  await page.route(api, flow);
+  try {
+    await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}card-sections-test?person=${person.id}&look=console&act=exit.report`, page.getByRole("heading", { level: 1, name: person.name }));
+    await page.getByRole("textbox", { name: new RegExp(`^${t("exit.field.date")}`) }).fill("2026-11-30");
+    await page.getByLabel(t("exit.field.circumstances")).fill("Personal reasons");
+    await page.getByRole("button", { name: commitLabel({ kind: "exitReport", mode: "apply", count: 1 }), exact: true }).click();
+    const receipt = page.getByRole("status").getByText(t("exit.reported", { name: person.name }), { exact: true });
+    await element.poll(() => sent).toBe(true);
+    await settle();
+    expect(await receipt.count(), "no receipt while the card re-reads").toBe(0);
+    expect(await page.getByRole("dialog").count(), "the report stays over the card, so nothing under it is pressed yet").toBe(1);
+    release();
+    await element(receipt).toBeVisible();
+    // Where each record section and its controls sit below the first section: the receipt scrolls the exit block into view.
+    const places = () => page.evaluate(() => [...document.querySelectorAll("main section[id^='s'], main section[id^='s'] button")].map(el => {
+      const r = el.getBoundingClientRect(), top = document.getElementById("s1")!.getBoundingClientRect().y;
+      return `${el.tagName} ${el.textContent?.slice(0, 24)} ${Math.round(r.x)},${Math.round(r.y - top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+    }));
+    const shown = await places();
+    await settle();
+    await page.evaluate(() => new Promise(done => setTimeout(done, 300)));
+    expect(await places(), "the card stays where it was when the receipt showed").toEqual(shown);
+  } finally {
+    release();
+    reader.exit = false;
+    await page.unroute(api, flow);
   }
 }, 90_000);
