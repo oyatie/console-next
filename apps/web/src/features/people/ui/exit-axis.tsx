@@ -2,6 +2,7 @@ import { retirementDate } from "../domain/employment";
 import { commitLabel } from "../../../ui/composer/actions";
 import { exitUndoVerb } from "../domain/exits";
 import { useState, type ReactNode } from "react";
+import { focusSoon } from "../../../lib/react/announce";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
@@ -66,7 +67,8 @@ export function CaseAxis({ c: live, onBack, onDone, consoleMode }: { c: Case; on
   }
   const moved = seen.status !== live.status;
   const stale = moved ? (effect || { name: null }) : null;
-  const followNow = <Button variant="primary" onClick={() => setSeen(live)}>{t("exit.follow")}</Button>;
+  // The button leaves with the step it held: focus goes to the current step, or to the record once the case has none.
+  const followNow = <Button variant="primary" onClick={() => { setSeen(live); focusSoon("exit-now", "exit"); }}>{t("exit.follow")}</Button>;
   const done = (message: string, reference?: string) => {
     setFollow(true);
     onDone(message, reference);
@@ -127,8 +129,9 @@ export function CaseAxis({ c: live, onBack, onDone, consoleMode }: { c: Case; on
             />
           ) : (
             <>
-              {/* Moved on: who did it takes the next-step line, and following takes the decisions' place, so the block keeps its size. */}
-              <p className="muted" role={stale ? "status" : undefined}>{stale ? elsewhereText(stale) : <>{t("exit.next", { step: t(`exit.step.${current}`) })} · {holder(next, sameActor)}</>}</p>
+              {/* Moved on: who did it takes the next-step line, and following takes the decisions' place, so the block keeps its size.
+                  The line is a live region from the start, so the change is announced. */}
+              <p className="muted" role="status">{stale ? elsewhereText(stale) : <>{t("exit.next", { step: t(`exit.step.${current}`) })} · {holder(next, sameActor)}</>}</p>
               <div className={s.decision}>
                 {!stale && backRow}
                 <span className={s.grow} />

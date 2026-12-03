@@ -139,6 +139,8 @@ for (const [reader, grant, decides] of [["an HQ confirmer", "exit_case_hq_confir
     });
   }, t("uiChainStepper.label"));
   const drawn = await places();
+  // The next-step line is a live region before anything moves, so what it says next is announced.
+  await element(nowAt("SETTLEMENT_READY").getByRole("status")).toContainText(t("exit.next.others"));
 
   await read({ status: "APPROVAL_DRAFTED", settlement_package: { status: "APPROVAL_DRAFTED" } });
   expect(await places(), "after the draft is saved").toEqual(drawn);
@@ -156,11 +158,13 @@ for (const [reader, grant, decides] of [["an HQ confirmer", "exit_case_hq_confir
   expect(await places(), "after the settlement is submitted").toEqual(drawn);
 
   // The block says who moved the case on, in place of the decisions it no longer offers; the reader follows when ready.
-  await element(now).toContainText(t("live.notice.done_elsewhere", { actor: "Ops Account", time: fmtDateTime("2026-10-04T01:00:00Z") }));
+  await element(now.getByRole("status")).toContainText(t("live.notice.done_elsewhere", { actor: "Ops Account", time: fmtDateTime("2026-10-04T01:00:00Z") }));
   await element(now.getByRole("group", { name: t("exit.actions"), exact: true })).toHaveCount(0);
   await now.getByRole("button", { name: t("exit.follow"), exact: true }).click();
   await element(now).toHaveCount(0);
   await element(steps()).toContainText(t("exit.event.submitted", { actor: "Ops Account" }));
+  // The button left with the step: focus goes to the record, not to the page's end.
+  await element(page.getByRole("heading", { name: t("exit.page.title", { name: "Test Person" }), exact: true })).toBeFocused();
 }, 60_000);
 
 // Closing the case takes its step away. The reader's own close is no news to them, so the page follows it at once;
