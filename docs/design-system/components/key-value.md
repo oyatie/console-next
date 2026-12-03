@@ -107,7 +107,7 @@ Neither component takes `className` or passes another attribute through.
 | Part | Look |
 |---|---|
 | Row | One line of equal columns, one for each item. In `baseline`, a 1 px `--border` border and a 6 px radius (`--radius`); in Console (`:where([data-experience]:not([data-experience="baseline"]))`), flush edge-to-edge (`border: 0`, `border-radius: 0`). |
-| Stat | 8 px padding top and bottom (`--space-2`), 12 px at the sides (`--space-3`). The label, value, and optional meta are 4 px apart (`--space-1`). A 1 px `--border-soft` (Console `--border`) line on the left of every stat but the first. |
+| Stat | 8 px padding top and bottom (`--space-2`), 12 px at the sides (`--space-3`). The label, value, and optional meta are 4 px apart (`--space-1`). In Console the stats share their label, value and meta rows, so every value sits on one line whichever labels wrap and whichever stats show meta. A 1 px `--border-soft` (Console `--border`) line on the left of every stat but the first. |
 | Label | 12 px (`--text-xs`), `--steel` (in Console, tinted and `--fw-semibold` when `tone` or `active` is set). |
 | Value | 16 px (`--text-lg`) in `baseline`, 22 px (`--text-2xl`) with `--lh-tight` in Console, `--fw-strong`, tabular numbers. It may break anywhere. |
 | Meta | 12 px (`--text-xs`), `--steel`, omitted when `meta` is `null` or `undefined`. |
@@ -302,7 +302,7 @@ The members of `KeyValueItem` are under Anatomy.
 | `--primary-soft` | `background` |
 | `--radius` | `border-radius` |
 | `--radius-sm` | `border-radius` |
-| `--space-1` | `gap` |
+| `--space-1` | `gap`, `margin-top` |
 | `--space-1-5` | `padding` |
 | `--space-2` | `column-gap`, `gap`, `padding` |
 | `--space-3` | `gap`, `padding` |
