@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { loadCatalog } from "@console/i18n";
 import { liveHeld, openLive } from "../../../lib/live/live";
 import { authzQuery } from "../../../reference/authz/api";
+import { ChangeNotice } from "../../../ui/live/change-notice";
 import { caseQuery } from "../api";
 import { ExitCasePage } from "./exit-page";
 import "../../../app.css";
@@ -26,7 +27,8 @@ openLive(client, location.origin, (options) => {
   Object.assign(window, { liveChange: (data: object) => options.onFrame({ event: "change", data }), liveHeld: liveHeld.get });
   return { get: () => ({ state: "live", since: 0, lastEventAt: null, partial: [] }), subscribe: () => () => {}, close() {}, reconnect() {}, lastEventId: "" };
 });
-const root = createRootRoute();
+// The shell's record notice sits beside every route, as in the app.
+const root = createRootRoute({ component: () => <><Outlet /><ChangeNotice /></> });
 const app = createRoute({ getParentRoute: () => root, id: "app" });
 const exitCase = createRoute({ getParentRoute: () => app, path: "/people/exits/$id", component: ExitCasePage });
 const router = createRouter({ routeTree: root.addChildren([app.addChildren([exitCase])]), history: createMemoryHistory({ initialEntries: [act ? `/people/exits/case?act=${act}` : "/people/exits/case"] }) });

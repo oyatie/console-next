@@ -178,7 +178,8 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
     }
     const id = str(d.id);
     const record = matchRecord(d.type, id);
-    if (record && id && shownWhere(qc, record)) {
+    // Behind a notice the record is not re-read, so nothing says the screen shows the change; the notice offers it.
+    if (record && id && !noticeHolds && shownWhere(qc, record)) {
       const c = { type: d.type, id, at: str(d.at) ?? new Date().toISOString() };
       changeListeners.forEach((l) => l(c));
     }

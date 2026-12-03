@@ -130,6 +130,7 @@ test("console: someone else's change to the case waits behind a notice until the
   const notice = page.getByRole("button", { name: t("exit.changed"), exact: true });
   await element(notice).toBeVisible();
   expect(reads, "the held change is not read until the reader asks").toBe(0);
+  expect(await page.getByRole("button", { name: t("live.notice.dismiss"), exact: true }).count(), "the shell's record notice does not say the change is shown").toBe(0);
 
   await notice.click();
   await element(settlementNow()).toHaveCount(0);
