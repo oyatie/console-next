@@ -69,8 +69,8 @@
   min-width: 0;
 }
 
-/* Until the read answers, its loading or failure sits over hidden copies of a typical answer and a failure; the taller
-   sets the height. */
+/* Children share one cell, so the tallest sets the height: until the read answers, its loading or failure sits over
+   hidden copies of a typical answer and of a failure in each reference shape. */
 .readHold {
   display: grid;
 }
