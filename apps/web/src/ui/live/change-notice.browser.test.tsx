@@ -39,7 +39,12 @@ beforeAll(async () => {
           window.addEventListener('record-change', () => options.onFrame({ event: 'change', data: { type: 'employee', id: 'person', at: '2026-11-01T00:00:00Z' } }));
           return { get: () => ({ state: 'live', since: 0, partial: [] }), subscribe: () => () => {}, close() {}, reconnect() {} };
         });
-        holdLive(true);
+        // A held dashboard comes with the extras: the change held behind it shows the floater beside the record notice.
+        let release;
+        window.addEventListener('toggle-extras', () => {
+          if (release) release = void release();
+          else { release = holdLive(true); window.dispatchEvent(new Event('record-change')); }
+        });
         function Fixture() {
           const [extras, setExtras] = useState(false);
           useEffect(() => {
