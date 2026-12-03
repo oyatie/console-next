@@ -8,7 +8,8 @@
 .consequence { margin: 0; font-size: var(--text-body); }
 .note { margin: 0; font-size: var(--text-sm); color: var(--steel); }
 .checking { display: flex; flex-direction: column; gap: var(--space-2); }
-.decision { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* A reader's decisions: one control tall even with none, so following a moved case takes their place without a new row. */
+.decision { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: var(--control-h); }
 .grow { flex: 1; }
 .missing { font-size: var(--text-sm); color: var(--danger-tx); }
 .lines { margin: 0; padding-left: var(--space-4); }

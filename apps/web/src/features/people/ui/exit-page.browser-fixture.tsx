@@ -17,7 +17,7 @@ const act = search.get("act") ?? "confirm_exit_hq";
 await loadCatalog("ko");
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 // The case and the reader's grants have answered; the case's trail is read from the network, which the test holds.
-// `?reader` opens it HQ-confirmed, so this HQ confirmer holds no form for the settlement step that follows.
+// `?reader` opens it HQ-confirmed, for a reader the test grants no settlement step.
 const hqConfirmed = { status: "HQ_CONFIRMED", reported_by_name: "Ops Account", reported_at: "2026-10-01T01:00:00Z", hr_confirmed_by_name: "Ops Account", hr_confirmed_at: "2026-10-02T01:00:00Z", hq_confirmed_by: "reader", hq_confirmed_by_name: "Exec Reader", hq_confirmed_at: "2026-10-03T01:00:00Z", next_actions: [{ key: "prepare_settlement" }, { key: "reject_exit" }] };
 await client.fetchQuery({ ...caseQuery("case"), queryFn: async () => ({ id: "case", employee_id: "person", employee_name: "Test Person", status: "HR_CONFIRMED", effective_exit_date: "2026-10-25", hr_confirmed_by: "someone-else", next_actions: [{ key: "confirm_exit_hq" }], ...(search.has("reader") ? hqConfirmed : {}) }) as never });
 await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "exit_case_hq_confirm", permission: "allow", org_wide: true }] }) as never });
