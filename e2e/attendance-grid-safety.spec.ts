@@ -34,7 +34,8 @@ test("regression: a re-read inserting a row inside the selection while typing ne
   await elsewhere.context().close();
   await expect(cellOf(admin, "한지민", date)).toHaveCount(0);
 
-  // A save re-reads the grid; that read is held while 윤하준–황정우 is selected and 황정우's cell is being typed.
+  // A save re-reads the grid and answers once that read is drawn; the read is held while 윤하준–황정우 is selected and
+  // 황정우's cell is being typed.
   await cellOf(admin, "윤하준", other).click();
   await admin.keyboard.type("9-18");
   await admin.keyboard.press("Enter");
@@ -43,21 +44,29 @@ test("regression: a re-read inserting a row inside the selection while typing ne
   const save = admin.getByRole("complementary", { name: /저장 · 초안 1칸/ });
   await chooseRadio(save, /출근부 \(종이\)/);
   let release!: () => void;
+  let started!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await admin.route((url) => url.pathname === "/api/v1/attendance/month", async (route) => { await held; await route.continue(); });
+  const reading = new Promise<void>((resolve) => { started = resolve; });
+  await admin.route((url) => url.pathname === "/api/v1/attendance/month", async (route) => { started(); await held; await route.continue(); });
   const typing = admin.getByRole("textbox", { name: new RegExp(`^황정우 ${date}`) });
+  const receipt = admin.getByRole("status").filter({ hasText: "1칸을 저장했습니다" });
+  const pending = save.getByRole("button", { name: "저장 중…" });
   try {
     await save.getByRole("button", { name: "1칸 저장" }).click();
-    await expect(admin.getByRole("status").filter({ hasText: "1칸을 저장했습니다" })).toBeVisible();
+    await reading;
+    await expect(pending).toBeDisabled();
     await cellOf(admin, "윤하준", date).click();
     await admin.keyboard.press("Shift+ArrowDown");
     await expect(admin.getByRole("status").filter({ hasText: /^2명 × 1일 = 2칸/ })).toBeVisible(); // the selection bar
     await admin.keyboard.type("9-1");
     await expect(typing).toHaveValue("9-1");
+    await expect(pending).toBeDisabled();
+    await expect(receipt).toHaveCount(0);
   } finally {
     release();
     await admin.unrouteAll({ behavior: "wait" });
   }
+  await expect(receipt).toBeVisible();
   await expect(cellOf(admin, "한지민", date)).toBeVisible(); // the re-read is on screen: the range has collapsed
 
   // The editor is still open on 황정우 with what was typed; nothing became a draft; the next key continues it.

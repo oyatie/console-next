@@ -95,8 +95,7 @@ const boxes = async (targets: readonly Locator[]) => {
   return Promise.all(targets.map((l) => l.boundingBox()));
 };
 
-// The live journey: the next press came right after the receipt, and the re-read landing under it moved the
-// exceptions (and the check button on each) two rows up.
+// A result shown before its re-read lands puts the next press where the re-read then moves the rows.
 test("a save and its batch undo answer once the month they change is drawn: nothing under the next press moves", async () => {
   const served = await serve([unrecorded, december({ Kim: saved, Lee: saved }), unrecorded]);
   await browserExpect(exception("2026-12-02", "Kim")).toBeVisible();

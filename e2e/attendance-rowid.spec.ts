@@ -33,7 +33,8 @@ test("regression: a re-read inserting a row above the cell being typed never mov
   await elsewhere.context().close();
   await expect(cellOf(admin, "한지민", date)).toHaveCount(0); // not on this grid yet
 
-  // A save re-reads the grid; that read is slow (a large month), and 윤하준's next cell is typed while it is on its way.
+  // A save re-reads the grid and answers once that read is drawn; the read is slow (a large month), and 윤하준's next
+  // cell is typed while it is on its way.
   await cellOf(admin, "윤하준", other).click();
   await admin.keyboard.type("9-18");
   await admin.keyboard.press("Enter");
@@ -43,18 +44,26 @@ test("regression: a re-read inserting a row above the cell being typed never mov
   await chooseRadio(save, /출근부 \(종이\)/);
   const monthRead = (url: URL) => url.pathname === "/api/v1/attendance/month";
   let release!: () => void;
+  let started!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await admin.route(monthRead, async (route) => { await held; await route.continue(); });
+  const reading = new Promise<void>((resolve) => { started = resolve; });
+  await admin.route(monthRead, async (route) => { started(); await held; await route.continue(); });
+  const receipt = admin.getByRole("status").filter({ hasText: "1칸을 저장했습니다" });
+  const pending = save.getByRole("button", { name: "저장 중…" });
   try {
     await save.getByRole("button", { name: "1칸 저장" }).click();
-    await expect(admin.getByRole("status").filter({ hasText: "1칸을 저장했습니다" })).toBeVisible();
+    await reading;
+    await expect(pending).toBeDisabled();
     await cellOf(admin, "윤하준", date).click();
     await admin.keyboard.type("9-18");
     await expect(admin.getByRole("textbox", { name: new RegExp(`^윤하준 ${date}`) })).toHaveValue("9-18");
+    await expect(pending).toBeDisabled();
+    await expect(receipt).toHaveCount(0);
   } finally {
     release();
     await admin.unrouteAll({ behavior: "wait" });
   }
+  await expect(receipt).toBeVisible();
   await expect(cellOf(admin, "한지민", date)).toBeVisible();
 
   // The input is still 윤하준's: no other row holds an editor, and Enter (or the blur of the move) drafts it on him.
