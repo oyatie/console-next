@@ -71,7 +71,8 @@ for (const path of ["/login", "/setup-passkey", "/people"]) for (const width of 
     } finally {
       held.resolve();
       fixture.release();
-      await page.unrouteAll({ behavior: "wait" });
+      // "wait" empties the route list before it waits, so a finishing handler drops the interceptor and a slower reply fails.
+      await page.unrouteAll({ behavior: "ignoreErrors" });
     }
   });
 }

@@ -39,6 +39,7 @@ test("desktop account menu keeps focus as the cold screen resolves before the pr
     screen.resolve();
     profile.resolve();
     fixture.release();
-    await page.unrouteAll({ behavior: "wait" });
+    // "wait" empties the route list before it waits, so a finishing handler drops the interceptor and a slower reply fails.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   }
 });
