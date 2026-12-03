@@ -95,8 +95,9 @@ test("Tab after hovering and editing preserves the query until a result is expli
 });
 
 test("account search debounces typing and waits for IME composition to end", async ({ page }) => {
-  const f = await fixture(page, 2000);
+  // Before the page loads: the page clock cannot clear a debounce timer armed before it was installed.
   await page.clock.install();
+  const f = await fixture(page, 2000);
   f.searches.length = 0;
   await f.search.pressSequentially("PICK", { delay: 10 });
   await page.clock.fastForward(1000);
