@@ -139,7 +139,8 @@ for (const [reader, grant, decides] of [["an HQ confirmer", "exit_case_hq_confir
     });
   }, t("uiChainStepper.label"));
   const drawn = await places();
-  const liveRegions = await nowAt("SETTLEMENT_READY").getByRole("status").filter({ hasText: t("exit.next.others") }).count();
+  // The next-step line is a live region before anything moves, so what it says next is announced.
+  await element(nowAt("SETTLEMENT_READY").getByRole("status")).toContainText(t("exit.next.others"));
 
   await read({ status: "APPROVAL_DRAFTED", settlement_package: { status: "APPROVAL_DRAFTED" } });
   expect(await places(), "after the draft is saved").toEqual(drawn);
@@ -155,7 +156,6 @@ for (const [reader, grant, decides] of [["an HQ confirmer", "exit_case_hq_confir
   expect(await places(), "after the trail answers late").toEqual(drawn);
   await read({ status: "SUBMITTED", settlement_package: { status: "SUBMITTED" }, approval_submitted_by: "someone-else", approval_submitted_by_name: "Ops Account", approval_submitted_at: "2026-10-04T01:00:00Z", next_actions: [] });
   expect(await places(), "after the settlement is submitted").toEqual(drawn);
-  expect(liveRegions, "the next-step line is a live region before anything moves, so what it says next is announced").toBe(1);
 
   // The block says who moved the case on, in place of the decisions it no longer offers; the reader follows when ready.
   await element(now.getByRole("status")).toContainText(t("live.notice.done_elsewhere", { actor: "Ops Account", time: fmtDateTime("2026-10-04T01:00:00Z") }));
