@@ -283,8 +283,8 @@ test("J5 exit case: two-person confirmation, settlement submission, and a reject
   await expect(head(admin, "예정퇴직").getByText("효력 예정")).toHaveCount(0);
   expect(c.done("J5 withdraw the scheduled exit")).toBeLessThanOrEqual(2);
 
-  // The event stream says the case changed (decision #27: nothing polls); the open page holds the change behind a
-  // notice, and the executive reads it by pressing that, with no reload.
+  // The event stream says the case changed (nothing polls); the open page holds the change behind a notice, and the
+  // executive reads it by pressing that, with no reload.
   await exec.bringToFront();
   await exec.getByRole("button", { name: t("exit.changed"), exact: true }).click({ timeout: 45_000 });
   await expect(open).toContainText("이미 처리했습니다");
