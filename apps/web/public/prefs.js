@@ -32,7 +32,8 @@
       // Storage can refuse the read (private mode, blocked site data): that is no choice either.
     }
     if (name === "experience") {
-      if (value === "control-room") value = "console";
+      // A stored Classic choice opens Console; only the emergency kill switch still paints Classic.
+      if (value === "control-room" || value === "baseline") value = "console";
       if (rollbackActive()) value = "baseline";
     }
     if (prefs[name].values.indexOf(value) < 0) value = name === "theme" ? system() : name === "experience" ? "console" : null;

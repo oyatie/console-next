@@ -6,7 +6,7 @@ import { employees, id } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
 import { screens } from "./registry";
-import { experienceState } from "../experience";
+import { expectClassic, experienceState } from "../experience";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -40,6 +40,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const fixture = await mockScreen(page, screens.find(screen => screen.key === "people")!, "populated");
     await page.goto("/_review/patterns/list-record");
+    await expectClassic(page);
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(t("roster.head.title"));
     await expect(main.getByRole("grid", { name: t("people.table") })).toBeVisible();
@@ -90,6 +91,7 @@ test("list-record baseline: refused at 390px @ui-state @baseline", async ({ page
   await page.setViewportSize({ width: 390, height: 900 });
   const fixture = await mockScreen(page, screens.find(screen => screen.key === "people")!, "populated");
   await page.goto("/_review/patterns/list-record?state=refused");
+  await expectClassic(page);
   const main = page.getByRole("main");
   await expect(main.getByRole("region", { name: t("common.denied.title.plain") })).toBeVisible();
   await expect(main.getByRole("heading", { level: 1 })).toHaveCount(1);

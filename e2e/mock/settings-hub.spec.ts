@@ -40,8 +40,8 @@ const displayStyle = (state: State): components["schemas"]["SettingEntry"] => ({
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const state of states) {
   test(`settings cards ${state} at ${width}px in ${theme}`, async ({ page }) => {
-    // The screen draws a business date in the day style of the screen style the tenant has set.
-    const day = (v: string) => fmtDate(v, { style: displayStyle(state).value === "console" ? "iso" : "locale" });
+    // The organization's stored screen style, Classic in most states here, no longer changes the look: Console's ISO days.
+    const day = (v: string) => fmtDate(v, { style: "iso" });
     await page.setViewportSize({ width, height: 1000 });
     await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
     const fixture = await mockScreen(page, screens[0], "empty");
@@ -95,11 +95,10 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (con
       if (state === "fresh") { await expect(approval.getByRole("list")).toHaveCount(0); await expect(main).not.toContainText("신청 전"); }
       if (state === "scheduled") { await expect(approval).toContainText(day("2026-12-01")); await expect(approval).toContainText(t("settingsHub.code.none")); }
       if (state === "fixed") { await expect(approval.getByRole("listitem")).toHaveCount(2); await expect(approval).toContainText(t("settingsHub.governance.fixed")); await expect(approval).toContainText(t("settingsHub.readOnly")); await expect(approval).toContainText(t("settingsHub.layer.platform")); }
-      const screenStyle = main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true });
-      await expect(screenStyle).toContainText(state === "populated" || state === "scheduled" ? t("settingsHub.code.console") : t("settingsHub.code.baseline"));
-      await expect(screenStyle.getByRole("button", { name: t("settingsHub.experience.change"), exact: true })).toHaveCount(state === "fixed" ? 0 : 1);
-      if (state === "scheduled") { await expect(screenStyle).toContainText(day("2026-12-01")); await expect(screenStyle).toContainText(t("settingsHub.code.baseline")); }
-      if (state === "fixed") { await expect(screenStyle).toContainText(t("settingsHub.governance.fixed")); await expect(screenStyle).toContainText(t("settingsHub.readOnly")); }
+      // The hub offers no screen style choice, and the organization's stored style opens in Console.
+      await expect(main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
+      await expect(page.locator("html")).toHaveAttribute("data-experience", "console");
+      await expect(page.locator("[data-console-shell]")).toBeVisible();
       expect(reads.toSorted()).toEqual(paths.toSorted());
       expect(identityReads).toBe(1);
       await fits(page, `settings/${state}/${width}/${theme}`);
@@ -143,7 +142,7 @@ for (const width of [1440, 390]) for (const profile of ["branch", "none"] as con
       } else {
         await expect(main.getByRole("region", { name: t("shell.settings.titles"), exact: true })).toContainText(t("settingsHub.titles.empty"));
         await expect(main.getByRole("region", { name: t("settingsHub.approval"), exact: true })).toContainText(t("settingsHub.approval.direct"));
-        await expect(main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toContainText(t("settingsHub.code.baseline"));
+        await expect(main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
         await expect(main.getByRole("region", { name: t("rosterFields.title"), exact: true })).toContainText(t("settingsHub.rosterFields.empty"));
         await expect(main.getByRole("link")).toHaveCount(2);
         const branchReads = [routeReads["/people/job-titles"].reads[0].slice(4), routeReads["/people/roster-fields"].reads[0].slice(4), settingsQuery.queryKey[0]].toSorted();
@@ -169,7 +168,33 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`se
   await expect(demo.getByRole("link")).toHaveCount(5);
   await expect(demo).toContainText("example.test");
   await expect(demo.getByRole("region", { name: t("shell.settings.titles"), exact: true })).toContainText("직급 1 · 직위 1 · 직책 1");
-  await expect(demo.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toContainText(t("settingsHub.code.baseline"));
+  await expect(demo.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
   await expect(demo).toContainText(t("settingsHub.unknown"));
   await expectAxe(page, `settings gallery/${width}/${theme}`, { include: "[data-settings-gallery]" });
+});
+
+for (const width of [1440, 390]) for (const active of [true, false]) test(`the rollout card reports the operator's kill switch ${active ? "on" : "off"} and offers no control for it at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const fixture = await mockScreen(page, screens[0], "empty");
+  const access = screenAccess("/"); access.is_ops = true;
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: access });
+  await mockRoute(page, "get", "/api/v1/settings", { status: 200, json: { can_change: true, items: [policy("populated"), displayStyle("direct")] } });
+  await mockRoute(page, "get", "/api/v1/console/rollout", { status: 200, json: {
+    flag_key: "console_carbon_copy", org_enabled: true, org_rollout_enabled: true, user_opted_in: true, legacy_kill_switch_enabled: active, kill_switch_active: active,
+    effective_new_console: !active, effective_route: active ? "legacy" : "new_console", effective_route_for_opted_in_user: active ? "legacy" : "new_console",
+    effective_route_for_opted_out_user: "legacy", overrides_individual_toggles: active,
+  } });
+  try {
+    await page.goto("/settings?section=rollout");
+    const rollout = page.getByRole("main").getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
+    await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchTitle"));
+    await expect(rollout).toContainText(t(active ? "settingsHub.rollout.killSwitchActive" : "settingsHub.rollout.killSwitchInactive"));
+    // The card only reports: the kill switch is set by the operator, and the rollout toggles that changed no screen are gone.
+    await expect(rollout.getByRole("button")).toHaveCount(0);
+    await expect(rollout.getByRole("textbox")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
+    await fits(page, `settings/rollout/${active}/${width}`);
+    await expectAxe(page, `settings/rollout/${active}/${width}`);
+    expect(fixture.unexpected).toEqual([]);
+  } finally { await page.close(); fixture.release(); }
 });

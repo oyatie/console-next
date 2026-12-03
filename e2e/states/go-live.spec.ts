@@ -10,7 +10,7 @@ import { previewData } from "../mock/onboarding";
 import { mockScreen } from "../mock/screen";
 import { homeSetupChecklist, homeSetupScreen } from "./home-setup";
 import { scroller } from "../shell";
-import { experienceState } from "../experience";
+import { expectClassic, experienceState } from "../experience";
 
 const states = ["loading", "failed", "refused", "blocked", "ready", "receipt", "legacy-receipt", "missing-receipt", "unknown-receipt"] as const;
 
@@ -207,6 +207,7 @@ for (const experience of ["baseline", "console"] as const) test.describe(() => {
       await mockRoute(page, "get", "/api/v1/onboarding/go-live/preview", { status: 200, json: previewData(state) });
       try {
         await page.goto("/setup/go-live");
+        if (experience === "baseline") await expectClassic(page);
         const main = page.getByRole("main");
         const start = main.getByRole("button", { name: t("setup.golive.start"), exact: true });
         const back = main.getByRole("link", { name: t("common.back"), exact: true });

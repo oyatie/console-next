@@ -3,6 +3,7 @@ import { mockNavigate } from "../mock/navigation";
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
+import { expectClassic } from "../experience";
 import { screenAccess, structure } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
@@ -24,6 +25,7 @@ for (const width of [1440, 390]) for (const empty of [false, true]) for (const c
     await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: screenAccess("/org", "SETUP") });
     try {
       await page.goto("/org");
+      if (classic) await expectClassic(page);
       const main = page.getByRole("main");
       await expect(main.getByRole("heading", { name: t("structure.title"), exact: true })).toBeVisible();
       await expect(main.locator("#setup-panel-title, progress, ol[aria-label]")).toHaveCount(0);

@@ -11,7 +11,7 @@ import { screens } from "./registry";
 import { mockRoute } from "../mock/route";
 import { guardRawIds } from "../raw-id-guard";
 import { EXIT_LEGS } from "../../apps/web/src/features/people/domain/exit-legs";
-import { experienceState } from "../experience";
+import { expectClassic, experienceState } from "../experience";
 
 const exitCaseScreen = peopleExitScreens[0];
 /** A leg of the board: a named region in Classic, a ledger row headed by the leg's name in Console. */
@@ -66,6 +66,7 @@ for (const experience of ["baseline", "console"] as const) test.describe(() => {
       await mockExitCase(page, state);
       try {
         await page.goto(exitCaseScreen.path);
+        if (experience === "baseline") await expectClassic(page);
         const board = page.getByRole("main").getByRole("region", { name: t("exit.board.board"), exact: true });
         const legs = EXIT_LEGS.map(key => leg(page, board, key));
         for (const leg of legs) await expect(leg).toBeVisible();

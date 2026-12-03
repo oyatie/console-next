@@ -69,7 +69,6 @@ const ACTION_KINDS = {
   employeeNumber: ["composer.action.employeeNumber", "people"],
   profile: ["composer.action.profile", "people"],
   registration: ["composer.action.registration", "people"],
-  screenStyle: ["settingsHub.key.display.experience", "units"],
   settingPolicy: ["settingsHub.policy.noun", "units"],
   attendanceClose: ["attendance.close.noun", "units"],
   attendanceOvertimeDecision: ["attendance.overtime.decision.title", "units"],

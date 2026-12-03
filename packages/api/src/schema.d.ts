@@ -4127,7 +4127,8 @@ export interface paths {
         put?: never;
         /**
          * Force or release org-wide legacy-console routing
-         * @description Super-admin endpoint that overrides all individual new-console opt-ins and records an audit event.
+         * @deprecated
+         * @description Refuses every caller with 403. The Classic kill switch is the operator's emergency lever, set directly outside the product; the console rollout and workspace reads still report it. The 200 response stays documented for released clients.
          */
         post: operations["updateConsoleLegacyKillSwitch"];
         delete?: never;
@@ -4161,7 +4162,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update the current user's new-console opt-in preference */
+        /**
+         * Update the current user's new-console opt-in preference
+         * @deprecated
+         * @description No screen offers this toggle since the screen style choice was retired, and the stored preference changes no screen. It stays for released clients; the console rollout read still reports it.
+         */
         put: operations["updateConsoleRolloutOptIn"];
         post?: never;
         delete?: never;
@@ -4178,7 +4183,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update the org-level new-console rollout flag */
+        /**
+         * Update the org-level new-console rollout flag
+         * @deprecated
+         * @description No screen offers this toggle since the screen style choice was retired, and the flag changes no screen. It stays for released clients; the console rollout read still reports it.
+         */
         put: operations["updateConsoleRolloutOrgFlag"];
         post?: never;
         delete?: never;
@@ -10586,7 +10595,8 @@ export interface paths {
         get: operations["getCurrentUserWorkspace"];
         /**
          * Upsert the authenticated user's console workspace layout
-         * @description Stores the caller's Oyatie Console layout verbatim. The `layout` must be a JSON object and is bounded in size by the server.
+         * @deprecated
+         * @description Stores the caller's Oyatie Console layout verbatim. The `layout` must be a JSON object and is bounded in size by the server. No screen writes it since the screen style choice was retired; it stays for released clients.
          */
         put: operations["putCurrentUserWorkspace"];
         post?: never;

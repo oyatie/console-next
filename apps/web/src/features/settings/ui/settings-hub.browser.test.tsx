@@ -67,10 +67,9 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     await expect(approval).toContainText("조직 개편");
     await expect(approval).toContainText("2026. 12. 01.");
     await expect(approval.getByRole("link")).toHaveCount(0);
-    const screenStyle = main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true });
-    await expect(screenStyle).toContainText(t("settingsHub.code.baseline"));
-    await expect(screenStyle).toContainText(t("settingsHub.readOnly"));
-    await expect(screenStyle.getByRole("button")).toHaveCount(0);
+    // The organization's stored style is not a choice the hub offers.
+    await expect(main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
+    await expect(main).not.toContainText(t("settingsHub.code.baseline"));
     const links = main.getByRole("link");
     await expect(links).toHaveCount(5);
     for (const link of await links.all()) await expect(link.locator("svg[aria-hidden=true]")).toHaveCount(1);
@@ -146,107 +145,64 @@ test("the domain waits for identity while other summaries are ready", async () =
   } finally { release(); await page.unroute("**/api/v1/users/me"); }
 });
 
-test("tenant default screen style composer validates, sends expected_version and reason, and surfaces version conflicts", async () => {
+test("an administrator who may change settings gets no screen style choice and no kill switch control", async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  let currentStyle = "baseline";
-  let currentVersion = { override: "00000000-0000-4000-8000-000000000001" };
-  let shouldConflict = true;
-  const payloads: unknown[] = [];
-
-  await page.route("**/api/v1/settings", route => route.fulfill({
-    json: {
-      can_change: true,
-      items: [
-        { key: "approval.policy.org_structure", kind: { type: "code", allowed: ["none", "route"] }, value: "none", governance: "tenant", source: { layer: "tenant" }, scheduled: [] },
-        {
-          key: "display.experience",
-          kind: { type: "code", allowed: ["baseline", "console", "warm-clear"] },
-          default: "baseline",
-          looser_when: "neutral",
-          value: currentStyle,
-          version: currentVersion,
-          governance: "tenant",
-          source: { layer: "tenant", scope_entity_id: null },
-          chain: [],
-          scheduled: [],
-        },
-      ],
-    },
-  }));
-  await page.route("**/api/v1/reason-codes**", route => route.fulfill({
-    json: {
-      domain: "settings_change",
-      items: [
-        { code: "POLICY_REVIEW", system: true, active: true, requires_note: false, sort: 1 },
-        { code: "OTHER", system: true, active: true, requires_note: true, sort: 2 },
-      ],
-    },
-  }));
-  await page.route("**/api/v1/settings/display.experience**", async route => {
-    payloads.push(route.request().postDataJSON());
-    if (shouldConflict) {
-      shouldConflict = false;
-      currentVersion = { override: "00000000-0000-4000-8000-000000000002" };
-      await route.fulfill({
-        status: 409,
-        json: { error: { code: "setting_version_stale", message: "stale", current_version: currentVersion } },
-      });
-      return;
-    }
-    currentStyle = "console";
-    await route.fulfill({
-      status: 201,
-      json: {
-        id: "00000000-0000-4000-8000-000000000003",
-        key: "display.experience",
-        value: "console",
-        effective_from: "2026-11-20T00:00:00Z",
-        scope_entity_id: null,
-        immediate: true,
-      },
-    });
+  const styleEntry = {
+    key: "display.experience",
+    kind: { type: "code", allowed: ["baseline", "console", "warm-clear"] },
+    default: "console",
+    looser_when: "neutral",
+    value: "baseline",
+    version: { override: "00000000-0000-4000-8000-000000000001" },
+    governance: "tenant",
+    source: { layer: "tenant", scope_entity_id: null },
+    chain: [],
+    scheduled: [],
+  };
+  const writes: string[] = [];
+  await page.route("**/api/v1/**", route => {
+    const { pathname } = new URL(route.request().url());
+    if (route.request().method() !== "GET") writes.push(`${route.request().method()} ${pathname}`);
+    const json = pathname.endsWith("/settings") ? { can_change: true, items: [
+      { key: "approval.policy.org_structure", kind: { type: "code", allowed: ["none", "route"] }, value: "none", governance: "tenant", source: { layer: "tenant" }, scheduled: [] },
+      styleEntry,
+    ] }
+      : pathname.endsWith("/console/rollout") ? {
+        flag_key: "console_carbon_copy", org_enabled: true, org_rollout_enabled: true, user_opted_in: true, legacy_kill_switch_enabled: true,
+        kill_switch_active: true, effective_new_console: false, effective_route: "legacy",
+        effective_route_for_opted_in_user: "legacy", effective_route_for_opted_out_user: "legacy", overrides_individual_toggles: true,
+      }
+      : { items: [] };
+    return route.fulfill({ json });
   });
-
   try {
-    await page.goto(`${server.resolvedUrls!.local[0]}settings-test`);
-    const card = page.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true });
-    await expect(card).toContainText(t("settingsHub.code.baseline"));
-    await card.getByRole("button", { name: t("settingsHub.experience.change"), exact: true }).click();
-
-    const dialog = page.getByRole("dialog", { name: t("settingsHub.experience.sheetTitle"), exact: true });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("radio", { name: t("account.experience.warmClear") })).toHaveCount(0);
-
-    const commitName = t("composer.commit", { action: t("settingsHub.key.display.experience"), verb: t("composer.verb.save"), count: 0, unit: "" });
-    const commit = dialog.getByRole("button", { name: commitName, exact: true });
-    const chooseRadio = (name: string) => dialog.getByRole("radio", { name, exact: true }).locator("xpath=ancestor::label[1]").click();
-    await expect(commit).toHaveAttribute("aria-disabled", "true");
-
-    await chooseRadio(t("account.experience.console"));
-    await expect(commit).toHaveAttribute("aria-disabled", "true");
-
-    await chooseRadio(t("reason.settings_change.OTHER"));
-    await expect(commit).toHaveAttribute("aria-disabled", "true");
-    await dialog.getByRole("textbox", { name: new RegExp(t("settingsHub.experience.note")) }).fill("rollout");
-    await expect(commit).not.toHaveAttribute("aria-disabled", "true");
-
-    await chooseRadio(t("reason.settings_change.POLICY_REVIEW"));
-    await commit.click();
-
-    await expect(dialog.getByRole("alert")).toContainText(t("settingsHub.error.setting_version_stale"));
-    await expect(dialog).toBeVisible();
-
-    await commit.click();
-    await expect(dialog).toHaveCount(0);
-    await expect(card).toContainText(t("settingsHub.code.console"));
-    expect(payloads).toEqual([
-      { value: "console", reason_code: "POLICY_REVIEW", expected_version: { override: "00000000-0000-4000-8000-000000000001" } },
-      { value: "console", reason_code: "POLICY_REVIEW", expected_version: { override: "00000000-0000-4000-8000-000000000002" } },
-    ]);
+    for (const section of ["overview", "operations", "rollout"]) {
+      await page.goto(`${server.resolvedUrls!.local[0]}settings-test?section=${section}`);
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1, name: t("shell.link.settings"), exact: true })).toBeVisible();
+      if (section === "overview") {
+        // The settings read has drawn its cards before the absence is asked.
+        await expect(main.getByRole("region", { name: t("settingsHub.approval"), exact: true })).toBeVisible();
+        await expect(main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
+        continue;
+      }
+      if (section === "operations") {
+        // The stored style sorts into this section, where the generic policy editor would give it a row and an edit.
+        await expect(main.getByText(t("settingsHub.policy.emptySection"), { exact: true })).toBeVisible();
+        await expect(main).not.toContainText(t("settingsHub.key.display.experience"));
+        continue;
+      }
+      // The rollout card still reports an operator-set kill switch and offers no control.
+      const rollout = main.getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
+      await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchTitle"));
+      await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchActive"));
+      await expect(rollout.getByRole("button")).toHaveCount(0);
+      await expect(rollout.getByRole("textbox")).toHaveCount(0);
+      await expect(main.getByRole("region")).toHaveCount(1);
+    }
+    expect(writes).toEqual([]);
   } finally {
-    await page.unroute("**/api/v1/settings/display.experience**");
-    await page.unroute("**/api/v1/reason-codes**");
-    await page.unroute("**/api/v1/settings");
+    await page.unroute("**/api/v1/**");
   }
 });
 

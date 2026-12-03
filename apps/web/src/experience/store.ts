@@ -9,25 +9,17 @@ import {
   EXPERIENCE_SOURCE_KEY,
   hasUnsavedInput,
   installDirtyTracker,
-  mergeWorkspaceExperience,
   readDomExperienceId,
   readStoredExperience,
   resolveEffectiveExperience,
   writeStoredExperience,
-  type ExperienceChoice,
-  type ExperienceId,
-  type ExperienceSource,
 } from "./dom";
 
 export {
   EXPERIENCE_SOURCE_KEY,
-  mergeWorkspaceExperience,
   readStoredExperience,
   resolveEffectiveExperience,
   writeStoredExperience,
-  type ExperienceChoice,
-  type ExperienceId,
-  type ExperienceSource,
 };
 
 export const workspaceQuery = { ...get("/api/v1/me/workspace"), staleTime: 5 * 60_000, retry: false };

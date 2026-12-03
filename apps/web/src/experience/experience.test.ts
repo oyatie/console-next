@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test, vi } from "vitest";
 import { fmtDate } from "@console/i18n/format";
-import { experiences, offeredExperiences, resolveExperience } from "./table";
+import { experiences, resolveExperience } from "./table";
 import { loadPack } from "./pack";
 
 vi.mock("../shell/baseline/shell", () => ({ default: () => null }));
@@ -29,12 +29,9 @@ test("the pack loader uses the boot attribute, defaults to console, and loads ba
   expect(await loadPack()).toBe(baseline);
 });
 
-test("the chooser offers the built style and the listed styles, and keeps an unlisted style only for a person already on it", () => {
-  expect(experiences.map(experience => [experience.id, experience.listing])).toEqual([["baseline", "listed"], ["console", "listed"], ["warm-clear", "unlisted"]]);
-  expect(offeredExperiences("baseline").map(experience => experience.id)).toEqual(["baseline", "console"]);
-  expect(offeredExperiences("console").map(experience => experience.id)).toEqual(["baseline", "console"]);
-  // Leaving it must stay possible, and the select must show what is in force.
-  expect(offeredExperiences("warm-clear").map(experience => experience.id)).toEqual(["baseline", "console", "warm-clear"]);
+test("the table offers no style choice: it only names the styles a stored id or the kill switch can load", async () => {
+  expect(experiences.map(experience => experience.id)).toEqual(["baseline", "console", "warm-clear"]);
+  expect(Object.keys(await import("./table")).sort()).toEqual(["experiences", "resolveExperience"]);
 });
 
 test("the Console style draws business dates as ISO days by default, and Classic or warm-clear keep the locale form", async () => {

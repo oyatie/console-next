@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { mockNavigate } from "../mock/navigation";
 import { expect, test, type Page } from "@playwright/test";
-import { experienceState } from "../experience";
+import { classicKillSwitch, experienceState } from "../experience";
 
 async function openGallery(page: Page, width: number, theme: string) {
   await page.setViewportSize({ width, height: width === 1280 ? 720 : 1080 });
   await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
+  // The gallery has no session or workspace read, so a Classic seed paints through the kill switch's tab cache alone.
+  await classicKillSwitch(page, "gallery");
   // Other gallery entries may read access facts; no live API participates in this component proof.
   await page.route("**/api/**", route => route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "" } } }));
   await mockNavigate(page, "/_gallery");

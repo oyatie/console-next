@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api";
 import { expectAxe, fits } from "../a11y";
+import { expectClassic } from "../experience";
 import { attendanceDayBoard, attendancePerson } from "../mock/attendance-board";
 import { id } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
@@ -42,6 +43,7 @@ for (const [experience, sizes] of monthLegs) for (const [label, path] of [["tab=
   }));
   await mockRoute(page, "get", "/api/v1/attendance/month", { status: 200, json: { month: "2026-10", people_total: count, rows } });
   await page.goto(path);
+  if (experience === "baseline") await expectClassic(page);
 
   const grid = page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
   await expect(grid).toBeVisible();

@@ -42,12 +42,3 @@ export const recordOvertimeAttestation = (body: components["schemas"]["CreateOve
   unwrap(api.POST("/api/v1/settings/overtime-attestations", { body }));
 
 export const consoleRolloutQuery = { ...get("/api/v1/console/rollout"), retry: false };
-
-export const updateConsoleOrgRollout = (body: { enabled: boolean; rollout_note?: string }) =>
-  unwrap(api.PUT("/api/v1/console/rollout/org-flag", { body }));
-
-export const updateConsoleOptIn = (body: { opt_in: boolean }) =>
-  unwrap(api.PUT("/api/v1/console/rollout/opt-in", { body }));
-
-export const setConsoleKillSwitch = (body: { enabled: boolean; rollout_note?: string }) =>
-  unwrap(api.POST("/api/v1/console/kill-switch", { body }));

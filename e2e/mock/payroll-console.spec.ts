@@ -4,6 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
+import { expectClassic } from "../experience";
 import { test } from "../locale-fixture";
 import { payrollScreens } from "../states/payroll";
 import { failure, modules, screenAccess } from "./fixtures";
@@ -250,6 +251,7 @@ for (const baseline of [false, true]) {
 
     try {
       await page.goto("/payroll/runs/new");
+      if (baseline) await expectClassic(page);
       await page.getByText(new RegExp(groups.items[0]!.name)).click();
       await page.getByText(t("payroll.create.kind.REGULAR"), { exact: true }).click();
       const main = page.getByRole("main");

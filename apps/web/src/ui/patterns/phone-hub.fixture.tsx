@@ -16,7 +16,7 @@ const READY: ReadState = { isPending: false, error: null, data: { empNo: "10587"
 
 /** Synthetic no-network showcase for PhoneHub (`P12`). */
 export default function PhoneHubExample({ q = READY }: { q?: ReadState }) {
-  const [styleChoice, setStyleChoice] = useState("console");
+  const [locale, setLocale] = useState("ko");
   const [notify, setNotify] = useState(true);
   const identitySub = `${tg("sample.position")} · ${tg("sample.team")}`;
   const logSummary = `${tg("sample.dept")} · ${tg("search.person")} · ${t("enum.idType.RRN")} · 11-03`;
@@ -80,16 +80,16 @@ export default function PhoneHubExample({ q = READY }: { q?: ReadState }) {
                     ),
                   },
                   {
-                    key: "style",
-                    label: t("account.experience"),
+                    key: "locale",
+                    label: t("shell.locale"),
                     value: (
                       <SelectInput
-                        aria-label={t("account.experience")}
-                        value={styleChoice}
-                        onChange={e => setStyleChoice(e.target.value)}
+                        aria-label={t("shell.locale")}
+                        value={locale}
+                        onChange={e => setLocale(e.target.value)}
                       >
-                        <option value="console">{t("account.experience.console")}</option>
-                        <option value="baseline">{t("account.experience.baseline")}</option>
+                        <option value="ko">{t("shell.locale.ko")}</option>
+                        <option value="en">{t("shell.locale.en")}</option>
                       </SelectInput>
                     ),
                   },

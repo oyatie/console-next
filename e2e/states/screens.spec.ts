@@ -3,7 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
 import { failure, id, LONG_NAME } from "../mock/fixtures";
-import { experienceState } from "../experience";
+import { expectClassic, experienceState } from "../experience";
 import { mockScreen } from "../mock/screen";
 import { faultAttempts } from "./fault-clock";
 import { screens, type State } from "./registry";
@@ -42,6 +42,7 @@ function check(screen: Screen, state: State, width: number, look?: Look) {
       const requested = page.waitForRequest(request => new URL(request.url()).pathname === screen.read);
       await page.goto(screen.path);
       await requested;
+      if (look === "baseline") await expectClassic(page);
       const main = page.getByRole("main");
       if (state === "loading") {
         await expect(main.locator('[aria-busy="true"]').last()).toBeVisible();

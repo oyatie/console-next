@@ -598,8 +598,7 @@
     "create": {
      "st": "gap",
      "be": [
-      "PUT /api/v1/console/rollout/org-flag",
-      "POST /api/v1/console/kill-switch"
+      "PUT /api/v1/console/rollout/org-flag"
      ]
     },
     "read": {
@@ -611,7 +610,7 @@
     "update": {
      "st": "gap",
      "be": [
-      "POST /api/v1/console/kill-switch"
+      "PUT /api/v1/console/rollout/org-flag"
      ]
     },
     "lifecycle": {
@@ -620,7 +619,7 @@
     },
     "history": {
      "st": "partial",
-     "via": "console rollout org-flag/kill-switch audit before/after (crates/identity/rest/src/rollout/routes.rs)"
+     "via": "console rollout org-flag audit before/after (crates/identity/rest/src/rollout/routes.rs); the operator sets the legacy kill switch outside the product"
     }
    },
    "bulk": {

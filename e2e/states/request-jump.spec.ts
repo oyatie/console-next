@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
+import { expectClassic } from "../experience";
 import { AT, failure, id } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
@@ -83,6 +84,7 @@ for (const experience of ["console", "baseline"] as const) {
     await mockRoute(page, "get", "/api/v1/requests/{key}", { status: 200, json: receipt });
     try {
       await page.goto("/requests");
+      if (experience === "baseline") await expectClassic(page);
       const history = page.getByRole("region", { name: t("requestOutcome.myHistory.title") });
       await expect(history.getByRole("button", { name: t("common.retry") })).toBeVisible({ timeout: 3000 });
       failing = false;

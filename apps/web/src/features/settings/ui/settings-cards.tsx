@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { chunk } from "../../../lib/chunk-guard";
 import { get } from "../../../lib/query";
 import { QueryState } from "../../../lib/react/query-state";
 import { settingsQuery } from "../../../reference/settings/api";
 import { type SettingsView } from "../../../shell/settings-views";
 import { Button } from "../../../ui/button/button-base";
 import { Card } from "../../../ui/card/card";
-import { approvalSummary, domainSummary, experienceSummary, summaryFormatters, type SummaryCopy } from "../domain/summaries";
+import { approvalSummary, domainSummary, summaryFormatters, type SummaryCopy } from "../domain/summaries";
 import s from "./settings-hub.module.css";
-
-const ScreenStyleSheet = lazy(() => chunk(import("./screen-style-sheet")).then(m => ({ default: m.ScreenStyleSheet })));
 
 const settingsCopy: SummaryCopy = (id, values) => (isMessageId(id) ? t(id, values) : t("settingsHub.unknown"));
 
@@ -83,27 +79,6 @@ export function ModuleOperationsCard({ onManage }: { onManage: () => void }) {
           </Button>
         )}
       </div>
-    </Card>
-  );
-}
-
-export function ScreenStyleSettingsCard() {
-  const [open, setOpen] = useState(false);
-  const q = useQuery({ ...settingsQuery, select: data => experienceSummary(data, settingsCopy, fmtDate) });
-  return (
-    <Card title={t("settingsHub.key.display.experience")}>
-      <QueryState q={q} inline own={() => t("settingsHub.unknown")}>
-        {summary => (
-          <>
-            <div className={s.row}>
-              <div className={s.value}>{summary.value}</div>
-              {summary.canEdit && summary.entry && <Button size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("settingsHub.experience.change")}</Button>}
-            </div>
-            {summary.hints.length > 0 && <ul className={`muted ${s.hints}`}>{summary.hints.map((hint, i) => <li key={i}>{hint}</li>)}</ul>}
-            {open && summary.entry && <Suspense fallback={null}><ScreenStyleSheet entry={summary.entry} onClose={() => setOpen(false)} /></Suspense>}
-          </>
-        )}
-      </QueryState>
     </Card>
   );
 }
