@@ -17,7 +17,8 @@ type Data<P extends Gettable> = paths[P]["get"] extends { responses: { 200: { co
  */
 export const get = <P extends Gettable>(path: P, init?: { params: Params<P> }) => ({
   queryKey: [path, init?.params ?? null] as const,
-  queryFn: () => unwrap(api.GET(path, init as never)) as Promise<Data<P>>,
+  // The query's signal ends a read nobody waits for any more (a date since replaced, a screen left) at the network.
+  queryFn: (context?: { signal?: AbortSignal }) => unwrap(api.GET(path, { ...init, signal: context?.signal } as never)) as Promise<Data<P>>,
 });
 
 /** A read the API client wraps (not a plain GET), keyed by its path all the same. */

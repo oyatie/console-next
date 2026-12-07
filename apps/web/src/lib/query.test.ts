@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
-import { ApiError } from "@console/api";
+import { ApiError, configure } from "@console/api";
 import { queryDefaults } from "./react/query-defaults";
 import { cursorRead, freshOnOpen, get, invalidatePaths, invalidateWhere, navigationRead, queryPath, read, readIdentity, underPath } from "./query";
 
@@ -133,4 +133,22 @@ test("live invalidateWhere marks deep cursor queries (>10 pages) stale without r
     await Promise.all(invalidatePaths(client, ["/api/v1/employees"]));
     expect(deep.reads()).toBe(22);
   } finally { off.forEach(unsubscribe => unsubscribe()); client.clear(); }
+});
+
+test("a read nobody waits for any more is aborted at the network, and a direct call still reads", async () => {
+  configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
+  const sent: Request[] = [];
+  vi.stubGlobal("fetch", (request: Request) => {
+    sent.push(request);
+    if (sent.length > 1) return Promise.resolve(Response.json({ steps: [] }));
+    return new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true }));
+  });
+  const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
+  const unsubscribe = new QueryObserver(client, get("/api/v1/onboarding/checklist")).subscribe(() => undefined);
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  unsubscribe();
+  expect(sent[0]!.signal.aborted).toBe(true);
+  await expect(get("/api/v1/onboarding/checklist").queryFn()).resolves.toEqual({ steps: [] });
+  vi.unstubAllGlobals();
+  client.clear();
 });

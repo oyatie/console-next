@@ -258,3 +258,32 @@ test("a command sent from a typed field keeps its exemption when the page then l
   await settle();
   expect(await page.evaluate(() => window.__shifts)).toEqual([]);
 });
+
+// A query whose key the typing replaced aborts its read: that read draws nothing, so it is no response landing under
+// the hand. A read that failed did land: the page draws its failure.
+test.each([["aborted", false], ["failed", true]] as const)("a read %s after typing: what the typing drew is a load: %s", async (how, load) => {
+  const day = await fieldOverControl();
+  let release!: () => void;
+  const held = new Promise<void>(resolve => (release = resolve));
+  await page.route("**/api/v1/superseded", async route => {
+    await held;
+    await route.abort("failed").catch(() => undefined);
+  });
+  await page.evaluate(() => {
+    const read = new AbortController();
+    Object.assign(window, { superseded: read, settled: fetch("/api/v1/superseded", { signal: read.signal }).catch(() => undefined) });
+  });
+  await day.fill("2026-10-26");
+  if (how === "failed") release();
+  await page.evaluate(async how => {
+    const own = window as unknown as { superseded: AbortController; settled: Promise<void> };
+    if (how === "aborted") own.superseded.abort();
+    await own.settled;
+    await new Promise(resolve => setTimeout(resolve, 50));
+    document.getElementById("line")!.style.height = "60px";
+  }, how);
+  release();
+  await settle();
+  expect((await page.evaluate(() => window.__shifts ?? [])).some(shift => shift.control)).toBe(load);
+  await page.unroute("**/api/v1/superseded");
+});

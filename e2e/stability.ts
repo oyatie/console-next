@@ -92,8 +92,13 @@ export function recordShifts() {
     const continuation = read && commandInput === lastInput && now - writeLanded < 500;
     if (command) commandInput = lastInput;
     if (command || continuation) commandPending++;
-    return fetch0(...args).finally(() => {
-      landed = [...landed.slice(-20), performance.now()];
+    let dropped = false;
+    return fetch0(...args).catch((error: unknown) => {
+      // A read the page aborted (its query replaced or left) draws nothing: no response landed.
+      dropped = error instanceof DOMException && error.name === "AbortError";
+      throw error;
+    }).finally(() => {
+      if (!dropped) landed = [...landed.slice(-20), performance.now()];
       if (command) writeLanded = performance.now();
       if (command || continuation) {
         commandPending--;
