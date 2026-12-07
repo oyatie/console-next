@@ -39,8 +39,8 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   // 20271012 is read as a date too; a future date registers the person as 입사 예정.
   const hired = s.getByRole("textbox", { name: /^입사일/ });
   await hired.fill("20261115");
-  // 오늘 asks what registering today means. Its answer lands before typing on: a read landing between typing and
-  // leaving the field would make the field's own redraw look like a load under the hand.
+  // The today preset asks what registering today means. Its answer lands before typing on: a read landing between
+  // typing and leaving the field would make the field's own redraw look like a load under the hand.
   const preview = admin.waitForResponse(r => {
     const url = new URL(r.url());
     return url.pathname === "/api/v1/lifecycle-case-templates/ONBOARD" && url.searchParams.get("effective_date") === kstDate();
