@@ -64,6 +64,10 @@ test("a test that passed only on its retry is named for the fix list; one that f
   assert.deepEqual(flakyTests([JSON.parse(readFileSync(report, "utf8"))]), ["firefox/a.spec.ts:7 › flake"]);
   assert.match(flaky.stdout, /^::warning title=Flaky browser test::firefox\/a\.spec\.ts:7 › flake$/m);
   assert.match(flaky.stdout, /#### Flaky: passed only on retry\n\n- `firefox\/a\.spec\.ts:7 › flake`/);
+  const alone = run([spec("flake", 7, tries("failed", "passed"))]);
+  assert.equal(alone.status, 0, "a shard whose only test passed on its retry ran and passed");
+  assert.match(alone.stdout, /^::warning title=Flaky browser test::firefox\/a\.spec\.ts:7 › flake$/m);
+  assert.match(alone.stdout, /- `firefox\/a\.spec\.ts:7 › flake`/);
   const twice = run([spec("steady", 3, tries("passed")), spec("broken", 9, tries("failed", "failed"))]);
   assert.equal(twice.status, 1, "a test that failed both tries still fails the shard");
   assert.doesNotMatch(twice.stdout, /::warning/);

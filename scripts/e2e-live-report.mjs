@@ -70,7 +70,7 @@ export function markdown(rows, flaky = []) {
 
 // A flaky test passed on its retry: it is named, not failed. A test that failed both tries is `failed`.
 export const reportFailed = (reports, rows) =>
-  reports.some((report) => (report.errors ?? []).length) || !rows.some(row => row.passed || row.expectedFailures) || rows.some((row) => row.failed || row.unexecuted);
+  reports.some((report) => (report.errors ?? []).length) || !rows.some(row => row.passed || row.expectedFailures || row.flaky) || rows.some((row) => row.failed || row.unexecuted);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = process.argv.slice(2);
