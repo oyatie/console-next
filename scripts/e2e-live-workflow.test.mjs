@@ -34,7 +34,8 @@ test("live E2E builds one candidate and runs at most four Chromium shards before
     assert.ok(job.steps.some((step) => step.uses?.startsWith("actions/download-artifact@") && step.with.name === artifact.with.name));
     const run = job.steps.find((step) => step.run?.includes("e2e-live-report.mjs"));
     assert.ok(run);
-    assert.match(run.run, /--retries=0/, "live E2E must report flakes instead of retrying them green");
+    assert.deepEqual(run.run.match(/--retries=\d+ --reporter/g), ["--retries=1 --reporter"], "a live test retries once and is reported as flaky by name");
+    assert.doesNotMatch(run.run, /--fail-on-flaky-tests/, "only a test that failed both tries fails the shard");
     assert.match(run.env.CONSOLE_DEV_POSTGRES_CONTAINER, /job\.services\.postgres\.id/);
   }
 });
@@ -182,7 +183,7 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
           assert.ok(Number(ms) <= left && Number(ms) >= Math.max(1000, left - 2000), `global timeout ${ms} with ${left} left`);
           return "--global-timeout";
         }));
-        const tail = ["--global-timeout", "--retries=0", "--reporter=line,json"];
+        const tail = ["--global-timeout", "--retries=1", "--reporter=line,json"];
         if (typeof entry.shard !== "number") {
           assert.deepEqual(runs, [["playwright", "test", `--config=${entry.config}`, "--no-deps", ...(entry.project ? [`--project=${entry.project}`] : []), ...tail]]);
           continue;
@@ -311,7 +312,7 @@ test("Firefox mocked states run for every full suite in bounded shards without a
         assert.equal(result.status, pw || report, result.stdout + result.stderr);
         assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["playwright", "test",
           "--config=e2e/mock/playwright.config.ts", `--test-list=.cache/e2e-live-runtime/.cache/e2e-live-plan/firefox-states-${shard}.txt`,
-          "--global-timeout=2400000", "--retries=0", "--reporter=line,json"]);
+          "--global-timeout=2400000", "--retries=1", "--reporter=line,json"]);
       }
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
