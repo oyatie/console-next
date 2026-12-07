@@ -4,7 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { chromium, expect as expectElement, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -25,6 +25,7 @@ beforeAll(async () => {
         import { createRoot } from 'react-dom/client';
         import { loadCatalog, t } from '@console/i18n';
         import { DateInput } from '/apps/web/src/ui/date/date-input.tsx';
+        import { DateField } from '/apps/web/src/ui/date/date-field.tsx';
         import { AsOfControl } from '/apps/web/src/ui/asof-control/asof-control.tsx';
         await loadCatalog('ko');
         function App() {
@@ -44,7 +45,17 @@ beforeAll(async () => {
             h('button', { type: 'button' }, 'outside'),
           );
         }
-        createRoot(document.getElementById('root')).render(h(StrictMode, null, h(location.search === '?asof' ? AsOf : location.search === '?short' ? ShortWeekday : App)));
+        function Field() {
+          const [value, setValue] = useState('');
+          return h('div', null,
+            h(DateField, { value, onChange: setValue, label: 'Hire date', required: true, today: '2026-11-15',
+              presets: [{ label: 'Today', date: '2026-11-15' }], echo: 'Registered as employed', error: value ? undefined : 'Pick a hire date' }),
+            h('button', { type: 'button', onClick: () => setValue('2026-11-15') }, 'Set by the form'),
+            h('button', { type: 'button', onClick: () => setValue('') }, 'Cleared by the form'),
+          );
+        }
+        const cases = { '?asof': AsOf, '?short': ShortWeekday, '?field': Field };
+        createRoot(document.getElementById('root')).render(h(StrictMode, null, h(cases[location.search] ?? App)));
       ` : undefined,
       configureServer: vite => {
         vite.middlewares.use((req, res, next) => {
@@ -102,6 +113,42 @@ test("the compact as-of picker keeps exact knowledge links and rejects invalid d
   await control.getByRole("button", { name: "오늘로", exact: true }).click();
   await expectElement(trigger).toContainText("2026. 11. 15.");
   await expectElement(control).not.toContainText("알려진 대로");
+});
+
+test("a refused date shows one error, why it was refused, until a date is set or the text is cleared", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}date-test?field`);
+  const input = page.getByRole("textbox", { name: /^Hire date/ });
+  const gap = page.getByText("Pick a hire date", { exact: true });
+  const height = async () => (await page.locator("#root > *").boundingBox())!.height;
+  await expectElement(gap).toBeVisible();
+  const withGap = await height();
+  await input.fill("2026-13-01");
+  await input.blur();
+  await expectElement(page.getByRole("alert")).toHaveText(t("uiDate.bad.month", { month: 13 }));
+  await expectElement(gap).toHaveCount(0);
+  await expectElement(input).toHaveAttribute("aria-invalid", "true");
+  expect(await height(), "the refusal takes the gap's line").toBe(withGap);
+  await page.getByRole("button", { name: /^Today/ }).click();
+  await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
+  await expectElement(page.getByText("Registered as employed")).toBeVisible();
+  await expectElement(page.getByRole("alert")).toHaveCount(0);
+  const withEcho = await height();
+  await input.fill("2026-13-01");
+  await input.blur();
+  await expectElement(page.getByRole("alert")).toBeVisible();
+  expect(await height(), "the refusal takes the echo's line").toBe(withEcho);
+  await input.fill("");
+  await input.blur();
+  await expectElement(page.getByRole("alert")).toHaveCount(0);
+  await expectElement(gap).toBeVisible();
+  // A date set from outside ends the refusal, so the form clearing it afterwards shows its error again.
+  await input.fill("2026-13-01");
+  await input.blur();
+  await page.getByRole("button", { name: "Set by the form" }).click();
+  await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
+  await page.getByRole("button", { name: "Cleared by the form" }).click();
+  await expectElement(input).toHaveValue("");
+  await expectElement(gap).toBeVisible();
 });
 
 test("short-weekday DateInput reverts to formatted weekday on blur without editing", async () => {

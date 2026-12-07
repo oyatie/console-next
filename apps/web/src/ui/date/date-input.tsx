@@ -84,13 +84,18 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, requi
     setText(isDate(value) ? fmtDateInput(value) : value);
   }, [value]);
 
+  // Marks a change this input sends, so its return does not reset the text. An unchanged value never returns, and its
+  // mark would swallow the next equal value from outside (a form clearing the field after a refused date).
+  const mark = (next: string) => {
+    if (next !== value) emittedValue.current = next;
+  };
   const emitDraft = (draft: string) => {
     if (!onDraftChange) return;
-    emittedValue.current = draft;
+    mark(draft);
     onDraftChange(draft);
   };
   const emitValue = (next: string) => {
-    emittedValue.current = next;
+    mark(next);
     onChange(next);
   };
   const pick = (next: string) => {

@@ -36,7 +36,7 @@ date is `""`.
 | Quick pick | `<button>` | The preset's `label`, then a `<span>` with the date it stands for, with its weekday, then the preset's `disabledReason`. |
 | Input and calendar | `DateInput` | See below. It follows the quick picks in the same wrapping row. |
 | Hint line | The hint `<p>` of `Field` | In this order, joined by middle dots: `echo` (only while a date is set), `basis`, the reason of `minFrom` when it sets the floor, the out-of-range sentence when a preset is outside the bounds and no `minFrom` reason is shown, and the unavailable-date sentence when `disabledDates` has entries. Before a date, when none of these and no error is shown, the line holds `echo` unseen and unread (a held hint, see [Field](field.md#anatomy)). |
-| Error line | The error `<p>` of `Field` | `error`. Without it, for a set date that is outside the bounds or blocked: the caller's reason for that bound, or the family's own sentence. Then `remedy`, in a `<span>`. |
+| Error line | The error `<p>` of `Field` | `error`. Without it, for a set date that is outside the bounds or blocked: the caller's reason for that bound, or the family's own sentence. Then `remedy`, in a `<span>`. Not shown while the typed text is refused: the problem line takes its place. |
 | Weekend suggestion | `<p>` | Shown when `suggestWeekday` is set and the date is a Saturday or a Sunday. A sentence, then a `<button class="link">` that changes the date to the next Monday. The Monday is not checked against the bounds or the blocked dates, so the button can set a date that the error line then refuses. Only Saturday and Sunday count as non-working days. |
 
 `DateInput` renders, in one wrapping row:
@@ -130,6 +130,11 @@ Two values in the stylesheet are not tokens: the input's `10.5rem` minimum width
 
 `showErrors={false}` hides the problem line. `DateField` also hides it while its own error line is showing for a
 set value, so one problem is never shown twice.
+
+A field shows one error, the most specific. While the typed text is refused and no date is set, `DateField` shows the
+problem line in place of its error line (the caller's `error`, such as a missing date) and of a held `echo`. Leaving
+the field then moves nothing below it: the refusal takes the line the error or the echo used. The error line comes
+back when the text is cleared; a date set by a quick pick, the calendar or a typed date ends the refusal.
 
 ## Keyboard
 
@@ -238,7 +243,7 @@ What tests the family:
 | Test | Covers |
 |---|---|
 | `date-input.test.tsx` | When typed text is read, what is refused and with which message, `onInvalid`, `onDraftChange`, and that a calendar pick honours the bounds. |
-| `date-input.browser.test.tsx` | In a browser: the calendar's bounds and blocked days, arrow keys, Enter, and focus returning to the button. |
+| `date-input.browser.test.tsx` | In a browser: the calendar's bounds and blocked days, arrow keys, Enter, and focus returning to the button. A `DateField` showing one error for refused text, at the height of the line it replaces, and showing its error again when a form sets a date and then clears it. |
 | `days.test.ts` | Date arithmetic and how typed text is read. |
 | `date-gate.test.ts` | No native date input and no ad hoc locale date formatting in the web source; no ISO date written in a catalog message. |
 | `apps/web/src/ui/canonical.test.tsx` | What `DateField` puts in its one hint line, the error line for a blocked date that is set, and the problem line of `DateInput` as an alert that keeps the caller's description. |
