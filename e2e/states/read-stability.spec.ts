@@ -163,6 +163,8 @@ for (const width of [1440, 1024, 390]) test(`org: populated, loading and failed 
     const r = el.getBoundingClientRect();
     return [r.x, r.y, r.width, r.height].map(Math.round);
   }));
+  // Across two page lives only rows and heights compare: x and width follow the face the text was drawn in.
+  const rows = (boxes: number[][]) => boxes.map(([, y, , height]) => [y, height]);
   try {
     await page.goto("/org");
     await expect(page.getByRole("button", { name: t("structure.export.open"), exact: true })).toBeEnabled();
@@ -189,6 +191,9 @@ for (const width of [1440, 1024, 390]) test(`org: populated, loading and failed 
       expect(action!.y + action!.height).toBeLessThanOrEqual(views!.y + views!.height);
     }
     state = "loading";
+    // The catalog face is `font-display: optional`, so a reload that paints before it arrives keeps the fallback for the
+    // page's life, as a busy machine does: this one always does.
+    await page.route(/\/assets\/catalog-[^/]+\.woff2$/, route => route.abort());
     await page.reload();
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole("group", { name: t("structure.views"), exact: true })).toBeVisible();
@@ -196,13 +201,14 @@ for (const width of [1440, 1024, 390]) test(`org: populated, loading and failed 
     const phase = page.locator('.page__head [data-loading]');
     await expect(phase).toHaveText(t("structure.phase.operatingChip"));
     await expect(phase).toBeHidden();
-    expect(await geometry()).toEqual(populated);
+    const loading = await geometry();
+    expect(rows(loading)).toEqual(rows(populated));
     await expectStable(page, "org: loading head");
     state = "failed";
     held.resolve();
     await expect(page.getByRole("main").getByRole("alert")).toBeVisible({ timeout: 15_000 });
     await expect(head.getByText(t("structure.readFailed"), { exact: true })).toBeVisible();
-    expect(await geometry()).toEqual(populated);
+    expect(await geometry()).toEqual(loading);
     await expectStable(page, "org: failed head");
     await expect(page.getByRole("button", { name: t("structure.export.open"), exact: true })).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("button", { name: t("structure.export.open"), exact: true })).toHaveAccessibleDescription(t("structure.readFailed"));
