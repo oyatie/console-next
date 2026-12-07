@@ -193,3 +193,68 @@ test.each([0, 450])("a read chain spaced %i ms apart cannot hide a control movin
   await expect.poll(() => page.evaluate(() => window.__shifts?.some(shift => shift.control) ?? false)).toBe(true);
   await page.unroute("**/api/v1/chain/*");
 }, 60_000);
+
+/** A typed field over a block that carries a control: a line drawn between them moves the control. */
+async function fieldOverControl() {
+  await page.goto("https://stability.test/");
+  await page.evaluate(() => {
+    document.getElementById("content")!.innerHTML = '<input aria-label="Day"><div id="line"></div><fieldset><button>Continue</button></fieldset>';
+  });
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  return page.getByRole("textbox", { name: "Day" });
+}
+const settle = () => page.evaluate(() => new Promise(resolve => setTimeout(resolve, 600)));
+
+// Playwright's blur() sends no key or pointer: the commit it draws (a refused date's error) was charged as a load
+// to the typing before it once a read had landed in between.
+test("what leaving a typed field draws is its own result after a read landed since the typing", async () => {
+  const day = await fieldOverControl();
+  await day.evaluate(input => { (input as HTMLInputElement).onblur = () => { document.getElementById("line")!.textContent = "Month 13 is not a month."; }; });
+  await day.fill("2026-13-01");
+  await page.evaluate(async () => {
+    await fetch("/api/v1/preview");
+    await new Promise(resolve => setTimeout(resolve, 100));
+  });
+  await day.blur();
+  await settle();
+  expect(await page.evaluate(() => window.__shifts)).toEqual([]);
+});
+
+test.each(["left", "disabled", "removed", "hidden", "inert", "left for a control"] as const)("a read landing after typing still moves a control when the field is %s", async how => {
+  const day = await fieldOverControl();
+  await day.fill("2026-10-26");
+  if (how === "left") await day.blur();
+  await page.evaluate(async how => {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await fetch("/api/v1/late");
+    const field = document.querySelector<HTMLInputElement>("#content input")!;
+    // Chromium blurs the field each way: here that is the read's render, not the user leaving it.
+    if (how === "disabled") field.disabled = true;
+    if (how === "removed") field.remove();
+    if (how === "hidden") field.hidden = true;
+    if (how === "inert") field.inert = true;
+    if (how === "left for a control") document.querySelector<HTMLElement>("#content button")!.focus();
+    document.getElementById("line")!.style.height = "60px";
+  }, how);
+  await settle();
+  expect((await page.evaluate(() => window.__shifts ?? [])).some(shift => shift.control)).toBe(true);
+});
+
+test("a command sent from a typed field keeps its exemption when the page then leaves the field", async () => {
+  const day = await fieldOverControl();
+  await day.evaluate(input => {
+    (input as HTMLInputElement).onkeydown = async e => {
+      if (e.key !== "Enter") return;
+      const sent = fetch("/api/v1/record", { method: "POST" });
+      (input as HTMLInputElement).blur();
+      await sent;
+      await new Promise(resolve => setTimeout(resolve, 100));
+      document.getElementById("content")!.style.marginTop = "200px";
+    };
+  });
+  await day.fill("Synthetic");
+  await day.press("Enter");
+  await page.waitForFunction(() => document.getElementById("content")!.style.marginTop === "200px");
+  await settle();
+  expect(await page.evaluate(() => window.__shifts)).toEqual([]);
+});

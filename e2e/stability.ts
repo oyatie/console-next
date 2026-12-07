@@ -50,8 +50,22 @@ export function recordShifts() {
   // misses it, so this window is kept here too.
   let lastInput = -Infinity;
   let lastTyped = -Infinity;
+  let typedIn: EventTarget | null = null;
   for (const type of ["pointerdown", "mousedown", "keydown"]) addEventListener(type, () => (lastInput = performance.now()), true);
-  addEventListener("input", () => (lastInput = lastTyped = performance.now()), true);
+  addEventListener("input", (e) => {
+    lastInput = lastTyped = performance.now();
+    typedIn = e.target;
+  }, true);
+  // Leaving the field just typed in commits it (a date parsed, its error drawn); with no key or pointer first
+  // (Playwright's blur) nothing else marks it. Only a leave to nowhere that keeps the field focusable: Chromium also
+  // blurs a field the page moves focus from, disables, hides, makes inert or removes (known once that script ends).
+  addEventListener("focusout", (e) => {
+    const field = e.target;
+    if (field !== typedIn || lastInput !== lastTyped || e.relatedTarget !== null || !(field instanceof Element)) return;
+    queueMicrotask(() => {
+      if (field.checkVisibility({ visibilityProperty: true }) && !field.matches(":disabled") && !field.closest("[inert]")) lastInput = lastTyped = performance.now();
+    });
+  }, true);
   // Each interaction until its own response was painted (Event Timing): a shift in that frame is what the input
   // rendered at once, whatever else landed meanwhile.
   const painted: { from: number; to: number }[] = [];
