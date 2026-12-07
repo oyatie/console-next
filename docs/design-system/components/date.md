@@ -36,7 +36,7 @@ date is `""`.
 | Quick pick | `<button>` | The preset's `label`, then a `<span>` with the date it stands for, with its weekday, then the preset's `disabledReason`. |
 | Input and calendar | `DateInput` | See below. It follows the quick picks in the same wrapping row. |
 | Hint line | The hint `<p>` of `Field` | In this order, joined by middle dots: `echo` (only while a date is set), `basis`, the reason of `minFrom` when it sets the floor, the out-of-range sentence when a preset is outside the bounds and no `minFrom` reason is shown, and the unavailable-date sentence when `disabledDates` has entries. Before a date, when none of these and no error is shown, the line holds `echo` unseen and unread (a held hint, see [Field](field.md#anatomy)). |
-| Error line | The error `<p>` of `Field` | `error`. Without it, for a set date that is outside the bounds or blocked: the caller's reason for that bound, or the family's own sentence. Then `remedy`, in a `<span>`. Not shown while the typed text is refused: the problem line takes its place. |
+| Error line | The error `<p>` of `Field` | `error`. Without it, for a set date that is outside the bounds or blocked: the caller's reason for that bound, or the family's own sentence. Then `remedy`, in a `<span>`. Not shown while the problem line is on screen and no date is set: the problem line takes its place. |
 | Weekend suggestion | `<p>` | Shown when `suggestWeekday` is set and the date is a Saturday or a Sunday. A sentence, then a `<button class="link">` that changes the date to the next Monday. The Monday is not checked against the bounds or the blocked dates, so the button can set a date that the error line then refuses. Only Saturday and Sunday count as non-working days. |
 
 `DateInput` renders, in one wrapping row:
@@ -131,10 +131,12 @@ Two values in the stylesheet are not tokens: the input's `10.5rem` minimum width
 `showErrors={false}` hides the problem line. `DateField` also hides it while its own error line is showing for a
 set value, so one problem is never shown twice.
 
-A field shows one error, the most specific. While the typed text is refused and no date is set, `DateField` shows the
-problem line in place of its error line (the caller's `error`, such as a missing date) and of a held `echo`. Leaving
-the field then moves nothing below it: the refusal takes the line the error or the echo used. The error line comes
-back when the text is cleared; a date set by a quick pick, the calendar or a typed date ends the refusal.
+A field shows one error. While the problem line is on screen and no date is set, `DateField` shows it in place of its
+error line (the caller's `error`, such as a missing date) and of a held `echo`: the refusal takes the line they used,
+so leaving the field moves nothing below it. When the problem line goes (the person types again, the text is cleared,
+a date is set, or new bounds let the text in), the error line or the held echo takes the line back in the same frame.
+`DateInput` reports the problem line through `onProblemShown` before paint. A caller whose error names the allowed
+window also passes it as `minReason` or `maxReason`, so a refused date still names the window.
 
 ## Keyboard
 
@@ -347,6 +349,7 @@ and no container query.
 | `onBlur` | no | `FocusEventHandler<HTMLInputElement>` |  |  |
 | `onDraftChange` | no | `(text: string) => void` |  | Keep incomplete text in specialized import rows; ordinary fields only receive valid business dates. |
 | `onInvalid` | no | `(invalid: boolean) => void` |  | Whether the last committed text was refused (unreadable, outside the bounds, blocked): an optional field's form holds its save on it. |
+| `onProblemShown` | no | `(shown: boolean) => void` |  | Whether the problem line is on screen, told before paint so a field's own error can give up its line in the same frame. |
 | `onKeyDown` | no | `KeyboardEventHandler<HTMLInputElement>` |  |  |
 | `required` | no | `boolean` | `false` |  |
 | `showErrors` | no | `boolean` | `true` |  |

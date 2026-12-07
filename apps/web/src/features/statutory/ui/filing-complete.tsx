@@ -72,7 +72,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
         </>}
         {action === "COMPLETE" && <>
         <DateField label={t("statutory.completedOn")} required value={date} onChange={setDate} today={today} min={task.opens_on ?? task.effective_date} max={today}
-          presets={[{ label: t("statutory.today"), date: today }]} error={tried && !validDate ? t("statutory.requiredDate") : undefined} />
+          minReason={t("statutory.requiredDate")} maxReason={t("statutory.requiredDate")} presets={[{ label: t("statutory.today"), date: today }]} error={tried && !validDate ? t("statutory.requiredDate") : undefined} />
         {task.basis?.remuneration_required && <Field label={t("statutory.remuneration")} required error={tried && !validAmount ? t("statutory.requiredRemuneration") : undefined}>{(p) => <TextInput {...p} type="number" min={0} step={1} value={remuneration} onChange={(e) => setRemuneration(e.target.value)} />}</Field>}
         <Field label={t("statutory.receiptNumber")} required={false}>{(p) => <TextInput {...p} value={number} onChange={(e) => setNumber(e.target.value)} maxLength={100} />}</Field>
         {needsCode && <SelectField label={t("statutory.lossCode")} placeholder={t("statutory.pickCode")} value={code} onChange={setCode}

@@ -58,11 +58,10 @@ export function DateField({ label, required, value, onChange, onInvalid, today, 
   const out = filled && !inBounds(value, min, max);
   const unavailable = filled && (out || disabled.has(value));
   const next = filled && suggestWeekday ? nextWeekday(value) : null;
-  // One error per field: while the typed text is refused, the input's own line says why, in place of the caller's error
-  // and of a held echo, until the text is cleared or a date is set (by any means, so a later reset shows the error).
-  const [refused, setRefused] = useState(false);
-  if (refused && filled) setRefused(false);
-  const yields = refused && !filled && showErrors;
+  // One error per field: while the input's own line says why its text was refused, the caller's error and a held echo
+  // give it their line, and take it back the moment that line goes (typing again, bounds that now let the text in).
+  const [problemShown, setProblemShown] = useState(false);
+  const yields = problemShown && !filled;
   const shown = yields ? undefined : error ?? (unavailable ? (out && below != null && min !== undefined && value < min ? below : out && maxReason != null && max !== undefined && value > max ? maxReason : out ? t("uiDate.outOfRange") : t("uiDate.disabled")) : undefined);
   const details = [
     filled ? echo : null,
@@ -106,10 +105,8 @@ export function DateField({ label, required, value, onChange, onInvalid, today, 
               id={p.id}
               value={value}
               onChange={onChange}
-              onInvalid={(invalid) => {
-                setRefused(invalid);
-                onInvalid?.(invalid);
-              }}
+              onInvalid={onInvalid}
+              onProblemShown={setProblemShown}
               required={p.required}
               today={today}
               min={min}

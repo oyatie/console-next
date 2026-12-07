@@ -47,11 +47,13 @@ beforeAll(async () => {
         }
         function Field() {
           const [value, setValue] = useState('');
+          const [min, setMin] = useState('2026-11-10');
           return h('div', null,
-            h(DateField, { value, onChange: setValue, label: 'Hire date', required: true, today: '2026-11-15',
+            h(DateField, { value, onChange: setValue, label: 'Hire date', required: true, today: '2026-11-15', min,
               presets: [{ label: 'Today', date: '2026-11-15' }], echo: 'Registered as employed', error: value ? undefined : 'Pick a hire date' }),
             h('button', { type: 'button', onClick: () => setValue('2026-11-15') }, 'Set by the form'),
             h('button', { type: 'button', onClick: () => setValue('') }, 'Cleared by the form'),
+            h('button', { type: 'button', onClick: () => setMin('2026-11-01') }, 'Allow earlier dates'),
           );
         }
         const cases = { '?asof': AsOf, '?short': ShortWeekday, '?field': Field };
@@ -115,7 +117,7 @@ test("the compact as-of picker keeps exact knowledge links and rejects invalid d
   await expectElement(control).not.toContainText("알려진 대로");
 });
 
-test("a refused date shows one error, why it was refused, until a date is set or the text is cleared", async () => {
+test("a refused date shows one error, why it was refused, while that line is on screen", async () => {
   await page.goto(`${server.resolvedUrls!.local[0]}date-test?field`);
   const input = page.getByRole("textbox", { name: /^Hire date/ });
   const gap = page.getByText("Pick a hire date", { exact: true });
@@ -128,6 +130,21 @@ test("a refused date shows one error, why it was refused, until a date is set or
   await expectElement(gap).toHaveCount(0);
   await expectElement(input).toHaveAttribute("aria-invalid", "true");
   expect(await height(), "the refusal takes the gap's line").toBe(withGap);
+  // Typing again hides the refusal until the next commit: the gap takes its line back, so leaving moves nothing.
+  await input.fill("2026-11-1");
+  await expectElement(page.getByRole("alert")).toHaveCount(0);
+  await expectElement(gap).toBeVisible();
+  expect(await height(), "the gap keeps the line while the text is retyped").toBe(withGap);
+  // Bounds that now let the refused text in end the refusal: the field is not left without an error.
+  await input.fill("2026-11-05");
+  await input.blur();
+  await expectElement(page.getByRole("alert")).toHaveText(t("uiDate.outOfRange"));
+  await page.getByRole("button", { name: "Allow earlier dates" }).click();
+  await expectElement(page.getByRole("alert")).toHaveCount(0);
+  await expectElement(gap).toBeVisible();
+  await expectElement(input).toHaveAttribute("aria-invalid", "true");
+  await input.fill("");
+  await input.blur();
   await page.getByRole("button", { name: /^Today/ }).click();
   await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
   await expectElement(page.getByText("Registered as employed")).toBeVisible();
