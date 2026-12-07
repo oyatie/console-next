@@ -7,6 +7,9 @@ import {join} from "node:path";
 import test from "node:test";
 import { flakyTests, reportFailed, reportIdentities, specRows } from "./e2e-live-report.mjs";
 
+// Spawned reports keep their made-up results out of the real job summary.
+const { GITHUB_STEP_SUMMARY: _, ...ownSummary } = process.env;
+
 const result = (status, expectedStatus = "passed") => ({
   projectName: "parallel",
   status,
@@ -57,8 +60,10 @@ test("a test that passed only on its retry is named for the fix list; one that f
   const report = join(directory, "report.json");
   const run = specs => {
     writeFileSync(report, JSON.stringify({ suites: [{ file: "a.spec.ts", specs }] }));
-    return spawnSync(process.execPath, [join(import.meta.dirname, "e2e-live-report.mjs"), report], { encoding: "utf8" });
+    return spawnSync(process.execPath, [join(import.meta.dirname, "e2e-live-report.mjs"), report], { encoding: "utf8", env: ownSummary });
   };
+  assert.deepEqual(flakyTests([{ suites: [{ file: "b.spec.ts", title: "b.spec.ts", suites: [{ title: "group", specs: [spec("flake", 4, tries("failed", "passed"))] }] }] }]),
+    ["firefox/b.spec.ts:4 › group › flake"], "describe titles keep tests from one loop apart");
   const flaky = run([spec("steady", 3, tries("passed")), spec("flake", 7, tries("failed", "passed"))]);
   assert.equal(flaky.status, 0, flaky.stderr);
   assert.deepEqual(flakyTests([JSON.parse(readFileSync(report, "utf8"))]), ["firefox/a.spec.ts:7 › flake"]);
@@ -110,7 +115,7 @@ test("the shard command rejects missing and surplus executions even when every r
   writeFileSync(expected, JSON.stringify(reportIdentities([{specs: [spec("first"), spec("second")]}])));
   for (const [ids, passes] of [[["first", "second"], true], [["first"], false], [["first", "second", "third"], false]]) {
     writeFileSync(report, JSON.stringify({suites: [{file: "a.spec.ts", specs: ids.map(spec)}]}));
-    const run = spawnSync(process.execPath, [join(import.meta.dirname, "e2e-live-report.mjs"), "--expected", expected, report], {encoding: "utf8"});
+    const run = spawnSync(process.execPath, [join(import.meta.dirname, "e2e-live-report.mjs"), "--expected", expected, report], {encoding: "utf8", env: ownSummary});
     assert.equal(run.status, passes ? 0 : 1, run.stderr);
     if (!passes) assert.match(run.stderr, /test identities differ/);
   }

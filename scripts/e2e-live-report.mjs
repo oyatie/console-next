@@ -42,15 +42,15 @@ export function specRows(reports) {
   return [...rows.values()].sort((a, b) => a.spec.localeCompare(b.spec));
 }
 
-/** Every test that passed only on its retry, as `browser project/file:line › title`, for the fix list. */
+/** Every test that passed only on its retry, as `project/file:line › describe › title`, for the fix list. */
 export function flakyTests(reports) {
   const names = [];
-  const visit = (suite, inheritedFile) => {
+  const visit = (suite, inheritedFile, describes = []) => {
     const file = suite.file ?? inheritedFile;
     for (const spec of suite.specs ?? []) for (const test of spec.tests ?? []) {
-      if (test.status === "flaky") names.push(`${test.projectName}/${spec.file ?? file}:${spec.line} › ${spec.title}`);
+      if (test.status === "flaky") names.push(`${test.projectName}/${spec.file ?? file}:${spec.line} › ${[...describes, spec.title].join(" › ")}`);
     }
-    for (const child of suite.suites ?? []) visit(child, file);
+    for (const child of suite.suites ?? []) visit(child, file, [...describes, child.title]);
   };
   for (const report of reports) for (const suite of report.suites ?? []) visit(suite);
   return names.sort();
