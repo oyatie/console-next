@@ -349,8 +349,8 @@ and no container query.
 | `onBlur` | no | `FocusEventHandler<HTMLInputElement>` |  |  |
 | `onDraftChange` | no | `(text: string) => void` |  | Keep incomplete text in specialized import rows; ordinary fields only receive valid business dates. |
 | `onInvalid` | no | `(invalid: boolean) => void` |  | Whether the last committed text was refused (unreadable, outside the bounds, blocked): an optional field's form holds its save on it. |
-| `onProblemShown` | no | `(shown: boolean) => void` |  | Whether the problem line is on screen, told before paint so a field's own error can give up its line in the same frame. |
 | `onKeyDown` | no | `KeyboardEventHandler<HTMLInputElement>` |  |  |
+| `onProblemShown` | no | `(shown: boolean) => void` |  | Whether the problem line is on screen, told before paint so a field's own error can give up its line in the same frame. |
 | `required` | no | `boolean` | `false` |  |
 | `showErrors` | no | `boolean` | `true` |  |
 | `today` | no | `string` | `todayKst()` |  |
