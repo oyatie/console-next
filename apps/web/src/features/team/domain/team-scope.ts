@@ -12,7 +12,6 @@ export type TeamSearch = {
   view?: TeamView;
   scopeId?: string;
   status?: TeamStatusFilter;
-  q?: string;
   sort?: string;
   sel?: string;
 };

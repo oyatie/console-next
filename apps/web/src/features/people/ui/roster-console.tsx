@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
@@ -7,7 +7,6 @@ import { t } from "@console/i18n";
 import { HeartPulse, SlidersHorizontal, Upload } from "lucide-react";
 import { chunk } from "../../../lib/chunk-guard";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
-import { read } from "../../../lib/query";
 import { QueryState } from "../../../lib/react/query-state";
 import { isImeKey } from "../../../lib/pure/ime";
 import { myAccessQuery } from "../../../reference/authz/api";
@@ -30,12 +29,11 @@ import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { SortControl } from "../../../ui/sort-control/sort-control";
-import { fetchAllConsoleRows } from "../api/peek";
 import { type RosterOrder } from "../domain/roster-order";
 import { ExitTabs, VoidedList } from "./exit-tabs";
 import { PeopleJump } from "./people-jump";
 import { ConsoleColumnsBody } from "./roster-console-columns";
-import { buildConsoleStatusSegments, buildStatItems, CHOSUNG, filterConsoleRows, toOrderField, type EmpType } from "./roster-console-data";
+import { buildConsoleStatusSegments, buildStatItems, CHOSUNG, toOrderField, type EmpType } from "./roster-console-data";
 import { RosterConsoleRail } from "./roster-console-rail";
 import { RosterEmpty } from "./roster-empty";
 import { RosterFirstRun } from "./roster-first-run";
@@ -53,7 +51,6 @@ const RegisterExport = lazy(() => chunk(import("./register-export")).then(m => (
 const route = getRouteApi("/app/people");
 
 type Employee = components["schemas"]["Employee"];
-const EMPTY_EMPLOYEES: Employee[] = [];
 const PHONE_MQ = "(max-width: 767px)";
 const subscribePhone = (cb: () => void) => {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
@@ -71,7 +68,9 @@ export function RosterConsole({
   manage: boolean; scoped?: boolean; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
 }) {
   const {
-    contractWindow, soonDays, search, navigate, today, status, review, unit, ids, open, openUnit, select, selectRelated,
+    contractWindow, soonDays, search, navigate, today, status, review, unit, ids,
+    empTypes, setEmpTypes, activeChosung, setActiveChosung,
+    open, openUnit, select, selectRelated,
     full, expand, restore, unitTrigger, unitItems, selectedUnit, sort, q, exitView, setExitView, sel, setSel,
     recorded, batch, setBatch, rescinding, setRescinding, setRecorded, rescindReady, r, view, setFilter,
     find, reset, viewFilters, applyView, closePaste, bulkDone, openRecord, scroller, scrollRef, onRowFocus, filtered, customFilters, sameName, onRowAction,
@@ -80,8 +79,6 @@ export function RosterConsole({
   const isPhone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, getPhoneServerSnapshot);
   const [colsOpen, setColsOpen] = useState(false);
   const [expandedEntities, setExpandedEntities] = useState<Set<string>>(() => new Set());
-  const [empTypes, setEmpTypes] = useState<Set<EmpType>>(() => new Set());
-  const [activeChosung, setActiveChosung] = useState<string | null>(null);
   const findInputRef = useRef<HTMLDivElement>(null);
   const access = useQuery(myAccessQuery);
   const { peopleAccess } = route.useRouteContext();
@@ -90,25 +87,8 @@ export function RosterConsole({
   const unitsQ = useQuery(unitsQuery);
   const entities = entitiesQ.data?.items ?? [];
   const total = r.total;
-  const hasClientFilter = empTypes.size > 0 || activeChosung !== null;
   const firstOffset = (r.list.data?.pages[0] as { offset?: number } | undefined)?.offset ?? 0;
-  const needsFullRoster =
-    hasClientFilter &&
-    !r.loading &&
-    !r.list.isError &&
-    (firstOffset > 0 || Boolean(r.list.hasNextPage) || (total !== undefined && r.rows.length < total));
-  const fullRoster = useQuery({
-    ...read("/api/v1/employees", () => fetchAllConsoleRows(r.query), { ...r.query, scope: "console-full" }),
-    enabled: needsFullRoster,
-    staleTime: 30_000,
-    refetchOnWindowFocus: false,
-    retry: false,
-  });
-  const sourceRows = needsFullRoster ? (fullRoster.data ?? EMPTY_EMPLOYEES) : r.rows;
-  const displayedRows = useMemo(
-    () => filterConsoleRows(sourceRows, { empTypes, activeChosung }),
-    [sourceRows, empTypes, activeChosung],
-  );
+  const displayedRows = r.rows;
 
   if (search.export === "register") {
     return (
@@ -120,20 +100,20 @@ export function RosterConsole({
 
   const voided = status === "EXITED" && exitView === "voided";
   const firstRun = !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
-  const clearLocalFilters = () => { setEmpTypes(new Set()); setActiveChosung(null); };
-  const resetAll = () => { clearLocalFilters(); reset(); };
   const toggleEntityExpand = (id: string) => setExpandedEntities(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const activeFilterCount = (unit ? 1 : 0) + (ids.length > 0 ? 1 : 0) + empTypes.size + review.length + (activeChosung ? 1 : 0);
   const registerMissingCount = r.review.totals.register ?? 0;
   const contractSoonCount = r.review.totals.contractSoon ?? 0;
-  const effectiveOffset = hasClientFilter ? 0 : firstOffset;
-  const rowIndexMap = new Map(displayedRows.map((row, idx) => [row.id, effectiveOffset + idx + 1]));
-  const rangeStart = displayedRows.length > 0 ? effectiveOffset + 1 : 0;
-  const rangeEnd = displayedRows.length > 0 ? effectiveOffset + displayedRows.length : 0;
-  const rangeTotal = hasClientFilter ? displayedRows.length : (total ?? displayedRows.length);
+  const rowIndexMap = new Map(displayedRows.map((row, idx) => [row.id, firstOffset + idx + 1]));
+  const rangeStart = displayedRows.length > 0 ? firstOffset + 1 : 0;
+  const rangeEnd = displayedRows.length > 0 ? firstOffset + displayedRows.length : 0;
+  const rangeTotal = total ?? displayedRows.length;
   const missingViewCount = displayedRows.filter(e => e.register_review_required || e.identity_review_required || !e.employment_type).length;
-  const openPerson = open ? (sourceRows.find(e => e.id === open) ?? r.rows.find(e => e.id === open)) : undefined;
-  const listQ = needsFullRoster && fullRoster.isError ? { ...r.list, error: fullRoster.error, data: undefined } : r.list;
+  const empTypeCount = (code: EmpType) =>
+    r.facets
+      ? (r.facets.employment_type.find(item => item.value === code)?.count ?? 0)
+      : displayedRows.filter(e => e.employment_type === code).length;
+  const openPerson = open ? r.rows.find(e => e.id === open) : undefined;
   const order = toOrderField(sort);
   const dataHealthLabel = t("roster.head.dataHealth");
   const sortControl = (
@@ -145,12 +125,12 @@ export function RosterConsole({
     />
   );
   // In the head it stays outside the list's read: kept in place when the list fails, offered only with the list it filters.
-  const savedViews = <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={viewFilters} onApply={filters => { clearLocalFilters(); applyView(filters); }} />;
+  const savedViews = <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={viewFilters} onApply={applyView} />;
 
   return (
     <ListRecord
       tabs={tabs}
-      q={listQ}
+      q={r.list}
       head={{
         title: t("roster.head.title"),
         titleId: "people-title",
@@ -169,8 +149,8 @@ export function RosterConsole({
       // A phone moves the sort and saved views together to the filter bar, which comes with the read list, so the head keeps one row.
       tools={!isPhone || (Boolean(r.list.error) && !r.list.data) ? <div className={s.consoleDesktopTools}>{!isPhone ? sortControl : null}{savedViews}</div> : undefined}
       stats={!firstRun ? <StatRow label={t("people.stat.label")} items={buildStatItems({ status, review, statusTotals: r.status.totals, registerMissingCount, setFilter })} /> : undefined}
-      rail={!firstRun ? <RosterConsoleRail entities={entitiesQ.isPending ? undefined : entities} facets={r.facets} unit={unit} idsActive={ids.length > 0} expandedEntities={expandedEntities} toggleEntityExpand={toggleEntityExpand} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} registerMissingCount={registerMissingCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={activeFilterCount} q={q} status={status} setFilter={setFilter} resetAll={resetAll} phoneTools={isPhone ? <>{sortControl}{savedViews}</> : undefined} /> : undefined}
-      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexRange start={rangeStart} end={rangeEnd} total={rangeTotal} shown={displayedRows.length > 0} />} prev={{ label: t("people.index.prev"), disabled: hasClientFilter || firstOffset <= 0, onPress: () => scroller.current?.scrollBy({ top: -400, behavior: "smooth" }) }} next={{ label: t("people.index.next"), disabled: hasClientFilter || !r.list.hasNextPage, onPress: () => { if (r.list.hasNextPage && !r.list.isFetchingNextPage) void r.list.fetchNextPage(); } }} /> : undefined}
+      rail={!firstRun ? <RosterConsoleRail entities={entitiesQ.isPending ? undefined : entities} facets={r.facets} unit={unit} idsActive={ids.length > 0} expandedEntities={expandedEntities} toggleEntityExpand={toggleEntityExpand} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} registerMissingCount={registerMissingCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={activeFilterCount} q={q} status={status} setFilter={setFilter} resetAll={reset} phoneTools={isPhone ? <>{sortControl}{savedViews}</> : undefined} /> : undefined}
+      indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexRange start={rangeStart} end={rangeEnd} total={rangeTotal} shown={displayedRows.length > 0} />} prev={{ label: t("people.index.prev"), disabled: firstOffset <= 0, onPress: () => scroller.current?.scrollBy({ top: -400, behavior: "smooth" }) }} next={{ label: t("people.index.next"), disabled: !r.list.hasNextPage, onPress: () => { if (r.list.hasNextPage && !r.list.isFetchingNextPage) void r.list.fetchNextPage(); } }} /> : undefined}
       notes={
         <>
           {contractWindow.isError ? <QueryState q={contractWindow} inline>{() => null}</QueryState> : null}
@@ -199,12 +179,12 @@ export function RosterConsole({
               label={t("people.table")}
               rows={displayedRows}
               rowIndex={(row: Employee) => rowIndexMap.get(row.id) ?? 1}
-              total={hasClientFilter ? displayedRows.length : total}
-              hasMore={!hasClientFilter && !r.loading && r.list.hasNextPage}
+              total={total}
+              hasMore={!r.loading && r.list.hasNextPage}
               loadingMore={r.list.isFetchingNextPage}
               onLoadMore={() => void (r.list.hasNextPage && !r.list.isFetchingNextPage && r.list.fetchNextPage())}
-              loading={r.loading || (needsFullRoster && fullRoster.isPending)}
-              empty={(r.list.error && !r.list.data) || (needsFullRoster && fullRoster.isPending) ? null : (filtered || hasClientFilter) ? <RosterEmpty q={q} narrowed={Boolean(unit || status !== "current" || review.length || hasClientFilter)} exited={status === "EXITED"} manage={manage} onReset={customFilters || hasClientFilter ? resetAll : undefined} onExited={() => setFilter({ status: "EXITED", review: [], unit: null })} /> : <EmptyState title={t("people.empty.title")} reason={t("people.empty.reason")} actions={manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined} />}
+              loading={r.loading}
+              empty={(r.list.error && !r.list.data) ? null : filtered ? <RosterEmpty q={q} narrowed={Boolean(unit || status !== "current" || review.length || empTypes.size > 0 || activeChosung)} exited={status === "EXITED"} manage={manage} onReset={customFilters ? reset : undefined} onExited={() => setFilter({ status: "EXITED", review: [], unit: null })} /> : <EmptyState title={t("people.empty.title")} reason={t("people.empty.reason")} actions={manage ? <Link className={buttonClass("primary")} to="/people/new" search={{}}>{t("people.register")}</Link> : undefined} />}
               onRowAction={onRowAction}
               onRowFocus={onRowFocus}
               rowKeys={{ onOpen: openRecord }}
@@ -232,9 +212,9 @@ export function RosterConsole({
           <ListSummaryFooter
             start={
               <>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "REGULAR"), count: displayedRows.filter(e => e.employment_type === "REGULAR").length })}</bdi>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "CONTRACT"), count: displayedRows.filter(e => e.employment_type === "CONTRACT").length })}</bdi>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "PART_TIME"), count: displayedRows.filter(e => e.employment_type === "PART_TIME").length })}</bdi>
+                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "REGULAR"), count: empTypeCount("REGULAR") })}</bdi>
+                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "CONTRACT"), count: empTypeCount("CONTRACT") })}</bdi>
+                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "PART_TIME"), count: empTypeCount("PART_TIME") })}</bdi>
                 {r.changed ? <Button size="sm" variant="ghost" onClick={() => void r.list.refetch()}>{t("roster.changed")}</Button> : null}
               </>
             }
