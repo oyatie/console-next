@@ -76,3 +76,9 @@ test("until the replaced change is read, and for a change that replaces none, th
     expect(html).toContain(t("approvals.related.title"));
   }
 });
+
+test("the document head names the change kind beside the code and the eyebrow names its state", async () => {
+  const html = await render(routed);
+  expect(html).toContain(t("orgChange.docType", { kind: t("enum.orgChangeKind.REORG") }));
+  expect(html).toContain(t("orgChange.docState", { status: t("enum.orgChangeStatus.IN_APPROVAL") }));
+});

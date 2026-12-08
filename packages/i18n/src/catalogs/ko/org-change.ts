@@ -11,6 +11,8 @@ export const koOrgChange: Record<keyof typeof enOrgChange, string> = {
   "orgChange.sole.offerChanged": "결재 내용이 바뀌어 승인하지 않았습니다. 바뀐 내용을 확인하고 다시 승인하십시오.",
   "orgChange.sole.stepUpFailed": "패스키 확인에 실패해 승인하지 않았습니다. 다시 패스키로 확인하십시오.",
   "orgChange.subject": "조직 변경",
+  "orgChange.docType": "조직 변경 · {kind}",
+  "orgChange.docState": "조직 변경 · {status}",
   "orgChange.list.range": "{from} ~ {to}",
   "orgChange.timeline.scheduled": "예정",
   // Title (one phrase in the list, the record and its receipts)

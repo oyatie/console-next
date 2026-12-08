@@ -6,7 +6,8 @@ import type { Node, Place } from "../../../reference/org/domain/structure";
 import { UnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { DeptPanel } from "./dept-panel";
 
-const { counts } = vi.hoisted(() => ({ counts: vi.fn(() => "shared-unit-counts") }));
+const { counts, experience } = vi.hoisted(() => ({ counts: vi.fn(() => "shared-unit-counts"), experience: { id: "baseline" } }));
+vi.mock("../../../experience/dom", () => ({ useActiveExperienceId: () => experience.id }));
 vi.mock("../../../reference/org/present", () => ({ unitCounts: counts }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
 vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useNavigate: () => vi.fn() }) }));
@@ -15,7 +16,10 @@ vi.mock("../../../reference/org/ui/structure-members", () => ({ Members: () => n
 vi.mock("../../../reference/org/ui/order-buttons", () => ({ OrderButtons: () => null }));
 vi.mock("./unit-history", () => ({ UnitHistory: () => null }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => counts.mockClear());
+beforeEach(() => {
+  counts.mockClear();
+  experience.id = "baseline";
+});
 
 const child: Node = { id: "child", kind: "DEPARTMENT", name: "품질팀", children: [], headcount: 136, direct_headcount: 136, dispatched_headcount: 0, chips: [] };
 const node: Node = { ...child, id: "unit", name: "본사", children: [child], headcount: 148, direct_headcount: 12, code: "HQ" };
@@ -61,6 +65,12 @@ test("historical department facts offer no edit actions", () => {
 
 test.each([true, false])("department name edit preserves a refused server draft decision (setup %s)", setup => {
   expect(render(setup, false, false)).not.toContain('id="act-dept-rename"');
+});
+
+// Console's pane head already names the kind, and its board draws no kind tag on the record; Classic's pane head names the unit.
+test.each([["console", 0], ["baseline", 1]] as const)("the %s record tags the department's kind %i time(s)", (id, count) => {
+  experience.id = id;
+  expect(render(false).match(new RegExp(`<span class="chip chip--neutral">${t("orgUnit.kind")}</span>`, "g")) ?? []).toHaveLength(count);
 });
 
 test("department employee anchors and headings follow the glossary", () => {

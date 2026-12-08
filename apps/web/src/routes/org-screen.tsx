@@ -1,4 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
+import { myAccessQuery } from "../reference/authz/api";
+import { accessRefusal } from "../reference/authz/domain/access";
 import { AccessGate } from "../reference/authz/ui/access-gate";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
@@ -31,8 +33,10 @@ function Proposal() {
  * sheets (org slice, the entity slice's workplace panel and sheets through the slots) and the proposal card a link may name. Routes compose slices; slices never import each other.
  */
 const route = getRouteApi("/app/org");
+const WORKPLACE_EDIT = { domain: "org", level: "edit" } as const;
 export function OrgScreen() {
   const { act } = route.useSearch();
+  const access = useQuery(myAccessQuery);
   const content = (
     <StructureSlots.Provider value={slots}>
       <StructurePage
@@ -42,5 +46,7 @@ export function OrgScreen() {
       />
     </StructureSlots.Provider>
   );
-  return act?.startsWith("wp-") ? <AccessGate domain="org" level="edit" layout="grid">{content}</AccessGate> : content;
+  // The route's own gate has read these grants and shows their notices; a workplace sheet's gate stands only to refuse.
+  const refused = act?.startsWith("wp-") && (!access.data || accessRefusal(access.data, WORKPLACE_EDIT) !== null);
+  return refused ? <AccessGate {...WORKPLACE_EDIT} layout="grid">{content}</AccessGate> : content;
 }
