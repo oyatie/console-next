@@ -55,7 +55,8 @@ test("every face a source stylesheet declares is optional, and only app.css brin
 describe("a dev server without the app's config", () => {
   let server: ViteDevServer;
   beforeAll(async () => {
-    server = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, hmr: false, watch: null } });
+    server = await createServer({ configFile: false, cacheDir: ".cache/font-policy-test", logLevel: "silent", optimizeDeps: { noDiscovery: true },
+      server: { middlewareMode: true, hmr: false, watch: null } });
   }, 30_000);
   afterAll(() => server?.close());
   test("serves every Pretendard face optional too", async () => {
