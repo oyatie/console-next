@@ -91,11 +91,15 @@ export async function buildTenant(browser: Browser, storageState: Seed) {
       await admin.getByRole("button", { name: "명부 반영: 신규 200명 · 갱신 0명" }).click();
       const response = await applied;
       expect([200, 202]).toContain(response.status());
+      const done = admin.getByRole("heading", { name: "명부를 반영했습니다" });
+      // Reload only once the screen has taken the answer: a report puts the run in the address and a job is kept to
+      // resume. A reload before that lands on a fresh upload, which no longer follows the run.
+      await expect(done.or(admin.getByRole("heading", { name: "명부 반영 중" }))).toBeVisible();
       // Resume the active job when a delayed event-stream frame leaves the progress view behind.
       await expect(async () => {
-        if (await admin.getByRole("heading", { name: "명부를 반영했습니다" }).isVisible()) return;
+        if (await done.isVisible()) return;
         await admin.reload();
-        await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible({ timeout: 10_000 });
+        await expect(done).toBeVisible({ timeout: 10_000 });
       }).toPass({ timeout: 300_000, intervals: [5000] });
       await expect(admin.getByText("신규 200명 · 갱신 0명 · 건너뜀 0명")).toBeVisible();
     }
