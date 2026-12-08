@@ -7,7 +7,7 @@ import { queryView } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
 import { ExperienceSwitch } from "../../ui/patterns/pattern-shell";
 import { ApiError, authzQuery, granted, myAccessQuery } from "../../reference/authz/api";
-import { type PeopleView } from "./ui/people-head";
+type PeopleView = "employees" | "accounts";
 import { RosterPage } from "./ui/roster-page";
 import s from "./ui/roster.module.css";
 import { PEOPLE_TABS, type PeopleTab } from "./domain/people-tabs";
