@@ -48,8 +48,9 @@ beforeAll(async () => {
         function Field() {
           const [value, setValue] = useState('');
           const [min, setMin] = useState('2026-11-10');
-          return h('div', null,
-            h(DateField, { value, onChange: setValue, label: 'Hire date', required: true, today: '2026-11-15', min,
+          const [held, setHeld] = useState(false);
+          return h('div', { 'data-save-held': held ? 'true' : undefined },
+            h(DateField, { value, onChange: setValue, onInvalid: setHeld, label: 'Hire date', required: true, today: '2026-11-15', min,
               presets: [{ label: 'Today', date: '2026-11-15' }], echo: 'Registered as employed', error: value ? undefined : 'Pick a hire date' }),
             h('button', { type: 'button', onClick: () => setValue('2026-11-15') }, 'Set by the form'),
             h('button', { type: 'button', onClick: () => setValue('') }, 'Cleared by the form'),
@@ -135,14 +136,17 @@ test("a refused date shows one error, why it was refused, while that line is on 
   await expectElement(page.getByRole("alert")).toHaveCount(0);
   await expectElement(gap).toBeVisible();
   expect(await height(), "the gap keeps the line while the text is retyped").toBe(withGap);
-  // Bounds that now let the refused text in end the refusal: the field is not left without an error.
+  // Bounds that now let the refused text in take it: the form holds the date the field shows, and nothing holds its save.
   await input.fill("2026-11-05");
   await input.blur();
   await expectElement(page.getByRole("alert")).toHaveText(t("uiDate.outOfRange"));
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(1);
   await page.getByRole("button", { name: "Allow earlier dates" }).click();
   await expectElement(page.getByRole("alert")).toHaveCount(0);
-  await expectElement(gap).toBeVisible();
-  await expectElement(input).toHaveAttribute("aria-invalid", "true");
+  await expectElement(gap).toHaveCount(0);
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(0);
+  await expectElement(input).toHaveValue(fmtDateInput("2026-11-05"));
+  await expectElement(input).not.toHaveAttribute("aria-invalid", "true");
   await input.fill("");
   await input.blur();
   await page.getByRole("button", { name: /^Today/ }).click();
@@ -158,14 +162,23 @@ test("a refused date shows one error, why it was refused, while that line is on 
   await input.blur();
   await expectElement(page.getByRole("alert")).toHaveCount(0);
   await expectElement(gap).toBeVisible();
-  // A date set from outside ends the refusal, so the form clearing it afterwards shows its error again.
+  // A date set from outside ends the refusal and its hold, so the form clearing it afterwards shows its error again.
   await input.fill("2026-13-01");
   await input.blur();
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(1);
   await page.getByRole("button", { name: "Set by the form" }).click();
   await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(0);
   await page.getByRole("button", { name: "Cleared by the form" }).click();
   await expectElement(input).toHaveValue("");
   await expectElement(gap).toBeVisible();
+  // So does a quick pick.
+  await input.fill("2026-13-01");
+  await input.blur();
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Today/ }).click();
+  await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(0);
 });
 
 test("short-weekday DateInput reverts to formatted weekday on blur without editing", async () => {

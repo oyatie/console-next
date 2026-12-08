@@ -82,7 +82,7 @@ export function DateField({ label, required, value, onChange, onInvalid, today, 
             {presets && presets.length > 0 && (
               <div role="group" aria-label={t("uiDate.presets", { label })} className={s.presets} data-held={presetsHeld || undefined}>
                 {presets.map((pr) => {
-                  const off = Boolean(pr.disabledReason) || !inBounds(pr.date, min, max) || disabled.has(pr.date);
+                  const off = Boolean(fieldDisabled || pr.disabledReason) || !inBounds(pr.date, min, max) || disabled.has(pr.date);
                   return (
                     <button
                       key={pr.date}

@@ -75,6 +75,7 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onPro
   const described = [describedBy, problem && errorId].filter(Boolean).join(" ") || undefined;
   const initial = minimum && today < minimum ? minimum : maximum && today > maximum ? maximum : today;
   const selected = isDate(value) && inBounds(value, minimum, maximum) && !blocked.has(value) ? value : undefined;
+  const valueTaken = value === "" || selected === value;
 
   useEffect(() => {
     if (value === previousValue.current) return;
@@ -86,7 +87,9 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onPro
     dirty.current = false;
     setEditing(false);
     setText(isDate(value) ? fmtDateInput(value) : value);
-  }, [value]);
+    // A date the field takes (a quick pick or the form set it) ends a refusal, and with it the reason to hold the form.
+    if (valueTaken) onInvalid?.(false);
+  }, [value, onInvalid, valueTaken]);
 
   // Marks a change this input sends, so its return does not reset the text. An unchanged value never returns, and its
   // mark would swallow the next equal value from outside (a form clearing the field after a refused date).
@@ -102,6 +105,17 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onPro
     mark(next);
     onChange(next);
   };
+
+  // Bounds that now let a refused date in (the form moved a limit) hand it to the form, so the form never misses, or holds
+  // its save on, a date the field shows as fine. Unmarked, it returns as a value from outside: written in the locale's
+  // form, the refusal ended. A caller with drafts validates its own text.
+  const bounds = `${minimum ?? ""}|${maximum ?? ""}|${[...blocked].sort().join()}`;
+  const seenBounds = useRef(bounds);
+  useEffect(() => {
+    if (seenBounds.current === bounds) return;
+    seenBounds.current = bounds;
+    if (!onDraftChange && !editing && typedDate && !unavailable && typedDate !== value) onChange(typedDate);
+  }, [bounds, onDraftChange, editing, typedDate, unavailable, value, onChange]);
   const pick = (next: string) => {
     if (!isDate(next) || !inBounds(next, minimum, maximum) || blocked.has(next)) return;
     dirty.current = false;

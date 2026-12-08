@@ -79,9 +79,12 @@ in English) and `onChange` is called once with the `YYYY-MM-DD` value. Text that
 outside the bounds or blocked, stays in the input as typed: the problem line appears, `onInvalid(true)` is called
 and `onChange("")` empties the value. Emptying the input calls `onChange("")` and `onInvalid(false)`.
 
-`onInvalid` is called in two places only: when typed text is read, and when a day is picked in the calendar. A
-date set by a quick pick, by the weekend button or by the caller replaces the text without calling it. After a
-refused entry, the last `onInvalid(true)` therefore still stands although the date is now valid.
+A refusal ends, with `onInvalid(false)`, as soon as nothing on screen is refused any more:
+- a day is picked in the calendar;
+- a date set by a quick pick, by the weekend button or by the caller replaces the text;
+- the bounds or blocked dates change so that the refused text is now allowed. The input then takes that date, writes
+  it back in the locale's form and calls `onChange` with it, so the form never misses, or holds its save on, a date
+  the field shows as fine. A caller with `onDraftChange` is left to validate its own text.
 
 `onDraftChange` changes that last step. A caller that passes it receives every keystroke as text, and a refused
 date does not empty the value: the caller keeps the text and validates it.
@@ -123,7 +126,7 @@ Two values in the stylesheet are not tokens: the input's `10.5rem` minimum width
 | Blocked day (`disabledDates`) | No look. The library marks it `data-unavailable`, and the stylesheet styles `data-disabled` and `data-outside-month` only. A blocked day looks like one that can be picked and keeps the pointer cursor; pressing it does nothing. |
 | Invalid, typed text | The problem line appears under the input and the input gets `aria-invalid="true"`. Inside a `Field` its border turns `--danger-solid`; outside one the border does not change, because that rule is `Field`'s. The line shows after the person leaves the input or presses Enter, never while they type. It also shows at once when the value passed in is not a date and, in a `DateInput` used alone, when it is a date the bounds refuse. |
 | Invalid, set value | `DateField` only. A value that is outside the bounds or blocked, or an `error` from the caller, shows in the error line of `Field`, with `remedy` after it. The typed-text line never carries `remedy`. |
-| Disabled | `DateInput` only: `disabled` disables the input and the calendar button natively. Neither has a disabled look. The input is as [Field](field.md#states) describes. The button's disabled rule keys on `aria-disabled="true"`, which a natively disabled button does not carry, so the rule never applies. `DateField` has no `disabled` prop. |
+| Disabled | `disabled` disables the input and the calendar button natively; on `DateField` it also turns its quick picks off, as described above for a quick pick that cannot be used. Neither has a disabled look. The input is as [Field](field.md#states) describes. The button's disabled rule keys on `aria-disabled="true"`, which a natively disabled button does not carry, so the rule never applies. |
 | Read-only | Does not exist. |
 | Loading | The calendar's code is loaded on demand. It starts loading when the pointer enters the calendar button or the button takes focus. If the calendar is opened before it has arrived, the dialog shows a `Skeleton` placeholder named by message `common.loading`. Typing works throughout. |
 | Failed to load | The dialog shows message `uiDate.calendar.failed` in a `<div role="alert">`. The input still works and keeps what was typed. |
