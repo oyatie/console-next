@@ -7,6 +7,8 @@ export const AT = "2026-10-26T09:00:00Z";
 export const id = (n: number) => `00000000-0000-4000-8000-${n.toString().padStart(12, "0")}`;
 export const LONG_NAME = "한국정밀서비스 전국사업운영지원본부 인사조직관리 담당";
 export const failure = (code: string): S["ErrorBody"] => ({ error: { code, message: "요청을 처리하지 못했습니다.", operation_id: id(99) } });
+/** Who can grant access, as every mocked shell reads it. */
+export const granters = { count: 1, names: ["김권한담당"] };
 
 export const user: S["CurrentUser"] = {
   id: id(1), display_name: "김담당", employee_id: null, employee_name: null, employee_number: null,

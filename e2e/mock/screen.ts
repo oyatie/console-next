@@ -6,7 +6,7 @@ import { attendanceBoardReads } from "./attendance-board";
 import { attendanceBoardScreens } from "../states/attendance";
 import { mockRoute } from "./route";
 import { classicKillSwitch, guardClassicLeg } from "../experience";
-import { AT, authz, checklist, employees, facets, failure, id, inbox, modules, screenAccess, structure, token, user } from "./fixtures";
+import { AT, authz, checklist, employees, facets, failure, granters, id, inbox, modules, screenAccess, structure, token, user } from "./fixtures";
 import { orgChange, orgChanges } from "./org-changes";
 import { mockOrgChangeCounts } from "./org-changes-web";
 import { mockPayroll } from "./payroll";
@@ -69,7 +69,7 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockRoute(page, "get", "/api/v1/workplace-kinds", { status: 200, json: { items: [] } });
   await mockRoute(page, "get", "/api/v1/workplaces/{workplaceId}/closure-filings", { status: 200, json: { items: [] } });
   await mockRoute(page, "get", "/api/v1/audit-streams/availability", { status: 200, json: { events: false, access_events: false } });
-  await mockRoute(page, "get", "/api/v1/access/granters", { status: 200, json: { count: 1, names: ["김권한담당"] } });
+  await mockRoute(page, "get", "/api/v1/access/granters", { status: 200, json: granters });
   await mockRoute(page, "get", "/api/v1/access/me", request => ({ status: 200,
     json: screenAccess(new URL(request.headers().referer ?? request.url()).pathname),
   }));
