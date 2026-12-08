@@ -33,6 +33,8 @@ async function openAndDismiss(search: string) {
   await page.keyboard.press("Enter");
   const form = page.getByRole("dialog", { name: t("orgChange.redraft") });
   await element(form).toBeVisible();
+  // The dialog takes focus a frame after it shows (the Classic card's), and hears Escape only from then: no hand is that fast.
+  await element.poll(() => form.evaluate(dialog => dialog.contains(document.activeElement))).toBe(true);
   await page.keyboard.press("Escape");
   await element(form).toHaveCount(0);
 }
