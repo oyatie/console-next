@@ -5,10 +5,12 @@
 //! domain rest crate; `build_router` merges it alongside the rest.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod auth;
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
-use axum::extract::State;
+use auth::authorize_governance;
+use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -25,15 +27,15 @@ use console_governance_domain::{
 };
 use console_kernel_core::{ErrorKind, KernelError, TraceContext};
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::{Action, Feature, Principal, authorize_org_wide};
+use console_platform_authz::Principal;
 use console_platform_db::DbError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct GovernanceRestState {
-    store: PgGovernanceStore,
-    jwt_verifier: Option<JwtVerifier>,
+    pub(crate) store: PgGovernanceStore,
+    pub(crate) jwt_verifier: Option<JwtVerifier>,
 }
 
 impl GovernanceRestState {
@@ -123,10 +125,11 @@ struct PreflightResponse {
 
 async fn open_override(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<OpenOverrideRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_governance(&state, &headers).await?;
+    let principal = authorize_governance(&state, principal, &headers).await?;
     let summary = state
         .store
         .open_override(OpenOverrideCommand {
@@ -145,10 +148,11 @@ async fn open_override(
 
 async fn create_approval(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<CreateApprovalRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_governance(&state, &headers).await?;
+    let principal = authorize_governance(&state, principal, &headers).await?;
     let summary = state
         .store
         .create_approval(CreateApprovalCommand {
@@ -167,10 +171,11 @@ async fn create_approval(
 
 async fn decide_approval(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<DecideApprovalRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_governance(&state, &headers).await?;
+    let principal = authorize_governance(&state, principal, &headers).await?;
     let summary = state
         .store
         .decide_pending_approval(DecidePendingApprovalCommand {
@@ -188,10 +193,11 @@ async fn decide_approval(
 
 async fn configure_transition(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<ConfigureTransitionRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_governance(&state, &headers).await?;
+    let principal = authorize_governance(&state, principal, &headers).await?;
     let config = state
         .store
         .configure_transition(ConfigureTransitionCommand {
@@ -214,10 +220,11 @@ async fn configure_transition(
 
 async fn lifecycle_preflight(
     State(state): State<GovernanceRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<PreflightRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let _ = authorize_governance(&state, &headers).await?;
+    let _ = authorize_governance(&state, principal, &headers).await?;
     // The whole preflight — base-FSM check, configured requirements, four-eyes
     // peek, gate chain — lives in the store, so the zero-row-delta non-mutation
     // test exercises this exact code rather than a copy of it.
@@ -243,44 +250,18 @@ async fn lifecycle_preflight(
 }
 
 // ---------------------------------------------------------------------------
-// Auth + errors
+// Errors
 // ---------------------------------------------------------------------------
 
-/// Governance is an org-scoped admin surface (config / override / four-eyes), so
-/// it requires org-wide authority (`SUPER_ADMIN`/`EXECUTIVE` or an org-wide
-/// custom grant). `RoleManage` is the existing PBAC-admin capability; L-WIRE may
-/// introduce dedicated governance features later.
-async fn authorize_governance(
-    state: &GovernanceRestState,
-    headers: &HeaderMap,
-) -> Result<Principal, RestError> {
-    let principal = principal_from_headers(state, headers).await?;
-    authorize_org_wide(&principal, Action::new(Feature::RoleManage))
-        .map_err(RestError::from_kernel)?;
-    Ok(principal)
-}
-
-async fn principal_from_headers(
-    state: &GovernanceRestState,
-    headers: &HeaderMap,
-) -> Result<Principal, RestError> {
-    let verifier = state.jwt_verifier.as_ref().ok_or_else(|| {
-        RestError::unavailable("JWT verification is not configured for governance API")
-    })?;
-    console_platform_request_context::resolve_principal(verifier, state.store.pool(), headers)
-        .await
-        .map_err(rest_error_from_request_context)
-}
-
 #[derive(Debug)]
-struct RestError {
+pub(crate) struct RestError {
     status: StatusCode,
     kind: ErrorKind,
     message: String,
 }
 
 impl RestError {
-    fn unauthorized(message: impl Into<String>) -> Self {
+    pub(crate) fn unauthorized(message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::UNAUTHORIZED,
             kind: ErrorKind::Forbidden,
@@ -288,7 +269,7 @@ impl RestError {
         }
     }
 
-    fn unavailable(message: impl Into<String>) -> Self {
+    pub(crate) fn unavailable(message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::SERVICE_UNAVAILABLE,
             kind: ErrorKind::Internal,
@@ -304,7 +285,7 @@ impl RestError {
         }
     }
 
-    fn from_kernel(error: KernelError) -> Self {
+    pub(crate) fn from_kernel(error: KernelError) -> Self {
         Self {
             status: status_for_error_kind(error.kind),
             kind: error.kind,
@@ -364,7 +345,7 @@ impl RestError {
     }
 }
 
-fn rest_error_from_request_context(
+pub(crate) fn rest_error_from_request_context(
     err: console_platform_request_context::RequestContextError,
 ) -> RestError {
     use console_platform_request_context::RequestContextError as E;

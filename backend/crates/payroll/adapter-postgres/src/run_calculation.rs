@@ -120,6 +120,7 @@ pub async fn calculate_run_in_tx(
                 LineCalculationInput {
                     pay_date: run.pay_date.unwrap_or(run.period_end),
                     gross_won: amounts.gross_won,
+                    taxable_won: amounts.taxable_won,
                     pension_standard_monthly_income_won: amounts
                         .pension_standard_monthly_income_won,
                     tax_row: amounts.tax_row,

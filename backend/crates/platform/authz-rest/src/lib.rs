@@ -16,7 +16,7 @@ mod auth;
 mod bulk;
 mod limits;
 mod store;
-use auth::authorize_admin;
+use auth::{authorize_admin, decision_entry};
 use bulk::authorize_bulk;
 
 pub use store::{
@@ -24,13 +24,14 @@ pub use store::{
     DraftRecord, PgCedarError, PgCedarPolicyStore, ReviewDraftCommand, UpdateDraftCommand,
 };
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use console_kernel_core::{ErrorKind, KernelError};
 use console_platform_auth::JwtVerifier;
+use console_platform_authz::Principal;
 use console_platform_authz::cedar_pbac::authoring::{
     AuthoredPolicy, NoCodeBlocks, SimRequest, SimResource, SimSubject, SimulationOutcome,
     simulate as simulate_policies,
@@ -138,10 +139,11 @@ struct BulkCheck {
 
 async fn list_catalog(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Query(query): Query<CatalogQuery>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let entries = state
         .store
         .list_catalog(query.status)
@@ -152,9 +154,10 @@ async fn list_catalog(
 
 async fn list_drafts(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let drafts = state
         .store
         .list_drafts()
@@ -165,10 +168,11 @@ async fn list_drafts(
 
 async fn create_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<CreateDraftBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .create_draft(CreateDraftCommand {
@@ -185,10 +189,11 @@ async fn create_draft(
 
 async fn get_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .get_draft(draft_id)
@@ -199,11 +204,12 @@ async fn get_draft(
 
 async fn update_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
     Json(body): Json<UpdateDraftBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .update_draft(UpdateDraftCommand {
@@ -220,10 +226,11 @@ async fn update_draft(
 
 async fn validate_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .validate_draft(principal.user_id, draft_id)
@@ -234,10 +241,11 @@ async fn validate_draft(
 
 async fn submit_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .submit_draft(principal.user_id, draft_id)
@@ -248,11 +256,12 @@ async fn submit_draft(
 
 async fn review_draft(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(draft_id): Path<Uuid>,
     Json(body): Json<ReviewBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let draft = state
         .store
         .review_draft(ReviewDraftCommand {
@@ -268,10 +277,11 @@ async fn review_draft(
 
 async fn simulate(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<SimulateBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let mut policies = state
         .store
         .load_enforced_policies()
@@ -294,10 +304,11 @@ async fn simulate(
 
 async fn authorize(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<AuthorizeBody>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = authorize_admin(&state, &headers).await?;
+    let principal = authorize_admin(&state, principal, &headers).await?;
     let outcome = if let Some(object_type_id) = body.object_type_id {
         state
             .store
@@ -340,10 +351,11 @@ struct DecisionsQuery {
 
 async fn list_decisions(
     State(state): State<CedarPolicyRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Query(query): Query<DecisionsQuery>,
 ) -> Result<impl IntoResponse, RestError> {
-    authorize_admin(&state, &headers).await?;
+    authorize_admin(&state, principal, &headers).await?;
     let decisions = state
         .store
         .recent_decisions(query.since, DECISION_FEED_LIMIT)
@@ -352,26 +364,8 @@ async fn list_decisions(
     Ok(Json(decisions))
 }
 
-/// Project a computed decision into a durable feed entry.
-fn decision_entry(request: &SimRequest, outcome: &SimulationOutcome) -> DecisionLogEntry {
-    DecisionLogEntry {
-        subject_ref: request.subject.user_id.clone(),
-        action: request.action.clone(),
-        resource_type: request.resource.resource_type.clone(),
-        resource_id: request.resource.resource_id.clone(),
-        effect: if outcome.effect.is_allow() {
-            "allow"
-        } else {
-            "deny"
-        }
-        .to_owned(),
-        determining_policies: outcome.determining_policies.clone(),
-        reason: outcome.reason.clone(),
-    }
-}
-
 // ---------------------------------------------------------------------------
-// Auth + errors (mirrors governance/rest)
+// Errors
 // ---------------------------------------------------------------------------
 
 #[derive(Debug)]
@@ -470,35 +464,6 @@ impl RestError {
     fn code(&self) -> &'static str {
         self.code.unwrap_or(self.kind.code())
     }
-}
-
-pub(crate) fn rest_error_from_request_context(
-    err: console_platform_request_context::RequestContextError,
-) -> RestError {
-    use console_platform_request_context::RequestContextError as E;
-    match err {
-        E::VerifierUnavailable => {
-            RestError::unavailable("JWT verification is not configured for policy API")
-        }
-        E::WrongTokenTier => RestError::unauthorized("token tier is not valid for this route"),
-        E::AccessScope(error) => RestError::from_kernel(error),
-        E::BranchScope(message) | E::EffectivePolicy(message) => RestError::internal(message),
-        E::MissingOrg => RestError::internal("no tenant context is bound to the current request"),
-        E::MissingBearer => RestError::unauthorized("missing or malformed bearer token"),
-        E::InvalidToken => RestError::unauthorized("invalid bearer token"),
-        E::InvalidClaim(message) => {
-            RestError::unauthorized(format!("token claim is invalid: {message}"))
-        }
-    }
-}
-
-pub(crate) fn check_legacy_role_manage(
-    principal: &console_platform_authz::Principal,
-) -> Result<(), KernelError> {
-    console_platform_authz::authorize_org_wide(
-        principal,
-        console_platform_authz::Action::new(console_platform_authz::Feature::RoleManage),
-    )
 }
 
 pub(crate) fn status_for_error_kind(kind: ErrorKind) -> StatusCode {

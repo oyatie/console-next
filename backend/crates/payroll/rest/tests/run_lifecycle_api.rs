@@ -42,7 +42,7 @@ use console_payroll_adapter_postgres::PgPayrollStore;
 use console_payroll_adapter_postgres::pay_run::{PayRunCommand, PayRunQuery, PgPayRunPort};
 use console_payroll_rest::{PayrollRestState, router};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings, JwtVerifier};
-use console_platform_test_support::seed_org_and_super_admin;
+use console_platform_test_support::{seed_org_and_super_admin, soft_passkey};
 use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
@@ -570,10 +570,10 @@ fn app(pool: PgPool, public_key: &str) -> axum::Router {
         public_key.as_bytes(),
     )
     .unwrap();
-    router(PayrollRestState::new(
-        PgPayrollStore::new(pool),
-        Some(verifier),
-    ))
+    router(
+        PayrollRestState::new(PgPayrollStore::new(pool), Some(verifier))
+            .with_passkey_step_up(Some(soft_passkey::passkey_service())),
+    )
 }
 
 async fn send(

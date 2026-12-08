@@ -24,17 +24,16 @@
 //!   record registered in `payroll_draft_runs.legal_basis.release_gate`;
 //!   an unregistered gate is a 409, never a fake payslip.
 
-use console_payroll_domain::{
-    DeductionCode, GoldenPayrollCase, LineCalculationInput, PayrollReleaseGateInput,
-    ProfessionalReviewerKind, ProfessionalValidation, VerifiedNtsTaxRow, validate_release_gate,
-};
+#[cfg(test)]
+use console_payroll_domain::ProfessionalReviewerKind;
+use console_payroll_domain::{DeductionCode, LineCalculationInput};
 #[path = "lifecycle_amounts.rs"]
 mod amounts;
 use amounts::{SourceAmounts, insert_line_calculation_in_tx, select_source_amounts};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Row, Transaction};
-use time::{Date, OffsetDateTime, format_description::well_known::Iso8601};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 const DEFAULT_LIMIT: i64 = 100;
@@ -366,162 +365,9 @@ pub use disbursement::{
 // Payslip issuance (release-gated) + delivery readback
 // ---------------------------------------------------------------------------
 
-/// Parse the release-gate record registered at
-/// `payroll_draft_runs.legal_basis.release_gate` and validate it with the
-/// domain kernel. An absent or invalid record is a [`LifecycleError::LegalGate`].
-pub fn validate_run_release_gate(legal_basis: &Value) -> Result<(), LifecycleError> {
-    let Some(gate) = legal_basis.get("release_gate") else {
-        return Err(LifecycleError::LegalGate(
-            "no release-gate record is registered for this run (노무사/세무사 검증 필요)"
-                .to_owned(),
-        ));
-    };
-    let input = parse_release_gate(gate)?;
-    validate_release_gate(&input).map_err(|err| LifecycleError::LegalGate(err.message))
-}
-
-fn gate_str(gate: &Value, key: &str) -> Result<String, LifecycleError> {
-    gate.get(key)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| LifecycleError::LegalGate(format!("release-gate record is missing {key}")))
-}
-
-/// The i64 twin of [`gate_str`]. `Value::as_i64` is `None` for a JSON float and
-/// for a numeric string, so this refuses `373300.0` and `"373300"` — not merely
-/// an absent key. A key-presence check would leave that hole open.
-fn gate_i64(gate: &Value, key: &str) -> Result<i64, LifecycleError> {
-    gate.get(key)
-        .and_then(Value::as_i64)
-        .ok_or_else(|| LifecycleError::LegalGate(format!("release-gate record is missing {key}")))
-}
-
-fn gate_bool(gate: &Value, key: &str) -> Result<bool, LifecycleError> {
-    gate.get(key)
-        .and_then(Value::as_bool)
-        .ok_or_else(|| LifecycleError::LegalGate(format!("release-gate record is missing {key}")))
-}
-
-fn parse_release_gate(gate: &Value) -> Result<PayrollReleaseGateInput, LifecycleError> {
-    let rate_table_version = gate_str(gate, "rate_table_version")?;
-    // ARGUED, not done quietly: this was `.filter_map(Value::as_str)`, the last
-    // silent coercion left in this parser. A mixed list SHRANK instead of
-    // failing — `["https://…", 12345]` parsed as one source, so a record that
-    // declared two official sources satisfied the domain's "at least one" check
-    // while the second silently did not exist. Strictly stricter: a non-string
-    // entry is now refused by name, and nothing that used to be refused is now
-    // accepted.
-    let official_source_urls = gate
-        .get("official_source_urls")
-        .and_then(Value::as_array)
-        .map(|urls| {
-            urls.iter()
-                .map(|url| {
-                    url.as_str().map(str::to_owned).ok_or_else(|| {
-                        LifecycleError::LegalGate(
-                            "release-gate record has a non-string official_source_urls entry"
-                                .to_owned(),
-                        )
-                    })
-                })
-                .collect::<Result<Vec<_>, LifecycleError>>()
-        })
-        .transpose()?
-        .unwrap_or_default();
-    let golden_cases = gate
-        .get("golden_cases")
-        .and_then(Value::as_array)
-        .map(|cases| {
-            cases
-                .iter()
-                .map(|case| {
-                    let tax = case.get("nts_tax_row").ok_or_else(|| {
-                        LifecycleError::LegalGate(
-                            "release-gate record is missing nts_tax_row".to_owned(),
-                        )
-                    })?;
-                    // The one OPTIONAL kernel input, because the kernel itself
-                    // treats it as optional: absent means "use the gross".
-                    // Present-but-wrong-typed is still refused.
-                    let pension_key = "pension_standard_monthly_income_won";
-                    let pension_standard_monthly_income_won = match case.get(pension_key) {
-                        None | Some(Value::Null) => None,
-                        Some(_) => Some(gate_i64(case, pension_key)?),
-                    };
-                    Ok(GoldenPayrollCase {
-                        case_id: gate_str(case, "case_id")?,
-                        rate_table_version: gate_str(case, "rate_table_version")?,
-                        // ARGUED, not done quietly: this was `.unwrap_or(false)`.
-                        // Leaving one silent default beside the one being deleted
-                        // below is the exact defect this change exists to kill — a
-                        // typo'd key became a silent `false` that then failed
-                        // downstream for the WRONG reason. Strictly stricter: a
-                        // record that used to be accepted-then-refused is now
-                        // refused by name, and none that used to be refused is
-                        // now accepted.
-                        professionally_validated: gate_bool(case, "professionally_validated")?,
-                        // The stored case now carries the facts needed to
-                        // RE-EXECUTE it. Every field is required: a case that
-                        // cannot be recomputed must never read as satisfied.
-                        inputs: LineCalculationInput {
-                            pay_date: Date::parse(&gate_str(case, "pay_date")?, &Iso8601::DEFAULT)
-                                .map_err(|err| {
-                                    LifecycleError::LegalGate(format!(
-                                        "invalid golden case pay_date: {err}"
-                                    ))
-                                })?,
-                            gross_won: gate_i64(case, "monthly_gross_pay_won")?,
-                            pension_standard_monthly_income_won,
-                            tax_row: VerifiedNtsTaxRow {
-                                table_version: gate_str(tax, "table_version")?,
-                                monthly_income_tax_won: gate_i64(tax, "monthly_income_tax_won")?,
-                                local_income_tax_won: gate_i64(tax, "local_income_tax_won")?,
-                            },
-                        },
-                        // THE SILENT ZERO. Was `.unwrap_or(0)` — a stored case
-                        // with no expectation read as "expects 0" and, before
-                        // this slice, nothing ever compared it to anything.
-                        expected_total_employee_deductions_won: gate_i64(
-                            case,
-                            "expected_total_employee_deductions_won",
-                        )?,
-                    })
-                })
-                .collect::<Result<Vec<_>, LifecycleError>>()
-        })
-        .transpose()?
-        .unwrap_or_default();
-    let professional_validation = gate
-        .get("professional_validation")
-        .map(|validation| {
-            let reviewer_kind = match gate_str(validation, "reviewer_kind")?.as_str() {
-                "labor_attorney" => ProfessionalReviewerKind::LaborAttorney,
-                "tax_accountant" => ProfessionalReviewerKind::TaxAccountant,
-                other => {
-                    return Err(LifecycleError::LegalGate(format!(
-                        "unknown professional reviewer kind: {other}"
-                    )));
-                }
-            };
-            let reviewed_on = Date::parse(&gate_str(validation, "reviewed_on")?, &Iso8601::DEFAULT)
-                .map_err(|err| {
-                    LifecycleError::LegalGate(format!("invalid reviewed_on date: {err}"))
-                })?;
-            Ok(ProfessionalValidation {
-                reviewer_kind,
-                reviewed_on,
-                artifact_sha256: gate_str(validation, "artifact_sha256")?,
-                reviewer_reference: gate_str(validation, "reviewer_reference")?,
-            })
-        })
-        .transpose()?;
-    Ok(PayrollReleaseGateInput {
-        rate_table_version,
-        official_source_urls,
-        golden_cases,
-        professional_validation,
-    })
-}
+mod release_gate;
+use release_gate::parse_release_gate;
+pub use release_gate::validate_run_release_gate;
 
 /// Record the delivered inbox docs and flip the run to ISSUED. Idempotent:
 /// links insert `ON CONFLICT DO NOTHING`, so an interrupted issuance can be
@@ -711,6 +557,24 @@ mod tests {
             .err(),
             Some("SOURCE_AMOUNTS_CONFLICTING")
         );
+
+        // Non-taxable meal allowance derives taxable_won = gross - meal_allowance.
+        let with_meal = select_source_amounts(&[json!({
+            "payroll": {
+                "monthly_gross_pay_won": 3_000_000,
+                "base_pay_won": 2_800_000,
+                "meal_allowance_won": 200_000,
+                "nts_tax_row": {
+                    "table_version": "v1",
+                    "monthly_income_tax_won": 74_350,
+                    "local_income_tax_won": 7_430,
+                },
+            }
+        })])
+        .unwrap();
+        assert_eq!(with_meal.gross_won, 3_000_000);
+        assert_eq!(with_meal.meal_allowance_won, Some(200_000));
+        assert_eq!(with_meal.taxable_won, Some(2_800_000));
     }
 
     /// The release-gate record shape written by the REST fixture

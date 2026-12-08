@@ -119,7 +119,7 @@ crates/financial/rest/src/lib.rs	1503
 crates/governance/adapter-postgres/src/lib.rs	762
 crates/governance/adapter-postgres/tests/approvals_create_as_runtime_role.rs	535
 crates/governance/adapter-postgres/tests/governance_rls_as_runtime_role.rs	781
-crates/governance/rest/src/lib.rs	355
+crates/governance/rest/src/lib.rs	342
 crates/identity/adapter-postgres/tests/subject_authz_versions_freshness_rls.rs	430
 crates/identity/application/src/org.rs	371
 crates/identity/rest/tests/authentication_locking.rs	862
@@ -185,12 +185,12 @@ crates/ontology/rest/tests/object_type_lifecycle_over_http.rs	652
 crates/ontology/rest/tests/ont_gaps_as_runtime_role.rs	417
 crates/ontology/rest/tests/projected_dispatch_as_runtime_role.rs	563
 crates/orgchange/adapter-postgres/tests/preflight_persists_nothing.rs	408
-crates/payroll/adapter-postgres/src/lifecycle.rs	499
+crates/payroll/adapter-postgres/src/lifecycle.rs	377
 crates/payroll/adapter-postgres/src/pay_run.rs	464
 crates/payroll/adapter-postgres/tests/pay_run_port_as_runtime_role.rs	1190
 crates/payroll/adapter-postgres/tests/payroll_lifecycle_rls_as_runtime_role.rs	417
-crates/payroll/domain/src/lib.rs	1155
-crates/payroll/rest/src/lifecycle.rs	503
+crates/payroll/domain/src/lib.rs	1108
+crates/payroll/rest/src/lifecycle.rs	440
 crates/payroll/rest/src/payslip_draft.rs	338
 crates/payroll/rest/tests/api.rs	759
 crates/payroll/rest/tests/payslip_draft_api.rs	1303
@@ -205,7 +205,7 @@ crates/platform/auth/tests/credential_identity.rs	425
 crates/platform/auth/tests/jwt_es256.rs	485
 crates/platform/auth/tests/session_locking.rs	411
 crates/platform/auth/tests/webauthn_contention.rs	953
-crates/platform/authz-rest/src/lib.rs	435
+crates/platform/authz-rest/src/lib.rs	404
 crates/platform/authz-rest/src/store.rs	726
 crates/platform/authz/src/cedar_pbac/visible.rs	319
 crates/platform/authz/tests/cedar_pbac_readiness_cases.rs	499

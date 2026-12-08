@@ -52,7 +52,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use console_kernel_core::KernelError;
 use console_payroll_adapter_postgres::{PgPayrollError, PgPayrollStore};
-use console_platform_auth::JwtVerifier;
+use console_platform_auth::{JwtVerifier, PasskeyService};
 use console_platform_db::DbError;
 use console_platform_request_context::RequestContextError;
 pub(crate) use runs_query::list_runs_page;
@@ -120,12 +120,14 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
 pub struct PayrollRestState {
     store: PgPayrollStore,
     jwt_verifier: Option<JwtVerifier>,
+    passkey_step_up: Option<PasskeyService>,
 }
 
 impl std::fmt::Debug for PayrollRestState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PayrollRestState")
             .field("has_jwt_verifier", &self.jwt_verifier.is_some())
+            .field("has_passkey_step_up", &self.passkey_step_up.is_some())
             .finish()
     }
 }

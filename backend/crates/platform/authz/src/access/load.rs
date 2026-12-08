@@ -13,11 +13,11 @@ use console_kernel_core::{BranchId, BranchScope, KernelError, OrgId, TenantPhase
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use super::catalog::{Domain, Level};
 use super::cedar::AccessSlice;
 pub use super::dept::dept_path;
-pub(crate) use super::dept::dept_paths;
-use super::model::{AccessSubject, GrantState, HeldGrant, NodeKind, NodePath, NodeRef, RoleLine};
+pub(crate) use super::dept::{dept_paths, dept_paths_for};
+use super::load_attach::{attach_entity_branches, attach_lines};
+use super::model::{AccessSubject, GrantState, HeldGrant, NodeKind, NodePath, NodeRef};
 
 pub(super) fn db(err: sqlx::Error) -> KernelError {
     KernelError::internal(format!("access grants unavailable: {err}"))
@@ -198,7 +198,8 @@ async fn load_access_subject_inner(
     .await
     .map_err(db)?;
 
-    let mut held = Vec::new();
+    let mut pending = Vec::new();
+    let mut dept_units = BTreeSet::new();
     for row in rows {
         let state = GrantState {
             revoked: false,
@@ -231,18 +232,46 @@ async fn load_access_subject_inner(
             // Filled below from the legal entity's live workplaces.
             NodeKind::LegalEntity | NodeKind::Department => BranchScope::Branches(BTreeSet::new()),
         };
-        held.push(HeldGrant {
-            grant_id: row.try_get("id").map_err(db)?,
-            role_id: row.try_get("role_id").map_err(db)?,
-            role_version: row.try_get("version").map_err(db)?,
-            lines: Vec::new(),
-            scope: match (kind, unit) {
-                (NodeKind::Department, Some(unit)) => dept_path(tx, org, unit).await?,
-                _ => scope_path(org, kind, wp.or(le), le),
-            },
+        if kind == NodeKind::Department
+            && let Some(id) = unit
+        {
+            dept_units.insert(id);
+        }
+        pending.push((
+            row.try_get("id").map_err(db)?,
+            row.try_get("role_id").map_err(db)?,
+            row.try_get("version").map_err(db)?,
+            kind,
+            le,
+            wp,
+            unit,
             branches,
-        });
+        ));
     }
+    let dept_units_vec: Vec<Uuid> = dept_units.into_iter().collect();
+    let dept_map = if dept_units_vec.is_empty() {
+        BTreeMap::new()
+    } else {
+        dept_paths_for(tx, org, Some(&dept_units_vec)).await?
+    };
+    let mut held: Vec<HeldGrant> = pending
+        .into_iter()
+        .map(
+            |(grant_id, role_id, role_version, kind, le, wp, unit, branches)| HeldGrant {
+                grant_id,
+                role_id,
+                role_version,
+                lines: Vec::new(),
+                scope: match (kind, unit) {
+                    (NodeKind::Department, Some(unit)) => dept_map
+                        .get(&unit)
+                        .map_or_else(|| NodePath(Vec::new()), |d| d.current.clone()),
+                    _ => scope_path(org, kind, wp.or(le), le),
+                },
+                branches,
+            },
+        )
+        .collect();
     attach_lines(tx, org, &mut held).await?;
     attach_entity_branches(tx, org, &mut held).await?;
     Ok(AccessSubject {
@@ -252,94 +281,4 @@ async fn load_access_subject_inner(
         phase,
         grants: held,
     })
-}
-
-async fn attach_lines(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    held: &mut [HeldGrant],
-) -> Result<(), KernelError> {
-    let roles: Vec<Uuid> = held.iter().map(|g| g.role_id).collect();
-    let rows = sqlx::query(
-        "SELECT role_id, version, domain, levels FROM access_role_lines
-          WHERE org_id = $1 AND role_id = ANY($2) ORDER BY domain",
-    )
-    .bind(org.as_uuid())
-    .bind(&roles)
-    .fetch_all(tx.as_mut())
-    .await
-    .map_err(db)?;
-    let mut by_version: BTreeMap<(Uuid, i32), Vec<RoleLine>> = BTreeMap::new();
-    for row in rows {
-        let domain: String = row.try_get("domain").map_err(db)?;
-        let levels: Vec<String> = row.try_get("levels").map_err(db)?;
-        // An unknown stored value drops the line (never widens).
-        let Ok(domain) = Domain::parse(&domain) else {
-            continue;
-        };
-        let levels: Vec<Level> = levels.iter().filter_map(|l| Level::parse(l).ok()).collect();
-        by_version
-            .entry((
-                row.try_get("role_id").map_err(db)?,
-                row.try_get("version").map_err(db)?,
-            ))
-            .or_default()
-            .push(RoleLine { domain, levels });
-    }
-    for grant in held {
-        grant.lines = by_version
-            .get(&(grant.role_id, grant.role_version))
-            .cloned()
-            .unwrap_or_default();
-    }
-    Ok(())
-}
-
-async fn attach_entity_branches(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    held: &mut [HeldGrant],
-) -> Result<(), KernelError> {
-    let entities: Vec<Uuid> = held
-        .iter()
-        .filter(|g| {
-            g.scope
-                .node()
-                .is_some_and(|n| n.kind == NodeKind::LegalEntity)
-        })
-        .filter_map(|g| g.scope.node().map(|n| n.id))
-        .collect();
-    if entities.is_empty() {
-        return Ok(());
-    }
-    let rows = sqlx::query(
-        "SELECT legal_entity_id, default_branch_id FROM workplaces
-          WHERE org_id = $1 AND legal_entity_id = ANY($2)
-            AND voided_at IS NULL AND default_branch_id IS NOT NULL",
-    )
-    .bind(org.as_uuid())
-    .bind(&entities)
-    .fetch_all(tx.as_mut())
-    .await
-    .map_err(db)?;
-    let mut by_entity: BTreeMap<Uuid, BTreeSet<BranchId>> = BTreeMap::new();
-    for row in rows {
-        by_entity
-            .entry(row.try_get("legal_entity_id").map_err(db)?)
-            .or_default()
-            .insert(BranchId::from_uuid(
-                row.try_get("default_branch_id").map_err(db)?,
-            ));
-    }
-    for grant in held {
-        if let Some(node) = grant
-            .scope
-            .node()
-            .filter(|n| n.kind == NodeKind::LegalEntity)
-        {
-            grant.branches =
-                BranchScope::Branches(by_entity.get(&node.id).cloned().unwrap_or_default());
-        }
-    }
-    Ok(())
 }

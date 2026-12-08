@@ -10,7 +10,7 @@ use uuid::Uuid;
 use axum::http::{HeaderMap, StatusCode};
 use console_payroll_adapter_postgres::pay_groups::{RlsPayGroupFacts, run_pay_group_in_tx};
 use console_payroll_adapter_postgres::{PayrollRunSummary, PgPayrollStore};
-use console_platform_auth::JwtVerifier;
+use console_platform_auth::{JwtVerifier, PasskeyService};
 use console_platform_authz::Principal;
 
 use crate::{PageParams, PayrollRestState, RestError, list_runs_page};
@@ -145,7 +145,14 @@ impl PayrollRestState {
         Self {
             store,
             jwt_verifier,
+            passkey_step_up: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_passkey_step_up(mut self, passkey_step_up: Option<PasskeyService>) -> Self {
+        self.passkey_step_up = passkey_step_up;
+        self
     }
 
     /// SSR composition helper: the same `PayrollRunRead` listing as GET `/runs`,

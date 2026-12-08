@@ -3,6 +3,7 @@ use super::*;
 
 /// Revoke while the recipient's document is emitted, before issuance commits.
 /// A DB trigger makes the interleaving deterministic without a production hook.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn assert_second_gate(
     pool: &PgPool,
     rt: &PgPool,
@@ -11,6 +12,7 @@ pub(super) async fn assert_second_gate(
     actor: UserId,
     run: Uuid,
     token: &str,
+    actor_key: &mut soft_passkey::SoftKey,
 ) {
     sqlx::raw_sql(
         "CREATE FUNCTION revoke_pay_on_payslip() RETURNS trigger
@@ -39,7 +41,7 @@ pub(super) async fn assert_second_gate(
         "POST",
         &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
         token,
-        None,
+        Some(json!({"step_up": actor_key.step_up(pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
@@ -129,4 +131,105 @@ pub(super) async fn assert_missing_recipient(pool: &PgPool, org: OrgId, run: Uui
         matches!(result, Err(console_payroll_adapter_postgres::lifecycle::LifecycleError::InvalidState(message)) if message.contains("1 calculated payroll line"))
     );
     tx.rollback().await.unwrap();
+}
+
+pub(super) async fn assert_step_up_required(
+    rt: &PgPool,
+    keys: &Keys,
+    path: &str,
+    token: &str,
+    body: Option<Value>,
+) {
+    let (status, payload) = send(rt, keys, "POST", path, token, body).await;
+    assert_eq!(
+        status,
+        StatusCode::PRECONDITION_REQUIRED,
+        "{path}: {payload}"
+    );
+    assert_eq!(payload["error"]["code"], "passkey_step_up_required");
+}
+
+pub(super) async fn assert_replayed_step_up_refused(
+    rt: &PgPool,
+    keys: &Keys,
+    run: Uuid,
+    token: &str,
+    replayed_step_up: Value,
+) {
+    let future = (OffsetDateTime::now_utc() + Duration::days(1))
+        .format(&Rfc3339)
+        .unwrap();
+    let (status, replayed) = send(
+        rt,
+        keys,
+        "POST",
+        &format!("/api/v1/payroll/runs/{run}/schedule-disbursement"),
+        token,
+        Some(json!({ "scheduled_at": future, "step_up": replayed_step_up })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{replayed}");
+    assert_eq!(replayed["error"]["code"], "passkey_step_up_failed");
+}
+
+pub(super) async fn assert_outsider_issue_omitted(
+    pool: &PgPool,
+    rt: &PgPool,
+    keys: &Keys,
+    run: Uuid,
+) {
+    let org_b = OrgId::from_uuid(Uuid::new_v4());
+    sqlx::query("INSERT INTO organizations (id, slug, name) VALUES ($1, 'org-b', 'Org B')")
+        .bind(*org_b.as_uuid())
+        .execute(pool)
+        .await
+        .unwrap();
+    let outsider = seed_user(pool, org_b, "EXECUTIVE", None).await;
+    pay_view::grant_manage(pool, org_b, outsider, None).await;
+    let outsider_token = keys.token(pool, outsider, org_b, "EXECUTIVE").await;
+    let (status, omitted) = send(
+        rt,
+        keys,
+        "POST",
+        &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
+        &outsider_token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{omitted}");
+    assert_eq!(omitted["error"]["code"], "not_found");
+}
+
+pub(super) async fn assert_lifecycle_audits(pool: &PgPool, run: Uuid) {
+    for action in [
+        "payroll_run.close",
+        "payroll_run.calculate",
+        "payroll_run.submit",
+        "payroll_run.decide",
+        "payroll_run.withdraw",
+        "payroll_run.disburse_schedule",
+        "payroll_run.disburse_attest",
+        "payroll_run.payslip_issue",
+    ] {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_events WHERE action = $1 AND (target_id = $2 OR \
+             target_type = 'payroll_disbursement')",
+        )
+        .bind(action)
+        .bind(run.to_string())
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(count >= 1, "audit action {action} must be recorded");
+    }
+    let resolve_audits: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE action = 'payroll_run.exception_resolve'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        resolve_audits, 1,
+        "exactly the one successful resolve audits"
+    );
 }

@@ -27437,6 +27437,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/disbursement/attest:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -27475,6 +27477,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/exceptions:
     get:
       x-console-authz: {"permission": "pay:view", "scope": "tenant"}
@@ -27576,6 +27580,16 @@ paths:
         required: true
         schema:
           $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                step_up:
+                  $ref: '#/components/schemas/PasskeyStepUpAssertion'
+                  description: Fresh passkey step-up assertion required to issue payslips (428 passkey_step_up_required when absent).
       responses:
         '200':
           description: The delivery summary after issuance; the run moves to ISSUED.
@@ -27593,6 +27607,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/payslip-delivery:
     get:
       x-console-authz: {"permission": "pay:view", "scope": "tenant"}
@@ -27730,6 +27746,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/submit:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -41322,6 +41340,9 @@ components:
         reason:
           type: string
           description: Required for FAILED (a blank reason is rejected with 422).
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion required to attest disbursement (428 passkey_step_up_required when absent).
     AuditChainAttestation:
       type: object
       required:
@@ -46184,6 +46205,9 @@ components:
         reason:
           type: string
           description: Required for REJECT (a blank reason is rejected with 422).
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion required for APPROVE (428 passkey_step_up_required when absent).
     DecideWorkflowTaskRequest:
       type: object
       required:
@@ -67103,6 +67127,9 @@ components:
           type: string
           format: date-time
           description: RFC 3339; must be in the future.
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion required to schedule disbursement (428 passkey_step_up_required when absent).
     ScheduleRunItem:
       type: object
       required: [run_id, status, definition_id, definition_version, started_at]

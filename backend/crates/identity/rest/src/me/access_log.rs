@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use crate::{context::principal_from_headers, error::RestError, state::IdentityRestState};
+use crate::{context::resolve_request_principal, error::RestError, state::IdentityRestState};
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Extension, Query, State},
     http::HeaderMap,
     response::IntoResponse,
 };
 use console_identity_application::MyAccessLogQuery;
+use console_platform_authz::Principal;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -17,10 +18,11 @@ pub(crate) struct ListParams {
 
 pub(crate) async fn list(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Query(params): Query<ListParams>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let page = state
         .store
         .list_my_access_log(

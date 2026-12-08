@@ -53,6 +53,14 @@ pub(crate) fn statutory_component(
         }
         (None, _) => None,
     };
+    let employer_won = match (total_won, employee_won, rate.employee_share) {
+        (Some(total), Some(employee), ShareRule::Half { .. }) => Some(
+            total
+                .checked_sub(employee)
+                .ok_or_else(|| KernelError::validation("employer share underflow"))?,
+        ),
+        _ => None,
+    };
 
     Ok(StatutoryComponent {
         code,
@@ -63,6 +71,7 @@ pub(crate) fn statutory_component(
         rate_den: rate_is_ingested.then_some(rate.rate_den),
         total_won,
         employee_won,
+        employer_won,
         employer_only,
         blocked_by,
         total_rounding_unit: rounding_unit_label(rate.total_rounding),

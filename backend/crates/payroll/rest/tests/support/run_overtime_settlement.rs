@@ -107,6 +107,8 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
     let reviewer = seed_user(&pool, org, "EXECUTIVE", None).await;
     pay_view::grant_manage(&pool, org, actor, None).await;
     pay_view::grant_manage(&pool, org, reviewer, None).await;
+    let mut actor_key = soft_passkey::SoftKey::enroll(&pool, org, actor).await;
+    let mut reviewer_key = soft_passkey::SoftKey::enroll(&pool, org, reviewer).await;
     let token = keys.token(&pool, actor, org, "EXECUTIVE").await;
     let reviewer_token = keys.token(&pool, reviewer, org, "EXECUTIVE").await;
     seed_period_lock(&pool, org).await;
@@ -194,7 +196,7 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
         "POST",
         &format!("/api/v1/payroll/runs/{first}/decision"),
         &reviewer_token,
-        Some(json!({"decision":"APPROVE"})),
+        Some(json!({"decision":"APPROVE","step_up":reviewer_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{detail}");
@@ -205,7 +207,7 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
         post(
             first,
             "schedule-disbursement".into(),
-            Some(json!({"scheduled_at":when}))
+            Some(json!({"scheduled_at":when,"step_up":actor_key.step_up(&pool).await}))
         )
         .await
         .0,
@@ -216,7 +218,7 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
         let (status, detail) = post(
             first,
             "disbursement/attest".into(),
-            Some(json!({"status":state})),
+            Some(json!({"status":state,"step_up":actor_key.step_up(&pool).await})),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{detail}");
