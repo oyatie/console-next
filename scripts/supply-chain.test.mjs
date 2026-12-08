@@ -326,7 +326,7 @@ test("the shipped image stage builds on images.runtime, the reviewed Distroless 
   assert.equal(runtime?.image, "${RUNTIME_IMAGE}", "the shipped stage must build on images.runtime");
   assert.equal(runtime.platform, undefined, "the shipped stage must take the build's target platform");
   // The image scan runs on dev pushes. Update this reviewed digest with the build pin so regressions fail before merge.
-  assert.equal(versions.images.runtime, "gcr.io/distroless/cc-debian13@sha256:532c7a94f9e96ba9db75eb9388f4227751131c7cb0a411d1a8521af4096135de");
+  assert.equal(versions.images.runtime, "gcr.io/distroless/cc-debian13@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea");
 });
 
 test("security workflow templates use the shared Node major", () => {
