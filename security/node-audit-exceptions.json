@@ -1,0 +1,18 @@
+{
+  "$comment": "SPDX-License-Identifier: LicenseRef-Proprietary. High and critical npm advisories admitted in development and code-generation dependencies only; read by scripts/check-node-audit-exceptions.mjs. Production dependencies admit no exception.",
+  "schema_version": "node-audit-exceptions-v1",
+  "entries": [
+    {
+      "advisory": "GHSA-2756-j7rr-9464",
+      "package": "unzipper",
+      "version": "0.10.14",
+      "path": "node_modules/unzipper",
+      "scope": "dev-codegen",
+      "owner": "repository maintainers",
+      "tracking": "Replace with a scoped exceljs > unzipper override at 0.12.5 once the owner dependency register records unzipper; 0.12.5 is the first release whose code carries the path fix.",
+      "rationale": "ExcelJS 4.4.0 requires unzipper ^0.10.11 and only reads through unzipper.Parse in its streaming workbook reader. The bypassed path check guards Extract and directory extraction, which neither ExcelJS nor this repository calls. ExcelJS is a development dependency of E2E helpers and dependency tests.",
+      "trivy_statement": "vulnerable_code_not_in_execute_path",
+      "expires_on": "2027-01-07"
+    }
+  ]
+}
