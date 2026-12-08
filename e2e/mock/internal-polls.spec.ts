@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { t } from "@console/i18n";
 import { test } from "../locale-fixture";
+import { openAppLink } from "../shell";
 import { screens } from "../states/registry";
 import { AT, authz, id } from "./fixtures";
 import { mockRoute } from "./route";
@@ -40,7 +41,7 @@ test("draft, open and close a ballot from the polls register", async ({ page }) 
   });
   try {
     await page.goto("/");
-    await page.getByRole("link", { name: t("polls.title"), exact: true }).first().click();
+    await openAppLink(page, t("polls.title"));
     await page.getByRole("button", { name: t("polls.create") }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox", { name: t("polls.subject") }).fill(ballot.title);

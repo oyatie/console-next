@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { t } from "@console/i18n";
 import { test } from "../locale-fixture";
+import { openAppLink } from "../shell";
 import { installFaultClock } from "../states/fault-clock";
 import { screens } from "../states/registry";
 import { AT, authz, failure, id } from "./fixtures";
@@ -67,7 +68,7 @@ test("a manager drafts for a named branch, edits the draft, publishes, follows t
     expect(d.expected_updated_at).toBe(row.updated_at);row.lifecycle_status="withdrawn";row.change_reason=d.reason;row.updated_at=next();return {status:200,json:row};
   });
   try {
-    await page.goto("/");await page.getByRole("link",{name:t("bulletin.title"),exact:true}).first().click();
+    await page.goto("/");await openAppLink(page, t("bulletin.title"));
     await expect(page.getByText(t("bulletin.empty"),{exact:true})).toBeVisible();await open(page,"create");
     const form=page.getByRole("dialog"),subject=form.getByRole("textbox",{name:t("bulletin.subject")}), body=form.getByRole("textbox",{name:t("bulletin.body")}),submit=form.locator("button[type=submit]");
     await subject.fill("Transit");await body.fill("Leaves at nine");await form.getByRole("combobox",{name:t("bulletin.audience")}).selectOption("branches");await expect(submit).toBeDisabled();

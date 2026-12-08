@@ -270,16 +270,7 @@ function ConsoleLayout({
           <>
             <div className={s.phoneTop} data-pinned-bar>
               <Suspense fallback={topHold}>
-                <ConsolePhoneTop
-                  title={phoneHeader?.title ?? currentTitle}
-                  shellOwnsH1={phoneHeader?.shellOwnsH1}
-                  context={phoneHeader?.context ?? (!platform ? effectiveTenantName : undefined)}
-                  back={phoneHeader?.back}
-                  hideActions={phoneHeader?.hideActions}
-                  platform={platform}
-                  displayName={displayName}
-                  onSearch={onSearch}
-                />
+                <ConsolePhoneTop title={phoneHeader?.title ?? currentTitle} shellOwnsH1={phoneHeader?.shellOwnsH1} context={phoneHeader?.context ?? (!platform ? effectiveTenantName : undefined)} back={phoneHeader?.back} hideActions={phoneHeader?.hideActions} platform={platform} displayName={displayName} onSearch={onSearch} />
               </Suspense>
             </div>
             {/* The menu's own failure, with its retry, beside the bar as on a desktop. */}
@@ -301,13 +292,7 @@ function ConsoleLayout({
         {!isPhone ? (
           <div className={s.statusArea}>
             {!holding ? (
-              <ConsoleStatusBar
-                platform={platform}
-                tenantName={effectiveTenantName}
-                currentTitle={currentTitle}
-                inboxCount={inboxCount}
-                inboxExact={inboxExact}
-              />
+              <ConsoleStatusBar platform={platform} tenantName={effectiveTenantName} currentTitle={currentTitle} inboxCount={inboxCount} inboxExact={inboxExact} />
             ) : null}
           </div>
         ) : restoring ? (
@@ -315,20 +300,7 @@ function ConsoleLayout({
         ) : (
           <div className={s.phoneNav} data-pinned-bar>
             <Suspense fallback={navHold}>
-              <ConsolePhoneBottom
-                links={allLinks}
-                inboxCount={inboxCount}
-                inboxExact={inboxExact}
-                inboxName={inboxName}
-                inboxDescription={inboxDescription}
-                approvalsCount={approvalsCount}
-                platform={platform}
-                mode={phoneHeader?.phoneNav}
-                unlinked={effectiveProfile?.employee_link_status === "UNLINKED"}
-                activeId={phoneActiveId}
-                onNavigate={navigateToHref}
-                menuAway={menuAway}
-              />
+              <ConsolePhoneBottom links={allLinks} inboxCount={inboxCount} inboxExact={inboxExact} inboxName={inboxName} inboxDescription={inboxDescription} approvalsCount={approvalsCount} platform={platform} mode={phoneHeader?.phoneNav} unlinked={effectiveProfile?.employee_link_status === "UNLINKED"} activeId={phoneActiveId} onNavigate={navigateToHref} menuAway={menuAway} />
             </Suspense>
           </div>
         )}
