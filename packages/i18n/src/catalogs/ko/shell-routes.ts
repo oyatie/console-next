@@ -77,4 +77,8 @@ export const koShellRoutes: Record<keyof typeof enShellRoutes, string> = {
   "shellRoutes.approvalNew": "새 결재 작성",
   "shellRoutes.locationConsent": "위치정보 동의",
   "shellRoutes.dispatchOffers": "긴급 출동 제안",
+  "shellRoutes.apps": "앱",
+  "shellRoutes.apps.operations": "장비·작업",
+  "shellRoutes.apps.business": "영업·지원·보고",
+  "shellRoutes.apps.workspace": "평가·준법·협업",
 };
