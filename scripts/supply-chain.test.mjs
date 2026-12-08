@@ -198,8 +198,11 @@ test("npm audit gates fail on an npm failure and leave findings to the exception
     .map((name) => job.steps.find((s) => s.name === name));
   const proof = job.steps.find((s) => s.run === "node --test scripts/check-node-audit-exceptions.test.mjs");
   for (const step of [proof, production, full]) assert.equal(step?.if, "${{ !cancelled() }}", "npm gates report independently of the Rust gates");
-  assert.match(production.run, /^npm audit --package-lock-only --omit=dev --audit-level=none --json > /);
-  assert.match(full.run, /^npm audit --package-lock-only --audit-level=none --json > /);
+  // Command-line flags outrank .npmrc and npm_config_* settings that would audit offline, ask another registry or drop
+  // development dependencies: each of those yields a well-formed report with no findings.
+  const pinned = "--offline=false --registry=https://registry.npmjs.org/ --audit-level=none --json > ";
+  assert.ok(production.run.startsWith(`npm audit --package-lock-only --omit=dev ${pinned}`), production.run);
+  assert.ok(full.run.startsWith(`npm audit --package-lock-only --include=dev ${pinned}`), full.run);
   const root = mkdtempSync(path.join(tmpdir(), "npm-audit-"));
   try {
     for (const dir of ["bin", "scripts", "security"]) mkdirSync(path.join(root, dir));

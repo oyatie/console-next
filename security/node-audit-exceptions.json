@@ -10,7 +10,7 @@
       "scope": "dev-codegen",
       "owner": "repository maintainers",
       "tracking": "Replace with a scoped exceljs > unzipper override at 0.12.5 once the owner dependency register records unzipper; 0.12.5 is the first release whose code carries the path fix.",
-      "rationale": "ExcelJS 4.4.0 requires unzipper ^0.10.11 and only reads through unzipper.Parse in its streaming workbook reader. The bypassed path check guards Extract and directory extraction, which neither ExcelJS nor this repository calls. ExcelJS is a development dependency of E2E helpers and dependency tests.",
+      "rationale": "ExcelJS 4.4.0 requires unzipper ^0.10.11 and only reads through unzipper.Parse in its streaming workbook reader. The bypassed path check guards Extract and directory extraction, which neither ExcelJS nor this repository calls. ExcelJS ships in the web app (the import screen loads it on demand to read pasted sheets), but its browser build does not include unzipper, and this repository reads workbooks through xlsx.load (JSZip). The root manifest declares ExcelJS as a development dependency, so its findings reach only the full audit until the web app declares it.",
       "trivy_statement": "vulnerable_code_not_in_execute_path",
       "expires_on": "2027-01-07"
     }
