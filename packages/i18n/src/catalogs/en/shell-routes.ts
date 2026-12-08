@@ -75,4 +75,8 @@ export const enShellRoutes = {
   "shellRoutes.approvalNew": "New approval",
   "shellRoutes.locationConsent": "Location consent",
   "shellRoutes.dispatchOffers": "Dispatch offers",
+  "shellRoutes.apps": "Apps",
+  "shellRoutes.apps.operations": "Equipment & work orders",
+  "shellRoutes.apps.business": "Sales, support & reports",
+  "shellRoutes.apps.workspace": "Talent, compliance & collaboration",
 } as const;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Building, Building2, ClipboardCheck, Clock, FileText, Home, KeyRound, ListChecks, ScrollText, Settings, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { Building, Building2, ClipboardCheck, Clock, FileText, Home, KeyRound, ListChecks, ScrollText, Settings, ShieldCheck, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 import type { StaticDataRouteOption } from "@tanstack/react-router";
 import type { MessageId } from "@console/i18n";
 import type { AllPaths } from "@console/api/pending";
@@ -10,7 +10,19 @@ import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onbo
 
 type Modules = AllPaths["/api/v1/onboarding/modules"]["get"]["responses"][200]["content"]["application/json"];
 type NavCountKey = "inbox" | "approvals";
-export type NavLink = { to: string; label: MessageId; icon: LucideIcon; countKey?: NavCountKey; module?: Modules[number]["key"]; requireReadiness?: boolean; supportApproval?: boolean; views?: readonly { to: string }[] };
+export type AppCategory = "operations" | "business" | "workspace";
+export type NavLink = {
+  to: string;
+  label: MessageId;
+  icon: LucideIcon;
+  countKey?: NavCountKey;
+  module?: Modules[number]["key"];
+  requireReadiness?: boolean;
+  supportApproval?: boolean;
+  views?: readonly { to: string }[];
+  /** Vertical or add-on module group shown in the Apps launcher rather than inline on the core pillar bar. */
+  appGroup?: AppCategory;
+};
 export type NavHub = { hub: MessageId; links: readonly NavLink[] };
 type Routes = Readonly<Record<string, { options: { staticData?: StaticDataRouteOption } }>>;
 // null preserves an unanswered modules read across reloads without treating it as ready.
@@ -23,23 +35,23 @@ export const TENANT_NAV: readonly NavHub[] = [
     { to: "/", label: "shell.link.todo", icon: Home, countKey: "inbox" },
     // Keep own requests reachable until the inbox page includes the requester's tab.
     REQUESTS,
-    { to: "/reports/kpi", label: "reports.kpi", icon: ClipboardCheck },
-    { to: "/reports/work-diary", label: "reports.diary", icon: FileText },
-    { to: "/notices", label: "bulletin.title", icon: ClipboardCheck },
-    { to: "/notifications", label: "notificationCenter.title", icon: ClipboardCheck },
-    { to: "/polls", label: "polls.title", icon: ClipboardCheck },
-    { to: "/support", label: "desk.title", icon: ClipboardCheck },
-    { to: "/support/request", label: "desk.intake", icon: ClipboardCheck },
-    { to: "/work-orders", label: "workOps.orders", icon: ClipboardCheck },
-    { to: "/work-plans", label: "workOps.plans", icon: FileText },
-    { to: "/equipment", label: "equipment.register", icon: ClipboardCheck },
-    { to: "/equipment/import", label: "equipment.import", icon: FileText },
-    { to: "/equipment-3r/units", label: "equipment.units", icon: Building },
-    { to: "/equipment-3r/rental-cases", label: "equipment.cases", icon: FileText },
-    { to: "/inspections", label: "inspection.title", icon: ClipboardCheck },
-    { to: "/me/inspections", label: "inspection.mine", icon: ClipboardCheck },
-    { to: "/sales/listings", label: "sales.listings", icon: Building },
-    { to: "/sales/inquiries", label: "sales.inquiries", icon: ClipboardCheck },
+    { to: "/reports/kpi", label: "reports.kpi", icon: ClipboardCheck, appGroup: "business" },
+    { to: "/reports/work-diary", label: "reports.diary", icon: FileText, appGroup: "business" },
+    { to: "/notices", label: "bulletin.title", icon: ClipboardCheck, appGroup: "workspace" },
+    { to: "/notifications", label: "notificationCenter.title", icon: ClipboardCheck, appGroup: "workspace" },
+    { to: "/polls", label: "polls.title", icon: ClipboardCheck, appGroup: "workspace" },
+    { to: "/support", label: "desk.title", icon: ClipboardCheck, appGroup: "business" },
+    { to: "/support/request", label: "desk.intake", icon: ClipboardCheck, appGroup: "business" },
+    { to: "/work-orders", label: "workOps.orders", icon: ClipboardCheck, appGroup: "operations" },
+    { to: "/work-plans", label: "workOps.plans", icon: FileText, appGroup: "operations" },
+    { to: "/equipment", label: "equipment.register", icon: ClipboardCheck, appGroup: "operations" },
+    { to: "/equipment/import", label: "equipment.import", icon: FileText, appGroup: "operations" },
+    { to: "/equipment-3r/units", label: "equipment.units", icon: Building, appGroup: "operations" },
+    { to: "/equipment-3r/rental-cases", label: "equipment.cases", icon: FileText, appGroup: "operations" },
+    { to: "/inspections", label: "inspection.title", icon: ClipboardCheck, appGroup: "operations" },
+    { to: "/me/inspections", label: "inspection.mine", icon: ClipboardCheck, appGroup: "operations" },
+    { to: "/sales/listings", label: "sales.listings", icon: Building, appGroup: "business" },
+    { to: "/sales/inquiries", label: "sales.inquiries", icon: ClipboardCheck, appGroup: "business" },
   ] },
   { hub: "shell.hub.approvals", links: [
     { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },
@@ -48,21 +60,32 @@ export const TENANT_NAV: readonly NavHub[] = [
     { to: "/org", label: "shell.link.org", icon: Building2, module: "org" },
     { to: "/team", label: "shell.link.team", icon: UsersRound, module: "people" },
     { to: "/people", label: "shell.link.people", icon: Users, module: "people" },
-    { to: "/consulting", label: "consulting.title", icon: ClipboardCheck },
-    { to: "/evaluation", label: "evaluation.title", icon: ClipboardCheck },
+    { to: "/consulting", label: "consulting.title", icon: ClipboardCheck, appGroup: "business" },
+    { to: "/evaluation", label: "evaluation.title", icon: ClipboardCheck, appGroup: "workspace" },
     { to: "/attendance", label: "shell.link.attendance", icon: Clock, module: "attendance" },
-    { to: "/payroll", label: "shell.link.payroll", icon: FileText, module: PAYROLL_MODULE, requireReadiness: true },
+    { to: "/payroll", label: "shell.link.payroll", icon: Wallet, module: PAYROLL_MODULE, requireReadiness: true },
     { to: "/statutory", label: "shell.link.statutory", icon: ScrollText, module: "statutory" },
   ] },
   { hub: "shell.hub.admin", links: [
-    { to: "/compliance/evidence", label: "compliance.evidence", icon: ClipboardCheck },
-    { to: "/compliance", label: "compliance.title", icon: ClipboardCheck },
+    { to: "/compliance/evidence", label: "compliance.evidence", icon: ClipboardCheck, appGroup: "workspace" },
+    { to: "/compliance", label: "compliance.title", icon: ClipboardCheck, appGroup: "workspace" },
     { to: "/access", label: "shell.link.access", icon: KeyRound, module: "access" },
-    { to: "/audit", label: "shell.link.audit", icon: FileText, supportApproval: true },
-    { to: "/settings/mail", label: "mailSettings.title", icon: Settings },
+    { to: "/audit", label: "shell.link.audit", icon: ShieldCheck, supportApproval: true },
+    { to: "/settings/mail", label: "mailSettings.title", icon: Settings, appGroup: "workspace" },
     { to: "/settings", label: "shell.link.settings", icon: Settings, views: SETTINGS_VIEWS },
   ] },
 ];
+
+/** Split served tenant links into core platform pillars and entitlement-gated vertical apps. */
+export function partitionNavLinks(links: readonly NavLink[]): { core: NavLink[]; apps: NavLink[] } {
+  const core: NavLink[] = [];
+  const apps: NavLink[] = [];
+  for (const link of links) {
+    if (link.appGroup) apps.push(link);
+    else core.push(link);
+  }
+  return { core, apps };
+}
 export const PLATFORM_NAV: readonly NavHub[] = [{ hub: "shell.hub.platform", links: [{ to: "/platform", label: "shell.link.tenants", icon: Building }] }];
 
 /** Served destinations use their own requirement; readiness remains a server fact. */

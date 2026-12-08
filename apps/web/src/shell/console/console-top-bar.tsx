@@ -11,7 +11,7 @@ import { Avatar } from "../../ui/avatar/avatar";
 import { Kbd } from "../../ui/kbd/kbd";
 import { ModuleNavBar, type ModuleNavItem } from "../../ui/module-nav/module-nav";
 import { Skeleton } from "../../ui/skeleton/skeleton";
-import { TENANT_NAV } from "../nav";
+import { TENANT_NAV, type NavLink } from "../nav";
 import s from "./shell.module.css";
 
 function ConsoleBrandMark() {
@@ -26,6 +26,9 @@ function ConsoleBrandMark() {
 
 const ConsoleAccountMenu = lazy(() =>
   chunk(import("./console-account-menu")).then(m => ({ default: m.ConsoleAccountMenu })),
+);
+const ConsoleAppsLauncher = lazy(() =>
+  chunk(import("./console-apps-launcher")).then(m => ({ default: m.ConsoleAppsLauncher })),
 );
 
 function formatTodayShort(locale: string): string {
@@ -72,6 +75,7 @@ export function ConsoleTopBar({
   navigationState,
   navigationNotice,
   navItems,
+  appLinks = [],
   currentModuleTo,
   displayName,
   onNavigate,
@@ -92,6 +96,7 @@ export function ConsoleTopBar({
   navigationState: "loading" | "failed" | "ready";
   navigationNotice: ReactNode;
   navItems: readonly ModuleNavItem[];
+  appLinks?: readonly NavLink[];
   currentModuleTo?: string;
   displayName: string;
   onNavigate: (href: string) => void;
@@ -147,6 +152,11 @@ export function ConsoleTopBar({
             ) : (
               <nav aria-label={t("shell.nav")} />
             )}
+            {!platform && !held && navigationState !== "loading" && appLinks.length > 0 ? (
+              <Suspense fallback={null}>
+                <ConsoleAppsLauncher links={appLinks} activeTo={currentModuleTo} />
+              </Suspense>
+            ) : null}
             {navigationNotice}
           </div>
 
