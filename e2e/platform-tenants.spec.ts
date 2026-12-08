@@ -66,8 +66,10 @@ test("tenant facts drive lifecycle, account counts and disabled deletion; first-
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
     const all = await response.json() as components["schemas"]["PlatformOrg"][];
+    // The unroute below hands a list read this fetch still holds to the network, so that route is already handled.
     await route.fulfill({ response, json: all.map(org => org.id === issued.org.id
-      ? { ...org, removable: false, removal_refusal: "tenant_has_data" } : org) });
+      ? { ...org, removable: false, removal_refusal: "tenant_has_data" } : org) })
+      .catch((error: Error) => { if (!error.message.includes("Route is already handled")) throw error; });
   });
   let deletes = 0;
   const countDelete = (request: import("@playwright/test").Request) => {
@@ -80,6 +82,8 @@ test("tenant facts drive lifecycle, account counts and disabled deletion; first-
     const remove = panel.getByRole("button", { name: `${name} 삭제`, exact: true });
     await expect(remove).toHaveAttribute("aria-disabled", "true");
     await expect(remove).toHaveAccessibleDescription(`${name}에 운영 데이터가 있어 삭제할 수 없습니다. 보관할 수 있습니다.`);
+    // A forced click skips the visibility wait, and the record re-renders as the reload's list reads settle.
+    await expect(remove).toBeVisible();
     await remove.click({ force: true });
     await expect(vendor.getByRole("dialog")).toHaveCount(0);
     expect(deletes).toBe(0);
