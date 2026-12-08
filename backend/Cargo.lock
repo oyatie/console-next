@@ -879,7 +879,6 @@ dependencies = [
  "console-entity-rest",
  "console-equipment-adapter-postgres",
  "console-equipment-rest",
- "console-erp-domain",
  "console-evaluation-adapter-postgres",
  "console-evaluation-rest",
  "console-facilities-rest",
