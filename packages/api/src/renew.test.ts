@@ -153,3 +153,21 @@ test("refresh and sign-in transport each have a bounded deadline", async () => {
     expect(fetch.mock.calls[1]?.[1]?.signal).not.toBe(fetch.mock.calls[0]?.[1]?.signal);
   } finally { timeout.mockRestore(); }
 });
+
+// A browser timer holds at most 2^31 - 1 ms (about 24.8 days) and fires at once past it. A token expiring further out
+// (a client clock weeks behind with no server date to correct it) was renewed at once, and each renewal re-armed it.
+test("a token expiring beyond the longest timer is renewed when that timer runs out, not in a loop", async () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "cookie" } });
+  const far = () => pair(Date.now() / 1000 + 28 * 24 * 60 * 60);
+  let refreshes = 0;
+  vi.stubGlobal("fetch", async () => {
+    refreshes++;
+    return new Response(JSON.stringify(far()), { status: 200, headers: { "content-type": "application/json" } });
+  });
+  session.set(far());
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(refreshes).toBe(0);
+  await vi.advanceTimersByTimeAsync(2 ** 31 - 1 - 60_000);
+  expect(refreshes).toBe(1);
+});

@@ -38,9 +38,20 @@ test("J1 register: the sheet asks for nothing in advance, names every gap on com
   await expectAccessible(admin, "J1: register sheet with errors");
   // 20271012 is read as a date too; a future date registers the person as 입사 예정.
   const hired = s.getByRole("textbox", { name: /^입사일/ });
+  // Each committed date asks what registering on it means. Both answers land before typing on: a read landing between
+  // typing and leaving the field would make the field's own redraw look like a load under the hand.
+  const preview = (date: string) => admin.waitForResponse(r => {
+    const url = new URL(r.url());
+    return url.pathname === "/api/v1/lifecycle-case-templates/ONBOARD" && url.searchParams.get("effective_date") === date;
+  });
   await hired.fill("20261115");
+  const typed = preview("2026-11-15");
+  await hired.blur();
+  await typed;
+  const today = preview(kstDate());
   await todayPreset(s).click();
   await expect(hired).toHaveValue(koDate(kstDate()));
+  await today;
   await hired.fill("2026-13-01");
   await hired.blur();
   await hired.fill("20271012");

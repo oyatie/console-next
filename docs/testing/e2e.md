@@ -37,6 +37,8 @@ retry policy, selector, seed, auth path or product access decision changes in th
 ## Honest results
 
 CI already sets one retry, `failOnFlakyTests` and first-retry traces in `playwright.config.ts`; keep them.
+For now the live browser suite (`e2e-live.yml`) sets `E2E_FLAKY_NAMED=1` instead: a test that passes only on its retry
+is named as flaky in a warning and the job summary but does not fail the run. That goes once the flaky list is empty.
 Report retry-green as flaky separately from stable passes, unexpected failures and deliberate skips.
 A reproducible failure is product evidence; reproduce an uncertain red at the same revision and runner shape
 before classifying it. Do not retry it away. Quarantine requires an owner, reason and expiry and stays counted;
