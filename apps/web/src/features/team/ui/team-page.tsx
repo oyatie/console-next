@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -46,6 +46,7 @@ export function TeamPage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const today = todayKst();
+  const [searchQuery, setSearchQuery] = useState("");
 
   const access = useQuery(teamAccessQuery);
   const me = useQuery(teamMeQuery);
@@ -69,10 +70,10 @@ export function TeamPage() {
         directUnitId: scopes.directUnitId,
         today,
         statusFilter,
-        search: search.q,
+        search: searchQuery || undefined,
         sort: search.sort,
       }),
-    [activeView, selectedScope, scopes.directUnitId, today, statusFilter, search.q, search.sort],
+    [activeView, selectedScope, scopes.directUnitId, today, statusFilter, searchQuery, search.sort],
   );
 
   const hasScope = activeView !== "direct" || Boolean(scopes.directUnitId);
@@ -110,7 +111,7 @@ export function TeamPage() {
   const selectedMember = rows.find(row => row.id === search.sel);
   const go = (patch: Partial<TeamSearch>) => void navigate({ search: prev => ({ ...prev, ...patch }) });
 
-  const isClientFiltered = activeView === "direct" || statusFilter !== "all" || Boolean(search.q?.trim());
+  const isClientFiltered = activeView === "direct" || statusFilter !== "all" || Boolean(searchQuery.trim());
   const visibleIds = useMemo(() => new Set(rows.map(r => r.id)), [rows]);
   const visibleLeaves = useMemo(
     () => filterVisibleTeamLeaves(pendingLeaves, visibleIds, isClientFiltered || activeView === "concurrent"),
@@ -173,7 +174,14 @@ export function TeamPage() {
 
   const findBar = (
     <div data-list-find="">
-      <WorklistSearchField label={t("team.find.placeholder")} value={search.q ?? ""} onChange={q => go({ q: q || undefined, sel: undefined })} />
+      <WorklistSearchField
+        label={t("team.find.placeholder")}
+        value={searchQuery}
+        onChange={q => {
+          setSearchQuery(q);
+          if (search.sel) go({ sel: undefined });
+        }}
+      />
     </div>
   );
 
@@ -215,8 +223,8 @@ export function TeamPage() {
             title={t("team.empty.title")}
             reason={t("team.empty.reason")}
             actions={
-              statusFilter !== "all" || search.q ? (
-                <Button onClick={() => go({ status: "all", q: undefined, view: "all" })}>{t("team.empty.reset")}</Button>
+              statusFilter !== "all" || searchQuery ? (
+                <Button onClick={() => { setSearchQuery(""); go({ status: "all", view: "all" }); }}>{t("team.empty.reset")}</Button>
               ) : undefined
             }
           />

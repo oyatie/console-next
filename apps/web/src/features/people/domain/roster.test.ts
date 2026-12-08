@@ -182,3 +182,28 @@ test("parseIds validates and deduplicates UUID drilldown parameters for listQuer
   expect(listQuery({ status: "current", review: [], ids: [id1, id2] }, TODAY, 60).ids).toEqual([id1, id2]);
   expect(listQuery({ status: "current", review: [] }, TODAY, 60).ids).toBeUndefined();
 });
+
+import { CHOSUNG } from "../ui/roster-console-data";
+
+test("listQuery and facetQueries forward employment_type and chosung filters to the server", () => {
+  const chosung = CHOSUNG[0]!;
+  const filter = {
+    status: "current" as const,
+    review: [] as const,
+    employmentTypes: ["REGULAR", "CONTRACT"] as const,
+    chosung,
+  };
+  expect(listQuery(filter, TODAY, 60)).toMatchObject({
+    employment_type: ["REGULAR", "CONTRACT"],
+    chosung,
+  });
+  const facets = facetQueries(filter, TODAY, 60);
+  expect(facets.list).toMatchObject({
+    employment_type: ["REGULAR", "CONTRACT"],
+    chosung,
+  });
+  expect(facets.review).toMatchObject({
+    employment_type: ["REGULAR", "CONTRACT"],
+    chosung,
+  });
+});

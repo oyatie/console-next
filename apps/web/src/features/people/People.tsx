@@ -7,7 +7,7 @@ import { queryView } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
 import { ExperienceSwitch } from "../../ui/patterns/pattern-shell";
 import { ApiError, authzQuery, granted, myAccessQuery } from "../../reference/authz/api";
-import { PeopleHead, type PeopleView } from "./ui/people-head";
+import { type PeopleView } from "./ui/people-head";
 import { RosterPage } from "./ui/roster-page";
 import s from "./ui/roster.module.css";
 import { PEOPLE_TABS, type PeopleTab } from "./domain/people-tabs";
@@ -35,7 +35,7 @@ const route = getRouteApi("/app/people");
 
 export function People() {
   const tabs = useTabSearch(PEOPLE_TABS);
-  const { exitStatus, view } = route.useSearch();
+  const { exitStatus } = route.useSearch();
   const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
   const baselinePage = (
@@ -62,31 +62,27 @@ export function People() {
 
   return (
     <ExperienceSwitch baseline={() => baselinePage}>
-      {() =>
-        currentTab === "roster" && view === "accounts" ? (
-          baselinePage
-        ) : (
-          <div className={s.tabHost} data-page-view={currentTab}>
-            <Suspense fallback={<ReadSkeleton layout="list" />}>
-              {currentTab === "roster" && (
-                <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
-                  <PeopleDirectory tabs={pageTabs} />
-                </ConsoleTabGate>
-              )}
-              {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
-              {currentTab === "exits" && (
-                <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
-                  <ExitCaseListContent
-                    tabs={pageTabs}
-                    status={exitStatus}
-                    onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
-                  />
-                </ConsoleTabGate>
-              )}
-            </Suspense>
-          </div>
-        )
-      }
+      {() => (
+        <div className={s.tabHost} data-page-view={currentTab}>
+          <Suspense fallback={<ReadSkeleton layout="list" />}>
+            {currentTab === "roster" && (
+              <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
+                <PeopleDirectory tabs={pageTabs} />
+              </ConsoleTabGate>
+            )}
+            {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
+            {currentTab === "exits" && (
+              <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
+                <ExitCaseListContent
+                  tabs={pageTabs}
+                  status={exitStatus}
+                  onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
+                />
+              </ConsoleTabGate>
+            )}
+          </Suspense>
+        </div>
+      )}
     </ExperienceSwitch>
   );
 }
@@ -120,7 +116,6 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
   const scoped = !can("employee_directory_read", "all");
   const view = directory ? (asked ?? "employees") : "accounts";
   const onView = (v: PeopleView) => void navigate({ search: (prev) => ({ ...prev, view: v === "accounts" ? v : undefined, sel: undefined, sel2: undefined }), replace: true });
-  const head = (actions?: ReactNode, available = true) => <PeopleHead view={view} directory={directory && available} onView={onView}>{actions}</PeopleHead>;
   // Not before the permissions land (a fresh load): the roster's select column and its commands would appear
   // after its rows and push every column aside.
   const denied = authz.isSuccess && !directory && !can("user_manage");
@@ -137,7 +132,7 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
         </div>
       );
       if (view === "employees") return <Directory manage={can("employee_directory_manage", "all")} scoped={scoped} switcher={switcher} tabs={tabs} />;
-      return <div className="page"><Accounts head={(available, search) => head(search, available)} sel={sel} /></div>;
+      return <Accounts tabs={tabs} switcher={switcher} sel={sel} />;
       }}</QueryState>
     </>
   );

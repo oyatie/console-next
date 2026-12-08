@@ -9144,6 +9144,32 @@ paths:
             - UNKNOWN
         description: One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every status,
           EXITED included. PRE_HIRE is a pending hire (a future hire date, ONBOARD scheduled).
+      - name: employment_type
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - REGULAR
+            - CONTRACT
+            - PART_TIME
+            - INTERN
+            - DAILY
+            - EXECUTIVE
+            - DISPATCHED_IN
+            - OUTSOURCED_ON_SITE
+            - FREELANCE
+        description: One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`).
+      - name: chosung
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial.
       - name: employee_number
         in: query
         required: false
@@ -9708,6 +9734,32 @@ paths:
             enum: [ACTIVE, ON_LEAVE, EXITED, UNKNOWN]
         description: One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every
           status, EXITED included.
+      - name: employment_type
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - REGULAR
+            - CONTRACT
+            - PART_TIME
+            - INTERN
+            - DAILY
+            - EXECUTIVE
+            - DISPATCHED_IN
+            - OUTSOURCED_ON_SITE
+            - FREELANCE
+        description: One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`).
+      - name: chosung
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial.
       - name: employee_number
         in: query
         required: false
@@ -54567,6 +54619,8 @@ components:
       - target_employee_id
       - target_name
       - round
+      - track
+      - leave_period_end
       properties:
         branch_id:
           $ref: '#/components/schemas/Uuid'
@@ -54580,10 +54634,20 @@ components:
           type: integer
           format: int32
           description: §61 round — 1 (urge use) or 2 (timing designation).
-        unused_days:
-          type: number
-          format: double
-          description: Unused annual-leave days motivating the push.
+        track:
+          type: string
+          enum: [annual, first_year_early, first_year_late]
+          description: Statutory §61 promotion track governing the legal notice window.
+        leave_period_end:
+          type: string
+          format: date
+          description: Last day of the annual-leave use period under §60(7) (ISO 8601 date).
+        designated_dates:
+          type: array
+          items:
+            type: string
+            format: date
+          description: Leave dates designated by a round-2 notice (ISO 8601 dates). Omitted or empty for round 1.
     LeaveProposeAlternateDatesRequest:
       type: object
       additionalProperties: false
@@ -54607,6 +54671,8 @@ components:
       - target_user_id
       - target_employee_id
       - target_name
+      - track
+      - leave_period_end
       properties:
         branch_id:
           $ref: '#/components/schemas/Uuid'
@@ -54616,9 +54682,14 @@ components:
           $ref: '#/components/schemas/Uuid'
         target_name:
           type: string
-        unused_days:
-          type: number
-          format: double
+        track:
+          type: string
+          enum: [annual, first_year_early, first_year_late]
+          description: Statutory §61 promotion track of the round-2 notice this refusal follows.
+        leave_period_end:
+          type: string
+          format: date
+          description: Last day of the annual-leave use period under §60(7) (ISO 8601 date).
     LeaveRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -54905,6 +54976,18 @@ components:
           type: string
           description: Bar color / promotion bucket — one of ok, promote, low.
           enum: [ok, promote, low]
+        target_user_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Linked active user account id for statutory inbox delivery, when linked.
+        branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Authoritative branch id for statutory notice delivery, when assigned.
     LeaveRosterPage:
       type: object
       required:
@@ -70776,6 +70859,9 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/OrgProposalOp'
+        expected_version:
+          type: string
+          description: Optional optimistic-lock version token from the latest org-change detail; mismatches return 409 lifecycle.refuse.stale_version.
     UpdateOrgUnitRequest:
       type: object
       additionalProperties: false

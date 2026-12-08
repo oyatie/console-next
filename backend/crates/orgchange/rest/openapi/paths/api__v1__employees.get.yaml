@@ -87,6 +87,32 @@ parameters:
       - UNKNOWN
   description: One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every status,
     EXITED included. PRE_HIRE is a pending hire (a future hire date, ONBOARD scheduled).
+- name: employment_type
+  in: query
+  required: false
+  style: form
+  explode: false
+  schema:
+    type: array
+    items:
+      type: string
+      enum:
+      - REGULAR
+      - CONTRACT
+      - PART_TIME
+      - INTERN
+      - DAILY
+      - EXECUTIVE
+      - DISPATCHED_IN
+      - OUTSOURCED_ON_SITE
+      - FREELANCE
+  description: One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`).
+- name: chosung
+  in: query
+  required: false
+  schema:
+    type: string
+  description: Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial.
 - name: employee_number
   in: query
   required: false

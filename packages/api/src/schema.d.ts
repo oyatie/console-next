@@ -25710,10 +25710,17 @@ export interface components {
              */
             round: number;
             /**
-             * Format: double
-             * @description Unused annual-leave days motivating the push.
+             * @description Statutory §61 promotion track governing the legal notice window.
+             * @enum {string}
              */
-            unused_days?: number;
+            track: "annual" | "first_year_early" | "first_year_late";
+            /**
+             * Format: date
+             * @description Last day of the annual-leave use period under §60(7) (ISO 8601 date).
+             */
+            leave_period_end: string;
+            /** @description Leave dates designated by a round-2 notice (ISO 8601 dates). Omitted or empty for round 1. */
+            designated_dates?: string[];
         };
         LeaveProposeAlternateDatesRequest: {
             /**
@@ -25733,8 +25740,16 @@ export interface components {
             target_user_id: components["schemas"]["Uuid"];
             target_employee_id: components["schemas"]["Uuid"];
             target_name: string;
-            /** Format: double */
-            unused_days?: number;
+            /**
+             * @description Statutory §61 promotion track of the round-2 notice this refusal follows.
+             * @enum {string}
+             */
+            track: "annual" | "first_year_early" | "first_year_late";
+            /**
+             * Format: date
+             * @description Last day of the annual-leave use period under §60(7) (ISO 8601 date).
+             */
+            leave_period_end: string;
         };
         LeaveRequest: {
             /** Format: uuid */
@@ -25909,6 +25924,16 @@ export interface components {
              * @enum {string}
              */
             tone: "ok" | "promote" | "low";
+            /**
+             * Format: uuid
+             * @description Linked active user account id for statutory inbox delivery, when linked.
+             */
+            target_user_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Authoritative branch id for statutory notice delivery, when assigned.
+             */
+            branch_id?: string | null;
         };
         LeaveRosterPage: {
             items: components["schemas"]["LeaveRosterEntry"][];
@@ -33161,6 +33186,8 @@ export interface components {
             effectiveDate?: components["schemas"]["Date"];
             reason?: string;
             proposal?: components["schemas"]["OrgProposalOp"][];
+            /** @description Optional optimistic-lock version token from the latest org-change detail; mismatches return 409 lifecycle.refuse.stale_version. */
+            expected_version?: string;
         };
         /** @description At least one of name (RENAME_ORG_UNIT) and parentId (MOVE_ORG_UNIT). */
         UpdateOrgUnitRequest: {
@@ -43305,6 +43332,10 @@ export interface operations {
                 workplace_id?: components["schemas"]["Uuid"];
                 /** @description One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every status, EXITED included. PRE_HIRE is a pending hire (a future hire date, ONBOARD scheduled). */
                 status?: ("PRE_HIRE" | "ACTIVE" | "ON_LEAVE" | "EXITED" | "UNKNOWN")[];
+                /** @description One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`). */
+                employment_type?: ("REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE")[];
+                /** @description Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial. */
+                chosung?: string;
                 /** @description Exact employee numbers, comma-separated (`employee_number=A-1,A-2`), at most 500 (422 above). Resolves a pasted column in one read. */
                 employee_number?: string[];
                 /** @description Exact employee IDs, comma-separated (`ids=<uuid>,<uuid>`), at most 500 (422 above). */
@@ -43621,6 +43652,10 @@ export interface operations {
                 workplace_id?: components["schemas"]["Uuid"];
                 /** @description One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every status, EXITED included. */
                 status?: ("ACTIVE" | "ON_LEAVE" | "EXITED" | "UNKNOWN")[];
+                /** @description One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`). */
+                employment_type?: ("REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE")[];
+                /** @description Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial. */
+                chosung?: string;
                 /** @description Exact employee numbers, comma-separated (`employee_number=A-1,A-2`), at most 500 (422 above). Resolves a pasted column in one read. */
                 employee_number?: string[];
                 /** @description YYYY-MM-DD. Only employees whose current contract ends strictly before this date (e.g. tomorrow with status=ACTIVE finds expired contracts of still-active employees). `total` counts the filtered set. */

@@ -133,10 +133,9 @@ crates/inventory/adapter-postgres/tests/consume_idempotency_concurrency.rs	861
 crates/inventory/application/src/lib.rs	406
 crates/inventory/domain/src/lib.rs	409
 crates/inventory/rest/src/lib.rs	795
-crates/leave/adapter-postgres/src/lib.rs	1574
+crates/leave/adapter-postgres/src/lib.rs	1075
 crates/leave/adapter-postgres/tests/leave_migration_expand_contract.rs	1743
 crates/leave/adapter-postgres/tests/leave_rls_surfaces_as_runtime_role.rs	2678
-crates/leave/application/src/lib.rs	306
 crates/leave/domain/src/lib.rs	562
 crates/leave/rest/src/lib.rs	775
 crates/leave/rest/tests/leave_http_personas.rs	426

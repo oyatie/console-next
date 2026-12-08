@@ -169,6 +169,7 @@ fn push_count_filters(builder: &mut QueryBuilder<Postgres>, filters: &EmployeeLi
         || filters.contract_ending_on_or_after.is_some()
         || filters.team_review_required.is_some()
         || filters.register_review_required.is_some()
+        || !filters.employment_types.is_empty()
     {
         builder.push(PROFILE_JOIN);
     }
@@ -232,6 +233,8 @@ mod tests {
     fn department_filter_preserves_n_minus_one_bulk_selection_fingerprints_when_absent() {
         let absent = serde_json::to_value(EmployeeListQuery::default()).unwrap();
         assert!(absent.get("department_missing").is_none());
+        assert!(absent.get("employment_type").is_none());
+        assert!(absent.get("chosung").is_none());
         for missing in [false, true] {
             let query: EmployeeListQuery =
                 serde_json::from_value(serde_json::json!({"department_missing": missing})).unwrap();
@@ -240,5 +243,25 @@ mod tests {
                 missing
             );
         }
+    }
+
+    #[test]
+    fn employment_type_and_chosung_push_profile_join_and_syllable_bounds() {
+        let giyeok = char::from_u32(0x3131).unwrap().to_string();
+        let sql = counted_employees(
+            "SELECT count(*)",
+            &filters(
+                serde_json::json!({ "employment_type": "REGULAR,CONTRACT", "chosung": giyeok }),
+            ),
+        )
+        .into_sql()
+        .as_str()
+        .to_owned();
+        assert!(sql.contains("employee_employment_profiles p"), "{sql}");
+        assert!(sql.contains("p.employment_type = ANY("), "{sql}");
+        assert!(
+            sql.contains("ascii(left(btrim(e.name), 1)) BETWEEN "),
+            "{sql}"
+        );
     }
 }

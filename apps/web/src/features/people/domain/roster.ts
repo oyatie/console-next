@@ -62,7 +62,16 @@ export function parseIds(raw?: string): string[] {
   return out;
 }
 
-export type RosterFilter = { status: StatusView; review: readonly Review[]; unit?: string; ids?: readonly string[]; q?: string; sort?: RosterSort };
+export type RosterFilter = {
+  status: StatusView;
+  review: readonly Review[];
+  unit?: string;
+  ids?: readonly string[];
+  q?: string;
+  sort?: RosterSort;
+  employmentTypes?: readonly string[];
+  chosung?: string;
+};
 
 /** What the review chips ask the server; `soonDays` is the renewal window Home's queue uses. */
 const reviewQuery = (on: readonly Review[], today: string, soonDays?: number) => ({
@@ -82,6 +91,8 @@ export const listQuery = (f: RosterFilter, today: string, soonDays?: number) => 
   ...scopeQuery(f.unit),
   ids: f.ids?.length ? [...f.ids] : undefined,
   status: statusesOf(f.status),
+  ...(f.employmentTypes?.length ? { employment_type: [...f.employmentTypes] } : {}),
+  ...(f.chosung ? { chosung: f.chosung } : {}),
   ...reviewQuery(f.review, today, soonDays),
 });
 
@@ -93,7 +104,13 @@ type Facets = components["schemas"]["EmployeeFacets"];
  * window: review counts ignore the review and contract filters, so one read counts every review chip.
  */
 export function facetQueries(f: RosterFilter, today: string, soonDays?: number) {
-  const base = { search: f.q || undefined, ...scopeQuery(f.unit), status: statusesOf(f.status) };
+  const base = {
+    search: f.q || undefined,
+    ...scopeQuery(f.unit),
+    status: statusesOf(f.status),
+    ...(f.employmentTypes?.length ? { employment_type: [...f.employmentTypes] } : {}),
+    ...(f.chosung ? { chosung: f.chosung } : {}),
+  };
   return { list: { ...base, ...reviewQuery(f.review, today, soonDays) }, review: { ...base, contract_ending_before: soonDays === undefined ? undefined : addDays(today, soonDays + 1) } };
 }
 /** The per-status counts (STATUSES order) of a facets read; a status the server did not list counts 0. */

@@ -15,7 +15,6 @@ const teamRoute = createRoute({
     view: VIEWS.find(v => v === s.view),
     scopeId: str(s.scopeId),
     status: STATUSES.find(v => v === s.status),
-    q: str(s.q),
     sort: str(s.sort),
     sel: str(s.sel),
   }),
