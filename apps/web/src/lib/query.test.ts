@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { ApiError, configure } from "@console/api";
 import { queryDefaults } from "./react/query-defaults";
-import { cursorRead, freshOnOpen, get, invalidatePaths, invalidateWhere, navigationRead, queryPath, read, readIdentity, underPath } from "./query";
+import { cursorRead, fetchSharedRead, freshOnOpen, get, invalidatePaths, invalidateWhere, navigationRead, queryPath, read, readIdentity, underPath } from "./query";
 
 test("a path prefix covers the path and everything under it, not a sibling that shares its text", () => {
   const employees = underPath("/api/v1/employees");
@@ -149,6 +149,27 @@ test("a read nobody waits for any more is aborted at the network, and a direct c
   unsubscribe();
   expect(sent[0]!.signal.aborted).toBe(true);
   await expect(get("/api/v1/onboarding/checklist").queryFn()).resolves.toEqual({ steps: [] });
+  vi.unstubAllGlobals();
+  client.clear();
+});
+
+test("a shared read whose request lost its last reader to a remount reads again instead of staying in flight", async () => {
+  configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
+  let sent = 0;
+  vi.stubGlobal("fetch", async (request: Request) => {
+    if (++sent === 1) await new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true }));
+    return Response.json({ id: "me" });
+  });
+  const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
+  const base = get("/api/v1/users/me");
+  const shared = { ...navigationRead(base), refetchOnMount: true as const, queryFn: ({ client }: { client: QueryClient }) => fetchSharedRead(client, base) };
+  const mount = () => [new QueryObserver(client, base).subscribe(() => undefined), new QueryObserver(client, shared).subscribe(() => undefined)];
+  const first = mount();
+  await vi.waitFor(() => expect(sent).toBe(1));
+  for (const unsubscribe of first) unsubscribe();
+  const second = mount();
+  await vi.waitFor(() => expect(client.getQueryState(shared.queryKey)).toMatchObject({ fetchStatus: "idle", status: "success", data: { id: "me" } }));
+  for (const unsubscribe of second) unsubscribe();
   vi.unstubAllGlobals();
   client.clear();
 });

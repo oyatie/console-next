@@ -29,10 +29,11 @@ export async function fetchSharedRead<T>(client: QueryClient, descriptor: { quer
     try {
       return await client.fetchQuery({ ...descriptor, staleTime: 0, retry: false });
     } catch (error) {
-      if (!isCancelledError(error) || !error.silent) throw error;
-      // A live invalidation replaced the shared request. Join its replacement or use its settled answer.
+      if (!isCancelledError(error)) throw error;
+      // A live invalidation replaced the shared request (silent), or its last reader left and it was aborted (a remount
+      // in one commit): join its replacement or read again, else use the replacement's settled answer.
       const latest = client.getQueryState<T>(descriptor.queryKey);
-      if (latest && latest.fetchStatus !== "idle") continue;
+      if (!error.silent || (latest && latest.fetchStatus !== "idle")) continue;
       if (latest?.status === "success") return latest.data;
       throw latest?.error ?? new Error("Shared read cancelled", { cause: error });
     }
