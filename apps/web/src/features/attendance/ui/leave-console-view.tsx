@@ -31,21 +31,11 @@ import {
   type PromotionTrack,
 } from "../api/leave-admin";
 import { AttendanceTabNav } from "./attendance-head";
+import { ISO_DATE_RE, parseDesignatedDates } from "./leave-designated-dates";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import s from "./attendance-console.module.css";
 
 type FilterMode = "all" | "promote";
-
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-export function parseDesignatedDates(raw: string): { dates: string[]; valid: boolean } {
-  const tokens = raw
-    .split(/[,\s]+/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const valid = tokens.every((token) => ISO_DATE_RE.test(token));
-  return { dates: valid ? [...new Set(tokens)] : [], valid };
-}
 
 export function LeaveConsoleView({ baseline }: { baseline: () => ReactNode }) {
   const access = useQuery(myAccessQuery);

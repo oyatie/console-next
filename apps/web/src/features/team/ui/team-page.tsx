@@ -303,16 +303,7 @@ export function TeamPage() {
           ? [
               { id: "count", content: t("team.status.scopeCount", { count: totalCount }) },
               ...(selectedMember
-                ? [
-                    {
-                      id: "selected",
-                      tone: "strong" as const,
-                      content: t("team.status.selected", {
-                        name: selectedMember.name,
-                        code: selectedMember.employee_number ?? "",
-                      }),
-                    },
-                  ]
+                ? [{ id: "selected", tone: "strong" as const, content: t("team.status.selected", { name: selectedMember.name, code: selectedMember.employee_number ?? "" }) }]
                 : []),
             ]
           : undefined

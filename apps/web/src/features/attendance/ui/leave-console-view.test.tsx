@@ -6,7 +6,7 @@ import {
   pushLeavePromotion,
   pushLeaveRefusalNotice,
 } from "../api/leave-admin";
-import { parseDesignatedDates } from "./leave-console-view";
+import { parseDesignatedDates } from "./leave-designated-dates";
 
 vi.mock("../../../lib/query", async (original) => ({
   ...(await original<typeof import("../../../lib/query")>()),

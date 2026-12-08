@@ -36,21 +36,24 @@ export function shell(page: Page) {
 const eitherLanguage = (id: BootMessageId) => `(?:${[bootKo[id], bootEn[id]].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`;
 const whole = (id: BootMessageId) => new RegExp(`^${eitherLanguage(id)}$`);
 const signOutName = { name: whole("shell.logout") };
-// Any name but the module overflow or apps launcher triggers, which Console's bar also shows collapsed.
-const notOverflow = new RegExp(`^(?!(?:${eitherLanguage("shell.nav.more")}|앱|Apps)$)`);
+// Any name but the module overflow trigger, which Console's bar also shows collapsed.
+const notOverflow = new RegExp(`^(?!${eitherLanguage("shell.nav.more")}$)`);
 
 /**
  * The signed-in account control in either style: Classic's bar holds the sign-out command itself; Console's bar
  * holds the account menu, whose trigger is named after the person, so it is the collapsed button of a bar with no
- * sign-out, other than the module overflow. A signed-out page has no bar.
+ * sign-out, other than the module overflow and apps launcher. A signed-out page has no bar.
  */
 export function accountControl(page: Page) {
   return page.getByRole("banner").getByRole("button", signOutName).or(accountMenuTrigger(page));
 }
 
-/** Console's account menu trigger, named after the person: the collapsed button of a bar with no sign-out, other than the module overflow. */
+/** Console's account menu trigger, named after the person: the collapsed button of a bar with no sign-out, other than the module overflow and apps launcher. */
 const accountMenuTrigger = (page: Page) =>
-  page.getByRole("banner").filter({ hasNot: page.getByRole("button", signOutName) }).getByRole("button", { expanded: false, name: notOverflow });
+  page.getByRole("banner")
+    .filter({ hasNot: page.getByRole("button", signOutName) })
+    .getByRole("button", { expanded: false, name: notOverflow })
+    .and(page.locator(":not(#console-apps-trigger)"));
 
 /** The bar's entry named after the signed-in person: Classic's link to My account, or Console's account menu trigger. */
 export const accountEntry = (page: Page) => page.getByRole("banner").locator('a[href="/account"]').or(accountMenuTrigger(page));
