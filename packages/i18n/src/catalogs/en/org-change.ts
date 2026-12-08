@@ -9,6 +9,8 @@ export const enOrgChange = {
   "orgChange.sole.offerChanged": "The approval details changed, so this change was not approved. Review the updated details before approving again.",
   "orgChange.sole.stepUpFailed": "Passkey confirmation failed, so the change was not approved. Confirm with your passkey again.",
   "orgChange.subject": "Organization change",
+  "orgChange.docType": "Organization change · {kind}",
+  "orgChange.docState": "Organization change · {status}",
   "orgChange.list.range": "{from} ~ {to}",
   "orgChange.timeline.scheduled": "Scheduled",
   "orgChange.title.NEW": "Create {name}",

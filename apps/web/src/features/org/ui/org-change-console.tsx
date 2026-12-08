@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { ORG_CHANGE_STATUS, actor, labeled } from "../../../lib/labels";
+import { ORG_CHANGE_KIND, ORG_CHANGE_STATUS, actor, label, labeled } from "../../../lib/labels";
 import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
 import type { useCan } from "../../../reference/authz/ui/use-can";
@@ -57,6 +57,7 @@ export function OrgChangeConsole({
         meta: d && statusChip ? (
           <>
             <bdi className="num t-semibold">{d.code}</bdi>
+            <bdi>{t("orgChange.docType", { kind: label(ORG_CHANGE_KIND, d.kind) })}</bdi>
             <Chip tone={statusChip.tone}>{statusChip.label}</Chip>
           </>
         ) : undefined,
@@ -125,7 +126,7 @@ export function OrgChangeConsole({
         d ? (
           <>
             <DocHeader
-              kicker={d.code}
+              kicker={statusChip ? t("orgChange.docState", { status: statusChip.label }) : undefined}
               meta={[
                 `${author!.by} ${actor(d.draftedByName)}`,
                 `${author!.on} ${fmtDate(d.createdAt.slice(0, 10))}`,

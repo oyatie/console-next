@@ -64,7 +64,7 @@ export function WorkplacesTab({ e, selected, flat }: { e: LegalEntity; selected?
           ]}
         />
       </section>
-      {current && <WorkplacePanel e={e} w={current} />}
+      {current && <WorkplacePanel e={e} w={current} flat={flat} />}
     </div>
   );
 }

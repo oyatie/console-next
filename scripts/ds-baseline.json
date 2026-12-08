@@ -34,7 +34,7 @@
 "apps/web/src/features/entity/ui/workplace-kinds-sheet.tsx": {"dsClass":6},
 "apps/web/src/features/entity/ui/workplace-kinds.module.css": {"restyle":2},
 "apps/web/src/features/entity/ui/workplace-move-sheet.tsx": {"dsClass":1},
-"apps/web/src/features/entity/ui/workplace-panel.tsx": {"dsClass":5},
+"apps/web/src/features/entity/ui/workplace-panel.tsx": {"dsClass":4},
 "apps/web/src/features/entity/ui/workplace-primary-sheet.tsx": {"dsClass":3},
 "apps/web/src/features/entity/ui/workplace-side-panel.tsx": {"dsClass":2},
 "apps/web/src/features/entity/ui/workplaces-tab.tsx": {"dsClass":4},

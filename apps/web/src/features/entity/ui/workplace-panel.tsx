@@ -15,13 +15,13 @@ import s from "./entity.module.css";
  * One workplace beside the legal entity's list: its certificate's status, the same fact rows (each with its own edit) and social insurance block
  * the org chart's side panel shows (WorkplaceFacts, WorkplaceInsurance: one component, two places), its headcounts and history.
  */
-export function WorkplacePanel({ e, w }: { e: LegalEntity; w: Workplace }) {
+export function WorkplacePanel({ e, w, flat }: { e: LegalEntity; w: Workplace; flat?: boolean }) {
   const history = useQuery({ ...workplaceHistoryQuery(w.id), retry: false });
   const reg = registrationOf(e, w.registration_id);
   const name = workplaceName(w);
   const hid = `wh-${w.id}`;
   return (
-    <aside className="card panel" aria-label={name}>
+    <aside className={flat ? "panel" : "card panel"} aria-label={name}>
       <div className="panel__head">
         <h2 className="panel__title">{name}</h2>
       </div>
