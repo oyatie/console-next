@@ -57,7 +57,12 @@ beforeAll(async () => {
             h('button', { type: 'button', onClick: () => setMin('2026-11-01') }, 'Allow earlier dates'),
           );
         }
-        const cases = { '?asof': AsOf, '?short': ShortWeekday, '?field': Field };
+        function Disabled() {
+          const [value, setValue] = useState('');
+          return h(DateField, { value, onChange: setValue, label: 'End date', today: '2026-11-15', disabled: true,
+            presets: [{ label: 'Today', date: '2026-11-15' }] });
+        }
+        const cases = { '?asof': AsOf, '?short': ShortWeekday, '?field': Field, '?disabled': Disabled };
         createRoot(document.getElementById('root')).render(h(StrictMode, null, h(cases[location.search] ?? App)));
       ` : undefined,
       configureServer: vite => {
@@ -243,4 +248,15 @@ test("short-weekday DateInput surfaces alert immediately on Enter for invalid dr
   await input.press("Enter");
   await expectElement(input).toHaveAttribute("aria-invalid", "true");
   await expectElement(alert).toBeVisible();
+});
+
+test("a disabled date field's quick picks are off too: pressing one leaves the date unset", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}date-test?disabled`);
+  const input = page.getByRole("textbox", { name: /^End date/ });
+  const today = page.getByRole("button", { name: /^Today/ });
+  await expectElement(input).toBeDisabled();
+  await expectElement(today).toHaveAttribute("aria-disabled", "true");
+  // aria-disabled keeps it focusable and pressable, so press it as a person can.
+  await today.click({ force: true });
+  await expectElement(input).toHaveValue("");
 });
