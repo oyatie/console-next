@@ -183,13 +183,16 @@ test("a shared read whose request lost its last reader to a remount reads again 
   const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
   const base = get("/api/v1/users/me");
   const shared = { ...navigationRead(base), refetchOnMount: true as const, queryFn: ({ client }: { client: QueryClient }) => fetchSharedRead(client, base) };
-  const mount = () => [new QueryObserver(client, base).subscribe(() => undefined), new QueryObserver(client, shared).subscribe(() => undefined)];
+  const mount = () => {
+    const reader = new QueryObserver(client, shared);
+    return { reader, leave: [new QueryObserver(client, base).subscribe(() => undefined), reader.subscribe(() => undefined)] };
+  };
   const first = mount();
   await vi.waitFor(() => expect(sent).toBe(1));
-  for (const unsubscribe of first) unsubscribe();
+  for (const unsubscribe of first.leave) unsubscribe();
   const second = mount();
-  await vi.waitFor(() => expect(client.getQueryState(shared.queryKey)).toMatchObject({ fetchStatus: "idle", status: "success", data: { id: "me" } }));
-  for (const unsubscribe of second) unsubscribe();
+  await vi.waitFor(() => expect(second.reader.getCurrentResult()).toMatchObject({ fetchStatus: "idle", status: "success", data: { id: "me" } }));
+  for (const unsubscribe of second.leave) unsubscribe();
   vi.unstubAllGlobals();
   client.clear();
 });
