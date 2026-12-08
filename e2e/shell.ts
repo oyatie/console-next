@@ -36,8 +36,8 @@ export function shell(page: Page) {
 const eitherLanguage = (id: BootMessageId) => `(?:${[bootKo[id], bootEn[id]].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`;
 const whole = (id: BootMessageId) => new RegExp(`^${eitherLanguage(id)}$`);
 const signOutName = { name: whole("shell.logout") };
-// Any name but the module overflow's, which Console's bar also shows collapsed when its modules do not fit.
-const notOverflow = new RegExp(`^(?!${eitherLanguage("shell.nav.more")}$)`);
+// Any name but the module overflow or apps launcher triggers, which Console's bar also shows collapsed.
+const notOverflow = new RegExp(`^(?!(?:${eitherLanguage("shell.nav.more")}|앱|Apps)$)`);
 
 /**
  * The signed-in account control in either style: Classic's bar holds the sign-out command itself; Console's bar
@@ -131,6 +131,21 @@ export async function openNav(page: Page) {
   }
   await expect(nav).toBeVisible();
   return nav;
+}
+
+/**
+ * Opens a vertical app link from the shell chrome: clicks the link directly if shown (Classic rail / mobile nav),
+ * or opens the Console Apps launcher popover and clicks the link inside it.
+ */
+export async function openAppLink(page: Page, name: string) {
+  const link = page.getByRole("link", { name, exact: true }).first();
+  const trigger = page.locator("#console-apps-trigger");
+  await expect(link.or(trigger)).toBeVisible();
+  if (!(await link.isVisible()) && (await trigger.isVisible())) {
+    await trigger.click();
+    await expect(link).toBeVisible();
+  }
+  await link.click();
 }
 
 /** Sets the colour theme from the chrome: The toggle is named for the theme it turns to. */

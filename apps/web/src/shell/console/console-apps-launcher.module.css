@@ -146,6 +146,6 @@
     border: 1px solid CanvasText;
   }
   .appLink[aria-current="page"] {
-    border-inline-start-color: Highlight;
+    border-inline-start: 2px solid Highlight;
   }
 }

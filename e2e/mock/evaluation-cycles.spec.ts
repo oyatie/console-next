@@ -5,6 +5,7 @@ import { t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
 import { experienceState } from "../experience";
 import { test } from "../locale-fixture";
+import { openAppLink } from "../shell";
 import { installFaultClock } from "../states/fault-clock";
 import { screens } from "../states/registry";
 import { AT, authz, failure, id } from "./fixtures";
@@ -40,7 +41,7 @@ for (const experience of ["baseline","console"] as const) for (const lang of ["k
     });
     try {
       await page.goto("/");
-      await page.getByRole("link", { name: t("evaluation.title"), exact: true }).first().click();
+      await openAppLink(page, t("evaluation.title"));
       await expect(page.getByRole("heading", { name: t("evaluation.title"), exact: true })).toBeVisible();
       await expect(page.getByRole("link", { name: t("evaluation.create"), exact: true })).toHaveCount(0);
       await page.getByRole("button", { name: t("common.page.next"), exact: true }).click();
@@ -78,7 +79,7 @@ for (const experience of ["baseline","console"] as const) for (const lang of ["k
     });
     try {
       await page.goto("/");
-      await page.getByRole("link", {name:t("evaluation.create"),exact:true}).first().click();
+      await openAppLink(page, t("evaluation.create"));
       await page.getByRole("textbox", {name:t("evaluation.name")}).fill("Spring check-in");
       await page.getByRole("combobox", {name:t("evaluation.kind")}).selectOption("PROBATION");
       await page.getByRole("textbox", {name:t("evaluation.period")}).fill("2030 Q2");

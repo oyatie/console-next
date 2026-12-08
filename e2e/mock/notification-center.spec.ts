@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import type { components } from "@console/api";
 import { t } from "@console/i18n";
 import { test } from "../locale-fixture";
+import { openAppLink } from "../shell";
 import { screens } from "../states/registry";
 import { AT, authz, id } from "./fixtures";
 import { mockRoute } from "./route";
@@ -35,7 +36,7 @@ for (const width of [390, 1440]) test(`notification read state and mute preferen
   await mockRoute(page,"post","/api/v1/me/notifications/read-all",()=>{item={...item,unread:false,read_at:AT};return {status:200,json:{marked:1}};});
   try {
     await page.goto(width === 1440 ? "/" : "/notifications");
-    if (width === 1440) await page.getByRole("link", { name: t("notificationCenter.title"), exact: true }).first().click();
+    if (width === 1440) await openAppLink(page, t("notificationCenter.title"));
     await page.getByRole("button", {name:t("notificationCenter.sources")}).click();
     const sources=page.getByRole("dialog").last();
     await expect(sources.getByText(item.text,{exact:true})).toBeVisible();

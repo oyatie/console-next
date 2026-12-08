@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import type { components } from "@console/api";
 import { expectAxe, fits } from "../a11y";
+import { openAppLink } from "../shell";
 import { screens } from "../states/registry";
 import { authz, id } from "./fixtures";
 import { mockScreen } from "./screen";
@@ -33,7 +34,7 @@ for (const width of [390, 1440]) test(`an authorized operator rotates a mailbox 
   await mockRoute(page,"post","/api/v1/mail/account/test",() => ({status:200,json:++probes===1 ? {ok:false,error_code:"MAIL_SMTP_UNAVAILABLE"} : {ok:true}}));
   try {
     await page.goto(width === 1440 ? "/" : "/settings/mail");
-    if (width === 1440) await page.getByRole("link",{name:"Mail settings",exact:true}).first().click();
+    if (width === 1440) await openAppLink(page, "Mail settings");
     const out = page.getByRole("group",{name:"Outgoing mail (SMTP)"});
     await expect(out.getByLabel("Password")).toHaveValue("");
     await out.getByLabel("Server hostname").fill("new.example.test");
