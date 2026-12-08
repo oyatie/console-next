@@ -83,6 +83,8 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 # into `mvp` is a reviewed change that passes the promotion checklist in
 # docs/ops/mvp-build.md. Migrations are never gated: one schema for every build.
 default = ["mvp"]
+# Core HCM inner-loop profile: Org, Entity, HR, Attendance, Payroll, Leave, Inbox and Compliance Catalog.
+core-hcm = ["attendance", "payroll", "leave", "inbox", "compliance-catalog"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
 # payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
 mvp = ["workorder", "equipment-console", "support-desk", "polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices", "reporting-boards"]
@@ -128,12 +130,12 @@ equipment-console = ["equipment", "dep:console-registry-adapter-postgres", "dep:
 equipment = ["dep:console-equipment-adapter-postgres", "dep:console-equipment-rest"]
 inspection = ["dep:console-inspection-adapter-postgres", "dep:console-inspection-rest"]
 registry = ["dep:console-registry-adapter-postgres", "dep:console-registry-application", "dep:console-registry-domain", "dep:console-registry-rest"]
-workorder = ["workorder-dispatch", "dep:console-workflow-runtime", "dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-workorder-rest", "dep:console-workflow-domain", "dep:console-workflow-runtime-adapter-postgres", "dep:console-payroll-adapter-postgres"]
+workorder = ["workorder-dispatch", "dep:console-messenger-adapter-postgres", "dep:console-workflow-runtime", "dep:console-workorder-adapter-postgres", "dep:console-workorder-application", "dep:console-workorder-rest", "dep:console-workflow-domain", "dep:console-workflow-runtime-adapter-postgres", "dep:console-payroll-adapter-postgres"]
 facilities = ["dep:console-facilities-rest"]
 production = ["dep:console-production-rest"]
 support = ["support-desk", "dep:console-support-application", "dep:console-support-domain"]
 support-desk = ["dep:console-support-adapter-postgres", "dep:console-support-rest"]
-messenger = ["dep:console-messenger-rest"]
+messenger = ["dep:console-messenger-adapter-postgres", "dep:console-messenger-rest"]
 notifications = ["dep:console-notifications-rest"]
 inbox = ["dep:console-inbox-rest"]
 todos = ["dep:console-todos-adapter-postgres", "dep:console-todos-rest"]
@@ -169,7 +171,6 @@ console-benefit-rest = { workspace = true, optional = true }
 console-consulting-rest = { workspace = true, optional = true }
 console-compliance-adapter-postgres = { workspace = true }
 console-compliance-rest = { workspace = true, optional = true }
-console-erp-domain = { workspace = true }
 console-integrity = { workspace = true, optional = true }
 console-financial-adapter-postgres = { workspace = true, optional = true }
 console-financial-rest = { workspace = true, optional = true }
@@ -194,7 +195,7 @@ console-ops-adapter-http = { workspace = true }
 console-ops-application = { workspace = true }
 console-ops-domain = { workspace = true }
 console-ops-rest = { workspace = true }
-console-messenger-adapter-postgres = { workspace = true }
+console-messenger-adapter-postgres = { workspace = true, optional = true }
 console-messenger-rest = { workspace = true, optional = true }
 console-notifications-adapter-postgres = { workspace = true }
 console-notifications-application = { workspace = true }
