@@ -1293,11 +1293,13 @@ where
         ))));
     }
 
-    // FIX 1: a request_id must be unique within a single batch — a client that
-    // reuses one for two distinct operations would otherwise have one silently
+    // A request_id must be unique within a single batch: a client that reuses
+    // one for two distinct operations would otherwise have one silently
     // dropped by the idempotency cache.
     let mut seen_request_ids = BTreeSet::new();
-    let mut results = Vec::with_capacity(body.operations.len());
+    // Not with_capacity(len): the cap above bounds it, but code scanning cannot
+    // see that and flags a capacity read from the request.
+    let mut results = Vec::new();
     // Hash every payload before the first claim, so one that cannot be parsed refuses the batch.
     let operations = body
         .operations
