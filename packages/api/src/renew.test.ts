@@ -191,12 +191,15 @@ test("a Retry-After beyond the longest timer waits that timer once, not a loop",
 test("a wait until a server instant reads the server's clock and fits a timer", () => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
   const serverNow = Date.now() - 10 * MIN;
-  noteServerDate(new Response(null, { headers: { date: new Date(serverNow).toUTCString() } }));
-  expect(serverDelay((serverNow + 5 * MIN) / 1000, 15_000)).toBe(5 * MIN - 15_000);
-  noteServerDate(new Response(null, { headers: { date: new Date(Date.now() + 28 * 24 * 60 * MIN).toUTCString() } }));
-  expect(serverDelay((Date.now() + 28 * 24 * 60 * MIN + 5 * MIN) / 1000, 15_000)).toBe(5 * MIN - 15_000);
-  expect(serverDelay(Date.now() / 1000 + 60 * 24 * 60 * 60, 15_000)).toBe(2 ** 31 - 1);
-  expect(serverDelay(Date.parse("not a date") / 1000, 15_000)).toBeNull();
-  // The clock is still at a whole second: this leaves no skew for any test after this one.
-  noteServerDate(new Response(null, { headers: { date: new Date(Date.now()).toUTCString() } }));
+  try {
+    noteServerDate(new Response(null, { headers: { date: new Date(serverNow).toUTCString() } }));
+    expect(serverDelay((serverNow + 5 * MIN) / 1000, 15_000)).toBe(5 * MIN - 15_000);
+    noteServerDate(new Response(null, { headers: { date: new Date(Date.now() + 28 * 24 * 60 * MIN).toUTCString() } }));
+    expect(serverDelay((Date.now() + 28 * 24 * 60 * MIN + 5 * MIN) / 1000, 15_000)).toBe(5 * MIN - 15_000);
+    expect(serverDelay(Date.now() / 1000 + 60 * 24 * 60 * 60, 15_000)).toBe(2 ** 31 - 1);
+    expect(serverDelay(Date.parse("not a date") / 1000, 15_000)).toBeNull();
+  } finally {
+    // The clock is still at a whole second: this leaves no skew for any test after this one.
+    noteServerDate(new Response(null, { headers: { date: new Date(Date.now()).toUTCString() } }));
+  }
 });

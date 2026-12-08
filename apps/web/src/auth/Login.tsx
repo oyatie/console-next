@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
-import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, passkeyAutofill, redeemOtp, serverDelay, session } from "@console/api";
+import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, passkeyAutofill, redeemOtp, session } from "@console/api";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { OTP_LENGTH, OTP_GROUP_LENGTH } from "@console/api";
@@ -57,9 +57,8 @@ function useAutofill(signedIn: () => Promise<void>, setBusy: (busy: boolean) => 
     if (pending.current || !(await passkeyAutofill()) || stopped.current || pending.current) return;
     const ctl = (pending.current = new AbortController());
     let renew: ReturnType<typeof setTimeout> | undefined;
-    const onStart = (expiresAt: string) => {
-      const delay = serverDelay(Date.parse(expiresAt) / 1000, 15_000);
-      if (delay !== null) renew = setTimeout(() => (cancel(), void start.current()), delay);
+    const onStart = (renewIn: number | null) => {
+      if (renewIn !== null) renew = setTimeout(() => (cancel(), void start.current()), renewIn);
     };
     let asserted = false;
     const onAsserted = () => {
