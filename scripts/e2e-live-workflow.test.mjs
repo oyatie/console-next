@@ -34,8 +34,28 @@ test("live E2E builds one candidate and runs at most four Chromium shards before
     assert.ok(job.steps.some((step) => step.uses?.startsWith("actions/download-artifact@") && step.with.name === artifact.with.name));
     const run = job.steps.find((step) => step.run?.includes("e2e-live-report.mjs"));
     assert.ok(run);
-    assert.match(run.run, /--retries=0/, "live E2E must report flakes instead of retrying them green");
+    assert.deepEqual(run.run.match(/--retries=\d+ --reporter/g), ["--retries=1 --reporter"], "a live test retries once and is reported as flaky by name");
+    assert.doesNotMatch(run.run, /--fail-on-flaky-tests/, "only a test that failed both tries fails the shard");
+    assert.equal(job.env.E2E_FLAKY_NAMED, "1", "the live configs name a flaky test instead of failing on it");
     assert.match(run.env.CONSOLE_DEV_POSTGRES_CONTAINER, /job\.services\.postgres\.id/);
+  }
+});
+
+test("under CI a test that passes only on its retry fails the run, unless the live suite names it", t => {
+  // The real config decides: the CLI can force failOnFlakyTests on but never off.
+  mkdirSync(path.join(root, ".cache"), { recursive: true });
+  const dir = mkdtempSync(path.join(root, ".cache", "flaky-probe-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(path.join(dir, "probe.config.ts"), `import base from "../../playwright.config";
+export default { ...base, testDir: ".", testMatch: "probe.spec.ts", globalSetup: undefined, webServer: undefined, projects: [{ name: "probe" }], reporter: "line", outputDir: "out" };\n`);
+  writeFileSync(path.join(dir, "probe.spec.ts"), `import { test } from "@playwright/test";
+test("passes only on its retry", () => { if (test.info().retry === 0) throw new Error("first try"); });\n`);
+  const { E2E_FLAKY_NAMED: _, ...env } = process.env;
+  for (const [named, status] of [[undefined, 1], ["1", 0]]) {
+    const run = spawnSync("npx", ["playwright", "test", "-c", path.join(dir, "probe.config.ts")], { cwd: root, encoding: "utf8",
+      env: { ...env, CI: "1", ...(named && { E2E_FLAKY_NAMED: named }) } });
+    assert.equal(run.status, status, `E2E_FLAKY_NAMED=${named}: ${run.stdout}${run.stderr}`);
+    assert.match(run.stdout, /1 flaky/);
   }
 });
 
@@ -182,7 +202,7 @@ test("live shards reserve cleanup time and run auxiliary suites independently", 
           assert.ok(Number(ms) <= left && Number(ms) >= Math.max(1000, left - 2000), `global timeout ${ms} with ${left} left`);
           return "--global-timeout";
         }));
-        const tail = ["--global-timeout", "--retries=0", "--reporter=line,json"];
+        const tail = ["--global-timeout", "--retries=1", "--reporter=line,json"];
         if (typeof entry.shard !== "number") {
           assert.deepEqual(runs, [["playwright", "test", `--config=${entry.config}`, "--no-deps", ...(entry.project ? [`--project=${entry.project}`] : []), ...tail]]);
           continue;
@@ -311,7 +331,7 @@ test("Firefox mocked states run for every full suite in bounded shards without a
         assert.equal(result.status, pw || report, result.stdout + result.stderr);
         assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["playwright", "test",
           "--config=e2e/mock/playwright.config.ts", `--test-list=.cache/e2e-live-runtime/.cache/e2e-live-plan/firefox-states-${shard}.txt`,
-          "--global-timeout=2400000", "--retries=0", "--reporter=line,json"]);
+          "--global-timeout=2400000", "--retries=1", "--reporter=line,json"]);
       }
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }

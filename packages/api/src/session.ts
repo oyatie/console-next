@@ -189,6 +189,7 @@ export function renewDelay(expSec: number | undefined, now: number, skewMs: numb
   return left > lead ? left - lead : null;
 }
 let renewal: ReturnType<typeof setTimeout> | undefined;
+const MAX_TIMER_MS = 2 ** 31 - 1;
 /**
  * Renews the access token before it expires, so the event stream (closed by the server at expiry) and the next request
  * never meet a 401. Through refresh(): one rotation across tabs (the platform lock), never while the session is lost,
@@ -205,7 +206,8 @@ function scheduleRenewal() {
       renewal = setTimeout(() => renew(attempt + 1), retryDelayMs(attempt, error));
     });
   };
-  renewal = delay === null ? undefined : setTimeout(renew, delay);
+  // A timer holds at most 2^31 - 1 ms (about 24.8 days) and fires at once past it: uncapped, a far expiry renews in a loop.
+  renewal = delay === null ? undefined : setTimeout(renew, Math.min(delay, MAX_TIMER_MS));
 }
 
 export const session = {

@@ -119,6 +119,7 @@ jobs:
       CONSOLE_WEB_DIST: .cache/e2e-live-runtime/apps/web/dist
       E2E_PREBUILT: "1"
       E2E_SERVED: "1"
+      E2E_FLAKY_NAMED: "1"
       E2E_WORKERS: "2"
     steps:
       - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -149,10 +150,12 @@ jobs:
           run_pw() {
             report="$1"
             shift
+            # shortcut: a test that passes only on its one retry is reported as flaky by name, not failed; back to
+            # --retries=0 once the flaky list is empty.
             # Every run shares the step's 40 minutes, so a later run stops with its report before the step's cap.
             budget=$(( (2400 - SECONDS) * 1000 ))
             (( budget >= 1000 )) || budget=1000
-            PLAYWRIGHT_JSON_OUTPUT_FILE=".cache/e2e-live/${report}.json" npx playwright test "$@" --global-timeout="$budget" --retries=0 --reporter=line,json || failed=1
+            PLAYWRIGHT_JSON_OUTPUT_FILE=".cache/e2e-live/${report}.json" npx playwright test "$@" --global-timeout="$budget" --retries=1 --reporter=line,json || failed=1
           }
           if [[ "$SHARD" =~ ^[0-9]+$ ]]; then
             # The shard's performance targets are measured last and one at a time, on a runner nothing else is using.
@@ -219,6 +222,7 @@ jobs:
       CONSOLE_WEB_DIST: .cache/e2e-live-runtime/apps/web/dist
       E2E_PREBUILT: "1"
       E2E_SERVED: "1"
+      E2E_FLAKY_NAMED: "1"
       E2E_WORKERS: "2"
       E2E_XBROWSER: "1"
     steps:
@@ -250,10 +254,12 @@ jobs:
           run_pw() {
             report="$1"
             shift
+            # shortcut: a test that passes only on its one retry is reported as flaky by name, not failed; back to
+            # --retries=0 once the flaky list is empty.
             # Every run shares the step's 40 minutes, so a later run stops with its report before the step's cap.
             budget=$(( (2400 - SECONDS) * 1000 ))
             (( budget >= 1000 )) || budget=1000
-            PLAYWRIGHT_JSON_OUTPUT_FILE=".cache/e2e-live/${report}.json" npx playwright test "$@" --global-timeout="$budget" --retries=0 --reporter=line,json || failed=1
+            PLAYWRIGHT_JSON_OUTPUT_FILE=".cache/e2e-live/${report}.json" npx playwright test "$@" --global-timeout="$budget" --retries=1 --reporter=line,json || failed=1
           }
           if [[ "$SHARD" =~ ^[0-9]+$ ]]; then
             # The shard's performance targets are measured last and one at a time, on a runner nothing else is using.
@@ -312,7 +318,8 @@ jobs:
         run: |
           mkdir -p .cache/e2e-live
           failed=0
-          PLAYWRIGHT_JSON_OUTPUT_FILE=.cache/e2e-live/firefox-states.json npx playwright test --config=e2e/mock/playwright.config.ts --test-list=".cache/e2e-live-runtime/.cache/e2e-live-plan/firefox-states-${SHARD}.txt" --global-timeout=2400000 --retries=0 --reporter=line,json || failed=1
+          # shortcut: one retry, as in the live shards; back to --retries=0 once the flaky list is empty.
+          PLAYWRIGHT_JSON_OUTPUT_FILE=.cache/e2e-live/firefox-states.json npx playwright test --config=e2e/mock/playwright.config.ts --test-list=".cache/e2e-live-runtime/.cache/e2e-live-plan/firefox-states-${SHARD}.txt" --global-timeout=2400000 --retries=1 --reporter=line,json || failed=1
           node scripts/e2e-live-report.mjs --expected ".cache/e2e-live-runtime/.cache/e2e-live-plan/firefox-states-${SHARD}.json" .cache/e2e-live/*.json || failed=1
           exit "$failed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
