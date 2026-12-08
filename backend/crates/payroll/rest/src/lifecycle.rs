@@ -18,17 +18,14 @@
 //! of double-applying (state-machine idempotency; there is no client
 //! idempotency key to desynchronize).
 
-#[path = "lifecycle_disbursement.rs"]
-mod lifecycle_disbursement;
 #[path = "lifecycle_refusal.rs"]
 mod lifecycle_refusal;
-#[path = "lifecycle_step_up.rs"]
-mod lifecycle_step_up;
 #[path = "payslip_payload.rs"]
 mod payslip_payload;
 
-pub(crate) use lifecycle_disbursement::{attest_disbursement, schedule_disbursement};
-
+use crate::lifecycle_step_up::{
+    self, StepUpAssertionRequest, parse_optional_issue_body, require_run_and_step_up,
+};
 use crate::run_detail::run_detail_in_tx;
 use axum::Json;
 use axum::body::Bytes;
@@ -45,9 +42,6 @@ use console_payroll_adapter_postgres::lifecycle::{
 };
 use console_platform_authz::Feature;
 use console_platform_db::{with_audit, with_audits, with_org_conn};
-use lifecycle_step_up::{
-    StepUpAssertionRequest, parse_optional_issue_body, require_run_and_step_up,
-};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -56,7 +50,7 @@ use uuid::Uuid;
 use crate::access::require_run_in_tx;
 use crate::{PageParams, PayrollRestState, RestError, principal_from_headers};
 
-pub(super) fn audit_event(
+pub(crate) fn audit_event(
     actor: UserId,
     org: console_kernel_core::OrgId,
     action: &str,
@@ -120,6 +114,7 @@ pub(crate) async fn get_close_preflight(
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct CloseAttendanceBody {
     attest: bool,
 }

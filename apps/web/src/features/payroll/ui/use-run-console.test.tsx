@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { queryPath } from "../../../lib/query";
-import { useRunConsole } from "./use-run-console";
+import { findMatchingRun, useRunConsole } from "./use-run-console";
 
 const ENTITY = "entity-a";
 const state = vi.hoisted(() => ({ runEntity: "entity-a", groupsPending: false }));
@@ -47,4 +47,15 @@ test("while the pay groups are still read, the run names no group rather than ca
   state.runEntity = ENTITY;
   state.groupsPending = true;
   expect(renderToStaticMarkup(<Probe />)).toBe("<output></output>");
+});
+
+test("findMatchingRun selects the matching period and pay group run, preferring matching run kind", () => {
+  const runs = [
+    { id: "run-off", attribution_month: "2026-09", pay_group_id: "group-1", legal_entity_id: ENTITY, kind: "OFF_CYCLE" },
+    { id: "run-reg", attribution_month: "2026-09", pay_group_id: "group-1", legal_entity_id: ENTITY, kind: "REGULAR" },
+    { id: "run-other-group", attribution_month: "2026-10", pay_group_id: "group-2", legal_entity_id: ENTITY, kind: "REGULAR" },
+  ];
+  expect(findMatchingRun(runs, { period: "2026-09", groupId: "group-1", entityId: ENTITY, kind: "REGULAR" })?.id).toBe("run-reg");
+  expect(findMatchingRun(runs, { period: "2026-10", groupId: "group-2", entityId: ENTITY, kind: "REGULAR" })?.id).toBe("run-other-group");
+  expect(findMatchingRun(runs, { period: "2026-08", groupId: "group-1", entityId: ENTITY, kind: "REGULAR" })).toBeUndefined();
 });

@@ -90,7 +90,6 @@ function GroupRunsConsole({ group }: { group: PayGroup }) {
               />
               {runs.hasNextPage ? (
                 <div className={s.headActions}>
-            <PayrollOutlookLink />
                   <Button size="sm" onClick={() => void runs.fetchNextPage()} disabled={runs.isFetchingNextPage}>
                     {t("common.more")}
                   </Button>
@@ -279,6 +278,7 @@ function PayrollHomeConsoleContent({
         primary: primaryAction,
         actions: (
           <div className={s.headActions}>
+            <PayrollOutlookLink />
             {canCreate && canSetup ? (
               <Link to="/payroll/setup" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                 {t("payroll.setup.add")}

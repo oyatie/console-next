@@ -1454,7 +1454,10 @@
       "rust_file": "backend/crates/payroll/rest/src/lib.rs",
       "handler": "lifecycle::close_attendance",
       "body_type": "CloseAttendanceBody",
-      "reason": "rust_struct_not_strict"
+      "body_struct_file": "backend/crates/payroll/rest/src/lifecycle.rs",
+      "body_struct": "CloseAttendanceBody",
+      "schema_sha256": "6503535f2241394676446ed87899bc79f4b79579fa3620389eb607bb78b04661",
+      "status": "resolved"
     },
     {
       "operation": "POST /api/v1/payroll/runs/{id}/decision",
@@ -1466,7 +1469,7 @@
     {
       "operation": "POST /api/v1/payroll/runs/{id}/disbursement/attest",
       "rust_file": "backend/crates/payroll/rest/src/lib.rs",
-      "handler": "lifecycle::attest_disbursement",
+      "handler": "lifecycle_disbursement::attest_disbursement",
       "body_type": "AttestDisbursementBody",
       "reason": "rust_struct_not_strict"
     },
@@ -1478,6 +1481,13 @@
       "reason": "rust_struct_not_strict"
     },
     {
+      "operation": "POST /api/v1/payroll/runs/{id}/issue-payslips",
+      "rust_file": "backend/crates/payroll/rest/src/lib.rs",
+      "handler": "lifecycle::issue_payslips",
+      "body_type": null,
+      "reason": "no_direct_json_binding"
+    },
+    {
       "operation": "POST /api/v1/payroll/runs/{id}/professional-validation",
       "rust_file": "backend/crates/payroll/rest/src/professional_release.rs",
       "handler": "record",
@@ -1487,9 +1497,12 @@
     {
       "operation": "POST /api/v1/payroll/runs/{id}/schedule-disbursement",
       "rust_file": "backend/crates/payroll/rest/src/lib.rs",
-      "handler": "lifecycle::schedule_disbursement",
+      "handler": "lifecycle_disbursement::schedule_disbursement",
       "body_type": "ScheduleDisbursementBody",
-      "reason": "rust_struct_not_strict"
+      "body_struct_file": "backend/crates/payroll/rest/src/lifecycle_disbursement.rs",
+      "body_struct": "ScheduleDisbursementBody",
+      "schema_sha256": "46d363ad9d31f0a0c0e8a7a93166221a9b957bb3f7bd75ca95806a734160154f",
+      "status": "resolved"
     },
     {
       "operation": "POST /api/v1/period-locks",

@@ -12,12 +12,13 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use super::audit_event;
-use super::lifecycle_step_up::{StepUpAssertionRequest, require_run_and_step_up};
 use crate::access::require_run_in_tx;
+use crate::lifecycle::audit_event;
+use crate::lifecycle_step_up::{StepUpAssertionRequest, require_run_and_step_up};
 use crate::{PayrollRestState, RestError, principal_from_headers};
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct ScheduleDisbursementBody {
     scheduled_at: String,
     #[serde(default)]

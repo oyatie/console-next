@@ -66,7 +66,7 @@ function PoliciesWorkspace() {
       createPolicyDraft({
         draft_key: draftKey.trim(),
         title: title.trim(),
-        author_note: note.trim() || null,
+        ...(note.trim() ? { author_note: note.trim() } : {}),
         blocks: { effect, action, resource_type: resourceType.trim(), conditions: [] },
       }),
     invalidates: POLICY_READS,
@@ -90,14 +90,14 @@ function PoliciesWorkspace() {
         <Table<PolicyCatalogEntry>
           label={t("accessPolicies.tab.catalog")}
           rows={catalogRows}
-          rowId={(r) => r.policy_id ?? r.id ?? r.title ?? "policy"}
-          selected={selectedCatalog?.policy_id ?? selectedCatalog?.id}
-          onSelect={(id) => setSelectedCatalog(catalogRows.find((r) => (r.policy_id ?? r.id) === id) ?? null)}
+          rowId={(r) => r.id}
+          selected={selectedCatalog?.id}
+          onSelect={(id) => setSelectedCatalog(catalogRows.find((r) => r.id === id) ?? null)}
           density="compact"
           columns={[
-            { header: t("accessPolicies.col.title"), card: "title", cell: (r) => r.title ?? r.policy_id ?? r.id ?? "—" },
-            { header: t("accessPolicies.col.status"), card: "status", cell: (r) => <Chip tone="info">{r.status ?? "enforced"}</Chip> },
-            { header: t("accessPolicies.col.effect"), card: "fact", cell: (r) => r.effect ?? "—" },
+            { header: t("accessPolicies.col.title"), card: "title", cell: (r) => r.title || r.stable_key || r.id },
+            { header: t("accessPolicies.col.status"), card: "status", cell: (r) => <Chip tone="info">{r.status || "enforced"}</Chip> },
+            { header: t("accessPolicies.col.effect"), card: "fact", cell: (r) => r.effect || "—" },
             { header: t("accessPolicies.col.updated"), card: "fact", cell: (r) => (r.updated_at ? fmtDateTime(r.updated_at) : "—") },
           ]}
         />
@@ -116,8 +116,26 @@ function PoliciesWorkspace() {
           density="compact"
           columns={[
             { header: t("accessPolicies.col.title"), card: "title", cell: (r) => r.title },
-            { header: t("accessPolicies.col.status"), card: "status", cell: (r) => <Chip tone={r.status === "approved_for_promotion" ? "ok" : "neutral"}>{r.status}</Chip> },
-            { header: t("accessPolicies.col.effect"), card: "fact", cell: (r) => r.blocks?.effect ?? "—" },
+            {
+              header: t("accessPolicies.col.status"),
+              card: "status",
+              cell: (r) => (
+                <Chip
+                  tone={
+                    r.review_status === "approved_for_promotion"
+                      ? "ok"
+                      : r.review_status === "rejected"
+                        ? "danger"
+                        : r.review_status === "review_pending"
+                          ? "info"
+                          : "neutral"
+                  }
+                >
+                  {r.review_status}
+                </Chip>
+              ),
+            },
+            { header: t("accessPolicies.col.effect"), card: "fact", cell: (r) => r.normalized_row?.effect ?? "—" },
             {
               header: t("accessPolicies.openDraft"),
               type: "action",
@@ -139,12 +157,12 @@ function PoliciesWorkspace() {
         <Table
           label={t("accessPolicies.tab.decisions")}
           rows={decisionRows}
-          rowId={(r) => `${r.id ?? r.subject_ref ?? ""}:${r.action ?? ""}:${r.decided_at ?? ""}`}
+          rowId={(r) => r.id}
           density="compact"
           columns={[
-            { header: t("accessPolicies.col.title"), card: "title", cell: (r) => `${r.action ?? "—"} · ${r.resource_type ?? "—"}` },
-            { header: t("accessPolicies.col.effect"), card: "status", cell: (r) => <Chip tone={r.effect === "allow" ? "ok" : "warn"}>{r.effect ?? "—"}</Chip> },
-            { header: t("accessPolicies.col.updated"), card: "fact", cell: (r) => (r.decided_at ? fmtDateTime(r.decided_at) : "—") },
+            { header: t("accessPolicies.col.title"), card: "title", cell: (r) => `${r.action} · ${r.resource_type}` },
+            { header: t("accessPolicies.col.effect"), card: "status", cell: (r) => <Chip tone={r.effect === "allow" ? "ok" : "warn"}>{r.effect}</Chip> },
+            { header: t("accessPolicies.col.updated"), card: "fact", cell: (r) => fmtDateTime(r.decided_at) },
           ]}
         />
       );
@@ -155,11 +173,11 @@ function PoliciesWorkspace() {
       <Table
         label={t("accessPolicies.tab.audit")}
         rows={auditRows}
-        rowId={(r) => String(r.id ?? JSON.stringify(r))}
+        rowId={(r) => r.id}
         density="compact"
         columns={[
-          { header: t("accessPolicies.col.title"), card: "title", cell: (r) => String(r.action ?? "policy.event") },
-          { header: t("accessPolicies.col.status"), card: "fact", cell: (r) => String(r.target_id ?? "—") },
+          { header: t("accessPolicies.col.title"), card: "title", cell: (r) => r.action },
+          { header: t("accessPolicies.col.status"), card: "fact", cell: (r) => r.target_id },
         ]}
       />
     );
@@ -177,12 +195,16 @@ function PoliciesWorkspace() {
             <RecordPaneSection title={selectedDraft.title}>
               <KeyValue
                 items={[
-                  { key: "status", label: t("accessPolicies.col.status"), value: selectedDraft.status },
-                  { key: "effect", label: t("accessPolicies.col.effect"), value: selectedDraft.blocks?.effect ?? "—" },
-                  { key: "action", label: t("accessPolicies.form.action"), value: selectedDraft.blocks?.action ?? "—" },
-                  { key: "res", label: t("accessPolicies.form.resourceType"), value: selectedDraft.blocks?.resource_type ?? "—" },
+                  { key: "status", label: t("accessPolicies.col.status"), value: selectedDraft.review_status },
+                  { key: "validation", label: t("accessPolicies.draft.validate"), value: selectedDraft.validation_status },
+                  { key: "effect", label: t("accessPolicies.col.effect"), value: selectedDraft.normalized_row?.effect ?? "—" },
+                  { key: "action", label: t("accessPolicies.form.action"), value: selectedDraft.normalized_row?.action ?? "—" },
+                  { key: "res", label: t("accessPolicies.form.resourceType"), value: selectedDraft.normalized_row?.resource_type ?? "—" },
                 ]}
               />
+              {selectedDraft.generated_policy_text ? (
+                <pre><code>{selectedDraft.generated_policy_text}</code></pre>
+              ) : null}
               <div className={s.actions}>
                 <Link to="/access/policies/$draftId" params={{ draftId: selectedDraft.id }} className={buttonClass("primary", { size: "sm" })}>
                   {t("accessPolicies.openDraft")}
@@ -193,17 +215,19 @@ function PoliciesWorkspace() {
         }
       : tab === "catalog" && selectedCatalog
         ? {
-            id: selectedCatalog.policy_id ?? selectedCatalog.id ?? "catalog",
-            label: selectedCatalog.title ?? t("accessPolicies.title"),
-            title: selectedCatalog.title ?? selectedCatalog.policy_id ?? "—",
+            id: selectedCatalog.id,
+            label: selectedCatalog.title || t("accessPolicies.title"),
+            title: selectedCatalog.title || selectedCatalog.stable_key || "—",
+            meta: selectedCatalog.stable_key,
             onClose: () => setSelectedCatalog(null),
             children: (
               <RecordPaneSection title={t("accessPolicies.tab.catalog")}>
                 <KeyValue
                   items={[
-                    { key: "id", label: t("accessPolicies.col.title"), value: selectedCatalog.policy_id ?? selectedCatalog.id ?? "—" },
-                    { key: "status", label: t("accessPolicies.col.status"), value: selectedCatalog.status ?? "enforced" },
-                    { key: "effect", label: t("accessPolicies.col.effect"), value: selectedCatalog.effect ?? "—" },
+                    { key: "key", label: t("accessPolicies.col.title"), value: selectedCatalog.stable_key || selectedCatalog.id },
+                    { key: "status", label: t("accessPolicies.col.status"), value: selectedCatalog.status || "enforced" },
+                    { key: "effect", label: t("accessPolicies.col.effect"), value: selectedCatalog.effect || "—" },
+                    { key: "validation", label: t("accessPolicies.draft.validate"), value: selectedCatalog.validation_status || "—" },
                   ]}
                 />
               </RecordPaneSection>

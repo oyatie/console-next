@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { get, read } from "../../lib/query";
-import { api, unwrap, type components } from "@console/api";
+import { api, ApiError, assertPasskey, unwrap, type components } from "@console/api";
 import type { operations } from "@console/api/schema";
 export { payGroupSchemas } from "@console/api/pay-group-schema";
 export type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "@console/api/pending";
@@ -11,7 +11,7 @@ export const createPayGroup = (body: CreatePayGroup, key: string) => unwrap(api.
 export const createPayrollRun = (body: CreatePayrollRun, key: string) => unwrap(api.POST("/api/v1/payroll/runs", { body, headers: { "idempotency-key": key } }));
 export const payGroupsQuery = get("/api/v1/payroll/pay-groups");
 type PayrollRunsQueryParams = operations["listPayrollRuns"]["parameters"]["query"];
-const payrollRunsQuery = (params?: PayrollRunsQueryParams) =>
+export const payrollRunsQuery = (params?: PayrollRunsQueryParams) =>
   get("/api/v1/payroll/runs", params ? { params: { query: params } } : undefined);
 export const payrollRunsPages = (
   params?: Omit<NonNullable<PayrollRunsQueryParams>, "offset">,
@@ -75,20 +75,41 @@ export const resolvePayrollException = (id: string, exceptionId: string, body: c
 export const submitPayrollRun = (id: string) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/submit", { params: { path: { id } } }));
 
+type PayrollStepUp = components["schemas"]["PasskeyStepUpAssertion"];
+
+/** High-impact payroll lifecycle commands ask for a fresh passkey step-up (`428 passkey_step_up_required`) after authorization. */
+async function withPayrollStepUp<T>(send: (step_up?: PayrollStepUp) => Promise<T>): Promise<T> {
+  try {
+    return await send();
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 428 && e.code === "passkey_step_up_required")) throw e;
+    const step_up = (await assertPasskey()) as unknown as PayrollStepUp;
+    return send(step_up);
+  }
+}
+
 export const decidePayrollRun = (id: string, body: components["schemas"]["DecidePayrollRunRequest"]) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/decision", { params: { path: { id } }, body }));
+  withPayrollStepUp(step_up =>
+    unwrap(api.POST("/api/v1/payroll/runs/{id}/decision", { params: { path: { id } }, body: step_up ? { ...body, step_up } : body })),
+  );
 
 export const withdrawPayrollRun = (id: string) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/withdraw", { params: { path: { id } } }));
 
 export const schedulePayrollDisbursement = (id: string, scheduled_at: string) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/schedule-disbursement", { params: { path: { id } }, body: { scheduled_at } }));
+  withPayrollStepUp(step_up =>
+    unwrap(api.POST("/api/v1/payroll/runs/{id}/schedule-disbursement", { params: { path: { id } }, body: step_up ? { scheduled_at, step_up } : { scheduled_at } })),
+  );
 
 export const attestPayrollDisbursement = (id: string, body: components["schemas"]["AttestPayrollDisbursementRequest"]) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/disbursement/attest", { params: { path: { id } }, body }));
+  withPayrollStepUp(step_up =>
+    unwrap(api.POST("/api/v1/payroll/runs/{id}/disbursement/attest", { params: { path: { id } }, body: step_up ? { ...body, step_up } : body })),
+  );
 
 export const issuePayrollPayslips = (id: string) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/issue-payslips", { params: { path: { id } } }));
+  withPayrollStepUp(step_up =>
+    unwrap(api.POST("/api/v1/payroll/runs/{id}/issue-payslips", { params: { path: { id } }, ...(step_up ? { body: { step_up } } : {}) })),
+  );
 
 export const payrollPayslipDeliveryQuery = (id: string, query?: { limit?: number; offset?: number }) =>
   ({ ...get("/api/v1/payroll/runs/{id}/payslip-delivery", { params: { path: { id }, query } }), retry: false });

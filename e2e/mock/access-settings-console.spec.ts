@@ -514,22 +514,36 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
     const draftId = id(710);
     const draft = {
       id: draftId,
-      draft_key: "hr-self-read",
+      draft_key: "hr.self_read",
       title: "Employee self profile read",
-      status: "review_pending",
+      normalized_row: { effect: "permit", action: "view", resource_type: "employee", conditions: [] },
+      generated_policy_text: 'permit(principal, action == Action::"view", resource) when { resource.resource_type == "employee" };',
       validation_status: "valid",
-      author_note: null,
-      blocks: { effect: "permit", action: "view", resource_type: "employee", conditions: [] },
+      validation_errors: [],
+      review_status: "review_pending",
+      reviewer_id: null,
+      created_by: saeonActorUser().id,
+      created_at: AT,
+      updated_at: AT,
     };
     await mockRoute(page, "get", "/api/v1/policy/catalog", {
       status: 200,
-      json: [{ policy_id: "pol-1", title: "Default HR baseline", status: "enforced", effect: "permit", updated_at: AT }],
+      json: [{
+        id: id(711),
+        stable_key: "pol.hr_baseline",
+        title: "Default HR baseline",
+        effect: "permit",
+        status: "enforced",
+        source: "seed",
+        validation_status: "valid",
+        updated_at: AT,
+      }],
     });
     await mockRoute(page, "get", "/api/v1/policy/drafts", { status: 200, json: [draft] });
     await mockRoute(page, "get", "/api/v1/policy/drafts/{draft_id}", { status: 200, json: draft });
     await mockRoute(page, "post", "/api/v1/policy/simulate", {
       status: 200,
-      json: { outcome: { effect: "allow", determining_policies: ["draft:hr-self-read"], errors: [], reason: "matched" } },
+      json: { outcome: { effect: "allow", determining_policies: ["draft:hr.self_read"], errors: [], reason: "matched" } },
     });
     await mockRoute(page, "post", "/api/v1/policy/authorize", {
       status: 200,
@@ -556,6 +570,8 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
 
     await page.goto(`/access/policies/${draftId}`);
     await expect(page.locator('[data-pattern="document-decision"]')).toBeVisible();
+    await expect(page.getByText(draft.generated_policy_text)).toBeVisible();
+    await expect(page.getByRole("button", { name: t("accessPolicies.draft.approve"), exact: true })).toBeEnabled();
     await page.getByRole("button", { name: t("accessPolicies.draft.simulate"), exact: true }).click();
     await expect(page.getByText(t("accessPolicies.sim.result", { effect: "allow" }))).toBeVisible();
     await fits(page, "access-policy-draft/1440");

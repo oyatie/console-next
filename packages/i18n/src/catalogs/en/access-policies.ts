@@ -33,6 +33,8 @@ export const enAccessPolicies = {
   "accessPolicies.draft.validated": "Validated policy draft.",
   "accessPolicies.draft.submitted": "Submitted policy draft for four-eyes review.",
   "accessPolicies.draft.reviewed": "Recorded policy review decision.",
+  "accessPolicies.draft.generatedPolicy": "Generated Cedar policy",
+  "accessPolicies.draft.validationErrors": "Validation errors",
   "accessPolicies.sim.subjectUser": "Subject account ID",
   "accessPolicies.sim.resourceId": "Resource ID",
   "accessPolicies.sim.result": "Decision: {effect}",

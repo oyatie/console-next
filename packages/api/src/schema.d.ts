@@ -18790,6 +18790,8 @@ export interface components {
             status: "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
             /** @description Required for FAILED (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description Fresh passkey step-up assertion required to attest disbursement (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         AuditChainAttestation: {
             /** Format: uuid */
@@ -21347,6 +21349,8 @@ export interface components {
             decision: "APPROVE" | "REJECT";
             /** @description Required for REJECT (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description Fresh passkey step-up assertion required for APPROVE (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         DecideWorkflowTaskRequest: {
             /** @enum {string} */
@@ -31535,6 +31539,8 @@ export interface components {
              * @description RFC 3339; must be in the future.
              */
             scheduled_at: string;
+            /** @description Fresh passkey step-up assertion required to schedule disbursement (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         ScheduleRunItem: {
             run_id: components["schemas"]["Uuid"];
@@ -60668,6 +60674,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     attestPayrollDisbursement: {
@@ -60699,6 +60706,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     listPayrollRunExceptions: {
@@ -60770,7 +60778,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Fresh passkey step-up assertion required to issue payslips (428 passkey_step_up_required when absent). */
+                    step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+                };
+            };
+        };
         responses: {
             /** @description The delivery summary after issuance; the run moves to ISSUED. */
             200: {
@@ -60786,6 +60801,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     getPayrollPayslipDelivery: {
@@ -60915,6 +60931,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     submitPayrollRun: {

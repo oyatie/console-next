@@ -35,6 +35,8 @@ pub use openapi::OPENAPI_FRAGMENT;
 
 mod access;
 mod lifecycle;
+mod lifecycle_disbursement;
+mod lifecycle_step_up;
 mod pay_groups;
 mod payslip_draft;
 mod professional_release;
@@ -180,11 +182,11 @@ pub fn router(state: PayrollRestState) -> Router {
         )
         .route(
             PAYROLL_RUN_SCHEDULE_DISBURSEMENT_PATH_TEMPLATE,
-            post(lifecycle::schedule_disbursement),
+            post(lifecycle_disbursement::schedule_disbursement),
         )
         .route(
             PAYROLL_RUN_DISBURSEMENT_ATTEST_PATH_TEMPLATE,
-            post(lifecycle::attest_disbursement),
+            post(lifecycle_disbursement::attest_disbursement),
         )
         .route(
             PAYROLL_RUN_ISSUE_PAYSLIPS_PATH_TEMPLATE,

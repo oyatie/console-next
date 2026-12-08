@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Banner } from "../../../ui/banner/banner";
+import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { Checks } from "../../../ui/choice/checks";
 import { ChoiceField } from "../../../ui/choice/choice-field";
@@ -31,6 +33,7 @@ import type { PayrollRunDetail } from "../domain/run-register";
 import { payrollLifecycleError, runStatus } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
+import s from "./payroll-console.module.css";
 
 type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
 
@@ -226,35 +229,33 @@ export function RunLifecycleSheet({
               label={t("payrollRun.tool.preflight")}
               items={preflight.data.checks.map((c, i) => ({
                 key: `${c.key}-${i}`,
-                label: c.label_ko ?? c.key,
+                label: c.key === "workplace_attendance_close" ? t("payroll.preflight.workplaceClose")
+                  : c.key === "period_lock" ? t("attendance.close.periodLock") : (c.label_ko ?? c.key),
                 value: (
-                  <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
-                    {c.ok ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
-                  </Chip>
+                  <div className={s.headActions}>
+                    <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
+                      {c.ok ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
+                    </Chip>
+                    {c.key === "period_lock" && !c.ok && (
+                      <Link to="/people/period-locks" search={{}} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
+                        {t("periodLocks.title")}
+                      </Link>
+                    )}
+                  </div>
                 ),
               }))}
             />
           )}
-          <Checks
-            label={t("payrollRun.cta.closeAttendance")}
-            items={[{ id: "attest", label: t("payrollRun.closeAttendance.attest") }]}
-            value={attest}
-            onChange={setAttest}
-          />
+          <Checks label={t("payrollRun.cta.closeAttendance")} items={[{ id: "attest", label: t("payrollRun.closeAttendance.attest") }]} value={attest} onChange={setAttest} />
         </>
       )}
 
       {kind === "decide" && (
         <>
           <ChoiceField
-            label={t("payrollRun.cta.decide")}
-            required
-            options={[
-              { value: "APPROVE", label: t("payrollRun.decision.approve") },
-              { value: "REJECT", label: t("payrollRun.decision.reject") },
-            ]}
-            value={decision}
-            onChange={(next) => setDecision(next as "APPROVE" | "REJECT")}
+            label={t("payrollRun.cta.decide")} required
+            options={[{ value: "APPROVE", label: t("payrollRun.decision.approve") }, { value: "REJECT", label: t("payrollRun.decision.reject") }]}
+            value={decision} onChange={(next) => setDecision(next as "APPROVE" | "REJECT")}
           />
           <Field label={t("payrollRun.decision.reasonLabel")} required={decision === "REJECT"}>
             {(props) => <TextArea {...props} value={decisionReason} onChange={(e) => setDecisionReason(e.target.value)} />}
@@ -263,29 +264,16 @@ export function RunLifecycleSheet({
       )}
 
       {kind === "scheduleDisbursement" && (<>
-        <DateField
-          label={t("payrollRun.disbursement.scheduledAt")}
-          required
-          today={today}
-          value={scheduledDate}
-          onChange={setScheduledDate}
-          onInvalid={setInvalidDate}
-        />
-        <Field label={t("payrollRun.disbursement.time")} required>{props => <TextInput {...props} type="time"
-          value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} />}</Field>
+        <DateField label={t("payrollRun.disbursement.scheduledAt")} required today={today} value={scheduledDate} onChange={setScheduledDate} onInvalid={setInvalidDate} />
+        <Field label={t("payrollRun.disbursement.time")} required>{props => <TextInput {...props} type="time" value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} />}</Field>
       </>)}
 
       {kind === "attestDisbursement" && (
         <>
           <ChoiceField
-            label={t("payrollRun.disbursement.statusLabel")}
-            required
-            options={(["SCHEDULED", "SUBMITTED_TO_BANK", "PAID", "FAILED"] as const).map((status) => ({
-              value: status,
-              label: t(`payrollRun.disbursement.status.${status}`),
-            }))}
-            value={disbursementStatus}
-            onChange={(next) => setDisbursementStatus(next as DisbursementStatus)}
+            label={t("payrollRun.disbursement.statusLabel")} required
+            options={(["SCHEDULED", "SUBMITTED_TO_BANK", "PAID", "FAILED"] as const).map((status) => ({ value: status, label: t(`payrollRun.disbursement.status.${status}`) }))}
+            value={disbursementStatus} onChange={(next) => setDisbursementStatus(next as DisbursementStatus)}
           />
           {disbursementStatus === "FAILED" && (
             <Field label={t("payrollRun.decision.reasonLabel")} required>

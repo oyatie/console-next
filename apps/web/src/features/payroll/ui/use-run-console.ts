@@ -5,7 +5,7 @@ import { t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
 import { SEARCH_DEBOUNCE_MS } from "../../../lib/freshness";
 import { queryView, readGroup } from "../../../lib/react/query-view";
-import { payGroupsQuery, payrollRatesQuery, payrollRunQuery } from "../api";
+import { payGroupsQuery, payrollRatesQuery, payrollRunQuery, payrollRunsQuery } from "../api";
 import {
   filterRegisterLines,
   isLineAttention,
@@ -17,7 +17,33 @@ import type { RunSideTab } from "./run-lifecycle-pane";
 
 export const RUN_PAGE_LIMIT = 50;
 
-export function useRunConsole(id: string) {
+export function findMatchingRun<
+  T extends {
+    id: string;
+    attribution_month: string | null;
+    pay_group_id: string | null;
+    legal_entity_id: string | null;
+    kind?: string | null;
+  },
+>(items: readonly T[], target: { period: string; groupId: string; entityId: string; kind?: string | null }): T | undefined {
+  return (
+    items.find(
+      item =>
+        item.attribution_month === target.period &&
+        item.pay_group_id === target.groupId &&
+        item.legal_entity_id === target.entityId &&
+        (!target.kind || item.kind === target.kind),
+    ) ??
+    items.find(
+      item =>
+        item.attribution_month === target.period &&
+        item.pay_group_id === target.groupId &&
+        item.legal_entity_id === target.entityId,
+    )
+  );
+}
+
+export function useRunConsole(id: string, onSelectRun?: (runId: string) => void) {
   const [prevId, setPrevId] = useState(id);
   const [offset, setOffset] = useState(0);
   const [filter, setFilter] = useState<RegisterFilterMode>("all");
@@ -156,6 +182,29 @@ export function useRunConsole(id: string) {
       ((periodOverride && periodOverride !== run.attribution_month) ||
         (groupOverride && groupOverride !== defaultGroupKey)),
   );
+  const targetGroupId = selectedGroup?.groupId ?? run?.pay_group_id ?? "";
+  const matchingRuns = useQuery({
+    ...payrollRunsQuery({
+      legal_entity_id: activeEntityId,
+      pay_group_id: targetGroupId,
+      limit: 200,
+    }),
+    enabled: Boolean(scopeMismatch && activeEntityId && targetGroupId),
+  });
+  const matchingItems = matchingRuns.data?.items ?? [];
+  const matchedRun = scopeMismatch
+    ? findMatchingRun(matchingItems, {
+        period: activePeriod,
+        groupId: targetGroupId,
+        entityId: activeEntityId,
+        kind: run?.kind,
+      })
+    : undefined;
+  useEffect(() => {
+    if (matchedRun && matchedRun.id !== id && onSelectRun) {
+      onSelectRun(matchedRun.id);
+    }
+  }, [matchedRun, id, onSelectRun]);
 
   const awaitingServerFilter = composing || findQuery.trim() !== debouncedQ || detail.isPlaceholderData;
   const visibleLines = scopeMismatch

@@ -17,6 +17,7 @@ import { Table } from "../../../ui/table";
 import {
   authorizePolicyBulk,
   authorizePolicyPoint,
+  DENY_SIMULATION_OUTCOME,
   type PolicySimulationOutcome,
 } from "../api/policy";
 import { AccessNavTabs } from "./access-head";
@@ -79,7 +80,7 @@ function AccessCheckWorkspace() {
       setBulkResults(
         STANDARD_ACTIONS.map((act, idx) => ({
           action: act,
-          outcome: res.decisions[idx] ?? { effect: "deny" },
+          outcome: res.decisions[idx] ?? DENY_SIMULATION_OUTCOME,
         })),
       );
       return res;
