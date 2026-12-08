@@ -1,8 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
-import { ApiError, configure } from "@console/api";
+import { ApiError, api, configure, unwrap } from "@console/api";
 import { queryDefaults } from "./react/query-defaults";
-import { cursorRead, fetchSharedRead, freshOnOpen, get, invalidatePaths, invalidateWhere, navigationRead, queryPath, read, readIdentity, underPath } from "./query";
+import { cursorPages, cursorRead, fetchSharedRead, freshOnOpen, get, invalidatePaths, invalidateWhere, navigationRead, offsetRead, queryPath, read, readIdentity, underPath } from "./query";
 
 test("a path prefix covers the path and everything under it, not a sibling that shares its text", () => {
   const employees = underPath("/api/v1/employees");
@@ -149,6 +149,26 @@ test("a read nobody waits for any more is aborted at the network, and a direct c
   unsubscribe();
   expect(sent[0]!.signal.aborted).toBe(true);
   await expect(get("/api/v1/onboarding/checklist").queryFn()).resolves.toEqual({ steps: [] });
+  vi.unstubAllGlobals();
+  client.clear();
+});
+
+test.each<[string, (client: QueryClient) => { subscribe: (listener: () => void) => () => void }]>([
+  ["cursorPages", client => new InfiniteQueryObserver(client, cursorPages("/api/v1/me/action-inbox", { filter: "turn" }))],
+  ["offsetRead", client => new InfiniteQueryObserver(client, offsetRead("/api/v1/users", {}, (offset, signal) => unwrap(api.GET("/api/v1/users", { params: { query: { offset } }, signal }))))],
+  ["read", client => new QueryObserver(client, read("/api/v1/users", ({ signal } = {}) => unwrap(api.GET("/api/v1/users", { signal }))))],
+])("a %s read nobody waits for any more is aborted at the network", async (_, observe) => {
+  configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
+  const sent: Request[] = [];
+  vi.stubGlobal("fetch", (request: Request) => {
+    sent.push(request);
+    return new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true }));
+  });
+  const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
+  const unsubscribe = observe(client).subscribe(() => undefined);
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  unsubscribe();
+  expect(sent[0]!.signal.aborted).toBe(true);
   vi.unstubAllGlobals();
   client.clear();
 });

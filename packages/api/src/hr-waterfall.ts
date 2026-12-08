@@ -15,8 +15,8 @@ type HrWaterfallPaths = Pick<
 export const hrWaterfallApi = (client: Client<HrWaterfallPaths>) => ({
   queryRegisterFacts: (body: components["schemas"]["RegisterFactsQueryRequest"]) =>
     unwrap(client.POST("/api/v1/employees/register-facts/query", { body })),
-  getEmployeeUnitPosition: (id: string) =>
-    unwrap(client.GET("/api/v1/employees/{id}/unit-position", { params: { path: { id } } })),
+  getEmployeeUnitPosition: (id: string, signal?: AbortSignal) =>
+    unwrap(client.GET("/api/v1/employees/{id}/unit-position", { params: { path: { id } }, signal })),
   bulkReportExitCases: (
     body: components["schemas"]["BulkReportExitCasesRequest"],
     idempotencyKey: string,
@@ -27,7 +27,7 @@ export const hrWaterfallApi = (client: Client<HrWaterfallPaths>) => ({
         params: { header: { "Idempotency-Key": idempotencyKey } },
       }),
     ),
-  getExitCaseCounts: (query?: { search?: string }) =>
-    unwrap(client.GET("/api/v1/hr/exit-cases/counts", { params: { query } })),
+  getExitCaseCounts: (query?: { search?: string }, signal?: AbortSignal) =>
+    unwrap(client.GET("/api/v1/hr/exit-cases/counts", { params: { query }, signal })),
   getChangeRequestCounts: () => unwrap(client.GET("/api/v1/change-requests/counts")),
 });

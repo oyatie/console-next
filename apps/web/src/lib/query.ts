@@ -22,7 +22,7 @@ export const get = <P extends Gettable>(path: P, init?: { params: Params<P> }) =
 });
 
 /** A read the API client wraps (not a plain GET), keyed by its path all the same. */
-export const read = <T>(path: string, queryFn: () => Promise<T>, params?: unknown) => ({ queryKey: [path, params ?? null] as const, queryFn });
+export const read = <T>(path: string, queryFn: (context?: { signal?: AbortSignal }) => Promise<T>, params?: unknown) => ({ queryKey: [path, params ?? null] as const, queryFn });
 
 export async function fetchSharedRead<T>(client: QueryClient, descriptor: { queryKey: readonly unknown[]; queryFn: () => Promise<T> }) {
   for (;;) {
@@ -125,15 +125,16 @@ export const freshOnOpen = <R extends { isFetchedAfterMount: boolean; isError: b
  * Keyset pages of a list GET (`cursor` in, `next_cursor` out) as an infinite query: rows stay put while new ones
  * arrive (the attendance month grid). Keyed apart from the plain GET ("cursor").
  */
-export const cursorRead = <T>(path: string, query: object, queryFn: (cursor: string | undefined) => Promise<T>) => ({
+export const cursorRead = <T>(path: string, query: object, queryFn: (cursor: string | undefined, signal?: AbortSignal) => Promise<T>) => ({
   queryKey: [path, { query }, "cursor"] as const,
-  queryFn: ({ pageParam }: { pageParam: string | undefined }) => queryFn(pageParam),
+  // Taking the signal makes a cancelled query abort, so every callback passes it to its request.
+  queryFn: ({ pageParam, signal }: { pageParam: string | undefined; signal?: AbortSignal }) => queryFn(pageParam, signal),
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (last: T) => (last as { next_cursor?: string | null }).next_cursor ?? undefined,
 });
 
-export const cursorPages = <P extends Gettable>(path: P, query: object) => cursorRead<Data<P>>(path, query, cursor =>
-  unwrap(api.GET(path, { params: { query: { ...query, cursor } } } as never)) as Promise<Data<P>>);
+export const cursorPages = <P extends Gettable>(path: P, query: object) => cursorRead<Data<P>>(path, query, (cursor, signal) =>
+  unwrap(api.GET(path, { params: { query: { ...query, cursor } }, signal } as never)) as Promise<Data<P>>);
 
 /**
  * Offset-paginated list GET (`offset` + `limit` in, `{ items, offset, total }` out) as an infinite query.
@@ -142,10 +143,11 @@ export const cursorPages = <P extends Gettable>(path: P, query: object) => curso
 export const offsetRead = <T extends { offset: number; items: readonly unknown[]; total: number }>(
   path: string,
   query: object,
-  queryFn: (offset: number) => Promise<T>,
+  queryFn: (offset: number, signal?: AbortSignal) => Promise<T>,
 ) => ({
   queryKey: [path, { query }, "offset"] as const,
-  queryFn: ({ pageParam }: { pageParam: number }) => queryFn(pageParam),
+  // As in cursorRead: the callback passes the signal to its request.
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) => queryFn(pageParam, signal),
   initialPageParam: 0,
   getNextPageParam: (last: T) =>
     last.items.length > 0 && last.offset + last.items.length < last.total

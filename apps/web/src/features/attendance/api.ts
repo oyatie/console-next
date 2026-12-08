@@ -40,7 +40,7 @@ export const holidaysQuery = (year: number) => get("/api/v1/attendance/holidays"
 /** OPEN exceptions use the endpoint's offset contract, not the month grid's cursor contract. */
 export const exceptionsQuery = (month: string, branch_id?: string) => ({
   ...get("/api/v1/attendance/exceptions", { params: { query: { month, branch_id, status: "OPEN" } } }),
-  queryFn: ({ pageParam }: { pageParam: number }) => get("/api/v1/attendance/exceptions", { params: { query: { month, branch_id, status: "OPEN", offset: pageParam } } }).queryFn(),
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) => get("/api/v1/attendance/exceptions", { params: { query: { month, branch_id, status: "OPEN", offset: pageParam } } }).queryFn({ signal }),
   initialPageParam: 0,
   getNextPageParam: (page: S["AttendanceExceptionPage"]) => page.items.length > 0 && page.offset + page.items.length < page.total ? page.offset + page.items.length : undefined,
 });
@@ -99,12 +99,12 @@ type DayBoardQuery = operations["readAttendanceDayBoard"]["parameters"]["query"]
 export const dayBoardQuery = (date: DayBoardQuery["date"], workplace_id?: DayBoardQuery["workplace_id"], unit_id?: DayBoardQuery["unit_id"], issues_only?: DayBoardQuery["issues_only"], no_schedule_only?: DayBoardQuery["no_schedule_only"], rows?: DayBoardQuery["rows"], mark?: DayBoardQuery["mark"]) => {
   const query = { date, workplace_id, unit_id, issues_only: issues_only || undefined, no_schedule_only: no_schedule_only || undefined, rows, ...(mark ? { mark } : {}) } satisfies DayBoardQuery;
   const board = get("/api/v1/attendance/days", { params: { query } });
-  return { ...board, queryFn: async (): Promise<DayBoard> => {
-    try { return await board.queryFn(); }
+  return { ...board, queryFn: async (context?: { signal?: AbortSignal }): Promise<DayBoard> => {
+    try { return await board.queryFn(context); }
     catch (error) {
       // N-1 servers reject unknown query fields; retry once with their existing request shape.
       if (!rows || !(error instanceof ApiError) || error.status !== 400 || error.code !== "invalid_query") throw error;
-      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: undefined } } }).queryFn();
+      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: undefined } } }).queryFn(context);
     }
   } };
 };
