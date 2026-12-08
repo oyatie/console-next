@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { authPost, configure, DEFAULT_REQUEST_TIMEOUT_MS, renewDelay, RENEW_LEAD_MS, session, type Platform, type TokenPair } from "./index";
-import { noteServerDate } from "./session";
+import { noteServerDate, serverDelay } from "./session";
 
 // The access token is renewed before it expires (so the event stream, closed by the server at expiry, reopens with a
 // fresh one and never meets a 401), on the server's clock, and only when renewing gains anything.
@@ -170,4 +170,33 @@ test("a token expiring beyond the longest timer is renewed when that timer runs 
   expect(refreshes).toBe(0);
   await vi.advanceTimersByTimeAsync(2 ** 31 - 1 - 60_000);
   expect(refreshes).toBe(1);
+});
+
+test("a Retry-After beyond the longest timer waits that timer once, not a loop", async () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  noteServerDate(new Response(null, { headers: { date: new Date(Date.now()).toUTCString() } }));
+  configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "cookie" } });
+  const fetch = vi.fn(async () => new Response("{}", { status: 503, headers: { "retry-after": String(30 * 24 * 60 * 60) } }));
+  vi.stubGlobal("fetch", fetch);
+  session.set(pair(Date.now() / 1000 + 15 * 60));
+  await vi.advanceTimersByTimeAsync(13 * MIN);
+  await vi.advanceTimersByTimeAsync(MIN);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(2 ** 31 - 1 - MIN);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+// The passkey autofill renews its ceremony this way: on the server's clock, so a PC clock minutes fast or weeks slow
+// neither renews at once in a loop nor overflows the timer.
+test("a wait until a server instant reads the server's clock and fits a timer", () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  const serverNow = Date.now() - 10 * MIN;
+  noteServerDate(new Response(null, { headers: { date: new Date(serverNow).toUTCString() } }));
+  expect(serverDelay((serverNow + 5 * MIN) / 1000, 15_000)).toBe(5 * MIN - 15_000);
+  noteServerDate(new Response(null, { headers: { date: new Date(Date.now() + 28 * 24 * 60 * MIN).toUTCString() } }));
+  expect(serverDelay((Date.now() + 28 * 24 * 60 * MIN + 5 * MIN) / 1000, 15_000)).toBe(5 * MIN - 15_000);
+  expect(serverDelay(Date.now() / 1000 + 60 * 24 * 60 * 60, 15_000)).toBe(2 ** 31 - 1);
+  expect(serverDelay(Date.parse("not a date") / 1000, 15_000)).toBeNull();
+  // The clock is still at a whole second: this leaves no skew for any test after this one.
+  noteServerDate(new Response(null, { headers: { date: new Date(Date.now()).toUTCString() } }));
 });
