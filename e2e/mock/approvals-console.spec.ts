@@ -49,6 +49,10 @@ async function setupConsoleApprovals(
     docOverrides?: Partial<ReturnType<typeof saeonApprovalDocument>>;
   } = {},
 ) {
+  // A test that sets up again on the same page leaves the last screen mounted: its late reads (the shell's task count)
+  // would otherwise land while these routes are added and reach the new catch-all instead of their mock.
+  await page.goto("about:blank");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await enableConsoleExperience(page, theme, locale);
   const fixture = await mockScreen(page, screens[0], "empty");
   const accessRoutes = ["/org", "/people", "/attendance", "/settings"].map(path => screenAccess(path));
