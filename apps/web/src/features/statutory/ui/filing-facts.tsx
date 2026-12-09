@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { Chip } from "../../../ui/chip";
 import { DateField } from "../../../ui/date/date-field";
-import { Field, TextInput } from "../../../ui/field/field";
+import { Field } from "../../../ui/field/field";
+import { MoneyField, NumberField } from "../../../ui/number-field/number-field";
 import { SelectField } from "../../../ui/select/select-field";
 import { todayKst } from "../../../lib/pure/today";
 import type { FilingFacts, FilingTask } from "../../../reference/statutory/api";
@@ -17,7 +18,13 @@ export function FilingFactsFields({ task, facts, onChange, editAll = false, erro
   const missing = "missing" in task.applicability && Array.isArray(task.applicability.missing) ? task.applicability.missing : [];
   const mustOpen = task.applicability.status === "UNKNOWN" || missing.length > 0 || Boolean(error);
   const update = (key: keyof FilingFacts, value: FilingFacts[keyof FilingFacts]) => onChange({ ...facts, [key]: value });
-  const number = (key: "monthly_hours" | "weekly_hours" | "continuous_months" | "work_days" | "worked_monthly_hours" | "monthly_income_won") => <Field key={key} label={filingLabel(key)} required={false}>{(p) => <TextInput {...p} type="number" min={0} step={1} value={facts[key] ?? ""} onChange={(e) => update(key, e.target.value === "" ? null : Number(e.target.value))} />}</Field>;
+  const number = (key: "monthly_hours" | "weekly_hours" | "continuous_months" | "work_days" | "worked_monthly_hours" | "monthly_income_won") => (
+    <Field key={key} label={filingLabel(key)} required={false}>
+      {(p) => key === "monthly_income_won"
+        ? <MoneyField {...p} min={0} value={facts[key] ?? ""} onChange={(_, n) => update(key, n)} />
+        : <NumberField {...p} variant="integer" min={0} step={1} value={facts[key] ?? ""} onChange={(_, n) => update(key, n)} />}
+    </Field>
+  );
   const choice = (key: "daily" | "foreign" | "director_without_worker_status" | "pension_opt_in" | "pension_lecturer_covered" | "minor_opt_out" | "multiple_jobs_covered" | "income_exception_covered") => <SelectField key={key} label={filingLabel(key)} required={false} placeholder={t("statutory.pickFact")}
     value={facts[key] == null ? null : String(facts[key])} onChange={(v) => update(key, v === "true")} options={[{ id: "true", label: t("statutory.yes") }, { id: "false", label: t("statutory.no") }]} />;
   return <section className="form" aria-label={t("statutory.facts")}>

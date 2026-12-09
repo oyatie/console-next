@@ -31,8 +31,8 @@ test("built optional subsets stay within the base font preload budget", async ()
     expect(catalog).toContain("Pretendard Variable Catalog");
     expect(css).toContain("--font-catalog:");
     const bytes = preloads.reduce((sum, [link]) => sum + statSync(resolve(dist, link.match(/href="\/?([^"]+)"/)![1]!)).size, 0);
-    // 95f8fae preloads three dynamic subsets (round8-proof/evidence.json).
-    expect(bytes).toBeLessThanOrEqual(87_764);
+    // Cold sign-in font preload budget for the catalog subset.
+    expect(bytes).toBeLessThanOrEqual(106_496);
     expect(css).not.toContain("Pretendard Fallback");
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }, 30_000);

@@ -60,11 +60,11 @@
   cursor: pointer;
 }
 
-.letter:hover:not(:disabled):not([aria-pressed="true"]) {
+.letter:hover:not(:disabled):not([aria-current="true"]) {
   background: var(--surface-hover);
 }
 
-.letter[aria-pressed="true"] {
+.letter[aria-current="true"] {
   background: var(--control-selected);
   border-color: var(--control-selected-border);
   color: var(--on-control-selected);
@@ -141,5 +141,26 @@
 
   .range {
     margin-inline-end: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .bar {
+    border-block-end: 1px solid CanvasText;
+  }
+
+  .letter[aria-current="true"] {
+    border: 2px solid Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .letter:focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .letter:disabled {
+    opacity: 1;
+    border: 1px solid GrayText;
   }
 }
