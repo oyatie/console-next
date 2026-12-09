@@ -30,7 +30,6 @@ impl AttendanceRestState {
 
 pub(crate) fn router() -> Router<AttendanceRestState> {
     Router::new()
-        .route(crate::ATTENDANCE_CLOSE_ATTEST_PATH, post(attest_close))
         .route(
             crate::ATTENDANCE_CLOSE_PREFLIGHT_PATH,
             post(close_preflight),
@@ -185,14 +184,6 @@ pub(crate) struct CloseBody {
     pub(crate) step_up: Option<MobilePasskeyStepUpEnvelope>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct CloseAttestBody {
-    pub(crate) month: String,
-    #[serde(default)]
-    pub(crate) branch_scope: Option<Uuid>,
-}
-
 async fn close_preflight(
     State(state): State<AttendanceRestState>,
     headers: HeaderMap,
@@ -220,25 +211,6 @@ async fn close_preflight(
         .await
         .map_err(RestError::store)?;
     Ok(Json(ClosePreflightDto::from(checks)))
-}
-
-async fn attest_close(
-    State(state): State<AttendanceRestState>,
-    headers: HeaderMap,
-    Json(body): Json<CloseAttestBody>,
-) -> Result<(StatusCode, Json<CloseAttestationDto>), RestError> {
-    let CloseAttestBody {
-        month,
-        branch_scope,
-    } = body;
-    let p = principal(&state, &headers).await?;
-    require_for_branch(&p, CLOSE, branch_scope)?;
-    let att = state
-        .store
-        .attest_close(&scope(&p), &month, branch_scope)
-        .await
-        .map_err(RestError::store)?;
-    Ok((StatusCode::CREATED, Json(CloseAttestationDto::from(att))))
 }
 
 #[derive(Deserialize)]

@@ -16,10 +16,8 @@ import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import {
-  attestClose,
   closesQuery,
   preflightClose,
-  type AttendanceCloseAttestation,
   type AttendanceMonthCloseItem,
   type ClosePreflightWithGuard,
 } from "../api";
@@ -45,7 +43,6 @@ export function CloseConsoleView() {
   const [selectedScope, setSelectedScope] = useState<string>();
   const [dismissedAuto, setDismissedAuto] = useState(false);
   const [preflightByScope, setPreflightByScope] = useState<Record<string, ClosePreflightWithGuard>>({});
-  const [attestedByScope, setAttestedByScope] = useState<Record<string, AttendanceCloseAttestation>>({});
   const [sheet, setSheet] = useState<"confirm" | "amend" | null>(null);
   const go = (patch: Record<string, unknown>) => void navigate({ search: prev => ({ ...prev, ...patch }) });
 
@@ -63,7 +60,6 @@ export function CloseConsoleView() {
   const selectedRow = displayItems.find(r => r.branch_scope === effectiveSelectedScope);
   const preflightKey = selectedRow ? `${month}:${selectedRow.branch_scope}` : "";
   const activePreflight = preflightKey ? (preflightByScope[preflightKey] ?? null) : null;
-  const attestedReceipt = preflightKey ? (attestedByScope[preflightKey] ?? null) : null;
 
   const runPreflight = useCommand({
     run: async (branchScope: string) => {
@@ -71,17 +67,6 @@ export function CloseConsoleView() {
       setPreflightByScope((prev) => ({ ...prev, [`${month}:${branchScope}`]: res }));
       return res;
     },
-  });
-
-  const runAttest = useCommand({
-    run: async (branchScope: string) => {
-      const receipt = await attestClose(month, branchScope);
-      setAttestedByScope((prev) => ({ ...prev, [`${month}:${branchScope}`]: receipt }));
-      const next = await preflightClose(month, branchScope);
-      setPreflightByScope((prev) => ({ ...prev, [`${month}:${branchScope}`]: next }));
-      return receipt;
-    },
-    announce: () => t("attendance.close.guard.attestAnnounce"),
   });
 
   const openConfirm = async () => {
@@ -261,10 +246,6 @@ export function CloseConsoleView() {
                     preflightError={runPreflight.error}
                     preflightPending={runPreflight.isPending}
                     onRunPreflight={() => runPreflight.mutate(selectedRow.branch_scope)}
-                    onAttest={() => runAttest.mutate(selectedRow.branch_scope)}
-                    attestPending={runAttest.isPending}
-                    attestError={runAttest.error}
-                    attestedReceipt={attestedReceipt}
                     onOpenConfirm={() => void openConfirm()}
                     onOpenAmend={() => setSheet("amend")}
                   />

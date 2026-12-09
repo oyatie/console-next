@@ -213,10 +213,8 @@ export const applyAttendanceImport = (run_id: string, checklist_all_acknowledged
 
 export {
   assertSoleHolderCloseStepUp,
-  attestClose,
   confirmCloseWithGuard,
   importPunchBatch,
-  type AttendanceCloseAttestation,
   type AttendancePlannedVsActual,
   type AttendancePunchBatchImportReceipt,
   type AttendancePunchImportLongSpan,

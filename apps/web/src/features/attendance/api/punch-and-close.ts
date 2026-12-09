@@ -9,7 +9,6 @@ export type DayWithPlannedVsActual = S["AttendanceDay"];
 type CloseStepUpBinding = S["MobilePasskeyStepUpBinding"];
 export type CloseStepUpEnvelope = S["MobilePasskeyStepUpEnvelope"];
 
-export type AttendanceCloseAttestation = S["AttendanceCloseAttestation"];
 export type ClosePreflightWithGuard = S["AttendanceClosePreflight"];
 export type AttendancePunchLongSpanKey = NonNullable<
   S["AttendancePunchBatchImportRequest"]["confirmed_long_spans"]
@@ -28,19 +27,6 @@ export const importPunchBatch = (
     api.POST("/api/v1/attendance/batches/import", {
       params: { header: { "Idempotency-Key": key } },
       body,
-    }),
-  );
-
-export const attestClose = (
-  month: string,
-  branch_scope?: string | null,
-): Promise<AttendanceCloseAttestation> =>
-  unwrap(
-    api.POST("/api/v1/attendance/closes/attest", {
-      body: {
-        month,
-        ...(branch_scope && branch_scope !== "org" ? { branch_scope } : {}),
-      },
     }),
   );
 

@@ -4797,21 +4797,6 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
         '428': { $ref: '#/components/responses/PreconditionRequired' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/v1/attendance/closes/attest:
-    post:
-      # SPDX-License-Identifier: LicenseRef-Proprietary
-      tags: [attendance]
-      operationId: attestAttendanceClose
-      summary: Record a state-digest-bound second-person attestation for a monthly attendance close
-      security: [{ bearerAuth: [] }]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseAttestRequest' } } } }
-      responses:
-        '201': { description: Recorded close attestation, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseAttestation' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/v1/attendance/closes/preflight:
     post:
       tags: [attendance]
@@ -42105,19 +42090,6 @@ components:
       additionalProperties: false
       required: [reason, detail]
       properties: { reason: { type: string }, detail: { type: string }, ref: { type: string, nullable: true } }
-    AttendanceCloseAttestRequest:
-      # SPDX-License-Identifier: LicenseRef-Proprietary
-      type: object
-      additionalProperties: false
-      required: [month]
-      properties:
-        month:
-          type: string
-          pattern: '^\d{4}-\d{2}$'
-        branch_scope:
-          $ref: '#/components/schemas/Uuid'
-          nullable: true
-          description: Omit or pass null for organization-wide scope; otherwise pass the branch UUID.
     AttendanceCloseAttestation:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

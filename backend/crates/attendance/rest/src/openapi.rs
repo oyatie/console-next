@@ -70,13 +70,6 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
-        path: "/api/v1/attendance/closes/attest",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!("../openapi/paths/api__v1__attendance__closes__attest.post.yaml"),
-        }],
-    },
-    PathItem {
         path: "/api/v1/attendance/closes/preflight",
         operations: &[Operation {
             method: "post",
@@ -408,10 +401,6 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AttendanceCloseAmendmentRequest",
         body: include_str!("../openapi/schemas/AttendanceCloseAmendmentRequest.yaml"),
-    },
-    NamedYaml {
-        name: "AttendanceCloseAttestRequest",
-        body: include_str!("../openapi/schemas/AttendanceCloseAttestRequest.yaml"),
     },
     NamedYaml {
         name: "AttendanceCloseAttestation",

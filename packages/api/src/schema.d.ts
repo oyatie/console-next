@@ -1999,23 +1999,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/attendance/closes/attest": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Record a state-digest-bound second-person attestation for a monthly attendance close */
-        post: operations["attestAttendanceClose"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/attendance/closes/preflight": {
         parameters: {
             query?: never;
@@ -18330,11 +18313,6 @@ export interface components {
             reason: string;
             detail: string;
             ref?: string | null;
-        };
-        AttendanceCloseAttestRequest: {
-            month: string;
-            /** @description Omit or pass null for organization-wide scope; otherwise pass the branch UUID. */
-            branch_scope?: components["schemas"]["Uuid"];
         };
         AttendanceCloseAttestation: {
             id: components["schemas"]["Uuid"];
@@ -39686,35 +39664,6 @@ export interface operations {
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             428: components["responses"]["PreconditionRequired"];
-            503: components["responses"]["ServiceUnavailable"];
-        };
-    };
-    attestAttendanceClose: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttendanceCloseAttestRequest"];
-            };
-        };
-        responses: {
-            /** @description Recorded close attestation */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceCloseAttestation"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

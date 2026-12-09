@@ -71,7 +71,7 @@ crates/attendance/adapter-postgres/src/lib.rs	877
 crates/attendance/adapter-postgres/tests/cancel_substitution.rs	895
 crates/attendance/adapter-postgres/tests/concurrency.rs	399
 crates/attendance/application/src/lib.rs	341
-crates/attendance/rest/src/lib.rs	906
+crates/attendance/rest/src/lib.rs	904
 crates/benefit/adapter-postgres/src/lib.rs	1251
 crates/benefit/domain/src/lib.rs	307
 crates/benefit/rest/src/lib.rs	471

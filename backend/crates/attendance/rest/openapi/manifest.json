@@ -11,9 +11,6 @@
       "get",
       "post"
     ],
-    "/api/v1/attendance/closes/attest": [
-      "post"
-    ],
     "/api/v1/attendance/closes/preflight": [
       "post"
     ],
@@ -129,7 +126,6 @@
     "AttendanceCellPreview",
     "AttendanceCloseAmendment",
     "AttendanceCloseAmendmentRequest",
-    "AttendanceCloseAttestRequest",
     "AttendanceCloseAttestation",
     "AttendanceCloseBoard",
     "AttendanceCloseCheck",

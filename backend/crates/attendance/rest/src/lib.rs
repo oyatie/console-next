@@ -66,7 +66,6 @@ pub const ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH: &str =
 pub const ATTENDANCE_SUBSTITUTION_CANCEL_PATH: &str =
     "/api/v1/attendance/substitutions/{substitution_id}/cancel";
 pub const ATTENDANCE_CLOSES_PATH: &str = "/api/v1/attendance/closes";
-pub const ATTENDANCE_CLOSE_ATTEST_PATH: &str = "/api/v1/attendance/closes/attest";
 pub const ATTENDANCE_CLOSE_PREFLIGHT_PATH: &str = "/api/v1/attendance/closes/preflight";
 pub const ATTENDANCE_CLOSE_AMEND_PATH: &str = "/api/v1/attendance/closes/{close_id}/amendments";
 pub const ATTENDANCE_WEEK52_PATH: &str = "/api/v1/attendance/week52";
@@ -81,7 +80,6 @@ pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH,
     ATTENDANCE_SUBSTITUTION_CANCEL_PATH,
     ATTENDANCE_CLOSES_PATH,
-    ATTENDANCE_CLOSE_ATTEST_PATH,
     ATTENDANCE_CLOSE_PREFLIGHT_PATH,
     ATTENDANCE_CLOSE_AMEND_PATH,
     ATTENDANCE_WEEK52_PATH,
@@ -1119,10 +1117,9 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            14 + 13 + 9 + 1,
-            "14 manager paths, 13 schedule paths, 9 record/import paths, and 1 overtime decision resource"
+            13 + 13 + 9 + 1,
+            "13 manager paths, 13 schedule paths, 9 record/import paths, and 1 overtime decision resource"
         );
-        assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_CLOSE_ATTEST_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));

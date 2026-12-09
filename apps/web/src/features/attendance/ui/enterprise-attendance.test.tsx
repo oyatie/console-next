@@ -7,8 +7,8 @@ import { loadCatalog, t } from "@console/i18n";
 import { signedDuration } from "../domain/minutes";
 import { summarizeMonth } from "../domain/month-console-summary";
 import {
-  assertSoleHolderCloseStepUp, attestClose, confirmCloseWithGuard, importPunchBatch,
-  type AttendanceCloseAttestation, type AttendanceMonthCloseItem, type AttendancePunchBatchImportReceipt,
+  assertSoleHolderCloseStepUp, confirmCloseWithGuard, importPunchBatch,
+  type AttendanceMonthCloseItem, type AttendancePunchBatchImportReceipt,
   type ClosePreflightWithGuard, type CloseStepUpEnvelope, type GridRow,
 } from "../api";
 import { CloseConsoleActions } from "./close-console-actions";
@@ -80,7 +80,7 @@ afterEach(() => {
 const wrap = (node: ReactElement) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
 const SAMPLE_DIGEST = "a".repeat(64);
 const SAMPLE_HASH = "b".repeat(64);
-const SAMPLE_ATTESTATION: AttendanceCloseAttestation = {
+const SAMPLE_ATTESTATION: NonNullable<ClosePreflightWithGuard["second_person_attestation"]> = {
   id: "00000000-0000-0000-0000-0000000000aa", month: "2026-10-01", branch_scope: "00000000-0000-0000-0000-000000000001",
   attested_by: "00000000-0000-0000-0000-000000000002", state_digest: SAMPLE_DIGEST,
   attested_at: "2026-10-31T01:00:00Z", expires_at: "2026-11-01T01:00:00Z",
@@ -114,7 +114,7 @@ test("summarizeMonth aggregates planned-vs-actual totals when provided by server
   expect(summary).toMatchObject({ hasPlannedVsActual: true, scheduledMinutes: 480, actualWorkedMinutes: 510, overtimeMinutes: 30, nightMinutes: 15, varianceMinutes: 30 });
 });
 
-test("importPunchBatch, attestClose, assertSoleHolderCloseStepUp, and confirmCloseWithGuard forward hardened payloads", async () => {
+test("importPunchBatch, assertSoleHolderCloseStepUp, and confirmCloseWithGuard forward hardened payloads", async () => {
   const ls = [{ employee_id: "00000000-0000-0000-0000-000000000010", work_date: "2026-10-15" }];
   postMock.mockResolvedValueOnce({ data: makeReceipt({ imported_cells: 2 }), response: new Response() });
   const receipt = await importPunchBatch({ filename: "punches.csv", content_base64: "YQ==", dry_run: true, confirmed_long_spans: ls }, "idem-key-1");
@@ -123,10 +123,6 @@ test("importPunchBatch, attestClose, assertSoleHolderCloseStepUp, and confirmClo
     params: { header: { "Idempotency-Key": "idem-key-1" } },
     body: { filename: "punches.csv", content_base64: "YQ==", dry_run: true, confirmed_long_spans: ls },
   });
-
-  postMock.mockResolvedValueOnce({ data: SAMPLE_ATTESTATION, response: new Response() });
-  expect((await attestClose("2026-10", "branch-1")).id).toBe(SAMPLE_ATTESTATION.id);
-  expect(postMock).toHaveBeenLastCalledWith("/api/v1/attendance/closes/attest", { body: { month: "2026-10", branch_scope: "branch-1" } });
 
   postMock.mockResolvedValueOnce({ data: { id: "close-1" }, response: new Response() });
   await confirmCloseWithGuard("2026-10", "branch-1", { second_attestation_id: SAMPLE_ATTESTATION.id });
@@ -146,7 +142,7 @@ test("importPunchBatch, attestClose, assertSoleHolderCloseStepUp, and confirmClo
   });
 });
 
-test("CloseConsoleActions and CloseConfirmSheet render server-verified attestation, independent attest button, and bound sole-holder step-up UX", () => {
+test("CloseConsoleActions and CloseConfirmSheet render server-verified attestation and bound sole-holder step-up UX", () => {
   const row: AttendanceMonthCloseItem = { branch_scope: "branch-1", closed: false, open_exceptions: 0, pending_leave: 0 };
   const base: ClosePreflightWithGuard = {
     month: "2026-10-01", branch_scope: "branch-1",
@@ -154,14 +150,13 @@ test("CloseConsoleActions and CloseConfirmSheet render server-verified attestati
     can_close: false, self_prepared: true, other_close_holders: 2, second_person_required: true, sole_holder_step_up_required: false,
     state_digest: SAMPLE_DIGEST,
   };
-  const actionsProps = { row, preflightError: null, preflightPending: false, onRunPreflight: () => {}, onAttest: () => {}, onOpenConfirm: () => {}, onOpenAmend: () => {} };
+  const actionsProps = { row, preflightError: null, preflightPending: false, onRunPreflight: () => {}, onOpenConfirm: () => {}, onOpenAmend: () => {} };
   const actionsHtml = wrap(<CloseConsoleActions {...actionsProps} activePreflight={base} />);
   expect(actionsHtml).toContain(t("attendance.close.guard.note.second_person_required"));
   expect(actionsHtml).toContain(t("attendance.close.guard.secondPersonBanner", { count: 2 }));
-  expect(actionsHtml).not.toContain(t("attendance.close.guard.attestButton"));
 
   const independent: ClosePreflightWithGuard = { ...base, checks: [{ key: "second_person_attestation", ok: true, note: "independent_reviewer" }], can_close: true, self_prepared: false, second_person_required: false };
-  expect(wrap(<CloseConsoleActions {...actionsProps} activePreflight={independent} />)).toContain(t("attendance.close.guard.attestButton"));
+  expect(wrap(<CloseConsoleActions {...actionsProps} activePreflight={independent} />)).toContain(t("attendance.close.guard.note.independent_reviewer"));
 
   const sheet2pBlockedHtml = wrap(<CloseConfirmSheet month="2026-10" branchScope="branch-1" scopeLabel="HQ" preflight={base} onClose={() => {}} />);
   expect(sheet2pBlockedHtml).not.toContain('<input type="text"');
