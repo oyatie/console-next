@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDate, fmtDateInput } from "@console/i18n/format";
 import { expectAxe, fits } from "../a11y";
 import { authz, id, screenAccess, structure } from "../mock/fixtures";
 import { orgPanelReads } from "../mock/org-work";
@@ -454,7 +454,7 @@ test("org: post-go-live inline + add and rename in place carry 적용일 (defaul
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await panel.getByRole("button", { name: `${t("orgUnit.gov.date")} · ${t("asof.today")}`, exact: true }).click();
     const panelDate = page.getByRole("dialog", { name: t("orgUnit.gov.date"), exact: true }).getByRole("textbox", { name: new RegExp(`^${t("orgUnit.gov.date")}`) });
-    await expect(panelDate).toHaveValue(fmtDate("2026-11-04"));
+    await expect(panelDate).toHaveValue(fmtDateInput("2026-11-04"));
     await panelDate.fill("20261215");
     await panelDate.press("Enter");
     const panelName = panel.getByRole("textbox", { name: new RegExp(`^${t("orgUnit.rename.label", { name: "플랫폼팀" })}`) });

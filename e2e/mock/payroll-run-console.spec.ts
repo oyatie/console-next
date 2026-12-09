@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate, fmtMonth, fmtNumber } from "@console/i18n/format";
+import { fmtDateInput, fmtMonth, fmtNumber } from "@console/i18n/format";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
@@ -668,7 +668,7 @@ test("schedule an afternoon transfer on the company's pay date", async ({ page }
     await page.goto(`/payroll/runs/${runId}`);
     await page.getByRole("button", { name: t("payrollRun.cta.scheduleDisbursement"), exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByLabel(t("payrollRun.disbursement.scheduledAt")).first()).toHaveValue(fmtDate(payDate));
+    await expect(dialog.getByLabel(t("payrollRun.disbursement.scheduledAt")).first()).toHaveValue(fmtDateInput(payDate));
     const time = dialog.getByLabel(t("payrollRun.disbursement.time"));
     await time.fill("09:00");
     await expect(dialog.locator('button[type="submit"]')).toHaveCount(0);
