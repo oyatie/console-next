@@ -58,7 +58,7 @@ pub(super) fn merge_page(
         }
     }
 
-    in_box.sort_by(|a, b| (b.sort_at, b.sort_id).cmp(&(a.sort_at, a.sort_id)));
+    in_box.sort_by_key(|a| std::cmp::Reverse((a.sort_at, a.sort_id)));
     if let Some((after_at, after_id)) = after {
         in_box.retain(|item| (item.sort_at, item.sort_id) < (after_at, after_id));
     }

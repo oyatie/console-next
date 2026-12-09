@@ -7,7 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use console_entity_application::{AppointHeadRequest, EndHeadRequest, Target};
-use console_entity_domain::head_appointments::{HeadTargetKind, parse_optional_date};
+use console_entity_domain::head_appointments::{HeadRole, HeadTargetKind, parse_optional_date};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -25,6 +25,49 @@ type Result<T> = std::result::Result<T, RestError>;
 pub(crate) struct HeadListQuery {
     #[serde(default)]
     as_of: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AppointHeadBody {
+    pub employee_id: Uuid,
+    pub head_role: HeadRole,
+    #[serde(default)]
+    pub valid_from: Option<String>,
+    #[serde(default)]
+    pub valid_to: Option<String>,
+    #[serde(default)]
+    pub acting_for_appointment_id: Option<Uuid>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+impl From<AppointHeadBody> for AppointHeadRequest {
+    fn from(b: AppointHeadBody) -> Self {
+        Self {
+            employee_id: b.employee_id,
+            head_role: b.head_role,
+            valid_from: b.valid_from,
+            valid_to: b.valid_to,
+            acting_for_appointment_id: b.acting_for_appointment_id,
+            note: b.note,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct EndHeadBody {
+    #[serde(default)]
+    pub valid_to: Option<String>,
+}
+
+impl From<EndHeadBody> for EndHeadRequest {
+    fn from(b: EndHeadBody) -> Self {
+        Self {
+            valid_to: b.valid_to,
+        }
+    }
 }
 
 pub(crate) fn routes() -> Router<EntityRestState> {
@@ -59,12 +102,18 @@ pub(crate) async fn appoint_org_unit_head(
     State(s): State<EntityRestState>,
     h: HeaderMap,
     Path(id): Path<Uuid>,
-    Json(b): Json<AppointHeadRequest>,
+    Json(b): Json<AppointHeadBody>,
 ) -> Result<Response> {
     let a = unit_manager(&s, &h).await?;
     let record = s
         .store
-        .appoint_head(&a, HeadTargetKind::OrgUnit, id, b, s.org_units.clone())
+        .appoint_head(
+            &a,
+            HeadTargetKind::OrgUnit,
+            id,
+            b.into(),
+            s.org_units.clone(),
+        )
         .await?;
     Ok((StatusCode::CREATED, Json(record)).into_response())
 }
@@ -88,12 +137,12 @@ pub(crate) async fn appoint_workplace_head(
     State(s): State<EntityRestState>,
     h: HeaderMap,
     Path(workplace_id): Path<Uuid>,
-    Json(b): Json<AppointHeadRequest>,
+    Json(b): Json<AppointHeadBody>,
 ) -> Result<Response> {
     let a = manager(&s, &h, Target::Workplace(workplace_id)).await?;
     let record = s
         .store
-        .appoint_head(&a, HeadTargetKind::Workplace, workplace_id, b, None)
+        .appoint_head(&a, HeadTargetKind::Workplace, workplace_id, b.into(), None)
         .await?;
     Ok((StatusCode::CREATED, Json(record)).into_response())
 }
@@ -102,7 +151,7 @@ pub(crate) async fn end_head(
     State(s): State<EntityRestState>,
     h: HeaderMap,
     Path(appointment_id): Path<Uuid>,
-    Json(b): Json<EndHeadRequest>,
+    Json(b): Json<EndHeadBody>,
 ) -> Result<Response> {
     let (reader, _) = unit_reader(&s, &h).await?;
     let (target_kind, target_id) = s
@@ -115,7 +164,7 @@ pub(crate) async fn end_head(
     };
     let record = s
         .store
-        .end_head_appointment(&a, appointment_id, b, s.org_units.clone())
+        .end_head_appointment(&a, appointment_id, b.into(), s.org_units.clone())
         .await?;
     Ok((StatusCode::OK, Json(record)).into_response())
 }

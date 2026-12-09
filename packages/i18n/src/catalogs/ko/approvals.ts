@@ -71,8 +71,6 @@ export const koApprovals: Record<keyof typeof enApprovals, string> = {
   "approvals.delegate.badge": "대결",
   "approvals.delegate.for": "{name} 대결",
   "approvals.inline.approve": "승인",
-  "approvals.inline.reject": "반려",
-  "approvals.inline.return": "보완",
   "approvals.bulk.selected": "{count, number}건 선택",
   "approvals.bulk.approve": "선택 일괄 승인",
   "approvals.bulk.clear": "선택 해제",

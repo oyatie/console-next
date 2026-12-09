@@ -71,8 +71,18 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
     json: screenAccess(new URL(request.headers().referer ?? request.url()).pathname),
   }));
   await mockRoute(page, "get", "/api/v1/org-structure/change-dates", { status: 200, json: { items: [] } });
-  // An opened 업무함 record reads its item's activity; a spec that cares overrides this empty answer.
+  // An opened 업무함 record reads its item's activity and comments; a spec that cares overrides these empty answers.
   await mockRoute(page, "get", "/api/v1/me/action-inbox/items/{id}/activity", { status: 200, json: { items: [] } });
+  await mockRoute(page, "get", "/api/v1/me/action-inbox/items/{id}/comments", { status: 200, json: { items: [] } });
+  await mockRoute(page, "get", "/api/v1/me/notifications/unread-count", { status: 200, json: { unread: 0 } });
+  await mockRoute(page, "get", "/api/v1/org-units/{id}/heads", { status: 200, json: { as_of: AT.slice(0, 10), items: [] } });
+  await mockRoute(page, "get", "/api/v1/workplaces/{workplaceId}/heads", { status: 200, json: { as_of: AT.slice(0, 10), items: [] } });
+  await mockRoute(page, "get", "/api/v1/employees/{id}/corrections", { status: 200, json: { items: [], next_cursor: null } });
+  await mockRoute(page, "get", "/api/v1/employees/{id}/roster-fields", { status: 200, json: { employee_id: id(1), items: [], can_edit: true } });
+  await mockRoute(page, "get", "/api/v1/employees/lifecycle-events/bulk", { status: 200, json: { items: [], next_cursor: null } });
+  await mockRoute(page, "get", "/api/v1/approval-policies", { status: 200, json: { can_manage: true, items: [] } });
+  await mockRoute(page, "get", "/api/v1/approval-delegations", { status: 200, json: { can_manage: true, max_days: 30, items: [] } });
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/retro-adjustments", { status: 200, json: { run_id: id(1), items: [], total: 0 } });
   const consentDoc = { version: "account-test", sha256: "a".repeat(64) };
   await mockRoute(page, "post", "/api/v1/auth/privacy-consent/status", {
     status: 200,

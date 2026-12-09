@@ -238,7 +238,6 @@ export function ApprovalsPage() {
             bulkPending={bulkApproveCmd.isPending}
             quickApproveId={quickApproveId}
             onQuickApprove={handleQuickApprove}
-            onQuickReview={handleSelect}
           />
         </div>
       )}

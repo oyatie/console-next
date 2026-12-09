@@ -44,6 +44,7 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
 }) {
   const formatFactDate = (iso: string) => (dense ? fmtDate(iso.slice(0, 10)) : fmtDateTime(iso));
   const extraFacts = dense ? d.facts.filter(fact => fact.key !== "source") : d.facts;
+  const hasDueFact = extraFacts.some(fact => fact.key === "due");
   return <>
     {d.decision_refusal && <Banner tone="warn" title={t("approvals.field.verification")}>{decisionRefusalText(d.decision_refusal)}</Banner>}
     <KeyValue density={dense ? "dense" : undefined} columns={columns} readOnly items={[
@@ -51,7 +52,7 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
       ...(includeSource ? [{ key: "source", label: t("approvals.col.source"), value: d.source.label }] : []),
       { key: "requester", label: t("approvals.field.requester"), value: [d.requester?.name, d.requester?.role].filter(Boolean).join(" · ") || "—" },
       { key: "requested", label: t("approvals.field.requestedAt"), value: formatFactDate(d.requested_at) },
-      ...(d.due_at ? [{ key: "due", label: t("approvals.field.dueAt"), value: formatFactDate(d.due_at) }] : []),
+      ...(d.due_at && !hasDueFact ? [{ key: "due", label: t("approvals.field.dueAt"), value: formatFactDate(d.due_at) }] : []),
       ...extraFacts,
     ]} />
   </>;

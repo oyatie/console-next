@@ -89,9 +89,7 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
         Ok(Err(err)) => {
             return refused_json(
                 &item.id,
-                err.code
-                    .as_deref()
-                    .unwrap_or("approvals.projection_unavailable"),
+                err.code.unwrap_or("approvals.projection_unavailable"),
                 &err.message,
             );
         }
@@ -129,9 +127,7 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
         }),
         Err(err) => refused_json(
             &item.id,
-            err.code
-                .as_deref()
-                .unwrap_or("approval_decision_unavailable"),
+            err.code.unwrap_or("approval_decision_unavailable"),
             &err.message,
         ),
     }

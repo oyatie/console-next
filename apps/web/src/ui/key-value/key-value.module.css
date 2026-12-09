@@ -1,8 +1,8 @@
 /* ui/key-value: facts (kit .kvx) and a count row (kit .statrow). Tokens only. */
 .kv { display: grid; grid-template-columns: calc(var(--panel-w) / 4) minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: baseline; margin: 0; font-size: var(--text-sm); }
 .kv[data-acts] { grid-template-columns: calc(var(--panel-w) / 4) minmax(0, 1fr) auto; }
-.kv[data-density="dense"] { font-size: var(--text-xs); gap: var(--space-1) var(--space-2); grid-template-columns: calc(var(--panel-w) / 4.5) minmax(0, 1fr); }
-.kv[data-density="dense"][data-acts] { grid-template-columns: calc(var(--panel-w) / 4.5) minmax(0, 1fr) auto; }
+.kv[data-density="dense"] { font-size: var(--text-xs); gap: var(--space-1) var(--space-2); grid-template-columns: max-content minmax(0, 1fr); }
+.kv[data-density="dense"][data-acts] { grid-template-columns: max-content minmax(0, 1fr) auto; }
 @media (min-width: 768px) {
   .kv[data-cols="2"] { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); column-gap: var(--space-2); }
 }

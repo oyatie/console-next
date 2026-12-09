@@ -89,7 +89,8 @@ pub(crate) async fn active_heads_for_targets_in_tx(
         return Ok(HashMap::new());
     }
     let rows = sqlx::query(
-        "SELECT a.id, a.target_id, a.employee_id, e.name AS employee_name, \
+        "SELECT a.id, a.target_id, a.employee_id, \
+                console_employee_facts(a.org_id, a.employee_id)->>'legal_name' AS employee_name, \
                 e.org_unit_id AS employee_org_unit_id, a.head_role, a.valid_from, a.valid_to, \
                 a.acting_for_appointment_id \
          FROM org_unit_head_appointments a \

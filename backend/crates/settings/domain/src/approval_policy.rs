@@ -4,10 +4,11 @@
 
 use console_kernel_core::KernelError;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use std::str::FromStr;
-use time::{Date, Weekday};
+use time::Date;
 use uuid::Uuid;
+
+pub use crate::approval_policy_due::{compute_step_due_date, validate_delegation};
 
 pub const DEFAULT_STEP_BUSINESS_DAYS: i32 = 3;
 pub const MIN_STEP_BUSINESS_DAYS: i32 = 1;
@@ -68,10 +69,36 @@ wire_enum! {
     }
 }
 
-wire_enum! {
-    pub enum ApprovalDueMode ("SCREAMING_SNAKE_CASE", "approval_policy_due_mode_invalid", "due_mode", "due mode") {
-        LegalDeadline => "LEGAL_DEADLINE",
-        BusinessDays => "BUSINESS_DAYS",
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ApprovalDueMode {
+    LegalDeadline,
+    BusinessDays,
+}
+
+impl ApprovalDueMode {
+    pub const ALL: &'static [Self] = &[Self::LegalDeadline, Self::BusinessDays];
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::LegalDeadline => "LEGAL_DEADLINE",
+            Self::BusinessDays => "BUSINESS_DAYS",
+        }
+    }
+}
+
+impl FromStr for ApprovalDueMode {
+    type Err = KernelError;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
+        match raw {
+            "LEGAL_DEADLINE" => Ok(Self::LegalDeadline),
+            "BUSINESS_DAYS" => Ok(Self::BusinessDays),
+            _ => Err(KernelError::validation(format!("unknown due mode: {raw}"))
+                .with_code("approval_policy_due_mode_invalid")
+                .with_field("due_mode")),
+        }
     }
 }
 
@@ -240,86 +267,4 @@ pub fn validate_policy_spec(spec: &ApprovalPolicySpec) -> Result<(), KernelError
         }
     }
     Ok(())
-}
-
-/// Validates a substitute-approver delegation against the tenant's max-days cap.
-pub fn validate_delegation(
-    input: &ApprovalDelegationInput,
-    max_days: i64,
-) -> Result<(), KernelError> {
-    if input.delegator_user_id == input.delegate_user_id {
-        return Err(KernelError::validation("delegator cannot delegate to self")
-            .with_code("approval_delegation_self")
-            .with_field("delegate_user_id"));
-    }
-    if input.valid_to < input.valid_from {
-        return Err(
-            KernelError::validation("valid_to must be on or after valid_from")
-                .with_code("approval_delegation_range_invalid")
-                .with_field("valid_to"),
-        );
-    }
-    let span_days = (input.valid_to - input.valid_from).whole_days() + 1;
-    let limit = max_days.max(1);
-    if span_days > limit {
-        return Err(KernelError::validation(format!(
-            "delegation span of {span_days} days exceeds maximum of {limit} days"
-        ))
-        .with_code("approval_delegation_max_days_exceeded")
-        .with_field("valid_to"));
-    }
-    if input.reason.trim().chars().count() > MAX_DELEGATION_REASON_LEN {
-        return Err(KernelError::validation(format!(
-            "delegation reason cannot exceed {MAX_DELEGATION_REASON_LEN} characters"
-        ))
-        .with_code("approval_delegation_reason_too_long")
-        .with_field("reason"));
-    }
-    if let Some(classes) = &input.doc_classes {
-        if classes.is_empty() {
-            return Err(
-                KernelError::validation("doc_classes must be omitted or non-empty")
-                    .with_code("approval_delegation_doc_classes_invalid")
-                    .with_field("doc_classes"),
-            );
-        }
-        let unique: HashSet<ApprovalDocClass> = classes.iter().copied().collect();
-        if unique.len() != classes.len() {
-            return Err(
-                KernelError::validation("doc_classes must not contain duplicates")
-                    .with_code("approval_delegation_doc_classes_invalid")
-                    .with_field("doc_classes"),
-            );
-        }
-    }
-    Ok(())
-}
-
-/// Computes the KST due date for an approval step.
-#[must_use]
-pub fn compute_step_due_date(
-    start_date: Date,
-    business_days: u32,
-    holidays: &HashSet<Date>,
-    legal_deadline: Option<Date>,
-    due_mode: ApprovalDueMode,
-) -> Date {
-    if due_mode == ApprovalDueMode::LegalDeadline
-        && let Some(deadline) = legal_deadline
-    {
-        return deadline;
-    }
-    let mut cursor = start_date;
-    let mut remaining = business_days;
-    while remaining > 0 {
-        let Some(next) = cursor.next_day() else {
-            break;
-        };
-        cursor = next;
-        let is_weekend = matches!(cursor.weekday(), Weekday::Saturday | Weekday::Sunday);
-        if !is_weekend && !holidays.contains(&cursor) {
-            remaining -= 1;
-        }
-    }
-    cursor
 }

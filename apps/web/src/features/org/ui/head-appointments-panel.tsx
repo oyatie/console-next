@@ -47,7 +47,7 @@ function roleTone(role: HeadRole): "accent" | "info" | "warn" {
   return "warn";
 }
 
-function formatWindow(validFrom: string, validTo: string | null): string {
+function formatWindow(validFrom: string, validTo?: string | null): string {
   const start = fmtDate(validFrom);
   return validTo ? `${start} – ${fmtDate(validTo)}` : `${start} – ${t("org.heads.ongoing")}`;
 }
@@ -75,24 +75,12 @@ export function HeadAppointmentsPanel({
   const [memo, setMemo] = useState("");
   const [submittedAttempt, setSubmittedAttempt] = useState(false);
 
-  const headsQuery = useQuery(
-    targetKind === "ORG_UNIT"
-      ? orgUnitHeadsQuery(targetId, asOf)
-      : workplaceHeadsQuery(targetId, asOf),
-  );
+  const unitHeadsQuery = useQuery({ ...orgUnitHeadsQuery(targetId, asOf), enabled: targetKind === "ORG_UNIT" });
+  const wpHeadsQuery = useQuery({ ...workplaceHeadsQuery(targetId, asOf), enabled: targetKind === "WORKPLACE" });
+  const headsQuery = targetKind === "ORG_UNIT" ? unitHeadsQuery : wpHeadsQuery;
   const q = query.trim();
-  const people = useQuery({
-    ...get("/api/v1/employees", {
-      params: {
-        query: q
-          ? { search: q, status: LIVE, limit: 20 }
-          : memberUnitId
-            ? { org_unit_id: memberUnitId, status: LIVE, limit: 20 }
-            : { status: LIVE, limit: 20 },
-      },
-    }),
-    enabled: adding,
-  });
+  const peopleQuery = q ? { search: q, status: LIVE, limit: 20 } : memberUnitId ? { org_unit_id: memberUnitId, status: LIVE, limit: 20 } : { status: LIVE, limit: 20 };
+  const people = useQuery({ ...get("/api/v1/employees", { params: { query: peopleQuery } }), enabled: adding });
 
   const items: HeadAppointment[] = headsQuery.data?.items ?? [];
   const activeItems = items.filter((item) => item.active);

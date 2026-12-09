@@ -169,10 +169,13 @@ async function openLongList(page: Page, width: number) {
 // Console approval list columns: status first and the open command last, with the number, route, requester and date
 // only where the desk is wide.
 for (const width of [1280, 1440]) test(`Console approval list columns at ${width}px`, async ({ page }) => {
+  const selectCol = width === 1440 ? [""] : [];
   const wide = width === 1440 ? [t("approvals.field.documentNo")] : [];
-  const wideTail = width === 1440 ? [t("approvals.preview.route"), t("approvals.col.requester"), t("approvals.col.requestedAt")] : [];
+  const wideTail = width === 1440
+    ? [t("approvals.preview.route"), t("approvals.col.dueAt"), t("approvals.col.requester"), t("approvals.col.requestedAt")]
+    : [];
   await expect(await openLongList(page, width)).toHaveText([
-    t("approvals.col.status"), ...wide, t("approvals.col.title"), t("approvals.col.source"), ...wideTail, t("home.worklist.col.action"),
+    ...selectCol, t("approvals.col.status"), ...wide, t("approvals.col.title"), t("approvals.col.source"), ...wideTail, t("home.worklist.col.action"),
   ]);
 });
 

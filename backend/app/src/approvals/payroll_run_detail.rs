@@ -106,7 +106,7 @@ pub(super) fn build_projected_item(
         .unwrap_or(&period_prefix[..7.min(period_prefix.len())]);
     let doc_no = format!(
         "PAY-{month_tag}-{}",
-        &id.simple().to_string()[..6].to_uppercase(),
+        id.simple().to_string()[..6].to_uppercase(),
     );
     let mapped_status = map_payroll_status(&run_status, last_decision.as_deref());
     let mut facts = vec![

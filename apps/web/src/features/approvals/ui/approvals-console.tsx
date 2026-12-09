@@ -36,7 +36,6 @@ export function ConsoleApprovalsTable({
   bulkPending = false,
   quickApproveId,
   onQuickApprove,
-  onQuickReview,
 }: {
   /** The box around the rows, drawn while there are any. */
   ref?: Ref<HTMLDivElement>;
@@ -56,7 +55,6 @@ export function ConsoleApprovalsTable({
   bulkPending?: boolean;
   quickApproveId?: string | null;
   onQuickApprove?: (item: ApprovalItem) => void;
-  onQuickReview?: (id: string) => void;
 }) {
   if (items.length === 0) {
     return <EmptyState title={emptyTitle} reason={t("approvals.empty.reason")} />;
@@ -213,8 +211,12 @@ export function ConsoleApprovalsTable({
       card: "action",
       fit: true,
       cell: item => {
-        const canQuickApprove = item.box === "pending" && !item.decision_refusal && !item.step_up_required && Boolean(onQuickApprove);
-        const canQuickReview = item.box === "pending" && !item.decision_refusal && Boolean(onQuickReview);
+        const canQuickApprove =
+          item.box === "pending" &&
+          item.revision != null &&
+          !item.decision_refusal &&
+          !item.step_up_required &&
+          Boolean(onQuickApprove);
         return (
           <div role="presentation" className={s.inlineActions} onClick={e => e.stopPropagation()}>
             {canQuickApprove && onQuickApprove ? (
@@ -226,16 +228,6 @@ export function ConsoleApprovalsTable({
               >
                 {t("approvals.inline.approve")}
               </Button>
-            ) : null}
-            {canQuickReview && onQuickReview ? (
-              <>
-                <Button variant="ghost" size="sm" onClick={() => onQuickReview(item.id)}>
-                  {t("approvals.inline.return")}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => onQuickReview(item.id)}>
-                  {t("approvals.inline.reject")}
-                </Button>
-              </>
             ) : null}
             <Link
               to="/approvals/$approvalId"

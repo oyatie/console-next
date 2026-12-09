@@ -70,8 +70,6 @@ export const enApprovals = {
   "approvals.delegate.badge": "Delegate",
   "approvals.delegate.for": "Delegate for {name}",
   "approvals.inline.approve": "Approve",
-  "approvals.inline.reject": "Reject",
-  "approvals.inline.return": "Return",
   "approvals.bulk.selected": "{count, number} selected",
   "approvals.bulk.approve": "Approve selected",
   "approvals.bulk.clear": "Clear selection",

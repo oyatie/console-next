@@ -12,6 +12,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod approval_policy;
+pub mod approval_policy_due;
 pub mod change;
 mod citations;
 pub mod code_lists;

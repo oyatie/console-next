@@ -130,7 +130,8 @@ const presentStatus = (key: string): ApprovalItem["status"] => {
 };
 
 const present = (raw: WireApprovalDocument): ApprovalItem => {
-  const baseFacts = raw.facts.map(presentFact);
+  const isPayroll = raw.source.key === "payroll";
+  const baseFacts = isPayroll ? raw.facts.map(presentFact) : raw.facts;
   const hasPayDate = baseFacts.some(f => f.key === "pay_date");
   return {
     ...raw,
@@ -174,11 +175,12 @@ export const fetchApprovalDocument = async (id: string): Promise<ApprovalDocumen
   const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } } }));
   const name = (unitId?: string | null) => (unitId ? document.proposal_names?.[unitId] : undefined);
   const presented = present(document as unknown as WireApprovalDocument);
+  const isPayroll = document.source.key === "payroll";
   return {
     ...document,
     ...presented,
     body: [
-      ...document.body.map(presentFact),
+      ...(isPayroll ? document.body.map(presentFact) : document.body),
       ...(document.proposal ?? []).map((op, index) => ({
         key: `proposal-${index}`,
         label: t("approvals.field.proposal"),

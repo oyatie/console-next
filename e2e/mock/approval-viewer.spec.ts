@@ -29,7 +29,7 @@ const document: ApprovalDocument = {
   },
 };
 const reasonCodes: Record<string, string[]> = { approval_return: ["NEEDS_SUPPLEMENT", "OTHER"], org_change_reject: ["POLICY_VIOLATION", "OTHER"] };
-const receipts = { APPROVE: "승인했습니다. 결재가 완료되었습니다.", REJECT: "반려했습니다. 결재가 끝났습니다.", RETURN: "결재를 기록했습니다." } as const;
+const receipts = { APPROVE: "승인했습니다. 결재가 완료되었습니다.", REJECT: "반려했습니다. 결재가 끝났습니다.", RETURN: "보완을 요청했습니다. 기안자에게 돌아갔습니다." } as const;
 
 async function mockViewer(page: Page, options: { actions?: boolean; route?: boolean; return?: boolean; stale?: boolean; holdSuccessRead?: boolean } = {}) {
   const decisions: { body: unknown; key: string | null }[] = [];

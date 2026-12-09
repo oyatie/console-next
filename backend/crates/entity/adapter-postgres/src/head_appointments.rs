@@ -40,11 +40,11 @@ pub async fn list_heads_in_tx(
         None => today_kst(tx).await?,
     };
     let rows = sqlx::query(
-        "SELECT a.id, a.target_kind, a.target_id, a.employee_id, e.name AS employee_name, \
+        "SELECT a.id, a.target_kind, a.target_id, a.employee_id, \
+                console_employee_facts(a.org_id, a.employee_id)->>'legal_name' AS employee_name, \
                 a.head_role, a.valid_from, a.valid_to, a.acting_for_appointment_id, \
                 a.superseded_by, s.valid_from AS superseded_on, a.note, a.created_by \
          FROM org_unit_head_appointments a \
-         LEFT JOIN employees e ON e.id = a.employee_id AND e.org_id = a.org_id \
          LEFT JOIN org_unit_head_appointments s ON s.id = a.superseded_by AND s.org_id = a.org_id \
          WHERE a.org_id = $1 AND a.target_kind = $2 AND a.target_id = $3 \
          ORDER BY CASE a.head_role WHEN 'PRIMARY' THEN 0 WHEN 'CO_HEAD' THEN 1 ELSE 2 END, \
@@ -70,11 +70,11 @@ pub(crate) async fn fetch_appointment_in_tx(
     as_of: Date,
 ) -> Result<OrgUnitHeadAppointment, PgEntityError> {
     let row = sqlx::query(
-        "SELECT a.id, a.target_kind, a.target_id, a.employee_id, e.name AS employee_name, \
+        "SELECT a.id, a.target_kind, a.target_id, a.employee_id, \
+                console_employee_facts(a.org_id, a.employee_id)->>'legal_name' AS employee_name, \
                 a.head_role, a.valid_from, a.valid_to, a.acting_for_appointment_id, \
                 a.superseded_by, s.valid_from AS superseded_on, a.note, a.created_by \
          FROM org_unit_head_appointments a \
-         LEFT JOIN employees e ON e.id = a.employee_id AND e.org_id = a.org_id \
          LEFT JOIN org_unit_head_appointments s ON s.id = a.superseded_by AND s.org_id = a.org_id \
          WHERE a.org_id = $1 AND a.id = $2",
     )
