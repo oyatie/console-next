@@ -27,6 +27,7 @@ pub mod sse;
 pub mod status;
 mod stream;
 mod ws;
+mod ws_inbound;
 
 use std::time::Duration;
 
@@ -41,7 +42,10 @@ pub use hub::{
 pub use notifier::{PostgresMessageNotifier, PostgresNotificationNotifier};
 pub use payload::{MessageAckNotifyPayload, MessageNotifyPayload, NotificationNotifyPayload};
 pub use stream::StreamFrom;
-pub use ws::router;
+pub use ws::{MAX_WS_FRAME_BYTES, MAX_WS_MESSAGE_BYTES, MAX_WS_WRITE_BUFFER_BYTES, router};
+pub use ws_inbound::{
+    MAX_WS_INBOUND_FRAMES_PER_WINDOW, WS_CLOSE_POLICY_VIOLATION, WS_INBOUND_RATE_WINDOW,
+};
 
 pub const MESSAGE_POSTED_CHANNEL: &str = "message_posted";
 pub const MESSAGE_ACK_CHANNEL: &str = "message_ack";

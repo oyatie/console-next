@@ -24,7 +24,7 @@ pub(super) fn base_router(state: &AppState) -> Router {
         // Public aggregate evidence only; tenant SSE retains its authentication and Cedar filters.
         .route(
             crate::http::status::STATUS_ROUTE_PATHS[0],
-            get(crate::http::status::evidence),
+            crate::http::status::evidence_get(state),
         )
         .route(
             crate::http::status::STATUS_ROUTE_PATHS[1],
