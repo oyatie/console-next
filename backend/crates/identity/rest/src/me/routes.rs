@@ -73,6 +73,7 @@ pub(crate) async fn get_me_authz(
     let (read_benefits, manage_benefits) = (state.benefit_access)(&principal);
     let (read_compliance, manage_compliance) = (state.compliance_access)(&principal);
     let (read_consulting, manage_consulting) = (state.consulting_access)(&principal);
+    let (read_integrity, triage_integrity) = (state.integrity_access)(&principal);
     use console_platform_authz::Feature;
     let may = |feature| console_platform_authz::permit_capability(&principal, feature).is_ok();
     let (registry, rentals) = state.equipment_served;
@@ -107,6 +108,7 @@ pub(crate) async fn get_me_authz(
         ),
         (TenantModule::Benefits, read_benefits || manage_benefits),
         (TenantModule::Calendar, (state.calendar_access)(&principal)),
+        (TenantModule::Integrity, read_integrity || triage_integrity),
     ]
     .into_iter()
     .filter_map(|(module, allowed)| allowed.then_some(module))
@@ -124,6 +126,7 @@ pub(crate) async fn get_me_authz(
     let compliance = enabled.contains(&TenantModule::Compliance);
     let consulting = enabled.contains(&TenantModule::Consulting);
     let calendar = enabled.contains(&TenantModule::Calendar);
+    let integrity = enabled.contains(&TenantModule::Integrity);
     // The review list is open to every caller its door admits; the entry waits for an enrollment.
     let tasks = evaluation
         && tasks
@@ -143,7 +146,7 @@ pub(crate) async fn get_me_authz(
             documents: state.documents_served,
             sales: enabled.contains(&TenantModule::Sales),
             analytics_projection: (state.projection_available)(&principal),
-            integrity: (state.integrity_access)(&principal),
+            integrity: (integrity && read_integrity, integrity && triage_integrity),
             ledger: (state.ledger_access)(&principal),
             evidence: if compliance {
                 (state.evidence_access)(&principal)

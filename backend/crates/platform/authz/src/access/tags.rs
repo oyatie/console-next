@@ -79,6 +79,8 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         F::AuditLogRead | F::AuditStreamRead | F::AuditStreamAccessLogRead => {
             Some((D::Audit, L::View))
         }
+        F::IntegrityFindingsRead => Some((D::Integrity, L::View)),
+        F::IntegrityFindingTriage => Some((D::Integrity, L::Approve)),
         F::SettingsManage | F::ReasonCodeManage | F::ApprovalRouteManage => {
             Some((D::Settings, L::Edit))
         }
@@ -122,8 +124,6 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
         | F::ComplianceDomainManage
         | F::ComplianceEvidenceLink
         | F::AiAssist
-        | F::IntegrityFindingsRead
-        | F::IntegrityFindingTriage
         | F::MailAccountManage
         | F::MailUse
         | F::FacilitiesManage

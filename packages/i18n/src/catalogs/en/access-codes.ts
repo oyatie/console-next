@@ -75,6 +75,8 @@ export const enAccessCodes = {
   "accessCodes.domain.access.help": "Roles, grants and accounts",
   "accessCodes.domain.audit": "Audit & access logs",
   "accessCodes.domain.audit.help": "Change history and access logs",
+  "accessCodes.domain.integrity": "Integrity review",
+  "accessCodes.domain.integrity.help": "Review and triage self-approval and anomaly findings",
   "accessCodes.domain.settings": "Settings & rules",
   "accessCodes.domain.settings.help": "Settings and reason codes",
   "accessCodes.domain.exceptions": "Exceptions & corrections",

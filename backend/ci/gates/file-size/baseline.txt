@@ -67,7 +67,7 @@ ci/gates/pii-no-logs/src/lib.rs	399
 ci/gates/tenant-isolation/src/lib.rs	779
 ci/gates/writer-ownership/src/lib.rs	748
 ci/gates/writer-ownership/tests/gate_detects_violation.rs	2104
-crates/attendance/adapter-postgres/src/lib.rs	979
+crates/attendance/adapter-postgres/src/lib.rs	978
 crates/attendance/adapter-postgres/tests/cancel_substitution.rs	895
 crates/attendance/adapter-postgres/tests/concurrency.rs	403
 crates/attendance/application/src/lib.rs	394

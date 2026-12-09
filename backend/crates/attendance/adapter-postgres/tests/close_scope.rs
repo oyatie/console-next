@@ -72,3 +72,111 @@ async fn organization_close_prevents_a_second_close_for_any_workplace(pool: PgPo
     })
     .await;
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn self_prepared_attendance_close_raises_finding_while_independent_closer_does_not(
+    pool: PgPool,
+) {
+    scope_org(OrgId::one(), async {
+        let org_uuid = *OrgId::one().as_uuid();
+        let branch = seed_branch(&pool, "self-close", "operations").await;
+        let preparer = seed_user(&pool, "Preparer", "ADMIN", branch).await;
+        let independent = seed_user(&pool, "Independent", "ADMIN", branch).await;
+        let employee: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO employees (org_id,company,name,home_branch_id,source_filename,source_sheet,source_row,source_key) \
+             VALUES ($1,'TestCo','Worker',$2,'console','people',1,'emp-1') RETURNING id",
+        )
+        .bind(org_uuid)
+        .bind(branch.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let batch_id: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO attendance_batches (org_id,kind,source,created_by) \
+             VALUES ($1,'RECORD','MANUAL',$2) RETURNING id",
+        )
+        .bind(org_uuid)
+        .bind(preparer.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO attendance_entries (org_id,batch_id,employee_id,work_date,kind,segments,created_by) \
+             VALUES ($1,$2,$3,'2026-08-10','ABSENT','[]'::jsonb,$4)",
+        )
+        .bind(org_uuid)
+        .bind(batch_id)
+        .bind(employee)
+        .bind(preparer.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let store = PgAttendanceStore::new(runtime_role_pool(&pool).await);
+        // Independent closer on a separate month (no self-prepared entries) raises no finding.
+        let ind_caller = CallerScope {
+            org_id: org_uuid,
+            user_id: *independent.as_uuid(),
+            org_wide: false,
+            branch_ids: vec![*branch.as_uuid()],
+        };
+        let ind_close = store
+            .close_month(
+                &ind_caller,
+                CloseMonth {
+                    month: "2026-09".into(),
+                    branch_scope: Some(*branch.as_uuid()),
+                    attest: true,
+                },
+            )
+            .await
+            .unwrap();
+        let ind_findings: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM governance_findings WHERE org_id=$1 AND entity_id=$2",
+        )
+        .bind(org_uuid)
+        .bind(ind_close.id.to_string())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(ind_findings, 0);
+
+        // Preparer closing the month they edited raises an OPEN branch-scoped finding.
+        let prep_caller = CallerScope {
+            org_id: org_uuid,
+            user_id: *preparer.as_uuid(),
+            org_wide: false,
+            branch_ids: vec![*branch.as_uuid()],
+        };
+        let self_close = store
+            .close_month(
+                &prep_caller,
+                CloseMonth {
+                    month: "2026-08".into(),
+                    branch_scope: Some(*branch.as_uuid()),
+                    attest: true,
+                },
+            )
+            .await
+            .unwrap();
+        let row: (String, Option<uuid::Uuid>, Option<uuid::Uuid>, String) = sqlx::query_as(
+            "SELECT detector_id, branch_id, subject_user_id, status FROM governance_findings \
+             WHERE org_id=$1 AND entity_type='attendance_month_close' AND entity_id=$2",
+        )
+        .bind(org_uuid)
+        .bind(self_close.id.to_string())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            row,
+            (
+                "anomaly.self_approval".into(),
+                Some(*branch.as_uuid()),
+                Some(*preparer.as_uuid()),
+                "OPEN".into(),
+            )
+        );
+    })
+    .await;
+}

@@ -24,6 +24,7 @@ use sqlx::{PgPool, Postgres, Row, Transaction};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
+mod close_self_approval;
 mod self_service;
 mod week52;
 // --- lane: ATT-BUILD ---
@@ -409,7 +410,8 @@ impl PgAttendanceStore {
                 app::AttendanceApplicationError::MissingAttestation,
             ));
         }
-        app::ensure_scope(caller, close.branch_scope)?;
+        let branch = close.branch_scope;
+        app::ensure_scope(caller, branch)?;
         let month = AttendanceDateRange::selected_month_with_buffer(&close.month)
             .map_err(app::AttendanceApplicationError::from)?
             .from;
@@ -420,17 +422,13 @@ impl PgAttendanceStore {
         let id = Uuid::new_v4();
         with_audits::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| Box::pin(async move {
             close_month_lock(tx, caller.org_id, month).await?;
-            let checks = close_checks(tx, month, close.branch_scope).await?;
+            let checks = close_checks(tx, month, branch).await?;
             if !checks.ready() { return Err(AttendanceStoreError::CloseBlocked); }
-            let checks_json = json!({
-                "open_exceptions": checks.open_exceptions,
-                "pending_leave": checks.pending_leave,
-                "already_closed": checks.already_closed
-            });
+            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed});
             // A branch close is an attendance evidence snapshot only. It must
             // never acquire or create the organization-wide payroll period lock.
             // Organization-wide closes reuse or create that lock atomically.
-            let (lock_id, created_period_lock) = if close.branch_scope.is_some() {
+            let (lock_id, created_period_lock) = if branch.is_some() {
                 (None, false)
             } else {
                 // Serialize the payroll period-lock CREATE with the drain's
@@ -463,10 +461,11 @@ impl PgAttendanceStore {
             };
             let inserted = sqlx::query_as(
                 "INSERT INTO attendance_month_closes (id,org_id,month,branch_id,checks,attested_by,period_lock_id) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (org_id,month,branch_id) DO NOTHING RETURNING attested_at,closed_at",
-            ).bind(id).bind(caller.org_id).bind(month).bind(close.branch_scope).bind(&checks_json).bind(caller.user_id).bind(lock_id).fetch_optional(tx.as_mut()).await?;
+            ).bind(id).bind(caller.org_id).bind(month).bind(branch).bind(&checks_json).bind(caller.user_id).bind(lock_id).fetch_optional(tx.as_mut()).await?;
             let (attested_at, closed_at) = inserted.ok_or(AttendanceStoreError::Conflict)?;
-            let view = MonthCloseRead { id, month, branch_id: close.branch_scope, checks: close_checks_read(&checks), attested_by: caller.user_id, attested_at, period_lock_id: lock_id, closed_at, amendments: Vec::new() };
-            let mut audits = vec![event(&caller,"attendance.close.confirm","attendance_month_close",id,close.branch_scope,Some(json!({"periodLockId":lock_id})))?];
+            close_self_approval::record_if_self_prepared(tx, org, caller.user_id, id, month, next, branch).await?;
+            let view = MonthCloseRead { id, month, branch_id: branch, checks: close_checks_read(&checks), attested_by: caller.user_id, attested_at, period_lock_id: lock_id, closed_at, amendments: Vec::new() };
+            let mut audits = vec![event(&caller,"attendance.close.confirm","attendance_month_close",id,branch,Some(json!({"periodLockId":lock_id})))?];
             if let Some(audit) = created_period_lock_audit(
                 &caller,
                 created_period_lock,

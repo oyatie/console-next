@@ -87,7 +87,7 @@ default = ["mvp"]
 core-hcm = ["attendance", "payroll", "leave", "inbox", "compliance-catalog"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
 # payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
-mvp = ["workorder", "equipment-console", "support-desk", "polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "notices", "reporting-boards"]
+mvp = ["workorder", "equipment-console", "support-desk", "polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "integrity", "notices", "reporting-boards"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",

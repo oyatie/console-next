@@ -87,10 +87,10 @@ impl Feature {
             Self::ComplianceEvidenceLink => [D, D, D, A, D, A],
             // Retain the historical wire key without granting an AI capability in v1.
             Self::AiAssist => [D, D, D, D, D, D],
-            // Integrity findings are labor-law sensitive: ADMIN must not read
-            // findings about themselves. EXECUTIVE + SUPER_ADMIN only.
-            Self::IntegrityFindingsRead => [D, D, D, D, A, A],
-            Self::IntegrityFindingTriage => [D, D, D, D, A, A],
+            // Integrity findings are capability-driven via grantable `integrity`
+            // domain/level tags rather than built-in role titles.
+            Self::IntegrityFindingsRead => [D, D, D, D, D, D],
+            Self::IntegrityFindingTriage => [D, D, D, D, D, D],
             // Configuring the mailbox holds the tenant's mail secrets: ADMIN +
             // SUPER_ADMIN only.
             Self::MailAccountManage => [D, D, D, A, D, A],
