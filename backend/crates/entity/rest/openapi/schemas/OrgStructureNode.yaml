@@ -37,6 +37,11 @@ properties:
     description: 'WORKPLACE: its workplace code; DEPARTMENT: its department code — when set.'
   head:
     $ref: '#/components/schemas/OrgUnitHeadRef'
+  heads:
+    type: array
+    description: Active head appointments (primary, co-head, dated acting) as of the read date.
+    items:
+      $ref: '#/components/schemas/OrgUnitHeadAppointmentRef'
   headcount:
     type: integer
     format: int64

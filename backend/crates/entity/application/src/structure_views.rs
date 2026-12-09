@@ -29,6 +29,9 @@ pub struct OrgStructureNode {
     /// A department's dated head (D19): absent = vacant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub head: Option<OrgUnitHeadRef>,
+    /// Active leadership appointments (primary, co-head, acting) as of the read date.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub heads: Vec<crate::OrgUnitHeadAppointmentRef>,
     /// Headcount: people who have not left, everything below included. On a
     /// legal entity it includes its unplaced (`direct_headcount`) (spec D1).
     pub headcount: i64,

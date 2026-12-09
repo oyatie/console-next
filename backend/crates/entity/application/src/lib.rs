@@ -9,6 +9,7 @@ pub mod registration_check;
 pub use asof::*;
 mod entity_setup;
 mod evidence;
+mod head_appointments;
 pub mod name_evidence;
 mod org_setup;
 mod structure;
@@ -22,6 +23,7 @@ time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
 
 pub use entity_setup::*;
 pub use evidence::*;
+pub use head_appointments::*;
 pub use org_setup::*;
 pub use structure::*;
 pub use views::*;

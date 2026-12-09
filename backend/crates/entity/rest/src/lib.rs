@@ -29,6 +29,7 @@ pub use check_inbox::registration_check_inbox;
 mod ends;
 mod error;
 mod handlers;
+mod head_appointments;
 mod org_setup;
 mod original;
 mod reach;
@@ -127,6 +128,7 @@ pub const WORKPLACE_CLOSE_PLAN_PATH: &str = "/api/v1/workplaces/{workplaceId}/cl
 pub const WORKPLACE_CLOSE_PLAN_CANCEL_PATH: &str =
     "/api/v1/workplaces/{workplaceId}/close-plan/cancel";
 
+pub use head_appointments::{ORG_HEAD_END_PATH, ORG_UNIT_HEADS_PATH, WORKPLACE_HEADS_PATH};
 mod route_inventory;
 pub use route_inventory::ENTITY_ROUTE_PATHS;
 
@@ -320,6 +322,7 @@ pub fn router(state: EntityRestState) -> Router {
             WORKPLACE_CLOSURE_FILINGS_PATH,
             get(closure_filings::read).post(closure_filings::update),
         )
+        .merge(head_appointments::routes())
         .with_state(state);
     console_platform_request_context::with_request_context(router, verifier.clone(), pool.clone())
         .merge(

@@ -32,6 +32,9 @@ mod entity_reopen;
 mod error;
 mod format;
 mod governed;
+pub mod head_appointments;
+mod head_appointments_store;
+mod head_appointments_sync;
 mod history;
 mod history_diff;
 mod identifier_correction;
@@ -93,6 +96,7 @@ pub use governed::{
     CorrectionCover, CorrectionOutcome, CorrectionSubject, GovernedCorrectionFuture,
     GovernedCorrectionPort, OpsCover, OpsCoverFuture, RequestedCorrection,
 };
+pub use head_appointments::{appoint_head_in_tx, end_head_in_tx, list_heads_in_tx};
 pub use org_end::{EndOffer, OrgUnitEndOptions, OrgUnitErased};
 pub use org_units::{OrgUnitSetupFuture, OrgUnitSetupWritePort, RoutedFuture};
 pub use record_end::{OpenExitCase, RecordEndOptions};

@@ -93,6 +93,13 @@ pub(crate) async fn views_at(
         .map(|r| r.try_get("id"))
         .collect::<Result<_, _>>()?;
     let mut insurance = insurance_views(tx, &ids, point).await?;
+    let mut heads = crate::head_appointments::active_heads_for_targets_in_tx(
+        tx,
+        console_entity_domain::head_appointments::HeadTargetKind::Workplace,
+        &ids,
+        point,
+    )
+    .await?;
     let address_ids: Vec<Uuid> = rows
         .iter()
         .flat_map(|r| {
@@ -219,6 +226,7 @@ pub(crate) async fn views_at(
                     })
                 })
                 .transpose()?,
+            heads: heads.remove(&id).unwrap_or_default(),
             is_primary: r.try_get::<Option<Uuid>, _>("primary_workplace_id")? == Some(id),
             is_head_office: head == Some(id),
             needs_confirmation: r.try_get("needs_confirmation")?,

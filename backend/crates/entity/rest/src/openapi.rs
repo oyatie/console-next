@@ -363,6 +363,13 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/org-heads/{appointmentId}/end",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__org-heads__appointmentId__end.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/org-structure",
         operations: &[Operation {
             method: "get",
@@ -480,6 +487,19 @@ const PATHS: &[PathItem] = &[
                 "../openapi/paths/api__v1__org-structure__units__orgUnitId__members.get.yaml"
             ),
         }],
+    },
+    PathItem {
+        path: "/api/v1/org-units/{id}/heads",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!("../openapi/paths/api__v1__org-units__id__heads.get.yaml"),
+            },
+            Operation {
+                method: "post",
+                body: include_str!("../openapi/paths/api__v1__org-units__id__heads.post.yaml"),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/ref/address-detail",
@@ -625,6 +645,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/workplaces/{workplaceId}/heads",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__workplaces__workplaceId__heads.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__workplaces__workplaceId__heads.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/workplaces/{workplaceId}/insurance",
         operations: &[Operation {
             method: "put",
@@ -679,6 +716,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AddressSearchResult",
         body: include_str!("../openapi/schemas/AddressSearchResult.yaml"),
+    },
+    NamedYaml {
+        name: "AppointHeadRequest",
+        body: include_str!("../openapi/schemas/AppointHeadRequest.yaml"),
     },
     NamedYaml {
         name: "BindAssignmentRequest",
@@ -739,6 +780,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmploymentAssignmentList",
         body: include_str!("../openapi/schemas/EmploymentAssignmentList.yaml"),
+    },
+    NamedYaml {
+        name: "EndHeadRequest",
+        body: include_str!("../openapi/schemas/EndHeadRequest.yaml"),
     },
     NamedYaml {
         name: "EntityBizKind",
@@ -851,6 +896,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "FormattedValue",
         body: include_str!("../openapi/schemas/FormattedValue.yaml"),
+    },
+    NamedYaml {
+        name: "HeadRole",
+        body: include_str!("../openapi/schemas/HeadRole.yaml"),
+    },
+    NamedYaml {
+        name: "HeadTargetKind",
+        body: include_str!("../openapi/schemas/HeadTargetKind.yaml"),
     },
     NamedYaml {
         name: "IaciBusinessForm",
@@ -991,6 +1044,18 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "OrgUnitErased",
         body: include_str!("../openapi/schemas/OrgUnitErased.yaml"),
+    },
+    NamedYaml {
+        name: "OrgUnitHeadAppointment",
+        body: include_str!("../openapi/schemas/OrgUnitHeadAppointment.yaml"),
+    },
+    NamedYaml {
+        name: "OrgUnitHeadAppointmentList",
+        body: include_str!("../openapi/schemas/OrgUnitHeadAppointmentList.yaml"),
+    },
+    NamedYaml {
+        name: "OrgUnitHeadAppointmentRef",
+        body: include_str!("../openapi/schemas/OrgUnitHeadAppointmentRef.yaml"),
     },
     NamedYaml {
         name: "OrgUnitHeadRef",

@@ -105,6 +105,9 @@
       "get",
       "post"
     ],
+    "/api/v1/org-heads/{appointmentId}/end": [
+      "post"
+    ],
     "/api/v1/org-structure": [
       "get"
     ],
@@ -145,6 +148,10 @@
     ],
     "/api/v1/org-structure/units/{orgUnitId}/members": [
       "get"
+    ],
+    "/api/v1/org-units/{id}/heads": [
+      "get",
+      "post"
     ],
     "/api/v1/ref/address-detail": [
       "get"
@@ -195,6 +202,10 @@
     "/api/v1/workplaces/{workplaceId}/head": [
       "put"
     ],
+    "/api/v1/workplaces/{workplaceId}/heads": [
+      "get",
+      "post"
+    ],
     "/api/v1/workplaces/{workplaceId}/insurance": [
       "put"
     ],
@@ -215,6 +226,7 @@
     "AddressDetailOption",
     "AddressDetailResult",
     "AddressSearchResult",
+    "AppointHeadRequest",
     "BindAssignmentRequest",
     "BrnPendingReason",
     "BusinessRegistration",
@@ -230,6 +242,7 @@
     "CreateWorkplaceRequest",
     "EmploymentAssignment",
     "EmploymentAssignmentList",
+    "EndHeadRequest",
     "EntityBizKind",
     "EntityBusinessType",
     "EntityBusinessTypeInput",
@@ -258,6 +271,8 @@
     "EntitySetupOpError",
     "EntitySetupResult",
     "FormattedValue",
+    "HeadRole",
+    "HeadTargetKind",
     "IaciBusinessForm",
     "IdentifierCorrectionCase",
     "IdentifierCorrectionCasePage",
@@ -293,6 +308,9 @@
     "OrgUnitDetailsRequest",
     "OrgUnitEndOptions",
     "OrgUnitErased",
+    "OrgUnitHeadAppointment",
+    "OrgUnitHeadAppointmentList",
+    "OrgUnitHeadAppointmentRef",
     "OrgUnitHeadRef",
     "PinnedVersionRequest",
     "PrioritySupport",

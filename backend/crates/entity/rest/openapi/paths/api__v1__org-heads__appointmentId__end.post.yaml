@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- entity
+operationId: endOrgHeadAppointment
+summary: End an active org-unit or workplace head appointment
+security:
+- bearerAuth: []
+parameters:
+- name: Idempotency-Key
+  in: header
+  required: true
+  description: A UUID per user intent.
+  schema:
+    type: string
+    format: uuid
+- name: appointmentId
+  in: path
+  required: true
+  schema:
+    type: string
+    format: uuid
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/EndHeadRequest'
+responses:
+  '200':
+    description: Head appointment ended.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/OrgUnitHeadAppointment'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Not permitted.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '404':
+    description: Appointment not found in this tenant.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: Field validation refusal (valid_to_before_valid_from).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
