@@ -5,8 +5,8 @@
 .table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--border); padding: var(--space-1) var(--space-2); font-weight: var(--fw-medium); color: var(--steel); }
 .lead { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left; padding: 0 var(--space-2); white-space: nowrap; font-weight: var(--fw-body); }
 .lead[data-w="name"] { min-width: 96px; }
-.lead[data-w="code"] { width: 64px; font-family: var(--font-mono); }
-.lead[data-w="code"] + .lead[data-w="name"] { left: 64px; }
+.lead[data-w="code"] { width: 56px; min-width: 56px; font-family: var(--font-mono); }
+.lead[data-w="code"] + .lead[data-w="name"] { left: 56px; }
 .lead[data-w="name"]:has(+ .lead[data-w="code"]) { width: 96px; max-width: 96px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
 .lead[data-w="name"]:has(+ .lead[data-w="code"]) > :is(a, span) { max-width: 80px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .lead[data-w="name"]:has(+ .lead[data-w="code"]) > span { display: inline-block; }
@@ -27,38 +27,38 @@
 .row[data-group] > * { border-top: 2px solid var(--control-border); }
 /* A visual style's rows can be as short as the smallest pointer target. There a row's rules take no room in it, and a
    link in a side column is as tall as its row, so a name half under the sticky head is still a whole target. */
-:where([data-experience]:not([data-experience="baseline"])) .row > * { --rules: inset 0 -1px 0 var(--border); border-bottom: 0; box-shadow: var(--rules); }
-:where([data-experience]:not([data-experience="baseline"])) .row[data-group] > * { --rules: inset 0 2px 0 var(--control-border), inset 0 -1px 0 var(--border); border-top: 0; }
-:where([data-experience]:not([data-experience="baseline"])) .lead > a { display: inline-block; line-height: var(--row-h-compact); vertical-align: middle; min-width: var(--target); min-height: var(--row-h-compact); }
-:where([data-experience]:not([data-experience="baseline"])) .table thead th { padding: var(--space-half) var(--space-1); font-size: var(--text-xs); }
-:where([data-experience]:not([data-experience="baseline"])) .lead { padding: 0 var(--space-1-5); }
-:where([data-experience]:not([data-experience="baseline"])) .lead[data-w="code"] { width: 56px; min-width: 56px; }
-:where([data-experience]:not([data-experience="baseline"])) .day { min-width: 27px; width: 27px; padding: var(--space-half) 0; }
-:where([data-experience]:not([data-experience="baseline"])) .cell { min-width: 27px; width: 27px; padding: 0 var(--space-half); overflow: hidden; text-overflow: ellipsis; }
-:where([data-experience]:not([data-experience="baseline"])) .tail { min-width: 52px; padding: 0 var(--space-1-5); font-size: var(--text-xs); }
-:where([data-experience]:not([data-experience="baseline"])) .tail:not(:last-child) { border-left: 0; }
-:where([data-experience]:not([data-experience="baseline"])) .tail[data-tail-first] { border-left: 1px solid var(--border); }
-:where([data-experience]:not([data-experience="baseline"])) .table thead th.tailGroup { top: 0; z-index: 2; height: 22px; text-align: center; padding-inline-start: var(--space-5); font-weight: var(--fw-semibold); color: var(--ink); background: var(--surface-2); border-left: 1px solid var(--border); }
-:where([data-experience]:not([data-experience="baseline"])) .table thead th.tailGroupEnd { position: sticky; top: 0; right: 0; z-index: 3; height: 22px; background: var(--surface-2); border-left: 0; }
-:where([data-experience]:not([data-experience="baseline"])) .table thead tr + tr th.tail { top: 22px; }
-:where([data-experience]:not([data-experience="baseline"])) .table thead tr + tr th.tail:last-child { z-index: 3; }
+.row > * { --rules: inset 0 -1px 0 var(--border); border-bottom: 0; box-shadow: var(--rules); }
+.row[data-group] > * { --rules: inset 0 2px 0 var(--control-border), inset 0 -1px 0 var(--border); border-top: 0; }
+.lead > a { display: inline-block; line-height: var(--row-h-compact); vertical-align: middle; min-width: var(--target); min-height: var(--row-h-compact); }
+.table thead th { padding: var(--space-half) var(--space-1); font-size: var(--text-xs); }
+.lead { padding: 0 var(--space-1-5); }
+.lead[data-w="code"] { width: 56px; min-width: 56px; }
+.day { min-width: 27px; width: 27px; padding: var(--space-half) 0; }
+.cell { min-width: 27px; width: 27px; padding: 0 var(--space-half); overflow: hidden; text-overflow: ellipsis; }
+.tail { min-width: 52px; padding: 0 var(--space-1-5); font-size: var(--text-xs); }
+.tail:not(:last-child) { border-left: 0; }
+.tail[data-tail-first] { border-left: 1px solid var(--border); }
+.table thead th.tailGroup { top: 0; z-index: 2; height: 22px; text-align: center; padding-inline-start: var(--space-5); font-weight: var(--fw-semibold); color: var(--ink); background: var(--surface-2); border-left: 1px solid var(--border); }
+.table thead th.tailGroupEnd { position: sticky; top: 0; right: 0; z-index: 3; height: 22px; background: var(--surface-2); border-left: 0; }
+.table thead tr + tr th.tail { top: 22px; }
+.table thead tr + tr th.tail:last-child { z-index: 3; }
 @media (--phone) {
-  :where([data-experience]:not([data-experience="baseline"])) [data-hide-phone="true"] { display: none; }
-  :where([data-experience]:not([data-experience="baseline"])) .table thead th.tailGroupEnd { background: var(--surface); border-left: 1px solid var(--border); border-bottom: 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .lead[data-w="name"] { min-width: 72px; width: 72px; max-width: 72px; }
-  :where([data-experience]:not([data-experience="baseline"])) .lead[data-w="name"]:has(+ .lead[data-w="code"]) { width: 72px; max-width: 72px; }
-  :where([data-experience]:not([data-experience="baseline"])) .lead[data-w="name"]:has(+ .lead[data-w="code"]) > :is(a, span) { max-width: 60px; }
-  :where([data-experience]:not([data-experience="baseline"])) .lead[data-w="name"] + .lead[data-w="code"] { left: 72px; }
-  :where([data-experience]:not([data-experience="baseline"])) .day,
-  :where([data-experience]:not([data-experience="baseline"])) .cell { min-width: 30px; width: 30px; }
+  [data-hide-phone="true"] { display: none; }
+  .table thead th.tailGroupEnd { background: var(--surface); border-left: 1px solid var(--border); border-bottom: 0; }
+  .lead[data-w="name"] { min-width: 72px; width: 72px; max-width: 72px; }
+  .lead[data-w="name"]:has(+ .lead[data-w="code"]) { width: 72px; max-width: 72px; }
+  .lead[data-w="name"]:has(+ .lead[data-w="code"]) > :is(a, span) { max-width: 60px; }
+  .lead[data-w="name"] + .lead[data-w="code"] { left: 72px; }
+  .day,
+  .cell { min-width: 30px; width: 30px; }
 }
 .cell { position: relative; text-align: center; padding: 0 var(--space-1); white-space: nowrap; cursor: cell; }
 .cell[data-tone="holiday"] { background: var(--danger-bg); }
 .cell[data-tone="rest"] { background: var(--canvas); }
-:where([data-experience]:not([data-experience="baseline"])) .cell[data-tone="rest"] { background: var(--surface-rest); }
-:where([data-experience]:not([data-experience="baseline"])) .row[data-active] > * { background: var(--surface-selected); }
-:where([data-experience]:not([data-experience="baseline"])) .row[data-active] > .lead[data-first] { --rules: var(--selected-bar), inset 0 -1px 0 var(--border); }
-:where([data-experience]:not([data-experience="baseline"])) .row[data-group][data-active] > .lead[data-first] { --rules: var(--selected-bar), inset 0 2px 0 var(--control-border), inset 0 -1px 0 var(--border); }
+.cell[data-tone="rest"] { background: var(--surface-rest); }
+.row[data-active] > * { background: var(--surface-selected); }
+.row[data-active] > .lead[data-first] { --rules: var(--selected-bar), inset 0 -1px 0 var(--border); }
+.row[data-group][data-active] > .lead[data-first] { --rules: var(--selected-bar), inset 0 2px 0 var(--control-border), inset 0 -1px 0 var(--border); }
 .cell[aria-selected="true"] { background: var(--primary-soft); }
 .cell[data-focus] { outline: 2px solid var(--primary); outline-offset: -2px; }
 .cell[data-look="draft"] { outline: 1px dashed var(--primary); outline-offset: -4px; }

@@ -1,7 +1,6 @@
 // Korean copy for `orgUnit.` ids: the 부서 panel, add, delete, merge and the 운영 중 기안 (apps/web/src/features/org/structure).
 import type { enOrgUnit } from "../en/org-unit";
 export const koOrgUnit: Record<keyof typeof enOrgUnit, string> = {
-  "orgUnit.kind": "부서",
   "orgUnit.tab.members": "직원 {count, number}",
   "orgUnit.stat.total": "하위 포함",
   "orgUnit.stat.direct": "직속",

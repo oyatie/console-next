@@ -40,12 +40,10 @@ export function ListRecord({
   foot,
   overlays,
   statusSegments,
-  baseline: _baseline,
   failedActions,
   facts: _facts,
   ...columns
 }: ListRecordProps) {
-  void _baseline;
   useScreenStatusBar(statusSegments);
 
   const scope = useContext(PageScope);

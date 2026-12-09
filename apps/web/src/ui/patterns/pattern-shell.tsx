@@ -54,13 +54,11 @@ export type PatternBaseProps = {
   own?: (code: string) => string | undefined;
   /** Optional explanation rendered when the record has been deleted (`404`). */
   removed?: string;
-  /** Temporary Classic (`baseline`) fallback renderer kept until Phase 7. */
-  baseline?: () => ReactNode;
 };
 
 /**
  * Shared frame orchestrating `PageScope`, `PageHeadingLevel`, `PagePhoneHeader`, `PageReadGate`, `QueryState`,
- * `data-detail` gating via `queryView(q)`, `useScreenStatusBar`, and `baseline` fallback across `P3`–`P7`, `P12`–`P13`.
+ * `data-detail` gating via `queryView(q)`, and `useScreenStatusBar` across `P3`–`P7`, `P12`–`P13`.
  */
 export function PatternShell({
   pattern,
@@ -80,7 +78,6 @@ export function PatternShell({
   back,
   own,
   removed,
-  baseline: _baseline,
   children,
 }: {
   pattern: PatternId;
@@ -104,10 +101,8 @@ export function PatternShell({
   back?: ReadBack;
   own?: (code: string) => string | undefined;
   removed?: string;
-  baseline?: () => ReactNode;
   children: () => ReactNode;
 }) {
-  void _baseline;
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);
   const { shellOwnsH1 } = useContext(PagePhoneHeader);
@@ -206,9 +201,4 @@ export function PatternShell({
       </Root>
     </PageScope>
   );
-}
-
-/** Renders the Console screen; the deprecated `baseline` prop is retained temporarily while call sites are cleaned up. */
-export function ExperienceSwitch({ children }: { baseline?: () => ReactNode; children: () => ReactNode }) {
-  return <>{children()}</>;
 }

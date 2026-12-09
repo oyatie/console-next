@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useCallback, type ReactNode } from "react";
+import { lazy, Suspense, useCallback } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { RunSettlementStatement } from "./run-settlement-statement";
 import { t, type MessageId } from "@console/i18n";
@@ -9,7 +9,6 @@ import { chunk } from "../../../lib/chunk-guard";
 import { Button } from "../../../ui/button/button";
 import { EmptyState } from "../../../ui/empty-state";
 import { StatRow } from "../../../ui/key-value/key-value";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RegisterTotals } from "../../../ui/patterns/register-totals";
 import {
   RegisterFootBar,
@@ -30,15 +29,8 @@ const RunLifecyclePane = lazy(() => chunk(import("./run-lifecycle-pane")).then(m
 
 const formatWonOrDash = (value: number | null | undefined) =>
   typeof value === "number" && Number.isFinite(value) ? t("payroll.employee.won", { amount: fmtNumber(value) }) : "—";
-/** Console (`P6` `RegisterTotals`) view for `/payroll/runs/$id`, falling back to `baseline()` in Classic mode. */
-export function RunConsole({ id, baseline }: { id: string; baseline: () => ReactNode }) {
-  return (
-    <ExperienceSwitch baseline={baseline}>
-      {() => <RunConsoleContent id={id} baseline={baseline} />}
-    </ExperienceSwitch>
-  );
-}
-function RunConsoleContent({ id, baseline }: { id: string; baseline: () => ReactNode }) {
+/** Console (`P6` `RegisterTotals`) view for `/payroll/runs/$id`. */
+export function RunConsole({ id }: { id: string }) {
   const navigate = useNavigate();
   const handleSelectRun = useCallback(
     (nextId: string) => {
@@ -103,7 +95,6 @@ function RunConsoleContent({ id, baseline }: { id: string; baseline: () => React
   return (
     <RegisterTotals
       q={q}
-      baseline={baseline}
       head={{
         title: t("payroll.title"),
         titleId: "payroll-run-title",

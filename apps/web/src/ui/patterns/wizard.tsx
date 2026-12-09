@@ -29,7 +29,6 @@ export function WizardPattern({
   keepOnLoss,
   back,
   own,
-  baseline,
 }: WizardPatternProps) {
   const hasAside = shownSlot(aside);
   return (
@@ -45,7 +44,6 @@ export function WizardPattern({
       keepOnLoss={keepOnLoss}
       back={back}
       own={own}
-      baseline={baseline}
     >
       {() => (
         <div className={s.shell}>

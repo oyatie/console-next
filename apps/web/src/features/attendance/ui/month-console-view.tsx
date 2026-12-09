@@ -65,10 +65,9 @@ type Props = {
   selectedDayKey?: string;
   record: SidePaneSpec | null;
   overlays: ReactNode;
-  baseline: () => ReactNode;
 };
 
-/** Console `P5` (`MonthGridPattern`) presentation for `/attendance` Month, preserving `baseline` via fallback. */
+/** Console `P5` (`MonthGridPattern`) presentation for `/attendance` Month. */
 export function MonthConsoleView({
   grid,
   month,
@@ -103,7 +102,6 @@ export function MonthConsoleView({
   selectedDayKey,
   record,
   overlays,
-  baseline,
 }: Props) {
   const totalIssues = summary.blockingCount + summary.decisionCount;
   const closeWhy = summary.blockingCount > 0
@@ -284,7 +282,6 @@ export function MonthConsoleView({
         ...(activeRow ? [{ id: "selected", tone: "strong" as const, content: t("attendance.monthConsole.status.selected", { name: activeRow.name, code: activeRow.employee_number ?? "", recognised: activeRow.totals.recognised ? duration(activeRow.totals.recognised) : "–" }) }] : []),
         ...(openIssues.length > 0 ? [{ id: "issues", tone: "attention" as const, content: t("attendance.monthConsole.status.issues", { count: openIssues.length }) }] : []),
       ] : undefined}
-      baseline={baseline}
     />
   );
 }

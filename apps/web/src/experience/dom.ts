@@ -105,10 +105,12 @@ export function resolveEffectiveExperience({
 
 // Console draws business dates as ISO days by default.
 i18n.dateStyle = () => "iso";
+if (typeof document !== "undefined") installDirtyTracker(document);
 
 export function applyDomExperience(id: ExperienceId, source: ExperienceSource): void {
   void source;
   if (typeof document === "undefined") return;
+  installDirtyTracker(document);
   const root = document.documentElement;
   const previous = root.dataset.experience;
   if (previous !== id) {

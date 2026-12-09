@@ -23,8 +23,7 @@ const contractView = VIEWS.find((v) => v.id === "contractSoon")!;
 /**
  * The roster's phase, today's as-of fact, commands and built-in filter views, with its accounts switch.
  */
-// oxlint-disable-next-line react/only-export-components -- Share unchanged head data with the legacy unplaced screen.
-export function useRosterHead({ manage, status, review, soonDays, onView, actions, switcher, unplaced = false }: {
+function useRosterHead({ manage, status, review, soonDays, onView, actions, switcher, unplaced = false }: {
   manage: boolean;
   status: StatusView;
   review: readonly Review[];

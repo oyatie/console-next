@@ -14,7 +14,6 @@ import { canOpenOvertimeSettings, settingsViews, type SettingsView } from "../..
 import { QueryState } from "../../../lib/react/query-state";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { Button } from "../../../ui/button/button-base";
-import { Page } from "../../../ui/page/page";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import {
   formatEntryLabel,
@@ -258,18 +257,6 @@ export function SettingsHubView({
           </Suspense>
         ) : undefined
       }
-      baseline={() => (
-        <Page floorplan="P-05" head={{ title: t("shell.link.settings"), actions: interactive ? <BenefitCatalogLink /> : undefined }}>
-          {interactive && onSelectSection && (
-            <Button variant="ghost" onClick={() => selectSection(section === "rollout" ? "overview" : "rollout")}>
-              {t(section === "rollout" ? "settingsHub.section.overview" : "settingsHub.section.rollout")}
-            </Button>
-          )}
-          <section className={s.grid} aria-label={t("shell.settings.basics")}>
-            {section === "rollout" ? renderPanel() : cards}
-          </section>
-        </Page>
-      )}
     />
   );
 }

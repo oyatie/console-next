@@ -14,7 +14,6 @@ import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
 import { HeldNotice } from "../../../ui/live/held-notice";
-import { ExperienceSwitch } from "../../../ui/patterns/experience-switch";
 import { Worklist } from "../../../ui/patterns/worklist";
 import { WorklistMoreBar, WorklistSearchField, WorklistSegmentBar } from "../../../ui/patterns/worklist-parts";
 import { SortControl } from "../../../ui/sort-control/sort-control";
@@ -42,7 +41,6 @@ export type WorklistConsoleProps = {
   mode: "home" | "inbox";
   title: ReactNode;
   titleId: string;
-  baseline: () => ReactNode;
   view?: InboxView;
   meRead?: ReadState;
   setup?: (c: Checklist) => ReactNode;
@@ -62,14 +60,9 @@ export type WorklistConsoleProps = {
   canOrgStructure?: boolean;
 };
 
-/** Unified Worklist (`P1`) arrangement for `/` and `/inbox`, falling back to `baseline()` in Classic mode. */
-export function WorklistConsole(props: WorklistConsoleProps) {
-  // Classic draws its own queue: the Console arrangement's reads start only when it is the one shown.
-  return <ExperienceSwitch baseline={props.baseline}>{() => <ConsoleArrangement {...props} />}</ExperienceSwitch>;
-}
-
-function ConsoleArrangement({
-  mode, title, titleId, baseline, view = "turn", meRead, setup, setupPhase = false, setupPending = false,
+/** Unified Worklist (`P1`) arrangement for `/` and `/inbox`. */
+export function WorklistConsole({
+  mode, title, titleId, view = "turn", meRead, setup, setupPhase = false, setupPending = false,
   receipt, action, inlineRowAction, recordBody, recordFooter, orgNeed, canOrgStructure,
 }: WorklistConsoleProps) {
   const isNonQueueView = mode === "inbox" && (view === "reference" || view === "done" || view === SNOOZED);
@@ -144,7 +137,6 @@ function ConsoleArrangement({
     return (
       <Worklist
         q={meError ? meError : loading ? { ...(meRead ?? inbox), isPending: true, data: undefined } : (meRead ?? inbox)}
-        baseline={baseline}
         head={{
           title, titleId,
           meta: !loading && !meError && !inSetup && !inbox.isPending && !inbox.error && first?.as_of
@@ -199,7 +191,6 @@ function ConsoleArrangement({
   return (
     <Worklist
       q={meError ? meError : initialLoading ? { ...inbox, isPending: true, data: undefined } : inbox}
-      baseline={baseline}
       head={{
         title, titleId,
         meta: mode === "inbox" && !loading && !inSetup && !meError && !inbox.error && first?.as_of

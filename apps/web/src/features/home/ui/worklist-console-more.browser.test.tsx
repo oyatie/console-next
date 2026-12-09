@@ -41,7 +41,7 @@ beforeAll(async () => {
       function Home({ count, all }) {
         const inbox = useInfiniteQuery({ ...cursorRead('/inbox-test', { count, all }, async () => page(count, all)), enabled: true });
         return React.createElement(InboxReadContext.Provider, { value: { inbox, attention: 'all', setAttention: () => {} } },
-          React.createElement(WorklistConsole, { mode: 'home', title: 'Home', titleId: 'home-title', baseline: () => null }));
+          React.createElement(WorklistConsole, { mode: 'home', title: 'Home', titleId: 'home-title' }));
       }
 
       let root;

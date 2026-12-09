@@ -20,10 +20,7 @@ export function SignInPattern({
   foot,
   facts: _facts,
   overlays,
-  baseline: _baseline,
 }: SignInPatternProps) {
-  void _baseline;
-
   return (
     <main className={s.root} data-pattern="sign-in" data-floorplan="sign-in">
       {shown(loading) ? (

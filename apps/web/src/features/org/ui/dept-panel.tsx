@@ -11,7 +11,6 @@ import { scheduledUnitChangesQuery } from "../api";
 import { get } from "../../../lib/query";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { UnitHistory } from "./unit-history";
 import { historyLines } from "../domain/tree";
 import { unitsQuery } from "../../../reference/org/api";
@@ -59,8 +58,7 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
       crumb={[...place.path, n.name]}
       icon={<Network size={18} aria-hidden />}
       title={n.name}
-      // Console's pane head already names the kind; Classic's names the unit, so only Classic tags it here.
-      chips={<><ExperienceSwitch baseline={() => <Chip>{t("orgUnit.kind")}</Chip>}>{() => null}</ExperienceSwitch>{n.code && <span className={css.code}>{n.code}</span>}{as_of && <Chip>{t("orgStructure.asOf", { date: fmtDate(as_of) })}</Chip>}</>}
+      chips={<>{n.code && <span className={css.code}>{n.code}</span>}{as_of && <Chip>{t("orgStructure.asOf", { date: fmtDate(as_of) })}</Chip>}</>}
       anchors={[
         { id: "dept-basic", label: t("orgStructure.tab.basic") },
         ...(!readOnly ? [{ id: "dept-actions", label: t("orgStructure.tab.actions") }] : []),

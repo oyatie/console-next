@@ -67,7 +67,7 @@ test.each([true, false])("department name edit preserves a refused server draft 
 
 // Console's pane head already names the kind, so the record body omits a duplicate kind chip.
 test("the console record does not duplicate the department kind chip", () => {
-  expect(render(false).match(new RegExp(`<span class="chip chip--neutral">${t("orgUnit.kind")}</span>`, "g")) ?? []).toHaveLength(0);
+  expect(render(false).match(/<span class="chip chip--neutral">[^<]*<\/span>/g) ?? []).toHaveLength(0);
 });
 
 test("department employee anchors and headings follow the glossary", () => {

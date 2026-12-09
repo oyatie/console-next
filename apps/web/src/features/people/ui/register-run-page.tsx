@@ -2,39 +2,25 @@ import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { lazy, Suspense, useRef, useState } from "react";
 import { useKeys } from "../../../lib/react/use-keys";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { readGroup } from "../../../lib/react/query-view";
 import { unitsQuery } from "../../../reference/org/api";
 import { unitPath } from "../../../reference/org/present";
 import { checklistRef, entitiesRef, orgStructureRef } from "../../../reference/entity/api";
-import { CommandError } from "../../../lib/react/command-error";
-import { peopleRefusal } from "../present";
 import { phoneE164 } from "../../../lib/pure/formats";
-import { modHint } from "../../../lib/mod-hint";
 import { todayKst } from "../../../lib/pure/today";
-import { Button } from "../../../ui/button/button";
-import { Kbd } from "../../../ui/kbd/kbd";
 import { parseTyped } from "../../../ui/date/days";
-import { Crumbs } from "../../../ui/page-head/crumbs";
 import { useMountFocus } from "../../../ui/page/use-mount-focus";
-import { PageHead } from "../../../ui/page-head/page-head";
-import { PhaseLine } from "../../../ui/page-head/phase-line";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { duplicateCandidates } from "../api";
 import { birthDate, EMPTY, gaps, isCarried, nextPerson, NO_PICK, type CarryKey, type Draft, type DupPick } from "../domain/register";
 import { placeOptions, resolvePlace } from "../domain/register-place";
 import { placeText } from "../present";
 import { receipts } from "./use-register-receipts";
-import { RegisterDup } from "./register-dup";
-import { RegisterToast } from "./register-toast";
-import { RunCarry } from "./register-run-carry";
-import { RunSide } from "./register-run-side";
-import { RunTable, type RunRow } from "./register-run-table";
+import { type RunRow } from "./register-run-table";
 import { useRegister, useUndoRegister } from "./use-register";
-import s from "./register-run.module.css";
 
 const RegisterRunConsole = lazy(() => chunk(import("./register-run-console")).then((m) => ({ default: m.RegisterRunConsole })));
 
@@ -136,107 +122,44 @@ export function RegisterRun() {
   const places = options.map((o) => ({ id: o.unit.id, text: unitFirst(entities.length > 1 ? placeText(units, o) : unitPath(units, o.unit)) }));
   const mine = { name: d.name.trim(), birth: d.birth, place: placeName(), hire: d.hire, status: t(d.hire > today ? "register.foot.statusFuture" : "register.foot.statusNow"), number: d.numberMode === "manual" ? d.number : null };
 
-  const renderBaseline = () => (
-    <div className={s.page} ref={body}>
-      <PageHead
-        band
-        crumbs={<Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("register.run.crumb")} />}
-        title={title}
-        meta={<PhaseLine phase={setup ? "setup" : "operating"}>{t(setup ? "register.run.phaseSetup" : "register.run.phaseOp")}</PhaseLine>}
-        tools={
-          <>
-            <span className={s.sum} role="status">
-              {t("register.run.sum", { n: live.length })}
-              {chosen && <> · {t("register.run.unitNow", { unit: chosen.unit.name, count: chosen.unit.headcount })}</>}
-            </span>
-            {live.length > 0 && <Button onClick={() => save(true)}>{t("register.run.finish")}<Kbd keys={modHint("⇧↵")} /></Button>}
-          </>
-        }
-      />
-      <RunCarry d={d} carry={carry} onCarry={setCarry} placeName={chosen?.unit.name ?? ""} />
-      <div className={s.cols}>
-        <div className={s.main}>
-          <div className={s.wrap}>
-            <RunTable
-              rows={rows}
-              showAll={showAll}
-              onShowAll={() => setShowAll(true)}
-              d={d}
-              set={set}
-              hireText={hireText}
-              onHire={onHire}
-              today={today}
-              // The unit's own name first (what a narrow cell shows), then where it sits; the headcount is in the head.
-              places={places}
-              carried={(k) => isCarried(d, from, k, carry)}
-              invalid={shownGaps}
-              undoable={setup}
-              onUndo={undoRow}
-              onSave={() => save(false)}
-            />
-          </div>
-          {tried && g.length > 0 && <p role="alert" className={s.err}>{t("register.foot.errors", { n: g.length, list: g.map((x) => t(`register.field.${x}`)).join(" · ") })}</p>}
-          {cands.length > 0 && (
-            <RegisterDup
-              mine={mine}
-              candidates={cands}
-              places={options}
-              pick={pick}
-              onPick={setPick}
-              tried={tried}
-            />
-          )}
-          {cands.length === 0 && <CommandError error={reg.error} own={peopleRefusal} />}
-          <CommandError error={undo.error} />
-        </div>
-        <RunSide registered={live.length} errors={tried ? g.length : 0} dups={dups} setup={setup} undoing={undo.isPending} onUndoAll={() => void undoAll()} />
-      </div>
-      <RegisterToast />
-    </div>
-  );
-
   return (
-    <ExperienceSwitch baseline={renderBaseline}>
-      {() => (
-        <Suspense fallback={<ReadSkeleton layout="form" />}>
-          <RegisterRunConsole
-            q={readGroup([unitsQ, entitiesQ])}
-            bodyRef={body}
-            title={title}
-            setup={setup}
-            liveCount={live.length}
-            chosenUnitName={chosen?.unit.name}
-            chosenHeadcount={chosen?.unit.headcount}
-            d={d}
-            set={set}
-            hireText={hireText}
-            onHire={onHire}
-            today={today}
-            carry={carry}
-            onCarry={setCarry}
-            rows={rows}
-            showAll={showAll}
-            onShowAll={() => setShowAll(true)}
-            places={places}
-            options={options}
-            carried={(k) => isCarried(d, from, k, carry)}
-            shownGaps={shownGaps}
-            tried={tried}
-            gapList={g}
-            cands={cands}
-            mine={mine}
-            pick={pick}
-            onPick={setPick}
-            regError={reg.error}
-            undoError={undo.error}
-            dups={dups}
-            undoing={undo.isPending}
-            onUndoRow={undoRow}
-            onUndoAll={() => void undoAll()}
-            onSave={save}
-          />
-        </Suspense>
-      )}
-    </ExperienceSwitch>
+    <Suspense fallback={<ReadSkeleton layout="form" />}>
+      <RegisterRunConsole
+        q={readGroup([unitsQ, entitiesQ])}
+        bodyRef={body}
+        title={title}
+        setup={setup}
+        liveCount={live.length}
+        chosenUnitName={chosen?.unit.name}
+        chosenHeadcount={chosen?.unit.headcount}
+        d={d}
+        set={set}
+        hireText={hireText}
+        onHire={onHire}
+        today={today}
+        carry={carry}
+        onCarry={setCarry}
+        rows={rows}
+        showAll={showAll}
+        onShowAll={() => setShowAll(true)}
+        places={places}
+        options={options}
+        carried={(k) => isCarried(d, from, k, carry)}
+        shownGaps={shownGaps}
+        tried={tried}
+        gapList={g}
+        cands={cands}
+        mine={mine}
+        pick={pick}
+        onPick={setPick}
+        regError={reg.error}
+        undoError={undo.error}
+        dups={dups}
+        undoing={undo.isPending}
+        onUndoRow={undoRow}
+        onUndoAll={() => void undoAll()}
+        onSave={save}
+      />
+    </Suspense>
   );
 }

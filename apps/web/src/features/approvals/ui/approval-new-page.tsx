@@ -6,14 +6,11 @@ import { t } from "@console/i18n";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { QueryState } from "../../../lib/react/query-state";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
 import { EmptyState } from "../../../ui/empty-state";
 import { Field, TextInput } from "../../../ui/field/field";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { FormPattern } from "../../../ui/patterns/form";
 import { FormSection } from "../../../ui/patterns/form-section";
 import { SelectField } from "../../../ui/select/select-field";
@@ -213,21 +210,6 @@ export function ApprovalNewPage() {
       actions={actions}
       onSubmit={handleSubmit}
       noValidate
-      baseline={() => (
-        <main className="page" data-floorplan="P-04">
-          <PageHead title={t("approvals.new.title")} />
-          <QueryState q={defsQ} layout="form">
-            {() => (
-              <Card>
-                <div className="form">
-                  {sections}
-                  <div className="form__actions">{actions}</div>
-                </div>
-              </Card>
-            )}
-          </QueryState>
-        </main>
-      )}
     />
   );
 }

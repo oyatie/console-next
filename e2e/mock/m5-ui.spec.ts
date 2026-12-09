@@ -289,7 +289,7 @@ test("Item 24 /payroll/runs/$id lifecycle actions, SoD refusal, and exceptions p
   await page.goto(`/payroll/runs/${runId}`);
   await page.getByRole("button", { name: t("payrollRun.tool.exceptions"), exact: true }).first().click();
   await page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).click();
-  await expect(page.getByText("CONFIRMED", { exact: true })).toBeVisible();
+  await expect(page.getByText(t("payrollRun.exceptions.status.CONFIRMED"), { exact: true })).toBeVisible();
   await page.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true }).click();
   await page.getByRole("dialog").locator('button[type="submit"]').click();
   await page.getByRole("button", { name: t("payrollRun.cta.decide"), exact: true }).click();

@@ -32,7 +32,6 @@ export function useServedDestinations(enabled = true) {
   return {
     /** The first answer is still on its way: a menu built now would gain entries when it lands. */
     pending: q.isLoading,
-    payrollOutlook: canUseServed("analytics_projection", caps),
     consents: canUseServed("served_location_consent_ledger", caps), evidenceVault: canReadEvidence(caps),
     findings: canUseServed("served_integrity_findings", caps),
     served: SERVED_CAPABILITIES.filter(feature => canUseServed(feature, caps)),

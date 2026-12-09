@@ -8,7 +8,6 @@ import { enPrivacyRefusals } from "./en/privacy";
 import { enLeave } from "./en/leave";
 import { enOrgChangeRefusals } from "./en/org_change";
 import { enPayroll } from "./en/payroll";
-import { enPayrollOutlook } from "./en/payroll-outlook";
 import { enPayrollReview } from "./en/payroll-review";
 import { enPayrollRun } from "./en/payroll-run";
 import { enPayslip } from "./en/payslip";
@@ -281,7 +280,7 @@ export const en = {
   ...enEmpDoc,
   ...enPeopleJump,
   ...enOpsRecovery,
-  ...enNts, ...enPayroll, ...enPayrollOutlook, ...enPayrollRun, ...enPayrollReview, ...enPayslip,
+  ...enNts, ...enPayroll, ...enPayrollRun, ...enPayrollReview, ...enPayslip,
   ...enCommon,
   ...enSupport,
   ...enSupportAccess,

@@ -39,11 +39,9 @@ export function Worklist({
   facts: _facts,
   viewportLock,
   statusSegments,
-  baseline: _baseline,
   overlays,
   ...panes
 }: WorklistProps) {
-  void _baseline;
   useScreenStatusBar(statusSegments);
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);

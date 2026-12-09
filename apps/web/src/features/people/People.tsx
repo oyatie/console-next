@@ -5,7 +5,6 @@ import { t } from "@console/i18n";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
-import { ExperienceSwitch } from "../../ui/patterns/pattern-shell";
 import { ApiError, authzQuery, granted, myAccessQuery } from "../../reference/authz/api";
 type PeopleView = "employees" | "accounts";
 import { RosterPage } from "./ui/roster-page";
@@ -13,10 +12,8 @@ import s from "./ui/roster.module.css";
 import { PEOPLE_TABS, type PeopleTab } from "./domain/people-tabs";
 import type { ExitFilter } from "./api";
 import { useTabSearch } from "../../lib/react/use-tab-search";
-import { Page } from "../../ui/page/page";
 import { PageTabs } from "../../ui/tabs/page-tabs";
 import { ReadSkeleton } from "../../ui/skeleton/skeleton";
-import { AccessGate } from "../../reference/authz/ui/access-gate";
 import { accessRefusal, type AccessRequirement } from "../../reference/authz/domain/access";
 
 const AppointmentsContent = lazy(() => import("./ui/appointments-content").then(module => ({ default: module.AppointmentsContent })));
@@ -38,19 +35,6 @@ export function People() {
   const { exitStatus } = route.useSearch();
   const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
-  const baselinePage = (
-    <Page floorplan="P-01" head={{ title: t("roster.head.title"), titleId: "people-title" }}>
-      <PageTabs {...tabs} label={t("roster.head.title")} items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}>
-        {selected => (
-          <Suspense fallback={<ReadSkeleton layout="list" />}>
-            {selected === "roster" && <AccessGate {...peopleAccess.roster} layout="list"><PeopleDirectory /></AccessGate>}
-            {selected === "appointments" && <AppointmentsContent />}
-            {selected === "exits" && <AccessGate {...peopleAccess.exits} layout="list"><ExitCaseListContent status={exitStatus} onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })} /></AccessGate>}
-          </Suspense>
-        )}
-      </PageTabs>
-    </Page>
-  );
   const currentTab: PeopleTab = tabs.selected === "appointments" || tabs.selected === "exits" ? tabs.selected : "roster";
   const pageTabs = (
     <PageTabs
@@ -61,29 +45,25 @@ export function People() {
   );
 
   return (
-    <ExperienceSwitch baseline={() => baselinePage}>
-      {() => (
-        <div className={s.tabHost} data-page-view={currentTab}>
-          <Suspense fallback={<ReadSkeleton layout="list" />}>
-            {currentTab === "roster" && (
-              <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
-                <PeopleDirectory tabs={pageTabs} />
-              </ConsoleTabGate>
-            )}
-            {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
-            {currentTab === "exits" && (
-              <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
-                <ExitCaseListContent
-                  tabs={pageTabs}
-                  status={exitStatus}
-                  onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
-                />
-              </ConsoleTabGate>
-            )}
-          </Suspense>
-        </div>
-      )}
-    </ExperienceSwitch>
+    <div className={s.tabHost} data-page-view={currentTab}>
+      <Suspense fallback={<ReadSkeleton layout="list" />}>
+        {currentTab === "roster" && (
+          <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
+            <PeopleDirectory tabs={pageTabs} />
+          </ConsoleTabGate>
+        )}
+        {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
+        {currentTab === "exits" && (
+          <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
+            <ExitCaseListContent
+              tabs={pageTabs}
+              status={exitStatus}
+              onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
+            />
+          </ConsoleTabGate>
+        )}
+      </Suspense>
+    </div>
   );
 }
 

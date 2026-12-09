@@ -64,7 +64,6 @@ test("a successful empty board hides its command-strip controls and names schedu
   expect(html).toContain(t("attendanceRecords.empty.toSchedule"));
   expect(html).toContain('data-href="/attendance"');
   expect(html).toContain('class="btn btn--primary"');
-  expect(html).not.toContain(t("attendanceRecords.board.ledgerHead", { people: 0 }));
   expect(html).not.toContain(t("attendanceRecords.rail.title"));
 });
 

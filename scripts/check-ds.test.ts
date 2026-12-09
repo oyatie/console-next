@@ -320,7 +320,7 @@ test("an intended change passes only at the value recorded for it", () => {
 
 test("the gate compares the token file with the merge base and refuses a changed baseline value", () => {
   const real = readFileSync(fileURLToPath(new URL("../packages/tokens/tokens.css", import.meta.url)), "utf8");
-  expect(real).toContain("--row-h: 40px");
+  expect(real).toContain("--row-h: 28px");
   const root = fixture({ "packages/tokens/tokens.css": real });
   const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root, encoding: "utf8" });
   expect(git("init", "-q", "-b", "dev").status).toBe(0);
@@ -329,11 +329,11 @@ test("the gate compares the token file with the merge base and refuses a changed
   git("switch", "-q", "-c", "change");
   const run = () => spawnSync("node", [script, "--root", root], { encoding: "utf8", env: { ...process.env, QUALITY_BASE: "dev" } });
   expect(run().stderr).toBe("");
-  writeFileSync(path.join(root, "packages/tokens/tokens.css"), real.replace("--row-h: 40px", "--row-h: 36px"));
+  writeFileSync(path.join(root, "packages/tokens/tokens.css"), real.replace("--row-h: 28px", "--row-h: 36px"));
   const changed = run();
   expect(changed.status).toBe(1);
-  expect(changed.stderr).toContain("--row-h (light) was 40px, now 36px");
-  expect(changed.stderr).toContain("--row-h (dark) was 40px, now 36px");
+  expect(changed.stderr).toContain("--row-h (light) was 28px, now 36px");
+  expect(changed.stderr).toContain("--row-h (dark) was 28px, now 36px");
   // A recorded change passes; the record is a file in the same diff, so a reader sees it.
   mkdirSync(path.join(root, "scripts"), { recursive: true });
   writeFileSync(path.join(root, "scripts/ds-token-changes.json"), JSON.stringify({ "--row-h": { light: "36px", dark: "36px" } }));

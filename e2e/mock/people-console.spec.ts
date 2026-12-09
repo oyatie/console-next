@@ -224,6 +224,7 @@ test("Console /people interactive filters (StatRow, FilterRail, IndexBar), side-
     expect(beforeContract).toBeGreaterThan(0);
     await page.getByRole("checkbox", { name: t("enum.employmentType.CONTRACT"), exact: true }).check();
     await expect(regularFooter).toBeVisible();
+    await expect.poll(() => parseViewCount()).toBeLessThan(saeonUniverse.counts.active);
     const contractCount = await parseViewCount();
     expect(contractCount).toBeGreaterThan(0);
     expect(contractCount).toBeLessThan(saeonUniverse.counts.active);

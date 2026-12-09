@@ -11,7 +11,6 @@ export const koOrgHistory: Record<keyof typeof enOrgHistory, string> = {
   "orgHistory.filter.source.entity": "법인·사업장",
   "orgHistory.filter.source.change": "조직 변경",
   "orgHistory.filter.undoable": "되돌릴 수 있는 것만",
-  "orgHistory.filter.scope": "불러온 최근 기록에서 찾기",
   "orgHistory.filter.from": "기록 시작일",
   "orgHistory.filter.to": "기록 종료일",
   "orgHistory.filter.actor": "누가",

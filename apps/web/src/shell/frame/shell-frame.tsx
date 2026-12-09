@@ -153,11 +153,8 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const auditNeed = router.routesByPath["/audit"]?.options.staticData?.access;
   const checkAuditFallback = !platform && active && !pending && !!displayed && !displayed.supportApproval &&
     !!auditNeed && auditNeed !== "signed-in" && accessRefusal(displayed.access, auditNeed) !== null;
-  const payNeed = router.routesByPath["/payroll"]?.options.staticData?.access;
-  const checkPayroll = !platform && active && !pending && !!displayed &&
-    !!payNeed && payNeed !== "signed-in" && accessRefusal(displayed.access, payNeed) !== null;
   const checkEvaluation = !platform && active && !pending && !!displayed && displayed.context.phase !== "SETUP";
-  const { pending: destinationsPending, ...destinations } = useServedDestinations(checkAuditFallback || checkEvaluation || checkPayroll);
+  const { pending: destinationsPending, ...destinations } = useServedDestinations(checkAuditFallback || checkEvaluation);
   const menu: readonly NavHub[] = platform ? PLATFORM_NAV : displayed ? tenantNav(displayed.access, router.routesByPath,
     displayed.supportApproval, { ...displayed.context, ...destinations }) : [];
   // Served destinations sit among the others: the menu draws once, with them, never again with entries pushed in.

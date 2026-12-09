@@ -106,7 +106,6 @@ export const enHome = {
 
   "home.part.insurance": "Insurance filings",
   "home.title": "To-dos",
-  "home.greeting": "Hello, {name}",
   "home.review.identity": "Identity check needed",
   "home.review.unplaced": "Unplaced",
   "home.failed.review": "Check the reason",

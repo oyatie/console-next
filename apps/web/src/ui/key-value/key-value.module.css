@@ -19,60 +19,60 @@
 .statValue { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 /* Phone widths: the counts stack two by two instead of squeezing. */
 @media (max-width: 767px) { .stats { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat:nth-child(odd) { border-left: 0; } }
-:where([data-experience]:not([data-experience="baseline"])) .stats { border: 0; border-radius: 0; }
-:where([data-experience]:not([data-experience="baseline"])) .stat { border-left-color: var(--border); justify-content: space-between; }
-:where([data-experience]:not([data-experience="baseline"])) .statValue { font-size: var(--text-2xl); line-height: var(--lh-tight); }
+.stats { border: 0; border-radius: 0; }
+.stat { border-left-color: var(--border); justify-content: space-between; }
+.statValue { font-size: var(--text-2xl); line-height: var(--lh-tight); }
 .statMeta { margin: 0; font-size: var(--text-xs); color: var(--steel); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-tone="warn"] { background: var(--warn-bg); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-tone="warn"] > .statLabel { color: var(--warn-tx); font-weight: var(--fw-semibold); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-tone="danger"] { background: var(--danger-bg); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-tone="danger"] > .statLabel { color: var(--danger-tx); font-weight: var(--fw-semibold); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-tone="ok"] { background: var(--ok-bg); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-tone="ok"] > .statLabel { color: var(--ok-tx); font-weight: var(--fw-semibold); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-tone="primary"],
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-active] { background: var(--primary-soft); }
-:where([data-experience]:not([data-experience="baseline"])) :is(.stat[data-tone="primary"], .stat[data-active]) > .statLabel { color: var(--primary); font-weight: var(--fw-semibold); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-tone="muted"] { background: var(--surface-2); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-tone="muted"] > .statLabel { color: var(--ink); font-weight: var(--fw-semibold); }
-:where([data-experience]:not([data-experience="baseline"])) .stat[data-active] { --active-bar: inset 0 2px 0 var(--primary); box-shadow: var(--active-bar); }
-:where([data-experience]:not([data-experience="baseline"])) .value > :is(select, input, textarea) { min-width: 0; max-width: 100%; width: 100%; }
+.stat[data-tone="warn"] { background: var(--warn-bg); }
+.stat[data-tone="warn"] > .statLabel { color: var(--warn-tx); font-weight: var(--fw-semibold); }
+.stat[data-tone="danger"] { background: var(--danger-bg); }
+.stat[data-tone="danger"] > .statLabel { color: var(--danger-tx); font-weight: var(--fw-semibold); }
+.stat[data-tone="ok"] { background: var(--ok-bg); }
+.stat[data-tone="ok"] > .statLabel { color: var(--ok-tx); font-weight: var(--fw-semibold); }
+.stat[data-tone="primary"],
+.stat[data-active] { background: var(--primary-soft); }
+:is(.stat[data-tone="primary"], .stat[data-active]) > .statLabel { color: var(--primary); font-weight: var(--fw-semibold); }
+.stat[data-tone="muted"] { background: var(--surface-2); }
+.stat[data-tone="muted"] > .statLabel { color: var(--ink); font-weight: var(--fw-semibold); }
+.stat[data-active] { --active-bar: inset 0 2px 0 var(--primary); box-shadow: var(--active-bar); }
+.value > :is(select, input, textarea) { min-width: 0; max-width: 100%; width: 100%; }
 @media (max-width: 767px) {
-  :where([data-experience]:not([data-experience="baseline"])) .stats { grid-auto-flow: column; grid-template-columns: none; }
-  :where([data-experience]:not([data-experience="baseline"])) .statValue { font-size: var(--text-lg); }
-  :where([data-experience]:not([data-experience="baseline"])) .stat:nth-child(odd) { border-left: 1px solid var(--border); }
-  :where([data-experience]:not([data-experience="baseline"])) .stat:first-child { border-left: 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(4)) > .stat:nth-child(odd) { border-left: 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(4)) > .stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat { padding: var(--space-1-5) var(--space-2); min-width: 0; border-top: 0; border-left: 1px solid var(--border); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat:nth-child(1),
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat:nth-child(4) { border-left: 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat:nth-child(n + 4) { border-top: 1px solid var(--border); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat:nth-child(5) { grid-column: span 2; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat > .statValue { font-size: var(--text-body); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="2"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="2"] > .stat { padding: var(--space-1-5) var(--space-2); min-width: 0; border-top: 0; border-left: 1px solid var(--border); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="2"] > .stat:first-child { grid-column: 1 / -1; border-left: 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="2"] > .stat:nth-child(2n) { border-left: 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="2"] > .stat:nth-child(n + 2) { border-top: 1px solid var(--border); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="2"] > .stat > .statValue { font-size: var(--text-body); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="3"] { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="3"] > .stat { padding: var(--space-1-5) var(--space-2); min-width: 0; border-top: 0; border-left: 1px solid var(--border); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="3"] > .stat:nth-child(3n + 1) { border-left: 0; }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="3"] > .stat:nth-child(n + 4) { border-top: 1px solid var(--border); }
-  :where([data-experience]:not([data-experience="baseline"])) .stats[data-phone-cols="3"] > .stat > .statValue { font-size: var(--text-body); }
+  .stats { grid-auto-flow: column; grid-template-columns: none; }
+  .statValue { font-size: var(--text-lg); }
+  .stat:nth-child(odd) { border-left: 1px solid var(--border); }
+  .stat:first-child { border-left: 0; }
+  .stats:not([data-phone-cols]):has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats:not([data-phone-cols]):has(> :nth-child(4)) > .stat:nth-child(odd) { border-left: 0; }
+  .stats:not([data-phone-cols]):has(> :nth-child(4)) > .stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
+  .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat { padding: var(--space-1-5) var(--space-2); min-width: 0; border-top: 0; border-left: 1px solid var(--border); }
+  .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat:nth-child(1),
+  .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat:nth-child(4) { border-left: 0; }
+  .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat:nth-child(n + 4) { border-top: 1px solid var(--border); }
+  .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat:nth-child(5) { grid-column: span 2; }
+  .stats:not([data-phone-cols]):has(> :nth-child(5)):not(:has(> :nth-child(6))) > .stat > .statValue { font-size: var(--text-body); }
+  .stats[data-phone-cols="2"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .stats[data-phone-cols="2"] > .stat { padding: var(--space-1-5) var(--space-2); min-width: 0; border-top: 0; border-left: 1px solid var(--border); }
+  .stats[data-phone-cols="2"] > .stat:first-child { grid-column: 1 / -1; border-left: 0; }
+  .stats[data-phone-cols="2"] > .stat:nth-child(2n) { border-left: 0; }
+  .stats[data-phone-cols="2"] > .stat:nth-child(n + 2) { border-top: 1px solid var(--border); }
+  .stats[data-phone-cols="2"] > .stat > .statValue { font-size: var(--text-body); }
+  .stats[data-phone-cols="3"] { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  .stats[data-phone-cols="3"] > .stat { padding: var(--space-1-5) var(--space-2); min-width: 0; border-top: 0; border-left: 1px solid var(--border); }
+  .stats[data-phone-cols="3"] > .stat:nth-child(3n + 1) { border-left: 0; }
+  .stats[data-phone-cols="3"] > .stat:nth-child(n + 4) { border-top: 1px solid var(--border); }
+  .stats[data-phone-cols="3"] > .stat > .statValue { font-size: var(--text-body); }
 }
 @media (max-width: 359px) {
-  :where([data-experience]:not([data-experience="baseline"])) .stat { padding: var(--space-2) var(--space-1-5); }
-  :where([data-experience]:not([data-experience="baseline"])) .statValue { font-size: var(--text-body); }
+  .stat { padding: var(--space-2) var(--space-1-5); }
+  .statValue { font-size: var(--text-body); }
 }
 .row:hover > .value, .row[data-hovered] > .value { color: var(--ink); }
 .row:focus-within > .act { box-shadow: var(--focus); }
 .kv[data-density="dense"] { font-size: var(--text-xs); gap: var(--space-1) var(--space-2); }
-:where([data-experience]:not([data-experience="baseline"])) .kv[data-density="dense"] { grid-template-columns: max-content minmax(0, 1fr); }
+.kv[data-density="dense"] { grid-template-columns: max-content minmax(0, 1fr); }
 @media (min-width: 768px) {
-  :where([data-experience]:not([data-experience="baseline"])) .kv[data-cols="2"] { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); column-gap: var(--space-2); }
+  .kv[data-cols="2"] { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); column-gap: var(--space-2); }
 }
 .loading { padding: var(--space-3); }
 .skeleton { height: var(--space-6); background: var(--border-soft); border-radius: var(--radius-sm); }
