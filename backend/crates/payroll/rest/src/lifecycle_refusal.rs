@@ -42,6 +42,14 @@ impl RestError {
                 Self::new(StatusCode::CONFLICT, "invalid_transition", message)
             }
             E::LegalGate(message) => Self::new(StatusCode::CONFLICT, "legal_gate", message),
+            E::StaleVersion => Self::new(
+                StatusCode::CONFLICT,
+                "stale_version",
+                "payroll run changed after it was read",
+            ),
+            E::ApprovalHeadUnresolved(message) => {
+                Self::new(StatusCode::CONFLICT, "approval_head_unresolved", message)
+            }
             E::Validation(message) => {
                 Self::new(StatusCode::UNPROCESSABLE_ENTITY, "validation", message)
             }
@@ -81,6 +89,18 @@ mod tests {
         assert_eq!(
             (refusal.status, refusal.code),
             (StatusCode::CONFLICT, "nothing_calculated")
+        );
+        let stale = RestError::from_lifecycle(lifecycle::LifecycleError::StaleVersion);
+        assert_eq!(
+            (stale.status, stale.code),
+            (StatusCode::CONFLICT, "stale_version")
+        );
+        let head = RestError::from_lifecycle(lifecycle::LifecycleError::ApprovalHeadUnresolved(
+            "vacant".into(),
+        ));
+        assert_eq!(
+            (head.status, head.code),
+            (StatusCode::CONFLICT, "approval_head_unresolved")
         );
     }
 }

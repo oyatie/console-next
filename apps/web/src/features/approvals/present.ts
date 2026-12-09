@@ -9,11 +9,15 @@ import type { ApprovalDocument, ApprovalPage, ApprovalViewer } from "./api";
 export const decisionRefusalText = (code: string) =>
   code === "approval_decision_unavailable"
     ? t("approvals.viewer.unavailable")
-    : code === "step_up_required"
+    : code === "step_up_required" || code === "passkey_step_up_required"
       ? t("approvals.bulk.stepUpRequired")
-      : code === "bulk_decision_disabled"
-        ? t("approvals.bulk.disabled")
-        : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, t("approvals.viewer.blockedHint"));
+      : code === "passkey_step_up_failed"
+        ? t("approvals.viewer.stepUpFailed")
+        : code === "approval_head_unresolved"
+          ? t("approvals.viewer.headUnresolved")
+          : code === "bulk_decision_disabled"
+            ? t("approvals.bulk.disabled")
+            : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, t("approvals.viewer.blockedHint"));
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -28,7 +28,9 @@ pub(crate) async fn load_detail(
          LEFT JOIN person_accounts_current u ON u.id = s.decided_by \
          LEFT JOIN person_accounts_current au ON au.id = s.assigned_user_id \
          LEFT JOIN person_accounts_current du ON du.id = s.acted_as_delegate_for \
-         WHERE s.request_id = $1 ORDER BY s.step_order",
+         WHERE s.request_id = $1 \
+           AND s.round = (SELECT COALESCE(MAX(m.round), 1) FROM org_change_approval_steps m WHERE m.request_id = $1) \
+         ORDER BY s.step_order",
     )
     .bind(id)
     .fetch_all(tx.as_mut())
@@ -38,7 +40,9 @@ pub(crate) async fn load_detail(
         approval_steps.push(ApprovalStepView {
             id: step.try_get("id")?,
             step_order: step.try_get("step_order")?,
-            role_key: ApprovalRoleKey::from_db(step.try_get::<String, _>("role_key")?.as_str())?,
+            role_key: console_orgchange_domain::validate_approval_role_key(
+                step.try_get::<String, _>("role_key")?.as_str(),
+            )?,
             decision: StepDecision::from_db(step.try_get::<String, _>("decision")?.as_str())?,
             decided_by: step.try_get("decided_by")?,
             decided_by_name: step.try_get("decided_by_name")?,
@@ -114,15 +118,21 @@ pub(crate) async fn load_detail(
          AND n.dedup_key='org_change.sole_holder:'||e.id::text), e.review_due_at \
          FROM org_change_approval_steps s JOIN governed_exceptions e \
            ON e.id=s.sole_holder_exception_id AND e.org_id=s.org_id \
-         WHERE s.request_id=$1 ORDER BY s.step_order DESC LIMIT 1",
+         WHERE s.request_id=$1 ORDER BY s.round DESC, s.step_order DESC LIMIT 1",
     )
     .bind(id)
     .fetch_optional(tx.as_mut())
     .await?;
+    let latest_step_decided: Option<OffsetDateTime> = sqlx::query_scalar(
+        "SELECT MAX(decided_at) FROM org_change_approval_steps WHERE request_id = $1",
+    )
+    .bind(id)
+    .fetch_one(tx.as_mut())
+    .await?;
     Ok(Some(OrgChangeDetail {
         version: console_orgchange_domain::decision_version(
             row.try_get("updated_at")?,
-            approval_steps.iter().filter_map(|s| s.decided_at).max(),
+            latest_step_decided,
         ),
         summary,
         proposal,

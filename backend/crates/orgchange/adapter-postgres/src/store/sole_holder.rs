@@ -37,6 +37,8 @@ pub(super) async fn sole_holder_facts_in_tx(
     let step: Option<Uuid> = sqlx::query_scalar(
         "SELECT s.id FROM org_change_approval_steps s JOIN org_change_requests r ON r.id=s.request_id \
          WHERE r.org_id=$1 AND r.id=$2 AND r.status='IN_APPROVAL' AND s.decision='PENDING' \
+           AND s.round = (SELECT COALESCE(MAX(m.round), 1) FROM org_change_approval_steps m \
+                          WHERE m.org_id=r.org_id AND m.request_id=r.id) \
          ORDER BY s.step_order LIMIT 1",
     ).bind(org.as_uuid()).bind(id).fetch_optional(tx.as_mut()).await?;
     let now = sqlx::query_scalar("SELECT now()")

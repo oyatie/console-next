@@ -65,7 +65,7 @@ impl PgOrgChangeStore {
                     .into());
                 }
                 let step = sqlx::query(
-                    "SELECT step_order, role_key, decision, assigned_user_id \
+                    "SELECT round, step_order, role_key, decision, assigned_user_id, eligible_user_ids \
                      FROM org_change_approval_steps \
                      WHERE id = $1 AND request_id = $2 FOR UPDATE",
                 )
@@ -74,9 +74,24 @@ impl PgOrgChangeStore {
                 .fetch_optional(tx.as_mut())
                 .await?
                 .ok_or_else(|| KernelError::not_found("approval step was not found"))?;
+                let step_round: i16 = step.try_get("round")?;
                 let step_order: i16 = step.try_get("step_order")?;
                 let role_key: String = step.try_get("role_key")?;
                 let assigned_user_id: Option<Uuid> = step.try_get("assigned_user_id")?;
+                let eligible_user_ids: Option<Vec<Uuid>> = step.try_get("eligible_user_ids")?;
+                let latest_round: i16 = sqlx::query_scalar(
+                    "SELECT COALESCE(MAX(round), 1)::smallint FROM org_change_approval_steps \
+                     WHERE request_id = $1",
+                )
+                .bind(id)
+                .fetch_one(tx.as_mut())
+                .await?;
+                if step_round != latest_round {
+                    return Err(KernelError::conflict(
+                        "approval step belongs to a prior submission round",
+                    )
+                    .into());
+                }
                 let decision =
                     StepDecision::from_db(step.try_get::<String, _>("decision")?.as_str())?;
                 if decision != StepDecision::Pending {
@@ -84,9 +99,10 @@ impl PgOrgChangeStore {
                 }
                 let lowest_pending: Option<i16> = sqlx::query_scalar(
                     "SELECT min(step_order) FROM org_change_approval_steps \
-                     WHERE request_id = $1 AND decision = 'PENDING'",
+                     WHERE request_id = $1 AND round = $2 AND decision = 'PENDING'",
                 )
                 .bind(id)
+                .bind(latest_round)
                 .fetch_one(tx.as_mut())
                 .await?;
                 if lowest_pending != Some(step_order) {
@@ -100,6 +116,7 @@ impl PgOrgChangeStore {
                     org,
                     actor,
                     assigned_user_id,
+                    eligible_user_ids.as_deref(),
                 )
                 .await?;
 
@@ -123,15 +140,13 @@ impl PgOrgChangeStore {
                 // Record final step decisions through gov_approvals so the DB-level
                 // approver <> requester CHECK is the second SoD net.
                 if exception.is_none() && next_decision != StepDecision::Returned {
-                    let gov_ref =
-                        super::approval_policy::gov_approval_ref_in_tx(tx, org, step_id).await?;
                     sqlx::query(
                         "INSERT INTO gov_approvals \
                      (org_id, request_ref, kind, requested_by, approver_id, decision, decided_at) \
                      VALUES ($1, $2, 'org_change_step', $3, $4, $5, $6)",
                     )
                     .bind(*org.as_uuid())
-                    .bind(gov_ref)
+                    .bind(step_id)
                     .bind(request.drafted_by)
                     .bind(*actor.as_uuid())
                     .bind(if approved { "approved" } else { "rejected" })
@@ -189,9 +204,10 @@ impl PgOrgChangeStore {
                     StepDecision::Approved => {
                         let pending: i64 = sqlx::query_scalar(
                             "SELECT count(*) FROM org_change_approval_steps \
-                             WHERE request_id = $1 AND decision = 'PENDING'",
+                             WHERE request_id = $1 AND round = $2 AND decision = 'PENDING'",
                         )
                         .bind(id)
+                        .bind(latest_round)
                         .fetch_one(tx.as_mut())
                         .await?;
                         (pending == 0).then_some(OrgChangeStatus::Approved)

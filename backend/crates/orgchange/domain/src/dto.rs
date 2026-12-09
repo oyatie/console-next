@@ -98,7 +98,7 @@ pub struct OrgChangeSummary {
 pub struct ApprovalStepView {
     pub id: Uuid,
     pub step_order: i16,
-    pub role_key: ApprovalRoleKey,
+    pub role_key: String,
     pub decision: StepDecision,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided_by: Option<Uuid>,

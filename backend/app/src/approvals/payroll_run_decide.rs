@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Payroll approval step decision execution (audited transaction seam).
+//! Payroll approval step decision execution (audited transaction seam with
+//! overtime checks, optimistic step/version binding, and pay-group guard).
+use super::decision::changed;
 use super::payroll_run_detail::map_payroll_status;
 use super::*;
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
@@ -19,6 +21,37 @@ impl From<console_platform_db::DbError> for PayrollDecideTxError {
 }
 
 #[cfg(feature = "payroll")]
+async fn verify_pay_group_authority_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: console_kernel_core::OrgId,
+    run_id: Uuid,
+    actor: Uuid,
+    delegator: Option<Uuid>,
+) -> Result<(), PayrollDecideTxError> {
+    use console_payroll_adapter_postgres::pay_groups::{RlsPayGroupFacts, run_pay_group_in_tx};
+    use console_platform_authz::Feature;
+    let Some(Some(group_id)) = run_pay_group_in_tx(tx, run_id)
+        .await
+        .map_err(|e| PayrollDecideTxError::Kernel(KernelError::from(e)))?
+    else {
+        return Ok(());
+    };
+    let authority_user = delegator.unwrap_or(actor);
+    let facts = console_platform_authz::cedar_pbac::visible::load_facts(tx, org, authority_user)
+        .await
+        .map_err(PayrollDecideTxError::Kernel)?;
+    let visible = facts
+        .visible_pay_groups(tx, Feature::PayrollRunManage, &RlsPayGroupFacts)
+        .await
+        .map_err(PayrollDecideTxError::Kernel)?;
+    if !visible.contains(&group_id) {
+        return Err(PayrollDecideTxError::Kernel(super::document::missing()));
+    }
+    Ok(())
+}
+
+#[cfg(feature = "payroll")]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn execute_decision(
     pool: &sqlx::PgPool,
     principal: &Principal,
@@ -26,7 +59,14 @@ pub(super) async fn execute_decision(
     decision_str: &'static str,
     reason_code: Option<String>,
     comment: Option<String>,
+    expected_step_id: Option<Uuid>,
+    expected_version: String,
 ) -> Result<Value, KernelError> {
+    use console_payroll_adapter_postgres::approval_steps::{
+        PayrollStepDecisionInput, decide_payroll_approval_step_in_tx,
+    };
+    use console_payroll_adapter_postgres::lifecycle::LifecycleError;
+
     let org = principal.org_id;
     let actor = principal.user_id;
     let action_name = if decision_str == "RETURN" {
@@ -34,24 +74,36 @@ pub(super) async fn execute_decision(
     } else {
         "payroll_run.approval.decide"
     };
-    let outcome = console_platform_db::with_audits::<_, _, PayrollDecideTxError>(
-        pool,
-        org,
-        move |tx| {
+    let outcome =
+        console_platform_db::with_audits::<_, _, PayrollDecideTxError>(pool, org, move |tx| {
             Box::pin(async move {
-                let res = console_payroll_adapter_postgres::approval_steps::decide_payroll_approval_step_in_tx(
+                let res = decide_payroll_approval_step_in_tx(
                     tx,
-                    run_id,
-                    *actor.as_uuid(),
-                    decision_str,
-                    reason_code.as_deref(),
-                    comment.as_deref(),
-                    None,
+                    PayrollStepDecisionInput {
+                        run_id,
+                        actor: *actor.as_uuid(),
+                        decision: decision_str,
+                        reason_code: reason_code.as_deref(),
+                        comment: comment.as_deref(),
+                        expected_step_id,
+                        expected_version: Some(expected_version.as_str()),
+                        verify: Some(console_payroll_rest::OVERTIME_CHECKS),
+                    },
                 )
                 .await
-                .map_err(|e| PayrollDecideTxError::Kernel(e.into_kernel_error()))?;
-                let action =
-                    AuditAction::new(action_name).map_err(PayrollDecideTxError::Kernel)?;
+                .map_err(|e| match e {
+                    LifecycleError::StaleVersion => PayrollDecideTxError::Kernel(changed()),
+                    other => PayrollDecideTxError::Kernel(other.into_kernel_error()),
+                })?;
+                verify_pay_group_authority_in_tx(
+                    tx,
+                    org,
+                    run_id,
+                    *actor.as_uuid(),
+                    res.acted_as_delegate_for,
+                )
+                .await?;
+                let action = AuditAction::new(action_name).map_err(PayrollDecideTxError::Kernel)?;
                 let event = AuditEvent::new(
                     Some(actor),
                     action,
@@ -63,13 +115,12 @@ pub(super) async fn execute_decision(
                 .with_org(org);
                 Ok((res, vec![event]))
             })
-        },
-    )
-    .await
-    .map_err(|e| match e {
-        PayrollDecideTxError::Kernel(k) => k,
-        PayrollDecideTxError::Db(d) => db(d),
-    })?;
+        })
+        .await
+        .map_err(|e| match e {
+            PayrollDecideTxError::Kernel(k) => k,
+            PayrollDecideTxError::Db(d) => db(d),
+        })?;
     let status = map_payroll_status(&outcome.run_status, Some(&outcome.decision));
     Ok(json!({
         "decision": outcome.decision,
@@ -78,6 +129,7 @@ pub(super) async fn execute_decision(
 }
 
 #[cfg(not(feature = "payroll"))]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn execute_decision(
     _pool: &sqlx::PgPool,
     _principal: &Principal,
@@ -85,6 +137,8 @@ pub(super) async fn execute_decision(
     _decision_str: &'static str,
     _reason_code: Option<String>,
     _comment: Option<String>,
+    _expected_step_id: Option<Uuid>,
+    _expected_version: String,
 ) -> Result<Value, KernelError> {
     Err(super::document::missing())
 }

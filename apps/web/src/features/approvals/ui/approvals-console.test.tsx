@@ -98,6 +98,9 @@ test("ConsoleApprovalsTable renders due dates, delegate badge, inline actions, a
   // Inline approve renders once (eligibleItem only; stepUpItem suppresses quick approve).
   const approveMatches = html.match(new RegExp(`>${t("approvals.inline.approve")}<`, "g"));
   expect(approveMatches).toHaveLength(1);
+  // Step-up rows are excluded from bulk selection checkboxes as well.
+  expect(html).toContain(t("approvals.select.row", { title: eligibleItem.title }));
+  expect(html).not.toContain(t("approvals.select.row", { title: stepUpItem.title }));
 });
 
 test("ConsoleApprovalSideView renders delegate chip, acted_as_delegate_for step, and payroll viewer link", async () => {

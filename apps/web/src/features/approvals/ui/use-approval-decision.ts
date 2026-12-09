@@ -16,10 +16,15 @@ const receiptText = (r: Receipt) =>
         ? t(r.status === "IN_APPROVAL" ? "approvals.receipt.approvedNext" : "approvals.receipt.approvedFinal")
         : t("approvals.receipt.recorded");
 
+type ApprovalDecisionInput = ApprovalDecision & { stepUpRequired?: boolean };
+
 export function useApprovalDecisionCommand(documentId: string, onReceipt?: (text: string) => void) {
   const [localReceipt, setLocalReceipt] = useState<string>();
   const command = useCommand({
-    run: (body: ApprovalDecision, key: string) => decideApproval(documentId, body, key),
+    run: (input: ApprovalDecisionInput, key: string) => {
+      const { stepUpRequired, ...body } = input;
+      return decideApproval(documentId, body, key, { stepUpRequired });
+    },
     invalidates: ["/api/v1/approvals"],
     settle: true,
     onSuccess: result => {

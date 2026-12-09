@@ -2,7 +2,7 @@
 //! Fresh passkey step-up verification for high-impact payroll lifecycle commands.
 
 use axum::http::StatusCode;
-use console_platform_auth::PasskeyAuthenticationCredential;
+pub(crate) use console_platform_auth::StepUpAssertionRequest;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_org_conn;
 use serde::Deserialize;
@@ -11,14 +11,20 @@ use uuid::Uuid;
 use crate::access::require_run_in_tx;
 use crate::{PayrollRestState, RestError};
 
-#[derive(Debug, Deserialize)]
-pub(crate) struct StepUpAssertionRequest {
-    pub(crate) ceremony_id: Uuid,
-    pub(crate) credential: PasskeyAuthenticationCredential,
-}
-
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct IssuePayslipsBody {
+    #[serde(default)]
+    pub(crate) step_up: Option<StepUpAssertionRequest>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct DecisionBody {
+    pub(crate) decision: String,
+    pub(crate) reason: Option<String>,
+    #[serde(default)]
+    pub(crate) expected_step_id: Option<Uuid>,
+    #[serde(default)]
+    pub(crate) expected_version: Option<String>,
     #[serde(default)]
     pub(crate) step_up: Option<StepUpAssertionRequest>,
 }

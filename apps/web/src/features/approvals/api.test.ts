@@ -3,7 +3,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { configure } from "@console/api";
 import { fmtDate } from "@console/i18n/format";
 import { loadCatalog, t } from "@console/i18n";
-import { approvalPages, approvalDocumentQuery, bulkDecideApprovals } from "./api";
+import { approvalPages, approvalDocumentQuery, bulkDecideApprovals, decideApproval } from "./api";
 
 beforeAll(() => configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } }));
 afterEach(() => vi.unstubAllGlobals());
@@ -119,4 +119,87 @@ test("bulkDecideApprovals sends idempotency key and returns per-item results", a
   expect(capturedKey).toBe("idem-bulk-1");
   expect(response.results).toHaveLength(2);
   expect(response.results[1]?.error_code).toBe("step_up_required");
+});
+
+test.each(["ko", "en"] as const)("head-resolved and named approval role keys localize in %s", async locale => {
+  await loadCatalog(locale);
+  const document = {
+    id: "org_change:head-1",
+    box: "pending",
+    source: { key: "org_change", label: "Org change" },
+    facts: [],
+    status: { key: "IN_APPROVAL" },
+    route: [
+      { id: "s1", role_key: "org_unit_head", state: "current" },
+      { id: "s2", role_key: "parent_unit_head", state: "waiting" },
+      { id: "s3", role_key: "workplace_head", state: "waiting" },
+      { id: "s4", role_key: "named_user", state: "waiting" },
+    ],
+  };
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ items: [document], sources: [], counts: {}, next_cursor: null }), { headers: { "content-type": "application/json" } }));
+  const result = await approvalPages({ box: "pending" }).queryFn({ pageParam: undefined });
+  expect(result.items[0]?.route.map(s => s.label)).toEqual([
+    t("enum.approvalRole.org_unit_head"),
+    t("enum.approvalRole.parent_unit_head"),
+    t("enum.approvalRole.workplace_head"),
+    t("enum.approvalRole.named_user"),
+  ]);
+});
+
+test("decideApproval proactively asserts passkey when stepUpRequired is true on APPROVE", async () => {
+  configure({
+    baseUrl: "https://console.example",
+    refresh: { kind: "cookie" },
+    passkeys: { get: async () => ({ id: "cred-1", rawId: "cred-1", type: "public-key", response: {} }), create: async () => null },
+  });
+  const requests: { url: string; key: string | null; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = input instanceof Request ? input : null;
+    const url = req ? req.url : String(input);
+    const headers = req ? req.headers : new Headers(init?.headers);
+    const rawBody = req ? await req.clone().text() : typeof init?.body === "string" ? init.body : "";
+    const parsed = rawBody ? (JSON.parse(rawBody) as Record<string, unknown>) : {};
+    requests.push({ url, key: headers.get("Idempotency-Key"), body: parsed });
+    if (url.includes("/passkey/login/start")) {
+      return new Response(JSON.stringify({ ceremony_id: "00000000-0000-4000-8000-000000000001", challenge: { publicKey: {} } }), { headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ decision: "APPROVED", status: "APPROVED" }), { headers: { "content-type": "application/json" } });
+  });
+
+  const receipt = await decideApproval("payroll_run:r-1", { decision: "APPROVE", seen_fingerprint: "fp-1", opinion: "" }, "idem-proactive-1", { stepUpRequired: true });
+  expect(receipt).toEqual({ decision: "APPROVED", status: "APPROVED" });
+  const decisionCall = requests.find(r => r.url.includes("/api/v1/approvals/payroll_run"));
+  expect(decisionCall?.key).toBe("idem-proactive-1");
+  expect(decisionCall?.body.step_up).toMatchObject({ ceremony_id: "00000000-0000-4000-8000-000000000001" });
+});
+
+test("decideApproval retries 428 passkey_step_up_required with a fresh Idempotency-Key", async () => {
+  configure({
+    baseUrl: "https://console.example",
+    refresh: { kind: "cookie" },
+    passkeys: { get: async () => ({ id: "cred-2", rawId: "cred-2", type: "public-key", response: {} }), create: async () => null },
+  });
+  const decisionKeys: string[] = [];
+  let attempt = 0;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = input instanceof Request ? input : null;
+    const url = req ? req.url : String(input);
+    const headers = req ? req.headers : new Headers(init?.headers);
+    if (url.includes("/passkey/login/start")) {
+      return new Response(JSON.stringify({ ceremony_id: "00000000-0000-4000-8000-000000000002", challenge: { publicKey: {} } }), { headers: { "content-type": "application/json" } });
+    }
+    attempt += 1;
+    decisionKeys.push(headers.get("Idempotency-Key") ?? "");
+    if (attempt === 1) {
+      return new Response(JSON.stringify({ error: { code: "passkey_step_up_required", message: "step-up required" } }), { status: 428, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ decision: "APPROVED", status: "APPROVED" }), { headers: { "content-type": "application/json" } });
+  });
+
+  const receipt = await decideApproval("org_change:oc-1", { decision: "APPROVE", seen_fingerprint: "fp-2", opinion: "" }, "idem-first-1");
+  expect(receipt).toEqual({ decision: "APPROVED", status: "APPROVED" });
+  expect(decisionKeys).toHaveLength(2);
+  expect(decisionKeys[0]).toBe("idem-first-1");
+  expect(decisionKeys[1]).not.toBe("idem-first-1");
+  expect(decisionKeys[1]?.length).toBeGreaterThanOrEqual(16);
 });

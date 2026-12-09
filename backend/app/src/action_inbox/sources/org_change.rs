@@ -41,6 +41,8 @@ macro_rules! eligible {
           ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS command_id, \
          (SELECT s.role_key FROM org_change_approval_steps s \
           WHERE s.org_id = r.org_id AND s.request_id = r.id AND s.decision = 'PENDING' \
+            AND s.round = (SELECT COALESCE(MAX(m.round), 1) FROM org_change_approval_steps m \
+                           WHERE m.org_id = r.org_id AND m.request_id = r.id) \
           ORDER BY s.step_order LIMIT 1) AS waiting_role, \
          CASE \
           WHEN r.drafted_by = $2 AND r.status IN ('DRAFT','PRECHECKED') AND $5 THEN 'org_change_draft' \
@@ -55,7 +57,9 @@ macro_rules! eligible {
           WHEN r.drafted_by = $2 AND r.status IN ('IN_APPROVAL','APPROVED') THEN 'org_change_waiting' \
           WHEN r.status = 'IN_APPROVAL' AND r.id = ANY($6::uuid[]) \
            AND EXISTS (SELECT 1 FROM org_change_approval_steps s WHERE s.org_id = r.org_id \
-            AND s.request_id = r.id AND s.decision = 'PENDING') THEN 'org_change_approve' \
+            AND s.request_id = r.id AND s.decision = 'PENDING' \
+            AND s.round = (SELECT COALESCE(MAX(m.round), 1) FROM org_change_approval_steps m \
+                           WHERE m.org_id = r.org_id AND m.request_id = r.id)) THEN 'org_change_approve' \
          END AS kind \
          FROM org_change_requests r WHERE r.org_id = $1 AND r.created_at <= $3), \
          eligible AS (SELECT * FROM classified WHERE kind IS NOT NULL \

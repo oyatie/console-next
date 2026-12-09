@@ -51,6 +51,7 @@ async fn an_offered_approval_is_decided_once_and_the_route_moves_on(pool: PgPool
         first["my_actions"],
         json!({
             "kind": "approve",
+            "step_up_required": false,
             "reject": {"consequence": "request_ends", "reason_domain": "org_change_reject"},
             "return": {"consequence": "back_to_drafter", "reason_domain": "approval_return"}
         }),

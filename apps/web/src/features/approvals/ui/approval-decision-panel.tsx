@@ -83,6 +83,7 @@ export function ApprovalDecisionPanel({
   const { command, localReceipt } = controller ?? internal;
   const receipt = controlledReceipt ?? localReceipt;
   const actions = d.my_actions;
+  const requiresStepUp = Boolean(d.step_up_required || (actions.kind === "approve" && actions.step_up_required));
   const catalog = { reject: useDecisionReasons(actions.reject?.reason_domain), return: useDecisionReasons(actions.return?.reason_domain) };
   const submit = (decision: ApprovalDecision["decision"]) => {
     onDecisionStart?.();
@@ -92,28 +93,37 @@ export function ApprovalDecisionPanel({
       decision,
       seen_fingerprint: d.fingerprint,
       opinion: opinion.trim(),
+      stepUpRequired: decision === "APPROVE" && requiresStepUp,
       ...(reason?.code ? { reason_code: reason.code, ...(reason.memo.trim() ? { note: reason.memo.trim() } : {}) } : {}),
     });
   };
+  const cancelled = command.error instanceof Error && command.error.message === "passkey_cancelled";
+  const visibleError = cancelled ? null : command.error;
   const ownError = (code: string) =>
     code === "approval_document_changed"
       ? t("approvals.viewer.changed")
-      : code === "approval_decision_unavailable"
-        ? decisionRefusalText(code)
-        : undefined;
+      : code === "passkey_step_up_failed"
+        ? t("approvals.viewer.stepUpFailed")
+        : code === "passkey_step_up_required"
+          ? t("approvals.viewer.stepUpRequired")
+          : code === "approval_head_unresolved"
+            ? t("approvals.viewer.headUnresolved")
+            : code === "approval_decision_unavailable"
+              ? decisionRefusalText(code)
+              : undefined;
   // Only the action the server offers is drawn; nothing is inferred from the document's status.
   const reject = actions.kind === "approve" ? actions.reject : undefined;
   // A card drawn here that a later read no longer offers means someone else has decided: the status line says so, in
   // place of the card. A decision of this person's on its way is still pending here, and shows nothing of the kind.
-  const withdrawn = offered && !reject && !receipt && !command.isPending && !command.error;
+  const withdrawn = offered && !reject && !receipt && !command.isPending && !visibleError;
   const status = receipt ?? (withdrawn ? t("approvals.viewer.unavailable") : undefined);
   const statusLine = status && <p role="status" tabIndex={withdrawn ? -1 : undefined} ref={withdrawn ? takeDroppedFocus : undefined}>{status}</p>;
   if (!reject && !receipt && !command.isPending) {
-    const content = command.error ? <CommandError error={command.error} own={ownError} /> : statusLine;
+    const content = visibleError ? <CommandError error={visibleError} own={ownError} /> : statusLine;
     if (!content) return null;
     return docked ? <DocDecisionPad>{content}</DocDecisionPad> : <Card title={t("approvals.viewer.decision")}>{content}</Card>;
   }
-  const stale = readsAreStale(command.error) && command.variables?.seen_fingerprint === d.fingerprint;
+  const stale = readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint;
   const currentStepIdx = d.route.findIndex(step => step.state === "current");
   const currentStep = currentStepIdx >= 0 ? d.route[currentStepIdx] : undefined;
   const stepMeta = currentStep
@@ -186,7 +196,7 @@ export function ApprovalDecisionPanel({
           ) : undefined
         }
       >
-        <CommandError error={command.error} own={ownError} />
+        <CommandError error={visibleError} own={ownError} />
         <Field label={t("approvals.viewer.opinion")} required={false} hint={docked ? undefined : t("approvals.viewer.opinionHint")}>
           {props => <TextArea {...props} rows={compact ? 1 : undefined} maxLength={d.opinion_max} value={opinion} onChange={event => setOpinion(event.target.value)} />}
         </Field>

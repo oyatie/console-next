@@ -97,13 +97,14 @@ export function ApprovalsPage() {
   const visibleItems = blockedOnly ? items.filter(item => Boolean(item.decision_refusal)) : items;
   const filterKey = `${baseFilterKey}|${blockedOnly ? "1" : "0"}`;
   const effectiveSel = sel ?? (isDesktop && dismissedKey !== filterKey ? visibleItems[0]?.id : undefined);
-  const activeCheckedIds = box === "pending" ? checkedIds.filter(id => visibleItems.some(item => item.id === id)) : [];
+  const activeCheckedIds = box === "pending" ? checkedIds.filter(id => visibleItems.some(item => item.id === id && !item.decision_refusal && !item.step_up_required)) : [];
 
   const quickApproveCmd = useCommand({
     run: async (item: ApprovalItem, key: string) => {
       try {
         const fresh = await fetchApprovalDocument(item.id);
-        return await decideApproval(item.id, { decision: "APPROVE", seen_fingerprint: fresh.fingerprint, opinion: "" }, key);
+        const stepUpRequired = Boolean(fresh.step_up_required || (fresh.my_actions.kind === "approve" && fresh.my_actions.step_up_required));
+        return await decideApproval(item.id, { decision: "APPROVE", seen_fingerprint: fresh.fingerprint, opinion: "" }, key, { stepUpRequired });
       } catch {
         select(item.id);
         return null;
@@ -135,7 +136,7 @@ export function ApprovalsPage() {
     setCheckedIds(prev => (checked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter(item => item !== id)));
   };
   const handleToggleAll = (checked: boolean) => {
-    const eligible = visibleItems.filter(item => item.box === "pending" && !item.decision_refusal).map(item => item.id);
+    const eligible = visibleItems.filter(item => item.box === "pending" && !item.decision_refusal && !item.step_up_required).map(item => item.id);
     setCheckedIds(checked ? eligible : []);
   };
   const handleQuickApprove = (item: ApprovalItem) => {

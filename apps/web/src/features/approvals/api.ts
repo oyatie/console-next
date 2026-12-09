@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, unwrap } from "@console/api";
+import { api, ApiError, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { describeOp } from "../../reference/org/present";
@@ -193,8 +193,39 @@ export const fetchApprovalDocument = async (id: string): Promise<ApprovalDocumen
 export const approvalDocumentQuery = (id: string) =>
   read("/api/v1/approvals/{id}", () => fetchApprovalDocument(id), { id });
 
-export const decideApproval = (id: string, body: ApprovalDecision, key: string) =>
-  unwrap(api.POST("/api/v1/approvals/{id}/decision", { params: { path: { id }, header: { "Idempotency-Key": key } }, body }));
+export const decideApproval = async (
+  id: string,
+  body: ApprovalDecision,
+  key: string,
+  options?: { stepUpRequired?: boolean },
+) => {
+  const send = (intentKey: string, payload: ApprovalDecision) =>
+    unwrap(
+      api.POST("/api/v1/approvals/{id}/decision", {
+        params: { path: { id }, header: { "Idempotency-Key": intentKey } },
+        body: payload as components["schemas"]["ApprovalDecisionRequest"],
+      }),
+    );
+  const initialPayload =
+    body.decision === "APPROVE" && options?.stepUpRequired && !body.step_up
+      ? { ...body, step_up: (await assertPasskey()) as ApprovalDecision["step_up"] }
+      : body;
+  try {
+    return await send(key, initialPayload);
+  } catch (error) {
+    if (
+      body.decision === "APPROVE" &&
+      !initialPayload.step_up &&
+      error instanceof ApiError &&
+      error.status === 428 &&
+      error.code === "passkey_step_up_required"
+    ) {
+      const step_up = (await assertPasskey()) as ApprovalDecision["step_up"];
+      return send(crypto.randomUUID(), { ...body, step_up });
+    }
+    throw error;
+  }
+};
 
 export const bulkDecideApprovals = (items: BulkApprovalDecisionItem[], key: string): Promise<BulkApprovalDecisionResponse> =>
   unwrap(

@@ -24,7 +24,7 @@ mod lifecycle_refusal;
 mod payslip_payload;
 
 use crate::lifecycle_step_up::{
-    self, StepUpAssertionRequest, parse_optional_issue_body, require_run_and_step_up,
+    self, DecisionBody, parse_optional_issue_body, require_run_and_step_up,
 };
 use crate::run_detail::run_detail_in_tx;
 use axum::Json;
@@ -289,14 +289,6 @@ pub(crate) async fn submit_run(
     Ok(Json(detail).into_response())
 }
 
-#[derive(Debug, Deserialize)]
-pub(crate) struct DecisionBody {
-    decision: String,
-    reason: Option<String>,
-    #[serde(default)]
-    step_up: Option<StepUpAssertionRequest>,
-}
-
 pub(crate) async fn decide_run(
     State(state): State<PayrollRestState>,
     headers: HeaderMap,
@@ -319,16 +311,19 @@ pub(crate) async fn decide_run(
     let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            lifecycle::decide_with_verification_in_tx(
-                tx,
+            let input = console_payroll_adapter_postgres::approval_steps::PayrollStepDecisionInput {
                 run_id,
-                *actor.as_uuid(),
-                &body.decision,
-                body.reason.as_deref(),
-                Some(crate::OVERTIME_CHECKS),
-            )
-            .await
-            .map_err(RestError::from_lifecycle)?;
+                actor: *actor.as_uuid(),
+                decision: &body.decision,
+                reason_code: None,
+                comment: body.reason.as_deref(),
+                expected_step_id: body.expected_step_id,
+                expected_version: body.expected_version.as_deref(),
+                verify: Some(crate::OVERTIME_CHECKS),
+            };
+            let outcome = console_payroll_adapter_postgres::approval_steps::decide_payroll_approval_step_in_tx(tx, input)
+                .await
+                .map_err(RestError::from_lifecycle)?;
             let detail = run_detail_in_tx(tx, run_id).await?;
             let event = audit_event(
                 actor,
@@ -336,7 +331,11 @@ pub(crate) async fn decide_run(
                 "payroll_run.decide",
                 "payroll_draft_run",
                 run_id,
-                Some(json!({ "decision": body.decision, "reason": body.reason })),
+                Some(json!({
+                    "decision": outcome.decision,
+                    "run_status": outcome.run_status,
+                    "reason": body.reason,
+                })),
             )?;
             Ok((detail, vec![event]))
         })

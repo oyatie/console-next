@@ -4674,14 +4674,14 @@ paths:
       summary: Decide the step of an approval document that awaits the caller
       security: [{bearerAuth: []}]
       description: >-
-        An adapter over the source's own decision command (org change: decideOrgChangeApprovalStep), taken only where
-        the document read offered my_actions.kind approve. Hidden and absent documents return the read's not_found
-        first. A seen_fingerprint that no longer matches, or a source version that moved before the command ran,
-        returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409
-        approval_decision_unavailable. The source command then re-checks authority, separation of duties and step
-        order and answers with its own codes. REJECT requires a reason_code of the org_change_reject catalog, with a
-        note where the code requires one; the note and the opinion are both kept in the step's memo. RETURN is 422:
-        no source takes a return yet. A repeated Idempotency-Key answers 409 command_applied.
+        An adapter over the source's own decision command, taken only where the document read offered my_actions.kind
+        approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a
+        source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides
+        nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey
+        step-up (payroll runs or step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a
+        failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective
+        catalog domain, with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key
+        answers 409 command_applied.
       parameters:
       - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID from the inbox.}
       - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 200}}
@@ -4705,6 +4705,11 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorBody'}
         '422': {$ref: '#/components/responses/ValidationError'}
+        '428':
+          description: Fresh passkey step-up assertion is required (passkey_step_up_required).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorBody'}
         '500':
           description: Sanitized approvals.projection_unavailable; includes a support reference.
           content:
@@ -4728,11 +4733,25 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/AttendancePunchBatchImportRequest' }
       responses:
-        '200': { description: Dry-run preview, idempotent replay, or row-error report, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
+        '200': { description: Dry-run preview, idempotent replay, refused commit, or no-op report, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
         '201': { description: Punch batch imported, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Uploaded punch file exceeds the 8 MiB limit.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: { type: string }
+                      message: { type: string }
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/batches/{batch_id}/undo:
     post:
@@ -4772,6 +4791,22 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseRequest' } } } }
       responses:
         '201': { description: Committed close, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceMonthClose' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/attendance/closes/attest:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [attendance]
+      operationId: attestAttendanceClose
+      summary: Record a state-digest-bound second-person attestation for a monthly attendance close
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseAttestRequest' } } } }
+      responses:
+        '201': { description: Recorded close attestation, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseAttestation' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -41120,8 +41155,11 @@ components:
         decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
         seen_fingerprint: {type: string, description: The fingerprint of the document the decision was made on.}
         opinion: {type: string, description: Optional; at most the document's opinion_max characters.}
-        reason_code: {type: string, description: Required to reject; a code of my_actions.reject.reason_domain.}
+        reason_code: {type: string, description: Required to reject or return; a code of the action's reason_domain.}
         note: {type: string, description: The reason's note; required where the code requires one.}
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion; required on APPROVE when step_up_required is true.
     ApprovalDelegation:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -41244,7 +41282,10 @@ components:
             required: [id, role_key, assignee, state]
             properties:
               id: {type: string, format: uuid}
-              role_key: {$ref: '#/components/schemas/OrgChangeApprovalRoleKey'}
+              role_key:
+                type: string
+                maxLength: 100
+                description: Role or head-resolver key for the approval step.
               step_kind: {type: string, enum: [APPROVE, AGREE, REFERENCE]}
               assignee: {type: string}
               state: {type: string, enum: [done, current, waiting, failed]}
@@ -41299,10 +41340,13 @@ components:
             type: object
             required: [kind]
             description: >-
-              What the viewer may decide now. approve carries reject, and return only where the source takes one
-              (none does yet). Each names the consequence and the reason-code catalog domain its reason_code comes from.
+              What the viewer may decide now. approve carries step_up_required, reject, and return where the source policy
+              permits it. Each action names the consequence and the reason-code catalog domain its reason_code comes from.
             properties:
               kind: {type: string, x-extensible-enum: [none, approve]}
+              step_up_required:
+                type: boolean
+                description: True when APPROVE requires a fresh passkey step-up assertion.
               reject:
                 type: object
                 required: [consequence, reason_domain]
@@ -42061,6 +42105,44 @@ components:
       additionalProperties: false
       required: [reason, detail]
       properties: { reason: { type: string }, detail: { type: string }, ref: { type: string, nullable: true } }
+    AttendanceCloseAttestRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [month]
+      properties:
+        month:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+        branch_scope:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+          description: Omit or pass null for organization-wide scope; otherwise pass the branch UUID.
+    AttendanceCloseAttestation:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [id, month, branch_scope, attested_by, state_digest, attested_at, expires_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        month:
+          type: string
+        branch_scope:
+          type: string
+          description: org denotes organization-wide scope; otherwise the branch UUID.
+        attested_by:
+          $ref: '#/components/schemas/Uuid'
+        state_digest:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        attested_at:
+          type: string
+          format: date-time
+          description: RFC 3339 UTC timestamp with Z suffix
+        expires_at:
+          type: string
+          format: date-time
+          description: RFC 3339 UTC timestamp with Z suffix
     AttendanceCloseBoard:
       type: object
       required: [month, items]
@@ -42071,13 +42153,57 @@ components:
       properties: { key: { type: string }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true } }
     AttendanceClosePreflight:
       type: object
-      required: [month, branch_scope, checks, can_close]
-      properties: { month: { type: string }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, can_close: { type: boolean }, self_prepared: { type: boolean }, other_close_holders: { type: integer }, second_person_required: { type: boolean }, sole_holder_step_up_required: { type: boolean } }
+      required: [month, branch_scope, checks, can_close, state_digest]
+      properties:
+        month:
+          type: string
+        branch_scope:
+          type: string
+          description: org denotes organization-wide scope; otherwise the branch UUID.
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttendanceCloseCheck'
+        can_close:
+          type: boolean
+        self_prepared:
+          type: boolean
+        other_close_holders:
+          type: integer
+        second_person_required:
+          type: boolean
+        sole_holder_step_up_required:
+          type: boolean
+        state_digest:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        second_person_attestation:
+          $ref: '#/components/schemas/AttendanceCloseAttestation'
+        step_up_binding:
+          $ref: '#/components/schemas/MobilePasskeyStepUpBinding'
     AttendanceCloseRequest:
       type: object
       additionalProperties: false
       required: [month]
-      properties: { month: { type: string, pattern: '^\\d{4}-\\d{2}$' }, branch_scope: { $ref: '#/components/schemas/Uuid', nullable: true, description: 'Omit or pass null for organization-wide scope; otherwise pass the branch UUID. Responses serialize organization-wide scope as org.' }, attest: { type: boolean, nullable: true }, second_attester_user_id: { $ref: '#/components/schemas/Uuid', nullable: true }, step_up_receipt_id: { $ref: '#/components/schemas/Uuid', nullable: true } }
+      properties:
+        month:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+        branch_scope:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+          description: Omit or pass null for organization-wide scope; otherwise pass the branch UUID. Responses serialize organization-wide scope as org.
+        attest:
+          type: boolean
+          nullable: true
+        second_attestation_id:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+          description: Server-recorded second-person attestation UUID bound to the current state digest.
+        step_up:
+          $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+          nullable: true
+          description: Bound passkey step-up envelope required when the caller is the sole authorized close-holder (428 passkey_step_up_required when absent).
     AttendanceConflict:
       type: object
       required: [employee_id, work_date, mine]
@@ -42523,7 +42649,7 @@ components:
     AttendanceMonthClose:
       type: object
       required: [id, month, branch_scope, checks, attested_by, attested_at, closed_at, amendments]
-      properties: { id: { $ref: '#/components/schemas/Uuid' }, month: { type: string, pattern: '^\\d{4}-\\d{2}$' }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, description: 'Immutable preflight checks captured at close time; later exception or leave changes do not update them.', items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, attested_by: { $ref: '#/components/schemas/Uuid' }, attested_at: { type: string, format: date-time, description: 'RFC 3339 UTC timestamp with Z suffix' }, period_lock_id: { $ref: '#/components/schemas/Uuid', nullable: true }, closed_at: { type: string, format: date-time, description: 'RFC 3339 UTC timestamp with Z suffix' }, amendments: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseAmendment' } }, second_attester_user_id: { $ref: '#/components/schemas/Uuid', nullable: true }, close_guard_mode: { type: string, nullable: true }, step_up_receipt_id: { $ref: '#/components/schemas/Uuid', nullable: true } }
+      properties: { id: { $ref: '#/components/schemas/Uuid' }, month: { type: string, pattern: '^\\d{4}-\\d{2}$' }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, description: 'Immutable preflight checks captured at close time; later exception or leave changes do not update them.', items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, attested_by: { $ref: '#/components/schemas/Uuid' }, attested_at: { type: string, format: date-time, description: 'RFC 3339 UTC timestamp with Z suffix' }, period_lock_id: { $ref: '#/components/schemas/Uuid', nullable: true }, closed_at: { type: string, format: date-time, description: 'RFC 3339 UTC timestamp with Z suffix' }, amendments: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseAmendment' } }, second_attester_user_id: { $ref: '#/components/schemas/Uuid', nullable: true }, second_attestation_id: { $ref: '#/components/schemas/Uuid', nullable: true }, close_guard_mode: { type: string, nullable: true }, step_up_receipt_id: { $ref: '#/components/schemas/Uuid', nullable: true } }
     AttendanceMonthCloseItem:
       type: object
       required: [branch_scope, closed, open_exceptions, pending_leave]
@@ -42717,9 +42843,10 @@ components:
     AttendancePunchBatchImportReceipt:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [dry_run, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, closes, opens]
+      required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, closes, opens]
       properties:
         dry_run: { type: boolean }
+        committed: { type: boolean }
         batch_id: { $ref: '#/components/schemas/Uuid', nullable: true }
         filename: { type: string }
         source: { type: string }
@@ -42729,6 +42856,22 @@ components:
         unchanged_cells: { type: integer }
         error_count: { type: integer }
         errors: { type: array, items: { $ref: '#/components/schemas/AttendancePunchImportRowError' } }
+        long_spans:
+          type: array
+          items:
+            type: object
+            required: [employee_id, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              employee_number: { type: string, nullable: true }
+              work_date: { type: string, format: date }
+              value: { type: string }
+              span_minutes: { type: integer, minimum: 0 }
+              threshold_minutes: { type: integer, minimum: 0 }
+              source_rows:
+                type: array
+                items: { type: integer, minimum: 1 }
+              confirmed: { type: boolean }
         closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
         opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }
     AttendancePunchBatchImportRequest:
@@ -42738,16 +42881,29 @@ components:
       required: [filename]
       properties:
         filename: { type: string, minLength: 1, maxLength: 200 }
-        content_base64: { type: string, nullable: true }
-        csv_text: { type: string, nullable: true }
+        content_base64: { type: string, nullable: true, maxLength: 11184812 }
+        csv_text: { type: string, nullable: true, maxLength: 8388608 }
         evidence_note: { type: string, nullable: true, maxLength: 500 }
         dry_run: { type: boolean, default: false }
+        confirmed_long_spans:
+          type: array
+          maxItems: 10000
+          items:
+            type: object
+            additionalProperties: false
+            required: [employee_id, work_date]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              work_date: { type: string, format: date }
     AttendancePunchImportRowError:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [row_number, code, message]
+      required: [row_number, source_rows, code, message]
       properties:
-        row_number: { type: integer }
+        row_number: { type: integer, minimum: 1 }
+        source_rows:
+          type: array
+          items: { type: integer, minimum: 1 }
         code: { type: string }
         message: { type: string }
     AttendanceReasonInput:
@@ -63928,6 +64084,7 @@ components:
                 table_version: { type: string, minLength: 1, maxLength: 120 }
                 monthly_income_tax_won: { type: integer, format: int64, minimum: 0 }
                 local_income_tax_won: { type: integer, format: int64, minimum: 0 }
+                certified_taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
 
         reconciliation:
           type: object

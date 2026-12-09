@@ -8,6 +8,7 @@ use axum::{
 };
 use console_kernel_core::KernelError;
 use console_orgchange_adapter_postgres::PgOrgChangeStore;
+use console_platform_auth::PasskeyService;
 use console_platform_authz::Principal;
 use serde::Deserialize;
 use serde_json::Value;
@@ -38,6 +39,7 @@ pub const ROUTE_PATHS: &[&str] = &[
 struct Approvals {
     pool: sqlx::PgPool,
     org_changes: PgOrgChangeStore,
+    passkey_step_up: Option<PasskeyService>,
 }
 
 const BOXES: [&str; 5] = ["pending", "upcoming", "requested", "reference", "completed"];
@@ -57,6 +59,7 @@ pub fn router(
     pool: sqlx::PgPool,
     org_changes: PgOrgChangeStore,
     verifier: Option<console_platform_auth::JwtVerifier>,
+    passkey_step_up: Option<PasskeyService>,
     released: bool,
 ) -> Router {
     console_platform_request_context::with_request_context(
@@ -78,6 +81,7 @@ pub fn router(
             .with_state(Approvals {
                 pool: pool.clone(),
                 org_changes,
+                passkey_step_up,
             }),
         verifier,
         pool,
@@ -101,14 +105,16 @@ async fn list(
                 let visible = org_change::visible(tx, &principal)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                let mut all = org_change::projected(tx, &principal, &q, visible)
+                let org_page = org_change::page(tx, &principal, &q, after, visible)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                let payroll_items = payroll_run::projected(tx, &principal, &q, None)
+                let payroll_page = payroll_run::page(tx, &principal, &q, after)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                all.extend(payroll_items);
-                Ok(sources::merge_page(all, &q, after))
+                Ok(sources::merge_bounded_pages(
+                    vec![org_page, payroll_page],
+                    &q,
+                ))
             })
         },
     )

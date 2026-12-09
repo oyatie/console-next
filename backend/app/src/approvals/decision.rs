@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The approval document's decision: an adapter over the source's own
-//! command, taken only where the document read offered it.
+//! command, taken only where the document read offered it, with fresh passkey
+//! step-up verification enforced before opening the write transaction.
+#[path = "decision_step_up.rs"]
+mod step_up;
+
+use self::step_up::{DecisionErr, verify_step_up};
 use super::document::{OPINION_MAX, SourceKey, missing, read, source_key};
 use super::*;
 use axum::response::{IntoResponse, Response};
 use console_orgchange_domain::StepDecisionCommand;
+use console_platform_auth::StepUpAssertionRequest;
 use console_settings_adapter_postgres::validate_reason_in_tx;
 use console_settings_domain::code_lists::ReasonDomain;
 use serde_json::json;
@@ -26,6 +32,8 @@ pub(super) struct DecisionRequest {
     pub opinion: String,
     pub reason_code: Option<String>,
     pub note: Option<String>,
+    #[serde(default)]
+    pub step_up: Option<StepUpAssertionRequest>,
 }
 
 /// What the decision will run with, settled in one snapshot with the read.
@@ -34,37 +42,33 @@ enum Admitted {
         request: Uuid,
         step: Uuid,
         command: StepDecisionCommand,
+        step_up_required: bool,
     },
     PayrollRun {
         run_id: Uuid,
         decision: Decision,
         reason_code: Option<String>,
         comment: Option<String>,
+        expected_step_id: Option<Uuid>,
+        expected_version: String,
+        step_up_required: bool,
     },
 }
 
-enum DecisionErr {
-    Kernel(KernelError),
-    OrgRefusal(console_orgchange_rest::OrgChangeRefusal),
-}
-
-impl DecisionErr {
-    fn into_response(self) -> Response {
+impl Admitted {
+    const fn step_up_required(&self) -> bool {
         match self {
-            Self::Kernel(k) => InboxError::from(k).into_response(),
-            Self::OrgRefusal(r) => r.into_response(),
-        }
-    }
-
-    fn into_kernel(self) -> KernelError {
-        match self {
-            Self::Kernel(k) => k,
-            Self::OrgRefusal(r) => KernelError::conflict(r.code().to_owned()).with_code(r.code()),
+            Self::OrgChange {
+                step_up_required, ..
+            }
+            | Self::PayrollRun {
+                step_up_required, ..
+            } => *step_up_required,
         }
     }
 }
 
-fn changed() -> KernelError {
+pub(super) fn changed() -> KernelError {
     KernelError::conflict("the approval document changed after it was read")
         .with_code("approval_document_changed")
 }
@@ -106,10 +110,12 @@ async fn decide(
     state: &Approvals,
     principal: &Principal,
     key: String,
-    body: DecisionRequest,
+    mut body: DecisionRequest,
 ) -> Result<Value, DecisionErr> {
     let target = source_key(&key).ok_or_else(|| DecisionErr::Kernel(missing()))?;
+    let step_up = body.step_up.take();
     let reader = principal.clone();
+    // Admit first so hidden/absent/stale documents return 404/409/422 before 428.
     let admitted = console_platform_db::with_org_locking_snapshot::<_, _, crate::error::AppError>(
         &state.pool,
         principal.org_id,
@@ -119,11 +125,16 @@ async fn decide(
     .map_err(|error| DecisionErr::Kernel(db(error)))?
     .map_err(DecisionErr::Kernel)?;
 
+    if admitted.step_up_required() {
+        verify_step_up(state, principal, step_up).await?;
+    }
+
     match admitted {
         Admitted::OrgChange {
             request,
             step,
             command,
+            ..
         } => {
             let decision_str = if command.returned {
                 "RETURNED"
@@ -157,6 +168,9 @@ async fn decide(
             decision,
             reason_code,
             comment,
+            expected_step_id,
+            expected_version,
+            ..
         } => {
             let decision_str = match decision {
                 Decision::Approve => "APPROVE",
@@ -170,6 +184,8 @@ async fn decide(
                 decision_str,
                 reason_code,
                 comment,
+                expected_step_id,
+                expected_version,
             )
             .await
             .map_err(DecisionErr::Kernel)
@@ -242,6 +258,7 @@ async fn admit(
         SourceKey::OrgChange(id) => Ok(Admitted::OrgChange {
             request: id,
             step,
+            step_up_required: body.decision == Decision::Approve && loaded.step_up_required,
             command: StepDecisionCommand {
                 approved: body.decision == Decision::Approve,
                 returned: body.decision == Decision::Return,
@@ -256,6 +273,9 @@ async fn admit(
             decision: body.decision,
             reason_code: reason.map(|r| r.code),
             comment: combined_memo,
+            expected_step_id: loaded.expected_step_id,
+            expected_version: loaded.version,
+            step_up_required: body.decision == Decision::Approve,
         }),
     }
 }

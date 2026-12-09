@@ -27,6 +27,7 @@
 mod locking_snapshot;
 pub use locking_snapshot::with_org_locking_snapshot;
 
+pub mod approval_heads;
 mod audit_batch_tx;
 mod audit_snapshot;
 pub mod audit_tx;

@@ -1938,7 +1938,7 @@ export interface paths {
         put?: never;
         /**
          * Decide the step of an approval document that awaits the caller
-         * @description An adapter over the source's own decision command (org change: decideOrgChangeApprovalStep), taken only where the document read offered my_actions.kind approve. Hidden and absent documents return the read's not_found first. A seen_fingerprint that no longer matches, or a source version that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. The source command then re-checks authority, separation of duties and step order and answers with its own codes. REJECT requires a reason_code of the org_change_reject catalog, with a note where the code requires one; the note and the opinion are both kept in the step's memo. RETURN is 422: no source takes a return yet. A repeated Idempotency-Key answers 409 command_applied.
+         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (payroll runs or step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key answers 409 command_applied.
          */
         post: operations["decideApprovalDocument"];
         delete?: never;
@@ -1993,6 +1993,23 @@ export interface paths {
         put?: never;
         /** Commit a server-validated monthly close */
         post: operations["closeAttendanceMonth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/closes/attest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a state-digest-bound second-person attestation for a monthly attendance close */
+        post: operations["attestAttendanceClose"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17837,10 +17854,12 @@ export interface components {
             seen_fingerprint: string;
             /** @description Optional; at most the document's opinion_max characters. */
             opinion?: string;
-            /** @description Required to reject; a code of my_actions.reject.reason_domain. */
+            /** @description Required to reject or return; a code of the action's reason_domain. */
             reason_code?: string;
             /** @description The reason's note; required where the code requires one. */
             note?: string;
+            /** @description Fresh passkey step-up assertion; required on APPROVE when step_up_required is true. */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         ApprovalDelegation: {
             id: components["schemas"]["Uuid"];
@@ -17902,7 +17921,8 @@ export interface components {
             route: {
                 /** Format: uuid */
                 id: string;
-                role_key: components["schemas"]["OrgChangeApprovalRoleKey"];
+                /** @description Role or head-resolver key for the approval step. */
+                role_key: string;
                 /** @enum {string} */
                 step_kind?: "APPROVE" | "AGREE" | "REFERENCE";
                 assignee: string;
@@ -17944,9 +17964,11 @@ export interface components {
             fingerprint: string;
             consequence: string;
             opinion_max: number;
-            /** @description What the viewer may decide now. approve carries reject, and return only where the source takes one (none does yet). Each names the consequence and the reason-code catalog domain its reason_code comes from. */
+            /** @description What the viewer may decide now. approve carries step_up_required, reject, and return where the source policy permits it. Each action names the consequence and the reason-code catalog domain its reason_code comes from. */
             my_actions: {
                 kind: string;
+                /** @description True when APPROVE requires a fresh passkey step-up assertion. */
+                step_up_required?: boolean;
                 reject?: {
                     consequence: string;
                     reason_domain: string;
@@ -18309,6 +18331,29 @@ export interface components {
             detail: string;
             ref?: string | null;
         };
+        AttendanceCloseAttestRequest: {
+            month: string;
+            /** @description Omit or pass null for organization-wide scope; otherwise pass the branch UUID. */
+            branch_scope?: components["schemas"]["Uuid"];
+        };
+        AttendanceCloseAttestation: {
+            id: components["schemas"]["Uuid"];
+            month: string;
+            /** @description org denotes organization-wide scope; otherwise the branch UUID. */
+            branch_scope: string;
+            attested_by: components["schemas"]["Uuid"];
+            state_digest: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC timestamp with Z suffix
+             */
+            attested_at: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC timestamp with Z suffix
+             */
+            expires_at: string;
+        };
         AttendanceCloseBoard: {
             month: string;
             items: components["schemas"]["AttendanceMonthCloseItem"][];
@@ -18329,14 +18374,19 @@ export interface components {
             other_close_holders?: number;
             second_person_required?: boolean;
             sole_holder_step_up_required?: boolean;
+            state_digest: string;
+            second_person_attestation?: components["schemas"]["AttendanceCloseAttestation"];
+            step_up_binding?: components["schemas"]["MobilePasskeyStepUpBinding"];
         };
         AttendanceCloseRequest: {
             month: string;
             /** @description Omit or pass null for organization-wide scope; otherwise pass the branch UUID. Responses serialize organization-wide scope as org. */
             branch_scope?: components["schemas"]["Uuid"];
             attest?: boolean | null;
-            second_attester_user_id?: components["schemas"]["Uuid"];
-            step_up_receipt_id?: components["schemas"]["Uuid"];
+            /** @description Server-recorded second-person attestation UUID bound to the current state digest. */
+            second_attestation_id?: components["schemas"]["Uuid"];
+            /** @description Bound passkey step-up envelope required when the caller is the sole authorized close-holder (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         AttendanceConflict: {
             employee_id: components["schemas"]["Uuid"];
@@ -18779,6 +18829,7 @@ export interface components {
             closed_at: string;
             amendments: components["schemas"]["AttendanceCloseAmendment"][];
             second_attester_user_id?: components["schemas"]["Uuid"];
+            second_attestation_id?: components["schemas"]["Uuid"];
             close_guard_mode?: string | null;
             step_up_receipt_id?: components["schemas"]["Uuid"];
         };
@@ -19003,6 +19054,7 @@ export interface components {
         };
         AttendancePunchBatchImportReceipt: {
             dry_run: boolean;
+            committed: boolean;
             batch_id?: components["schemas"]["Uuid"];
             filename: string;
             source: string;
@@ -19012,6 +19064,17 @@ export interface components {
             unchanged_cells: number;
             error_count: number;
             errors: components["schemas"]["AttendancePunchImportRowError"][];
+            long_spans: {
+                employee_id: components["schemas"]["Uuid"];
+                employee_number?: string | null;
+                /** Format: date */
+                work_date: string;
+                value: string;
+                span_minutes: number;
+                threshold_minutes: number;
+                source_rows: number[];
+                confirmed: boolean;
+            }[];
             closes: components["schemas"]["AttendanceMarkCounts"];
             opens: components["schemas"]["AttendanceMarkCounts"];
         };
@@ -19022,9 +19085,15 @@ export interface components {
             evidence_note?: string | null;
             /** @default false */
             dry_run: boolean;
+            confirmed_long_spans?: {
+                employee_id: components["schemas"]["Uuid"];
+                /** Format: date */
+                work_date: string;
+            }[];
         };
         AttendancePunchImportRowError: {
             row_number: number;
+            source_rows: number[];
             code: string;
             message: string;
         };
@@ -29915,6 +29984,8 @@ export interface components {
                     monthly_income_tax_won: number;
                     /** Format: int64 */
                     local_income_tax_won: number;
+                    /** Format: int64 */
+                    certified_taxable_won?: number | null;
                 };
             } & (unknown | unknown);
             reconciliation?: {
@@ -39458,6 +39529,15 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+            /** @description Fresh passkey step-up assertion is required (passkey_step_up_required). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Sanitized approvals.projection_unavailable; includes a support reference. */
             500: {
                 headers: {
@@ -39505,6 +39585,20 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            /** @description Uploaded punch file exceeds the 8 MiB limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                        };
+                    };
+                };
+            };
             422: components["responses"]["ValidationError"];
         };
     };
@@ -39585,6 +39679,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceMonthClose"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    attestAttendanceClose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceCloseAttestRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded close attestation */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCloseAttestation"];
                 };
             };
             401: components["responses"]["Unauthorized"];

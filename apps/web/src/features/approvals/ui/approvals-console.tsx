@@ -60,7 +60,9 @@ export function ConsoleApprovalsTable({
     return <EmptyState title={emptyTitle} reason={t("approvals.empty.reason")} />;
   }
 
-  const eligibleIds = items.filter(item => item.box === "pending" && !item.decision_refusal).map(item => item.id);
+  const eligibleIds = items
+    .filter(item => item.box === "pending" && !item.decision_refusal && !item.step_up_required)
+    .map(item => item.id);
   const checkedSet = new Set(checkedIds);
   const allChecked = eligibleIds.length > 0 && eligibleIds.every(id => checkedSet.has(id));
 
@@ -79,7 +81,7 @@ export function ConsoleApprovalsTable({
             fit: true,
             wide: true,
             cell: (item: ApprovalItem) =>
-              item.box === "pending" && !item.decision_refusal ? (
+              item.box === "pending" && !item.decision_refusal && !item.step_up_required ? (
                 <div role="presentation" onClick={e => e.stopPropagation()}>
                   <Check
                     aria-label={t("approvals.select.row", { title: item.title })}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Payroll approval document builder, detail snapshot, and decision execution.
+//! Payroll approval document builder, detail snapshot, and policy flags.
 use super::document::{Loaded, OPINION_MAX};
 use super::sources::ProjectedItem;
 use super::*;
@@ -19,7 +19,7 @@ pub(super) fn map_payroll_status(
 ) -> &'static str {
     match run_status {
         "SUBMITTED" => "IN_APPROVAL",
-        "APPROVED" | "SCHEDULED" => "APPROVED",
+        "APPROVED" | "DISBURSEMENT_SCHEDULED" => "APPROVED",
         "PAID" | "ISSUED" => "APPLIED",
         "REJECTED" if last_step_decision == Some("RETURNED") => "RETURNED",
         "REJECTED" => "REJECTED",
@@ -61,7 +61,7 @@ pub(super) fn build_projected_item(
     delegator_id: Option<Uuid>,
     delegator_json: Option<&Value>,
     via_delegation: bool,
-) -> Result<ProjectedItem, KernelError> {
+) -> Result<(ProjectedItem, bool), KernelError> {
     let id: Uuid = row.try_get("id").map_err(db)?;
     let run_status: String = row.try_get("status").map_err(db)?;
     let submitted_by: Uuid = row.try_get("submitted_by").map_err(db)?;
@@ -79,12 +79,15 @@ pub(super) fn build_projected_item(
     let net_sum: Option<i64> = row.try_get("net_sum").map_err(db)?;
     let due_at: Option<OffsetDateTime> = row.try_get("due_at").map_err(db)?;
     let current_assigned_id: Option<Uuid> = row.try_get("current_assigned_id").map_err(db)?;
+    let current_eligible_ids: Option<Vec<Uuid>> =
+        row.try_get("current_eligible_ids").map_err(db)?;
     let decided_count: i64 = row
         .try_get::<Option<i64>, _>("decided_count")
         .map_err(db)?
         .unwrap_or(0);
     let last_decision: Option<String> = row.try_get("last_decision").map_err(db)?;
     let raw_route: Option<Value> = row.try_get("route").map_err(db)?;
+    let has_real_steps = raw_route.is_some();
 
     let route = raw_route.unwrap_or_else(|| {
         if run_status == "SUBMITTED" {
@@ -136,9 +139,15 @@ pub(super) fn build_projected_item(
     let req_iso = sort_at
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default();
+    let delegator_matches_step = delegator_id.is_some_and(|did| {
+        current_assigned_id == Some(did)
+            || current_eligible_ids
+                .as_ref()
+                .is_some_and(|ids| ids.contains(&did))
+    });
     let show_delegate = box_name == "pending"
         && delegator_json.is_some()
-        && (via_delegation || (delegator_id.is_some() && current_assigned_id == delegator_id));
+        && (via_delegation || delegator_matches_step);
 
     let mut document = json!({
         "id": format!("payroll_run:{id}"),
@@ -153,7 +162,7 @@ pub(super) fn build_projected_item(
         "requested_at": req_iso,
         "due_at": due_iso,
         "revision": decided_count + 1,
-        "step_up_required": false,
+        "step_up_required": true,
         "delegated_from": show_delegate.then_some(delegator_json).flatten(),
         "facts": facts,
         "route": route,
@@ -162,34 +171,51 @@ pub(super) fn build_projected_item(
     if let Some(d) = pay_date {
         document["effective_date"] = json!(d.to_string());
     }
-    Ok(ProjectedItem {
-        id: format!("payroll_run:{id}"),
-        source_key: "payroll",
-        source_label: source_label_ko.to_owned(),
-        box_name: box_name.to_owned(),
-        sort_at,
-        sort_id: id,
-        document,
-    })
+    Ok((
+        ProjectedItem {
+            sort_at,
+            sort_id: id,
+            document,
+        },
+        has_real_steps,
+    ))
+}
+
+#[cfg(feature = "payroll")]
+async fn load_version_in_tx(
+    tx: &mut Tx<'_>,
+    org: OrgId,
+    run_id: Uuid,
+    fallback_revision: i64,
+) -> Result<String, KernelError> {
+    console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx(
+        tx,
+        *org.as_uuid(),
+        run_id,
+    )
+    .await
+    .map_err(db)
+    .map(|opt| opt.unwrap_or_else(|| fallback_revision.to_string()))
+}
+
+#[cfg(not(feature = "payroll"))]
+async fn load_version_in_tx(
+    _tx: &mut Tx<'_>,
+    _org: OrgId,
+    _run_id: Uuid,
+    fallback_revision: i64,
+) -> Result<String, KernelError> {
+    Ok(fallback_revision.to_string())
 }
 
 pub(super) async fn read(
     tx: &mut Tx<'_>,
     p: &Principal,
     id: Uuid,
-    key: String,
+    _key: String,
 ) -> Result<Option<Loaded>, KernelError> {
-    let q = ListQuery {
-        box_name: "pending".into(),
-        q: None,
-        source: Some("payroll".into()),
-        focus: Some(key),
-        cursor: None,
-        limit: Some(1),
-    };
-    let items = payroll_run::projected(tx, p, &q, Some(id)).await?;
     let org = p.org_id.to_string();
-    let Some(first) = items.into_iter().next() else {
+    let Some((first, has_real_steps)) = payroll_run::read_one(tx, p, id).await? else {
         let _ = approval_document_read::decide(&p.user_id.to_string(), &org, &org, false)
             .map_err(db)?;
         return Ok(None);
@@ -199,12 +225,15 @@ pub(super) async fn read(
     }
     let mut document = first.document;
     let revision = document["revision"].as_i64().unwrap_or(1);
+    let version = load_version_in_tx(tx, p.org_id, id, revision).await?;
     let mut facts_hash_input = document.clone();
     facts_hash_input["box"] = Value::Null;
     facts_hash_input["decision_refusal"] = Value::Null;
     facts_hash_input["delegated_from"] = Value::Null;
     let fingerprint = hex::encode(Sha256::digest(
-        json!([facts_hash_input, revision]).to_string().as_bytes(),
+        json!([facts_hash_input, revision, &version])
+            .to_string()
+            .as_bytes(),
     ));
     document["body"] = document["facts"].clone();
     document["fingerprint"] = json!(fingerprint);
@@ -234,12 +263,14 @@ pub(super) async fn read(
         if allow_ret {
             json!({
                 "kind": "approve",
+                "step_up_required": true,
                 "reject": { "consequence": "request_ends", "reason_domain": ReasonDomain::OrgChangeReject.as_str() },
                 "return": { "consequence": "back_to_drafter", "reason_domain": ReasonDomain::ApprovalReturn.as_str() },
             })
         } else {
             json!({
                 "kind": "approve",
+                "step_up_required": true,
                 "reject": { "consequence": "request_ends", "reason_domain": ReasonDomain::OrgChangeReject.as_str() },
             })
         }
@@ -248,8 +279,10 @@ pub(super) async fn read(
     };
     Ok(Some(Loaded {
         document,
-        version: revision.to_string(),
+        version,
         step,
+        expected_step_id: step.filter(|_| has_real_steps),
+        step_up_required: true,
     }))
 }
 
@@ -261,6 +294,10 @@ mod tests {
     fn maps_payroll_run_status_and_return_distinction() {
         assert_eq!(map_payroll_status("SUBMITTED", None), "IN_APPROVAL");
         assert_eq!(map_payroll_status("APPROVED", Some("APPROVED")), "APPROVED");
+        assert_eq!(
+            map_payroll_status("DISBURSEMENT_SCHEDULED", Some("APPROVED")),
+            "APPROVED"
+        );
         assert_eq!(map_payroll_status("PAID", Some("APPROVED")), "APPLIED");
         assert_eq!(map_payroll_status("REJECTED", Some("RETURNED")), "RETURNED");
         assert_eq!(map_payroll_status("REJECTED", Some("REJECTED")), "REJECTED");

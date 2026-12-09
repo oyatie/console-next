@@ -176,9 +176,7 @@ impl TargetKind {
     }
 }
 
-/// Ordered SoD chain roles (HR → finance → legal → executive), fixed in slice
-/// 1; the step table's `role_key TEXT + step_order` shape already accommodates
-/// a configurable approval matrix later without a migration.
+/// Ordered SoD chain roles and policy-resolved approver role keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalRoleKey {
@@ -186,6 +184,10 @@ pub enum ApprovalRoleKey {
     Finance,
     Legal,
     Executive,
+    OrgUnitHead,
+    ParentUnitHead,
+    WorkplaceHead,
+    NamedUser,
 }
 
 impl ApprovalRoleKey {
@@ -198,6 +200,10 @@ impl ApprovalRoleKey {
             Self::Finance => "finance",
             Self::Legal => "legal",
             Self::Executive => "executive",
+            Self::OrgUnitHead => "org_unit_head",
+            Self::ParentUnitHead => "parent_unit_head",
+            Self::WorkplaceHead => "workplace_head",
+            Self::NamedUser => "named_user",
         }
     }
 
@@ -207,9 +213,22 @@ impl ApprovalRoleKey {
             "finance" => Ok(Self::Finance),
             "legal" => Ok(Self::Legal),
             "executive" => Ok(Self::Executive),
+            "org_unit_head" => Ok(Self::OrgUnitHead),
+            "parent_unit_head" => Ok(Self::ParentUnitHead),
+            "workplace_head" => Ok(Self::WorkplaceHead),
+            "named_user" => Ok(Self::NamedUser),
             _ => Err(KernelError::conflict("unknown approval role key")),
         }
     }
+}
+
+/// Validates a persisted or policy-supplied approval role key (built-in, head-resolved, or custom).
+pub fn validate_approval_role_key(value: &str) -> Result<String, KernelError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 100 {
+        return Err(KernelError::conflict("invalid approval role key"));
+    }
+    Ok(trimmed.to_owned())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -70,12 +70,21 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
     let reader = principal.clone();
     let item_id = item.id.clone();
     let expected_revision = item.revision;
+    let item_decision = item.decision;
     let precheck = console_platform_db::with_org_locking_snapshot::<_, _, crate::error::AppError>(
         &state.pool,
         principal.org_id,
         move |tx| {
             Box::pin(async move {
-                Ok(precheck_item(tx, &reader, target, item_id, expected_revision).await)
+                Ok(precheck_item(
+                    tx,
+                    &reader,
+                    target,
+                    item_id,
+                    expected_revision,
+                    item_decision,
+                )
+                .await)
             })
         },
     )
@@ -116,6 +125,7 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
         },
         reason_code: item.reason_code,
         note,
+        step_up: None,
     };
 
     match decide_for_bulk(state, principal, item.id.clone(), req).await {
@@ -139,6 +149,7 @@ async fn precheck_item(
     target: SourceKey,
     key: String,
     expected_revision: i64,
+    decision: Decision,
 ) -> Result<Precheck, KernelError> {
     let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
         .fetch_one(tx.as_mut())
@@ -211,6 +222,13 @@ async fn precheck_item(
             message: "approval document not found".into(),
         });
     };
+    if decision == Decision::Approve && loaded.document["step_up_required"].as_bool() == Some(true)
+    {
+        return Ok(Precheck::Refused {
+            code: "step_up_required".into(),
+            message: "step-up verification is required; decide this document individually".into(),
+        });
+    }
     if loaded.document["revision"].as_i64() != Some(expected_revision) {
         return Ok(Precheck::Refused {
             code: "approval_document_changed".into(),
