@@ -37,6 +37,16 @@ pub const ME_TODO_REQUESTS_PATH: &str = "/api/v1/me/todos/requests";
 pub const ME_TODO_REQUEST_PATH_TEMPLATE: &str = "/api/v1/me/todos/requests/{todoId}";
 pub const ME_TODO_REQUEST_ASSIGNEES_PATH: &str = "/api/v1/me/todos/requests/assignees";
 
+pub const TODOS_ROUTE_PATHS: &[&str] = &[
+    ME_TODOS_PATH,
+    ME_TODO_DONE_PATH_TEMPLATE,
+    ME_TODO_PATH_TEMPLATE,
+    ME_TODO_RETURN_PATH_TEMPLATE,
+    ME_TODO_REQUESTS_PATH,
+    ME_TODO_REQUEST_PATH_TEMPLATE,
+    ME_TODO_REQUEST_ASSIGNEES_PATH,
+];
+
 /// Every route this face serves, as the single table [`router`] is built from.
 ///
 /// [`route_paths`] reads the same table, so the contract-coverage test compares

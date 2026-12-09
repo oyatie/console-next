@@ -122,8 +122,8 @@ test("a held role's edit names what each domain gains and loses", () => {
   ]);
 });
 
-const ALL_45_DOMAINS = [
-  "org", "hr_basic", "appointment", "exit", "attendance", "pay", "bank", "evaluation", "discipline", "sensitive",
+const ALL_46_DOMAINS = [
+  "org", "hr_basic", "appointment", "exit", "attendance", "leave", "pay", "bank", "evaluation", "discipline", "sensitive",
   "documents", "notice", "access", "audit", "integrity", "settings", "exceptions", "retention", "tenant",
   "support_access", "todo_request", "consulting", "consulting_actions", "inspection_scheduling", "inspection_rounds",
   "equipment_register", "equipment_import", "equipment_ledger", "equipment_quotes", "rental_observation",
@@ -132,25 +132,45 @@ const ALL_45_DOMAINS = [
   "order_target", "order_review", "plan_request", "plan_review",
 ] as const;
 
-test("every known domain including integrity maps to a named category and unknown domains fall back to other", () => {
-  expect(ALL_45_DOMAINS).toHaveLength(45);
-  for (const domain of ALL_45_DOMAINS) {
+test("every known domain including leave and integrity maps to a named category and unknown domains fall back to other", () => {
+  expect(ALL_46_DOMAINS).toHaveLength(46);
+  for (const domain of ALL_46_DOMAINS) {
     expect(domainGroup(domain)).not.toBe("other");
   }
+  expect(domainGroup("leave")).toBe("attendance_leave");
   expect(domainGroup("integrity")).toBe("governance");
   expect(domainGroup("rental_disposition")).toBe("equipment_rental");
   expect(domainGroup("order_review")).toBe("work_ops");
   expect(domainGroup("future_module_domain")).toBe("other");
 });
 
+test("sensitive field categories default to none assigned and leave approve grants without hr_basic", () => {
+  const catalog = [...ALL_46_DOMAINS].map((domain) =>
+    domain === "leave"
+      ? { domain, levels: ["approve"] as const }
+      : { domain, levels: LEVELS },
+  );
+  // A fresh role starts with zero sensitive clearances or domains assigned by default.
+  const emptyGrid = fromLines([]);
+  expect(emptyGrid).toEqual({});
+  expect(toLines(emptyGrid, catalog)).toEqual([]);
+  expect(emptyGrid.sensitive).toBeUndefined();
+
+  // Delegating leave approval produces only leave::approve without hr_basic or sensitive clearances.
+  const leaveOnly = toggle(emptyGrid, "leave", "approve");
+  expect(toLines(leaveOnly, catalog)).toEqual([{ domain: "leave", levels: ["approve"] }]);
+  expect(leaveOnly.hr_basic).toBeUndefined();
+  expect(leaveOnly.sensitive).toBeUndefined();
+});
+
 test("groupSellableDomains filters by search text and granted-only mode while preserving category order", () => {
-  const catalog = [...ALL_45_DOMAINS, "future_custom"].map((domain) => op(domain, ["view", "edit"]));
+  const catalog = [...ALL_46_DOMAINS, "future_custom"].map((domain) => op(domain, ["view", "edit"]));
   const allGroups = groupSellableDomains(catalog, undefined);
   expect(allGroups.map((g) => g.id)).toEqual([
     "org_hr", "attendance_leave", "payroll_finance", "governance", "work_ops", "equipment_rental", "other",
   ]);
   // Screenless domains (notice, todo_request) are excluded while future_custom stays selectable in other.
-  expect(allGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(44);
+  expect(allGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(45);
   expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toEqual(["future_custom"]);
 
   const byCode = groupSellableDomains(catalog, undefined, { query: "INTEGRITY" });

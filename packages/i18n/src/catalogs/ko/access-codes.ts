@@ -12,6 +12,8 @@ export const koAccessCodes: Record<keyof typeof enAccessCodes, string> = {
   "accessCodes.domain.exit.help": "퇴직 처리와 정산",
   "accessCodes.domain.attendance": "근태·휴가",
   "accessCodes.domain.attendance.help": "근태 기록과 휴가",
+  "accessCodes.domain.leave": "휴가 승인",
+  "accessCodes.domain.leave.help": "부여된 범위 내 휴가 신청 승인·반려",
   "accessCodes.domain.pay": "급여",
   "accessCodes.domain.pay.help": "연봉·수당과 급여 계산",
   "accessCodes.domain.bank": "계좌",

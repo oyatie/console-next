@@ -7,6 +7,7 @@ export const koOrgTree: Record<keyof typeof enOrgTree, string> = {
   "orgTree.history.renamed": "{date} 이름 변경 · {from} → {to}",
   "orgTree.history.moved": "{date} 이동 · {from} → {to}",
   "orgTree.history.dissolved": "{date} 폐지",
+  "orgTree.history.reactivated": "{date} 복원",
   "orgTree.history.meta": "{actor}님 · {at}",
   "orgTree.history.code": "{date} 코드 변경 · {from} → {to}",
   "orgTree.history.head": "{date} 부서장 지정 · {from} → {to}",

@@ -46,12 +46,12 @@ export function accountControl(page: Page) {
   return page.getByRole("banner").getByRole("button", signOutName).or(accountMenuTrigger(page));
 }
 
-/** Console's account menu trigger, named after the person: the collapsed button of a bar with no sign-out, other than the module overflow, scope switcher and apps launcher. */
+/** Console's account menu trigger, named after the person: the collapsed button of a bar with no sign-out, other than the module overflow, scope switcher, notifications bell and apps launcher. */
 const accountMenuTrigger = (page: Page) =>
   page.getByRole("banner")
     .filter({ hasNot: page.getByRole("button", signOutName) })
     .getByRole("button", { expanded: false, name: notOverflow })
-    .and(page.locator(":not(#console-apps-trigger):not(#console-scope-switcher)"));
+    .and(page.locator(":not(#console-apps-trigger):not(#console-scope-switcher):not(#console-notifications-bell)"));
 
 /** The bar's entry named after the signed-in person: Console's account menu trigger. */
 export const accountEntry = (page: Page) => accountMenuTrigger(page);

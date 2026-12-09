@@ -33,6 +33,9 @@ const ConsoleAppsLauncher = lazy(() =>
 const ConsoleScopeSwitcher = lazy(() =>
   chunk(import("./console-scope-switcher")).then(m => ({ default: m.ConsoleScopeSwitcher })),
 );
+const ConsoleNotificationsBell = lazy(() =>
+  chunk(import("./console-notifications-bell")).then(m => ({ default: m.ConsoleNotificationsBell })),
+);
 
 function formatTodayShort(locale: string): string {
   const iso = todayKst();
@@ -204,6 +207,11 @@ export function ConsoleTopBar({
           <div className={s.metaCluster}>
             <bdi className={s.dateText} data-held={held || undefined}>{formatTodayShort(i18n.locale)}</bdi>
             {!platform && !held ? <SupportAccessIndicator /> : null}
+            {!platform && !held ? (
+              <Suspense fallback={<div className={s.bellHold} aria-hidden="true" />}>
+                <ConsoleNotificationsBell />
+              </Suspense>
+            ) : null}
             <ConsoleAccountSlot id="console-top-account" name={displayName} />
           </div>
         </>

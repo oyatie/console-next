@@ -247,4 +247,10 @@ export const enAudit = {
   "audit.log.action.employee.export": "Export employee directory",
   "audit.log.action.privacy.request.decide": "Privacy rights request decided",
   "audit.log.action.attendance.close.confirm": "Attendance month closed",
+  "audit.log.action.audit.export": "Audit log exported",
+  "audit.log.export.csv": "Export CSV",
+  "audit.log.export.jsonl": "Export JSONL",
+  "audit.log.export.nextBatch": "Next export batch",
+  "audit.log.export.done": "Exported {count, number} audit records",
+  "audit.log.export.moreAvailable": "Exported {count, number} records · next cursor ready",
 } as const;

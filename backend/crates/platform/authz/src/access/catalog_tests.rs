@@ -161,3 +161,108 @@ fn field_operator_grants_are_independent() {
         Some((Domain::OrderRead, Level::View))
     );
 }
+
+#[test]
+fn leave_approve_grant_is_independent_of_employee_directory_manage() {
+    use crate::access::cedar::AccessSlice;
+    use crate::access::model::{HeldGrant, RoleLine};
+    use crate::access::tests::{subject, tree};
+    use console_kernel_core::BranchScope;
+    use uuid::Uuid;
+
+    assert_eq!(
+        normalize_levels(Domain::Leave, &[Level::Approve]),
+        Ok(vec![Level::Approve])
+    );
+    assert_eq!(
+        normalize_levels(Domain::Leave, &[Level::Edit]),
+        Err(CatalogError::LevelNotOffered)
+    );
+    assert_eq!(
+        tag(Feature::LeaveApprove),
+        Some((Domain::Leave, Level::Approve))
+    );
+
+    let t = tree();
+    let leave_grant = HeldGrant {
+        grant_id: Uuid::new_v4(),
+        role_id: Uuid::new_v4(),
+        role_version: 1,
+        lines: vec![RoleLine {
+            domain: Domain::Leave,
+            levels: vec![Level::Approve],
+        }],
+        scope: t.le(t.le_a),
+        branches: BranchScope::All,
+    };
+    let leave_slice =
+        AccessSlice::compile(&subject(&t, false, vec![leave_grant])).expect("compiles");
+    assert!(
+        leave_slice
+            .allows(Feature::LeaveApprove.as_str(), &t.le(t.le_a))
+            .unwrap()
+    );
+    assert!(leave_slice.allows("leave::approve", &t.le(t.le_a)).unwrap());
+    assert!(
+        !leave_slice
+            .allows(Feature::EmployeeDirectoryManage.as_str(), &t.le(t.le_a))
+            .unwrap(),
+        "leave:approve alone must never grant EmployeeDirectoryManage"
+    );
+
+    let hr_grant = HeldGrant {
+        grant_id: Uuid::new_v4(),
+        role_id: Uuid::new_v4(),
+        role_version: 1,
+        lines: vec![RoleLine {
+            domain: Domain::HrBasic,
+            levels: vec![Level::View, Level::Edit],
+        }],
+        scope: t.le(t.le_a),
+        branches: BranchScope::All,
+    };
+    let hr_slice = AccessSlice::compile(&subject(&t, false, vec![hr_grant])).expect("compiles");
+    assert!(
+        hr_slice
+            .allows(Feature::EmployeeDirectoryManage.as_str(), &t.le(t.le_a))
+            .unwrap()
+    );
+    assert!(
+        !hr_slice
+            .allows(Feature::LeaveApprove.as_str(), &t.le(t.le_a))
+            .unwrap(),
+        "hr_basic:edit alone must not imply leave:approve in the catalog"
+    );
+}
+
+#[test]
+fn sensitive_field_categories_and_clearances_default_to_none_assigned() {
+    use crate::Principal;
+    use crate::access::cedar::AccessSlice;
+    use crate::access::tests::{subject, tree};
+    use crate::cedar_pbac::{AuthorizationSubject, SubjectFreshness};
+    use console_kernel_core::{BranchScope, OrgId, UserId};
+    use std::collections::BTreeSet;
+
+    let principal = Principal::new(
+        UserId::new(),
+        OrgId::one(),
+        BTreeSet::new(),
+        BranchScope::All,
+    );
+    let default_subject = AuthorizationSubject::new(principal, SubjectFreshness::default());
+    assert!(
+        default_subject.clearance_keys.is_empty(),
+        "default authorization subject must carry zero sensitive clearance categories"
+    );
+
+    let t = tree();
+    let default_slice = AccessSlice::compile(&subject(&t, false, vec![])).expect("compiles");
+    for level in Domain::Sensitive.offered() {
+        let action = action_group(Domain::Sensitive, *level);
+        assert!(
+            !default_slice.allows(&action, &t.tenant()).unwrap(),
+            "default non-ops subject must have no {action} clearance assigned"
+        );
+    }
+}

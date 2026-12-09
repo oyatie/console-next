@@ -128,4 +128,10 @@ export const enOrgUnit = {
   "orgUnit.dissolve.loading": "the member list",
   "orgUnit.act.blocking": "{code} in progress",
   "orgUnit.fact.name": "Department name",
+  "orgUnit.act.reactivate": "Undo dissolve",
+  "orgUnit.reactivate.dissolvedChip": "Dissolved",
+  "orgUnit.reactivate.title": "Undo dissolution of {name}",
+  "orgUnit.reactivate.confirm": "Restore {name} as an active department under its current parent? Its revision history is preserved.",
+  "orgUnit.reactivate.submit": "Restore department",
+  "orgUnit.reactivate.done": "Restored {name}",
 } as const;

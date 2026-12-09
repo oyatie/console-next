@@ -177,6 +177,10 @@ export const eraseUnit = (key: string, id: string, version: number) =>
 export const dissolveUnit = (key: string, id: string, version: number) =>
   unwrap(api.POST("/api/v1/org-structure/units/{orgUnitId}/dissolve", { params: unitAt(key, id), body: { expected_version: version } }));
 
+/** Restores a dissolved department (post-go-live undo), pinned to the version read. */
+export const reactivateUnit = (key: string, id: string, version: number) =>
+  unwrap(api.POST("/api/v1/org-structure/units/{orgUnitId}/reactivate", { params: unitAt(key, id), body: { expected_version: version } }));
+
 /** A department's head and code, as their full new values (null clears), in either phase. */
 const setUnitDetails = (key: string, id: string, body: { expected_version: number; code: string | null; head_employee_id: string | null }) =>
   unwrap(api.PUT("/api/v1/org-structure/units/{orgUnitId}/details", { params: unitAt(key, id), body }));
@@ -188,92 +192,49 @@ export const appointHead = (key: string, unitId: string, employeeId: string | nu
 export type HeadTargetKind = "ORG_UNIT" | "WORKPLACE";
 export type HeadRole = "PRIMARY" | "CO_HEAD" | "ACTING";
 
-export type HeadAppointment = {
-  id: string;
-  target_kind: HeadTargetKind;
-  target_id: string;
-  employee_id: string;
-  employee_name: string | null;
-  head_role: HeadRole;
-  valid_from: string;
-  valid_to: string | null;
-  acting_for_appointment_id: string | null;
-  superseded_by: string | null;
-  note: string | null;
-  created_by: string | null;
-  active: boolean;
-};
-
-export type HeadAppointmentList = {
-  as_of: string;
-  items: HeadAppointment[];
-};
-
-export type AppointHeadInput = {
-  employee_id: string;
-  head_role: HeadRole;
-  valid_from?: string | null;
-  valid_to?: string | null;
-  acting_for_appointment_id?: string | null;
-  note?: string | null;
-};
-
-export type EndHeadInput = {
-  valid_to?: string | null;
-};
-
-type RawClient = {
-  GET: (path: string, init?: unknown) => Promise<{ data?: unknown; error?: unknown; response: Response }>;
-  POST: (path: string, init?: unknown) => Promise<{ data?: unknown; error?: unknown; response: Response }>;
-};
-const rawApi = () => api as unknown as RawClient;
+export type HeadAppointment = S["OrgUnitHeadAppointment"];
+export type HeadAppointmentList = S["OrgUnitHeadAppointmentList"];
+export type AppointHeadInput = S["AppointHeadRequest"];
+export type EndHeadInput = S["EndHeadRequest"];
 
 /** Active and historical head appointments for an org unit. */
 export const orgUnitHeadsQuery = (id: string, asOf?: string) => {
   const params = { path: { id }, query: asOf ? { as_of: asOf } : undefined };
-  return read(
-    "/api/v1/org-units/{id}/heads",
-    () => unwrap(rawApi().GET("/api/v1/org-units/{id}/heads", { params })) as Promise<HeadAppointmentList>,
-    params,
-  );
+  return get("/api/v1/org-units/{id}/heads", { params });
 };
 
 /** Active and historical head appointments for a workplace. */
 export const workplaceHeadsQuery = (workplaceId: string, asOf?: string) => {
   const params = { path: { workplaceId }, query: asOf ? { as_of: asOf } : undefined };
-  return read(
-    "/api/v1/workplaces/{workplaceId}/heads",
-    () => unwrap(rawApi().GET("/api/v1/workplaces/{workplaceId}/heads", { params })) as Promise<HeadAppointmentList>,
-    params,
-  );
+  return get("/api/v1/workplaces/{workplaceId}/heads", { params });
 };
 
 /** Appoint a primary, co-head, or dated acting head for an org unit. */
 export const appointOrgUnitHead = (key: string, id: string, body: AppointHeadInput) =>
   unwrap(
-    rawApi().POST("/api/v1/org-units/{id}/heads", {
+    api.POST("/api/v1/org-units/{id}/heads", {
       params: { path: { id }, header: { "Idempotency-Key": key } },
       body,
     }),
-  ) as Promise<HeadAppointment>;
+  );
 
 /** Appoint a primary, co-head, or dated acting head for a workplace. */
 export const appointWorkplaceHead = (key: string, workplaceId: string, body: AppointHeadInput) =>
   unwrap(
-    rawApi().POST("/api/v1/workplaces/{workplaceId}/heads", {
+    api.POST("/api/v1/workplaces/{workplaceId}/heads", {
       params: { path: { workplaceId }, header: { "Idempotency-Key": key } },
       body,
     }),
-  ) as Promise<HeadAppointment>;
+  );
 
 /** End an existing org-unit or workplace head appointment on an optional inclusive date. */
 export const endOrgHeadAppointment = (key: string, appointmentId: string, body: EndHeadInput = {}) =>
   unwrap(
-    rawApi().POST("/api/v1/org-heads/{appointmentId}/end", {
+    api.POST("/api/v1/org-heads/{appointmentId}/end", {
       params: { path: { appointmentId }, header: { "Idempotency-Key": key } },
       body,
     }),
-  ) as Promise<HeadAppointment>;
+  );
 
 
 /** Every scheduled action for one unit, read atomically before the timeline is shown. */

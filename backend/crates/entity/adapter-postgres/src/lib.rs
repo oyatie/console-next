@@ -54,6 +54,7 @@ mod org_details;
 mod org_end;
 mod org_ops;
 mod org_position;
+mod org_reactivate;
 mod org_tree;
 mod org_units;
 mod org_usage;

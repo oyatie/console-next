@@ -1,6 +1,10 @@
 //! App-level audit log and audit-chain attestation endpoints.
 
 mod context;
+pub(crate) mod export;
+mod export_format;
+
+pub use export::AUDIT_EXPORT_ROUTE_PATH;
 
 use crate::error::AppError;
 use crate::http::error::ApiError;
@@ -24,7 +28,11 @@ const MAX_AUDIT_LIMIT: i64 = 200;
 
 pub const AUDIT_ROUTE_PATH: &str = "/api/audit";
 pub const AUDIT_ATTESTATION_ROUTE_PATH: &str = "/api/v1/audit/attestation";
-pub const AUDIT_ROUTE_PATHS: &[&str] = &[AUDIT_ROUTE_PATH, AUDIT_ATTESTATION_ROUTE_PATH];
+pub const AUDIT_ROUTE_PATHS: &[&str] = &[
+    AUDIT_ROUTE_PATH,
+    AUDIT_ATTESTATION_ROUTE_PATH,
+    AUDIT_EXPORT_ROUTE_PATH,
+];
 
 #[derive(Debug, Deserialize, Clone)]
 pub(crate) struct AuditQuery {

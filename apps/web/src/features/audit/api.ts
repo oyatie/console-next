@@ -82,3 +82,64 @@ const timestampedEvidencePath = "/api/v1/evidence/objects/timestamped";
 export const timestampedEvidenceCapability = get(timestampedEvidencePath);
 export const uploadTimestampedEvidence = (body: components["schemas"]["TimestampedEvidenceUpload"], key: string) =>
   unwrap(api.POST(timestampedEvidencePath, { params: { header: { "Idempotency-Key": key } }, body }));
+
+export type AuditExportFormat = "csv" | "jsonl";
+export type AuditExportParams = {
+  format: AuditExportFormat;
+  target_type?: string;
+  target_id?: string;
+  actor?: string;
+  trace_id?: string;
+  from?: string;
+  to?: string;
+  cursor?: string;
+  limit?: number;
+};
+
+export type AuditExportResult = {
+  blob: Blob;
+  nextCursor: string | null;
+  count: number;
+  filename: string;
+};
+
+export function buildAuditExportQuery(params: AuditExportParams): Record<string, string | number> {
+  const query: Record<string, string | number> = { format: params.format };
+  if (params.target_type) query.target_type = params.target_type;
+  if (params.target_id) query.target_id = params.target_id;
+  if (params.actor) query.actor = params.actor;
+  if (params.trace_id) query.trace_id = params.trace_id;
+  if (params.from) query.from = params.from;
+  if (params.to) query.to = params.to;
+  if (params.cursor) query.cursor = params.cursor;
+  if (params.limit !== undefined) query.limit = params.limit;
+  return query;
+}
+
+export function parseAuditExportHeaders(
+  headers: Headers,
+  format: AuditExportFormat,
+): Omit<AuditExportResult, "blob"> {
+  const rawNext = headers.get("x-next-cursor")?.trim() ?? "";
+  const rawCount = Number.parseInt(headers.get("x-export-count") ?? "0", 10);
+  const disposition = headers.get("content-disposition") ?? "";
+  const match = disposition.match(/filename="([^"]+)"/);
+  return {
+    nextCursor: rawNext || null,
+    count: Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : 0,
+    filename: match?.[1] ?? `audit-export.${format}`,
+  };
+}
+
+/** Cursor-paginated SIEM export of audit events preserving active filters; server records an audit.export event. */
+export async function exportAuditLog(params: AuditExportParams): Promise<AuditExportResult> {
+  const res = await api.GET("/api/v1/audit/export", {
+    params: { query: buildAuditExportQuery(params) as paths["/api/v1/audit/export"]["get"]["parameters"]["query"] },
+    parseAs: "blob",
+  });
+  const blob = await unwrap(Promise.resolve(res as { data?: Blob; error?: unknown; response: Response }));
+  return {
+    blob,
+    ...parseAuditExportHeaders(res.response.headers, params.format),
+  };
+}

@@ -31,6 +31,28 @@ impl PgLeaveStore {
         request_branch: Option<Uuid>,
         target_branch: Option<Uuid>,
     ) -> Result<(), PgLeaveError> {
+        self.require_access(actor, employee, request_branch, target_branch, false)
+            .await
+    }
+
+    pub(super) async fn require_decision(
+        &self,
+        actor: UserId,
+        employee: Uuid,
+        request_branch: Option<Uuid>,
+    ) -> Result<(), PgLeaveError> {
+        self.require_access(actor, employee, request_branch, None, true)
+            .await
+    }
+
+    async fn require_access(
+        &self,
+        actor: UserId,
+        employee: Uuid,
+        request_branch: Option<Uuid>,
+        target_branch: Option<Uuid>,
+        allow_leave_approve: bool,
+    ) -> Result<(), PgLeaveError> {
         let org = current_org().map_err(KernelError::from)?;
         with_org_conn::<_, _, PgLeaveError>(&self.pool, org, move |tx| {
             Box::pin(async move {
@@ -80,6 +102,13 @@ impl PgLeaveStore {
                     }
                 }
                 for (node, branch) in nodes {
+                    let approves = if allow_leave_approve {
+                        facts
+                            .authorize(Feature::LeaveApprove.as_str(), node)
+                            .map_err(|error| KernelError::internal(error.to_string()))?
+                    } else {
+                        false
+                    };
                     let manages = facts
                         .authorize(Feature::EmployeeDirectoryManage.as_str(), node)
                         .map_err(|error| KernelError::internal(error.to_string()))?;
@@ -91,10 +120,11 @@ impl PgLeaveStore {
                     .bind(branch)
                     .fetch_one(tx.as_mut())
                     .await?;
-                    if !leave_manage::decide(
+                    if !leave_manage::decide_with_approval(
                         &actor.to_string(),
                         &org.to_string(),
                         &roles,
+                        approves,
                         manages,
                         member,
                     )

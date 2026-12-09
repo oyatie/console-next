@@ -81,6 +81,7 @@ mod registration_check_schedule;
 mod workplace_close_schedule;
 
 pub use crate::audit_api::AUDIT_ATTESTATION_ROUTE_PATH;
+pub use crate::audit_api::AUDIT_EXPORT_ROUTE_PATH;
 pub use crate::audit_api::AUDIT_ROUTE_PATH;
 pub use crate::audit_api::AUDIT_ROUTE_PATHS;
 pub use crate::config::AppConfig;

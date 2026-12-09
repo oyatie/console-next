@@ -30,11 +30,11 @@ use console_kernel_core::{
     BranchScope, Date, ErrorKind, KernelError, LeaveRequestId, OrgId, UserId,
 };
 use console_leave_application::{
-    CreateLeaveRequestCommand, DecideLeaveRequestCommand, ImportEmployeeLeaveBalanceCommand,
-    ImportEmployeeLeaveBalanceResult, LeaveBalancePage, LeaveBalanceTone, LeaveBalanceView,
-    LeaveChargeResolutionView, LeaveRequestPage, LeaveRequestView, ListLeaveRequestsQuery,
-    ListSelfLeaveRequestsQuery, ProposeAlternateDatesCommand, ResolveLeaveChargeCommand,
-    SelfLeaveBalanceView, SelfLeaveFilingState,
+    CreateLeaveRequestCommand, DecideLeaveRequestCommand, ExactLeaveBalance,
+    ImportEmployeeLeaveBalanceCommand, ImportEmployeeLeaveBalanceResult, LeaveBalancePage,
+    LeaveBalanceView, LeaveChargeResolutionView, LeaveRequestPage, LeaveRequestView,
+    ListLeaveRequestsQuery, ListSelfLeaveRequestsQuery, ProposeAlternateDatesCommand,
+    ResolveLeaveChargeCommand, SelfLeaveBalanceView, SelfLeaveFilingState, micros_to_boundary_f64,
 };
 pub use console_leave_application::{LeaveChargeFuture, ResolveLeaveChargeQuery, WorkCalendarPort};
 use console_leave_domain::{
@@ -49,7 +49,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 
 const REQUEST_COLUMNS: &str = "id, branch_id, requester_user_id, subject_employee_id, leave_type, \
-     COALESCE(charge_units, legacy_days)::float8 AS days, \
+     (COALESCE(charge_units, legacy_days) * 1000000)::bigint AS days_micros, \
      CASE WHEN charge_units IS NULL THEN NULL ELSE (charge_units * 1000000)::bigint END AS charge_micros, \
      charge_state, charge_review_reasons, request_version, charge_version, partial_day_period, \
      (SELECT server_digest FROM leave_charge_resolutions lcr \
@@ -870,6 +870,22 @@ impl PgLeaveStore {
         row.as_ref().map(request_from_row).transpose()
     }
 
+    async fn fetch_decidable_request(
+        &self,
+        org: OrgId,
+        id: LeaveRequestId,
+        actor: UserId,
+    ) -> Result<LeaveRequestView, PgLeaveError> {
+        let request = self.fetch_request(org, id).await?.ok_or_else(|| {
+            KernelError::forbidden(
+                "leave management is not permitted at this employee or routing scope",
+            )
+        })?;
+        self.require_decision(actor, request.subject_employee_id, Some(request.branch_id))
+            .await?;
+        Ok(request)
+    }
+
     async fn fetch_managed_request(
         &self,
         org: OrgId,
@@ -904,9 +920,9 @@ impl PgLeaveStore {
             Box::pin(async move {
                 let mut builder = QueryBuilder::<Postgres>::new(
                     "SELECT pe.id, pe.name, pe.org_unit, \
-                            COALESCE(pe.leave_accrued, 0)::float8 AS grant_days, \
-                            COALESCE(pe.leave_used, 0)::float8 AS used_days, \
-                            COALESCE(pe.leave_remaining, 0)::float8 AS left_days, \
+                            (COALESCE(pe.leave_accrued, 0) * 1000000)::bigint AS grant_micros, \
+                            (COALESCE(pe.leave_used, 0) * 1000000)::bigint AS used_micros, \
+                            (COALESCE(pe.leave_remaining, 0) * 1000000)::bigint AS left_micros, \
                             linked.user_id AS target_user_id, \
                             COALESCE(linked.branch_id, pe.home_branch_id) AS branch_id \
                      FROM person_employees_current pe \
@@ -1098,6 +1114,8 @@ fn request_from_row(row: &sqlx::postgres::PgRow) -> Result<LeaveRequestView, PgL
     let charge_resolved_by: Option<uuid::Uuid> = row.try_get("charge_resolved_by")?;
     let charge_resolution_origin: Option<String> = row.try_get("charge_resolution_origin")?;
     let ap_run_id: Option<uuid::Uuid> = row.try_get("ap_run_id")?;
+    let days_micros: i64 = row.try_get("days_micros")?;
+    let days_exact = LeaveBalanceAmount::from_micros(days_micros)?;
     let charge_micros: Option<i64> = row.try_get("charge_micros")?;
     let review_reasons: Vec<String> = row.try_get("charge_review_reasons")?;
     Ok(LeaveRequestView {
@@ -1106,7 +1124,7 @@ fn request_from_row(row: &sqlx::postgres::PgRow) -> Result<LeaveRequestView, PgL
         requester_user_id: UserId::from_uuid(row.try_get("requester_user_id")?),
         subject_employee_id: row.try_get("subject_employee_id")?,
         leave_type: LeaveType::parse(row.try_get::<String, _>("leave_type")?.as_str())?,
-        days: row.try_get("days")?,
+        days: micros_to_boundary_f64(days_exact.micros()),
         charge_units: charge_micros.map(LeaveUnits::from_micros).transpose()?,
         charge_state: LeaveChargeState::parse(row.try_get::<String, _>("charge_state")?.as_str())?,
         charge_review_reasons: review_reasons
@@ -1160,36 +1178,18 @@ fn optional_units(
 }
 
 fn balance_from_row(row: &sqlx::postgres::PgRow) -> Result<LeaveBalanceView, PgLeaveError> {
-    let (grant, used, left): (f64, f64, f64) = (
-        row.try_get("grant_days")?,
-        row.try_get("used_days")?,
-        row.try_get("left_days")?,
-    );
-    Ok(LeaveBalanceView {
-        employee_id: row.try_get("id")?,
-        name: row.try_get("name")?,
-        team: row.try_get("org_unit")?,
-        grant,
-        used,
-        left,
-        tone: balance_tone(grant, used, left),
-        target_user_id: row.try_get("target_user_id")?,
-        branch_id: row.try_get("branch_id")?,
-    })
-}
-
-/// Bucket a balance for the bar color + promotion flag, mirroring the prototype:
-/// mostly-unused (used < 50% of grant) ⇒ `promote` (promotion target); nearly-exhausted
-/// (≤ 2 days left) ⇒ `low`; otherwise `ok`.
-// fixed thresholds; move to org policy if HR wants them configurable.
-fn balance_tone(grant: f64, used: f64, left: f64) -> LeaveBalanceTone {
-    if grant > 0.0 && used / grant < 0.5 {
-        LeaveBalanceTone::Promote
-    } else if left <= 2.0 {
-        LeaveBalanceTone::Low
-    } else {
-        LeaveBalanceTone::Ok
-    }
+    let exact = ExactLeaveBalance::from_micros(
+        row.try_get("grant_micros")?,
+        row.try_get("used_micros")?,
+        row.try_get("left_micros")?,
+    )?;
+    Ok(exact.to_view(
+        row.try_get("id")?,
+        row.try_get("name")?,
+        row.try_get("org_unit")?,
+        row.try_get("target_user_id")?,
+        row.try_get("branch_id")?,
+    ))
 }
 
 #[cfg(test)]

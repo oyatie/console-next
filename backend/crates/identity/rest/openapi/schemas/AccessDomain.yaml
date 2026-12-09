@@ -6,6 +6,7 @@ x-extensible-enum:
 - appointment
 - exit
 - attendance
+- leave
 - pay
 - bank
 - evaluation

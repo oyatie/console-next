@@ -94,6 +94,7 @@ const DOMAIN_GROUP_MAP: Readonly<Record<string, Exclude<DomainGroupId, "other">>
   notice: "org_hr",
   todo_request: "org_hr",
   attendance: "attendance_leave",
+  leave: "attendance_leave",
   pay: "payroll_finance",
   bank: "payroll_finance",
   sensitive: "payroll_finance",

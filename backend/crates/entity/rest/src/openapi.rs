@@ -489,6 +489,15 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/org-structure/units/{orgUnitId}/reactivate",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__org-structure__units__orgUnitId__reactivate.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/org-units/{id}/heads",
         operations: &[
             Operation {
