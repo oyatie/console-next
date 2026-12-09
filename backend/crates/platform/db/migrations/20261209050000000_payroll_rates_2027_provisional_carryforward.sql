@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: expand — Carry forward latest promulgated 2026 statutory rows into 2027 provisionally (pay on time and settle later).
+-- migration-class: contract — Carry forward latest promulgated 2026 statutory rows into 2027 provisionally (pay on time and settle later).
 -- migration-backfill: Insert provisional 2027 KR statutory rows for LTC, health premium band, and simplified withholding table, and update 2027 health and employment insurance provenance notes.
 INSERT INTO payroll_statutory_rates (
     country_code, code, effective_from, effective_to_exclusive, rate_num, rate_den,
