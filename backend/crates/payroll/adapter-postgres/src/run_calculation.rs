@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #[path = "run_calculation_helpers.rs"]
 mod helpers;
-
-use console_payroll_domain::retro::fold_retro_into_amounts;
+#[path = "run_calculation_retro.rs"]
+mod retro_calc;
 
 use super::*;
 use crate::contract_source::{active_contract_terms_in_tx, apply_contract_terms_to_canonical_rows};
 use crate::retro::retro_totals_by_employee_in_tx;
 use helpers::{carry_held_exceptions_in_tx, record_overtime_exception_in_tx, write_line_blockers};
+use retro_calc::compute_line_with_retro;
 
 pub async fn calculate_run_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -106,36 +107,51 @@ pub async fn calculate_run_in_tx(
         let mut amounts: Option<SourceAmounts> = None;
         let mut wage_source_kind: Option<&'static str> = None;
         if blockers.is_empty() {
-            let (canonical_rows, kind) = if let Some(figures) = verified {
-                (vec![json!({ "payroll": figures })], "WAGE_SOURCE_OVERRIDE")
-            } else if import_row_ids.is_empty() {
-                (Vec::new(), "CONTRACT_TERMS")
-            } else {
-                let raw_rows: Vec<Value> = sqlx::query_scalar(
-                    "SELECT canonical_row FROM data_import_rows WHERE id = ANY($1)",
-                )
-                .bind(&import_row_ids)
-                .fetch_all(tx.as_mut())
-                .await?;
-                let (enriched, used_contract) =
-                    apply_contract_terms_to_canonical_rows(raw_rows, contract_terms.as_ref());
-                let kind = if used_contract {
-                    "CONTRACT_TERMS"
+            let source_result: Result<(Vec<Value>, &'static str), &'static str> =
+                if let Some(figures) = verified {
+                    Ok((vec![json!({ "payroll": figures })], "WAGE_SOURCE_OVERRIDE"))
+                } else if import_row_ids.is_empty() {
+                    Ok((Vec::new(), "CONTRACT_TERMS"))
                 } else {
-                    "IMPORT_LEDGER"
+                    let raw_rows: Vec<Value> = sqlx::query_scalar(
+                        "SELECT canonical_row FROM data_import_rows WHERE id = ANY($1)",
+                    )
+                    .bind(&import_row_ids)
+                    .fetch_all(tx.as_mut())
+                    .await?;
+                    apply_contract_terms_to_canonical_rows(raw_rows, contract_terms.as_ref()).map(
+                        |(enriched, used_contract)| {
+                            let kind = if used_contract {
+                                "CONTRACT_TERMS"
+                            } else {
+                                "IMPORT_LEDGER"
+                            };
+                            (enriched, kind)
+                        },
+                    )
                 };
-                (enriched, kind)
-            };
-            wage_source_kind = Some(kind);
-            match select_source_amounts(&canonical_rows) {
-                Ok(mut selected) => {
-                    if selected.base_pay_won.is_none()
-                        && let Some(base) = contract_terms.as_ref().and_then(|c| c.monthly_base_won)
-                        && base <= selected.gross_won
-                    {
-                        selected.base_pay_won = Some(base);
+            match source_result {
+                Ok((canonical_rows, kind)) => {
+                    wage_source_kind = Some(kind);
+                    match select_source_amounts(&canonical_rows) {
+                        Ok(mut selected) => {
+                            if selected.base_pay_won.is_none()
+                                && let Some(contract) = contract_terms.as_ref()
+                                && contract.covers_full_period
+                                && let Some(base) = contract.monthly_base_won
+                                && base
+                                    .checked_add(selected.overtime_pay_won.unwrap_or(0))
+                                    .and_then(|v| {
+                                        v.checked_add(selected.meal_allowance_won.unwrap_or(0))
+                                    })
+                                    .is_some_and(|total| total <= selected.gross_won)
+                            {
+                                selected.base_pay_won = Some(base);
+                            }
+                            amounts = Some(selected);
+                        }
+                        Err(blocker) => blockers.push(blocker.to_owned()),
                     }
-                    amounts = Some(selected);
                 }
                 Err(blocker) => blockers.push(blocker.to_owned()),
             }
@@ -151,35 +167,19 @@ pub async fn calculate_run_in_tx(
                 .and_then(|emp_id| retro_by_employee.get(&emp_id))
                 .copied()
                 .unwrap_or_default();
-            match fold_retro_into_amounts(
-                amounts.gross_won,
-                amounts.taxable_won,
-                amounts.base_pay_won,
-                amounts.overtime_pay_won,
-                &retro,
-            )
-            .and_then(|folded| {
-                let calc = console_payroll_domain::build_line_calculation_for_assessment(
-                    LineCalculationInput {
-                        pay_date: run.pay_date.unwrap_or(run.period_end),
-                        gross_won: folded.gross_won,
-                        taxable_won: folded.taxable_won,
-                        pension_standard_monthly_income_won: amounts
-                            .pension_standard_monthly_income_won,
-                        tax_row: amounts.tax_row,
-                    },
-                    run.period_end,
-                )?;
-                Ok((folded, calc))
-            }) {
-                Ok((folded, calc)) => {
+            let meal_allowance_won = amounts.meal_allowance_won;
+            let pay_date = run.pay_date.unwrap_or(run.period_end);
+            match compute_line_with_retro(pay_date, run.period_end, amounts, &retro) {
+                Ok(computed) => {
                     let breakdown = [
-                        folded.base_pay_won,
-                        folded.overtime_pay_won,
-                        amounts.meal_allowance_won,
-                        folded.taxable_won,
+                        computed.folded.base_pay_won,
+                        computed.folded.overtime_pay_won,
+                        meal_allowance_won,
+                        computed.folded.taxable_won,
                     ];
-                    let deductions: Vec<Value> = calc
+                    let effective_annex_url = computed.resolved_annex_url.or(annex_url.as_deref());
+                    let deductions: Vec<Value> = computed
+                        .calc
                         .lines
                         .iter()
                         .map(|line| {
@@ -187,7 +187,7 @@ pub async fn calculate_run_in_tx(
                                 "code": deduction_code_str(line.code),
                                 "label_ko": line.label_ko,
                                 "amount_won": line.amount_won,
-                                "source_url": match (line.code, annex_url.as_deref()) {
+                                "source_url": match (line.code, effective_annex_url) {
                                     (DeductionCode::IncomeTax, Some(url)) => url,
                                     (DeductionCode::LocalIncomeTax, Some(_)) => console_payroll_domain::local_income_tax_instrument().url,
                                     _ => line.source_url,
@@ -195,17 +195,17 @@ pub async fn calculate_run_in_tx(
                             })
                         })
                         .collect();
-                    let retro_won =
-                        (folded.retro_adjustment_won != 0).then_some(folded.retro_adjustment_won);
+                    let retro_won = (computed.folded.retro_adjustment_won != 0)
+                        .then_some(computed.folded.retro_adjustment_won);
                     insert_line_calculation_in_tx(
                         tx,
                         line_id,
                         version,
-                        calc.gross_won,
+                        computed.calc.gross_won,
                         &deductions,
-                        calc.total_employee_deductions_won,
-                        calc.net_won,
-                        &calc.tax_table_version,
+                        computed.calc.total_employee_deductions_won,
+                        computed.calc.net_won,
+                        &computed.calc.tax_table_version,
                         breakdown,
                         employer,
                         retro_won,
@@ -221,8 +221,8 @@ pub async fn calculate_run_in_tx(
                     .execute(tx.as_mut())
                     .await?;
                 }
-                Err(err) => {
-                    blockers.push(format!("CALCULATION_REJECTED: {}", err.message));
+                Err(blocker) => {
+                    blockers.push(blocker);
                     blocked += 1;
                     write_line_blockers(tx, line_id, &blockers).await?;
                 }

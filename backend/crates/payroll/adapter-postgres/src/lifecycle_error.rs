@@ -27,6 +27,10 @@ pub enum LifecycleError {
     InvalidTransition(String),
     #[error("payslip release gate is not satisfied: {0}")]
     LegalGate(String),
+    #[error("payroll run changed after it was read")]
+    StaleVersion,
+    #[error("{0}")]
+    ApprovalHeadUnresolved(String),
     #[error("{0}")]
     Validation(String),
     #[error(transparent)]
@@ -61,6 +65,10 @@ impl LifecycleError {
             Self::SodViolation => KernelError::conflict(message).with_code("sod_violation"),
             Self::NothingCalculated => {
                 KernelError::conflict(message).with_code("nothing_calculated")
+            }
+            Self::StaleVersion => KernelError::conflict(message).with_code("stale_version"),
+            Self::ApprovalHeadUnresolved(_) => {
+                KernelError::conflict(message).with_code("approval_head_unresolved")
             }
             Self::NotFound => KernelError::not_found("run not found"),
             Self::Validation(_) => KernelError::validation(message),

@@ -71,6 +71,37 @@ pub(crate) fn deduction_won(deductions: Option<&Value>, code: &str) -> i64 {
         .unwrap_or(0)
 }
 
+/// Computes `other_allowance_won` in `i128` while failing closed if itemized
+/// components exceed `gross_won`. Returns `None` when no current-period
+/// itemized earnings breakdown is present.
+pub fn compute_other_allowance_won(
+    gross_won: Option<i64>,
+    base_pay_won: Option<i64>,
+    overtime_pay_won: Option<i64>,
+    meal_allowance_won: Option<i64>,
+    retro_adjustment_won: Option<i64>,
+) -> Result<Option<i64>, LifecycleError> {
+    let Some(gross) = gross_won else {
+        return Ok(None);
+    };
+    if base_pay_won.is_none() && overtime_pay_won.is_none() && meal_allowance_won.is_none() {
+        return Ok(None);
+    }
+    let itemized_sum = i128::from(base_pay_won.unwrap_or(0))
+        + i128::from(overtime_pay_won.unwrap_or(0))
+        + i128::from(meal_allowance_won.unwrap_or(0))
+        + i128::from(retro_adjustment_won.unwrap_or(0));
+    let rem = i128::from(gross) - itemized_sum;
+    if rem < 0 {
+        return Err(LifecycleError::InvalidState(
+            "wage ledger itemized components exceed gross pay".into(),
+        ));
+    }
+    let other = i64::try_from(rem)
+        .map_err(|_| LifecycleError::InvalidState("wage ledger other allowance overflow".into()))?;
+    Ok(Some(other))
+}
+
 pub async fn load_wage_ledger_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -150,11 +181,13 @@ pub async fn load_wage_ledger_in_tx(
         let tax_table_version: Option<String> = row.try_get("tax_table_version")?;
         let wage_source_kind: Option<String> = row.try_get("wage_source_kind")?;
 
-        let itemized_sum = base_pay_won.unwrap_or(0)
-            + overtime_pay_won.unwrap_or(0)
-            + meal_allowance_won.unwrap_or(0)
-            + retro_adjustment_won.unwrap_or(0);
-        let other_allowance_won = gross_won.and_then(|g| g.checked_sub(itemized_sum));
+        let other_allowance_won = compute_other_allowance_won(
+            gross_won,
+            base_pay_won,
+            overtime_pay_won,
+            meal_allowance_won,
+            retro_adjustment_won,
+        )?;
 
         if let Some(g) = gross_won {
             total_gross += i128::from(g);
@@ -225,9 +258,85 @@ pub async fn load_wage_ledger_in_tx(
         run_status,
         statutory_basis: "Labor Standards Act Art. 48 / Enforcement Decree Art. 27".to_owned(),
         employee_count: ledger_rows.len(),
-        total_gross_won: i64::try_from(total_gross).unwrap_or(i64::MAX),
-        total_deductions_won: i64::try_from(total_deductions).unwrap_or(i64::MAX),
-        total_net_won: i64::try_from(total_net).unwrap_or(i64::MAX),
+        total_gross_won: i64::try_from(total_gross)
+            .map_err(|_| LifecycleError::InvalidState("wage ledger total gross overflow".into()))?,
+        total_deductions_won: i64::try_from(total_deductions).map_err(|_| {
+            LifecycleError::InvalidState("wage ledger total deductions overflow".into())
+        })?,
+        total_net_won: i64::try_from(total_net)
+            .map_err(|_| LifecycleError::InvalidState("wage ledger total net overflow".into()))?,
         rows: ledger_rows,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compute_other_allowance_won;
+
+    #[test]
+    fn other_allowance_handles_none_breakdown_exact_identity_and_fail_closed_overflow() {
+        assert_eq!(
+            compute_other_allowance_won(Some(3_000_000), None, None, None, Some(200_000)).unwrap(),
+            None
+        );
+        assert_eq!(
+            compute_other_allowance_won(None, Some(3_000_000), None, None, None).unwrap(),
+            None
+        );
+        assert_eq!(
+            compute_other_allowance_won(
+                Some(3_800_000),
+                Some(3_000_000),
+                Some(300_000),
+                Some(200_000),
+                Some(300_000),
+            )
+            .unwrap(),
+            Some(0)
+        );
+        assert_eq!(
+            compute_other_allowance_won(
+                Some(3_120_000),
+                Some(3_000_000),
+                Some(0),
+                Some(200_000),
+                Some(-80_000),
+            )
+            .unwrap(),
+            Some(0)
+        );
+        assert_eq!(
+            compute_other_allowance_won(
+                Some(3_950_000),
+                Some(3_000_000),
+                Some(300_000),
+                Some(200_000),
+                Some(300_000),
+            )
+            .unwrap(),
+            Some(150_000)
+        );
+
+        let err = compute_other_allowance_won(
+            Some(3_800_000),
+            Some(3_150_000),
+            Some(350_000),
+            Some(200_000),
+            Some(300_000),
+        )
+        .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "wage ledger itemized components exceed gross pay"
+        );
+
+        // Sum in i128 avoids i64 addition overflow before detecting excess.
+        let overflow_err =
+            compute_other_allowance_won(Some(i64::MAX), Some(i64::MAX), Some(1), None, None)
+                .unwrap_err();
+        assert_eq!(
+            overflow_err.to_string(),
+            "wage ledger itemized components exceed gross pay"
+        );
+    }
 }

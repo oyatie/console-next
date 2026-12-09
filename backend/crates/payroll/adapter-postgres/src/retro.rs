@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Persistence for retroactive pay adjustments (`payroll_retro_adjustments`).
 
+#[path = "retro_invalidation.rs"]
+mod invalidation;
+
 use std::collections::HashMap;
 
 use console_payroll_domain::retro::{
     RetroDelta, RetroTotals, aggregate_retro_adjustments, validate_source_period,
+};
+use invalidation::{
+    invalidate_calculated_run_for_retro_in_tx, invalidate_stale_line_for_retro_in_tx,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Row, Transaction};
@@ -172,6 +178,12 @@ pub async fn create_retro_adjustment_in_tx(
     let total_gross_delta_won = delta
         .total_gross_delta_won()
         .map_err(|err| LifecycleError::Validation(err.message))?;
+
+    if status == "CALCULATED" {
+        invalidate_calculated_run_for_retro_in_tx(tx, run_id, input.employee_id).await?;
+    } else if status == "ATTENDANCE_CLOSED" {
+        invalidate_stale_line_for_retro_in_tx(tx, run_id, input.employee_id).await?;
+    }
 
     Ok(RetroAdjustmentRow {
         id: row.try_get("id")?,

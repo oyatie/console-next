@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { get } from "../../lib/query";
+import { get, read } from "../../lib/query";
 import { api, ApiError, assertPasskey, unwrap, type components } from "@console/api";
 import type { operations } from "@console/api/schema";
 export { payGroupSchemas } from "@console/api/pay-group-schema";
@@ -16,6 +16,10 @@ export type PayrollRunsFilterParams = NonNullable<PayrollRunsQueryParams> & {
   attribution_month?: string;
   sensitive_only?: boolean;
 };
+const ATTRIBUTION_MONTH_RE = /^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/;
+const RUN_SCOPE_LOOKUP_PAGE_SIZE = 100;
+const RUN_SCOPE_LOOKUP_MAX_PAGES = 50;
+
 function compactPayrollRunsQuery(params?: PayrollRunsFilterParams): PayrollRunsFilterParams | undefined {
   if (!params) return undefined;
   const out: PayrollRunsFilterParams = {};
@@ -24,7 +28,8 @@ function compactPayrollRunsQuery(params?: PayrollRunsFilterParams): PayrollRunsF
   if (params.pay_group_id) out.pay_group_id = params.pay_group_id;
   if (params.legal_entity_id) out.legal_entity_id = params.legal_entity_id;
   if (params.workplace_id) out.workplace_id = params.workplace_id;
-  if (params.attribution_month) out.attribution_month = params.attribution_month;
+  const attributionMonth = params.attribution_month?.trim();
+  if (attributionMonth && ATTRIBUTION_MONTH_RE.test(attributionMonth)) out.attribution_month = attributionMonth;
   if (params.sensitive_only) out.sensitive_only = true;
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -45,6 +50,79 @@ export const payrollRunsPages = (
       ? page.offset + page.items.length
       : undefined,
 });
+
+export function findMatchingRun<
+  T extends {
+    id: string;
+    attribution_month: string | null;
+    pay_group_id: string | null;
+    legal_entity_id: string | null;
+    kind?: string | null;
+  },
+>(items: readonly T[], target: { period: string; groupId: string; entityId: string; kind?: string | null }): T | undefined {
+  return (
+    items.find(
+      item =>
+        item.attribution_month === target.period &&
+        item.pay_group_id === target.groupId &&
+        item.legal_entity_id === target.entityId &&
+        (!target.kind || item.kind === target.kind),
+    ) ??
+    items.find(
+      item =>
+        item.attribution_month === target.period &&
+        item.pay_group_id === target.groupId &&
+        item.legal_entity_id === target.entityId,
+    )
+  );
+}
+
+/**
+ * Resolves a payroll run for an entity/pay-group/period scope using server-side `attribution_month`
+ * filtering and bounded offset pagination so historical periods beyond the first page stay reachable.
+ */
+export function findPayrollRunForScopeQuery(target: {
+  period: string;
+  groupId: string;
+  entityId: string;
+  kind?: string | null;
+}) {
+  const period = target.period.trim();
+  const attributionMonth = ATTRIBUTION_MONTH_RE.test(period) ? period : undefined;
+  const normalizedTarget = {
+    period,
+    groupId: target.groupId,
+    entityId: target.entityId,
+    ...(target.kind ? { kind: target.kind } : {}),
+  };
+  return {
+    ...read("/api/v1/payroll/runs", async () => null, { lookup: "scope", ...normalizedTarget }),
+    queryFn: async (ctx?: { signal?: AbortSignal }): Promise<components["schemas"]["PayrollRunSummary"] | null> => {
+      let offset = 0;
+      let fallback: components["schemas"]["PayrollRunSummary"] | undefined;
+      for (let pageIndex = 0; pageIndex < RUN_SCOPE_LOOKUP_MAX_PAGES; pageIndex += 1) {
+        if (ctx?.signal?.aborted) return null;
+        const page = await payrollRunsQuery({
+          legal_entity_id: target.entityId,
+          pay_group_id: target.groupId,
+          ...(attributionMonth ? { attribution_month: attributionMonth } : {}),
+          limit: RUN_SCOPE_LOOKUP_PAGE_SIZE,
+          offset,
+        }).queryFn();
+        const match = findMatchingRun(page.items, normalizedTarget);
+        if (match) {
+          if (!normalizedTarget.kind || match.kind === normalizedTarget.kind) return match;
+          fallback ??= match;
+        }
+        if (page.items.length === 0) break;
+        const nextOffset = offset + page.items.length;
+        if (!(nextOffset < page.total)) break;
+        offset = nextOffset;
+      }
+      return fallback ?? null;
+    },
+  };
+}
 export const payrollRunPreviewQuery = (input: CreatePayrollRun) => get("/api/v1/payroll/runs/preview", { params: { query: input } });
 function compactPayrollRunQuery(query?: PayrollRunQueryParams): PayrollRunQueryParams {
   if (!query) return undefined;

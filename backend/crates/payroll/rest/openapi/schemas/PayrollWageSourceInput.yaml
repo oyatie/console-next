@@ -43,6 +43,7 @@ properties:
           table_version: { type: string, minLength: 1, maxLength: 120 }
           monthly_income_tax_won: { type: integer, format: int64, minimum: 0 }
           local_income_tax_won: { type: integer, format: int64, minimum: 0 }
+          certified_taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
 
   reconciliation:
     type: object

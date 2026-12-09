@@ -29,6 +29,8 @@ pub struct Withholding {
     pub table_version: String,
     pub monthly_income_tax_won: i64,
     pub local_income_tax_won: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certified_taxable_won: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,6 +68,7 @@ impl WageFigures {
                     (1..=120).contains(&row.table_version.trim().chars().count())
                         && row.monthly_income_tax_won >= 0
                         && row.local_income_tax_won >= 0
+                        && row.certified_taxable_won.is_none_or(|n| n >= 0)
                 }
                 (None, Some(facts)) => {
                     (0..=self.taxable_won.unwrap_or(gross)).contains(&facts.withholding_wage_won)
@@ -151,6 +154,7 @@ pub async fn record_wage_sources_in_tx(
                 table_version: tax.table_version,
                 monthly_income_tax_won: tax.monthly_income_tax_won,
                 local_income_tax_won: tax.local_income_tax_won,
+                certified_taxable_won: None,
             });
         }
         if let Some(input) = &input.reconciliation {

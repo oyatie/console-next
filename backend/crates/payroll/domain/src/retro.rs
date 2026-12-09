@@ -207,7 +207,9 @@ pub fn aggregate_retro_adjustments(items: &[RetroDelta]) -> Result<RetroTotals, 
 }
 
 /// Folds aggregated retroactive adjustments into run line earnings while
-/// maintaining non-negative gross and `0 <= taxable <= gross`.
+/// keeping current-period `base_pay_won` and `overtime_pay_won` strictly
+/// separate from `retro_adjustment_won`, maintaining non-negative gross and
+/// `0 <= taxable <= gross`.
 pub fn fold_retro_into_amounts(
     gross_won: i64,
     taxable_won: Option<i64>,
@@ -215,6 +217,11 @@ pub fn fold_retro_into_amounts(
     overtime_pay_won: Option<i64>,
     retro: &RetroTotals,
 ) -> Result<FoldedRetroAmounts, KernelError> {
+    if base_pay_won.is_some_and(|v| v < 0) || overtime_pay_won.is_some_and(|v| v < 0) {
+        return Err(KernelError::validation(
+            "current-period wage breakdown cannot be negative",
+        ));
+    }
     if retro.is_zero() {
         return Ok(FoldedRetroAmounts {
             gross_won,
@@ -241,44 +248,12 @@ pub fn fold_retro_into_amounts(
             "retroactive adjustment produced out-of-range taxable pay",
         ));
     }
-    let next_base = match (base_pay_won, retro.delta_base_won) {
-        (Some(base), delta) => {
-            let v = base
-                .checked_add(delta)
-                .ok_or_else(|| KernelError::validation("folded base pay overflow"))?;
-            if v < 0 {
-                return Err(KernelError::validation(
-                    "retroactive adjustment cannot reduce base pay below zero",
-                ));
-            }
-            Some(v)
-        }
-        (None, 0) => None,
-        (None, delta) if delta > 0 => Some(delta),
-        (None, _) => None,
-    };
-    let next_overtime = match (overtime_pay_won, retro.delta_overtime_won) {
-        (Some(ot), delta) => {
-            let v = ot
-                .checked_add(delta)
-                .ok_or_else(|| KernelError::validation("folded overtime pay overflow"))?;
-            if v < 0 {
-                return Err(KernelError::validation(
-                    "retroactive adjustment cannot reduce overtime pay below zero",
-                ));
-            }
-            Some(v)
-        }
-        (None, 0) => None,
-        (None, delta) if delta > 0 => Some(delta),
-        (None, _) => None,
-    };
 
     Ok(FoldedRetroAmounts {
         gross_won: next_gross,
         taxable_won: Some(next_taxable),
-        base_pay_won: next_base,
-        overtime_pay_won: next_overtime,
+        base_pay_won,
+        overtime_pay_won,
         retro_adjustment_won: retro.total_gross_delta_won,
     })
 }
@@ -309,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn aggregate_and_fold_preserve_taxable_and_nontaxable_split() {
+    fn aggregate_and_fold_preserve_non_overlapping_breakdown_and_gross_identity() {
         let totals = aggregate_retro_adjustments(&[
             RetroDelta {
                 delta_base_won: 200_000,
@@ -331,6 +306,7 @@ mod tests {
         assert_eq!(totals.delta_nontaxable_won, 100_000);
         assert_eq!(totals.total_gross_delta_won, 300_000);
 
+        let meal_allowance_won = 200_000_i64;
         let folded = fold_retro_into_amounts(
             3_500_000,
             Some(3_300_000),
@@ -341,9 +317,56 @@ mod tests {
         .unwrap();
         assert_eq!(folded.gross_won, 3_800_000);
         assert_eq!(folded.taxable_won, Some(3_500_000));
-        assert_eq!(folded.base_pay_won, Some(3_150_000));
-        assert_eq!(folded.overtime_pay_won, Some(350_000));
+        // Current-period components stay untouched so retro is never double-counted.
+        assert_eq!(folded.base_pay_won, Some(3_000_000));
+        assert_eq!(folded.overtime_pay_won, Some(300_000));
         assert_eq!(folded.retro_adjustment_won, 300_000);
+        let other_allowance_won = folded.gross_won
+            - folded.base_pay_won.unwrap()
+            - folded.overtime_pay_won.unwrap()
+            - meal_allowance_won
+            - folded.retro_adjustment_won;
+        assert_eq!(other_allowance_won, 0);
+        assert_eq!(
+            folded.base_pay_won.unwrap()
+                + folded.overtime_pay_won.unwrap()
+                + meal_allowance_won
+                + other_allowance_won
+                + folded.retro_adjustment_won,
+            folded.gross_won
+        );
+    }
+
+    #[test]
+    fn allows_negative_overtime_retro_clawback_when_current_overtime_is_zero() {
+        let clawback = aggregate_retro_adjustments(&[RetroDelta {
+            delta_base_won: 0,
+            delta_overtime_won: -80_000,
+            delta_taxable_won: -80_000,
+            delta_nontaxable_won: 0,
+        }])
+        .unwrap();
+        let folded = fold_retro_into_amounts(
+            3_200_000,
+            Some(3_000_000),
+            Some(3_000_000),
+            Some(0),
+            &clawback,
+        )
+        .unwrap();
+        assert_eq!(folded.gross_won, 3_120_000);
+        assert_eq!(folded.taxable_won, Some(2_920_000));
+        assert_eq!(folded.base_pay_won, Some(3_000_000));
+        assert_eq!(folded.overtime_pay_won, Some(0));
+        assert_eq!(folded.retro_adjustment_won, -80_000);
+        let meal = 200_000_i64;
+        assert_eq!(
+            folded.base_pay_won.unwrap()
+                + folded.overtime_pay_won.unwrap()
+                + meal
+                + folded.retro_adjustment_won,
+            folded.gross_won
+        );
     }
 
     #[test]
