@@ -7,7 +7,8 @@ use console_platform_auth::{WELL_KNOWN_AASA_PATH, WELL_KNOWN_ASSETLINKS_PATH};
 
 use super::TenantDeps;
 use crate::audit_api::{
-    AUDIT_ATTESTATION_ROUTE_PATH, AUDIT_ROUTE_PATH, audit_attestation, audit_log,
+    AUDIT_ATTESTATION_ROUTE_PATH, AUDIT_EXPORT_ROUTE_PATH, AUDIT_ROUTE_PATH, audit_attestation,
+    audit_log, export::audit_export,
 };
 #[cfg(feature = "full")]
 use crate::console_telemetry;
@@ -23,7 +24,7 @@ pub(super) fn base_router(state: &AppState) -> Router {
         // Public aggregate evidence only; tenant SSE retains its authentication and Cedar filters.
         .route(
             crate::http::status::STATUS_ROUTE_PATHS[0],
-            get(crate::http::status::evidence),
+            crate::http::status::evidence_get(state),
         )
         .route(
             crate::http::status::STATUS_ROUTE_PATHS[1],
@@ -55,6 +56,7 @@ pub(super) fn mount(deps: &TenantDeps<'_>) -> Router {
         Router::new()
             .route(AUDIT_ROUTE_PATH, get(audit_log))
             .route(AUDIT_ATTESTATION_ROUTE_PATH, get(audit_attestation))
+            .route(AUDIT_EXPORT_ROUTE_PATH, get(audit_export))
             .with_state(state.clone()),
         state.jwt_verifier.clone(),
         pool.clone(),

@@ -17,10 +17,35 @@ use serde::Deserialize;
 
 use crate::auth::{RealtimeApiError, bearer_token, reader_from_token};
 use crate::deliver::{Recheck, prepare};
+use crate::ws_inbound::{
+    InboundDecision, InboundFrameLimiter, WS_CLOSE_POLICY_VIOLATION, WS_CLOSE_RATE_LIMIT_REASON,
+};
 use crate::{
     DisconnectNotice, DisconnectReason, RealtimePrincipal, RealtimeRestState, SOCKET_IO_TIMEOUT,
     StreamFrom,
 };
+
+/// Maximum size of a single inbound WebSocket frame (4 KiB).
+pub const MAX_WS_FRAME_BYTES: usize = 4096;
+/// Maximum size of a single inbound WebSocket message (4 KiB).
+pub const MAX_WS_MESSAGE_BYTES: usize = 4096;
+/// Maximum outbound WebSocket write buffer before backpressure (64 KiB).
+pub const MAX_WS_WRITE_BUFFER_BYTES: usize = 64 * 1024;
+/// Flush threshold strictly below [`MAX_WS_WRITE_BUFFER_BYTES`] as required by tungstenite.
+const WS_WRITE_BUFFER_BYTES: usize = 16 * 1024;
+
+fn configure_upgrade(ws: WebSocketUpgrade) -> WebSocketUpgrade {
+    // Browser clients carry the bearer token as a `Sec-WebSocket-Protocol`
+    // subprotocol pair (`bearer, <token>`); the WebSocket handshake REQUIRES
+    // the server to echo one offered subprotocol, so select `bearer` to
+    // complete the handshake (without this the browser aborts with "Sent
+    // non-empty 'Sec-WebSocket-Protocol' header but no response was received").
+    ws.protocols(["bearer"])
+        .max_frame_size(MAX_WS_FRAME_BYTES)
+        .max_message_size(MAX_WS_MESSAGE_BYTES)
+        .write_buffer_size(WS_WRITE_BUFFER_BYTES)
+        .max_write_buffer_size(MAX_WS_WRITE_BUFFER_BYTES)
+}
 
 /// `any()`, not `get()`: whether Cloudflare reaches the origin with an
 /// HTTP/1.1 Upgrade or an HTTP/2 extended CONNECT is unknown
@@ -71,13 +96,7 @@ async fn websocket_handler(
     };
     let changes = query.changes;
     let lease = state.hub.acquire_ws(&reader)?;
-    Ok(ws
-        // Browser clients carry the bearer token as a `Sec-WebSocket-Protocol`
-        // subprotocol pair (`bearer, <token>`); the WebSocket handshake REQUIRES
-        // the server to echo one offered subprotocol, so select `bearer` to
-        // complete the handshake (without this the browser aborts with "Sent
-        // non-empty 'Sec-WebSocket-Protocol' header but no response was received").
-        .protocols(["bearer"])
+    Ok(configure_upgrade(ws)
         .on_upgrade(move |socket| async move {
             websocket_session(
                 state,
@@ -125,6 +144,7 @@ async fn websocket_session(
         tokio::time::Instant::now() + state.heartbeat_interval,
         state.heartbeat_interval,
     );
+    let mut inbound_limiter = InboundFrameLimiter::new(tokio::time::Instant::now());
 
     let close = loop {
         tokio::select! {
@@ -185,9 +205,19 @@ async fn websocket_session(
                 if !matches!(sent, Ok(Ok(()))) { break None; }
             }
             incoming = socket.recv() => {
-                match incoming {
-                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break None,
-                    Some(Ok(_)) => {}
+                match inbound_limiter.evaluate(incoming, tokio::time::Instant::now()) {
+                    InboundDecision::Continue => {}
+                    InboundDecision::CloseClean => break None,
+                    InboundDecision::PolicyViolation => {
+                        tracing::warn!(
+                            connection_id = %connection_id,
+                            "closing websocket: inbound frame rate limit exceeded"
+                        );
+                        break Some((
+                            WS_CLOSE_POLICY_VIOLATION,
+                            WS_CLOSE_RATE_LIMIT_REASON.to_owned(),
+                        ));
+                    }
                 }
             }
         }
@@ -224,3 +254,7 @@ fn close_frame_for_notice(notice: &DisconnectNotice) -> (u16, String) {
         DisconnectReason::ServerShutdown => (1001, "server_shutdown".to_owned()),
     }
 }
+
+#[cfg(test)]
+#[path = "ws_tests.rs"]
+mod tests;

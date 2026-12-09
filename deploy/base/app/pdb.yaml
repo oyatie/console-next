@@ -10,5 +10,5 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata: {name: console-worker}
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector: {matchLabels: {app: console-worker}}
