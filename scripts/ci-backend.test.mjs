@@ -661,3 +661,9 @@ test("a design-system PR runs the repository text gates and passes ci-ok with ev
   github.event_name = "merge_group";
   assert.equal(active(ci.jobs["backend-release"].if), true);
 });
+
+test("backend unit test shards omit DWARF debug info to match database test profiles", () => {
+  const env = ci.jobs["backend-tests"].env;
+  assert.equal(env.CARGO_PROFILE_DEV_DEBUG, "0");
+  assert.equal(env.CARGO_PROFILE_TEST_DEBUG, "0");
+});
