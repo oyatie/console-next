@@ -2,7 +2,9 @@
 //! counts and facets (split from `read_filters.rs`, PERF-BE).
 
 use sqlx::{Postgres, QueryBuilder};
+use time::Date;
 
+use crate::directory::read_as_of;
 use crate::directory::read_filters::EmployeeListFilters;
 
 /// `fe`: the employee's latest APPLY_FAILED lifecycle event not yet redone —
@@ -88,7 +90,7 @@ const FAILED_SET_JOIN: &str = " LEFT JOIN (SELECT DISTINCT f.org_id, f.employee_
              AND r.created_at > f.created_at)) fe \
      ON fe.org_id = e.org_id AND fe.id = e.id AND e.employment_status <> 'EXITED'";
 
-const ROW_DETAILS: &str = concat!(
+const ROW_DETAILS_CORE: &str = concat!(
     " LEFT JOIN branches b ON b.id = e.home_branch_id \
        AND b.org_id = e.org_id AND b.deactivated_at IS NULL \
      LEFT JOIN employee_employment_profiles p \
@@ -99,10 +101,23 @@ const ROW_DETAILS: &str = concat!(
        ORDER BY n.effective_date, n.created_at LIMIT 1) ne ON TRUE",
     failed_event_lateral!(),
     leave_return_lateral!(),
-    status_since_lateral!(),
-    assignment_lateral!(),
-    current_placement_join!()
+    status_since_lateral!()
 );
+
+fn push_row_details(builder: &mut QueryBuilder<Postgres>, as_of: Option<Date>) {
+    builder.push(ROW_DETAILS_CORE);
+    match as_of {
+        Some(date) => {
+            read_as_of::push_as_of_lifecycle_join(builder, date);
+            read_as_of::push_as_of_assignment_join(builder, date);
+            read_as_of::push_as_of_placement_join(builder, date);
+        }
+        None => {
+            builder.push(assignment_lateral!());
+            builder.push(current_placement_join!());
+        }
+    }
+}
 
 /// `<select>` over the employees the list filters admit. The one FROM/WHERE
 /// behind the list page, its total, the facet counts and the export, so a
@@ -116,17 +131,17 @@ pub fn filtered_employees(select: &str, filters: &EmployeeListFilters) -> QueryB
 /// The FROM/WHERE of [`filtered_employees`], for a select that binds values.
 pub fn push_filtered_from(builder: &mut QueryBuilder<Postgres>, filters: &EmployeeListFilters) {
     builder.push(" FROM person_employees_current e");
-    builder.push(ROW_DETAILS);
+    push_row_details(builder, filters.as_of);
     builder.push(" WHERE TRUE");
     filters.push(builder);
 }
 
 /// Hydrate just the authorized, ordered cursor page with its employment and lifecycle details.
-pub(crate) fn push_page_details(builder: &mut QueryBuilder<Postgres>) {
+pub(crate) fn push_page_details(builder: &mut QueryBuilder<Postgres>, as_of: Option<Date>) {
     builder.push(
         " FROM page JOIN person_employees_current e ON e.org_id=page.org_id AND e.id=page.id",
     );
-    builder.push(ROW_DETAILS);
+    push_row_details(builder, as_of);
 }
 
 /// `<select>` over the same rows as [`filtered_employees`], joining only what
@@ -162,8 +177,8 @@ pub(crate) fn cursor_employees(
 }
 
 fn push_count_filters(builder: &mut QueryBuilder<Postgres>, filters: &EmployeeListFilters) {
-    if filters.home_branch_review_required.is_some() {
-        builder.push(current_placement_join!());
+    if let Some(date) = filters.as_of {
+        read_as_of::push_as_of_lifecycle_join(builder, date);
     }
     if filters.contract_ending_before.is_some()
         || filters.contract_ending_on_or_after.is_some()
@@ -177,11 +192,25 @@ fn push_count_filters(builder: &mut QueryBuilder<Postgres>, filters: &EmployeeLi
     if filters.lifecycle_apply_failed.is_some() {
         builder.push(FAILED_SET_JOIN);
     }
-    if filters.legal_entity_id.is_some()
+    let needs_assignment = filters.legal_entity_id.is_some()
         || filters.workplace_id.is_some()
         || filters.reach_reads_assignment()
-    {
-        builder.push(assignment_lateral!());
+        || (filters.as_of.is_some() && filters.home_branch_review_required.is_some());
+    if needs_assignment {
+        match filters.as_of {
+            Some(date) => read_as_of::push_as_of_assignment_join(builder, date),
+            None => {
+                builder.push(assignment_lateral!());
+            }
+        }
+    }
+    if filters.home_branch_review_required.is_some() {
+        match filters.as_of {
+            Some(date) => read_as_of::push_as_of_placement_join(builder, date),
+            None => {
+                builder.push(current_placement_join!());
+            }
+        }
     }
     builder.push(" WHERE TRUE");
     filters.push(builder);
@@ -191,10 +220,19 @@ fn push_count_filters(builder: &mut QueryBuilder<Postgres>, filters: &EmployeeLi
 /// (`b`, `p`, the `fe` set, `ea`) and only the filters no group lifts.
 pub fn push_facets_from(builder: &mut QueryBuilder<Postgres>, filters: &EmployeeListFilters) {
     builder.push(" FROM person_employees_current e");
-    builder.push(current_placement_join!());
     builder.push(PROFILE_JOIN);
     builder.push(FAILED_SET_JOIN);
-    builder.push(assignment_lateral!());
+    match filters.as_of {
+        Some(date) => {
+            read_as_of::push_as_of_lifecycle_join(builder, date);
+            read_as_of::push_as_of_assignment_join(builder, date);
+            read_as_of::push_as_of_placement_join(builder, date);
+        }
+        None => {
+            builder.push(current_placement_join!());
+            builder.push(assignment_lateral!());
+        }
+    }
     builder.push(" WHERE TRUE");
     filters.push_base(builder);
 }

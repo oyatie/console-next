@@ -133,6 +133,7 @@
       "post"
     ],
     "/api/v1/employees/lifecycle-events/bulk": [
+      "get",
       "post"
     ],
     "/api/v1/employees/lifecycle-events/bulk/jobs/{job_id}": [
@@ -657,6 +658,7 @@
     "ActorKind",
     "AddressSource",
     "AuditLastChange",
+    "BulkLifecycleBatchPage",
     "Date",
     "EndOffer",
     "ErrorBody",

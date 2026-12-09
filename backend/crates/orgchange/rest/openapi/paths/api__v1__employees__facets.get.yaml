@@ -7,6 +7,13 @@ description: Counts over the same rows GET /api/v1/employees would list. status 
 security:
 - bearerAuth: []
 parameters:
+- name: as_of
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+  description: Optional YYYY-MM-DD effective date to compute roster counts as of that date.
 - name: company
   in: query
   required: false

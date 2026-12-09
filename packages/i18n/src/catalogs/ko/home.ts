@@ -218,4 +218,10 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.worklist.strip.binding": "계정",
   "home.worklist.strip.failed": "실패",
   "home.worklist.strip.default": "업무",
+  "home.inbox.comments.title": "코멘트",
+  "home.inbox.comments.empty": "아직 코멘트가 없습니다",
+  "home.inbox.comments.inputLabel": "코멘트 입력",
+  "home.inbox.comments.placeholder": "확인 내용이나 공유할 메모를 남기십시오…",
+  "home.inbox.comments.submit": "코멘트 등록",
+  "home.inbox.comments.posted": "코멘트를 등록했습니다",
 };

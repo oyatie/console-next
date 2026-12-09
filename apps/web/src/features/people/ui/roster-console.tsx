@@ -35,6 +35,7 @@ import { PeopleJump } from "./people-jump";
 import { ConsoleColumnsBody } from "./roster-console-columns";
 import { buildConsoleStatusSegments, buildStatItems, CHOSUNG, toOrderField, type EmpType } from "./roster-console-data";
 import { RosterConsoleRail } from "./roster-console-rail";
+import { RosterAsOfControl } from "./roster-as-of";
 import { RosterEmpty } from "./roster-empty";
 import { RosterFirstRun } from "./roster-first-run";
 import { RosterIndexRange } from "./roster-index-range";
@@ -68,7 +69,7 @@ export function RosterConsole({
   manage: boolean; scoped?: boolean; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
 }) {
   const {
-    contractWindow, soonDays, search, navigate, today, status, review, inProbation = false, addressMissing = false, unit, ids,
+    contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate = today, status, review, inProbation = false, addressMissing = false, unit, ids,
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated,
     full, expand, restore, unitTrigger, unitItems, selectedUnit, sort, q, exitView, setExitView, sel, setSel,
@@ -93,7 +94,7 @@ export function RosterConsole({
   if (search.export === "register") {
     return (
       <Suspense fallback={<ReadSkeleton layout="form" />}>
-        <RegisterExport onClose={() => void navigate({ search: prev => ({ ...prev, export: undefined }), replace: true })} />
+        <RegisterExport initialAsOf={asOf} onClose={() => void navigate({ search: prev => ({ ...prev, export: undefined }), replace: true })} />
       </Suspense>
     );
   }
@@ -130,6 +131,7 @@ export function RosterConsole({
   );
   // In the head it stays outside the list's read: kept in place when the list fails, offered only with the list it filters.
   const savedViews = <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={viewFilters} onApply={applyView} />;
+  const asOfControl = setAsOf ? <RosterAsOfControl value={asOf} onChange={setAsOf} /> : null;
 
   return (
     <ListRecord
@@ -151,9 +153,9 @@ export function RosterConsole({
       }}
       find={<div ref={findInputRef} className={s.consoleFind} data-list-find=""><WorklistSearchField label={t("roster.find")} value={q} onChange={text => find(text, false)} onKeyDown={e => { if (e.key === "Enter" && !isImeKey(e)) find(e.currentTarget.value); }} /></div>}
       // A phone moves the sort and saved views together to the filter bar, which comes with the read list, so the head keeps one row.
-      tools={!isPhone || (Boolean(r.list.error) && !r.list.data) ? <div className={s.consoleDesktopTools}>{!isPhone ? sortControl : null}{savedViews}</div> : undefined}
+      tools={!isPhone || (Boolean(r.list.error) && !r.list.data) ? <div className={s.consoleDesktopTools}>{!isPhone ? asOfControl : null}{!isPhone ? sortControl : null}{savedViews}</div> : undefined}
       stats={!firstRun ? <StatRow label={t("people.stat.label")} items={buildStatItems({ status, review, statusTotals: r.status.totals, registerMissingCount, setFilter })} /> : undefined}
-      rail={!firstRun ? <RosterConsoleRail entities={entitiesQ.isPending ? undefined : entities} facets={r.facets} unit={unit} idsActive={ids.length > 0} expandedEntities={expandedEntities} toggleEntityExpand={toggleEntityExpand} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} inProbation={inProbation} addressMissing={addressMissing} registerMissingCount={registerMissingCount} addressMissingCount={addressMissingCount} probationCount={probationCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={activeFilterCount} q={q} status={status} setFilter={setFilter} resetAll={reset} phoneTools={isPhone ? <>{sortControl}{savedViews}</> : undefined} /> : undefined}
+      rail={!firstRun ? <RosterConsoleRail entities={entitiesQ.isPending ? undefined : entities} facets={r.facets} unit={unit} idsActive={ids.length > 0} expandedEntities={expandedEntities} toggleEntityExpand={toggleEntityExpand} empTypes={empTypes} setEmpTypes={setEmpTypes} review={review} inProbation={inProbation} addressMissing={addressMissing} registerMissingCount={registerMissingCount} addressMissingCount={addressMissingCount} probationCount={probationCount} soonDays={soonDays} contractSoonCount={contractSoonCount} activeFilterCount={activeFilterCount} q={q} status={status} setFilter={setFilter} resetAll={reset} phoneTools={isPhone ? <>{asOfControl}{sortControl}{savedViews}</> : undefined} /> : undefined}
       indexBar={!voided && !firstRun ? <IndexBar label={t("people.index.label")} items={CHOSUNG.map(ch => ({ id: ch, label: ch }))} active={activeChosung} onSelect={setActiveChosung} range={<RosterIndexRange start={rangeStart} end={rangeEnd} total={rangeTotal} shown={displayedRows.length > 0} />} prev={{ label: t("people.index.prev"), disabled: firstOffset <= 0, onPress: () => scroller.current?.scrollBy({ top: -400, behavior: "smooth" }) }} next={{ label: t("people.index.next"), disabled: !r.list.hasNextPage, onPress: () => { if (r.list.hasNextPage && !r.list.isFetchingNextPage) void r.list.fetchNextPage(); } }} /> : undefined}
       notes={
         <>
@@ -175,7 +177,7 @@ export function RosterConsole({
               activeRowId={open}
               sort={sort}
               onSort={nextSort => setFilter({ sort: nextSort })}
-              today={today}
+              today={effectiveDate}
               soonDays={soonDays}
               exited={status === "EXITED"}
               shown={view.shown}

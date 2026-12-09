@@ -278,4 +278,11 @@ export const koSetup: Record<keyof typeof enSetup, string> = {
   "setup.entityBulk.datedNeeded": "변경일과 변경 사유를 입력하십시오.",
   "setup.entityBulk.records": "법인 · 사업장",
   "setup.entityBulk.recordNeeded": "수정할 기록을 선택하십시오. 읽을 수 없는 기록은 변경하지 않습니다.",
+  "setup.owner.assignTitle": "단계 담당자 지정",
+  "setup.owner.change": "지정",
+  "setup.owner.changeLabel": "{step} 단계 담당자 변경",
+  "setup.owner.clear": "담당자 해제",
+  "setup.owner.noAccounts": "지정할 활성 계정이 없습니다",
+  "setup.owner.assigned": "단계 담당자를 지정했습니다",
+  "setup.owner.cleared": "단계 담당자를 해제했습니다",
 };

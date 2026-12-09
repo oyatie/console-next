@@ -1,0 +1,8 @@
+type: object
+additionalProperties: false
+properties:
+  owner_user_id:
+    type:
+    - string
+    - 'null'
+    format: uuid

@@ -1,0 +1,43 @@
+tags:
+- employees
+operationId: putEmployeeRosterFields
+summary: Upsert or clear custom roster field values for one employee
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/PutEmployeeRosterFieldsRequest'
+responses:
+  '200':
+    description: Updated custom roster field values for the employee.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeRosterFieldValuesResponse'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    description: Attempted to assign a value to a retired custom field or inactive choice.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: Value failed definition type validation.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

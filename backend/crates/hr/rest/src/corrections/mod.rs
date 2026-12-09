@@ -6,13 +6,16 @@
 
 pub(crate) mod holders;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, patch, post};
 use axum::{Extension, Json, Router};
 use console_hr_adapter_postgres::HrService;
 use console_hr_adapter_postgres::corrections::identity::{
     IdentityResolutionOutcome, ResolveIdentityRequest,
+};
+use console_hr_adapter_postgres::corrections::read::{
+    EmployeeCorrectionPage, EmployeeCorrectionsQuery,
 };
 use console_hr_adapter_postgres::corrections::{CorrectEmployeeRequest, CorrectionOutcome};
 use console_hr_adapter_postgres::registration_void::ends::EmployeeEndOptions;
@@ -29,6 +32,7 @@ use uuid::Uuid;
 use crate::HrApiError;
 
 pub const EMPLOYEE_CORRECTION_PATH: &str = "/api/v1/employees/{id}";
+pub const EMPLOYEE_CORRECTIONS_PATH: &str = "/api/v1/employees/{id}/corrections";
 pub const IDENTITY_RESOLUTION_PATH: &str = "/api/v1/employees/{id}/identity-resolution";
 /// MR-26: registration void after go-live (`DELETE` on
 /// [`EMPLOYEE_CORRECTION_PATH`] is the SETUP delete).
@@ -40,6 +44,7 @@ pub const EMPLOYEE_VOIDS_PATH: &str = "/api/v1/employees/voided";
 pub const EMPLOYEE_END_OPTIONS_PATH: &str = "/api/v1/employees/{id}/end-options";
 pub const CORRECTIONS_ROUTE_PATHS: &[&str] = &[
     EMPLOYEE_CORRECTION_PATH,
+    EMPLOYEE_CORRECTIONS_PATH,
     IDENTITY_RESOLUTION_PATH,
     EMPLOYEE_VOID_PATH,
     EMPLOYEE_VOIDS_PATH,
@@ -69,6 +74,7 @@ pub fn router(hr: HrService, passkeys: PasskeyService) -> Router {
 pub fn setup_router(hr: HrService) -> Router {
     Router::new()
         .route(EMPLOYEE_CORRECTION_PATH, delete(setup_delete))
+        .route(EMPLOYEE_CORRECTIONS_PATH, get(list_corrections))
         .route(EMPLOYEE_VOIDS_PATH, get(list_voided))
         .route(EMPLOYEE_END_OPTIONS_PATH, get(end_options))
         .with_state(hr)
@@ -162,4 +168,13 @@ async fn list_voided(
     Extension(principal): Extension<Principal>,
 ) -> Result<Json<Vec<VoidedEmployee>>, HrApiError> {
     Ok(Json(hr.list_voided(principal).await?))
+}
+
+async fn list_corrections(
+    State(hr): State<HrService>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<Uuid>,
+    Query(query): Query<EmployeeCorrectionsQuery>,
+) -> Result<Json<EmployeeCorrectionPage>, HrApiError> {
+    Ok(Json(hr.employee_corrections(principal, id, query).await?))
 }

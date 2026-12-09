@@ -11,6 +11,7 @@ import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { buttonClass } from "../../../ui/button/button-class";
 import { ListRecord } from "../../../ui/patterns/list-record";
+import { BulkBatchHistory } from "./bulk-batch-history";
 import { BulkPage } from "./bulk-page";
 import { BulkSheet } from "./roster-actions";
 import { NoticeListPage } from "./notice-list-page";
@@ -92,6 +93,9 @@ export function AppointmentsContent({
       }
       list={
         <div className={s.notices}>
+          <AccessGate {...appointmentsNeed} layout="list">
+            <BulkBatchHistory onRescinded={setReceipt} />
+          </AccessGate>
           <AccessGate {...noticesNeed} layout="list">
             <NoticeListPage embedded />
           </AccessGate>

@@ -1,0 +1,8 @@
+type: object
+required:
+- step_key
+properties:
+  step_key:
+    type: string
+  owner:
+    $ref: '#/components/schemas/SetupStepOwner'

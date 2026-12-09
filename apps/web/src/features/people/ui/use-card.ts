@@ -6,7 +6,8 @@ import { unitsQuery } from "../../../reference/org/api";
 import { unitPath } from "../../../reference/org/present";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { eventsQuery, factsQuery, jobTitlesQuery } from "../api";
-import { personalFactsQuery, recordsQuery, registerFactsQuery } from "../api/record";
+import { employeeCorrectionsQuery, personalFactsQuery, recordsQuery, registerFactsQuery } from "../api/record";
+import { employeeRosterFieldsQuery } from "../api/roster-fields";
 import { entityName } from "../../../reference/entity/domain/names";
 
 type Detail = components["schemas"]["EmployeeDetail"];
@@ -22,6 +23,8 @@ export function useCard(d: Detail) {
   const editable = manage && e.status !== "EXITED";
   // The route waits for this read on arrival; mounting the card uses that answer.
   const events = useQuery({ ...eventsQuery(e.id), refetchOnMount: false });
+  const corrections = useQuery({ ...employeeCorrectionsQuery(e.id), retry: false });
+  const rosterFields = useQuery({ ...employeeRosterFieldsQuery(e.id), retry: false });
   const personal = useQuery({ ...personalFactsQuery(e.id), enabled: manage, retry: false });
   const register = useQuery({ ...registerFactsQuery(e.id), enabled: manage, retry: false });
   const facts = useQuery({ ...factsQuery(e.id), enabled: manage, retry: false });
@@ -48,6 +51,8 @@ export function useCard(d: Detail) {
     /** Who links accounts (the access tab). */
     users: can("user_manage"),
     events,
+    corrections,
+    rosterFields,
     personal,
     register,
     facts,

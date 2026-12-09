@@ -69,6 +69,9 @@ pub struct EmployeeListQuery {
     /// `true`: only employees with an unresolved scheduled action that could
     /// not apply on its date (`failed_event` set).
     pub lifecycle_apply_failed: Option<bool>,
+    /// `YYYY-MM-DD`: evaluate employment status, unit, placement, probation, and review flags as of this date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_of: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
     /// Keyset paging (A1): `name`, `employee_number`, `hire_date` or
@@ -104,6 +107,7 @@ pub struct EmployeeListFilters {
     pub ids: Vec<Uuid>,
     pub contract_ending_before: Option<Date>,
     pub lifecycle_apply_failed: Option<bool>,
+    pub as_of: Option<Date>,
     /// Who the reader may see (AX-5: the grant set; a legacy branch role, the
     /// people homed in its branches), in every read built on these filters.
     pub reach: HrReach,
@@ -209,6 +213,9 @@ impl EmployeeListFilters {
                 .map(|raw| parse_yyyy_mm_dd(&raw))
                 .transpose()?,
             lifecycle_apply_failed: query.lifecycle_apply_failed,
+            as_of: trimmed(&query.as_of)
+                .map(|raw| parse_yyyy_mm_dd(&raw))
+                .transpose()?,
             reach,
             visibility: None,
             edit: None,
@@ -293,9 +300,14 @@ impl EmployeeListFilters {
         }
         if let Some(org_unit_id) = self.org_unit_id {
             // The org-unit preview also includes legacy UUID-text placements.
-            builder.push(" AND (e.org_unit_id = ");
+            let (id_col, text_col) = if self.as_of.is_some() {
+                ("ao.org_unit_id", "ao.org_unit")
+            } else {
+                ("e.org_unit_id", "e.org_unit")
+            };
+            builder.push(format!(" AND ({id_col} = "));
             builder.push_bind(org_unit_id);
-            builder.push(" OR e.org_unit = ");
+            builder.push(format!(" OR {text_col} = "));
             builder.push_bind(org_unit_id);
             builder.push("::text)");
         }

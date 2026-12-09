@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::read_filters::{DEPARTMENT_MISSING, EmployeeListFilters, FacetGroup};
+use super::read_as_of;
+use super::read_filters::{EmployeeListFilters, FacetGroup};
 use sqlx::{Postgres, QueryBuilder};
 
 /// Employee is currently within an active, unconfirmed probation window.
@@ -22,10 +23,9 @@ impl EmployeeListFilters {
         match group {
             FacetGroup::Status => {
                 if !self.statuses.is_empty() {
-                    and(
-                        builder,
-                        "entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) = ANY(",
-                    );
+                    and(builder, "");
+                    read_as_of::push_status_expr(builder, self.as_of);
+                    builder.push(" = ANY(");
                     builder.push_bind(self.statuses.clone());
                     builder.push(")");
                 }
@@ -44,7 +44,8 @@ impl EmployeeListFilters {
             }
             FacetGroup::Review => {
                 if let Some(required) = self.department_missing {
-                    and(builder, DEPARTMENT_MISSING);
+                    and(builder, "");
+                    read_as_of::push_department_missing(builder, self.as_of);
                     builder.push(" = ");
                     builder.push_bind(required);
                 }
@@ -88,7 +89,8 @@ impl EmployeeListFilters {
                     builder.push_bind(failed);
                 }
                 if let Some(in_probation) = self.in_probation {
-                    and(builder, IN_PROBATION);
+                    and(builder, "");
+                    read_as_of::push_in_probation(builder, self.as_of);
                     builder.push(" = ");
                     builder.push_bind(in_probation);
                 }

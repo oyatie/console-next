@@ -9,11 +9,8 @@ import { employeeRecord, pinned, versionToSend } from "../../lib/record-versions
 import type { PatchOp } from "./domain/facts";
 
 export type LifecycleEvent = components["schemas"]["EmployeeLifecycleEvent"];
-/** Employee directory query parameters including additive probation and address-gap filters. */
-export type EmployeeDirectoryQuery = NonNullable<paths["/api/v1/employees"]["get"]["parameters"]["query"]> & {
-  in_probation?: boolean;
-  address_missing?: boolean;
-};
+/** Employee directory query parameters including probation, address-gap, and as-of date filters. */
+export type EmployeeDirectoryQuery = NonNullable<paths["/api/v1/employees"]["get"]["parameters"]["query"]>;
 /** Employee facet review counts including additive probation and address-gap totals. */
 export type EmployeeReviewFacetCounts = components["schemas"]["EmployeeFacets"]["review"] & {
   in_probation?: number;

@@ -1,0 +1,50 @@
+tags:
+- onboarding
+operationId: setSetupStepOwner
+summary: Assign or clear the persisted owner account for a setup step
+security:
+- bearerAuth: []
+parameters:
+- name: key
+  in: path
+  required: true
+  schema:
+    type: string
+    enum:
+    - entity
+    - workplace
+    - org
+    - approval
+    - people
+    - passkey
+    - employees
+    - roles
+    - overtime
+    - golive
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/SetSetupStepOwnerRequest'
+responses:
+  '200':
+    description: Updated setup step owner assignment.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SetSetupStepOwnerResponse'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Not permitted.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: Invalid step key or inactive/missing account.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

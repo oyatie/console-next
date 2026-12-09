@@ -9,9 +9,10 @@ use sqlx::{Postgres, QueryBuilder, Row};
 
 use crate::authz::{Tier, hr_reach_in};
 use crate::clock::today_kst;
-use crate::directory::read_filter_groups::{ADDRESS_MISSING, IN_PROBATION};
+use crate::directory::read_as_of;
+use crate::directory::read_filter_groups::ADDRESS_MISSING;
 use crate::directory::read_filters::{
-    DEPARTMENT_MISSING, EmployeeListFilters, EmployeeListQuery, FacetGroup, push_facets_from,
+    EmployeeListFilters, EmployeeListQuery, FacetGroup, push_facets_from,
 };
 use crate::metrics::record_hr_read;
 use crate::{HrError, HrService};
@@ -72,42 +73,46 @@ impl HrService {
         let mut filters =
             EmployeeListFilters::from_query(&query, &principal.branch_scope)?.with_reach(reach);
         let window = filters.contract_ending_before;
-        let today = today_kst();
+        let reference_date = filters.as_of.unwrap_or_else(today_kst);
 
         // CAP-01: one scan instead of five. `f` carries each row's group
         // values and whether it passes each group's own filters; every count is
         // `count(*) FILTER` over the groups it keeps, per grouping set.
         let rows = with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
-                filters.load_visibility(tx, &principal, Feature::EmployeeDirectoryRead).await?;
-        let mut query = QueryBuilder::<Postgres>::new(concat!(
-            "WITH f AS (SELECT entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AS status, p.employment_type AS etype, \
+                filters
+                    .load_visibility(tx, &principal, Feature::EmployeeDirectoryRead)
+                    .await?;
+                let mut query = QueryBuilder::<Postgres>::new("WITH f AS (SELECT ");
+                read_as_of::push_status_expr(&mut query, filters.as_of);
+                query.push(concat!(
+                    " AS status, p.employment_type AS etype, \
              ea.legal_entity_id, ea.workplace_id, ",
-            crate::identity_review_sql!(),
-            " AS identity, \
+                    crate::identity_review_sql!(),
+                    " AS identity, \
              cp.employee_id IS NULL AS no_branch, fe.id IS NOT NULL AS failed, \
              p.contract_end_date AS contract_end, ",
-        ));
-        query.push(crate::register_review_sql!());
-        query.push(" AS register_gap, ");
-        query.push(DEPARTMENT_MISSING);
-        query.push(" AS no_department, ");
-        query.push(IN_PROBATION);
-        query.push(" AS in_probation, ");
-        query.push(ADDRESS_MISSING);
-        query.push(" AS address_missing, ");
-        for (group, alias) in [
-            (FacetGroup::Status, " AS s, "),
-            (FacetGroup::LegalEntity, " AS en, "),
-            (FacetGroup::Workplace, " AS w, "),
-            (FacetGroup::Review, " AS r"),
-        ] {
-            filters.push_group(group, &mut query);
-            query.push(alias);
-        }
-        push_facets_from(&mut query, &filters);
-        query.push(
-            ") SELECT status, etype, legal_entity_id::text AS entity, \
+                ));
+                query.push(crate::register_review_sql!());
+                query.push(" AS register_gap, ");
+                read_as_of::push_department_missing(&mut query, filters.as_of);
+                query.push(" AS no_department, ");
+                read_as_of::push_in_probation(&mut query, filters.as_of);
+                query.push(" AS in_probation, ");
+                query.push(ADDRESS_MISSING);
+                query.push(" AS address_missing, ");
+                for (group, alias) in [
+                    (FacetGroup::Status, " AS s, "),
+                    (FacetGroup::LegalEntity, " AS en, "),
+                    (FacetGroup::Workplace, " AS w, "),
+                    (FacetGroup::Review, " AS r"),
+                ] {
+                    filters.push_group(group, &mut query);
+                    query.push(alias);
+                }
+                push_facets_from(&mut query, &filters);
+                query.push(
+                    ") SELECT status, etype, legal_entity_id::text AS entity, \
              workplace_id::text AS workplace, \
              GROUPING(status, etype, legal_entity_id, workplace_id) AS g, \
              count(*) FILTER (WHERE s AND en AND w AND r) AS n_all, \
@@ -122,20 +127,21 @@ impl HrService {
              count(*) FILTER (WHERE s AND en AND w AND address_missing) AS address_missing, \
              count(*) FILTER (WHERE s AND en AND w AND failed) AS failed, \
              count(*) FILTER (WHERE s AND en AND w AND contract_end < ",
-        );
-        query.push_bind(today);
-        query.push(") AS ended, count(*) FILTER (WHERE s AND en AND w AND contract_end < ");
-        query.push_bind(window);
-        query.push(
-            ") AS ending FROM f \
+                );
+                query.push_bind(reference_date);
+                query.push(") AS ended, count(*) FILTER (WHERE s AND en AND w AND contract_end < ");
+                query.push_bind(window);
+                query.push(
+                    ") AS ending FROM f \
              GROUP BY GROUPING SETS ((status), (etype), (legal_entity_id), (workplace_id), ()) \
              ORDER BY g, status NULLS LAST, etype NULLS LAST, entity NULLS LAST, \
              workplace NULLS LAST",
-        );
+                );
 
                 Ok(query.build().fetch_all(tx.as_mut()).await?)
             })
-        }).await?;
+        })
+        .await?;
         let mut facets = EmployeeFacets {
             total: 0,
             status: Vec::new(),

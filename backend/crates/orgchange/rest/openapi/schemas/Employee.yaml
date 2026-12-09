@@ -164,6 +164,11 @@ properties:
           type: string
           description: The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code).
     - type: 'null'
+  custom_fields:
+    type: object
+    description: Active tenant-defined custom roster field values keyed by field key; omitted when empty.
+    additionalProperties:
+      type: string
   created_at:
     $ref: '#/components/schemas/Timestamp'
   updated_at:

@@ -64,6 +64,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/onboarding/steps/{key}/owner",
+        operations: &[Operation {
+            method: "put",
+            body: include_str!("../openapi/paths/api__v1__onboarding__steps__key__owner.put.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/onboarding/steps/{step}/skip",
         operations: &[Operation {
             method: "post",
@@ -115,8 +122,20 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/OnboardingModules.yaml"),
     },
     NamedYaml {
+        name: "SetSetupStepOwnerRequest",
+        body: include_str!("../openapi/schemas/SetSetupStepOwnerRequest.yaml"),
+    },
+    NamedYaml {
+        name: "SetSetupStepOwnerResponse",
+        body: include_str!("../openapi/schemas/SetSetupStepOwnerResponse.yaml"),
+    },
+    NamedYaml {
         name: "SetupFacts",
         body: include_str!("../openapi/schemas/SetupFacts.yaml"),
+    },
+    NamedYaml {
+        name: "SetupStepOwner",
+        body: include_str!("../openapi/schemas/SetupStepOwner.yaml"),
     },
     NamedYaml {
         name: "TermsAcceptanceRequest",

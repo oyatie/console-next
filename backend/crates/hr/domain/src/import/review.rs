@@ -284,6 +284,22 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
+        if plan
+            .new_person
+            .as_ref()
+            .is_some_and(|p| p.hire_date.is_none())
+        {
+            b.row(
+                plan,
+                "missing_hire_date",
+                false,
+                Some("hire_date"),
+                resolution("cells", &plan.source_key, Vec::new()),
+            );
+            if let Some(last) = b.items.last_mut() {
+                last.expected_format = Some("YYYY-MM-DD");
+            }
+        }
     }
     let mut items = b.items;
     items.sort_by_key(|item| !item.blocking);
