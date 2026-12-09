@@ -375,29 +375,6 @@ test("Capability-gated peek queries do not fire 403s for read-only users and EXI
   }
 });
 
-test("Baseline experience preserves legacy /people and /people/$id DOM unaltered", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const fixture = await setupConsoleSaeonPeople(page, { experience: "baseline" });
-  try {
-    await page.goto("/people");
-    await expect(page.getByRole("navigation", { name: t("roster.head.title"), exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: new RegExp(t("people.stat.activeViewing")) })).toHaveCount(0);
-    await fits(page, "Baseline /people 1440");
-
-    await page.goto(`/people/${SAEON_HERO_ID}`);
-    await expect(page.getByRole("heading", { level: 1, name: saeonUniverse.hero.name })).toBeVisible();
-    expect(await page.locator('button[data-k="cor"]').first().evaluate(el => getComputedStyle(el).borderTopStyle)).toBe("dashed");
-    await fits(page, "Baseline /people/$id 1440");
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator("#s5 [data-card]")).toHaveCount(0);
-    await fits(page, "Baseline /people/$id 390");
-    expect(fixture.unexpected).toEqual([]);
-  } finally {
-    fixture.release();
-  }
-});
-
 for (const state of ["loading", "empty", "failed", "refused"] as const) {
   test(`Console /people state sweep (${state}) stays accessible`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

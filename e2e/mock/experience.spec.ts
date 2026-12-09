@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
-import { experienceState } from "../experience";
+import { PORTS } from "../slot";
 import { resolveExperience } from "../../apps/web/src/experience/table";
 import { EXPERIENCE_SOURCE_KEY } from "../../apps/web/src/experience/store";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
@@ -10,7 +10,6 @@ import { contractWindowSettings } from "./directory";
 import { mockScreen } from "./screen";
 import { mockRoute } from "./route";
 import { accountReads } from "./account";
-import { saeonAdminToken, saeonAdminUser } from "./saeon";
 import { screens } from "../states/registry";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -31,7 +30,7 @@ async function watchFirstPaint(page: Page) {
 }
 
 test.describe("on a fresh device", () => {
-  test.use({ storageState: experienceState() });
+  test.use({ storageState: { cookies: [], origins: [] } });
   for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     test(`the account page offers no screen style choice and the shell opens in Console at ${width}px ${theme}`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
@@ -47,7 +46,6 @@ test.describe("on a fresh device", () => {
         // The profile card has drawn: the style row, where it stood, would be beside its name control.
         await expect(page.getByRole("button", { name: t("account.name.edit"), exact: true })).toBeVisible();
         await expect(styleChoice(page)).toHaveCount(0);
-        await expect(page.getByText(t("account.experience.baseline"), { exact: true })).toHaveCount(0);
         expect(await stored(page)).toBeNull();
 
         if (width === 1440) {
@@ -63,80 +61,52 @@ test.describe("on a fresh device", () => {
         }
         await expectAxe(page, `console shell ${width} ${theme}`);
 
-        for (const unknown of ["unavailable", "constructor"]) {
-          await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: EXPERIENCE_KEY, value: unknown });
+        for (const unknown of ["unavailable", "constructor", "baseline", "warm-clear"]) {
+          await page.evaluate(({ key, sourceKey, value }) => {
+            localStorage.setItem(key, value);
+            localStorage.removeItem(sourceKey);
+          }, { key: EXPERIENCE_KEY, sourceKey: EXPERIENCE_SOURCE_KEY, value: unknown });
           await page.reload();
           expect(painted(await atBoot(page))).toBe(shipped);
+          await expect(page.locator("html")).toHaveAttribute("data-experience", "console");
+          await expect(styleChoice(page)).toHaveCount(0);
           await expect(page.getByRole("main")).toHaveCount(1);
         }
-
-        // A style no one can choose still loads from a stored choice, and nothing on the page offers a way to it.
-        await page.evaluate(({ key, sourceKey, value }) => {
-          localStorage.setItem(key, value);
-          localStorage.removeItem(sourceKey);
-        }, { key: EXPERIENCE_KEY, sourceKey: EXPERIENCE_SOURCE_KEY, value: "warm-clear" });
-        await page.reload();
-        await expect(page.locator("html")).toHaveAttribute("data-experience", "warm-clear");
-        await expect(styleChoice(page)).toHaveCount(0);
         expect(fixture.unexpected).toEqual([]);
       } finally { fixture.release(); }
     });
   }
 });
 
-// A Classic choice stored before the choice was retired: on the device as a person's own, in the person's workspace,
-// or as the organization's default (which the device caches). Each opens in Console, and the shell's first sync leaves
-// the device what it resolved (the style key, then its source), never Classic.
-const classicChoices = [
-  { where: "on the device", source: "personal", layout: {}, tenant: "console", synced: ["console", "personal"] },
-  { where: "in the person's workspace", source: undefined, layout: { experience: "baseline" }, tenant: "console", synced: ["console", "personal"] },
-  { where: "as the organization's default", source: "tenant", layout: {}, tenant: "baseline", synced: [null, null] },
+// Retired screen styles ("baseline" and "warm-clear") stored before retirement — on the device as a person's own, in
+// the person's workspace, or as the organization's default — all open in Console and sync cleanly without writing to
+// the server.
+const retiredChoices = [
+  { legacy: "baseline", where: "on the device", source: "personal", layout: {}, tenant: "console", synced: ["console", "personal"] },
+  { legacy: "warm-clear", where: "on the device", source: "personal", layout: {}, tenant: "console", synced: ["console", "personal"] },
+  { legacy: "baseline", where: "in the person's workspace", source: undefined, layout: { experience: "baseline" }, tenant: "console", synced: ["console", "personal"] },
+  { legacy: "warm-clear", where: "in the person's workspace", source: undefined, layout: { experience: "warm-clear" }, tenant: "console", synced: ["console", "personal"] },
+  { legacy: "baseline", where: "as the organization's default", source: "tenant", layout: {}, tenant: "baseline", synced: [null, null] },
+  { legacy: "warm-clear", where: "as the organization's default", source: "tenant", layout: {}, tenant: "warm-clear", synced: [null, null] },
 ] as const;
 
-// The suite's Classic legs reach Classic through the mocked kill switch, and the shell holds Classic before the
-// workspace answers only for the principal it signed in as. A spec that signs in as someone other than the fixture's
-// person must still be held: otherwise a settings read that answers first opens the page in Console.
-test.describe("a Classic seed signed in as another person", () => {
-  test.use({ storageState: experienceState("baseline") });
-  test("stays in Classic from the first frame while the settings read answers before the workspace", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await watchFirstPaint(page);
-    const fixture = await mockScreen(page, screens[0], "populated");
-    await page.addInitScript(() => {
-      const seen: (string | undefined)[] = [];
-      Object.assign(window, { experiencesSeen: seen });
-      new MutationObserver(() => seen.push(document.documentElement.dataset.experience))
-        .observe(document, { subtree: true, attributes: true, attributeFilter: ["data-experience"] });
-    });
-    await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: saeonAdminToken() });
-    await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: saeonAdminUser() });
-    await mockRoute(page, "get", "/api/v1/settings", { status: 200, json: contractWindowSettings(60) });
-    const settingsRead = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/settings");
-    await page.route("**/api/v1/me/workspace", async route => { await settingsRead; await route.fallback(); });
-    try {
-      const workspaceRead = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/me/workspace");
-      await page.goto("/");
-      await workspaceRead;
-      await expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
-      const seen = await page.evaluate(() => new Promise<unknown>(done => requestAnimationFrame(() => requestAnimationFrame(() =>
-        done((window as Window & { experiencesSeen?: unknown }).experiencesSeen)))));
-      expect(await atBoot(page)).toBe("baseline");
-      expect(seen).not.toContain("console");
-      expect(fixture.unexpected).toEqual([]);
-    } finally { fixture.release(); }
+for (const choice of retiredChoices) test.describe(`a retired ${choice.legacy} choice stored ${choice.where}`, () => {
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: choice.source ? [{
+        origin: `http://localhost:${PORTS.web}`,
+        localStorage: [
+          { name: EXPERIENCE_KEY, value: choice.legacy },
+          { name: EXPERIENCE_SOURCE_KEY, value: choice.source },
+        ],
+      }] : [],
+    },
   });
-});
-
-for (const choice of classicChoices) test.describe(`a Classic choice stored ${choice.where}`, () => {
-  const state = experienceState(choice.source && "baseline");
-  if (choice.source) state.origins[0]!.localStorage.push({ name: EXPERIENCE_SOURCE_KEY, value: choice.source });
-  test.use({ storageState: state });
   test("opens Console on the first frame and once the shell has read it, rewrites the device and writes nothing to the server", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await watchFirstPaint(page);
     const fixture = await mockScreen(page, screens[0], "populated");
-    // This spec proves the stored choice alone, so the mocked organization's kill switch stays off.
-    await page.addInitScript(() => sessionStorage.removeItem("console.experience.rollback"));
     // Every style the page puts on, from the first paint on. Chromium runs this before the parser creates <html>, so
     // the observer watches the document.
     await page.addInitScript(() => {
@@ -166,7 +136,7 @@ for (const choice of classicChoices) test.describe(`a Classic choice stored ${ch
       const seen = await page.evaluate(() => new Promise<unknown>(done => requestAnimationFrame(() => requestAnimationFrame(() =>
         done((window as Window & { experiencesSeen?: unknown }).experiencesSeen)))));
       expect(await atBoot(page)).toBe("console");
-      expect(seen).not.toContain("baseline");
+      expect(seen).not.toContain(choice.legacy);
       await expect(page.locator("html")).toHaveAttribute("data-experience", "console");
       expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY])).toEqual(choice.synced);
       expect(writes).toEqual([]);

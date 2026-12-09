@@ -6,7 +6,6 @@ import { authz, failure, id, screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
 import { screens } from "../states/registry";
-import { seededExperience } from "../experience";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -100,7 +99,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
 }
 
 for (const first of ["effective", "capability"] as const) for (const refused of [false, true]) {
-test(`the directory waits for both grants with ${first} first and ${refused ? "a refusal" : "a grant and recheck on return"}`, async ({ page, storageState }) => {
+test(`the directory waits for both grants with ${first} first and ${refused ? "a refusal" : "a grant and recheck on return"}`, async ({ page }) => {
   const state = await fixture(page);
   const effective = Promise.withResolvers<void>(), capability = Promise.withResolvers<void>();
   const counts = { effective: 0, capability: 0, employees: 0, facets: 0, inactiveTabs: 0 };
@@ -148,7 +147,7 @@ test(`the directory waits for both grants with ${first} first and ${refused ? "a
     await expect(grid).toBeVisible();
     expect(counts.employees).toBe(1);
     expect(counts.inactiveTabs).toBe(0);
-    expect(layouts).toEqual([seededExperience(storageState) === "baseline" ? "roster-screen" : "roster-console"]);
+    expect(layouts).toEqual(["roster-console"]);
 
     const tabs = page.getByRole("navigation", { name: t("roster.head.title"), exact: true }).getByRole("link");
     await tabs.nth(1).click();

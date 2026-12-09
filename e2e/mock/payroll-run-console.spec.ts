@@ -427,46 +427,6 @@ test("Console /payroll/runs/$id latches 403 refusal across keepPreviousData pagi
   }
 });
 
-test("Baseline /payroll/runs/$id never calls payroll reference rates when lines are non-empty", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(expKey => {
-    localStorage.setItem(expKey, "baseline");
-    localStorage.setItem("console.locale", "ko");
-  }, EXPERIENCE_KEY);
-  const fixture = await mockScreen(page, payrollScreens[0], "populated");
-  const groups = saeonPayGroups();
-  const detail = saeonPayrollRunDetail({ offset: 0, limit: 50 });
-  const runId = detail.run.id;
-  const rateRequests: string[] = [];
-  page.on("request", request => {
-    if (new URL(request.url()).pathname.includes("/api/v1/payroll/reference/rates")) {
-      rateRequests.push(request.url());
-    }
-  });
-  await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: saeonAdminToken() });
-  await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: saeonAdminUser() });
-  await mockRoute(page, "get", "/api/v1/onboarding/modules", {
-    status: 200,
-    json: [...modules.ready, { key: "payroll", ready: true, unblock: null }],
-  });
-  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: screenAccess(`/payroll/runs/${runId}`) });
-  await mockRoute(page, "get", "/api/v1/payroll/pay-groups", { status: 200, json: groups });
-  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", { status: 200, json: detail });
-
-  try {
-    expect(detail.lines.length).toBeGreaterThan(0);
-    await page.goto(`/payroll/runs/${runId}`);
-    const main = page.getByRole("main");
-    await expect(main.getByRole("list", { name: t("payroll.stages.title") })).toBeVisible();
-    await expect(page.locator('[data-pattern="register-totals"]')).toHaveCount(0);
-    expect(rateRequests).toEqual([]);
-    expect(fixture.unexpected).toEqual([]);
-  } finally {
-    await page.close();
-    fixture.release();
-  }
-});
-
 test("Console /payroll/runs/$id handles attention filter without loop when missing_bank_account_count is 0 and line has ACCOUNT_VERIFICATION", async ({
   page,
 }) => {

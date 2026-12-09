@@ -1,128 +1,135 @@
-/* Oyatie Console tokens — colours from the Design System project `tokens/colors.css`
- * (extracted from Oyatie Console.dc.html:26-72). Type scale deliberately evolved:
- * 12px floor / 14px body instead of the prototype's 9.5–13px band (plan D5). */
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* Oyatie Console Design D tokens — unified base token set across light, dark, and phone viewports. */
 :root {
-  --canvas: #f2f4f7; --surface: #ffffff; --muted: #eceff3; --border: #dbe1e8; --border-soft: #e8ecf1;
-  --ink: #141a21; --steel: #566475; --faint: #5f6b79;
-  --primary: #2247d8; --primary-hover: #1c3cbb; --primary-soft: #eef2ff; --primary-bd: #c7d2fe; --on-primary: #ffffff;
+  --canvas: #e9edf1; --surface: #ffffff; --muted: #f3f5f8; --border: #d3d9e0; --border-soft: #d3d9e0;
+  --ink: #141d26; --steel: #36424e; --faint: #55616d;
+  --primary: #0b6672; --primary-hover: #085660; --primary-soft: #dff0f2; --primary-bd: #83b0b8; --on-primary: #ffffff;
   --signal: #f6b521; --signal-deep: #e2a30d; --teal: #0f766e;
-  --danger-bg: #fef2f2; --danger-bd: #fca5a5; --danger-tx: #b91c1c; --danger-solid: #dc2626;
-  --warn-bg: #fffbeb; --warn-bd: #fcd34d; --warn-tx: #92400e; --warn-solid: #b45309;
+  --danger-bg: #fbe9e7; --danger-bd: #fca5a5; --danger-tx: #b3261e; --danger-solid: #b3261e;
+  --warn-bg: #fdf0d5; --warn-bd: #fcd34d; --warn-tx: #8a4f00; --warn-solid: #b45309;
   /* The edge of a warn tag or mark; a callout or banner keeps --warn-bd. */
-  --warn-mark: #fcd34d;
-  --ok-bg: #ecfdf5; --ok-bd: #6ee7b7; --ok-tx: #065f46; --ok-solid: #059669;
-  --info-bg: #eff6ff; --info-bd: #93c5fd; --info-tx: #1e40af;
+  --warn-mark: #c47a00;
+  --ok-bg: #e2f2e8; --ok-bd: #6ee7b7; --ok-tx: #1c6b3f; --ok-solid: #059669;
+  /* The Console design has no info hue: an info tag is the plain outlined tag. */
+  --info-bg: var(--surface); --info-bd: var(--steel); --info-tx: var(--ink);
   --accent-bg: #fffbeb; --accent-bd: #f6b521; --accent-tx: #78350f;
   --purple-bg: #f5f3ff; --purple-bd: #c4b5fd; --purple-tx: #5b21b6;
-  --shadow: 0 1px 2px rgba(20, 26, 33, 0.05);
-  --shadow-pop: 0 12px 32px rgba(20, 26, 33, 0.16);
+  --shadow: 0 1px 0 rgba(20, 29, 38, 0.08);
+  --shadow-pop: 0 8px 24px rgba(20, 29, 38, 0.22);
   /* Non-text contrast (WCAG 1.4.11): ≥3:1 against --surface and --canvas in both themes. */
-  --control-border: #7b8797; --on-danger: #ffffff; --on-signal: #141a21;
+  --control-border: #77838f; --on-danger: #ffffff; --on-signal: #141a21;
   --info-solid: #1d4ed8; --neutral-solid: var(--control-border);
-  --chart-cat-1: #1292e6; --chart-cat-2: #d6559f; --chart-cat-3: #6f49e4; --chart-cat-4: #93912c; --chart-cat-5: #6f447c; --chart-cat-6: var(--faint);
+  --chart-cat-1: #0c85d5; --chart-cat-2: #d6559f; --chart-cat-3: #6f49e4; --chart-cat-4: #858326; --chart-cat-5: #6f447c; --chart-cat-6: #5f6b79;
   --chart-seq-1: #d6ebfb; --chart-seq-2: #9ccdf2; --chart-seq-3: #5aa9e6; --chart-seq-4: #1f7fc9; --chart-seq-5: #0b4f8a;
   --chart-axis: var(--control-border); --chart-grid: var(--border-soft);
   --chart-edge-entity: var(--ink); --chart-edge-site: var(--chart-cat-1); --chart-edge-dept: var(--control-border);
   --grid-chg: var(--warn-solid); --grid-err: var(--danger-solid); --grid-rng: var(--primary);
   --selected-bar: inset 3px 0 0 var(--primary); --tab-selected: inset 0 -2px 0 var(--primary);
 
-  --font-system: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+  --font-system: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-catalog: "Pretendard Variable";
   --font-sans: var(--font-catalog), Pretendard, var(--font-system);
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --text-xs: 12px; --text-sm: 13px; --text-body: 14px; --text-lg: 16px; --text-xl: 20px; --text-2xl: 24px;
-  --control-text: var(--text-body);
-  --fw-body: 400; --fw-medium: 600; --fw-semibold: 600; --fw-strong: 700;
-  --lh-base: 1.5; --lh-tight: 1.3; --tracking-label: 0.4px;
-  /* A signal tag's weight (warn, danger, info), the face of codes and masked values, and the masked tracking. */
-  --fw-tag-signal: var(--fw-medium); --font-code: var(--font-mono); --tracking-masked: 0.5px;
-  --link-decoration: none;
+  --text-xs: 12px; --text-sm: 12px; --text-body: 13px; --text-lg: 15px; --text-xl: 20px; --text-2xl: 30px;
+  --control-text: var(--text-sm);
+  --fw-body: 400; --fw-medium: 500; --fw-semibold: 600; --fw-strong: 700;
+  --lh-base: 1.5; --lh-tight: 1.3; --tracking-label: 0px;
+  /* Signal tags are bold, and codes and masked values are set in the body face, untracked. */
+  --fw-tag-signal: var(--fw-strong); --font-code: var(--font-sans); --tracking-masked: 0px;
+  --link-decoration: underline;
 
-  /* H1+ state colour grammar (design/h1plus/system.css). Role names, not hues; aliases follow the theme.
-   *   due = LEGAL clock D-n ≤ 14 only, never plain dates · over = overdue legal item
-   *   exception = 예외 처리 mark only · derived = 자동 value, editable only with a reason */
-  --due-bg: var(--accent-bg); --due-bd: var(--accent-bd); --due-tx: var(--accent-tx);
+  /* State colour grammar: due = legal clock D-n <= 14; over = overdue; exception = 예외 처리; derived = 자동 value. */
+  --due-bg: var(--warn-bg); --due-bd: var(--warn-mark); --due-tx: var(--warn-tx);
   /* The fill of the record a commit just added or changed. */
-  --highlight-bg: var(--info-bg);
+  --highlight-bg: var(--surface-selected);
   --over-bg: var(--danger-bg); --over-bd: var(--danger-bd); --over-tx: var(--danger-tx);
   --exception-bg: var(--purple-bg); --exception-bd: var(--purple-bd); --exception-tx: var(--purple-tx);
   --derived-bg: var(--muted); --derived-tx: var(--steel); --kbd-bg: var(--muted);
-  --surface-2: var(--muted); --surface-rest: var(--canvas);
-  --surface-hover: var(--muted); --surface-pressed: var(--muted); --surface-selected: var(--primary-soft);
-  --border-strong: var(--border);
-  --control-selected: var(--primary-soft); --on-control-selected: var(--primary); --control-selected-border: var(--primary);
-  --chrome: var(--surface); --chrome-raised: var(--muted); --chrome-hover: var(--muted);
-  --chrome-border: var(--border); --chrome-control-border: var(--control-border);
-  --on-chrome: var(--ink); --on-chrome-muted: var(--steel);
-  --chrome-accent: var(--primary); --chrome-attention: var(--warn-tx); --chrome-danger: var(--danger-tx);
-  --chrome-danger-bg: var(--danger-bg); --chrome-danger-bd: var(--danger-bd); --chrome-danger-solid: var(--danger-solid); --chrome-on-danger: var(--on-danger);
-  --chrome-warn-bg: var(--warn-bg); --chrome-warn-bd: var(--warn-bd);
-  --chrome-scheme: light;
-  /* A select's chevron, and the one it takes on the frame. --select-chevron-on-dark is drawn for a dark ground in
-     either theme: the dark theme takes it, and so does a style whose frame is dark in light. */
+  --surface-2: #f3f5f8; --surface-rest: #e4e8ed;
+  --surface-hover: #f3f5f8; --surface-pressed: #e4e8ed; --surface-selected: #d8ecef;
+  --border-strong: #aeb8c3;
+  --control-selected: #15202b; --on-control-selected: #ffffff; --control-selected-border: #15202b;
+  --chrome: #15202b; --chrome-raised: #202d3a; --chrome-hover: #263646;
+  --chrome-border: #33414f; --chrome-control-border: #7f8c99;
+  --on-chrome: #eef2f6; --on-chrome-muted: #a7b3c0;
+  --chrome-accent: #6fd3df; --chrome-attention: #f5bd4f; --chrome-danger: #ffb4aa;
+  --chrome-danger-bg: #402321; --chrome-danger-bd: #7f2b2b; --chrome-danger-solid: #f99b90; --chrome-on-danger: #0b1020;
+  --chrome-warn-bg: #3a2d13; --chrome-warn-bd: #92610a;
+  --chrome-scheme: dark;
+  /* A select's chevron, and the one it takes on the frame. --select-chevron-on-dark is drawn for a dark ground. */
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2355616d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --select-chevron-on-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23c3cdd8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --chrome-chevron: var(--select-chevron);
-  --scrim: rgba(20, 26, 33, 0.32);
+  --chrome-chevron: var(--select-chevron-on-dark);
+  --scrim: rgba(20, 29, 38, 0.32);
 
   --space-half: 2px; --space-1: 4px; --space-1-5: 6px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
-  --page-pad: var(--space-5); --cell-px: var(--space-3);
-  --radius-sm: 4px; --radius: 6px; --radius-lg: 10px; --radius-full: 999px; --radius-avatar: 50%;
-  --row-h: 40px; --rail-w: 220px; --topbar-h: 48px; --tabbar-h: 0px; --statusbar-h: 0px; --navbar-h: 0px; --panel-w: 440px;
-  /* --panel-top: where a standalone panel (sign-in, setup) holds its top edge, so screens that follow one another never move it.
-     200 px, as the boards draw it; a window too short to keep 500 px under it brings the edge up, to the panel's actions. */
+  --page-pad: 0px; --cell-px: 8px;
+  --radius-sm: 2px; --radius: 2px; --radius-lg: 3px; --radius-full: 999px; --radius-avatar: 2px;
+  --row-h: 28px; --rail-w: 220px; --topbar-h: 40px; --tabbar-h: 32px; --statusbar-h: 24px; --navbar-h: 0px; --panel-w: 440px;
+  /* --panel-top: where a standalone panel (sign-in, setup) holds its top edge, so screens that follow one another never move it. */
   --panel-top: clamp(var(--space-4), 100dvh - 500px, 200px);
-  /* The frame's insets: what fixed overlays and full-height regions clear. Each shell sets them; only the shell reads
-     its own sizes (--rail-w, --topbar-h, --tabbar-h, --statusbar-h, --navbar-h). */
+  /* The frame's insets: what fixed overlays and full-height regions clear. */
   --frame-top: calc(var(--topbar-h) + var(--tabbar-h)); --frame-start: var(--rail-w); --frame-bottom: calc(var(--statusbar-h) + var(--navbar-h));
   --qrow-h: 64px; --queue-w: 400px; --card-w: 640px; --sheet-w: 560px;
   --dialog-w-sm: 400px; --dialog-w-md: 480px;
   --sheet-w-lg: calc(var(--sheet-w) * 1.3);
   /* --z-bar: a frame bar pinned over the page: above the page's own sticky layers, under the skip link, rail, panels and sheets. */
   --z-bar: 8; --z-rail: 10; --z-panel: 15; --z-sheet: 20;
-  --target: 32px; --target-touch: 44px; --chip-h: 22px; --kbd-h: 20px; --kbd-min-w: 24px;
+  --target: 24px; --target-touch: 44px; --chip-h: 20px; --kbd-h: 16px; --kbd-min-w: 16px;
   /* --target-cell: the least width and height of a control in a table cell, the selection checkbox included. */
   --target-cell: var(--space-5);
-  /* Phone top bar and bottom-nav slot: the bars draw these heights, and content scrolled into view stops clear of them.
-     The nav's clearance adds its hairline and the home-indicator inset. */
+  /* Phone top bar and bottom-nav slot: the bars draw these heights, and content scrolled into view stops clear of them. */
   --phone-top-h: calc(var(--space-6) + var(--space-5) - var(--space-1)); --phone-nav-h: calc(var(--target-touch) + var(--space-3));
   --phone-nav-clear: calc(var(--phone-nav-h) + 1px + env(safe-area-inset-bottom, 0px));
-  /* Compact table rows (roster) and toolbar / page-head controls (tabs, 기준일, find box): design-language §2.
-     --row-h-sm: a line that is not a table row: a slip line, a before/after line, a pane's link or header line. */
-  --row-h-compact: 32px; --row-h-sm: 32px; --control-h-sm: 36px;
-  /* Heights of their own, so a style can size its rows without moving what stands in or beside them.
-     --control-h: a button, and any control in a toolbar. --control-h-lg: the approval card's decision buttons.
-     --control-h-compact: a button inside a compact grid. --toolbar-h, --toolbar-py: a toolbar's least height and its
-     block padding. --field-h: a text input, a select and the static line of a field; a text area is at least twice
-     it. --field-h-toolbar: a text input or a select that sits in a toolbar. */
-  --control-h: 36px; --control-h-lg: 40px; --control-h-compact: 28px; --toolbar-h: 60px; --toolbar-py: 12px;
-  --field-h: 40px; --field-h-toolbar: 40px;
+  --row-h-compact: 28px; --row-h-sm: 24px; --control-h-sm: 24px;
+  --control-h: 24px; --control-h-lg: 32px; --control-h-compact: 24px; --toolbar-h: 40px; --toolbar-py: 4px;
+  --field-h: 24px; --field-h-toolbar: 24px;
   --focus: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
   --qr-bg: #ffffff; --qr-fg: #141a21;
   color-scheme: light;
 }
 
-/* Dark --primary is lifted to keep ≥4.5:1 on --primary-soft / --muted (active nav, selected rows; axe color-contrast). */
+/* Dark theme tokens maintaining WCAG contrast on surfaces and dark frame chrome. */
 :root[data-theme="dark"] {
-  --canvas: #0e1319; --surface: #161c24; --muted: #1f2731; --border: #2b3542; --border-soft: #232c37;
-  --ink: #e8edf4; --steel: #9cabbc; --faint: #8b9aab;
-  --primary: #6d8bff; --primary-hover: #8aa2ff; --primary-soft: #1a2540; --primary-bd: #2f4694; --on-primary: #0b1020;
+  --canvas: #101820; --surface: #18232e; --muted: #202d3a; --border: #3c4d5e; --border-soft: #2c3b49;
+  --surface-2: #202d3a; --surface-rest: #141e28;
+  --surface-hover: #202d3a; --surface-pressed: #263646; --surface-selected: #16383f;
+  --border-strong: #4e6276;
+  --ink: #eef2f6; --steel: #c3cdd8; --faint: #a7b3c0;
+  --primary: #6fd3df; --primary-hover: #9ce5ec; --primary-soft: #16383f; --primary-bd: #367780; --on-primary: #10252b;
   --signal: #f6b521; --signal-deep: #ffc93d; --teal: #2dd4bf;
-  --danger-bg: #3a1214; --danger-bd: #7f2b2b; --danger-tx: #fda4a4; --danger-solid: #f87171;
-  --warn-bg: #3a2606; --warn-bd: #92610a; --warn-tx: #fcd34d; --warn-solid: #fbbf24; --warn-mark: #92610a;
-  --ok-bg: #062e22; --ok-bd: #0b6e51; --ok-tx: #6ee7b7; --ok-solid: #34d399;
-  --info-bg: #14243f; --info-bd: #2d5eb8; --info-tx: #93c5fd;
+  --danger-bg: #402321; --danger-bd: #7f2b2b; --danger-tx: #ffb4aa; --danger-solid: #f99b90;
+  --warn-bg: #3a2d13; --warn-bd: #92610a; --warn-tx: #f5bd4f; --warn-solid: #fbbf24; --warn-mark: #c47a00;
+  --ok-bg: #183729; --ok-bd: #0b6e51; --ok-tx: #94d9ad; --ok-solid: #34d399;
+  --info-bg: var(--surface); --info-bd: var(--steel); --info-tx: var(--ink);
   --accent-bg: #362605; --accent-bd: #a97b06; --accent-tx: #fcd34d;
   --purple-bg: #271449; --purple-bd: #6d43c0; --purple-tx: #c4b5fd;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.55);
-  --scrim: rgba(0, 0, 0, 0.55);
-  --control-border: #66748a; --on-danger: #0b1020; --on-signal: #141a21;
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --scrim: rgba(6, 12, 18, 0.6);
+  --control-border: #7f8c99; --on-danger: #0b1020; --on-signal: #141a21;
+  --control-selected: #eef2f6; --on-control-selected: #101820; --control-selected-border: #eef2f6;
   --info-solid: #60a5fa;
-  --chart-cat-1: #29c1f6; --chart-cat-2: #ee9cad; --chart-cat-3: #b463fa; --chart-cat-4: #b1bb27; --chart-cat-5: #915f96;
-  --chart-seq-1: #15304a; --chart-seq-2: #1d5585; --chart-seq-3: #2a7fc0; --chart-seq-4: #5aaee8; --chart-seq-5: #a6d6f7;
+  --chrome: #0a1017; --chrome-raised: #131d27; --chrome-hover: #1b2835;
+  --chrome-border: #283645; --chrome-control-border: #7f8c99;
+  --on-chrome: #eef2f6; --on-chrome-muted: #a7b3c0;
+  --chrome-accent: #6fd3df; --chrome-attention: #f5bd4f; --chrome-danger: #ffb4aa;
+  --chrome-danger-bg: var(--danger-bg); --chrome-danger-bd: var(--danger-bd); --chrome-danger-solid: var(--danger-solid); --chrome-on-danger: var(--on-danger);
+  --chrome-warn-bg: var(--warn-bg); --chrome-warn-bd: var(--warn-bd);
   --chrome-scheme: dark;
+  --chart-cat-1: #29c1f6; --chart-cat-2: #ee9cad; --chart-cat-3: #b463fa; --chart-cat-4: #b1bb27; --chart-cat-5: #915f96; --chart-cat-6: #8b9aab;
+  --chart-seq-1: #15304a; --chart-seq-2: #1d5585; --chart-seq-3: #2a7fc0; --chart-seq-4: #5aaee8; --chart-seq-5: #a6d6f7;
   --select-chevron: var(--select-chevron-on-dark);
   --qr-bg: #ffffff; --qr-fg: #141a21;
   color-scheme: dark;
+}
+
+/* Phone viewports expand density to touch-safe 44px+ targets. */
+@media (--phone) {
+  :root {
+    --text-xs: 13px; --text-sm: 14px; --text-body: 15px; --text-lg: 17px; --text-xl: 22px;
+    --row-h: 48px; --row-h-compact: 40px; --row-h-sm: 40px; --control-h-sm: 44px; --target: 44px; --target-cell: 44px; --topbar-h: var(--phone-top-h); --tabbar-h: 0px; --statusbar-h: 0px; --navbar-h: var(--phone-nav-h);
+    --control-h: 44px; --control-h-lg: 48px; --control-h-compact: 40px; --toolbar-h: 52px;
+    --field-h: 48px; --field-h-toolbar: 44px;
+  }
 }

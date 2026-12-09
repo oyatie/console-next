@@ -139,7 +139,6 @@ test("name-first lead column clamps at 96px, 3rd lead column is static, and non-
   const css = readFileSync(new URL("./person-day-grid.module.css", import.meta.url), "utf8");
   expect(css).not.toContain("--border-strong");
   const tokens = readFileSync(new URL("../../../../../packages/tokens/tokens.css", import.meta.url), "utf8");
-  const consoleTokens = readFileSync(new URL("../../../../../packages/tokens/experiences/console.css", import.meta.url), "utf8");
   const scoped = css.replace(/\.([a-zA-Z][\w-]*)/g, (selector, name: string) => classes[name] ? `.${classes[name]}` : selector);
   const longRow = { id: "long", name: "Very Long Employee Name Clamped Inside Sticky Column", v: ["8", "8", "8"] };
   const markup = renderToStaticMarkup(
@@ -169,7 +168,7 @@ test("name-first lead column clamps at 96px, 3rd lead column is static, and non-
       onKey={() => false}
     />,
   );
-  await page.setContent(`<html data-experience="console"><style>${tokens}\n${consoleTokens}\n${scoped}</style><body>${markup}</body></html>`);
+  await page.setContent(`<html data-experience="console"><style>${tokens}\n${scoped}</style><body>${markup}</body></html>`);
   const measured = await page.evaluate(() => {
     const leads = [...document.querySelectorAll<HTMLElement>("tbody tr th")];
     const tails = [...document.querySelectorAll<HTMLElement>("tbody tr td")].slice(-2);
@@ -191,7 +190,6 @@ test("name-first lead column clamps at 96px, 3rd lead column is static, and non-
 test("console name-first link with >96px Korean name truncates with ellipsis rather than inline-flex clipping", async () => {
   const css = readFileSync(new URL("./person-day-grid.module.css", import.meta.url), "utf8");
   const tokens = readFileSync(new URL("../../../../../packages/tokens/tokens.css", import.meta.url), "utf8");
-  const consoleTokens = readFileSync(new URL("../../../../../packages/tokens/experiences/console.css", import.meta.url), "utf8");
   const scoped = css.replace(/\.([a-zA-Z][\w-]*)/g, (selector, name: string) => classes[name] ? `.${classes[name]}` : selector);
   const longKoreanRow = {
     id: "long-ko",
@@ -221,7 +219,7 @@ test("console name-first link with >96px Korean name truncates with ellipsis rat
       onKey={() => false}
     />,
   );
-  await page.setContent(`<html data-experience="console"><style>${tokens}\n${consoleTokens}\n${scoped}</style><body>${markup}</body></html>`);
+  await page.setContent(`<html data-experience="console"><style>${tokens}\n${scoped}</style><body>${markup}</body></html>`);
   const measured = await page.evaluate(() => {
     const link = document.querySelector<HTMLAnchorElement>("tbody tr th a")!;
     const style = getComputedStyle(link);

@@ -2,7 +2,6 @@
 import { expect, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { t } from "@console/i18n";
-import { experienceState } from "../experience";
 import { test } from "../locale-fixture";
 import { screens } from "../states/registry";
 import { AT, authz, failure, id } from "./fixtures";
@@ -23,8 +22,8 @@ async function mount(page: Page, locale: string, features: string[]) {
     features.map(feature => ({ feature, permission: "allow" as const, branch_scope: { kind: "all" as const }, org_wide: true, scoped: false })) } });
   return screen;
 }
-for (const style of ["baseline", "console"] as const) for (const locale of ["ko", "en"] as const) test.describe(`${style} ${locale}`, () => {
-  test.use({ storageState: experienceState(style), locale: locale === "ko" ? "ko-KR" : "en-US" });
+for (const locale of ["ko", "en"] as const) test.describe(locale, () => {
+  test.use({ locale: locale === "ko" ? "ko-KR" : "en-US" });
   test("an evidence reviewer can inspect immutable provenance and accept once", async ({ page }) => {
     const screen = await mount(page, locale, [read, accept]);
     let current = binding;

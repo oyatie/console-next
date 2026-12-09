@@ -7,7 +7,7 @@ import { AT, failure, id, screenAccess } from "../mock/fixtures";
 import { mockScreen } from "../mock/screen";
 import { payrollRunCreateScreen, payrollScreens } from "./payroll";
 import { expectAxe, fits } from "../a11y";
-import { experienceState, seededDateStyle, seededExperience } from "../experience";
+import { seededDateStyle } from "../experience";
 import type { PayrollRunDetail } from "@console/api/pending";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -43,20 +43,14 @@ async function serveRun(page: Page, state: "loading" | "failed" | "refused" | "m
   return release;
 }
 
-/**
- * A pay group's choice, in the style the test seeded. Classic names it "group · entity", matched exactly: one entity's
- * name starts the other's, so a contained name would match a same-named group's choice in the other entity. Console
- * names it by the group, then "entity · pay-date rule".
- */
-function groupChoice(page: Page, group: PayGroup, storageState: PlaywrightTestOptions["storageState"]) {
+/** A pay group's choice, named by the group and "entity · pay-date rule". */
+function groupChoice(page: Page, group: PayGroup) {
   const entity = payGroups.legal_entities.find(candidate => candidate.id === group.legal_entity_id)!.name!;
-  return seededExperience(storageState) === "console"
-    ? page.getByRole("radio", { name: group.name }).and(page.getByRole("radio", { name: `${entity} ·` }))
-    : page.getByRole("radio", { name: `${group.name} · ${entity}`, exact: true });
+  return page.getByRole("radio", { name: group.name }).and(page.getByRole("radio", { name: `${entity} ·` }));
 }
 
 async function chooseRegular(page: Page, storageState: PlaywrightTestOptions["storageState"]) {
-  await groupChoice(page, payGroups.items[0]!, storageState).locator("xpath=ancestor::label[1]").click();
+  await groupChoice(page, payGroups.items[0]!).locator("xpath=ancestor::label[1]").click();
   await page.getByRole("radio", { name: t("payroll.create.kind.REGULAR"), exact: true }).locator("xpath=ancestor::label[1]").click();
   await expect(page.getByRole("main")).toContainText(preview.attribution_month);
   await expect(page.getByRole("main")).toContainText(fmtDate(preview.pay_date, { style: seededDateStyle(storageState) }));
@@ -212,13 +206,13 @@ test("a run never borrows a matching group id from a different legal entity", as
   } finally { await page.close(); fixture.release(); }
 });
 
-test("creation offers only regular runs and distinguishes same-named groups by legal entity", async ({ page, storageState }) => {
+test("creation offers only regular runs and distinguishes same-named groups by legal entity", async ({ page }) => {
   const fixture = await mockScreen(page, payrollRunCreateScreen, "populated");
   const items = [payGroups.items[0]!, { ...payGroups.items[2]!, name: payGroups.items[0]!.name }];
   await page.route("**/api/v1/payroll/pay-groups", route => route.fulfill({ json: { ...payGroups, items } }));
   try {
     await page.goto("/payroll/runs/new");
-    for (const group of items) await expect(groupChoice(page, group, storageState)).toBeVisible();
+    for (const group of items) await expect(groupChoice(page, group)).toBeVisible();
     await expect(page.getByRole("radio", { name: t("payroll.create.kind.REGULAR"), exact: true })).toHaveCount(1);
     for (const kind of ["OFF_CYCLE", "CORRECTION", "EXIT_SETTLEMENT"] as const)
       await expect(page.getByRole("radio", { name: t(`payroll.create.kind.${kind}`), exact: true })).toHaveCount(0);
@@ -226,40 +220,16 @@ test("creation offers only regular runs and distinguishes same-named groups by l
   } finally { await page.close(); fixture.release(); }
 });
 
-test("the Classic run page heads with the run's name @baseline", async ({ page }) => {
+// The payroll board heads the run register with the module's word, not the run's name.
+test("the Console run page heads with the page word", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await mockScreen(page, payrollScreens[0], "populated");
   await page.route(`**/api/v1/payroll/runs/${run.id}`, route => route.fulfill({ json: detail }));
   try {
     await page.goto(`/payroll/runs/${run.id}`);
-    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText(runLabel);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("list", { name: t("payroll.stages.title") })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText(t("payroll.title"));
     expect(fixture.unexpected).toEqual([]);
   } finally { await page.close(); fixture.release(); }
-});
-
-for (const state of ["loading", "failed", "refused", "missing"] as const) test(`the Classic run page heads an unread run with the run-name placeholder: ${state} @baseline`, async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  const fixture = await mockScreen(page, payrollScreens[0], "populated");
-  const release = await serveRun(page, state);
-  try {
-    await page.goto(`/payroll/runs/${run.id}`);
-    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText(t("payroll.runName"));
-    expect(fixture.unexpected).toEqual([]);
-  } finally { await page.close(); release(); fixture.release(); }
-});
-
-test.describe("console run page", () => {
-  test.use({ storageState: experienceState("console") });
-  // The payroll board heads the run register with the module's word, not the run's name.
-  test("the Console run page heads with the page word", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const fixture = await mockScreen(page, payrollScreens[0], "populated");
-    await page.route(`**/api/v1/payroll/runs/${run.id}`, route => route.fulfill({ json: detail }));
-    try {
-      await page.goto(`/payroll/runs/${run.id}`);
-      const main = page.getByRole("main");
-      await expect(main.getByRole("list", { name: t("payroll.stages.title") })).toBeVisible();
-      await expect(main.getByRole("heading", { level: 1 })).toHaveText(t("payroll.title"));
-      expect(fixture.unexpected).toEqual([]);
-    } finally { await page.close(); fixture.release(); }
-  });
 });

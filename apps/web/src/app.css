@@ -1,6 +1,4 @@
 @import "@console/tokens/tokens.css";
-@import "@console/tokens/experiences/warm-clear.css";
-@import "@console/tokens/experiences/console.css";
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "./generated/fonts/catalog.css";
 @property --trigger-width { syntax: "*"; inherits: true; }
@@ -111,6 +109,13 @@ summary::marker { line-height: 1; }
   --over-bg: var(--danger-bg);
   --over-bd: var(--danger-bd);
   --over-tx: var(--danger-tx);
+  --info-bg: var(--surface);
+  --info-bd: var(--steel);
+  --info-tx: var(--ink);
+  --due-bg: var(--warn-bg);
+  --due-bd: var(--warn-mark);
+  --due-tx: var(--warn-tx);
+  --highlight-bg: var(--surface-selected);
   --grid-err: var(--danger-solid);
   --neutral-solid: var(--control-border);
   --chart-cat-6: var(--faint);

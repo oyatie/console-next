@@ -107,7 +107,6 @@ const OWN_LISTENERS = [
   // Not a shortcut: any key cancels a focus move that is still waiting, and ends a receipt's hold on heading reads.
   "lib/react/announce.ts",
   "lib/react/use-keys.ts",
-  "shell/baseline/shell.tsx",
   "shell/frame/shell-frame.tsx",
   "ui/action-grid/action-grid.tsx",
   "ui/composer/composer.tsx",

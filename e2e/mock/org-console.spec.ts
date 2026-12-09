@@ -66,7 +66,7 @@ function saeonGoLivePreview(phase: "OPERATING" | "SETUP") {
 
 async function setupConsoleOrg(
   page: Page,
-  options: { theme?: "light" | "dark"; experience?: "console" | "baseline"; phase?: "OPERATING" | "SETUP"; refusalOnChangeRefetch?: boolean } = {},
+  options: { theme?: "light" | "dark"; experience?: "console"; phase?: "OPERATING" | "SETUP"; refusalOnChangeRefetch?: boolean } = {},
 ) {
   const { theme = "light", experience = "console", phase = "OPERATING", refusalOnChangeRefetch = false } = options;
   const fixture = await setupConsoleSaeonPeople(page, { theme, experience });
@@ -347,24 +347,6 @@ test("CloseSheet paginates >1k employees and chunks bulk exit submission <=500",
     await exitsSection.getByRole("button", { name: t("entityRecordClose.exits.submit", { count: 1250 }) }).click();
     await expect.poll(() => bulkPayloads.map((b) => b.sizes)).toEqual([500, 500, 250]);
     expect(new Set(bulkPayloads.map((b) => b.key)).size).toBe(3);
-    expect(fixture.unexpected).toEqual([]);
-  } finally {
-    await page.close();
-    fixture.release();
-  }
-});
-
-test("Baseline experience parity remains intact on /org and /org/entities/$id", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const { fixture, entities } = await setupConsoleOrg(page, { theme: "light", experience: "baseline" });
-  try {
-    await page.goto("/org");
-    await expect(page.locator('[data-pattern="canvas"]')).toHaveCount(0);
-    await expect(page.locator("h1")).toBeVisible();
-
-    await page.goto(`/org/entities/${entities.items[0]!.id}`);
-    await expect(page.locator('[data-pattern="record"]')).toHaveCount(0);
-    await expect(page.locator("h1")).toBeVisible();
     expect(fixture.unexpected).toEqual([]);
   } finally {
     await page.close();

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useContext, useState, type ReactNode } from "react";
-import { useActiveExperienceId } from "../../experience/dom";
 import type { ReadBack } from "../../lib/react/denied";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView, type ReadState } from "../../lib/react/query-view";
@@ -81,7 +80,7 @@ export function PatternShell({
   back,
   own,
   removed,
-  baseline,
+  baseline: _baseline,
   children,
 }: {
   pattern: PatternId;
@@ -108,8 +107,7 @@ export function PatternShell({
   baseline?: () => ReactNode;
   children: () => ReactNode;
 }) {
-  const experience = useActiveExperienceId();
-  const useBaselineFallback = Boolean(baseline && experience === "baseline");
+  void _baseline;
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);
   const { shellOwnsH1 } = useContext(PagePhoneHeader);
@@ -120,12 +118,10 @@ export function PatternShell({
   if (view === "ready" && !q.isPlaceholderData && latchedRefusal) setLatchedRefusal(null);
   const verified = view === "ready" && !q.isPlaceholderData;
   const withheld = refused || Boolean(latchedRefusal && !verified);
-  useScreenStatusBar(useBaselineFallback || withheld || q.isPlaceholderData ? null : statusSegments);
+  useScreenStatusBar(withheld || q.isPlaceholderData ? null : statusSegments);
   // A read started after a failure is "loading" again; the toolbar that started it (and its focus) stays.
   const [answered, setAnswered] = useState(false);
   if (view !== "loading" && !answered) setAnswered(true);
-
-  if (useBaselineFallback && baseline) return <>{baseline()}</>;
 
   const secondary = scope.embedded || level === 2;
   const Root = scope.landmark || secondary ? "div" : "main";
@@ -212,8 +208,7 @@ export function PatternShell({
   );
 }
 
-/** Branches a route or feature screen on the active experience without letting feature modules import `experience/dom`. */
-export function ExperienceSwitch({ baseline, children }: { baseline: () => ReactNode; children: () => ReactNode }) {
-  const experience = useActiveExperienceId();
-  return <>{experience === "baseline" ? baseline() : children()}</>;
+/** Renders the Console screen; the deprecated `baseline` prop is retained temporarily while call sites are cleaned up. */
+export function ExperienceSwitch({ children }: { baseline?: () => ReactNode; children: () => ReactNode }) {
+  return <>{children()}</>;
 }

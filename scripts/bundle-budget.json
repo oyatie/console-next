@@ -241,6 +241,6 @@
       "src/ui/live/outage-banner.tsx",
       "src/ui/live/staleness-bar.tsx"
     ],
-    "routes": ["src/shell/baseline/shell.tsx", "src/shell/console/shell.tsx"]
+    "routes": ["src/shell/console/shell.tsx"]
   }
 }

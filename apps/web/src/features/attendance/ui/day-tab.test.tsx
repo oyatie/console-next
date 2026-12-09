@@ -3,7 +3,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { Banner } from "../../../ui/banner/banner";
+import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import type { Button } from "../../../ui/button/button";
 import type { IssueGroup, Mark } from "../api";
 import { fillSchedule, type Drafts } from "../domain/grid";
@@ -56,10 +56,11 @@ beforeEach(() => {
   stateQuery.mockClear();
 });
 
-test("a successful empty board hides its toolbar and names schedule assignment", () => {
+test("a successful empty board hides its command-strip controls and names schedule assignment", () => {
   state.people = 0;
   const html = renderToStaticMarkup(<DayTab />);
-  expect(html).not.toContain('role="toolbar"');
+  expect(html).not.toContain(t("attendanceRecords.toolbar.prevDay"));
+  expect(html).not.toContain(t("attendanceRecords.board.issuesOnly"));
   expect(html).toContain(t("attendanceRecords.empty.toSchedule"));
   expect(html).toContain('data-href="/attendance"');
   expect(html).toContain('class="btn btn--primary"');
@@ -76,11 +77,12 @@ test("a settled board omits zero-valued next steps", () => {
 
 test("populated boards keep navigation and filters without save controls until a draft exists", () => {
   const html = renderToStaticMarkup(<DayTab />);
-  expect(html).toContain('role="toolbar"');
+  expect(html).toContain('data-pattern="worklist"');
   expect(html).toContain(t("attendanceRecords.toolbar.prevDay"));
   expect(html).toContain(t("attendanceRecords.board.issuesOnly"));
   expect(html).not.toContain(t("attendanceRecords.toolbar.unsaved", { count: 0, refused: 0 }));
   expect(html).not.toContain(t("attendanceRecords.save.nothing"));
+  expect(html).not.toContain(`>${t("attendanceRecords.toolbar.save")} `);
   expect(html).not.toContain(`>${t("attendanceRecords.toolbar.save")}<`);
   expect(html).toContain("data-board-head");
   expect(html).not.toMatch(/data-board-head[^>]*aria-hidden/);
@@ -93,22 +95,25 @@ test("the first draft exposes the save status and save command", () => {
   state.drafts = { "person|2026-10-06": { value: "=", base: null } };
   const html = renderToStaticMarkup(<DayTab />);
   expect(html).toContain(t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 }));
-  expect(html).toContain(`>${t("attendanceRecords.toolbar.save")}<`);
+  expect(html).toContain(`>${t("attendanceRecords.toolbar.save")} `);
 });
 
 test.each([[false, false], [false, true], [true, false], [true, true]])("day notices retain their separate tones (judged=%s, ledgerGap=%s)", (judged, ledgerGap) => {
   state.judged = judged;
   state.ledgerGap = ledgerGap;
   const html = renderToStaticMarkup(<DayTab />);
-  const info = renderToStaticMarkup(<Banner tone="info">{t("attendanceRecords.board.notJudged")}</Banner>);
-  const warning = renderToStaticMarkup(<Banner tone="warn">{t("attendanceRecords.board.ledgerGap")}</Banner>);
+  const info = renderToStaticMarkup(<RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>);
+  const warning = renderToStaticMarkup(<RecordBannerBand tone="warn">{t("attendanceRecords.board.ledgerGap")}</RecordBannerBand>);
   expect(html.includes(info)).toBe(!judged);
   expect(html.includes(warning)).toBe(ledgerGap);
 });
 
-test.each(["loading", "error"] as const)("%s keeps its existing toolbar behavior", (load) => {
+test.each(["loading", "error"] as const)("%s keeps its command-strip navigation and filters", (load) => {
   state.load = load;
-  expect(renderToStaticMarkup(<DayTab />)).toContain('role="toolbar"');
+  const html = renderToStaticMarkup(<DayTab />);
+  expect(html).toContain('data-pattern="worklist"');
+  expect(html).toContain(t("attendanceRecords.toolbar.prevDay"));
+  expect(html).toContain(t("attendanceRecords.board.issuesOnly"));
 });
 
 test("the rail offers schedule assignment instead of recording when every row lacks a schedule", () => {

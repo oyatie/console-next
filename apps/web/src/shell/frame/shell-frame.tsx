@@ -30,7 +30,6 @@ import { checklistQuery, modulesQuery } from "../../features/onboarding/api";
 import { canReadSetupChecklist } from "../../features/onboarding/domain/phase";
 import { fixFor } from "../../features/onboarding/domain/rail";
 import { useExperienceSync } from "../../experience/store";
-import { useActiveExperienceId } from "../../experience/dom";
 import { InviteWithRolesSlot, type InviteWithRolesSlotProps } from "../../reference/authz/ui/use-invite-roles-slot";
 import type { NavHub } from "../nav";
 
@@ -176,7 +175,6 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [platform]);
-  const experience = useActiveExperienceId();
   const scope = platform ? t("shell.hub.platform") : identity.data?.tenant?.name ?? (identity.isPending ? "" : undefined);
   const employeeName = identity.data?.employee_name?.trim() || identity.data?.display_name?.trim();
   const employeeUnit = identity.data?.employee_org_unit?.trim();
@@ -202,8 +200,8 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     !hasDeskLinks;
   const phoneHeader = pathname === "/account" || pathname.startsWith("/account/")
     ? {
-        title: pathname === "/account" ? t(experience === "baseline" ? "shell.account" : "shell.profile") : undefined,
-        context: pathname === "/account" && experience !== "baseline" && !platform ? identity.data?.employee_company ?? undefined : undefined,
+        title: pathname === "/account" ? t("shell.profile") : undefined,
+        context: pathname === "/account" && !platform ? identity.data?.employee_company ?? undefined : undefined,
         shellOwnsH1: pathname === "/account" || pathname === "/account/privacy",
         ...(isSelfService ? { phoneNav: "self-service" as const } : {}),
       }

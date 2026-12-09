@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useActiveExperienceId } from "../../experience/dom";
 import { PageHead } from "../page-head/page-head";
 import { shown } from "../shown";
 import type { SignInPatternProps } from "./sign-in-contract";
@@ -21,12 +20,9 @@ export function SignInPattern({
   foot,
   facts: _facts,
   overlays,
-  baseline,
+  baseline: _baseline,
 }: SignInPatternProps) {
-  const experience = useActiveExperienceId();
-  if (baseline && experience === "baseline") {
-    return <>{baseline()}</>;
-  }
+  void _baseline;
 
   return (
     <main className={s.root} data-pattern="sign-in" data-floorplan="sign-in">

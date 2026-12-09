@@ -41,7 +41,8 @@ test("history names the actual action and actor, offers period/actor filters and
   expect(html).toMatch(/<label for="([^"]+-to)">기록 종료일<\/label>/);
   expect(html).not.toContain(t("uiField.optional"));
   expect(html).toContain("누가");
-  expect(html).toContain("불러온 최근 기록에서 찾기");
+  expect(html).toContain('data-pattern="list-record"');
+  expect(html).toContain(t("orgHistory.title"));
   expect(html).not.toContain('aria-label="품질관리팀 되돌리기"');
   expect(html).not.toContain("이미 되돌림");
   expect(html.split(t("orgHistory.foot", { count: 2 }))).toHaveLength(2);
