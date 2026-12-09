@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [attendance]
+operationId: attestAttendanceClose
+summary: Record a state-digest-bound second-person attestation for a monthly attendance close
+security: [{ bearerAuth: [] }]
+requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseAttestRequest' } } } }
+responses:
+  '201': { description: Recorded close attestation, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCloseAttestation' } } } }
+  '401': { $ref: '#/components/responses/Unauthorized' }
+  '403': { $ref: '#/components/responses/Forbidden' }
+  '409': { $ref: '#/components/responses/Conflict' }
+  '422': { $ref: '#/components/responses/ValidationError' }
+  '503': { $ref: '#/components/responses/ServiceUnavailable' }

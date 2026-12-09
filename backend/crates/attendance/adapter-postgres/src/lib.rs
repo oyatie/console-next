@@ -927,8 +927,7 @@ async fn close_read(
             })
         })
         .collect::<Result<Vec<_>, AttendanceStoreError>>()?;
-    let checks: Value = r.try_get("checks")?;
-    let c = decode_close_checks(&checks)?;
+    let c = decode_close_checks(&r.try_get::<Value, _>("checks")?)?;
     Ok(MonthCloseRead {
         id,
         month: r.try_get("month")?,
@@ -940,6 +939,7 @@ async fn close_read(
         closed_at: r.try_get("closed_at")?,
         amendments,
         second_attester_user_id: r.try_get("second_attester_user_id")?,
+        second_attestation_id: r.try_get("second_attestation_id")?,
         close_guard_mode: r.try_get("close_guard_mode")?,
         step_up_receipt_id: r.try_get("step_up_receipt_id")?,
     })

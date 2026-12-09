@@ -22,8 +22,8 @@ pub mod records;
 pub mod records_read;
 pub mod schedule;
 pub use closes::{
-    AmendClose, CloseAmendmentRead, CloseCheckRead, CloseChecks, CloseMonth, ClosePreflightRead,
-    MonthCloseRead,
+    AmendClose, CloseAmendmentRead, CloseAttestationRead, CloseCheckRead, CloseChecks, CloseMonth,
+    ClosePreflightRead, CloseStepUpBindingRead, MonthCloseRead,
 };
 pub use inputs::{CallerScope, validate_idempotency_key, validate_text};
 pub use self_service::{

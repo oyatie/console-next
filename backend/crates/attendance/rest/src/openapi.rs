@@ -16,7 +16,11 @@ pub const OPENAPI_FRAGMENT: Fragment = Fragment {
     external_schemas: EXTERNAL_SCHEMAS,
 };
 
-const EXTERNAL_SCHEMAS: &[&str] = &["Uuid"];
+const EXTERNAL_SCHEMAS: &[&str] = &[
+    "MobilePasskeyStepUpBinding",
+    "MobilePasskeyStepUpEnvelope",
+    "Uuid",
+];
 
 const PATHS: &[PathItem] = &[
     PathItem {
@@ -64,6 +68,13 @@ const PATHS: &[PathItem] = &[
                 body: include_str!("../openapi/paths/api__v1__attendance__closes.post.yaml"),
             },
         ],
+    },
+    PathItem {
+        path: "/api/v1/attendance/closes/attest",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__attendance__closes__attest.post.yaml"),
+        }],
     },
     PathItem {
         path: "/api/v1/attendance/closes/preflight",
@@ -397,6 +408,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AttendanceCloseAmendmentRequest",
         body: include_str!("../openapi/schemas/AttendanceCloseAmendmentRequest.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceCloseAttestRequest",
+        body: include_str!("../openapi/schemas/AttendanceCloseAttestRequest.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceCloseAttestation",
+        body: include_str!("../openapi/schemas/AttendanceCloseAttestation.yaml"),
     },
     NamedYaml {
         name: "AttendanceCloseBoard",

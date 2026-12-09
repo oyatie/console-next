@@ -23,7 +23,7 @@ use console_attendance_domain::{
     AttendanceDateRange, ExceptionKind, ResolutionAction, SubstitutionWindow,
 };
 use console_kernel_core::{BranchId, BranchScope, KernelError};
-use console_platform_auth::JwtVerifier;
+use console_platform_auth::{JwtVerifier, PasskeyService};
 use console_platform_authz::{Action, Feature, Principal, authorize, authorize_org_wide};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
@@ -34,10 +34,10 @@ mod audit;
 mod closes_read;
 mod closes_write;
 #[cfg(test)]
+use closes_read::CloseAttestationDto;
+#[cfg(test)]
 use closes_write::CloseAmendmentDto;
-use closes_write::{
-    MonthCloseBoardDto, MonthCloseDto, MonthCloseItemDto, amend_close, close_month, close_preflight,
-};
+use closes_write::MonthCloseDto;
 mod punch_import;
 mod punch_parse;
 mod read_dto;
@@ -66,6 +66,7 @@ pub const ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH: &str =
 pub const ATTENDANCE_SUBSTITUTION_CANCEL_PATH: &str =
     "/api/v1/attendance/substitutions/{substitution_id}/cancel";
 pub const ATTENDANCE_CLOSES_PATH: &str = "/api/v1/attendance/closes";
+pub const ATTENDANCE_CLOSE_ATTEST_PATH: &str = "/api/v1/attendance/closes/attest";
 pub const ATTENDANCE_CLOSE_PREFLIGHT_PATH: &str = "/api/v1/attendance/closes/preflight";
 pub const ATTENDANCE_CLOSE_AMEND_PATH: &str = "/api/v1/attendance/closes/{close_id}/amendments";
 pub const ATTENDANCE_WEEK52_PATH: &str = "/api/v1/attendance/week52";
@@ -80,6 +81,7 @@ pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH,
     ATTENDANCE_SUBSTITUTION_CANCEL_PATH,
     ATTENDANCE_CLOSES_PATH,
+    ATTENDANCE_CLOSE_ATTEST_PATH,
     ATTENDANCE_CLOSE_PREFLIGHT_PATH,
     ATTENDANCE_CLOSE_AMEND_PATH,
     ATTENDANCE_WEEK52_PATH,
@@ -155,13 +157,18 @@ fn record_read(surface: &'static str) {
 
 #[derive(Clone)]
 pub struct AttendanceRestState {
-    store: PgAttendanceStore,
-    jwt: Option<JwtVerifier>,
+    pub(crate) store: PgAttendanceStore,
+    pub(crate) jwt: Option<JwtVerifier>,
+    passkey_step_up: Option<PasskeyService>,
 }
 impl AttendanceRestState {
     #[must_use]
     pub fn new(store: PgAttendanceStore, jwt: Option<JwtVerifier>) -> Self {
-        Self { store, jwt }
+        Self {
+            store,
+            jwt,
+            passkey_step_up: None,
+        }
     }
 }
 pub fn router(state: AttendanceRestState) -> Router {
@@ -182,16 +189,10 @@ pub fn router(state: AttendanceRestState) -> Router {
             ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH,
             get(list_substitution_candidates),
         )
-        .route(ATTENDANCE_CLOSE_PREFLIGHT_PATH, post(close_preflight))
         .route(
             ATTENDANCE_SUBSTITUTION_CANCEL_PATH,
             post(cancel_substitution),
         )
-        .route(
-            ATTENDANCE_CLOSES_PATH,
-            get(closes_read::list_closes).post(close_month),
-        )
-        .route(ATTENDANCE_CLOSE_AMEND_PATH, post(amend_close))
         .route(ATTENDANCE_WEEK52_PATH, get(week52))
         .route(ATTENDANCE_WEEK52_ACK_PATH, post(acknowledge_week52))
         .route(
@@ -202,16 +203,17 @@ pub fn router(state: AttendanceRestState) -> Router {
             ATTENDANCE_ME_WEEK52_PATH,
             get(self_service::read_own_week52),
         )
+        .merge(closes_write::router())
         .merge(schedule::router())
         .merge(records::router())
-        .merge(punch_import::router())
         .merge(overtime::router())
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             audit::read_refusal,
         ))
-        .with_state(state);
+        .with_state(state.clone());
     console_platform_request_context::with_request_context(r, verifier, pool)
+        .merge(punch_import::mounted_router(state))
 }
 
 fn require_for_branch(
@@ -1117,9 +1119,10 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            13 + 13 + 9 + 1,
-            "13 manager paths, 13 schedule paths, 9 record/import paths, and 1 overtime decision resource"
+            14 + 13 + 9 + 1,
+            "14 manager paths, 13 schedule paths, 9 record/import paths, and 1 overtime decision resource"
         );
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_CLOSE_ATTEST_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));

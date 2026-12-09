@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
-required: [row_number, code, message]
+required: [row_number, source_rows, code, message]
 properties:
-  row_number: { type: integer }
+  row_number: { type: integer, minimum: 1 }
+  source_rows:
+    type: array
+    items: { type: integer, minimum: 1 }
   code: { type: string }
   message: { type: string }

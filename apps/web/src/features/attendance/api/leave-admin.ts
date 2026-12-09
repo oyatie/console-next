@@ -2,7 +2,6 @@
 import { api, unwrap, type components } from "@console/api";
 import { get } from "../../../lib/query";
 
-export type LeaveRosterEntry = components["schemas"]["LeaveRosterEntry"];
 type LeavePromotionRequest = components["schemas"]["LeavePromotionRequest"];
 type LeaveRefusalRequest = components["schemas"]["LeaveRefusalRequest"];
 export type PromotionTrack = LeavePromotionRequest["track"];

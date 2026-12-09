@@ -14,9 +14,23 @@ requestBody:
     application/json:
       schema: { $ref: '#/components/schemas/AttendancePunchBatchImportRequest' }
 responses:
-  '200': { description: Dry-run preview, idempotent replay, or row-error report, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
+  '200': { description: Dry-run preview, idempotent replay, refused commit, or no-op report, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
   '201': { description: Punch batch imported, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
   '401': { $ref: '#/components/responses/Unauthorized' }
   '403': { $ref: '#/components/responses/Forbidden' }
   '409': { $ref: '#/components/responses/Conflict' }
+  '413':
+    description: Uploaded punch file exceeds the 8 MiB limit.
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [error]
+          properties:
+            error:
+              type: object
+              required: [code, message]
+              properties:
+                code: { type: string }
+                message: { type: string }
   '422': { $ref: '#/components/responses/ValidationError' }

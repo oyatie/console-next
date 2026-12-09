@@ -4,7 +4,17 @@ additionalProperties: false
 required: [filename]
 properties:
   filename: { type: string, minLength: 1, maxLength: 200 }
-  content_base64: { type: string, nullable: true }
-  csv_text: { type: string, nullable: true }
+  content_base64: { type: string, nullable: true, maxLength: 11184812 }
+  csv_text: { type: string, nullable: true, maxLength: 8388608 }
   evidence_note: { type: string, nullable: true, maxLength: 500 }
   dry_run: { type: boolean, default: false }
+  confirmed_long_spans:
+    type: array
+    maxItems: 10000
+    items:
+      type: object
+      additionalProperties: false
+      required: [employee_id, work_date]
+      properties:
+        employee_id: { $ref: '#/components/schemas/Uuid' }
+        work_date: { type: string, format: date }

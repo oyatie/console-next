@@ -15,7 +15,14 @@ import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
-import { closesQuery, preflightClose, type AttendanceMonthCloseItem, type ClosePreflightWithGuard, type MonthCloseWithGuard } from "../api";
+import {
+  attestClose,
+  closesQuery,
+  preflightClose,
+  type AttendanceCloseAttestation,
+  type AttendanceMonthCloseItem,
+  type ClosePreflightWithGuard,
+} from "../api";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { CloseConsoleActions } from "./close-console-actions";
@@ -38,6 +45,7 @@ export function CloseConsoleView() {
   const [selectedScope, setSelectedScope] = useState<string>();
   const [dismissedAuto, setDismissedAuto] = useState(false);
   const [preflightByScope, setPreflightByScope] = useState<Record<string, ClosePreflightWithGuard>>({});
+  const [attestedByScope, setAttestedByScope] = useState<Record<string, AttendanceCloseAttestation>>({});
   const [sheet, setSheet] = useState<"confirm" | "amend" | null>(null);
   const go = (patch: Record<string, unknown>) => void navigate({ search: prev => ({ ...prev, ...patch }) });
 
@@ -55,6 +63,7 @@ export function CloseConsoleView() {
   const selectedRow = displayItems.find(r => r.branch_scope === effectiveSelectedScope);
   const preflightKey = selectedRow ? `${month}:${selectedRow.branch_scope}` : "";
   const activePreflight = preflightKey ? (preflightByScope[preflightKey] ?? null) : null;
+  const attestedReceipt = preflightKey ? (attestedByScope[preflightKey] ?? null) : null;
 
   const runPreflight = useCommand({
     run: async (branchScope: string) => {
@@ -62,6 +71,17 @@ export function CloseConsoleView() {
       setPreflightByScope((prev) => ({ ...prev, [`${month}:${branchScope}`]: res }));
       return res;
     },
+  });
+
+  const runAttest = useCommand({
+    run: async (branchScope: string) => {
+      const receipt = await attestClose(month, branchScope);
+      setAttestedByScope((prev) => ({ ...prev, [`${month}:${branchScope}`]: receipt }));
+      const next = await preflightClose(month, branchScope);
+      setPreflightByScope((prev) => ({ ...prev, [`${month}:${branchScope}`]: next }));
+      return receipt;
+    },
+    announce: () => t("attendance.close.guard.attestAnnounce"),
   });
 
   const openConfirm = async () => {
@@ -198,26 +218,19 @@ export function CloseConsoleView() {
                       density="dense"
                       label={t("attendance.close.pane.title")}
                       items={[
-                        {
-                          key: "issues",
-                          label: t("attendance.tab.issues"),
-                          value: t(selectedRow.closed ? "attendance.close.frozenCount" : "attendance.count", { count: selectedRow.open_exceptions }),
-                        },
-                        {
-                          key: "leave",
-                          label: t("attendance.close.pendingLeave"),
-                          value: t(selectedRow.closed ? "attendance.close.frozenCount" : "attendance.count", { count: selectedRow.pending_leave }),
-                        },
+                        { key: "issues", label: t("attendance.tab.issues"), value: t(selectedRow.closed ? "attendance.close.frozenCount" : "attendance.count", { count: selectedRow.open_exceptions }) },
+                        { key: "leave", label: t("attendance.close.pendingLeave"), value: t(selectedRow.closed ? "attendance.close.frozenCount" : "attendance.count", { count: selectedRow.pending_leave }) },
                         ...(selectedRow.close
                           ? (() => {
-                              const guarded = selectedRow.close as MonthCloseWithGuard;
-                              const modeKey = guarded.close_guard_mode ? `attendance.close.guard.mode.${guarded.close_guard_mode}` : "";
+                              const close = selectedRow.close;
+                              const modeKey = close.close_guard_mode ? `attendance.close.guard.mode.${close.close_guard_mode}` : "";
                               return [
-                                { key: "attested", label: t("attendance.close.pane.attestedAt"), value: fmtDateTime(selectedRow.close.attested_at) },
-                                { key: "closedAt", label: t("attendance.close.closedAt"), value: fmtDateTime(selectedRow.close.closed_at) },
-                                ...(guarded.close_guard_mode ? [{ key: "guardMode", label: t("attendance.close.guard.modeLabel"), value: <Chip tone={guarded.close_guard_mode === "SOLE_HOLDER_STEP_UP" ? "warn" : "ok"}>{isMessageId(modeKey) ? t(modeKey) : guarded.close_guard_mode}</Chip> }] : []),
-                                ...(guarded.second_attester_user_id ? [{ key: "secondAttester", label: t("attendance.close.guard.secondAttesterLabel"), value: <bdi className="num">{guarded.second_attester_user_id}</bdi> }] : []),
-                                ...(guarded.step_up_receipt_id ? [{ key: "stepUpReceipt", label: t("attendance.close.guard.stepUpReceiptLabel"), value: <bdi className="num">{guarded.step_up_receipt_id}</bdi> }] : []),
+                                { key: "attested", label: t("attendance.close.pane.attestedAt"), value: fmtDateTime(close.attested_at) },
+                                { key: "closedAt", label: t("attendance.close.closedAt"), value: fmtDateTime(close.closed_at) },
+                                ...(close.close_guard_mode ? [{ key: "guardMode", label: t("attendance.close.guard.modeLabel"), value: <Chip tone={close.close_guard_mode === "SOLE_HOLDER_STEP_UP" ? "warn" : "ok"}>{isMessageId(modeKey) ? t(modeKey) : close.close_guard_mode}</Chip> }] : []),
+                                ...(close.second_attester_user_id ? [{ key: "secondAttester", label: t("attendance.close.guard.secondAttesterLabel"), value: <bdi className="num">{close.second_attester_user_id}</bdi> }] : []),
+                                ...(close.second_attestation_id ? [{ key: "secondAttestation", label: t("attendance.close.guard.secondAttestationLabel"), value: <bdi className="num">{close.second_attestation_id}</bdi> }] : []),
+                                ...(close.step_up_receipt_id ? [{ key: "stepUpReceipt", label: t("attendance.close.guard.stepUpReceiptLabel"), value: <bdi className="num">{close.step_up_receipt_id}</bdi> }] : []),
                               ];
                             })()
                           : []),
@@ -229,11 +242,7 @@ export function CloseConsoleView() {
                       <KeyValue
                         density="dense"
                         label={t("attendance.close.pane.checks")}
-                        items={selectedRow.close.checks.map((c, i) => ({
-                          key: `${c.key}-${i}`,
-                          label: c.note ?? c.key,
-                          value: <Chip tone={c.ok ? "ok" : "warn"}>{t(c.ok ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip>,
-                        }))}
+                        items={selectedRow.close.checks.map((c, i) => ({ key: `${c.key}-${i}`, label: c.note ?? c.key, value: <Chip tone={c.ok ? "ok" : "warn"}>{t(c.ok ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip> }))}
                       />
                     </RecordPaneSection>
                   ) : null}
@@ -242,11 +251,7 @@ export function CloseConsoleView() {
                       <KeyValue
                         density="dense"
                         label={t("attendance.close.pane.amendments")}
-                        items={selectedRow.close.amendments.map(a => ({
-                          key: a.id,
-                          label: a.reason,
-                          value: <bdi className="num t-xs muted">{fmtDateTime(a.created_at)}</bdi>,
-                        }))}
+                        items={selectedRow.close.amendments.map(a => ({ key: a.id, label: a.reason, value: <bdi className="num t-xs muted">{fmtDateTime(a.created_at)}</bdi> }))}
                       />
                     </RecordPaneSection>
                   ) : null}
@@ -256,6 +261,10 @@ export function CloseConsoleView() {
                     preflightError={runPreflight.error}
                     preflightPending={runPreflight.isPending}
                     onRunPreflight={() => runPreflight.mutate(selectedRow.branch_scope)}
+                    onAttest={() => runAttest.mutate(selectedRow.branch_scope)}
+                    attestPending={runAttest.isPending}
+                    attestError={runAttest.error}
+                    attestedReceipt={attestedReceipt}
                     onOpenConfirm={() => void openConfirm()}
                     onOpenAmend={() => setSheet("amend")}
                   />

@@ -88,17 +88,27 @@ impl RestError {
             AttendanceStoreError::SecondPersonRequired => Self::new(
                 StatusCode::CONFLICT,
                 "self_close_requires_second_person",
-                "self-prepared month close requires a distinct second authorized reviewer",
+                "self-prepared month close requires a fresh state-bound second-person attestation",
             ),
             AttendanceStoreError::SoleHolderStepUpRequired => Self::new(
                 StatusCode::PRECONDITION_REQUIRED,
-                "sole_holder_step_up_required",
-                "sole authorized close-holder requires a fresh passkey step-up receipt",
+                "passkey_step_up_required",
+                "sole authorized close-holder requires a bound passkey step-up assertion",
+            ),
+            AttendanceStoreError::SoleHolderStepUpBindingMismatch => Self::new(
+                StatusCode::UNAUTHORIZED,
+                "passkey_step_up_binding_mismatch",
+                "passkey step-up binding does not match this month close",
             ),
             AttendanceStoreError::SoleHolderStepUpInvalid => Self::new(
                 StatusCode::UNAUTHORIZED,
                 "passkey_step_up_failed",
-                "passkey step-up receipt is invalid, expired, or already consumed",
+                "passkey step-up verification failed or was already consumed",
+            ),
+            AttendanceStoreError::StepUpUnavailable => Self::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                "passkey step-up service unavailable",
             ),
             AttendanceStoreError::InvalidCloseMonth => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -112,6 +122,7 @@ impl RestError {
             ),
             AttendanceStoreError::Database(_)
             | AttendanceStoreError::Sql(_)
+            | AttendanceStoreError::AuthzUnavailable(_)
             | AttendanceStoreError::WeeklyPolicyUnavailable => Self::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",

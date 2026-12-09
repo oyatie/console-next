@@ -212,13 +212,17 @@ export const applyAttendanceImport = (run_id: string, checklist_all_acknowledged
   unwrap(api.POST("/api/v1/hr/attendance-import/{run_id}/apply", { params: { path: { run_id } }, body: { checklist_all_acknowledged } }));
 
 export {
+  assertSoleHolderCloseStepUp,
+  attestClose,
   confirmCloseWithGuard,
   importPunchBatch,
-  verifySoleHolderStepUp,
+  type AttendanceCloseAttestation,
   type AttendancePlannedVsActual,
   type AttendancePunchBatchImportReceipt,
+  type AttendancePunchImportLongSpan,
   type AttendancePunchImportRowError,
+  type AttendancePunchLongSpanKey,
   type ClosePreflightWithGuard,
+  type CloseStepUpEnvelope,
   type DayWithPlannedVsActual,
-  type MonthCloseWithGuard,
 } from "./api/punch-and-close";

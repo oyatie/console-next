@@ -1,44 +1,34 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Preventive 2nd-person month-close gate and sole-holder passkey step-up
-//! receipt verification for `POST /api/v1/attendance/closes`.
+//! Preventive 2nd-person month-close gate and bound passkey step-up enforcement.
 
-use console_attendance_application::CloseCheckRead;
+use console_attendance_application::{
+    CloseAttestationRead, CloseCheckRead, CloseStepUpBindingRead,
+};
+use console_platform_auth::{
+    AuthError, MobilePasskeyStepUpEnvelope, MobilePasskeyStepUpVerificationError, PasskeyService,
+};
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
 use crate::AttendanceStoreError;
 
-const CLOSE_HOLDER_PREDICATE: &str = "(
-    u.roles && ARRAY['SUPER_ADMIN', 'EXECUTIVE']::text[]
-    OR (
-        $2::uuid IS NOT NULL
-        AND u.roles && ARRAY['ADMIN']::text[]
-        AND EXISTS (
-            SELECT 1 FROM user_branches ub
-            WHERE ub.user_id = u.id AND ub.branch_id = $2
-        )
-    )
-    OR EXISTS (
-        SELECT 1
-        FROM user_role_assignments ura
-        JOIN policy_roles pr
-          ON pr.org_id = ura.org_id AND pr.id = ura.role_id AND pr.status = 'ACTIVE'
-        JOIN policy_role_permissions prp
-          ON prp.org_id = pr.org_id AND prp.role_id = pr.id
-        WHERE ura.org_id = u.org_id
-          AND ura.user_id = u.id
-          AND prp.feature_key = 'period_lock_manage'
-          AND prp.permission_level IN ('ALLOW', 'LIMITED')
-    )
-)";
+#[path = "close_attestation.rs"]
+pub(crate) mod attestation;
+#[path = "close_digest.rs"]
+pub(crate) mod digest;
+#[path = "close_holders.rs"]
+pub(crate) mod holders;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CloseGuardPreflight {
     pub self_prepared: bool,
     pub other_close_holders: i64,
     pub second_person_required: bool,
     pub sole_holder_step_up_required: bool,
+    pub state_digest: String,
+    pub second_person_attestation: Option<CloseAttestationRead>,
+    pub step_up_binding: Option<CloseStepUpBindingRead>,
 }
 
 impl CloseGuardPreflight {
@@ -52,11 +42,20 @@ impl CloseGuardPreflight {
                 note: Some("independent_reviewer".into()),
             }
         } else if self.other_close_holders > 0 {
-            CloseCheckRead {
-                key: "second_person_attestation".into(),
-                ok: false,
-                warn: Some(false),
-                note: Some("second_person_required".into()),
+            if self.second_person_attestation.is_some() {
+                CloseCheckRead {
+                    key: "second_person_attestation".into(),
+                    ok: true,
+                    warn: None,
+                    note: Some("second_person_attested".into()),
+                }
+            } else {
+                CloseCheckRead {
+                    key: "second_person_attestation".into(),
+                    ok: false,
+                    warn: Some(false),
+                    note: Some("second_person_required".into()),
+                }
             }
         } else {
             CloseCheckRead {
@@ -73,6 +72,7 @@ impl CloseGuardPreflight {
 pub(crate) struct CloseGuardResolution {
     pub mode: &'static str,
     pub second_attester_user_id: Option<Uuid>,
+    pub second_attestation_id: Option<Uuid>,
     pub step_up_receipt_id: Option<Uuid>,
 }
 
@@ -116,128 +116,130 @@ pub(crate) async fn actor_prepared_count(
     Ok(total)
 }
 
-async fn count_other_close_holders(
-    tx: &mut Transaction<'_, Postgres>,
-    actor_user_id: Uuid,
-    branch_scope: Option<Uuid>,
-) -> Result<i64, AttendanceStoreError> {
-    let sql = format!(
-        "SELECT count(DISTINCT u.id) FROM users u WHERE u.id <> $1 AND u.is_active = true AND {CLOSE_HOLDER_PREDICATE}"
-    );
-    let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(&*sql))
-        .bind(actor_user_id)
-        .bind(branch_scope)
-        .fetch_one(tx.as_mut())
-        .await?;
-    Ok(count)
-}
-
-async fn is_authorized_second_attester(
-    tx: &mut Transaction<'_, Postgres>,
-    actor_user_id: Uuid,
-    candidate_user_id: Uuid,
-    branch_scope: Option<Uuid>,
-) -> Result<bool, AttendanceStoreError> {
-    if candidate_user_id == actor_user_id {
-        return Ok(false);
-    }
-    let sql = format!(
-        "SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND u.is_active = true AND {CLOSE_HOLDER_PREDICATE})"
-    );
-    let ok: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(&*sql))
-        .bind(candidate_user_id)
-        .bind(branch_scope)
-        .fetch_one(tx.as_mut())
-        .await?;
-    Ok(ok)
-}
-
-async fn verify_sole_holder_step_up_receipt(
-    tx: &mut Transaction<'_, Postgres>,
-    actor_user_id: Uuid,
-    receipt_id: Uuid,
-) -> Result<bool, AttendanceStoreError> {
-    let valid_ceremony: bool = sqlx::query_scalar(
-        "SELECT EXISTS (
-            SELECT 1 FROM auth_webauthn_ceremonies c
-            WHERE c.id = $1 AND c.user_id = $2
-              AND c.consumed_at IS NOT NULL
-              AND c.consumed_at >= now() - interval '15 minutes'
-        )",
-    )
-    .bind(receipt_id)
-    .bind(actor_user_id)
-    .fetch_one(tx.as_mut())
-    .await?;
-    if !valid_ceremony {
-        return Ok(false);
-    }
-    let reused: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM attendance_month_closes WHERE step_up_receipt_id = $1)",
-    )
-    .bind(receipt_id)
-    .fetch_one(tx.as_mut())
-    .await?;
-    Ok(!reused)
-}
-
 pub(crate) async fn preflight_guard(
     tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
     actor_user_id: Uuid,
     month: Date,
     next_month: Date,
     branch_scope: Option<Uuid>,
 ) -> Result<CloseGuardPreflight, AttendanceStoreError> {
+    let state_digest =
+        digest::compute_close_state_digest(tx, month, next_month, branch_scope).await?;
     let prepared = actor_prepared_count(tx, actor_user_id, month, next_month, branch_scope).await?;
     let self_prepared = prepared > 0;
-    let other_close_holders = count_other_close_holders(tx, actor_user_id, branch_scope).await?;
+    let other_holders = holders::resolve_authorized_close_holders_in_tx(
+        tx,
+        org_id,
+        actor_user_id,
+        branch_scope,
+        false,
+    )
+    .await?;
+    let other_close_holders = i64::try_from(other_holders.len()).unwrap_or(i64::MAX);
+    let second_person_required = self_prepared && other_close_holders > 0;
+    let sole_holder_step_up_required = self_prepared && other_close_holders == 0;
+    let second_person_attestation = attestation::latest_valid_attestation_in_tx(
+        tx,
+        month,
+        branch_scope,
+        &state_digest,
+        &other_holders,
+    )
+    .await?;
+    let step_up_binding = sole_holder_step_up_required
+        .then(|| digest::close_step_up_binding_read(org_id, month, branch_scope));
     Ok(CloseGuardPreflight {
         self_prepared,
         other_close_holders,
-        second_person_required: self_prepared && other_close_holders > 0,
-        sole_holder_step_up_required: self_prepared && other_close_holders == 0,
+        second_person_required,
+        sole_holder_step_up_required,
+        state_digest,
+        second_person_attestation,
+        step_up_binding,
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn enforce_close_guard(
     tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
     actor_user_id: Uuid,
     month: Date,
     next_month: Date,
     branch_scope: Option<Uuid>,
-    second_attester_user_id: Option<Uuid>,
-    step_up_receipt_id: Option<Uuid>,
+    second_attestation_id: Option<Uuid>,
+    passkey_step_up: Option<&PasskeyService>,
+    step_up: Option<MobilePasskeyStepUpEnvelope>,
 ) -> Result<CloseGuardResolution, AttendanceStoreError> {
-    let status = preflight_guard(tx, actor_user_id, month, next_month, branch_scope).await?;
-    if !status.self_prepared {
+    let prepared = actor_prepared_count(tx, actor_user_id, month, next_month, branch_scope).await?;
+    if prepared == 0 {
         return Ok(CloseGuardResolution {
             mode: "UNPREPARED_SELF",
             second_attester_user_id: None,
+            second_attestation_id: None,
             step_up_receipt_id: None,
         });
     }
-    if status.other_close_holders > 0 {
-        let Some(second_id) = second_attester_user_id else {
+    let other_holders = holders::resolve_authorized_close_holders_in_tx(
+        tx,
+        org_id,
+        actor_user_id,
+        branch_scope,
+        true,
+    )
+    .await?;
+    if !other_holders.is_empty() {
+        let Some(att_id) = second_attestation_id else {
             return Err(AttendanceStoreError::SecondPersonRequired);
         };
-        if !is_authorized_second_attester(tx, actor_user_id, second_id, branch_scope).await? {
-            return Err(AttendanceStoreError::SecondPersonRequired);
-        }
+        let state_digest =
+            digest::compute_close_state_digest(tx, month, next_month, branch_scope).await?;
+        let (verified_id, attester_id) = attestation::verify_second_attestation_in_tx(
+            tx,
+            org_id,
+            actor_user_id,
+            month,
+            branch_scope,
+            &state_digest,
+            att_id,
+        )
+        .await?;
         return Ok(CloseGuardResolution {
             mode: "SECOND_PERSON",
-            second_attester_user_id: Some(second_id),
+            second_attester_user_id: Some(attester_id),
+            second_attestation_id: Some(verified_id),
             step_up_receipt_id: None,
         });
     }
-    let Some(receipt_id) = step_up_receipt_id else {
+    let Some(envelope) = step_up else {
         return Err(AttendanceStoreError::SoleHolderStepUpRequired);
     };
-    if !verify_sole_holder_step_up_receipt(tx, actor_user_id, receipt_id).await? {
-        return Err(AttendanceStoreError::SoleHolderStepUpInvalid);
-    }
+    let Some(passkeys) = passkey_step_up else {
+        return Err(AttendanceStoreError::StepUpUnavailable);
+    };
+    let expected_binding = digest::close_step_up_binding(org_id, month, branch_scope);
+    let ceremony_id = passkeys
+        .verify_and_record_step_up_in_tx(tx, envelope, actor_user_id, &expected_binding)
+        .await
+        .map_err(|error| match error {
+            MobilePasskeyStepUpVerificationError::BindingMismatch => {
+                AttendanceStoreError::SoleHolderStepUpBindingMismatch
+            }
+            MobilePasskeyStepUpVerificationError::Auth(AuthError::Sqlx(err)) => {
+                AttendanceStoreError::Sql(err)
+            }
+            MobilePasskeyStepUpVerificationError::Auth(AuthError::Db(err)) => {
+                AttendanceStoreError::Database(err)
+            }
+            MobilePasskeyStepUpVerificationError::Auth(_) => {
+                AttendanceStoreError::SoleHolderStepUpInvalid
+            }
+        })?;
     Ok(CloseGuardResolution {
         mode: "SOLE_HOLDER_STEP_UP",
         second_attester_user_id: None,
-        step_up_receipt_id: Some(receipt_id),
+        second_attestation_id: None,
+        step_up_receipt_id: Some(ceremony_id),
     })
 }

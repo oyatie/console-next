@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [id, month, branch_scope, attested_by, state_digest, attested_at, expires_at]
+properties:
+  id:
+    $ref: '#/components/schemas/Uuid'
+  month:
+    type: string
+  branch_scope:
+    type: string
+    description: org denotes organization-wide scope; otherwise the branch UUID.
+  attested_by:
+    $ref: '#/components/schemas/Uuid'
+  state_digest:
+    type: string
+    pattern: '^[a-f0-9]{64}$'
+  attested_at:
+    type: string
+    format: date-time
+    description: RFC 3339 UTC timestamp with Z suffix
+  expires_at:
+    type: string
+    format: date-time
+    description: RFC 3339 UTC timestamp with Z suffix

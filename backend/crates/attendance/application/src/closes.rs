@@ -9,9 +9,7 @@ pub struct CloseMonth {
     pub branch_scope: Option<Uuid>,
     pub attest: bool,
     #[serde(default)]
-    pub second_attester_user_id: Option<Uuid>,
-    #[serde(default)]
-    pub step_up_receipt_id: Option<Uuid>,
+    pub second_attestation_id: Option<Uuid>,
 }
 
 impl CloseMonth {
@@ -21,8 +19,7 @@ impl CloseMonth {
             month: month.into(),
             branch_scope,
             attest: true,
-            second_attester_user_id: None,
-            step_up_receipt_id: None,
+            second_attestation_id: None,
         }
     }
 }
@@ -66,6 +63,25 @@ pub struct CloseAmendmentRead {
     pub created_at: OffsetDateTime,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CloseAttestationRead {
+    pub id: Uuid,
+    pub month: Date,
+    pub branch_id: Option<Uuid>,
+    pub attested_by: Uuid,
+    pub state_digest: String,
+    pub attested_at: OffsetDateTime,
+    pub expires_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CloseStepUpBindingRead {
+    pub action_kind: String,
+    pub object_id: Uuid,
+    pub reason_key: String,
+    pub payload_hash: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonthCloseRead {
     pub id: Uuid,
@@ -79,6 +95,8 @@ pub struct MonthCloseRead {
     pub amendments: Vec<CloseAmendmentRead>,
     #[serde(default)]
     pub second_attester_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub second_attestation_id: Option<Uuid>,
     #[serde(default)]
     pub close_guard_mode: Option<String>,
     #[serde(default)]
@@ -99,4 +117,10 @@ pub struct ClosePreflightRead {
     pub second_person_required: bool,
     #[serde(default)]
     pub sole_holder_step_up_required: bool,
+    #[serde(default)]
+    pub state_digest: String,
+    #[serde(default)]
+    pub second_person_attestation: Option<CloseAttestationRead>,
+    #[serde(default)]
+    pub step_up_binding: Option<CloseStepUpBindingRead>,
 }

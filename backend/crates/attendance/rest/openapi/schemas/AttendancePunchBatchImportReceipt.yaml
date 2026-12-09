@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
-required: [dry_run, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, closes, opens]
+required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, closes, opens]
 properties:
   dry_run: { type: boolean }
+  committed: { type: boolean }
   batch_id: { $ref: '#/components/schemas/Uuid', nullable: true }
   filename: { type: string }
   source: { type: string }
@@ -12,5 +13,21 @@ properties:
   unchanged_cells: { type: integer }
   error_count: { type: integer }
   errors: { type: array, items: { $ref: '#/components/schemas/AttendancePunchImportRowError' } }
+  long_spans:
+    type: array
+    items:
+      type: object
+      required: [employee_id, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
+      properties:
+        employee_id: { $ref: '#/components/schemas/Uuid' }
+        employee_number: { type: string, nullable: true }
+        work_date: { type: string, format: date }
+        value: { type: string }
+        span_minutes: { type: integer, minimum: 0 }
+        threshold_minutes: { type: integer, minimum: 0 }
+        source_rows:
+          type: array
+          items: { type: integer, minimum: 1 }
+        confirmed: { type: boolean }
   closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
   opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }

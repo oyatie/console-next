@@ -3,15 +3,19 @@
 //! (`source = 'IMPORT'`, `evidence_kind = 'DEVICE_FILE'`) and
 //! `attendance_entries` with integer-minute KST precision.
 
+use std::collections::HashSet;
+
 use console_attendance_application::CallerScope;
 use console_attendance_application::punch_import::{
-    ParsedPunchRow, PunchBatchImportReceipt, PunchImportRowError,
+    LongSpanConfirmationKey, ParsedPunchRow, PunchBatchImportReceipt, PunchImportLongSpan,
+    PunchImportRowError,
 };
 use console_attendance_application::records::{Evidence, EvidenceKind, MAX_CELLS};
 use console_attendance_application::records_read::MarkCounts;
 use console_kernel_core::OrgId;
 use console_platform_db::{with_audits, with_org_snapshot};
 use serde_json::json;
+use time::Date;
 use uuid::Uuid;
 
 #[path = "punch_import_resolve.rs"]
@@ -22,14 +26,26 @@ use super::save::{tally, write_batch};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, claim_key, codes, fingerprint};
 
-fn error_receipt(
+fn sort_errors(errors: &mut [PunchImportRowError]) {
+    errors.sort_by(|a, b| {
+        a.row_number
+            .cmp(&b.row_number)
+            .then_with(|| a.code.cmp(&b.code))
+            .then_with(|| a.message.cmp(&b.message))
+    });
+}
+
+fn empty_receipt(
     dry_run: bool,
     filename: String,
     parsed_rows: usize,
-    errors: Vec<PunchImportRowError>,
+    mut errors: Vec<PunchImportRowError>,
+    long_spans: Vec<PunchImportLongSpan>,
 ) -> PunchBatchImportReceipt {
+    sort_errors(&mut errors);
     PunchBatchImportReceipt {
         dry_run,
+        committed: false,
         batch_id: None,
         filename,
         source: "IMPORT",
@@ -39,6 +55,7 @@ fn error_receipt(
         unchanged_cells: 0,
         error_count: errors.len(),
         errors,
+        long_spans,
         closes: MarkCounts::default(),
         opens: MarkCounts::default(),
     }
@@ -55,6 +72,7 @@ impl PgAttendanceStore {
         dry_run: bool,
         rows: Vec<ParsedPunchRow>,
         mut parse_errors: Vec<PunchImportRowError>,
+        mut confirmed_long_spans: Vec<LongSpanConfirmationKey>,
     ) -> Result<(PunchBatchImportReceipt, bool), ScheduleStoreError> {
         let parsed_rows = rows.len();
         if rows.len() > MAX_CELLS {
@@ -63,6 +81,13 @@ impl PgAttendanceStore {
         if rows.is_empty() && parse_errors.is_empty() {
             return Err(ScheduleStoreError::Invalid(codes::NOTHING_TO_SAVE));
         }
+        confirmed_long_spans.sort();
+        confirmed_long_spans.dedup();
+        let confirmed_set: HashSet<(Uuid, Date)> = confirmed_long_spans
+            .iter()
+            .map(|k| (k.employee_id, k.work_date))
+            .collect();
+
         let evidence = Evidence {
             kind: EvidenceKind::DeviceFile,
             note: Some(
@@ -87,20 +112,30 @@ impl PgAttendanceStore {
                         let current =
                             resolve::load_current_for_rows(tx, &rows, &by_number, &known_ids)
                                 .await?;
-                        let (cells, resolve_errors) =
-                            resolve::build_cells(&rows, &by_number, &known_ids, &current);
+                        let (built, resolve_errors) = resolve::build_cells(
+                            &rows,
+                            &by_number,
+                            &known_ids,
+                            &current,
+                            &confirmed_set,
+                        );
                         parse_errors.extend(resolve_errors);
-                        let judged = if cells.is_empty() {
+                        let cell_inputs = built.iter().map(|b| b.cell.clone()).collect();
+                        let mut judged = if built.is_empty() {
                             Vec::new()
                         } else {
-                            judge(tx, &caller, cells, Judging::Preview).await?
+                            judge(tx, &caller, cell_inputs, Judging::Preview).await?
                         };
-                        parse_errors.extend(resolve::collect_judged_errors(&judged));
+                        let (judged_errors, long_spans) =
+                            resolve::collect_judged_outcomes(&mut judged, &built);
+                        parse_errors.extend(judged_errors);
+                        sort_errors(&mut parse_errors);
                         let (imported_cells, unchanged_cells) = tally(&judged);
                         let (closes, opens) = deltas(&judged);
                         Ok((
                             PunchBatchImportReceipt {
                                 dry_run: true,
+                                committed: false,
                                 batch_id: None,
                                 filename,
                                 source: "IMPORT",
@@ -110,6 +145,7 @@ impl PgAttendanceStore {
                                 unchanged_cells,
                                 error_count: parse_errors.len(),
                                 errors: parse_errors,
+                                long_spans,
                                 closes,
                                 opens,
                             },
@@ -123,12 +159,12 @@ impl PgAttendanceStore {
 
         if !parse_errors.is_empty() {
             return Ok((
-                error_receipt(false, filename, parsed_rows, parse_errors),
+                empty_receipt(false, filename, parsed_rows, parse_errors, Vec::new()),
                 false,
             ));
         }
 
-        let print = fingerprint(&json!([filename, evidence, rows]));
+        let print = fingerprint(&json!([filename, evidence, rows, confirmed_long_spans]));
         let (caller, key) = (caller.clone(), key.to_owned());
         with_audits::<_, _, ScheduleStoreError>(
             &self.pool,
@@ -149,7 +185,9 @@ impl PgAttendanceStore {
                                 codes::IDEMPOTENCY_KEY_REUSED,
                             ));
                         }
-                        let mut receipt = error_receipt(false, filename, parsed_rows, Vec::new());
+                        let mut receipt =
+                            empty_receipt(false, filename, parsed_rows, Vec::new(), Vec::new());
+                        receipt.committed = true;
                         receipt.batch_id = Some(batch);
                         receipt.imported_cells = i64::from(cells);
                         return Ok(((receipt, false), Vec::new()));
@@ -163,26 +201,41 @@ impl PgAttendanceStore {
                         resolve::resolve_employee_numbers(tx, &rows).await?;
                     let current =
                         resolve::load_current_for_rows(tx, &rows, &by_number, &known_ids).await?;
-                    let (cells, mut errors) =
-                        resolve::build_cells(&rows, &by_number, &known_ids, &current);
-                    if !errors.is_empty() || cells.is_empty() {
+                    let (built, mut errors) = resolve::build_cells(
+                        &rows,
+                        &by_number,
+                        &known_ids,
+                        &current,
+                        &confirmed_set,
+                    );
+                    if !errors.is_empty() || built.is_empty() {
                         return Ok((
-                            (error_receipt(false, filename, parsed_rows, errors), false),
+                            (
+                                empty_receipt(false, filename, parsed_rows, errors, Vec::new()),
+                                false,
+                            ),
                             Vec::new(),
                         ));
                     }
-                    let judged = judge(tx, &caller, cells, Judging::Save).await?;
-                    errors.extend(resolve::collect_judged_errors(&judged));
+                    let cell_inputs = built.iter().map(|b| b.cell.clone()).collect();
+                    let mut judged = judge(tx, &caller, cell_inputs, Judging::Save).await?;
+                    let (judged_errors, long_spans) =
+                        resolve::collect_judged_outcomes(&mut judged, &built);
+                    errors.extend(judged_errors);
                     if !errors.is_empty() {
                         return Ok((
-                            (error_receipt(false, filename, parsed_rows, errors), false),
+                            (
+                                empty_receipt(false, filename, parsed_rows, errors, long_spans),
+                                false,
+                            ),
                             Vec::new(),
                         ));
                     }
                     let (imported_cells, unchanged_cells) = tally(&judged);
                     let (closes, opens) = deltas(&judged);
                     if imported_cells == 0 {
-                        let mut receipt = error_receipt(false, filename, parsed_rows, Vec::new());
+                        let mut receipt =
+                            empty_receipt(false, filename, parsed_rows, Vec::new(), long_spans);
                         receipt.unchanged_cells = unchanged_cells;
                         receipt.closes = closes;
                         receipt.opens = opens;
@@ -201,6 +254,7 @@ impl PgAttendanceStore {
                         (
                             PunchBatchImportReceipt {
                                 dry_run: false,
+                                committed: true,
                                 batch_id: Some(batch),
                                 filename,
                                 source: "IMPORT",
@@ -210,6 +264,7 @@ impl PgAttendanceStore {
                                 unchanged_cells,
                                 error_count: 0,
                                 errors: Vec::new(),
+                                long_spans,
                                 closes,
                                 opens,
                             },

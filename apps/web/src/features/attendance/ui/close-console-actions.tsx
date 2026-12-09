@@ -9,7 +9,11 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { HandoffState } from "../../../ui/handoff/handoff";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
-import type { AttendanceMonthCloseItem, ClosePreflightWithGuard } from "../api";
+import type {
+  AttendanceCloseAttestation,
+  AttendanceMonthCloseItem,
+  ClosePreflightWithGuard,
+} from "../api";
 import s from "./attendance-console.module.css";
 
 function checkLabel(key: string, note?: string | null): string {
@@ -28,6 +32,10 @@ export function CloseConsoleActions({
   preflightError,
   preflightPending,
   onRunPreflight,
+  onAttest,
+  attestPending = false,
+  attestError = null,
+  attestedReceipt = null,
   onOpenConfirm,
   onOpenAmend,
 }: {
@@ -36,12 +44,20 @@ export function CloseConsoleActions({
   preflightError: unknown;
   preflightPending: boolean;
   onRunPreflight: () => void;
+  onAttest?: () => void;
+  attestPending?: boolean;
+  attestError?: unknown;
+  attestedReceipt?: AttendanceCloseAttestation | null;
   onOpenConfirm: () => void;
   onOpenAmend: () => void;
 }) {
   const hardBlocked = Boolean(
     activePreflight &&
       activePreflight.checks.some((c) => !c.ok && c.key !== "second_person_attestation"),
+  );
+  const attestation = activePreflight?.second_person_attestation ?? null;
+  const canAttestForClose = Boolean(
+    onAttest && activePreflight && !activePreflight.self_prepared && !hardBlocked,
   );
   return (
     <>
@@ -67,16 +83,28 @@ export function CloseConsoleActions({
       ) : null}
       {!row.closed ? (
         <RecordPaneSection title={t("attendance.close.preflightTitle")}>
-          <CommandError error={preflightError} />
+          <CommandError error={preflightError ?? attestError} />
           {activePreflight?.second_person_required && (
             <div role="status" className="t-xs">
-              {t("attendance.close.guard.secondPersonBanner", {
-                count: activePreflight.other_close_holders ?? 1,
-              })}
+              {attestation
+                ? t("attendance.close.guard.attestationReady", {
+                    attester: attestation.attested_by.slice(0, 8),
+                    digest: attestation.state_digest.slice(0, 8),
+                  })
+                : t("attendance.close.guard.secondPersonBanner", {
+                    count: activePreflight.other_close_holders ?? 1,
+                  })}
             </div>
           )}
           {activePreflight?.sole_holder_step_up_required && (
             <div role="status" className="t-xs">{t("attendance.close.guard.soleHolderBanner")}</div>
+          )}
+          {attestedReceipt && (
+            <div role="status" className="t-xs">
+              {t("attendance.close.guard.attestedDone", {
+                digest: attestedReceipt.state_digest.slice(0, 8),
+              })}
+            </div>
           )}
           {activePreflight && (
             <KeyValue
@@ -103,6 +131,17 @@ export function CloseConsoleActions({
             >
               {t("attendance.close.preflightRun")}
             </Button>
+            {canAttestForClose && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className={s.nowrap}
+                disabled={attestPending || preflightPending}
+                onClick={onAttest}
+              >
+                {t("attendance.close.guard.attestButton")}
+              </Button>
+            )}
             {activePreflight && hardBlocked ? (
               <DisabledReason
                 reason={t("attendance.close.blockedReason")}

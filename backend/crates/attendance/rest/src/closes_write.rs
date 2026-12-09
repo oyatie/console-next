@@ -1,19 +1,46 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Month close preflight, preventive 2nd-person close confirmation, and
-//! post-close amendments for the Attendance REST boundary.
+//! Month close preflight, second-person attestation, bound passkey step-up
+//! close confirmation, and post-close amendments for the Attendance REST boundary.
 
-use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
+use axum::routing::{get, post};
+use axum::{Json, Router};
 use console_attendance_application::{AmendClose, CloseMonth, ClosePreflightRead, MonthCloseRead};
+use console_platform_auth::{
+    MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope, MobileStepUpActionKind, PasskeyService,
+};
 use serde::{Deserialize, Serialize};
 use time::{OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
+use crate::closes_read::{CloseAttestationDto, list_closes};
 use crate::{
     AttendanceRestState, CLOSE, RestError, idempotency, principal, require_for_branch,
     require_resource_branch, scope,
 };
+
+impl AttendanceRestState {
+    #[must_use]
+    pub fn with_passkey_step_up(mut self, passkey_step_up: Option<PasskeyService>) -> Self {
+        self.passkey_step_up = passkey_step_up;
+        self
+    }
+}
+
+pub(crate) fn router() -> Router<AttendanceRestState> {
+    Router::new()
+        .route(crate::ATTENDANCE_CLOSE_ATTEST_PATH, post(attest_close))
+        .route(
+            crate::ATTENDANCE_CLOSE_PREFLIGHT_PATH,
+            post(close_preflight),
+        )
+        .route(
+            crate::ATTENDANCE_CLOSES_PATH,
+            get(list_closes).post(close_month),
+        )
+        .route(crate::ATTENDANCE_CLOSE_AMEND_PATH, post(amend_close))
+}
 
 #[derive(Serialize)]
 pub(crate) struct CloseCheckDto {
@@ -51,6 +78,8 @@ pub(crate) struct MonthCloseDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) second_attester_user_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) second_attestation_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) close_guard_mode: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) step_up_receipt_id: Option<String>,
@@ -67,25 +96,25 @@ impl From<console_attendance_application::CloseAmendmentRead> for CloseAmendment
     }
 }
 
+fn map_checks(checks: Vec<console_attendance_application::CloseCheckRead>) -> Vec<CloseCheckDto> {
+    checks
+        .into_iter()
+        .map(|c| CloseCheckDto {
+            key: c.key,
+            ok: c.ok,
+            warn: c.warn,
+            note: c.note,
+        })
+        .collect()
+}
+
 impl From<MonthCloseRead> for MonthCloseDto {
     fn from(v: MonthCloseRead) -> Self {
         Self {
             id: v.id.to_string(),
             month: v.month.to_string(),
-            branch_scope: v
-                .branch_id
-                .map(|i| i.to_string())
-                .unwrap_or_else(|| "org".into()),
-            checks: v
-                .checks
-                .into_iter()
-                .map(|c| CloseCheckDto {
-                    key: c.key,
-                    ok: c.ok,
-                    warn: c.warn,
-                    note: c.note,
-                })
-                .collect(),
+            branch_scope: v.branch_id.map_or_else(|| "org".into(), |i| i.to_string()),
+            checks: map_checks(v.checks),
             attested_by: v.attested_by.to_string(),
             attested_at: v.attested_at.to_offset(UtcOffset::UTC),
             period_lock_id: v.period_lock_id.map(|i| i.to_string()),
@@ -96,6 +125,7 @@ impl From<MonthCloseRead> for MonthCloseDto {
                 .map(CloseAmendmentDto::from)
                 .collect(),
             second_attester_user_id: v.second_attester_user_id.map(|i| i.to_string()),
+            second_attestation_id: v.second_attestation_id.map(|i| i.to_string()),
             close_guard_mode: v.close_guard_mode,
             step_up_receipt_id: v.step_up_receipt_id.map(|i| i.to_string()),
         }
@@ -112,49 +142,35 @@ pub(crate) struct ClosePreflightDto {
     pub(crate) other_close_holders: i64,
     pub(crate) second_person_required: bool,
     pub(crate) sole_holder_step_up_required: bool,
+    pub(crate) state_digest: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) second_person_attestation: Option<CloseAttestationDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) step_up_binding: Option<MobilePasskeyStepUpBinding>,
 }
 
 impl From<ClosePreflightRead> for ClosePreflightDto {
     fn from(v: ClosePreflightRead) -> Self {
         Self {
             month: v.month.to_string(),
-            branch_scope: v
-                .branch_id
-                .map(|i| i.to_string())
-                .unwrap_or_else(|| "org".into()),
-            checks: v
-                .checks
-                .into_iter()
-                .map(|c| CloseCheckDto {
-                    key: c.key,
-                    ok: c.ok,
-                    warn: c.warn,
-                    note: c.note,
-                })
-                .collect(),
+            branch_scope: v.branch_id.map_or_else(|| "org".into(), |i| i.to_string()),
+            checks: map_checks(v.checks),
             can_close: v.can_close,
             self_prepared: v.self_prepared,
             other_close_holders: v.other_close_holders,
             second_person_required: v.second_person_required,
             sole_holder_step_up_required: v.sole_holder_step_up_required,
+            state_digest: v.state_digest,
+            second_person_attestation: v.second_person_attestation.map(CloseAttestationDto::from),
+            step_up_binding: v.step_up_binding.map(|b| {
+                MobilePasskeyStepUpBinding::bound(
+                    MobileStepUpActionKind::ExceptionDecide,
+                    b.object_id,
+                    b.payload_hash,
+                )
+            }),
         }
     }
-}
-
-#[derive(Serialize)]
-pub(crate) struct MonthCloseItemDto {
-    pub(crate) branch_scope: String,
-    pub(crate) closed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) close: Option<MonthCloseDto>,
-    pub(crate) open_exceptions: i64,
-    pub(crate) pending_leave: i64,
-}
-
-#[derive(Serialize)]
-pub(crate) struct MonthCloseBoardDto {
-    pub(crate) month: String,
-    pub(crate) items: Vec<MonthCloseItemDto>,
 }
 
 #[derive(Deserialize)]
@@ -164,12 +180,20 @@ pub(crate) struct CloseBody {
     pub(crate) branch_scope: Option<Uuid>,
     pub(crate) attest: Option<bool>,
     #[serde(default)]
-    pub(crate) second_attester_user_id: Option<Uuid>,
+    pub(crate) second_attestation_id: Option<Uuid>,
     #[serde(default)]
-    pub(crate) step_up_receipt_id: Option<Uuid>,
+    pub(crate) step_up: Option<MobilePasskeyStepUpEnvelope>,
 }
 
-pub(crate) async fn close_preflight(
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CloseAttestBody {
+    pub(crate) month: String,
+    #[serde(default)]
+    pub(crate) branch_scope: Option<Uuid>,
+}
+
+async fn close_preflight(
     State(state): State<AttendanceRestState>,
     headers: HeaderMap,
     Json(body): Json<CloseBody>,
@@ -177,8 +201,7 @@ pub(crate) async fn close_preflight(
     let CloseBody {
         month,
         branch_scope,
-        second_attester_user_id,
-        step_up_receipt_id,
+        second_attestation_id,
         ..
     } = body;
     let p = principal(&state, &headers).await?;
@@ -191,8 +214,7 @@ pub(crate) async fn close_preflight(
                 month,
                 branch_scope,
                 attest: false,
-                second_attester_user_id,
-                step_up_receipt_id,
+                second_attestation_id,
             },
         )
         .await
@@ -200,16 +222,35 @@ pub(crate) async fn close_preflight(
     Ok(Json(ClosePreflightDto::from(checks)))
 }
 
+async fn attest_close(
+    State(state): State<AttendanceRestState>,
+    headers: HeaderMap,
+    Json(body): Json<CloseAttestBody>,
+) -> Result<(StatusCode, Json<CloseAttestationDto>), RestError> {
+    let CloseAttestBody {
+        month,
+        branch_scope,
+    } = body;
+    let p = principal(&state, &headers).await?;
+    require_for_branch(&p, CLOSE, branch_scope)?;
+    let att = state
+        .store
+        .attest_close(&scope(&p), &month, branch_scope)
+        .await
+        .map_err(RestError::store)?;
+    Ok((StatusCode::CREATED, Json(CloseAttestationDto::from(att))))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AmendCloseBody {
+struct AmendCloseBody {
     reason: String,
     detail: String,
     #[serde(default)]
     r#ref: Option<String>,
 }
 
-pub(crate) async fn amend_close(
+async fn amend_close(
     State(state): State<AttendanceRestState>,
     headers: HeaderMap,
     axum::extract::Path(close_id): axum::extract::Path<Uuid>,
@@ -243,7 +284,7 @@ pub(crate) async fn amend_close(
         .map_err(RestError::store)
 }
 
-pub(crate) async fn close_month(
+async fn close_month(
     State(state): State<AttendanceRestState>,
     headers: HeaderMap,
     Json(body): Json<CloseBody>,
@@ -252,22 +293,23 @@ pub(crate) async fn close_month(
         month,
         branch_scope,
         attest,
-        second_attester_user_id,
-        step_up_receipt_id,
+        second_attestation_id,
+        step_up,
     } = body;
     let p = principal(&state, &headers).await?;
     require_for_branch(&p, CLOSE, branch_scope)?;
     let v = state
         .store
-        .close_month(
+        .close_month_with_step_up(
             &scope(&p),
             CloseMonth {
                 month,
                 branch_scope,
                 attest: attest.unwrap_or(false),
-                second_attester_user_id,
-                step_up_receipt_id,
+                second_attestation_id,
             },
+            state.passkey_step_up.clone(),
+            step_up,
         )
         .await
         .map_err(RestError::store)?;

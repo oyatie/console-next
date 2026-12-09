@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
-use console_attendance_application::{CloseAmendmentRead, MonthCloseRead};
+use console_attendance_application::{CloseAmendmentRead, CloseAttestationRead, MonthCloseRead};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339, macros::datetime};
 
 fn close(at: OffsetDateTime) -> MonthCloseDto {
@@ -20,6 +20,7 @@ fn close(at: OffsetDateTime) -> MonthCloseDto {
             created_at: at,
         }],
         second_attester_user_id: None,
+        second_attestation_id: None,
         close_guard_mode: None,
         step_up_receipt_id: None,
     })
@@ -149,4 +150,91 @@ fn amendment_write_projection_normalizes_offsets_to_utc() {
         serde_json::to_value(value).unwrap()["created_at"],
         "2026-11-05T03:31:02.238349Z"
     );
+}
+
+#[test]
+fn attestation_projection_normalizes_offsets_to_utc() {
+    let at = datetime!(2026-11-05 12:31:02.238349 +09:00);
+    let expires = datetime!(2026-11-06 12:31:02.238349 +09:00);
+    let value = serde_json::to_value(CloseAttestationDto::from(CloseAttestationRead {
+        id: Uuid::nil(),
+        month: at.date(),
+        branch_id: None,
+        attested_by: Uuid::nil(),
+        state_digest: "ab".repeat(32),
+        attested_at: at,
+        expires_at: expires,
+    }))
+    .unwrap();
+    assert_eq!(value["attested_at"], "2026-11-05T03:31:02.238349Z");
+    assert_eq!(value["expires_at"], "2026-11-06T03:31:02.238349Z");
+}
+
+#[test]
+fn close_body_rejects_forged_attester_and_raw_step_up_receipt_fields() {
+    use crate::closes_write::CloseBody;
+    use serde_json::json;
+
+    assert!(
+        serde_json::from_value::<CloseBody>(json!({
+            "month": "2026-10",
+            "attest": true,
+            "second_attester_user_id": Uuid::nil(),
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<CloseBody>(json!({
+            "month": "2026-10",
+            "attest": true,
+            "step_up_receipt_id": Uuid::nil(),
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<CloseBody>(json!({
+            "month": "2026-10",
+            "attest": true,
+            "second_attestation_id": Uuid::nil(),
+        }))
+        .is_ok()
+    );
+}
+
+#[test]
+fn close_guard_store_errors_map_to_canonical_http_refusal_codes() {
+    use console_attendance_adapter_postgres::AttendanceStoreError;
+
+    let cases = [
+        (
+            AttendanceStoreError::SecondPersonRequired,
+            StatusCode::CONFLICT,
+            "self_close_requires_second_person",
+        ),
+        (
+            AttendanceStoreError::SoleHolderStepUpRequired,
+            StatusCode::PRECONDITION_REQUIRED,
+            "passkey_step_up_required",
+        ),
+        (
+            AttendanceStoreError::SoleHolderStepUpBindingMismatch,
+            StatusCode::UNAUTHORIZED,
+            "passkey_step_up_binding_mismatch",
+        ),
+        (
+            AttendanceStoreError::SoleHolderStepUpInvalid,
+            StatusCode::UNAUTHORIZED,
+            "passkey_step_up_failed",
+        ),
+        (
+            AttendanceStoreError::StepUpUnavailable,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "unavailable",
+        ),
+    ];
+    for (err, status, code) in cases {
+        let rest = RestError::store(err);
+        assert_eq!(rest.status, status);
+        assert_eq!(rest.code, code);
+    }
 }
