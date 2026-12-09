@@ -2350,13 +2350,12 @@ mod tests {
 
     #[test]
     fn release_gate_names_the_case_whose_declared_inputs_cannot_be_recomputed() {
-        // 2027-03-01 is inside the pension base-limit window (ends 2027-07-01)
-        // but outside the contribution-rate window (ends 2027-01-01), so the
-        // kernel refuses rather than mismatching. The gate must attribute that
-        // refusal to a case_id; only the gate-owned prefix is pinned here, not
-        // the inner kernel text.
+        // 2028-03-01 is outside the statutory rate window (ends 2028-01-01), so
+        // the kernel refuses rather than mismatching. The gate must attribute
+        // that refusal to a case_id; only the gate-owned prefix is pinned here,
+        // not the inner kernel text.
         let mut unrecomputable = satisfied_release_gate();
-        unrecomputable.golden_cases[0].inputs.pay_date = date!(2027 - 03 - 01);
+        unrecomputable.golden_cases[0].inputs.pay_date = date!(2028 - 03 - 01);
 
         let message = validate_release_gate(&unrecomputable).unwrap_err().message;
 

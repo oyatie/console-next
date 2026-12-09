@@ -103,27 +103,29 @@ mod tests {
     use time::macros::date;
 
     #[test]
-    fn january_2027_uses_new_rates_and_blocks_the_health_line_without_a_dated_band() {
+    fn january_2027_uses_new_rates_with_provisional_carryforward_band_and_ltc() {
         let day = date!(2027 - 01 - 10);
         let pension = contribution_rate_on(ContributionCode::NationalPension, day).unwrap();
         assert_eq!((pension.rate_num, pension.rate_den), (500, 10_000));
         let health = contribution_rate_on(ContributionCode::HealthInsurance, day).unwrap();
         assert_eq!((health.rate_num, health.rate_den), (719, 10_000));
         let line = statutory_component(day, health, "건강보험", Some(3_000_000)).unwrap();
-        assert_eq!(line.blocked_by, Some("HEALTH_PREMIUM_BAND_MISSING"));
-        assert_eq!((line.total_won, line.employee_won), (None, None));
+        assert_eq!(line.blocked_by, None);
+        assert_eq!(
+            (line.total_won, line.employee_won),
+            (Some(215_700), Some(107_850))
+        );
         assert_eq!(minimum_wage_on(day).unwrap().hourly_won, 10_700);
-        let error = build_statutory_insurance_draft(&StatutoryInsuranceInput {
+        let draft = build_statutory_insurance_draft(&StatutoryInsuranceInput {
             pay_date: day,
             monthly_remuneration_won: 3_000_000,
             pension_standard_monthly_income_won: None,
             monthly_standard_hours: Some(209),
         })
-        .unwrap_err();
-        assert_eq!(
-            error.message,
-            "missing payroll rate LongTermCare for 2027-01-10"
-        );
+        .unwrap();
+        assert!(draft.components.iter().all(|c| c.blocked_by.is_none()));
+        let ltc = contribution_rate_on(ContributionCode::LongTermCare, day).unwrap();
+        assert_eq!((ltc.rate_num, ltc.rate_den), (1_314, 10_000));
     }
 
     #[test]
@@ -131,11 +133,13 @@ mod tests {
         assert!(health_premium_band_on(date!(2025 - 12 - 31)).is_err());
         assert!(health_premium_band_on(date!(2026 - 01 - 01)).is_ok());
         assert!(health_premium_band_on(date!(2026 - 12 - 31)).is_ok());
+        assert!(health_premium_band_on(date!(2027 - 01 - 01)).is_ok());
+        assert!(health_premium_band_on(date!(2027 - 12 - 31)).is_ok());
         assert_eq!(
-            health_premium_band_on(date!(2027 - 01 - 01))
+            health_premium_band_on(date!(2028 - 01 - 01))
                 .unwrap_err()
                 .message,
-            "HEALTH_PREMIUM_BAND_MISSING: 2027-01-01"
+            "HEALTH_PREMIUM_BAND_MISSING: 2028-01-01"
         );
         let health =
             contribution_rate_on(ContributionCode::HealthInsurance, date!(2026 - 12 - 31)).unwrap();

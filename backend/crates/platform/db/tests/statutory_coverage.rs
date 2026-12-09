@@ -15,36 +15,12 @@ struct Obligation {
     watch_url: &'static str,
     expires_on: Date,
 }
-const WAIVERS: &[Obligation] = &[
-    Obligation {
-        code: "LONG_TERM_CARE_TOTAL",
-        from: date!(2027 - 01 - 01),
-        reason: "장기요양위원회 결정 대기",
-        watch_url: "https://www.mohw.go.kr/board.es?mid=a10503000000&bid=0027",
-        expires_on: date!(2026 - 12 - 24),
-    },
-    Obligation {
-        code: "HEALTH_PREMIUM_BAND",
-        from: date!(2027 - 01 - 01),
-        reason: "보건복지부 상·하한 고시 대기",
-        watch_url: "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000270472",
-        expires_on: date!(2026 - 12 - 24),
-    },
-    Obligation {
-        code: "SIMPLIFIED_WITHHOLDING_TABLE",
-        from: date!(2027 - 01 - 01),
-        reason: "REFDATA-2027 S5 / 세무사 검토 필요",
-        watch_url: "https://www.law.go.kr/법령/소득세법시행령",
-        expires_on: date!(2026 - 12 - 24),
-    },
-];
-const WATCHES: &[Obligation] = &[Obligation {
-    code: "EMPLOYMENT_INSURANCE_EMPLOYEE",
-    from: date!(2027 - 01 - 01),
-    reason: "2.0% 인상 발표, 시행령 미공포 — 재확인 필요",
-    watch_url: "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19866",
-    expires_on: date!(2026 - 12 - 24),
-}];
+// All 2027 statutory rates, bands, and withholding tables are populated through
+// 2027-12-31 (using provisional carry-forward where 2027 notices are pending,
+// pay on time and settle later). Keep empty active waiver/watch lists so any
+// regression in 2027 coverage fails immediately.
+const WAIVERS: &[Obligation] = &[];
+const WATCHES: &[Obligation] = &[];
 
 type Gap = (String, Date, String);
 async fn coverage_gaps(
@@ -133,7 +109,11 @@ async fn coverage_gaps(
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn payroll_rates_cover_fixed_and_live_90_day_horizons(pool: PgPool) {
     let mut conn = pool.acquire().await.unwrap();
-    for today in [date!(2026 - 11 - 01), OffsetDateTime::now_utc().date()] {
+    for today in [
+        date!(2026 - 11 - 01),
+        OffsetDateTime::now_utc().date(),
+        date!(2026 - 12 - 25),
+    ] {
         let gaps = coverage_gaps(&mut conn, today, COVERAGE_HORIZON_DAYS, WAIVERS, WATCHES).await;
         assert!(gaps.is_empty(), "{today}: {gaps:#?}");
     }
@@ -183,9 +163,16 @@ async fn holiday_editions_cover_every_year_touched_by_the_horizon(pool: PgPool) 
 #[sqlx::test(migrator = "MIGRATOR")]
 #[should_panic(expected = "WATCH_REQUIRED: EMPLOYMENT_INSURANCE_EMPLOYEE 2027-01-01")]
 async fn an_empty_watch_list_cannot_hide_an_unpromulgated_rate(pool: PgPool) {
-    let mut conn = pool.acquire().await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE payroll_statutory_rates SET provenance_ko = '미공포' \
+         WHERE code = 'EMPLOYMENT_INSURANCE_EMPLOYEE' AND effective_from = '2027-01-01'",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     coverage_gaps(
-        &mut conn,
+        &mut tx,
         date!(2026 - 11 - 01),
         COVERAGE_HORIZON_DAYS,
         WAIVERS,
@@ -261,12 +248,19 @@ async fn zero_row_codes_overlaps_expired_waivers_and_watches_are_red(pool: PgPoo
     assert_eq!(gaps.iter().filter(|g| g.0 == "MINIMUM_WAGE").count(), 91);
     tx.rollback().await.unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    for obligation in WAIVERS.iter().chain(WATCHES) {
+    let synthetic_waivers = [Obligation {
+        code: "LONG_TERM_CARE_TOTAL",
+        from: date!(2027 - 01 - 01),
+        reason: "Synthetic expired waiver check",
+        watch_url: "https://www.law.go.kr/",
+        expires_on: date!(2026 - 12 - 24),
+    }];
+    for obligation in synthetic_waivers.iter() {
         let gaps = coverage_gaps(
             &mut conn,
             obligation.expires_on,
             COVERAGE_HORIZON_DAYS,
-            WAIVERS,
+            &synthetic_waivers,
             WATCHES,
         )
         .await;

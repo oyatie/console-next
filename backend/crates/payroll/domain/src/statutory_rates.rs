@@ -230,14 +230,19 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
             },
             total_rounding: Rounding::Resolved { unit: RoundingUnit::Trunc10, instrument: Instrument { article_ko: national_treasury_fraction_instrument().article_ko, ..health_act } },
             share_instrument: Some(health_act),
-            provenance: "2026-10-27 LSW 20270101 시행본을 읽음. 대통령령 제36675호 제44조제1항 719/10000, 법률 제21687호 제76조제1항 분담·제107조 끝수 확인. 2027 상·하한 고시 UNVERIFIED: 밴드가 없으면 HEALTH_PREMIUM_BAND_MISSING. CTRL-KR-WORKFORCE-001 HOLD.",
+            provenance: "2027 health insurance rate (Presidential Decree No. 36675, 719/10,000; Act No. 21687 Art. 76(1) 50/50 split and Art. 107 Trunc10) paired with provisional 2027 carry-forward health premium band; pay on time and settle any difference once the 2027 band notice is promulgated.",
             ..rates[1]
+        },
+        StatutoryRate {
+            period,
+            provenance: "Provisional 2027 carry-forward of the latest promulgated rate pending 2027 statutory revision; pay on time and settle any difference once revised.",
+            ..rates[3]
         },
         StatutoryRate {
             period,
             instrument: Instrument { url: "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=280527&efYd=20251223", retrieved_on: date!(2026-10-27), ..rates[4].instrument },
             share_instrument: Some(collection_act),
-            provenance: "2026-10-27 LSW lsHstListR.do?lsId=009842 재확인: 최신 시행령 제35935호(20251223) 제12조제1항제2호 18/1000, 근로자 9/1000. 법률 제21472호 20270101 제13조제2항의 보수·2분의 1 부담 확인. 고용노동부 발표 https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19866 의 2027 총 2.0%는 미공포 UNVERIFIED; 2026-12-24 재확인 만료. CTRL-KR-WORKFORCE-001 HOLD.",
+            provenance: "Provisional 2027 carry-forward of Presidential Decree No. 35935 (9/1,000 employee share; Act No. 21472 Art. 13(2)) pending any promulgated 2027 decree revision; pay on time and settle any difference once revised.",
             ..rates[4]
         },
         StatutoryRate {

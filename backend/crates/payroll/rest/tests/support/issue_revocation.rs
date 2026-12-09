@@ -124,11 +124,14 @@ pub(super) async fn assert_missing_recipient(pool: &PgPool, org: OrgId, run: Uui
         .execute(tx.as_mut())
         .await
         .unwrap();
-    let result =
+    let (_head, lines, skipped_unlinked) =
         console_payroll_adapter_postgres::lifecycle::load_payslip_issuance_in_tx(&mut tx, run)
-            .await;
+            .await
+            .expect("an unlinked worker must never block payslip issuance");
+    assert_eq!(skipped_unlinked, 1);
     assert!(
-        matches!(result, Err(console_payroll_adapter_postgres::lifecycle::LifecycleError::InvalidState(message)) if message.contains("1 calculated payroll line"))
+        !lines.is_empty() && lines.iter().all(|entry| entry.line_id != line),
+        "linked workers are still issued payslips while the unlinked line is skipped"
     );
     tx.rollback().await.unwrap();
 }

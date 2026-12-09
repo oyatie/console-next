@@ -401,7 +401,7 @@ pub(crate) async fn issue_payslips(
     let summary = with_audits::<_, PayslipDeliverySummary, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let (run, lines) = lifecycle::load_payslip_issuance_in_tx(tx, run_id)
+            let (run, lines, skipped_unlinked) = lifecycle::load_payslip_issuance_in_tx(tx, run_id)
                 .await
                 .map_err(RestError::from_lifecycle)?;
             let mut events = Vec::new();
@@ -456,7 +456,7 @@ pub(crate) async fn issue_payslips(
                 "payroll_run.payslip_issue",
                 "payroll_draft_run",
                 run_id,
-                Some(json!({ "issued": summary.issued })),
+                Some(json!({ "issued": summary.issued, "skipped_unlinked": skipped_unlinked })),
             )?);
             Ok((summary, events))
         })

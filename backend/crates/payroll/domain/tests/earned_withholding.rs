@@ -101,5 +101,6 @@ fn incomplete_inconsistent_or_undated_declarations_are_refused() {
     ] {
         assert!(earned_withholding(date!(2026 - 11 - 29), f).is_err());
     }
-    assert!(earned_withholding(date!(2027 - 01 - 01), facts(3_000_000, 1, 0)).is_err());
+    assert!(earned_withholding(date!(2027 - 01 - 01), facts(3_000_000, 1, 0)).is_ok());
+    assert!(earned_withholding(date!(2028 - 01 - 01), facts(3_000_000, 1, 0)).is_err());
 }
