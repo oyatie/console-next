@@ -4,7 +4,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
-import { EMPLOYMENT_TYPES } from "./roster-console-data";
+import { EMPLOYMENT_TYPES } from "../domain/register";
 import { RosterConsoleRail } from "./roster-console-rail";
 
 type EmployeeFacets = components["schemas"]["EmployeeFacets"];

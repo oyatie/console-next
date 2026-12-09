@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { PaletteSection } from "../../../ui/command-palette/command-palette";
-import { RECENT_DESTINATIONS_KEY } from "../../../shell/recent-destinations";
+import { clearRecentDestinations, recordRecentDestination } from "../../../shell/recent-destinations";
 import { JumpPalette } from "./jump-palette";
 
 const view = vi.hoisted(() => ({ query: "", sections: [] as readonly PaletteSection[], people: [] as { id: string; name: string }[], navigate: vi.fn() }));
@@ -17,8 +17,8 @@ vi.mock("../../../ui/command-palette/command-palette", () => ({
   CommandPalette: ({ sections }: { sections: readonly PaletteSection[] }) => { view.sections = sections; return null; },
 }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { view.people = []; view.query = ""; view.navigate.mockClear(); });
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => { view.people = []; view.query = ""; view.navigate.mockClear(); clearRecentDestinations(); });
+afterEach(() => { clearRecentDestinations(); vi.unstubAllGlobals(); });
 
 test.each(["x".repeat(16), "x".repeat(200), "  request/with?reserved#characters  ", "😀".repeat(16)])("pasted request key %s opens the existing resolver with the trimmed key", key => {
   view.query = key;
@@ -47,11 +47,8 @@ test("a long matching name keeps the person ahead of the optional request lookup
 });
 
 test("empty query shows session recent destinations, core modules and quick actions", () => {
-  const recent = [
-    { path: "/payroll", label: "Payroll" },
-    { path: "/people/emp-1", label: "Employee card" },
-  ];
-  vi.stubGlobal("sessionStorage", { getItem: (key: string) => key === RECENT_DESTINATIONS_KEY ? JSON.stringify(recent) : null });
+  recordRecentDestination("/people/emp-1", "Employee card");
+  recordRecentDestination("/payroll", "Payroll");
   renderToStaticMarkup(<JumpPalette onClose={() => {}} />);
 
   const byId = Object.fromEntries(view.sections.map(section => [section.id, section.items]));
@@ -66,9 +63,7 @@ test("empty query shows session recent destinations, core modules and quick acti
 });
 
 test("query filters modules and quick actions, hides recents, and respects canOpen", () => {
-  vi.stubGlobal("sessionStorage", {
-    getItem: () => JSON.stringify([{ path: "/org", label: "Org" }]),
-  });
+  recordRecentDestination("/org", "Org");
   view.query = "payroll";
   renderToStaticMarkup(<JumpPalette onClose={() => {}} canOpen={to => to !== "/payroll/runs/new"} />);
 

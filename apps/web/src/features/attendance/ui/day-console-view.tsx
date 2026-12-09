@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { useOnline } from "../../../lib/react/use-online";
 import { Button } from "../../../ui/button/button";
-import { buttonClass } from "../../../ui/button/button-class";
 import { Segmented } from "../../../ui/button/segmented";
 import { addDays } from "../../../ui/date/days";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
-import { EmptyState } from "../../../ui/empty-state";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { PaneGrid } from "../../../ui/pane-grid/pane-grid";
 import { PatternShell } from "../../../ui/patterns/pattern-shell";
@@ -20,12 +18,14 @@ import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { dayBoardQuery, treeQuery } from "../api";
 import { baseOf, ledgerParts } from "../domain/grid";
 import { pageState } from "../domain/month-state";
-import { dateText, dayPaneHead, monthText, refusalText, type DayDockMode } from "../present";
+import { dateText, refusalText, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { DayBars } from "./day-bar";
-import { DayConsoleRail, DayGroupSections, DayLedgerStats, DayOpenPaneBody, DaySavePaneBody } from "./day-console-rail";
+import { DayConsoleEmpty } from "./day-console-empty";
+import { buildDayRecordPane } from "./day-console-pane";
+import { DayConsoleRail, DayGroupSections, DayLedgerStats } from "./day-console-rail";
 import { DayDetail } from "./day-detail";
 import { EntitySummaryStrip } from "./entity-summary-strip";
 import { IssueGroups } from "./issue-groups";
@@ -214,20 +214,11 @@ export function DayConsoleView() {
         return (
           <div className={s.dayMain} data-day-board="">
             <div className={s.entitySummaryStack}>
-              <EntitySummaryStrip
-                entities={entityNodes}
-                activeEntityId={entityId}
-                hasWorkplaceFilter={Boolean(search.wp)}
-                onSelect={selectScope}
-              />
+              <EntitySummaryStrip entities={entityNodes} activeEntityId={entityId} hasWorkplaceFilter={Boolean(search.wp)} onSelect={selectScope} />
               <DayLedgerStats
                 ledger={b.ledger}
                 scopeLabel={selectedEntity?.name}
-                scopeMeta={
-                  entityNodes.length > 1 && !selectedEntity
-                    ? t("attendance.scope.entityCount", { count: entityNodes.length })
-                    : undefined
-                }
+                scopeMeta={entityNodes.length > 1 && !selectedEntity ? t("attendance.scope.entityCount", { count: entityNodes.length }) : undefined}
               />
             </div>
 
@@ -239,11 +230,7 @@ export function DayConsoleView() {
                   {!b.judged && <RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>}
                   {!ledger.adds && <RecordBannerBand tone="warn">{t("attendanceRecords.board.ledgerGap")}</RecordBannerBand>}
                   {b.issue_groups && b.issue_groups.some(g => g.count > 0) ? (
-                    <IssueGroups
-                      groups={b.issue_groups}
-                      selected={mark}
-                      onSelect={selectedMark => go({ mark: selectedMark, issues: true, unscheduled: undefined })}
-                    />
+                    <IssueGroups groups={b.issue_groups} selected={mark} onSelect={selectedMark => go({ mark: selectedMark, issues: true, unscheduled: undefined })} />
                   ) : null}
                   {b.groups.length > 0 ? (
                     <div className="muted t-xs">
@@ -251,38 +238,10 @@ export function DayConsoleView() {
                     </div>
                   ) : null}
                   {!b.groups.length ? (
-                    search.issues || search.unscheduled || Boolean(entityId) || Boolean(search.wp) ? (
-                      <EmptyState
-                        title={t("attendanceRecords.empty.filteredTitle")}
-                        reason={t("attendanceRecords.board.noIssues")}
-                        actions={
-                          <Button
-                            onClick={() =>
-                              go({
-                                issues: undefined,
-                                mark: undefined,
-                                unscheduled: undefined,
-                                wp: undefined,
-                                unit: undefined,
-                                ...(entityId ? { kind: undefined, id: undefined } : {}),
-                              })
-                            }
-                          >
-                            {t("attendanceRecords.empty.clear")}
-                          </Button>
-                        }
-                      />
-                    ) : (
-                      <EmptyState
-                        title={t("attendanceRecords.empty.title")}
-                        reason={t("attendanceRecords.empty.reason")}
-                        actions={
-                          <Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>
-                            {t("attendanceRecords.empty.toSchedule")}
-                          </Link>
-                        }
-                      />
-                    )
+                    <DayConsoleEmpty
+                      filtered={Boolean(search.issues || search.unscheduled || entityId || search.wp)}
+                      onClear={() => go({ issues: undefined, mark: undefined, unscheduled: undefined, wp: undefined, unit: undefined, ...(entityId ? { kind: undefined, id: undefined } : {}) })}
+                    />
                   ) : search.detail ? (
                     <DayDetail
                       board={b}
@@ -319,48 +278,11 @@ export function DayConsoleView() {
                   />
                 </div>
               }
-              record={
-                save
-                  ? {
-                      id: "day-save",
-                      label: t("attendanceRecords.save.title", { count: drafts }),
-                      title: t("attendanceRecords.save.title", { count: drafts }),
-                      meta: monthText(date.slice(0, 7)),
-                      onClose: () => setSave(false),
-                      children: (
-                        <DaySavePaneBody
-                          drafts={store.drafts}
-                          rows={rows}
-                          kindOf={kindOf}
-                          month={date.slice(0, 7)}
-                          onClose={() => setSave(false)}
-                          onSaved={(r, keys) => {
-                            store.saved(keys);
-                            setSave(false);
-                            setNote(t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }));
-                          }}
-                        />
-                      ),
-                    }
-                  : open
-                    ? {
-                        id: open.id,
-                        ...dayPaneHead(open.mode, date, rows.find(r => r.employee_id === open.id)),
-                        onClose: () => setOpen(null),
-                        children: (
-                          <DayOpenPaneBody
-                            employeeId={open.id}
-                            date={date}
-                            own={open.own}
-                            mode={open.mode}
-                            onModeChange={mode => setOpen(o => o && { ...o, mode })}
-                            onClose={() => setOpen(null)}
-                            onSetNote={setNote}
-                          />
-                        ),
-                      }
-                    : null
-              }
+              record={buildDayRecordPane({
+                save, open, drafts, store, rows, kindOf, date,
+                onCloseSave: () => setSave(false), onCloseOpen: () => setOpen(null),
+                onModeChange: mode => setOpen(o => o && { ...o, mode }), onSetNote: setNote,
+              })}
             />
           </div>
         );

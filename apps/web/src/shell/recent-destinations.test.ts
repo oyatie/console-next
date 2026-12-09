@@ -1,21 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { afterEach, expect, test, vi } from "vitest";
-import { readRecentDestinations, RECENT_DESTINATIONS_KEY, recordRecentDestination } from "./recent-destinations";
+import { afterEach, expect, test } from "vitest";
+import { clearRecentDestinations, readRecentDestinations, recordRecentDestination } from "./recent-destinations";
 
-afterEach(() => vi.unstubAllGlobals());
-
-function stubStorage() {
-  const store = new Map<string, string>();
-  vi.stubGlobal("sessionStorage", {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => { store.set(key, value); },
-    removeItem: (key: string) => { store.delete(key); },
-  });
-  return store;
-}
+afterEach(() => clearRecentDestinations());
 
 test("records up to 5 deduplicated internal routes with query/hash stripped and skips auth/platform routes", () => {
-  const store = stubStorage();
   recordRecentDestination("/login", "Sign in");
   recordRecentDestination("/platform", "Platform");
   recordRecentDestination("https://evil.example/x", "External");
@@ -40,14 +29,12 @@ test("records up to 5 deduplicated internal routes with query/hash stripped and 
     { path: "/payroll", label: "Payroll" },
     { path: "/attendance", label: "Attendance" },
   ]);
-  expect(store.get(RECENT_DESTINATIONS_KEY)).not.toContain("tab=entities");
+  expect(readRecentDestinations().some(entry => entry.path.includes("tab=entities"))).toBe(false);
 });
 
-test("handles malformed or blocked sessionStorage safely", () => {
-  vi.stubGlobal("sessionStorage", {
-    getItem: () => "not-json",
-    setItem: () => { throw new Error("blocked"); },
-  });
+test("clears recorded destinations cleanly without touching browser storage", () => {
+  recordRecentDestination("/people", "People");
+  expect(readRecentDestinations()).toEqual([{ path: "/people", label: "People" }]);
+  clearRecentDestinations();
   expect(readRecentDestinations()).toEqual([]);
-  expect(() => recordRecentDestination("/people", "People")).not.toThrow();
 });

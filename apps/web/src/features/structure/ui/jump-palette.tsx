@@ -8,7 +8,7 @@ import { fmtNumber } from "@console/i18n/format";
 import { CommandPalette, type PaletteItem, type PaletteSection } from "../../../ui/command-palette/command-palette";
 import { get } from "../../../lib/query";
 import { requestKey } from "../../../lib/pure/request-key";
-import type { RecentDestination } from "../../../shell/recent-destinations";
+import { readRecentDestinations } from "../../../shell/recent-destinations";
 import { pathTo, type ChartNode } from "../domain/model";
 import { findHits } from "../domain/search";
 import { useStructure } from "./use-structure";
@@ -37,15 +37,6 @@ const ACTIONS: readonly [string, string, MessageId, string, string][] = [
   ["action:access-check", "/access/check", "accessCheck.title", "access check", "/settings"],
 ];
 
-const readRecent = (): RecentDestination[] => {
-  try {
-    const raw: unknown = typeof sessionStorage !== "undefined" ? JSON.parse(sessionStorage.getItem("console.recentDestinations") ?? "[]") : [];
-    return Array.isArray(raw) ? raw.filter((x): x is RecentDestination => typeof x?.path === "string" && x.path.startsWith("/") && typeof x?.label === "string" && x.label.length > 0).slice(0, 5) : [];
-  } catch {
-    return [];
-  }
-};
-
 /** People whose name or employee number matches, for the jump palette (a few, newest page). */
 const peopleSearchQuery = (q: string) => get("/api/v1/employees", { params: { query: { search: q, limit: 5 } } });
 
@@ -61,7 +52,7 @@ export function JumpPalette({ onClose, canOpen }: { onClose: () => void; canOpen
   const { s } = useStructure();
   const people = useQuery({ ...peopleSearchQuery(query), enabled: query.length > 0 });
   const hits = useMemo(() => (s && query ? findHits(s, query).ids.map((id) => s.byId.get(id)!) : []), [s, query]);
-  const recent = useMemo(readRecent, []);
+  const recent = useMemo(() => readRecentDestinations(), []);
 
   const visit = (path: string) => void navigate({ href: path });
   const match = (label: string, to: string, kw: string) =>

@@ -46,7 +46,7 @@ export function ConsoleScopeSwitcher() {
   useEffect(() => {
     if (!open) return;
     optionRefs.current[clampedFocus]?.focus();
-  }, [open, clampedFocus, options.length]);
+  }, [open, clampedFocus]);
 
   useEffect(() => {
     if (!open) return;
@@ -133,6 +133,7 @@ export function ConsoleScopeSwitcher() {
         <div
           id={listId}
           role="listbox"
+          tabIndex={-1}
           aria-label={t("shell.scope.label")}
           className={m.scopePop}
           onKeyDown={onListKeyDown}

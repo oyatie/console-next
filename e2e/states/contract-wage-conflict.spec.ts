@@ -41,7 +41,7 @@ for (const [width, colorScheme] of [[1440, "light"], [390, "dark"]] as const) te
     await expect(form.getByRole("status")).toHaveCount(0);
     await expect(form.getByLabel(t("payroll.employee.effective"), { exact: false })).toHaveValue(fmtDate(original.effective_from));
     await expect(form.getByRole("combobox")).toHaveValue(original.wage_kind);
-    await expect(form.getByLabel(t("payroll.employee.amount"), { exact: false })).toHaveValue(String(original.amount_won));
+    await expect(form.getByLabel(t("payroll.employee.amount"), { exact: false })).toHaveValue(original.amount_won.toLocaleString("en-US"));
     await expect(form.getByLabel(t("payroll.employee.hours"), { exact: false })).toHaveValue(String(original.monthly_standard_hours));
     await expect(form.getByLabel(t("payroll.employee.source"), { exact: false })).toHaveValue(original.source_note);
     const contract = page.getByRole("region", { name: t("payroll.employee.contract"), exact: true });

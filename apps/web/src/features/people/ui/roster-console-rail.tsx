@@ -7,7 +7,8 @@ import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
 import { entityName } from "../../../reference/entity/domain/names";
 import { FilterRail, type FilterRailTreeNode } from "../../../ui/filter-rail/filter-rail";
 import type { Review, StatusView } from "../domain/roster";
-import { EMPLOYMENT_TYPES, type EmpType } from "./roster-console-data";
+import { EMPLOYMENT_TYPES } from "../domain/register";
+import type { EmpType } from "./roster-console-data";
 
 type LegalEntity = components["schemas"]["LegalEntity"];
 type EmployeeFacets = components["schemas"]["EmployeeFacets"];
