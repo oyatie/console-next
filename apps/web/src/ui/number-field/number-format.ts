@@ -30,7 +30,7 @@ export function parseNumberText(raw: string, variant: NumberVariant): ParsedNumb
     if (!Number.isSafeInteger(numeric)) return { canonical, numeric: null, valid: false };
     return { canonical, numeric, valid: true };
   }
-  if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(canonical)) return { canonical, numeric: null, valid: false };
+  if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(canonical)) return { canonical, numeric: null, valid: false };
   const numeric = Number(canonical);
   if (!Number.isFinite(numeric)) return { canonical, numeric: null, valid: false };
   return { canonical, numeric, valid: true };
