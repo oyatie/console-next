@@ -4,7 +4,6 @@
 //! tenant resource to decide on. They read one global aggregate (the dispatch worker's age) and
 //! the listener's liveness; the tests below prove the bodies carry no tenant data.
 use std::collections::HashMap;
-use std::convert::Infallible;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -15,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::MethodRouter;
 use axum::{Extension, Json};
 use console_platform_request_context::TrustedClientIp;
-use console_platform_request_context::rate_limit::{Caps, admit, floor_to_window};
+use console_platform_request_context::rate_limit::{device_id, floor_to_window, ip_key};
 use time::OffsetDateTime;
 
 use crate::state::{AppState, DatabaseDependency};
@@ -23,13 +22,16 @@ use crate::state::{AppState, DatabaseDependency};
 pub(crate) const STATUS_ROUTE_PATHS: &[&str] =
     &["/api/v1/status/evidence", "/api/v1/status/events"];
 
-const EVIDENCE_RATE_ENDPOINT: &str = "status_evidence";
-pub(crate) const EVIDENCE_RATE_CAPS: Caps = Caps {
-    per_ip: 60,
-    per_device: 60,
-    global: 600,
-    ipv6_prefix: 64,
-};
+/// Per-process, in-memory fixed-window caps for `GET /api/v1/status/evidence`.
+///
+/// The 5-second `EvidenceCache` bounds database reads to at most once per 5 s regardless of
+/// total request volume, so there is intentionally no global denial bucket. Only abusive single
+/// IPs or devices are throttled (well above observed synthetic probe and status-page load).
+/// `TrustedClientIp` is derived by the trusted-proxy layer behind the tunnel; rollback is
+/// reverting the `admit_evidence` guard in `evidence`.
+pub(crate) const EVIDENCE_PER_IP_CAP: i64 = 120;
+pub(crate) const EVIDENCE_PER_DEVICE_CAP: i64 = 120;
+const EVIDENCE_IPV6_PREFIX: u8 = 64;
 pub(crate) const EVIDENCE_CACHE_TTL: Duration = Duration::from_secs(5);
 const MAX_TRACKED_KEYS: usize = 10_000;
 
@@ -52,10 +54,7 @@ impl EvidenceBuckets {
             self.window = window;
             self.counts.clear();
         }
-        if key != "global"
-            && self.counts.len() >= MAX_TRACKED_KEYS
-            && !self.counts.contains_key(&key)
-        {
+        if self.counts.len() >= MAX_TRACKED_KEYS && !self.counts.contains_key(&key) {
             return 1;
         }
         let count = self.counts.entry(key).or_insert(0);
@@ -91,32 +90,26 @@ pub(crate) fn evidence_get<S: Clone + Send + Sync + 'static>(app: &AppState) -> 
     })
 }
 
-async fn admit_evidence(
-    endpoint: &'static str,
+fn admit_evidence(
     buckets: &Mutex<EvidenceBuckets>,
     headers: &HeaderMap,
     client_ip: Option<TrustedClientIp>,
     now: OffsetDateTime,
 ) -> bool {
-    let result: Result<bool, Infallible> = admit(
-        endpoint,
-        EVIDENCE_RATE_CAPS,
-        headers,
-        client_ip,
-        now,
-        |key, window| {
-            let count = buckets
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .increment(key, window);
-            async move { Ok(count) }
-        },
-    )
-    .await;
-    match result {
-        Ok(admitted) => admitted,
-        Err(never) => match never {},
+    let window = floor_to_window(now);
+    let mut guard = buckets.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(ip) = client_ip
+        && guard.increment(format!("ip:{}", ip_key(ip, EVIDENCE_IPV6_PREFIX)), window)
+            > EVIDENCE_PER_IP_CAP
+    {
+        return false;
     }
+    if let Some(device) = device_id(headers)
+        && guard.increment(format!("dev:{device}"), window) > EVIDENCE_PER_DEVICE_CAP
+    {
+        return false;
+    }
+    true
 }
 
 async fn load_cached_evidence<E, F, Fut>(
@@ -172,15 +165,7 @@ async fn evidence(
     client_ip: Option<Extension<TrustedClientIp>>,
 ) -> Response {
     let ip = client_ip.map(|Extension(ip)| ip);
-    if !admit_evidence(
-        EVIDENCE_RATE_ENDPOINT,
-        &state.buckets,
-        &headers,
-        ip,
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    {
+    if !admit_evidence(&state.buckets, &headers, ip, OffsetDateTime::now_utc()) {
         return rate_limited();
     }
     let DatabaseDependency::Postgres(pool) = &state.app.database else {
@@ -261,7 +246,7 @@ mod tests {
                 .insert(ConnectInfo(SocketAddr::from((ip, 40_000))));
             r
         };
-        for _ in 0..EVIDENCE_RATE_CAPS.per_ip {
+        for _ in 0..EVIDENCE_PER_IP_CAP {
             let resp = app.clone().oneshot(req([198, 51, 100, 10])).await.unwrap();
             assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
         }
@@ -275,42 +260,35 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn status_evidence_enforces_global_rate_limit_and_resets_next_window() {
+    async fn status_evidence_never_drops_steady_probes_or_distinct_clients_without_global_bucket() {
         let now = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
         let buckets = Mutex::new(EvidenceBuckets::new(now));
         let headers = HeaderMap::new();
-        for n in 0..EVIDENCE_RATE_CAPS.global {
-            let octet = u8::try_from((n % 200) + 1).unwrap();
-            let ip = Some(TrustedClientIp::new(IpAddr::V4(Ipv4Addr::new(
-                198, 51, 101, octet,
-            ))));
-            assert!(
-                admit_evidence("status_evidence_test_global", &buckets, &headers, ip, now).await
-            );
-        }
-        let fresh_ip = Some(TrustedClientIp::new(IpAddr::V4(Ipv4Addr::new(
-            198, 51, 102, 1,
+        // Steady synthetic probes (e.g., 1/sec from one probe IP) never drop under the 120/min cap.
+        let probe_ip = Some(TrustedClientIp::new(IpAddr::V4(Ipv4Addr::new(
+            198, 51, 100, 1,
         ))));
-        assert!(
-            !admit_evidence(
-                "status_evidence_test_global",
-                &buckets,
-                &headers,
-                fresh_ip,
-                now
-            )
-            .await
-        );
-        assert!(
-            admit_evidence(
-                "status_evidence_test_global",
-                &buckets,
-                &headers,
-                fresh_ip,
-                now + WINDOW
-            )
-            .await
-        );
+        for _ in 0..60 {
+            assert!(admit_evidence(&buckets, &headers, probe_ip, now));
+        }
+        // High aggregate volume across distinct IPs never triggers a global refusal.
+        for n in 0..800 {
+            let octet_c = u8::try_from((n / 200) + 1).unwrap();
+            let octet_d = u8::try_from((n % 200) + 1).unwrap();
+            let ip = Some(TrustedClientIp::new(IpAddr::V4(Ipv4Addr::new(
+                198, 51, octet_c, octet_d,
+            ))));
+            assert!(admit_evidence(&buckets, &headers, ip, now));
+        }
+        // Once an abusive IP hits its cap, the next window admits it again.
+        let noisy_ip = Some(TrustedClientIp::new(IpAddr::V4(Ipv4Addr::new(
+            198, 51, 109, 9,
+        ))));
+        for _ in 0..EVIDENCE_PER_IP_CAP {
+            assert!(admit_evidence(&buckets, &headers, noisy_ip, now));
+        }
+        assert!(!admit_evidence(&buckets, &headers, noisy_ip, now));
+        assert!(admit_evidence(&buckets, &headers, noisy_ip, now + WINDOW));
     }
 
     #[tokio::test]

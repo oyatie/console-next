@@ -64805,6 +64805,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description Rate limit exceeded for this client IP or device; retry after the indicated delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the current fixed rate-limit window resets */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Evidence unavailable; no internal names or database errors */
             503: {
                 headers: {

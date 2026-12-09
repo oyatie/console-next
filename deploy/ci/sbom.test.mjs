@@ -102,9 +102,7 @@ test('platform workflow separates signed runtime image SBOM from workspace sourc
   assert.doesNotMatch(runtimeScanStep.run, /Cargo\.lock|package-lock\.json/);
 
   const sourceScanStep = scan.steps.find(step => step.run?.includes('grype "sbom:.tmp/sbom/source.json"'));
-  assert.ok(sourceScanStep, 'scan job must scan workspace source lockfiles separately on merge_group');
-  assert.equal(sourceScanStep.if, "github.event_name == 'merge_group'");
-  assert.doesNotMatch(sourceScanStep.run, /docker-archive:|candidate-image\.json/);
+  assert.equal(sourceScanStep, undefined, 'source lockfiles are scanned by npm audit and cargo deny/audit, not merge_group grype');
 
   const dir = mkdtempSync(join(tmpdir(), 'candidate-scan-'));
   try {
@@ -147,22 +145,6 @@ process.exit(Number(process.env.GRYPE_EXIT ?? 0));
       env: {...process.env, PATH:`${dir}:${process.env.PATH}`, SCAN_RECORD:record, GRYPE_EXIT:'3'},
     });
     assert.equal(runtimeFail.status, 3);
-
-    const sourceOk = spawnSync('bash', ['-euo', 'pipefail', '-c', sourceScanStep.run], {
-      cwd: dir, encoding: 'utf8',
-      env: {...process.env, PATH:`${dir}:${process.env.PATH}`, SCAN_RECORD:record},
-    });
-    assert.equal(sourceOk.status, 0, sourceOk.stderr);
-    const sourceObserved = JSON.parse(readFileSync(record, 'utf8'));
-    assert.deepEqual(sourceObserved.args, ['sbom:.tmp/sbom/source.json', '--only-fixed', '--fail-on', 'high']);
-    assert.equal(sourceObserved.count, 2);
-    assert.deepEqual(sourceObserved.purls, ['pkg:cargo/tokio@1.0.0', 'pkg:npm/react@19.0.0']);
-
-    const sourceFail = spawnSync('bash', ['-euo', 'pipefail', '-c', sourceScanStep.run], {
-      cwd: dir, encoding: 'utf8',
-      env: {...process.env, PATH:`${dir}:${process.env.PATH}`, SCAN_RECORD:record, GRYPE_EXIT:'4'},
-    });
-    assert.equal(sourceFail.status, 4);
   } finally {
     rmSync(dir, {recursive:true, force:true});
   }

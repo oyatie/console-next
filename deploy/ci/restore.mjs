@@ -438,28 +438,8 @@ async function drill() {
       }));
     };
 
-    let sourceForwarded = false;
-    try {
-      objectStorageCheck = await withServicePortForward(sourceObjectConfig, sourceEndpoint => {
-        sourceForwarded = true;
-        return runIndependentVerification({...sourceObjectConfig, endpoint:sourceEndpoint});
-      });
-    } catch (error) {
-      if (sourceForwarded || error instanceof assert.AssertionError || !String(error?.message ?? '').startsWith('object-storage port-forward')) {
-        throw error;
-      }
-      const unreachableSourceEndpoint = 'http://source-object-store.unavailable.invalid';
-      const unreachableSourceOrigin = new URL(unreachableSourceEndpoint).origin;
-      objectStorageCheck = await runIndependentVerification(
-        {...sourceObjectConfig, endpoint:unreachableSourceEndpoint},
-        (url, init) => {
-          if (new URL(String(url)).origin === unreachableSourceOrigin) {
-            return Promise.reject(new Error('source object-store service is unavailable'));
-          }
-          return fetch(url, init);
-        },
-      );
-    }
+    objectStorageCheck = await withServicePortForward(sourceObjectConfig, sourceEndpoint =>
+      runIndependentVerification({...sourceObjectConfig, endpoint:sourceEndpoint}));
   } else {
     objectStorageCheck = await withObjectStoreEndpoint(({endpoint, bucket, credentials}) =>
       verifyLiveStorageReadback({endpoint, bucket, credentials, probe:objectProbe}));

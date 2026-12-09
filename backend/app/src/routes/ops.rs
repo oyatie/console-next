@@ -7,8 +7,7 @@ use console_platform_auth::{WELL_KNOWN_AASA_PATH, WELL_KNOWN_ASSETLINKS_PATH};
 
 use super::TenantDeps;
 use crate::audit_api::{
-    AUDIT_ATTESTATION_ROUTE_PATH, AUDIT_EXPORT_ROUTE_PATH, AUDIT_ROUTE_PATH, audit_attestation,
-    audit_log, export::audit_export,
+    AUDIT_ATTESTATION_ROUTE_PATH, AUDIT_ROUTE_PATH, audit_attestation, audit_log,
 };
 #[cfg(feature = "full")]
 use crate::console_telemetry;
@@ -56,7 +55,6 @@ pub(super) fn mount(deps: &TenantDeps<'_>) -> Router {
         Router::new()
             .route(AUDIT_ROUTE_PATH, get(audit_log))
             .route(AUDIT_ATTESTATION_ROUTE_PATH, get(audit_attestation))
-            .route(AUDIT_EXPORT_ROUTE_PATH, get(audit_export))
             .with_state(state.clone()),
         state.jwt_verifier.clone(),
         pool.clone(),

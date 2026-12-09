@@ -335,14 +335,6 @@ jobs:
           syft "docker-archive:.tmp/images/console-arm64.tar" -o spdx-json=.tmp/sbom/arm64.json
           node deploy/ci/sbom.mjs .tmp/sbom/amd64.json .tmp/sbom/arm64.json .tmp/sbom/candidate-image.json
           grype "sbom:.tmp/sbom/candidate-image.json" --only-fixed --fail-on high
-      - name: Scan workspace source lockfiles (separate from runtime image)
-        if: github.event_name == 'merge_group'
-        run: |
-          mkdir -p .tmp/sbom
-          syft "file:backend/Cargo.lock" -o spdx-json=.tmp/sbom/rust.json
-          syft "file:package-lock.json" -o spdx-json=.tmp/sbom/npm.json
-          node deploy/ci/sbom.mjs .tmp/sbom/rust.json .tmp/sbom/npm.json .tmp/sbom/source.json
-          grype "sbom:.tmp/sbom/source.json" --only-fixed --fail-on high
       - if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
         run: python3 deploy/ci/tools.py cosign grype
       - name: Scan the image's verified SPDX attestation

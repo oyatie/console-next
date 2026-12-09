@@ -343,7 +343,7 @@ test("platform workflow separates runtime image SBOM from workspace lockfiles ac
   assert.ok(scan, "platform.yml must define the image vulnerability scan job");
   assert.match(scan.if, /github\.event_name == 'merge_group' && needs\.build\.result == 'success'/);
   assert.ok(scan.steps.some((s) => s.if === "github.event_name == 'merge_group'" && s.run?.includes('grype "sbom:.tmp/sbom/candidate-image.json" --only-fixed --fail-on high') && !s.run?.includes("Cargo.lock") && !s.run?.includes("package-lock.json")));
-  assert.ok(scan.steps.some((s) => s.if === "github.event_name == 'merge_group'" && s.run?.includes('grype "sbom:.tmp/sbom/source.json" --only-fixed --fail-on high') && !s.run?.includes("docker-archive:")));
+  assert.ok(!scan.steps.some((s) => s.run?.includes('grype "sbom:.tmp/sbom/source.json"')), "source lockfiles are already covered by npm audit and cargo deny/audit");
 });
 
 test("security workflow templates use the shared Node major", () => {
