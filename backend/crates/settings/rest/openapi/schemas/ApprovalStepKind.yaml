@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: string
+enum:
+  - APPROVE
+  - AGREE
+  - REFERENCE

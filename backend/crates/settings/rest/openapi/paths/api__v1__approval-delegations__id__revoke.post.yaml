@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permissions": ["signed-in"], "scope": "self-or-tenant"}
+tags: [settings]
+operationId: revokeApprovalDelegation
+summary: Revoke an active approval delegation
+description: Delegators may revoke their own delegations; settings managers may revoke any tenant delegation.
+security:
+  - bearerAuth: []
+parameters:
+  - in: path
+    name: id
+    required: true
+    schema:
+      $ref: '#/components/schemas/Uuid'
+responses:
+  '200':
+    description: Delegation revoked
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ApprovalDelegation'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    description: Delegation not found
+  '409':
+    description: Delegation already revoked

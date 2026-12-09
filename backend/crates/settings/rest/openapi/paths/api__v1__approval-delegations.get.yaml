@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permissions": ["signed-in"], "scope": "self-or-tenant"}
+tags: [settings]
+operationId: listApprovalDelegations
+summary: List approval delegations
+description: Returns the caller's own delegations, or all tenant delegations for settings managers.
+security:
+  - bearerAuth: []
+responses:
+  '200':
+    description: Approval delegations
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [items, can_manage, max_days]
+          properties:
+            can_manage:
+              type: boolean
+            max_days:
+              type: integer
+              format: int64
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ApprovalDelegation'
+  '401':
+    $ref: '#/components/responses/Unauthorized'

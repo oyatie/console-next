@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+  - id
+  - delegator_user_id
+  - delegator_name
+  - delegate_user_id
+  - delegate_name
+  - doc_classes
+  - valid_from
+  - valid_to
+  - reason
+  - revoked_at
+  - revoked_by
+  - created_by
+  - created_at
+properties:
+  id:
+    $ref: '#/components/schemas/Uuid'
+  delegator_user_id:
+    $ref: '#/components/schemas/Uuid'
+  delegator_name:
+    type: string
+    nullable: true
+  delegate_user_id:
+    $ref: '#/components/schemas/Uuid'
+  delegate_name:
+    type: string
+    nullable: true
+  doc_classes:
+    type: array
+    nullable: true
+    items:
+      $ref: '#/components/schemas/ApprovalDocClass'
+  valid_from:
+    type: string
+    format: date
+  valid_to:
+    type: string
+    format: date
+  reason:
+    type: string
+  revoked_at:
+    allOf: [{$ref: '#/components/schemas/Timestamp'}]
+    nullable: true
+  revoked_by:
+    allOf: [{$ref: '#/components/schemas/Uuid'}]
+    nullable: true
+  created_by:
+    $ref: '#/components/schemas/Uuid'
+  created_at:
+    $ref: '#/components/schemas/Timestamp'

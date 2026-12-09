@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permissions": ["settings:edit"], "scope": "tenant"}
+tags: [settings]
+operationId: saveApprovalPolicy
+summary: Save a new active approval policy version for a document class
+description: Deactivates the prior policy version and inserts version + 1 with ordered route steps.
+security:
+  - bearerAuth: []
+parameters:
+  - in: path
+    name: doc_class
+    required: true
+    schema:
+      $ref: '#/components/schemas/ApprovalDocClass'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/SaveApprovalPolicyRequest'
+responses:
+  '200':
+    description: Saved approval policy version
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ApprovalPolicy'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '422':
+    description: Validation refusal

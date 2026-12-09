@@ -14,5 +14,6 @@
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1-5); }
 .actions > * { white-space: nowrap; flex-shrink: 0; }
 .scopeBar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); min-width: 0; }
+.fieldGroup { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .viewsNav { display: flex; flex-direction: column; min-width: 0; }
 @media (width < 48rem) { .grid { grid-template-columns: minmax(0, 1fr); } }

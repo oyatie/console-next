@@ -6,6 +6,9 @@
 //! `with_audits`), so RLS scopes it to the caller's tenant.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod approval_delegation;
+pub mod approval_due;
+pub mod approval_policy;
 pub mod attestations;
 mod impact;
 mod read;
@@ -14,6 +17,15 @@ mod reason_stats;
 mod reason_tx;
 mod tx;
 
+pub use approval_delegation::{
+    APPROVAL_DELEGATION_CREATE_AUDIT_ACTION, APPROVAL_DELEGATION_REVOKE_AUDIT_ACTION,
+    ApprovalDelegationView, ApprovalDelegationsList, create_delegation, list_delegations,
+    revoke_delegation,
+};
+pub use approval_policy::{
+    APPROVAL_POLICY_SAVE_AUDIT_ACTION, ApprovalPolicyStepView, ApprovalPolicyView,
+    compute_due_at_in_tx, list_active_policies, save_policy_version,
+};
 pub use attestations::{
     NewOvertimeAttestation, OvertimeRuleAttestation, list_attestations, record_attestation,
     resolve_overtime_recognition_on_date_in_tx,
