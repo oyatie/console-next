@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/payroll/ui/run-console.tsx#RunConsole": 10
+    "apps/web/src/features/payroll/ui/run-console.tsx#RunConsole": 8
   },
   "newScreens": {
     "apps/web/src/features/payroll/ui/run-console.tsx#RunConsole": {

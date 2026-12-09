@@ -1,0 +1,21 @@
+tags: [attendance]
+operationId: importAttendancePunchBatch
+summary: Parse CSV or XLSX punch rows into an IMPORT/DEVICE_FILE batch with integer-minute KST precision
+security: [{ bearerAuth: [] }]
+parameters:
+  - name: Idempotency-Key
+    in: header
+    required: false
+    schema: { type: string, minLength: 16, maxLength: 200 }
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema: { $ref: '#/components/schemas/AttendancePunchBatchImportRequest' }
+responses:
+  '200': { description: Dry-run preview, idempotent replay, or row-error report, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
+  '201': { description: Punch batch imported, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
+  '401': { $ref: '#/components/responses/Unauthorized' }
+  '403': { $ref: '#/components/responses/Forbidden' }
+  '409': { $ref: '#/components/responses/Conflict' }
+  '422': { $ref: '#/components/responses/ValidationError' }

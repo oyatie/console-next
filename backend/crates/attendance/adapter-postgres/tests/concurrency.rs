@@ -39,11 +39,7 @@ async fn concurrent_branch_month_closes_commit_one_snapshot_and_one_audit(owner_
         let second_pool = one_connection_runtime_pool(&owner_pool, "attendance-close-second").await;
         let first = contender_session(&first_pool).await;
         let second = contender_session(&second_pool).await;
-        let command = CloseMonth {
-            month: CLOSE_MONTH.to_owned(),
-            branch_scope: Some(*branch.as_uuid()),
-            attest: true,
-        };
+        let command = CloseMonth::attested(CLOSE_MONTH, Some(*branch.as_uuid()));
         let month = Date::from_calendar_date(2026, Month::July, 1).unwrap();
         let mut gate = hold_exact_advisory_gate(
             &owner_pool,

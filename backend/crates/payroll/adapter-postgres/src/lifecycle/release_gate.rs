@@ -15,7 +15,7 @@ use super::LifecycleError;
 pub fn validate_run_release_gate(legal_basis: &Value) -> Result<(), LifecycleError> {
     let Some(gate) = legal_basis.get("release_gate") else {
         return Err(LifecycleError::LegalGate(
-            "no release-gate record is registered for this run (노무사/세무사 검증 필요)"
+            "no release-gate record is registered for this run (labor attorney / tax accountant verification required)"
                 .to_owned(),
         ));
     };

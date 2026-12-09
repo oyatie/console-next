@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { ApiError, api, unwrap } from "@console/api";
 import type { components, operations } from "@console/api/schema";
 import { cursorPages, get } from "../../lib/query";
@@ -215,3 +216,17 @@ export const dryRunAttendanceImport = (run_id: string) =>
 
 export const applyAttendanceImport = (run_id: string, checklist_all_acknowledged: boolean) =>
   unwrap(api.POST("/api/v1/hr/attendance-import/{run_id}/apply", { params: { path: { run_id } }, body: { checklist_all_acknowledged } }));
+
+export {
+  confirmCloseWithGuard,
+  importPunchBatch,
+  verifySoleHolderStepUp,
+  type AttendancePlannedVsActual,
+  type AttendancePunchBatchImportReceipt,
+  type AttendancePunchBatchImportRequest,
+  type AttendancePunchImportRowError,
+  type ClosePreflightWithGuard,
+  type DayWithPlannedVsActual,
+  type GridTotalsWithPlannedVsActual,
+  type MonthCloseWithGuard,
+} from "./api/punch-and-close";

@@ -1,0 +1,26 @@
+type: object
+required:
+- line_id
+- employee_name
+- bank_account_registered
+- net_pay_won
+- payment_memo
+properties:
+  line_id:
+    $ref: '#/components/schemas/Uuid'
+  employee_id:
+    type: [string, 'null']
+    format: uuid
+  employee_number:
+    type: [string, 'null']
+  employee_name:
+    type: string
+  department:
+    type: [string, 'null']
+  bank_account_registered:
+    type: boolean
+  net_pay_won:
+    type: integer
+    format: int64
+  payment_memo:
+    type: string

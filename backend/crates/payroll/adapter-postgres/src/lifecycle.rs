@@ -911,9 +911,9 @@ mod tests {
         // assumes a `release_gate` key exists. An unregistered gate must be a
         // refusal, never an empty-but-satisfied one.
         assert_eq!(
-            gate_refusal(&json!({"other_basis": {"note": "무관한 근거"}})),
+            gate_refusal(&json!({"other_basis": {"note": "unrelated basis"}})),
             "payslip release gate is not satisfied: no release-gate record is \
-             registered for this run (노무사/세무사 검증 필요)"
+             registered for this run (labor attorney / tax accountant verification required)"
         );
     }
 }

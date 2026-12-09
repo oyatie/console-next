@@ -2,7 +2,7 @@
 import { t } from "@console/i18n";
 import { StatRow } from "../../../ui/key-value/key-value";
 import type { ScheduleTree } from "../api";
-import { duration } from "../domain/minutes";
+import { duration, signedDuration } from "../domain/minutes";
 import type { OpenIssueRow, summarizeMonth } from "../domain/month-console-summary";
 import { EntitySummaryStrip } from "./entity-summary-strip";
 import type { ScopeSelection } from "./scope-picker";
@@ -67,6 +67,25 @@ export function MonthConsoleSummary({
             label: t("attendanceRecords.total.recognised"),
             value: summary.recognisedMinutes ? duration(summary.recognisedMinutes) : "–",
           },
+          ...(summary.hasPlannedVsActual
+            ? [
+                {
+                  key: "plannedVsActual",
+                  label: t("attendance.pva.summaryLabel"),
+                  value: t("attendance.pva.pair", {
+                    actual: duration(summary.actualWorkedMinutes),
+                    scheduled: duration(summary.scheduledMinutes),
+                  }),
+                  meta: t("attendance.pva.breakdown", {
+                    variance: signedDuration(summary.varianceMinutes),
+                    overtime: duration(summary.overtimeMinutes),
+                    night: duration(summary.nightMinutes),
+                    holiday: duration(summary.holidayMinutes),
+                  }),
+                  tone: (summary.varianceMinutes < 0 ? "warn" : undefined) as "warn" | undefined,
+                },
+              ]
+            : []),
           {
             key: "outside",
             label: t("attendanceRecords.total.approved"),

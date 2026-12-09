@@ -1,0 +1,49 @@
+type: object
+required:
+- id
+- run_id
+- employee_id
+- employee_display_name
+- source_period
+- reason
+- delta_base_won
+- delta_overtime_won
+- delta_taxable_won
+- delta_nontaxable_won
+- total_gross_delta_won
+- created_by
+- created_at
+properties:
+  id:
+    $ref: '#/components/schemas/Uuid'
+  run_id:
+    $ref: '#/components/schemas/Uuid'
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  employee_display_name:
+    type: string
+  employee_number:
+    type: [string, 'null']
+  source_period:
+    type: string
+  reason:
+    type: string
+  delta_base_won:
+    type: integer
+    format: int64
+  delta_overtime_won:
+    type: integer
+    format: int64
+  delta_taxable_won:
+    type: integer
+    format: int64
+  delta_nontaxable_won:
+    type: integer
+    format: int64
+  total_gross_delta_won:
+    type: integer
+    format: int64
+  created_by:
+    $ref: '#/components/schemas/Uuid'
+  created_at:
+    $ref: '#/components/schemas/Timestamp'

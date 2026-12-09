@@ -38,6 +38,7 @@ import { usePlanKinds } from "./use-plan-kinds";
 import s from "./attendance-console.module.css";
 
 const SubstitutionsSheet = lazy(() => chunk(import("./substitutions-sheet")).then((m) => ({ default: m.SubstitutionsSheet })));
+const PunchImportSheet = lazy(() => chunk(import("./punch-import-sheet")).then((m) => ({ default: m.PunchImportSheet })));
 
 const route = getRouteApi("/app/attendance");
 
@@ -69,6 +70,7 @@ export function DayConsoleView() {
   const [note, setNote] = useState<string | null>(null);
   const [assign, setAssign] = useState<AssignTarget | null>(null);
   const [subsOpen, setSubsOpen] = useState(false);
+  const [punchOpen, setPunchOpen] = useState(false);
   const go = (patch: Record<string, unknown>) => void navigate({ search: x => ({ ...x, ...patch }) });
   const selectScope = (scope: ScopeSelection) =>
     go(
@@ -175,26 +177,19 @@ export function DayConsoleView() {
                 saveButton
               )
             ) : null}
-            <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setSubsOpen(true)}>
-              {t("attendance.sub.openButton")}
-            </Button>
-            <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => window.print()}>
-              {t("attendance.dayConsole.print")}
-            </Button>
+            <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setPunchOpen(true)}>{t("attendance.punchImport.openButton")}</Button>
+            <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setSubsOpen(true)}>{t("attendance.sub.openButton")}</Button>
+            <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => window.print()}>{t("attendance.dayConsole.print")}</Button>
           </div>
         ) : undefined,
       }}
       overlays={
         assign ? (
-          <PersonScheduleSheet
-            target={assign}
-            onClose={() => setAssign(null)}
-            onAssigned={message => (setAssign(null), setNote(message))}
-          />
+          <PersonScheduleSheet target={assign} onClose={() => setAssign(null)} onAssigned={message => (setAssign(null), setNote(message))} />
         ) : subsOpen ? (
-          <Suspense fallback={null}>
-            <SubstitutionsSheet date={date} branchId={search.wp} onClose={() => setSubsOpen(false)} />
-          </Suspense>
+          <Suspense fallback={null}><SubstitutionsSheet date={date} branchId={search.wp} onClose={() => setSubsOpen(false)} /></Suspense>
+        ) : punchOpen ? (
+          <Suspense fallback={null}><PunchImportSheet onClose={() => setPunchOpen(false)} onImported={r => setNote(t("attendance.punchImport.appliedReceipt", { saved: r.imported_cells, skipped: r.error_count }))} /></Suspense>
         ) : undefined
       }
       statusSegments={

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
+import type { GridTotalsWithPlannedVsActual } from "../api";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
 
 type GridRow = components["schemas"]["AttendanceGridRow"];
@@ -64,16 +65,33 @@ export function summarizeMonth(rows: readonly GridRow[], total: number, days: re
   let recognisedMinutes = 0;
   let outsideMinutes = 0;
   let unapprovedMinutes = 0;
+  let scheduledMinutes = 0;
+  let actualWorkedMinutes = 0;
+  let overtimeMinutes = 0;
+  let nightMinutes = 0;
+  let holidayMinutes = 0;
+  let varianceMinutes = 0;
+  let hasPlannedVsActual = false;
   let blockingCount = 0;
   let decisionCount = 0;
   let issuePeopleCount = 0;
   let overtimePeopleCount = 0;
 
   for (const r of rows) {
+    const totals = r.totals as GridTotalsWithPlannedVsActual;
     recognisedMinutes += r.totals.recognised;
     const outside = r.totals.outside_scheduled ?? r.totals.approved + r.totals.unrecognised;
     outsideMinutes += outside;
     unapprovedMinutes += r.totals.unrecognised;
+    if (totals.planned_minutes !== undefined || totals.variance_minutes !== undefined) {
+      hasPlannedVsActual = true;
+      scheduledMinutes += totals.planned_minutes ?? 0;
+      actualWorkedMinutes += totals.recognised;
+      overtimeMinutes += totals.overtime_minutes ?? 0;
+      nightMinutes += totals.night_minutes ?? 0;
+      holidayMinutes += totals.holiday_minutes ?? 0;
+      varianceMinutes += totals.variance_minutes ?? 0;
+    }
     blockingCount += r.totals.blocking;
     decisionCount += r.totals.decision;
     if (r.totals.blocking + r.totals.decision > 0 || r.cells.some(c => (c.marks?.length ?? 0) > 0)) {
@@ -89,6 +107,13 @@ export function summarizeMonth(rows: readonly GridRow[], total: number, days: re
     recognisedMinutes,
     outsideMinutes,
     unapprovedMinutes,
+    scheduledMinutes,
+    actualWorkedMinutes,
+    overtimeMinutes,
+    nightMinutes,
+    holidayMinutes,
+    varianceMinutes,
+    hasPlannedVsActual,
     blockingCount,
     decisionCount,
     issuePeopleCount,

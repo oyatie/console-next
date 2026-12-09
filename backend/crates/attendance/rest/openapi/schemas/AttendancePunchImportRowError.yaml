@@ -1,0 +1,6 @@
+type: object
+required: [row_number, code, message]
+properties:
+  row_number: { type: integer }
+  code: { type: string }
+  message: { type: string }

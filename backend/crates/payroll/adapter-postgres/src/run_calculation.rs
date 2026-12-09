@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+#[path = "run_calculation_helpers.rs"]
+mod helpers;
+
+use console_payroll_domain::retro::fold_retro_into_amounts;
+
 use super::*;
+use crate::contract_source::{active_contract_terms_in_tx, apply_contract_terms_to_canonical_rows};
+use crate::retro::retro_totals_by_employee_in_tx;
+use helpers::{carry_held_exceptions_in_tx, record_overtime_exception_in_tx, write_line_blockers};
 
 pub async fn calculate_run_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -11,8 +19,6 @@ pub async fn calculate_run_in_tx(
     if run.status != "ATTENDANCE_CLOSED" && run.status != "CALCULATED" {
         return Err(invalid_state("calculate", &run.status));
     }
-    // The transient state is real: any concurrent reader inside this
-    // transaction window sees CALCULATING.
     sqlx::query(
         "UPDATE payroll_draft_runs SET status = 'CALCULATING', updated_at = now() WHERE id = $1",
     )
@@ -27,9 +33,12 @@ pub async fn calculate_run_in_tx(
     .fetch_one(tx.as_mut())
     .await?;
 
+    let retro_by_employee = retro_totals_by_employee_in_tx(tx, run_id).await?;
     let lines = sqlx::query(
         "SELECT l.id, employee_id, employee_display_name, gross_pay_source_present, \
-                nts_tax_row_status, overtime_hours::float8 AS overtime_hours, \
+                nts_tax_row_status, \
+                ROUND(overtime_hours * 10)::bigint AS overtime_tenths, \
+                ROUND(overtime_hours * 60)::bigint AS overtime_minutes, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
                   AND l.employer_assessment_month=coalesce(r.attribution_month,date_trunc('month',r.period_end)::date),false) AS matches_insurance, \
@@ -52,18 +61,29 @@ pub async fn calculate_run_in_tx(
         let display_name: String = row.try_get("employee_display_name")?;
         let gross_present: bool = row.try_get("gross_pay_source_present")?;
         let nts_status: String = row.try_get("nts_tax_row_status")?;
-        let overtime_hours: Option<f64> = row.try_get("overtime_hours")?;
+        let overtime_tenths: Option<i64> = row.try_get("overtime_tenths")?;
+        let overtime_minutes: Option<i64> = row.try_get("overtime_minutes")?;
         let import_row_ids: Vec<Uuid> = row.try_get("source_data_import_row_ids")?;
+        let verified: Option<Value> = row.try_get("wage_source")?;
+
+        let contract_terms = match employee_id {
+            Some(emp_id) => {
+                active_contract_terms_in_tx(tx, emp_id, run.period_start, run.period_end).await?
+            }
+            None => None,
+        };
+        let has_contract_base = contract_terms
+            .as_ref()
+            .and_then(|c| c.monthly_base_won)
+            .is_some();
 
         let mut blockers: Vec<String> = Vec::new();
-        if !gross_present {
+        if !gross_present && verified.is_none() && !has_contract_base {
             blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
         }
         if nts_status != "VERIFIED_SOURCE_ROW" {
             blockers.push("NTS_TAX_ROW_UNVERIFIED".to_owned());
         }
-
-        let verified: Option<Value> = row.try_get("wage_source")?;
         if verified
             .as_ref()
             .and_then(|source| source.get("annex_pay_date"))
@@ -82,24 +102,41 @@ pub async fn calculate_run_in_tx(
         let itemized = verified
             .as_ref()
             .is_some_and(|source| source.get("reconciliation").is_some());
+
         let mut amounts: Option<SourceAmounts> = None;
+        let mut wage_source_kind: Option<&'static str> = None;
         if blockers.is_empty() {
-            let canonical_rows: Vec<Value> = if let Some(figures) = verified {
-                vec![json!({ "payroll": figures })]
+            let (canonical_rows, kind) = if let Some(figures) = verified {
+                (vec![json!({ "payroll": figures })], "WAGE_SOURCE_OVERRIDE")
             } else if import_row_ids.is_empty() {
-                Vec::new()
+                (Vec::new(), "CONTRACT_TERMS")
             } else {
-                sqlx::query_scalar("SELECT canonical_row FROM data_import_rows WHERE id = ANY($1)")
-                    .bind(&import_row_ids)
-                    .fetch_all(tx.as_mut())
-                    .await?
+                let raw_rows: Vec<Value> = sqlx::query_scalar(
+                    "SELECT canonical_row FROM data_import_rows WHERE id = ANY($1)",
+                )
+                .bind(&import_row_ids)
+                .fetch_all(tx.as_mut())
+                .await?;
+                let (enriched, used_contract) =
+                    apply_contract_terms_to_canonical_rows(raw_rows, contract_terms.as_ref());
+                let kind = if used_contract {
+                    "CONTRACT_TERMS"
+                } else {
+                    "IMPORT_LEDGER"
+                };
+                (enriched, kind)
             };
-            // The readiness flags promised a verified source; if the linked
-            // ledger rows carry no payroll figures (NOT_MATERIALIZED) or two
-            // different figure sets (CONFLICTING), that is a truthful blocker
-            // — never an estimate, never an arbitrary pick.
+            wage_source_kind = Some(kind);
             match select_source_amounts(&canonical_rows) {
-                Ok(selected) => amounts = Some(selected),
+                Ok(mut selected) => {
+                    if selected.base_pay_won.is_none()
+                        && let Some(base) = contract_terms.as_ref().and_then(|c| c.monthly_base_won)
+                        && base <= selected.gross_won
+                    {
+                        selected.base_pay_won = Some(base);
+                    }
+                    amounts = Some(selected);
+                }
                 Err(blocker) => blockers.push(blocker.to_owned()),
             }
         }
@@ -110,24 +147,38 @@ pub async fn calculate_run_in_tx(
                 .and_then(|a| a.overtime_pay_won)
                 .is_some_and(|won| won > 0);
         if let Some(amounts) = amounts {
-            let breakdown = [
+            let retro = employee_id
+                .and_then(|emp_id| retro_by_employee.get(&emp_id))
+                .copied()
+                .unwrap_or_default();
+            match fold_retro_into_amounts(
+                amounts.gross_won,
+                amounts.taxable_won,
                 amounts.base_pay_won,
                 amounts.overtime_pay_won,
-                amounts.meal_allowance_won,
-                amounts.taxable_won,
-            ];
-            match console_payroll_domain::build_line_calculation_for_assessment(
-                LineCalculationInput {
-                    pay_date: run.pay_date.unwrap_or(run.period_end),
-                    gross_won: amounts.gross_won,
-                    taxable_won: amounts.taxable_won,
-                    pension_standard_monthly_income_won: amounts
-                        .pension_standard_monthly_income_won,
-                    tax_row: amounts.tax_row,
-                },
-                run.period_end,
-            ) {
-                Ok(calc) => {
+                &retro,
+            )
+            .and_then(|folded| {
+                let calc = console_payroll_domain::build_line_calculation_for_assessment(
+                    LineCalculationInput {
+                        pay_date: run.pay_date.unwrap_or(run.period_end),
+                        gross_won: folded.gross_won,
+                        taxable_won: folded.taxable_won,
+                        pension_standard_monthly_income_won: amounts
+                            .pension_standard_monthly_income_won,
+                        tax_row: amounts.tax_row,
+                    },
+                    run.period_end,
+                )?;
+                Ok((folded, calc))
+            }) {
+                Ok((folded, calc)) => {
+                    let breakdown = [
+                        folded.base_pay_won,
+                        folded.overtime_pay_won,
+                        amounts.meal_allowance_won,
+                        folded.taxable_won,
+                    ];
                     let deductions: Vec<Value> = calc
                         .lines
                         .iter()
@@ -144,6 +195,8 @@ pub async fn calculate_run_in_tx(
                             })
                         })
                         .collect();
+                    let retro_won =
+                        (folded.retro_adjustment_won != 0).then_some(folded.retro_adjustment_won);
                     insert_line_calculation_in_tx(
                         tx,
                         line_id,
@@ -155,6 +208,8 @@ pub async fn calculate_run_in_tx(
                         &calc.tax_table_version,
                         breakdown,
                         employer,
+                        retro_won,
+                        wage_source_kind,
                     )
                     .await?;
                     calculated += 1;
@@ -177,65 +232,22 @@ pub async fn calculate_run_in_tx(
             write_line_blockers(tx, line_id, &blockers).await?;
         }
 
-        // Real attendance-derived signal: overtime hours on the roster line
-        // mean the overtime allowance must be confirmed against the gross
-        // source. The delta is NOT derivable from a verified source, so it
-        // stays NULL.
-        if overtime_hours.unwrap_or(0.0) > 0.0 || flat_overtime {
-            let inserted = sqlx::query(
-                "INSERT INTO payroll_run_exceptions \
-                 (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
-                  amount_delta_won, summary_ko, detail, linked_refs) \
-                 SELECT l.org_id, l.run_id, l.id, l.employee_id, l.employee_display_name, \
-                        'OVERTIME_ALLOWANCE', 'warn', NULL, $2, $3, $4 \
-                 FROM payroll_draft_lines l WHERE l.id = $1 \
-                 ON CONFLICT (org_id, run_id, line_id, kind) WHERE line_id IS NOT NULL \
-                 DO UPDATE SET detail=payroll_run_exceptions.detail || excluded.detail,status='OPEN', \
-                 resolved_at=NULL,resolved_by=NULL,resolved_reason=NULL,updated_at=now() \
-                 WHERE payroll_run_exceptions.detail->>'requires_itemization' IS DISTINCT FROM excluded.detail->>'requires_itemization'",
+        if overtime_tenths.unwrap_or(0) > 0 || overtime_minutes.unwrap_or(0) > 0 || flat_overtime {
+            exceptions_created += record_overtime_exception_in_tx(
+                tx,
+                line_id,
+                employee_id,
+                &display_name,
+                overtime_tenths,
+                overtime_minutes,
+                flat_overtime,
             )
-            .bind(line_id)
-            .bind(match overtime_hours.filter(|&hours| hours > 0.0) {
-                Some(hours) => format!("{} ({hours:.1} h)", overtime_holds::REVIEW_SUMMARY_KO),
-                None => overtime_holds::REVIEW_SUMMARY_KO.to_string(),
-            })
-            .bind(json!({ "overtime_hours": overtime_hours, "requires_itemization": flat_overtime }))
-            .bind(json!([
-                { "kind": "payroll_line", "code": display_name, "id": line_id },
-                { "kind": "employee", "code": display_name, "id": employee_id },
-            ]))
-            .execute(tx.as_mut())
             .await?;
-            exceptions_created += i64::try_from(inserted.rows_affected()).unwrap_or(0);
         }
     }
 
-    // Modern runs have a unique source label per run. Their series is the pay group and kind.
-    // The target run is already locked, including during recalculation.
-    let carried = sqlx::query(
-        r"WITH previous AS (
-            SELECT p.id FROM payroll_draft_runs r JOIN payroll_draft_runs p
-              ON p.org_id = r.org_id AND p.period_end < r.period_start
-             AND p.pay_group_id IS NOT DISTINCT FROM r.pay_group_id
-             AND p.kind IS NOT DISTINCT FROM r.kind
-             AND (r.pay_group_id IS NOT NULL OR p.source_label = r.source_label)
-            WHERE r.id = $1 ORDER BY p.period_end DESC, p.created_at DESC, p.id DESC LIMIT 1
-        )
-        INSERT INTO payroll_run_exceptions
-            (org_id, run_id, employee_id, employee_display_name, kind, severity,
-             amount_delta_won, summary_ko, detail, linked_refs, carried_from_run_id)
-        SELECT e.org_id, $1, e.employee_id, e.employee_display_name, e.kind, e.severity,
-               e.amount_delta_won, e.summary_ko,
-               e.detail || jsonb_build_object('carried_from_exception_id', e.id), e.linked_refs, e.run_id
-        FROM payroll_run_exceptions e JOIN previous ON previous.id = e.run_id
-        WHERE e.status = 'HELD' AND NOT EXISTS (
-            SELECT 1 FROM payroll_run_exceptions x WHERE x.run_id = $1 AND x.carried_from_run_id = e.run_id
-              AND (x.detail->>'carried_from_exception_id' = e.id::text
-                   OR (NOT x.detail ? 'carried_from_exception_id' AND x.kind = e.kind
-                       AND x.employee_id IS NOT DISTINCT FROM e.employee_id))
-        )"
-    ).bind(run_id).execute(tx.as_mut()).await?;
-    exceptions_created += i64::try_from(carried.rows_affected()).unwrap_or(0);
+    let carried = carry_held_exceptions_in_tx(tx, run_id).await?;
+    exceptions_created += carried;
 
     sqlx::query(
         "UPDATE payroll_draft_runs SET status = 'CALCULATED', updated_at = now() WHERE id = $1",
@@ -250,20 +262,4 @@ pub async fn calculate_run_in_tx(
         blocked_lines: blocked,
         exceptions_created,
     })
-}
-
-async fn write_line_blockers(
-    tx: &mut Transaction<'_, Postgres>,
-    line_id: Uuid,
-    blockers: &[String],
-) -> Result<(), LifecycleError> {
-    sqlx::query(
-        "UPDATE payroll_draft_lines SET calculation_status = 'BLOCKED_LEGAL_GATE', \
-         blockers = $2, updated_at = now() WHERE id = $1",
-    )
-    .bind(line_id)
-    .bind(serde_json::to_value(blockers).map_err(json_internal)?)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
 }

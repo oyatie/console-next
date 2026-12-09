@@ -1,0 +1,15 @@
+type: object
+required:
+- line_id
+- employee_name
+- reason
+properties:
+  line_id:
+    $ref: '#/components/schemas/Uuid'
+  employee_id:
+    type: [string, 'null']
+    format: uuid
+  employee_name:
+    type: string
+  reason:
+    type: string

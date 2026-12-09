@@ -67,11 +67,11 @@ ci/gates/pii-no-logs/src/lib.rs	399
 ci/gates/tenant-isolation/src/lib.rs	779
 ci/gates/writer-ownership/src/lib.rs	748
 ci/gates/writer-ownership/tests/gate_detects_violation.rs	2104
-crates/attendance/adapter-postgres/src/lib.rs	978
+crates/attendance/adapter-postgres/src/lib.rs	877
 crates/attendance/adapter-postgres/tests/cancel_substitution.rs	895
-crates/attendance/adapter-postgres/tests/concurrency.rs	403
-crates/attendance/application/src/lib.rs	394
-crates/attendance/rest/src/lib.rs	1104
+crates/attendance/adapter-postgres/tests/concurrency.rs	399
+crates/attendance/application/src/lib.rs	341
+crates/attendance/rest/src/lib.rs	906
 crates/benefit/adapter-postgres/src/lib.rs	1251
 crates/benefit/domain/src/lib.rs	307
 crates/benefit/rest/src/lib.rs	471
@@ -101,6 +101,7 @@ crates/docs/adapter-postgres/src/lib.rs	1598
 crates/docs/domain/src/lib.rs	668
 crates/docs/rest/src/lib.rs	588
 crates/docs/rest/tests/evidence_rest_rls_surfaces_as_runtime_role.rs	664
+crates/entity/rest/src/lib.rs	303
 crates/equipment/adapter-postgres/src/lib.rs	1117
 crates/equipment/rest/src/lib.rs	498
 crates/erp/domain/src/lib.rs	686
@@ -132,7 +133,7 @@ crates/inventory/adapter-postgres/tests/consume_idempotency_concurrency.rs	861
 crates/inventory/application/src/lib.rs	406
 crates/inventory/domain/src/lib.rs	409
 crates/inventory/rest/src/lib.rs	795
-crates/leave/adapter-postgres/src/lib.rs	1075
+crates/leave/adapter-postgres/src/lib.rs	1079
 crates/leave/adapter-postgres/tests/leave_migration_expand_contract.rs	1743
 crates/leave/adapter-postgres/tests/leave_rls_surfaces_as_runtime_role.rs	2678
 crates/leave/domain/src/lib.rs	562

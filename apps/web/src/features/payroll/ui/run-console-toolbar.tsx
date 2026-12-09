@@ -2,7 +2,7 @@
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
-import { AlertTriangle, CheckSquare, CreditCard, Download, FileText } from "lucide-react";
+import { AlertTriangle, CheckSquare, CreditCard, Download, FileText, History } from "lucide-react";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
@@ -93,6 +93,7 @@ export function RunConsoleTools({
   showStatutoryLink,
   canRecalculate,
   onRecalculate,
+  onOpenRetro,
   onOpenExport,
   showPreview,
   onTogglePreview,
@@ -102,6 +103,7 @@ export function RunConsoleTools({
   showStatutoryLink: boolean;
   canRecalculate?: boolean;
   onRecalculate?: () => void;
+  onOpenRetro?: () => void;
   onOpenExport: () => void;
   showPreview: boolean;
   onTogglePreview: () => void;
@@ -129,6 +131,12 @@ export function RunConsoleTools({
         <Link to="/statutory" className={buttonClass("secondary", { size: "sm" })}>
           <RegisterNowrap>{t("payrollRun.tool.statutory")}</RegisterNowrap>
         </Link>
+      )}
+      {onOpenRetro && (
+        <Button size="sm" onClick={onOpenRetro}>
+          <History size={13} aria-hidden="true" />
+          <RegisterNowrap>{t("payroll.retro.button")}</RegisterNowrap>
+        </Button>
       )}
       <Button size="sm" onClick={onOpenExport}>
         <Download size={13} aria-hidden="true" />

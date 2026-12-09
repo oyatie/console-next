@@ -234,6 +234,48 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/bank-transfer-export",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__payroll__runs__id__bank-transfer-export.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/gl-journal-export",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__payroll__runs__id__gl-journal-export.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/retro-adjustments",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__runs__id__retro-adjustments.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__payroll__runs__id__retro-adjustments.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/wage-ledger",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__payroll__runs__id__wage-ledger.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/withdraw",
         operations: &[Operation {
             method: "post",
@@ -414,6 +456,46 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ResolvePayrollExceptionRequest",
         body: include_str!("../openapi/schemas/ResolvePayrollExceptionRequest.yaml"),
+    },
+    NamedYaml {
+        name: "CreatePayrollRetroAdjustmentRequest",
+        body: include_str!("../openapi/schemas/CreatePayrollRetroAdjustmentRequest.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollBankTransferBatch",
+        body: include_str!("../openapi/schemas/PayrollBankTransferBatch.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollBankTransferExclusion",
+        body: include_str!("../openapi/schemas/PayrollBankTransferExclusion.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollBankTransferItem",
+        body: include_str!("../openapi/schemas/PayrollBankTransferItem.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollGlJournalEntry",
+        body: include_str!("../openapi/schemas/PayrollGlJournalEntry.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollGlJournalReport",
+        body: include_str!("../openapi/schemas/PayrollGlJournalReport.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollRetroAdjustment",
+        body: include_str!("../openapi/schemas/PayrollRetroAdjustment.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollRetroAdjustmentList",
+        body: include_str!("../openapi/schemas/PayrollRetroAdjustmentList.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollWageLedgerReport",
+        body: include_str!("../openapi/schemas/PayrollWageLedgerReport.yaml"),
+    },
+    NamedYaml {
+        name: "PayrollWageLedgerRow",
+        body: include_str!("../openapi/schemas/PayrollWageLedgerRow.yaml"),
     },
     NamedYaml {
         name: "SchedulePayrollDisbursementRequest",

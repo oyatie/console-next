@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { lazy, Suspense } from "react";
 import { t } from "@console/i18n";
-import { csvCell } from "../../../lib/csv-cell";
+import { chunk } from "../../../lib/chunk-guard";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
-import { KeyValue } from "../../../ui/key-value/key-value";
-import { RegisterBlockerItem, RegisterBlockerRow, RegisterSheetStack } from "../../../ui/patterns/register-totals-parts";
-import { Sheet } from "../../../ui/sheet/sheet";
+import { RegisterBlockerItem, RegisterBlockerRow } from "../../../ui/patterns/register-totals-parts";
 import { RunAttendanceBlocker } from "./run-attendance-blocker";
 import { RunOpenExceptionsBlocker } from "./run-open-exceptions-blocker";
-import {
-  buildRunCsvMatrix,
-  type PayrollLineSummary,
-  type PayrollRunDetail,
-  type RegisterFilterMode,
+import type {
+  PayrollLineSummary,
+  PayrollRunDetail,
+  RegisterFilterMode,
 } from "../domain/run-register";
-import { buildRunCsvHeader } from "../present";
+
+const RunExportsSheet = lazy(() => chunk(import("./run-exports-sheet")).then(m => ({ default: m.RunExportsSheet })));
+const RunRetroSheet = lazy(() => chunk(import("./run-retro-sheet")).then(m => ({ default: m.RunRetroSheet })));
 
 export function RunPrecheckBlockers({
   attendanceOpenWarning,
@@ -77,6 +77,8 @@ export function RunActionSheets({
   visibleLines,
   exportOpen,
   onCloseExport,
+  retroOpen = false,
+  onCloseRetro,
 }: {
   detail?: PayrollRunDetail;
   entityLabel: string;
@@ -84,46 +86,27 @@ export function RunActionSheets({
   visibleLines: readonly PayrollLineSummary[];
   exportOpen: boolean;
   onCloseExport: () => void;
+  retroOpen?: boolean;
+  onCloseRetro?: () => void;
 }) {
-  const downloadCsv = () => {
-    const header = buildRunCsvHeader();
-    const rows = [header, ...buildRunCsvMatrix(visibleLines)].map(row => row.map(csvCell).join(","));
-    const blob = new Blob([`\uFEFF${rows.join("\n")}`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `payroll-${detail?.run.attribution_month ?? "run"}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-    onCloseExport();
-  };
-
   return (
-    <Sheet
-      open={exportOpen}
-      title={t("payroll.run.exportSheetTitle")}
-      onClose={onCloseExport}
-      consequence={t("payroll.run.exportSheetConsequence", { count: visibleLines.length })}
-      actions={
-        <>
-          <Button onClick={onCloseExport}>{t("common.cancel")}</Button>
-          <Button variant="primary" onClick={downloadCsv}>
-            {t("payroll.run.exportDownload")}
-          </Button>
-        </>
-      }
-    >
-      <RegisterSheetStack>
-        <KeyValue
-          readOnly
-          items={[
-            { key: "group", label: t("payroll.group"), value: groupLabel ?? entityLabel },
-            { key: "entity", label: t("payroll.entity"), value: entityLabel },
-            { key: "month", label: t("payroll.create.month"), value: detail?.run.attribution_month ?? "—" },
-            { key: "rows", label: t("payroll.run.statTarget"), value: t("payroll.run.personCount", { count: visibleLines.length }) },
-          ]}
-        />
-      </RegisterSheetStack>
-    </Sheet>
+    <>
+      {exportOpen && (
+        <Suspense fallback={null}>
+          <RunExportsSheet
+            detail={detail}
+            entityLabel={entityLabel}
+            groupLabel={groupLabel}
+            visibleLines={visibleLines}
+            onClose={onCloseExport}
+          />
+        </Suspense>
+      )}
+      {retroOpen && detail && onCloseRetro && (
+        <Suspense fallback={null}>
+          <RunRetroSheet detail={detail} lines={detail.lines} onClose={onCloseRetro} />
+        </Suspense>
+      )}
+    </>
   );
 }

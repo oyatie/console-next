@@ -85,6 +85,21 @@ impl RestError {
                 "close_blocked",
                 "open exceptions or a prior close block this close",
             ),
+            AttendanceStoreError::SecondPersonRequired => Self::new(
+                StatusCode::CONFLICT,
+                "self_close_requires_second_person",
+                "self-prepared month close requires a distinct second authorized reviewer",
+            ),
+            AttendanceStoreError::SoleHolderStepUpRequired => Self::new(
+                StatusCode::PRECONDITION_REQUIRED,
+                "sole_holder_step_up_required",
+                "sole authorized close-holder requires a fresh passkey step-up receipt",
+            ),
+            AttendanceStoreError::SoleHolderStepUpInvalid => Self::new(
+                StatusCode::UNAUTHORIZED,
+                "passkey_step_up_failed",
+                "passkey step-up receipt is invalid, expired, or already consumed",
+            ),
             AttendanceStoreError::InvalidCloseMonth => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "validation",

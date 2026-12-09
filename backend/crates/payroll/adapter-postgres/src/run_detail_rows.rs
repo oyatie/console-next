@@ -82,6 +82,8 @@ pub(super) fn line_summary_from_row(
         base_pay_won: row.try_get("base_pay_won")?,
         overtime_pay_won: row.try_get("overtime_pay_won")?,
         meal_allowance_won: row.try_get("meal_allowance_won")?,
+        retro_adjustment_won: row.try_get("retro_adjustment_won")?,
+        wage_source_kind: row.try_get("wage_source_kind")?,
         taxable_won: row.try_get("taxable_won")?,
         gross_won: row.try_get("gross_won")?,
         deductions,

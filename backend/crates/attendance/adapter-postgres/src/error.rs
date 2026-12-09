@@ -22,6 +22,12 @@ pub enum AttendanceStoreError {
     CloseSourceUnavailable(#[source] sqlx::Error),
     #[error("close is blocked")]
     CloseBlocked,
+    #[error("self-close requires a distinct second authorized attester")]
+    SecondPersonRequired,
+    #[error("sole authorized close-holder requires a fresh passkey step-up receipt")]
+    SoleHolderStepUpRequired,
+    #[error("passkey step-up receipt is invalid, expired, or already used")]
+    SoleHolderStepUpInvalid,
     #[error("invalid close month")]
     InvalidCloseMonth,
 }

@@ -1,0 +1,41 @@
+type: object
+required:
+- run_id
+- run_status
+- currency
+- batch_reference
+- transfer_count
+- total_transfer_won
+- excluded_count
+- items
+- excluded
+properties:
+  run_id:
+    $ref: '#/components/schemas/Uuid'
+  attribution_month:
+    type: [string, 'null']
+  pay_date:
+    type: [string, 'null']
+  run_status:
+    type: string
+  currency:
+    type: string
+  batch_reference:
+    type: string
+  transfer_count:
+    type: integer
+    format: int64
+  total_transfer_won:
+    type: integer
+    format: int64
+  excluded_count:
+    type: integer
+    format: int64
+  items:
+    type: array
+    items:
+      $ref: '#/components/schemas/PayrollBankTransferItem'
+  excluded:
+    type: array
+    items:
+      $ref: '#/components/schemas/PayrollBankTransferExclusion'

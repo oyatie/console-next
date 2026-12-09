@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
-use console_attendance_application::CloseAmendmentRead;
+use console_attendance_application::{CloseAmendmentRead, MonthCloseRead};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339, macros::datetime};
 
 fn close(at: OffsetDateTime) -> MonthCloseDto {
@@ -19,6 +19,9 @@ fn close(at: OffsetDateTime) -> MonthCloseDto {
             actor: Uuid::nil(),
             created_at: at,
         }],
+        second_attester_user_id: None,
+        close_guard_mode: None,
+        step_up_receipt_id: None,
     })
 }
 

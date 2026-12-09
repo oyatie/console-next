@@ -1,0 +1,36 @@
+x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+tags:
+- payroll
+operationId: createPayrollRunRetroAdjustment
+summary: Record an append-only retroactive pay adjustment for a run line (folded into calculation)
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/CreatePayrollRetroAdjustmentRequest'
+responses:
+  '201':
+    description: Retroactive pay adjustment recorded.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PayrollRetroAdjustment'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'

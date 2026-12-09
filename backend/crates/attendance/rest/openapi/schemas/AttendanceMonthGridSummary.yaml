@@ -8,10 +8,25 @@ properties:
   weekday_holidays:
     type: integer
     format: int64
+  scheduled_minutes:
+    type: integer
+    format: int64
   recognised_minutes:
     type: integer
     format: int64
+  variance_minutes:
+    type: integer
+    format: int64
   outside_minutes:
+    type: integer
+    format: int64
+  overtime_minutes:
+    type: integer
+    format: int64
+  night_minutes:
+    type: integer
+    format: int64
+  holiday_minutes:
     type: integer
     format: int64
   unapproved_minutes:

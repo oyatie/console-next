@@ -1,0 +1,46 @@
+x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+tags:
+- payroll
+operationId: exportPayrollRunWageLedger
+summary: Export the statutory wage ledger (LSA Art. 48) as JSON, CSV, or XLSX (audited with export_purpose)
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: format
+  in: query
+  required: false
+  schema:
+    type: string
+    enum: [json, csv, xlsx]
+- name: export_purpose
+  in: query
+  required: false
+  schema:
+    type: string
+responses:
+  '200':
+    description: Wage ledger report (JSON, CSV, or XLSX).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PayrollWageLedgerReport'
+      text/csv:
+        schema:
+          type: string
+      application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+        schema:
+          type: string
+          format: binary
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '422':
+    $ref: '#/components/responses/ValidationError'

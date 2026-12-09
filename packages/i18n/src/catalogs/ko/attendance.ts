@@ -1,3 +1,4 @@
+import { koAttendanceEnterprise } from "../attendance-enterprise/ko";
 import { koAttendanceLeave } from "../attendance-leave/ko";
 import { koAttendanceRefusals } from "../attendance-refusals/ko";
 // Korean copy for `attendance.` ids: the 근태 page, its chain strip, first run and the shared enum words.
@@ -5,6 +6,7 @@ import { koAttendanceRefusals } from "../attendance-refusals/ko";
 import type { enAttendance } from "../en/attendance";
 import { koOvertimeDecisions } from "../attendance-decisions/ko";
 export const koAttendance: Record<keyof typeof enAttendance, string> = {
+  ...koAttendanceEnterprise,
   ...koAttendanceLeave,
   ...koOvertimeDecisions,
   ...koAttendanceRefusals,

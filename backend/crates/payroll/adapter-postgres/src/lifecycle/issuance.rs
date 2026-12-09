@@ -23,6 +23,7 @@ pub struct IssuanceLine {
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
+    pub retro_adjustment_won: Option<i64>,
     pub taxable_won: Option<i64>,
     pub gross_won: i64,
     pub deductions: Value,
@@ -160,7 +161,8 @@ pub async fn load_payslip_issuance_in_tx(
     super::professional_release::verify_release(tx, &run, true).await?;
     let rows = sqlx::query(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
-                c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
+                c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, \
+                plc.retro_adjustment_won, c.taxable_won, \
                 c.gross_won, c.deductions, c.total_deductions_won, c.net_won, c.tax_table_version, \
                 l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
                 COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit, \
@@ -176,6 +178,7 @@ pub async fn load_payslip_issuance_in_tx(
                 l.bank_account_registered, \
                 u.id AS recipient_user_id \
          FROM payroll_current_line_calculations c \
+         JOIN payroll_line_calculations plc ON plc.id = c.id \
          JOIN payroll_draft_lines l ON l.org_id = c.org_id AND l.id = c.line_id \
          LEFT JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \
          LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
@@ -222,6 +225,7 @@ pub async fn load_payslip_issuance_in_tx(
             base_pay_won: row.try_get("base_pay_won")?,
             overtime_pay_won: row.try_get("overtime_pay_won")?,
             meal_allowance_won: row.try_get("meal_allowance_won")?,
+            retro_adjustment_won: row.try_get("retro_adjustment_won")?,
             taxable_won: row.try_get("taxable_won")?,
             gross_won: row.try_get("gross_won")?,
             deductions: row.try_get("deductions")?,

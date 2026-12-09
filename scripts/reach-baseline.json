@@ -435,11 +435,6 @@
    "reason": "E3a owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
    "when": "mvp"
   },
-  "GET /api/v1/me/todos": {
-   "lane": "MAT-PARITY",
-   "reason": "할 일 board is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
   "GET /api/v1/me/workbench": {
    "lane": "H2",
    "reason": "H2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
@@ -649,16 +644,6 @@
    "lane": "H1",
    "reason": "H1 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
    "when": "mvp"
-  },
-  "POST /api/v1/me/todos": {
-   "lane": "MAT-PARITY",
-   "reason": "할 일 board is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
-  "POST /api/v1/me/todos/{todoId}/done": {
-   "lane": "MAT-PARITY",
-   "reason": "할 일 board is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
   },
   "POST /api/v1/org-structure/units": {
    "lane": "O4b",

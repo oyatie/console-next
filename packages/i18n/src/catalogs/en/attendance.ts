@@ -1,7 +1,9 @@
+import { enAttendanceEnterprise } from "../attendance-enterprise/en";
 import { enAttendanceLeave } from "../attendance-leave/en";
 import { enAttendanceRefusals } from "../attendance-refusals/en";
 import { enOvertimeDecisions } from "../attendance-decisions/en";
 export const enAttendance = {
+  ...enAttendanceEnterprise,
   ...enAttendanceLeave,
   ...enOvertimeDecisions,
   ...enAttendanceRefusals,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useCallback } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { RunSettlementStatement } from "./run-settlement-statement";
 import { t, type MessageId } from "@console/i18n";
@@ -90,6 +90,7 @@ export function RunConsole({ id }: { id: string }) {
     resetFilters,
   } = useRunConsole(id, handleSelectRun);
 
+  const [retroOpen, setRetroOpen] = useState(false);
   const stageAction = run ? resolveRunStageAction(run.status) : null;
   const showStatutoryLink = Boolean(run && ["APPROVED", "DISBURSEMENT_SCHEDULED", "PAID", "ISSUED"].includes(run.status));
   return (
@@ -123,6 +124,7 @@ export function RunConsole({ id }: { id: string }) {
             showStatutoryLink={showStatutoryLink}
             canRecalculate={run?.status === "CALCULATED"}
             onRecalculate={() => setLifecycleSheet("calculate")}
+            onOpenRetro={() => setRetroOpen(true)}
             onOpenExport={() => setExportOpen(true)}
             showPreview={showPreview}
             onTogglePreview={() => setShowPreview(prev => !prev)}
@@ -273,6 +275,7 @@ export function RunConsole({ id }: { id: string }) {
           <RunActionSheets
             detail={detailData} entityLabel={entityLabel} groupLabel={groupLabel}
             visibleLines={visibleLines} exportOpen={exportOpen} onCloseExport={() => setExportOpen(false)}
+            retroOpen={retroOpen} onCloseRetro={() => setRetroOpen(false)}
           />
           {lifecycleSheet && detailData && (
             <Suspense fallback={null}>

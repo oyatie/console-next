@@ -24,6 +24,8 @@ async fn organization_close_prevents_a_second_close_for_any_workplace(pool: PgPo
             month: "2026-07".into(),
             branch_scope: None,
             attest: true,
+            second_attester_user_id: None,
+            step_up_receipt_id: None,
         };
         let entity: uuid::Uuid = sqlx::query_scalar("INSERT INTO legal_entities(org_id,id,needs_confirmation,created_change_mode)
             VALUES ($1,gen_random_uuid(),true,'MIGRATION') RETURNING id").bind(caller.org_id).fetch_one(&pool).await.unwrap();
@@ -127,6 +129,8 @@ async fn self_prepared_attendance_close_raises_finding_while_independent_closer_
                     month: "2026-09".into(),
                     branch_scope: Some(*branch.as_uuid()),
                     attest: true,
+                    second_attester_user_id: None,
+                    step_up_receipt_id: None,
                 },
             )
             .await
@@ -141,42 +145,46 @@ async fn self_prepared_attendance_close_raises_finding_while_independent_closer_
         .unwrap();
         assert_eq!(ind_findings, 0);
 
-        // Preparer closing the month they edited raises an OPEN branch-scoped finding.
+        // Preventive 2nd-person gate blocks self-close when another authorized close-holder exists.
         let prep_caller = CallerScope {
             org_id: org_uuid,
             user_id: *preparer.as_uuid(),
             org_wide: false,
             branch_ids: vec![*branch.as_uuid()],
         };
-        let self_close = store
+        let blocked = store
             .close_month(
                 &prep_caller,
                 CloseMonth {
                     month: "2026-08".into(),
                     branch_scope: Some(*branch.as_uuid()),
                     attest: true,
+                    second_attester_user_id: None,
+                    step_up_receipt_id: None,
+                },
+            )
+            .await;
+        assert!(matches!(
+            blocked,
+            Err(AttendanceStoreError::SecondPersonRequired)
+        ));
+
+        // Supplying a distinct authorized second attester allows the close cleanly.
+        let attested_close = store
+            .close_month(
+                &prep_caller,
+                CloseMonth {
+                    month: "2026-08".into(),
+                    branch_scope: Some(*branch.as_uuid()),
+                    attest: true,
+                    second_attester_user_id: Some(*independent.as_uuid()),
+                    step_up_receipt_id: None,
                 },
             )
             .await
             .unwrap();
-        let row: (String, Option<uuid::Uuid>, Option<uuid::Uuid>, String) = sqlx::query_as(
-            "SELECT detector_id, branch_id, subject_user_id, status FROM governance_findings \
-             WHERE org_id=$1 AND entity_type='attendance_month_close' AND entity_id=$2",
-        )
-        .bind(org_uuid)
-        .bind(self_close.id.to_string())
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        assert_eq!(
-            row,
-            (
-                "anomaly.self_approval".into(),
-                Some(*branch.as_uuid()),
-                Some(*preparer.as_uuid()),
-                "OPEN".into(),
-            )
-        );
+        assert_eq!(attested_close.close_guard_mode.as_deref(), Some("SECOND_PERSON"));
+        assert_eq!(attested_close.second_attester_user_id, Some(*independent.as_uuid()));
     })
     .await;
 }

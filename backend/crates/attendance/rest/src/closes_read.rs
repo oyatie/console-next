@@ -39,6 +39,8 @@ pub(crate) async fn list_closes(
                     month: q.month.clone(),
                     branch_scope: q.branch_id,
                     attest: false,
+                    second_attester_user_id: None,
+                    step_up_receipt_id: None,
                 },
             )
             .await

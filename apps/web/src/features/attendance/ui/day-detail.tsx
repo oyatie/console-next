@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { t } from "@console/i18n";
@@ -8,7 +9,7 @@ import { Chip } from "../../../ui/chip";
 import { LongTable, TableControl, type LongColumn } from "../../../ui/long-table/long-table";
 import { rowIdOf } from "../../../ui/long-table/row-keys";
 import { Table } from "../../../ui/table";
-import { previewEntries, type BoardRow, type DayBoard } from "../api";
+import { previewEntries, type BoardRow, type DayBoard, type DayWithPlannedVsActual } from "../api";
 import { baseOf, cellKey, draftState, readPaste, splitKey, type PasteResult } from "../domain/grid";
 import { closed } from "../domain/month-state";
 import { duration } from "../domain/minutes";
@@ -16,6 +17,7 @@ import { entryText, refusalText, shiftText } from "../present";
 import css from "./records.module.css";
 import { MarkChip } from "./mark-chip";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
+import { PlannedVsActualCell } from "./planned-vs-actual-badge";
 import type { useDrafts } from "./use-drafts";
 import { usePreview } from "./use-preview";
 import { usePlanKinds } from "./use-plan-kinds";
@@ -73,6 +75,15 @@ export function DayDetail({ board, store, grammarHintId, onAssign, onNote }: { b
     { id: "recognised", width: 160, header: t("attendanceRecords.detail.recognised"), cell: recognised },
     { id: "result", width: 160, header: t("attendanceRecords.detail.result"), cell: (r) => r.day.marks.filter(m => m !== "NO_SCHEDULE").map((m) => <MarkChip key={m} mark={m} />) },
     { id: "source", width: 160, header: t("attendanceRecords.detail.source"), cell: (r) => (r.day.entry ? <Chip>{t(`attendanceRecords.source.${r.day.entry.source}`)}</Chip> : "–") },
+    {
+      id: "plannedVsActual",
+      width: 240,
+      header: t("attendance.pva.column"),
+      cell: (r) => {
+        const pva = (r.day as DayWithPlannedVsActual).planned_vs_actual;
+        return pva ? <PlannedVsActualCell pva={pva} /> : "–";
+      },
+    },
   ];
   const acceptPaste = () => {
     if (!pasting) return;

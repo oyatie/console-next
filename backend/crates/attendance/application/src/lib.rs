@@ -14,11 +14,17 @@ pub mod week52;
 pub use week52::{Week52Limits, Week52Read, Week52Tone, validate_week52_start, week52_tone};
 // --- lane: ATT-BUILD ---
 pub mod calendar;
+pub mod closes;
 mod inputs;
 pub mod overtime;
+pub mod punch_import;
 pub mod records;
 pub mod records_read;
 pub mod schedule;
+pub use closes::{
+    AmendClose, CloseAmendmentRead, CloseCheckRead, CloseChecks, CloseMonth, ClosePreflightRead,
+    MonthCloseRead,
+};
 pub use inputs::{CallerScope, validate_idempotency_key, validate_text};
 pub use self_service::{
     ListOwnExceptions, OwnAttendanceExceptionPage, OwnAttendanceExceptionRead,
@@ -192,40 +198,14 @@ pub struct SubstitutionCandidateRead {
     pub branch_id: Uuid,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CloseMonth {
-    pub month: String,
-    pub branch_scope: Option<Uuid>,
-    pub attest: bool,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CancelSubstitution {
     pub substitution_id: Uuid,
     pub reason: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AmendClose {
-    pub close_id: Uuid,
-    pub reason: String,
-    pub detail: String,
-    pub reference: Option<String>,
-    pub idempotency_key: String,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AcknowledgeWeek52 {
     pub employee_id: Uuid,
     pub week_start: Date,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CloseChecks {
-    pub open_exceptions: i64,
-    pub pending_leave: i64,
-    pub already_closed: bool,
-}
-impl CloseChecks {
-    #[must_use]
-    pub const fn ready(&self) -> bool {
-        self.open_exceptions == 0 && !self.already_closed
-    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Week52Input {
@@ -234,39 +214,6 @@ pub struct Week52Input {
     pub current_hours: f64,
     pub projected_hours: f64,
     pub acknowledged_at: Option<OffsetDateTime>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CloseCheckRead {
-    pub key: String,
-    pub ok: bool,
-    pub warn: Option<bool>,
-    pub note: Option<String>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CloseAmendmentRead {
-    pub id: Uuid,
-    pub reason: String,
-    pub actor: Uuid,
-    pub created_at: OffsetDateTime,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MonthCloseRead {
-    pub id: Uuid,
-    pub month: Date,
-    pub branch_id: Option<Uuid>,
-    pub checks: Vec<CloseCheckRead>,
-    pub attested_by: Uuid,
-    pub attested_at: OffsetDateTime,
-    pub period_lock_id: Option<Uuid>,
-    pub closed_at: OffsetDateTime,
-    pub amendments: Vec<CloseAmendmentRead>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ClosePreflightRead {
-    pub month: Date,
-    pub branch_id: Option<Uuid>,
-    pub checks: Vec<CloseCheckRead>,
-    pub can_close: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

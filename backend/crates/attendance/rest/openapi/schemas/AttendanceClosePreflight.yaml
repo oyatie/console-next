@@ -1,3 +1,3 @@
 type: object
 required: [month, branch_scope, checks, can_close]
-properties: { month: { type: string }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, can_close: { type: boolean } }
+properties: { month: { type: string }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, can_close: { type: boolean }, self_prepared: { type: boolean }, other_close_holders: { type: integer }, second_person_required: { type: boolean }, sole_holder_step_up_required: { type: boolean } }

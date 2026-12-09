@@ -34,6 +34,8 @@ mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
 mod access;
+mod exports;
+mod exports_format;
 mod lifecycle;
 mod lifecycle_disbursement;
 mod lifecycle_step_up;
@@ -41,6 +43,7 @@ mod pay_groups;
 mod payslip_draft;
 mod professional_release;
 mod reference;
+mod retro;
 mod run_calculation;
 pub use run_calculation::OVERTIME_CHECKS;
 mod run_detail;
@@ -116,6 +119,10 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_PAYSLIP_DELIVERY_PATH_TEMPLATE,
     PAYROLL_EMPLOYEE_PAYSLIP_DRAFT_PATH_TEMPLATE,
     PAYROLL_EMPLOYEE_CONTRACT_WAGES_PATH_TEMPLATE,
+    retro::PAYROLL_RUN_RETRO_ADJUSTMENTS_PATH_TEMPLATE,
+    exports::PAYROLL_RUN_WAGE_LEDGER_PATH_TEMPLATE,
+    exports::PAYROLL_RUN_BANK_TRANSFER_EXPORT_PATH_TEMPLATE,
+    exports::PAYROLL_RUN_GL_JOURNAL_EXPORT_PATH_TEMPLATE,
 ];
 
 #[derive(Clone)]
@@ -197,6 +204,8 @@ pub fn router(state: PayrollRestState) -> Router {
             get(lifecycle::get_payslip_delivery),
         )
         .route(PAYROLL_RUN_PREVIEW_PATH, get(pay_groups::preview))
+        .merge(retro::router())
+        .merge(exports::router())
         .merge(payslip_draft::routes())
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),

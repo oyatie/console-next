@@ -1,0 +1,9 @@
+type: object
+additionalProperties: false
+required: [filename]
+properties:
+  filename: { type: string, minLength: 1, maxLength: 200 }
+  content_base64: { type: string, nullable: true }
+  csv_text: { type: string, nullable: true }
+  evidence_note: { type: string, nullable: true, maxLength: 500 }
+  dry_run: { type: boolean, default: false }

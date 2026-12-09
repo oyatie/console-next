@@ -11,7 +11,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod approval_steps;
+pub mod contract_source;
 mod decisions_self_approval;
+pub mod exports;
 pub mod lifecycle;
 pub mod pay_groups;
 pub use pay_groups::run_preview::PayrollRunSummary;
@@ -21,6 +23,7 @@ pub use pay_groups::run_preview::PayrollRunSummary;
 pub mod pay_run;
 pub mod payslip_draft;
 pub mod reference;
+pub mod retro;
 pub mod roster;
 mod run_detail;
 pub use run_detail::{

@@ -178,7 +178,7 @@ impl PgAttendanceStore {
                         BoardGroup,
                     > = BTreeMap::new();
                     for p in &people {
-                        let entry = records.entries.remove(&(p.id, date));
+                        let entry = records.take_effective_entry(p.id, date);
                         let e = evaluate_day(
                             &u,
                             p,

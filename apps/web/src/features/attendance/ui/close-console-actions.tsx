@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Link } from "@tanstack/react-router";
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -9,8 +9,18 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { HandoffState } from "../../../ui/handoff/handoff";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
-import type { AttendanceMonthCloseItem, ClosePreflight } from "../api";
+import type { AttendanceMonthCloseItem, ClosePreflightWithGuard } from "../api";
 import s from "./attendance-console.module.css";
+
+function checkLabel(key: string, note?: string | null): string {
+  if (note) {
+    const noteId = `attendance.close.guard.note.${note}`;
+    if (isMessageId(noteId)) return t(noteId);
+    return note;
+  }
+  const keyId = `attendance.close.guard.check.${key}`;
+  return isMessageId(keyId) ? t(keyId) : key;
+}
 
 export function CloseConsoleActions({
   row,
@@ -22,13 +32,17 @@ export function CloseConsoleActions({
   onOpenAmend,
 }: {
   row: AttendanceMonthCloseItem;
-  activePreflight: ClosePreflight | null;
+  activePreflight: ClosePreflightWithGuard | null;
   preflightError: unknown;
   preflightPending: boolean;
   onRunPreflight: () => void;
   onOpenConfirm: () => void;
   onOpenAmend: () => void;
 }) {
+  const hardBlocked = Boolean(
+    activePreflight &&
+      activePreflight.checks.some((c) => !c.ok && c.key !== "second_person_attestation"),
+  );
   return (
     <>
       {row.close?.period_lock_id ? (
@@ -54,13 +68,23 @@ export function CloseConsoleActions({
       {!row.closed ? (
         <RecordPaneSection title={t("attendance.close.preflightTitle")}>
           <CommandError error={preflightError} />
+          {activePreflight?.second_person_required && (
+            <div role="status" className="t-xs">
+              {t("attendance.close.guard.secondPersonBanner", {
+                count: activePreflight.other_close_holders ?? 1,
+              })}
+            </div>
+          )}
+          {activePreflight?.sole_holder_step_up_required && (
+            <div role="status" className="t-xs">{t("attendance.close.guard.soleHolderBanner")}</div>
+          )}
           {activePreflight && (
             <KeyValue
               density="dense"
               label={t("attendance.close.preflightTitle")}
               items={activePreflight.checks.map((c, i) => ({
                 key: `${c.key}-${i}`,
-                label: c.note ?? c.key,
+                label: checkLabel(c.key, c.note),
                 value: (
                   <Chip tone={c.ok ? "ok" : c.warn ? "warn" : "danger"}>
                     {t(c.ok ? "attendance.close.readyChip" : c.warn ? "attendance.close.warningChip" : "attendance.close.blockerChip")}
@@ -79,7 +103,7 @@ export function CloseConsoleActions({
             >
               {t("attendance.close.preflightRun")}
             </Button>
-            {activePreflight && !activePreflight.can_close ? (
+            {activePreflight && hardBlocked ? (
               <DisabledReason
                 reason={t("attendance.close.blockedReason")}
                 control={props => (

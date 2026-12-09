@@ -73,6 +73,10 @@ pub struct PayrollLineSummary {
     pub base_pay_won: Option<i64>,
     pub overtime_pay_won: Option<i64>,
     pub meal_allowance_won: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retro_adjustment_won: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wage_source_kind: Option<String>,
     pub taxable_won: Option<i64>,
     pub gross_won: Option<i64>,
     pub deductions: Option<Vec<PayrollLineDeduction>>,
@@ -179,6 +183,8 @@ pub async fn get_run_filtered_in_tx(
                c.base_pay_won,
                c.overtime_pay_won,
                c.meal_allowance_won,
+               plc.retro_adjustment_won,
+               plc.wage_source_kind,
                c.taxable_won,
                c.gross_won,
                c.deductions,
@@ -201,6 +207,7 @@ pub async fn get_run_filtered_in_tx(
         LEFT JOIN job_titles jt ON jt.org_id = e.org_id AND jt.id = e.job_title_id
         LEFT JOIN payroll_current_line_calculations c
           ON (c.org_id,c.run_id,c.line_id)=(l.org_id,l.run_id,l.id)
+        LEFT JOIN payroll_line_calculations plc ON plc.id = c.id
         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
           AND ($4::bool = FALSE OR NOT l.bank_account_registered)
           AND (

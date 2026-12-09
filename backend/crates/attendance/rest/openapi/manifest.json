@@ -1,6 +1,9 @@
 {
   "source": "console-attendance-rest",
   "paths": {
+    "/api/v1/attendance/batches/import": [
+      "post"
+    ],
     "/api/v1/attendance/batches/{batch_id}/undo": [
       "post"
     ],
@@ -182,6 +185,10 @@
     "AttendanceRecognition",
     "AttendanceRefusal",
     "AttendanceRotationSlot",
+    "AttendancePlannedVsActual",
+    "AttendancePunchBatchImportReceipt",
+    "AttendancePunchBatchImportRequest",
+    "AttendancePunchImportRowError",
     "AttendanceSaveInput",
     "AttendanceSavePreview",
     "AttendanceSaveReceipt",
