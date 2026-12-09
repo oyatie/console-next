@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { chromium, expect as expectElement, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { settleFonts } from "../../lib/browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -16,7 +18,7 @@ beforeAll(async () => {
     configFile: false, cacheDir: ".cache/date-test", logLevel: "error",
     optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "react-aria-components", "intl-messageformat", "lucide-react", "@internationalized/date"] },
     resolve: { dedupe: ["react", "react-dom"] },
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve(".")] } },
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [{
       name: "date-test",
       resolveId: id => id === "/date-test.js" ? "\0date-test" : undefined,
@@ -27,7 +29,10 @@ beforeAll(async () => {
         import { DateInput } from '/apps/web/src/ui/date/date-input.tsx';
         import { DateField } from '/apps/web/src/ui/date/date-field.tsx';
         import { AsOfControl } from '/apps/web/src/ui/asof-control/asof-control.tsx';
+        import '/apps/web/src/app.css';
         await loadCatalog('ko');
+        // The app's styles and experience, so a line that keeps its height is measured as drawn.
+        document.documentElement.dataset.experience = 'console';
         function App() {
           const [value, setValue] = useState('2026-11-15');
           return h(DateInput, { value, onChange: setValue, label: '시행일', today: '2026-11-15',
@@ -129,6 +134,7 @@ test("a refused date shows one error, why it was refused, while that line is on 
   const gap = page.getByText("Pick a hire date", { exact: true });
   const height = async () => (await page.locator("#root > *").boundingBox())!.height;
   await expectElement(gap).toBeVisible();
+  await settleFonts(page);
   const withGap = await height();
   await input.fill("2026-13-01");
   await input.blur();
