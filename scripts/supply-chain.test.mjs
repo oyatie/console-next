@@ -325,8 +325,19 @@ test("the shipped image stage builds on images.runtime, the reviewed Distroless 
   const runtime = dockerfileStages(read(file), file).at(-1);
   assert.equal(runtime?.image, "${RUNTIME_IMAGE}", "the shipped stage must build on images.runtime");
   assert.equal(runtime.platform, undefined, "the shipped stage must take the build's target platform");
-  // The image scan runs on dev pushes. Update this reviewed digest with the build pin so regressions fail before merge.
+  // Image vulnerability scans run on merge_group candidates and dev pushes. Update this reviewed digest with the build pin so regressions fail before merge.
   assert.equal(versions.images.runtime, "gcr.io/distroless/cc-debian13@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea");
+});
+
+test("platform workflow catalogs OS, Rust, and npm lockfiles into SBOM and scans merge_group candidates", () => {
+  const platform = yaml.load(read(".github/workflows/platform.yml"));
+  const publishRun = platform.jobs.publish.steps.find((s) => s.id === "image")?.run ?? "";
+  assert.match(publishRun, /syft "file:backend\/Cargo\.lock" -o spdx-json=\.tmp\/sbom-rust\.json/);
+  assert.match(publishRun, /syft "file:package-lock\.json" -o spdx-json=\.tmp\/sbom-npm\.json/);
+  const scan = platform.jobs.scan;
+  assert.ok(scan, "platform.yml must define the image vulnerability scan job");
+  assert.match(scan.if, /github\.event_name == 'merge_group' && needs\.build\.result == 'success'/);
+  assert.ok(scan.steps.some((s) => s.if === "github.event_name == 'merge_group'" && s.run?.includes('grype "sbom:.tmp/sbom/candidate.json" --only-fixed --fail-on high')));
 });
 
 test("security workflow templates use the shared Node major", () => {

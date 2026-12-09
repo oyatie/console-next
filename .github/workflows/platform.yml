@@ -253,7 +253,9 @@ jobs:
           cosign sign --yes "${IMAGE}@${digest}"
           syft "registry:${IMAGE}@${digest}" --platform linux/amd64 -o spdx-json=.tmp/sbom-amd64.json
           syft "registry:${IMAGE}@${digest}" --platform linux/arm64 -o spdx-json=.tmp/sbom-arm64.json
-          node deploy/ci/sbom.mjs .tmp/sbom-amd64.json .tmp/sbom-arm64.json .tmp/sbom.json
+          syft "file:backend/Cargo.lock" -o spdx-json=.tmp/sbom-rust.json
+          syft "file:package-lock.json" -o spdx-json=.tmp/sbom-npm.json
+          node deploy/ci/sbom.mjs .tmp/sbom-amd64.json .tmp/sbom-arm64.json .tmp/sbom-rust.json .tmp/sbom-npm.json .tmp/sbom.json
       - name: SLSA provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
@@ -291,8 +293,12 @@ jobs:
 
   scan:
     name: Image vulnerability scan
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
-    needs: publish
+    if: >-
+      always() && !cancelled() && (
+        (github.event_name == 'merge_group' && needs.build.result == 'success') ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/dev' && needs.publish.result == 'success')
+      )
+    needs: [build, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: {contents: read, packages: read}
@@ -301,8 +307,29 @@ jobs:
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: {persist-credentials: false}
-      - run: python3 deploy/ci/tools.py cosign grype
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: github.event_name == 'merge_group'
+        with: {node-version-file: .node-version}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: github.event_name == 'merge_group'
+        with: {pattern: 'console-*', merge-multiple: true, path: '.tmp/images'}
+      - name: Locked candidate scan tools
+        if: github.event_name == 'merge_group'
+        run: python3 deploy/ci/tools.py syft grype
+      - name: Scan candidate image tarballs and Rust/npm lockfiles
+        if: github.event_name == 'merge_group'
+        run: |
+          mkdir -p .tmp/sbom
+          syft "docker-archive:.tmp/images/console-amd64.tar" -o spdx-json=.tmp/sbom/amd64.json
+          syft "docker-archive:.tmp/images/console-arm64.tar" -o spdx-json=.tmp/sbom/arm64.json
+          syft "file:backend/Cargo.lock" -o spdx-json=.tmp/sbom/rust.json
+          syft "file:package-lock.json" -o spdx-json=.tmp/sbom/npm.json
+          node deploy/ci/sbom.mjs .tmp/sbom/amd64.json .tmp/sbom/arm64.json .tmp/sbom/rust.json .tmp/sbom/npm.json .tmp/sbom/candidate.json
+          grype "sbom:.tmp/sbom/candidate.json" --only-fixed --fail-on high
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        run: python3 deploy/ci/tools.py cosign grype
       - name: Scan the image's verified SPDX attestation
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
         env:
           IMAGE: ${{ needs.publish.outputs.image }}
           REGISTRY_TOKEN: ${{ github.token }}

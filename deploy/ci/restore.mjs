@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import yaml from 'js-yaml';
@@ -14,6 +14,95 @@ const witnessPath = `${evidence}/erasure-witness.json`;
 const run = (command, args, options = {}) => execFileSync(command, args, {encoding:'utf8', ...options}).trim();
 const kubectl = (...args) => run('kubectl', args);
 const flux = (...args) => run('flux', args);
+const sha256Hex = data => createHash('sha256').update(data).digest('hex');
+const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
+
+export function buildObjectProbe(id) {
+  assert.ok(typeof id === 'string' && id.length > 0, 'object probe requires a non-empty id');
+  const body = Buffer.from(`${JSON.stringify({kind:'object-storage-restore-probe', id})}\n`, 'utf8');
+  return {key:`restore-drill/object-probe-${id}.json`, body, sha256:sha256Hex(body)};
+}
+
+export function signS3Request({method, url, body = Buffer.alloc(0), accessKey, secretKey, region = 'us-east-1', now = new Date()}) {
+  const parsed = new URL(url);
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = sha256Hex(body);
+  const canonicalUri = parsed.pathname.split('/').map(seg => encodeURIComponent(decodeURIComponent(seg))).join('/');
+  const canonicalHeaders = `host:${parsed.host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+  const canonicalRequest = [method.toUpperCase(), canonicalUri, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const scope = `${dateStamp}/${region}/s3/aws4_request`;
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
+  const signingKey = hmac(hmac(hmac(hmac(`AWS4${secretKey}`, dateStamp), region), 's3'), 'aws4_request');
+  const signature = hmac(signingKey, stringToSign).toString('hex');
+  return {
+    'x-amz-date': amzDate,
+    'x-amz-content-sha256': payloadHash,
+    authorization: `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+  };
+}
+
+export async function putProbeObject(endpoint, bucket, probe, credentials, fetchImpl = fetch) {
+  const url = `${endpoint.replace(/\/$/, '')}/${bucket}/${probe.key}`;
+  const headers = {
+    'content-type': 'application/json',
+    ...signS3Request({method:'PUT', url, body:probe.body, ...credentials}),
+  };
+  const response = await fetchImpl(url, {method:'PUT', headers, body:probe.body});
+  assert.ok(response.ok, `object-storage PutObject failed with HTTP ${response.status}`);
+  return {bucket, key:probe.key, sha256:probe.sha256, bytes:probe.body.length};
+}
+
+export async function getProbeObject(endpoint, bucket, key, credentials, fetchImpl = fetch) {
+  const url = `${endpoint.replace(/\/$/, '')}/${bucket}/${key}`;
+  const headers = signS3Request({method:'GET', url, ...credentials});
+  const response = await fetchImpl(url, {method:'GET', headers});
+  assert.equal(response.status, 200, `object-storage GetObject failed with HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+export function verifyObjectReadback(expected, actualBytes) {
+  assert.match(expected?.sha256 ?? '', /^[a-f0-9]{64}$/, 'missing object probe digest');
+  assert.ok(Buffer.isBuffer(actualBytes) || actualBytes instanceof Uint8Array, 'object readback must be bytes');
+  const actual = Buffer.from(actualBytes);
+  const actualSha256 = sha256Hex(actual);
+  assert.equal(actualSha256, expected.sha256, 'withhold recovery: object-storage readback SHA-256 mismatch');
+  if (expected.body) {
+    assert.equal(Buffer.compare(actual, expected.body), 0, 'withhold recovery: object-storage readback bytes differ');
+  }
+  return {key:expected.key, sha256:actualSha256, bytes:actual.length};
+}
+
+async function withObjectStoreEndpoint(task) {
+  const bucket = kubectl('get', 'configmap', 'console-object-settings', '-n', 'console', '-o', 'jsonpath={.data.bucket}');
+  assert.ok(bucket, 'missing console-object-settings bucket');
+  const secretField = field => Buffer.from(
+    kubectl('get', 'secret', 'console-object-credentials', '-n', 'console', '-o', `jsonpath={.data.${field}}`),
+    'base64',
+  ).toString('utf8');
+  const credentials = {accessKey:secretField('ACCESS_KEY_ID'), secretKey:secretField('ACCESS_SECRET_KEY')};
+  assert.ok(credentials.accessKey && credentials.secretKey, 'missing console-object-credentials');
+  const forward = spawn('kubectl', ['port-forward', '-n', 'console', 'service/console-objects', '0:8333'], {stdio:['ignore', 'pipe', 'pipe']});
+  try {
+    const port = await new Promise((resolvePort, rejectPort) => {
+      let stdout = '';
+      let stderr = '';
+      const timer = globalThis.setTimeout(() => rejectPort(new Error(`object-storage port-forward timed out: ${stderr}`)), 30_000);
+      forward.stdout.on('data', chunk => {
+        stdout += chunk.toString('utf8');
+        const match = stdout.match(/Forwarding from 127\.0\.0\.1:(\d+) -> 8333/);
+        if (match) { globalThis.clearTimeout(timer); resolvePort(match[1]); }
+      });
+      forward.stderr.on('data', chunk => { stderr += chunk.toString('utf8'); });
+      forward.once('error', error => { globalThis.clearTimeout(timer); rejectPort(error); });
+      forward.once('exit', code => { globalThis.clearTimeout(timer); rejectPort(new Error(`object-storage port-forward exited (${code}): ${stderr}`)); });
+    });
+    return await task({endpoint:`http://127.0.0.1:${port}`, bucket, credentials});
+  } finally {
+    forward.kill();
+  }
+}
 
 function sql(cluster, statement, variables = {}) {
   const primary = kubectl('get', 'cluster', cluster, '-n', 'console', '-o', 'jsonpath={.status.currentPrimary}');
@@ -93,6 +182,9 @@ async function drill() {
     (SELECT count(*) FROM _sqlx_migrations)::text`, ids);
   const before = census(source);
   assert.ok(Number(before.split(':')[0]) > 0, 'restore must contain the synthetic OTP account');
+  const objectProbe = buildObjectProbe(ids.org);
+  const objectSeeded = await withObjectStoreEndpoint(({endpoint, bucket, credentials}) =>
+    putProbeObject(endpoint, bucket, objectProbe, credentials));
   flux('create', 'kustomization', 'console-backup', '--source=OCIRepository/console-deploy',
     '--path=./tests/backup', '--prune', '--interval=1m');
   flux('reconcile', 'kustomization', 'console-backup', '--timeout=120s');
@@ -135,8 +227,13 @@ async function drill() {
   verifyErasure(witness, postErasure);
   const after = census(current);
   assert.equal(after, before, 'synthetic users and migration lineage must survive S3 recovery');
+  const objectReadback = await withObjectStoreEndpoint(async ({endpoint, bucket, credentials}) => {
+    const bytes = await getProbeObject(endpoint, bucket, objectProbe.key, credentials);
+    return {bucket, ...verifyObjectReadback(objectProbe, bytes)};
+  });
+  assert.equal(objectReadback.sha256, objectSeeded.sha256);
   writeFileSync(`${evidence}/restore.json`, JSON.stringify({before, after, source, recovered:current,
-    withheld:stale, beforeErasure, erasureWal:segment, preErasure, postErasure}, null, 2));
+    withheld:stale, beforeErasure, erasureWal:segment, preErasure, postErasure, objectReadback}, null, 2));
 }
 
 if (import.meta.main) await drill();

@@ -310,8 +310,8 @@
   {
    "record": "HR.person_record_import_batch",
    "op": "create",
-   "lane": "unit: crud-g42 (orchestra; section import)",
-   "why": "인사카드 section import has no UI"
+   "lane": "unit: ra-reach-hr-import (orchestra; reach from the record page)",
+   "why": "section import UI ships at /people/records/import; no action on the record's own page found within two interactions"
   }
  ],
  "operations": {

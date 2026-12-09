@@ -1,7 +1,7 @@
 # Backend build profiles
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
-the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar, consulting, inspections, integrity, notices and the compliance catalog.
+the always-on organisation and HR core plus 20 compiled features: `workorder`, `equipment-console`, `support-desk`, `polls`, `attendance`, `payroll`, `leave`, `inbox`, `notifications`, `todos`, `benefit`, `sales-internal`, `evaluation`, `calendar`, `compliance-catalog`, `consulting`, `inspection`, `integrity`, `notices`, and `reporting-boards`.
 The `equipment-console` feature mounts the equipment register, imports, cost and quote endpoints and 3R rental operations. Provision the tenant’s equipment release module, then assign scoped access roles. The tenant setting can disable the module. Purchasing retains its separate build and permission requirements.
 The default work-order profile serves enrolled tenants at `/work-orders` and `/work-plans`. Scoped grants distinguish branch-wide reads, assigned work, intake, assignment, review and planning. P1 alert delivery and employee responses run with the dispatch worker. The dispatcher queue, candidate search and forced assignment require the separate `dispatch` profile.
 Inspection scheduling and mechanic rounds require tenant enrollment. Branch grants control who can manage schedules, and only the assigned active prevention mechanic can complete a round.
@@ -50,8 +50,9 @@ pay:edit is absent; legacy titles alone do not grant access.
 
 Promotion review: payroll enables only the existing payroll REST and PostgreSQL
 adapter dependencies. Its routes and route inventory use `cfg(feature = "payroll")`;
-state is initialized at the route mount. Payroll adds no periodic loop: the
-workflow outbox drainer still requires `workorder`, which remains outside `mvp`.
+state is initialized at the route mount. Payroll adds no periodic loop of its own:
+the workflow outbox drainer belongs to `workorder` (which is now included in `mvp`
+under its own tenant enrollment).
 OpenAPI fragments and payroll integration tests remain part of the payroll REST
 crate; the full OpenAPI drift suite checks the generated contract. Default-build
 surface tests cover payroll availability and unrelated-module isolation; the
@@ -95,7 +96,7 @@ The benefits catalog and internal calendar are separately enrolled as `benefits`
 
 Deployments built with the `mail` feature expose tenant mailbox configuration at `/settings/mail` to operators with `MailAccountManage`. Configure incoming and outgoing connections separately. Changing a server, port, security mode or login requires a new credential for that connection. Operators can test the saved connections from the same screen.
 
-The release operator uses an individually attributable database session with deployment privileges and the approved change reference to record enrollment. The realtime service suppresses maintenance events from a direct login as the migration account `console_app`. Bind the organization UUID, module key, decision and reference from the approved change. Execute this transaction with psql variables `org`, `module`, `enabled` and `change_ref`. Release migrations register supported module keys in `release_modules` after their tenant opt-out settings exist. The initial keys are `evaluation`, `benefits` and `calendar`. A later release inserts its own key without modifying other registrations. Check the returned decision against the request. Reusing a reference for a different decision requires a new change. The operator role must have access to the confirmed tenant. The application runtime can only read that tenant's history.
+The release operator uses an individually attributable database session with deployment privileges and the approved change reference to record enrollment. The realtime service suppresses maintenance events from a direct login as the migration account `console_app`. Bind the organization UUID, module key, decision and reference from the approved change. Execute this transaction with psql variables `org`, `module`, `enabled` and `change_ref`. Release migrations register supported module keys in `release_modules` after their tenant opt-out settings exist. The initial keys were `benefits`, `calendar` and `evaluation`; the full set of registered `release_modules` keys is currently `benefits`, `calendar`, `compliance`, `consulting`, `equipment`, `evaluation`, `inspections`, `integrity`, `notices`, `polls`, `reporting`, `sales`, `support_desk` and `work_orders`. Each later release inserts its own key without modifying earlier registrations. Check the returned decision against the request. Reusing a reference for a different decision requires a new change. The operator role must have access to the confirmed tenant. The application runtime can only read that tenant's history.
 
 ```sql
 BEGIN;

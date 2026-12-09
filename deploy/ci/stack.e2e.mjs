@@ -3,8 +3,48 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 const origin=process.env.PLATFORM_TEST_URL;
 assert.ok(origin,'PLATFORM_TEST_URL must target the ephemeral stack');
+
+function readApiProbe() {
+  if (process.env.PLATFORM_API_PROBE_FILE) {
+    return JSON.parse(readFileSync(process.env.PLATFORM_API_PROBE_FILE, 'utf8'));
+  }
+  if (existsSync('/app/api-probe.json')) {
+    return JSON.parse(readFileSync('/app/api-probe.json', 'utf8'));
+  }
+  if (existsSync('.tmp/exit-bundle/revision.json')) {
+    const { image } = JSON.parse(readFileSync('.tmp/exit-bundle/revision.json', 'utf8'));
+    if (image) {
+      const dir = mkdtempSync(join(tmpdir(), 'platform-api-probe-'));
+      let containerId = '';
+      try {
+        containerId = execFileSync('docker', ['create', image], { encoding: 'utf8' }).trim();
+        const target = join(dir, 'api-probe.json');
+        execFileSync('docker', ['cp', `${containerId}:/app/api-probe.json`, target], { stdio: 'pipe' });
+        return JSON.parse(readFileSync(target, 'utf8'));
+      } finally {
+        if (containerId) {
+          try { execFileSync('docker', ['rm', '-f', containerId], { stdio: 'ignore' }); } catch {}
+        }
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  }
+  const here = dirname(fileURLToPath(import.meta.url));
+  const raw = execFileSync(process.execPath, [
+    join(here, 'api-probe.mjs'),
+    resolve(here, '../../backend/openapi/openapi.yaml'),
+    'a'.repeat(40),
+  ], { encoding: 'utf8' });
+  return JSON.parse(raw);
+}
+
 test('both the built Korean web shell and runtime API are served by the image',async()=>{
   const response=await fetch(origin);assert.equal(response.status,200);
   const html=await response.text();assert.match(html,/<!doctype html>/i);assert.match(html,/lang="ko"/);
@@ -14,6 +54,21 @@ test('readiness proves runtime and all three command database pools',async()=>{
   const response=await fetch(`${origin}/readyz`);assert.equal(response.status,200);
   const body=await response.json();assert.equal(body.status,'ready');
   for(const name of ['database','leave_command_database','ontology_command_database','platform_force_command_database']) assert.equal(body[name],'ready',name);
+});
+test('real API route probe verifies public status evidence and protected unauthorized refusal',async()=>{
+  const evidence=await fetch(`${origin}/api/v1/status/evidence`);
+  assert.equal(evidence.status,200,'PLAT_API_PROBE: /api/v1/status/evidence must return 200');
+  assert.match(evidence.headers.get('content-type')??'',/^application\/json\b/i,'PLAT_API_PROBE: /api/v1/status/evidence must return JSON');
+  const evidenceBody=await evidence.json();
+  assert.equal(evidenceBody.schema,1,'PLAT_API_PROBE: status evidence schema must be 1');
+  assert.ok('worker_age_seconds' in evidenceBody,'PLAT_API_PROBE: status evidence must expose worker_age_seconds');
+  const probe=readApiProbe();
+  assert.match(probe.path??'',/^\/api\/[A-Za-z0-9/_-]+$/,'PLAT_API_PROBE: api-probe.json must declare a valid API path');
+  assert.equal(probe.code,'unauthorized','PLAT_API_PROBE: api-probe.json must expect unauthorized');
+  const unauth=await fetch(`${origin}${probe.path}`);
+  assert.equal(unauth.status,401,`PLAT_API_PROBE: unauthenticated ${probe.path} must return 401`);
+  const body=await unauth.json();
+  assert.equal(body.error?.code,'unauthorized',`PLAT_API_PROBE: unauthenticated ${probe.path} must return error.code unauthorized`);
 });
 test('the release binary exposes no development identity endpoint',async()=>{
   const response=await fetch(`${origin}/api/v1/dev-auth/session`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({persona:'vendor'})});
