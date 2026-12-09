@@ -67,6 +67,9 @@ export function AccountPanel({ id, row, admin, receipt, embedded = false, onClos
   const u = row ?? q.data;
   const [reviewOpen, setReviewOpen] = useState(false);
   const can = useCan();
+  const reviewChip = can("employee_directory_manage", "branch") ? (
+    <BindingReviewChip subjectId={id} onOpen={() => setReviewOpen(true)} />
+  ) : null;
   const body = (
     <>
       {reviewOpen && <Sheet open title={t("identity.binding.title")} onClose={() => setReviewOpen(false)} consequence={null} actions={<Button onClick={() => setReviewOpen(false)}>{t("uiSheet.close")}</Button>}>
@@ -82,11 +85,7 @@ export function AccountPanel({ id, row, admin, receipt, embedded = false, onClos
   if (embedded) {
     return (
       <div id="acct-title" tabIndex={-1} className="stack">
-        {can("employee_directory_manage", "branch") && (
-          <div className="row">
-            <BindingReviewChip subjectId={id} onOpen={() => setReviewOpen(true)} />
-          </div>
-        )}
+        {reviewChip && <div className="row">{reviewChip}</div>}
         {body}
       </div>
     );
@@ -95,7 +94,7 @@ export function AccountPanel({ id, row, admin, receipt, embedded = false, onClos
     <aside className="card panel" aria-labelledby="acct-title">
       <div className="panel__head">
         <h2 id="acct-title" className="panel__title" tabIndex={-1}>{u ? personName(u.display_name) : t("accounts.title")}</h2>
-        {can("employee_directory_manage", "branch") && <BindingReviewChip subjectId={id} onOpen={() => setReviewOpen(true)} />}
+        {reviewChip}
         <Button variant="ghost" onClick={onClose} aria-label={t("common.closePanel")}><X size={16} aria-hidden /></Button>
       </div>
       {body}

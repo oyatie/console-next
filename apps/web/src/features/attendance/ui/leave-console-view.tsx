@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
@@ -11,6 +11,7 @@ import { accessRefusal } from "../../../reference/authz/domain/access";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
+import { DateField } from "../../../ui/date/date-field";
 import { EmptyState } from "../../../ui/empty-state";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
@@ -31,13 +32,13 @@ import {
   type PromotionTrack,
 } from "../api/leave-admin";
 import { AttendanceTabNav } from "./attendance-head";
-import { ISO_DATE_RE, parseDesignatedDates } from "./leave-designated-dates";
+import { ISO_DATE_RE, parseDesignatedDates } from "../domain/leave-designated-dates";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import s from "./attendance-console.module.css";
 
 type FilterMode = "all" | "promote";
 
-export function LeaveConsoleView({ baseline }: { baseline: () => ReactNode }) {
+export function LeaveConsoleView() {
   const access = useQuery(myAccessQuery);
   const canManage = Boolean(access.data && accessRefusal(access.data, { domain: "hr_basic", level: "edit" }) === null);
   const canReadDirectory = Boolean(access.data && accessRefusal(access.data, { domain: "hr_basic", level: "view" }) === null);
@@ -137,7 +138,6 @@ export function LeaveConsoleView({ baseline }: { baseline: () => ReactNode }) {
   return (
     <RegisterTotals
       q={q}
-      baseline={baseline}
       tabs={<AttendanceTabNav tab="leave" />}
       head={{
         title: t("attendance.title"),
@@ -255,16 +255,13 @@ export function LeaveConsoleView({ baseline }: { baseline: () => ReactNode }) {
                               </SelectInput>
                             )}
                           </Field>
-                          <Field label={t("attendance.leave.periodEndLabel")} required={true}>
-                            {(p) => (
-                              <TextInput
-                                {...p}
-                                type="date"
-                                value={leavePeriodEnd}
-                                onChange={(e) => setLeavePeriodEnd(e.target.value)}
-                              />
-                            )}
-                          </Field>
+                          <DateField
+                            label={t("attendance.leave.periodEndLabel")}
+                            required
+                            today={todayKst()}
+                            value={leavePeriodEnd}
+                            onChange={setLeavePeriodEnd}
+                          />
                           <Field label={t("attendance.leave.designatedDatesLabel")} required={false}>
                             {(p) => (
                               <TextInput

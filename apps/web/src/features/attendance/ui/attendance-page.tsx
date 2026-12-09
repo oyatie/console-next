@@ -80,7 +80,7 @@ export function ImportPage() {
 export function LeavePage() {
   return (
     <Suspense fallback={null}>
-      <LeaveConsoleView baseline={() => <AttendanceLayout>{() => <CloseTab />}</AttendanceLayout>} />
+      <LeaveConsoleView />
     </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { parseCatalogEntry, parseDraftRecord, parseSimulationOutcome } from "./policy";
+import { parseCatalogEntry, parseDraftRecord, parseSimulationOutcome } from "./api/policy";
 
 test("parseDraftRecord binds real backend wire fields including review_status and normalized_row", () => {
   const record = parseDraftRecord({

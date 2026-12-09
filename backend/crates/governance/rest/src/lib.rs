@@ -5,19 +5,16 @@
 //! domain rest crate; `build_router` merges it alongside the rest.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-mod auth;
+mod errors;
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
-use auth::authorize_governance;
 use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::{Json, Router};
-use console_governance_adapter_postgres::{
-    LifecyclePreflightQuery, PgGovernanceError, PgGovernanceStore,
-};
+use console_governance_adapter_postgres::{LifecyclePreflightQuery, PgGovernanceStore};
 use console_governance_application::{
     ApprovalDecision, ConfigureTransitionCommand, CreateApprovalCommand,
     DecidePendingApprovalCommand, OpenOverrideCommand,
@@ -25,10 +22,10 @@ use console_governance_application::{
 use console_governance_domain::{
     GateChainConfig, GateChainOutcome, LifecycleState, TransitionRequirements,
 };
-use console_kernel_core::{ErrorKind, KernelError, TraceContext};
+use console_kernel_core::TraceContext;
 use console_platform_auth::JwtVerifier;
-use console_platform_authz::Principal;
-use console_platform_db::DbError;
+use console_platform_authz::{Action, Feature, Principal, authorize_org_wide};
+use errors::RestError;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -250,102 +247,36 @@ async fn lifecycle_preflight(
 }
 
 // ---------------------------------------------------------------------------
-// Errors
+// Auth + request-context error mapping
 // ---------------------------------------------------------------------------
 
-#[derive(Debug)]
-pub(crate) struct RestError {
-    status: StatusCode,
-    kind: ErrorKind,
-    message: String,
+async fn authorize_governance(
+    state: &GovernanceRestState,
+    principal: Option<Extension<Principal>>,
+    headers: &HeaderMap,
+) -> Result<Principal, RestError> {
+    let principal = match principal {
+        Some(Extension(principal)) => principal,
+        None => principal_from_headers(state, headers).await?,
+    };
+    authorize_org_wide(&principal, Action::new(Feature::RoleManage))
+        .map_err(RestError::from_kernel)?;
+    Ok(principal)
 }
 
-impl RestError {
-    pub(crate) fn unauthorized(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::UNAUTHORIZED,
-            kind: ErrorKind::Forbidden,
-            message: message.into(),
-        }
-    }
-
-    pub(crate) fn unavailable(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::SERVICE_UNAVAILABLE,
-            kind: ErrorKind::Internal,
-            message: message.into(),
-        }
-    }
-
-    fn internal(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            kind: ErrorKind::Internal,
-            message: message.into(),
-        }
-    }
-
-    pub(crate) fn from_kernel(error: KernelError) -> Self {
-        Self {
-            status: status_for_error_kind(error.kind),
-            kind: error.kind,
-            message: error.message,
-        }
-    }
-
-    fn from_store(error: PgGovernanceError) -> Self {
-        match error {
-            PgGovernanceError::Domain(error) => Self::from_kernel(error),
-            PgGovernanceError::Db(error) => Self::from_db(error),
-        }
-    }
-
-    fn from_db(error: DbError) -> Self {
-        match error {
-            DbError::Unavailable(err) => {
-                tracing::warn!(error = %err, "governance database unavailable");
-                Self::unavailable("governance database unavailable")
-            }
-            DbError::Sqlx(sqlx::Error::RowNotFound) => {
-                Self::from_kernel(KernelError::not_found("row was not found"))
-            }
-            DbError::Sqlx(sqlx::Error::Database(err))
-                if err.code().is_some_and(|code| code == "23505") =>
-            {
-                // Never leak the constraint name (OWASP A05); log server-side.
-                tracing::error!(error = %err, "governance unique-constraint violation");
-                Self::from_kernel(KernelError::conflict("resource already exists"))
-            }
-            DbError::Sqlx(sqlx::Error::Database(err))
-                if err.code().is_some_and(|code| code == "23514") =>
-            {
-                // A CHECK violation (e.g. self-approval) — stable generic message.
-                tracing::error!(error = %err, "governance check-constraint violation");
-                Self::from_kernel(KernelError::forbidden(
-                    "operation violates a governance rule",
-                ))
-            }
-            DbError::Sqlx(err) => {
-                tracing::error!(error = %err, "database error");
-                Self::internal("internal server error")
-            }
-            DbError::Serialize(err) => {
-                tracing::error!(error = %err, "serialization error");
-                Self::internal("internal server error")
-            }
-            DbError::CodeIssuance(err) => {
-                tracing::error!(error = %err, "object-code issuance error");
-                Self::internal("internal server error")
-            }
-        }
-    }
-
-    fn code(&self) -> &'static str {
-        self.kind.code()
-    }
+async fn principal_from_headers(
+    state: &GovernanceRestState,
+    headers: &HeaderMap,
+) -> Result<Principal, RestError> {
+    let verifier = state.jwt_verifier.as_ref().ok_or_else(|| {
+        RestError::unavailable("JWT verification is not configured for governance API")
+    })?;
+    console_platform_request_context::resolve_principal(verifier, state.store.pool(), headers)
+        .await
+        .map_err(rest_error_from_request_context)
 }
 
-pub(crate) fn rest_error_from_request_context(
+fn rest_error_from_request_context(
     err: console_platform_request_context::RequestContextError,
 ) -> RestError {
     use console_platform_request_context::RequestContextError as E;
@@ -363,37 +294,6 @@ pub(crate) fn rest_error_from_request_context(
             RestError::unauthorized(format!("token claim is invalid: {message}"))
         }
     }
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorBody {
-    error: ErrorPayload,
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorPayload {
-    code: &'static str,
-    message: String,
-}
-
-impl IntoResponse for RestError {
-    fn into_response(self) -> Response {
-        let code = self.code();
-        (
-            self.status,
-            Json(ErrorBody {
-                error: ErrorPayload {
-                    code,
-                    message: self.message,
-                },
-            }),
-        )
-            .into_response()
-    }
-}
-
-fn status_for_error_kind(kind: ErrorKind) -> StatusCode {
-    StatusCode::from_u16(kind.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 #[cfg(test)]

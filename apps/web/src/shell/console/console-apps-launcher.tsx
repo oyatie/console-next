@@ -133,6 +133,7 @@ export function ConsoleAppsLauncher({
   return (
     <div className={m.appsWrap}>
       <button
+        id="console-apps-trigger"
         ref={btnRef}
         type="button"
         className={m.appsBtn}

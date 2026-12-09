@@ -65,7 +65,7 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
                 retrieved_on: statutory_instruments_retrieved_on(),
             },
             share_instrument: Some(fifty_fifty_share_instrument()),
-            provenance: "요율은 2026-01-01 시행본을 eflaw로 직접 읽음 (법령ID 002813, MST 280453, 대통령령 제35931호) — 제44조제1항의 최종 개정은 2025.12.23이며 제36116호(시행 2026-02-19)는 이 조문을 건드리지 않았다. 종전 인용 「제36116호, 시행 2026-02-19」은 이 행의 effective_from(2026-01-01)보다 7주 늦은 문서였다. 50/50 분담(제76조제1항)과 10원 절사(제107조)는 이 행의 effective_from에 시행 중인 슬라이스에서 읽음 — MST 265877, efYd 20250423, 법률 제20505호. 종전 인용 「법률 제21065호」는 시행 2026-01-02로 이 행보다 하루 늦은 슬라이스였다. 총액은 10원 절사 후 상·하한 고시로 클램프하며, 근로자 부담 절반은 제107조·국고금관리법 제47조제1항 및 근로기준법 제43조에 따라 10원 미만 절사하고 잔여분은 사업주가 부담한다.",
+            provenance: "2026-01-01 NHIA Enforcement Decree Art. 44(1) (Presidential Decree No. 35931, rate 719/10,000), NHIA Art. 76(1) (50/50 split) and Art. 107 / National Treasury Management Act Art. 47(1) (Act No. 20505). Total premium truncates below 10 KRW then clamps to statutory band; employee half-share truncates below 10 KRW (LSA Art. 43 worker protection) and employer absorbs the 10-KRW residual.",
         },
         // Long-term care's basis is the health insurance premium amount, and
         // its ratio is EXACT (9,448/71,900) until Article 9(1)'s round-half-up

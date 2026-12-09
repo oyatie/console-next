@@ -110,7 +110,7 @@ export function RosterConsole({
   const rangeTotal = total ?? displayedRows.length;
   const missingViewCount = displayedRows.filter(e => e.register_review_required || e.identity_review_required || !e.employment_type).length;
   const empTypeCount = (code: EmpType) =>
-    r.facets
+    r.facets?.employment_type
       ? (r.facets.employment_type.find(item => item.value === code)?.count ?? 0)
       : displayedRows.filter(e => e.employment_type === code).length;
   const openPerson = open ? r.rows.find(e => e.id === open) : undefined;

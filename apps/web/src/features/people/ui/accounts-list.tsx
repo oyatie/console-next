@@ -151,7 +151,7 @@ export function Accounts({ sel, tabs, switcher }: { sel?: string; tabs?: ReactNo
         sel
           ? {
               id: sel,
-              label: t("accounts.title"),
+              label: selectedRow ? personName(selectedRow.display_name) : t("accounts.title"),
               title: selectedRow ? personName(selectedRow.display_name) : t("accounts.title"),
               closeLabel: t("common.closePanel"),
               onClose: () => set({ sel: undefined }),

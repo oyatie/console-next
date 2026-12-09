@@ -16,7 +16,7 @@ mod auth;
 mod bulk;
 mod limits;
 mod store;
-use auth::{authorize_admin, decision_entry};
+pub(crate) use auth::{RestError, authorize_admin, decision_entry};
 use bulk::authorize_bulk;
 
 pub use store::{
@@ -29,14 +29,13 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use console_kernel_core::{ErrorKind, KernelError};
+use console_kernel_core::KernelError;
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::Principal;
 use console_platform_authz::cedar_pbac::authoring::{
     AuthoredPolicy, NoCodeBlocks, SimRequest, SimResource, SimSubject, SimulationOutcome,
     simulate as simulate_policies,
 };
-use console_platform_db::DbError;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -365,109 +364,36 @@ async fn list_decisions(
 }
 
 // ---------------------------------------------------------------------------
-// Errors
+// Auth helpers
 // ---------------------------------------------------------------------------
 
-#[derive(Debug)]
-pub(crate) struct RestError {
-    code: Option<&'static str>,
-    status: StatusCode,
-    kind: ErrorKind,
-    message: String,
-}
-
-impl RestError {
-    fn unavailable(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::SERVICE_UNAVAILABLE,
-            code: None,
-            kind: ErrorKind::Internal,
-            message: message.into(),
+pub(crate) fn rest_error_from_request_context(
+    err: console_platform_request_context::RequestContextError,
+) -> RestError {
+    use console_platform_request_context::RequestContextError as E;
+    match err {
+        E::VerifierUnavailable => {
+            RestError::unavailable("JWT verification is not configured for policy API")
         }
-    }
-
-    fn unauthorized(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::UNAUTHORIZED,
-            code: None,
-            kind: ErrorKind::Forbidden,
-            message: message.into(),
+        E::WrongTokenTier => RestError::unauthorized("token tier is not valid for this route"),
+        E::AccessScope(error) => RestError::from_kernel(error),
+        E::BranchScope(message) | E::EffectivePolicy(message) => RestError::internal(message),
+        E::MissingOrg => RestError::internal("no tenant context is bound to the current request"),
+        E::MissingBearer => RestError::unauthorized("missing or malformed bearer token"),
+        E::InvalidToken => RestError::unauthorized("invalid bearer token"),
+        E::InvalidClaim(message) => {
+            RestError::unauthorized(format!("token claim is invalid: {message}"))
         }
-    }
-
-    fn internal(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            code: None,
-            kind: ErrorKind::Internal,
-            message: message.into(),
-        }
-    }
-
-    fn from_kernel(error: KernelError) -> Self {
-        Self {
-            status: status_for_error_kind(error.kind),
-            code: error.code,
-            kind: error.kind,
-            message: error.message,
-        }
-    }
-
-    fn from_store(error: PgCedarError) -> Self {
-        match error {
-            PgCedarError::Domain(error) => Self::from_kernel(error),
-            PgCedarError::Db(error) => Self::from_db(error),
-            // A missing command pool is a deployment fault, not a client fault.
-            // 500 would be indistinguishable from a real database error.
-            PgCedarError::CommandUnavailable => {
-                Self::unavailable("cedar policy command database is not configured or unavailable")
-            }
-        }
-    }
-
-    fn from_db(error: DbError) -> Self {
-        match error {
-            DbError::Unavailable(err) => {
-                tracing::warn!(error = %err, "cedar policy database unavailable");
-                Self::unavailable("cedar policy database unavailable")
-            }
-            DbError::Sqlx(sqlx::Error::RowNotFound) => {
-                Self::from_kernel(KernelError::not_found("row was not found"))
-            }
-            DbError::Sqlx(sqlx::Error::Database(err))
-                if err.code().is_some_and(|code| code == "23505") =>
-            {
-                tracing::error!(error = %err, "cedar policy unique-constraint violation");
-                Self::from_kernel(KernelError::conflict("resource already exists"))
-            }
-            DbError::Sqlx(sqlx::Error::Database(err))
-                if err.code().is_some_and(|code| code == "23514") =>
-            {
-                tracing::error!(error = %err, "cedar policy check-constraint violation");
-                Self::from_kernel(KernelError::forbidden("operation violates a policy rule"))
-            }
-            DbError::Sqlx(err) => {
-                tracing::error!(error = %err, "database error");
-                Self::internal("internal server error")
-            }
-            DbError::Serialize(err) => {
-                tracing::error!(error = %err, "serialization error");
-                Self::internal("internal server error")
-            }
-            DbError::CodeIssuance(err) => {
-                tracing::error!(error = %err, "object-code issuance error");
-                Self::internal("internal server error")
-            }
-        }
-    }
-
-    fn code(&self) -> &'static str {
-        self.code.unwrap_or(self.kind.code())
     }
 }
 
-pub(crate) fn status_for_error_kind(kind: ErrorKind) -> StatusCode {
-    StatusCode::from_u16(kind.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
+pub(crate) fn check_legacy_role_manage(
+    principal: &console_platform_authz::Principal,
+) -> Result<(), KernelError> {
+    console_platform_authz::authorize_org_wide(
+        principal,
+        console_platform_authz::Action::new(console_platform_authz::Feature::RoleManage),
+    )
 }
 
 #[cfg(test)]
