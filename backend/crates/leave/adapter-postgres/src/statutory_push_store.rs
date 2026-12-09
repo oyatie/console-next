@@ -107,8 +107,7 @@ impl PgLeaveStore {
                       track, leave_period_end, inbox_doc_id, legal_basis, created_by) \
                      VALUES ($1, NULLIF(current_setting('app.current_org', true), '')::uuid, \
                              $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
-                     ON CONFLICT (org_id, target_employee_id, kind, round, track, leave_period_end) \
-                     WHERE track IS NOT NULL AND leave_period_end IS NOT NULL DO NOTHING \
+                     ON CONFLICT DO NOTHING \
                      RETURNING id",
                 )
                 .bind(row.id.as_uuid())
@@ -182,7 +181,10 @@ impl PgLeaveStore {
                        FROM leave_promotions p \
                        JOIN inbox_docs d ON d.id = p.inbox_doc_id AND d.org_id = p.org_id \
                       WHERE p.target_employee_id = $1 AND p.kind = $2 AND p.round = $3 \
-                        AND p.track = $4 AND p.leave_period_end = $5",
+                        AND ((p.track = $4 AND p.leave_period_end = $5) \
+                             OR (p.track IS NULL AND p.leave_period_end IS NULL)) \
+                      ORDER BY (p.track IS NOT NULL) DESC, p.created_at DESC \
+                      LIMIT 1",
                 )
                 .bind(target_employee_id)
                 .bind(kind)
@@ -204,5 +206,43 @@ impl PgLeaveStore {
             })
         })
         .transpose()
+    }
+
+    pub(super) async fn legacy_promotion_slot_occupied(
+        &self,
+        org: OrgId,
+        target_employee_id: uuid::Uuid,
+        kind: &str,
+        round: i16,
+    ) -> Result<bool, PgLeaveError> {
+        let kind = kind.to_owned();
+        with_org_conn::<_, _, PgLeaveError>(&self.pool, org, move |tx| {
+            Box::pin(async move {
+                Ok(sqlx::query_scalar::<_, bool>(
+                    "SELECT EXISTS ( \
+                         SELECT 1 \
+                           FROM leave_promotions p \
+                          WHERE p.target_employee_id = $1 \
+                            AND p.kind = $2 \
+                            AND p.round = $3 \
+                            AND EXISTS ( \
+                                SELECT 1 \
+                                  FROM pg_constraint con \
+                                  JOIN pg_class rel ON rel.oid = con.conrelid \
+                                  JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace \
+                                 WHERE nsp.nspname = 'public' \
+                                   AND rel.relname = 'leave_promotions' \
+                                   AND con.conname = 'leave_promotions_org_id_target_employee_id_kind_round_key' \
+                            ) \
+                     )",
+                )
+                .bind(target_employee_id)
+                .bind(kind)
+                .bind(round)
+                .fetch_one(tx.as_mut())
+                .await?)
+            })
+        })
+        .await
     }
 }

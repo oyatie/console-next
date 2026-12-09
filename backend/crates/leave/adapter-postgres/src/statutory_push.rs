@@ -27,8 +27,11 @@ impl PgLeaveStore {
     /// notice: deliver the receipt-gated document into the target's personal
     /// inbox and record the push.
     ///
-    /// Idempotent per `(org, target, kind, round, track, leave_period_end)` so
-    /// multi-year statutory promotion cycles do not collide across use periods.
+    /// Idempotent per `(org, target, kind, round, track, leave_period_end)`.
+    /// While `leave_promotions_org_id_target_employee_id_kind_round_key` is
+    /// retained through the rolling rollout and rollback window, a push for a
+    /// different leave period fails closed with a conflict until a follow-up
+    /// contract migration retires that legacy constraint.
     pub async fn statutory_push(
         &self,
         command: StatutoryPushCommand,
@@ -72,6 +75,13 @@ impl PgLeaveStore {
                 ap_run_id: None,
                 ap_submission: ApSubmission::PendingEngineDefinition,
             });
+        }
+
+        if self
+            .legacy_promotion_slot_occupied(org, command.target_employee_id, kind, slot_round)
+            .await?
+        {
+            return Err(legacy_slot_conflict());
         }
 
         let predecessor = match (command.kind, command.round) {
@@ -194,7 +204,7 @@ impl PgLeaveStore {
                 actor: Some(command.actor),
                 recipient: command.target_user_id,
                 doc,
-                dedup_key: Some(dedup_key),
+                dedup_key: Some(dedup_key.clone()),
                 trace: command.trace.clone(),
                 occurred_at: command.occurred_at,
             })
@@ -249,7 +259,7 @@ impl PgLeaveStore {
 
         let push = match existing_id {
             Ok(PromotionInsert::Inserted) => (id, inbox_doc_id),
-            Ok(PromotionInsert::Duplicate) => self
+            Ok(PromotionInsert::Duplicate) => match self
                 .find_promotion(
                     org,
                     command.target_employee_id,
@@ -259,10 +269,13 @@ impl PgLeaveStore {
                     command.leave_period_end,
                 )
                 .await?
-                .map(|record| (record.id, record.inbox_doc_id))
-                .ok_or_else(|| {
-                    KernelError::internal("duplicate push but no existing promotion row")
-                })?,
+            {
+                Some(record) => {
+                    ensure_same_period(&record, &dedup_key, "이 단계의 §61 통지가")?;
+                    (record.id, record.inbox_doc_id)
+                }
+                None => return Err(legacy_slot_conflict()),
+            },
             Err(other) => return Err(other),
         };
 
@@ -276,4 +289,13 @@ impl PgLeaveStore {
             ap_submission: ApSubmission::PendingEngineDefinition,
         })
     }
+}
+
+fn legacy_slot_conflict() -> PgLeaveError {
+    KernelError::conflict(
+        "an existing statutory leave promotion for another leave period occupies the legacy \
+         unique slot until the follow-up contract migration retires \
+         leave_promotions_org_id_target_employee_id_kind_round_key",
+    )
+    .into()
 }

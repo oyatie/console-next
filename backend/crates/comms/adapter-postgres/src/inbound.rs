@@ -8,11 +8,41 @@ use sqlx::{Postgres, Transaction};
 
 use crate::{
     PgMailError, PgMailStore, advance_folder_cursor_tx, insert_attachment_tx,
-    insert_inbound_message_tx, message_id_seen, resolve_inbound_thread_tx,
-    update_thread_aggregate_tx,
+    insert_inbound_message_tx, resolve_inbound_thread_tx, update_thread_aggregate_tx,
 };
 
 impl PgMailStore {
+    pub(super) async fn advance_folder_cursor_inner(
+        &self,
+        org: OrgId,
+        folder_id: uuid::Uuid,
+        uid_validity: i64,
+        last_seen_uid: i64,
+    ) -> Result<(), PgMailError> {
+        let clamped_uid = last_seen_uid.max(0);
+        with_org_conn::<_, (), PgMailError>(&self.pool, org, move |tx| {
+            Box::pin(async move {
+                sqlx::query(
+                    r#"
+                    UPDATE email_folders
+                    SET last_seen_uid = GREATEST(last_seen_uid, $1),
+                        last_synced_at = now(),
+                        updated_at = now()
+                    WHERE id = $2
+                      AND uid_validity = $3
+                    "#,
+                )
+                .bind(clamped_uid)
+                .bind(folder_id)
+                .bind(uid_validity)
+                .execute(tx.as_mut())
+                .await?;
+                Ok(())
+            })
+        })
+        .await
+    }
+
     pub(super) async fn upsert_inbound_inner(
         &self,
         org: OrgId,
@@ -204,4 +234,21 @@ async fn stage_receipt_tx(
     }
 
     Ok((true, None))
+}
+
+/// True when a message with `message_id` already exists for this account (the
+/// secondary dedupe — a Sent copy mirrored under another folder, etc.).
+async fn message_id_seen(
+    tx: &mut Transaction<'_, Postgres>,
+    account_uuid: uuid::Uuid,
+    message_id: &str,
+) -> Result<bool, PgMailError> {
+    let exists: Option<uuid::Uuid> = sqlx::query_scalar(
+        "SELECT id FROM email_messages WHERE account_id = $1 AND message_id = $2 LIMIT 1",
+    )
+    .bind(account_uuid)
+    .bind(message_id)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    Ok(exists.is_some())
 }

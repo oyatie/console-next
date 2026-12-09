@@ -2,18 +2,29 @@
 use async_imap::Session;
 use async_imap::types::{Fetch, Flag, Name};
 use console_comms_application::{
-    FetchedMessage, ImapFolder, ImapSelect, ImapSession, MailFuture, MailServiceError,
-    SYNC_FETCH_ITEMS,
+    FetchMessageOutcome, FetchedMessage, ImapFolder, ImapSelect, ImapSession, MailFuture,
+    MailServiceError,
 };
 use console_comms_domain::FolderRole;
 use futures::StreamExt;
 use time::OffsetDateTime;
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use crate::bounded_stream::{BoundedImapStream, ReadBudget};
 use crate::parse::{self, MessageFlags};
 
 const COMMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 const MAX_RAW_MESSAGE_BYTES: u32 = console_comms_application::MAX_PREPARED_MAIL_BYTES as u32;
+const FETCH_RESPONSE_HEADROOM_BYTES: u64 = 256 * 1024;
+
+fn bounded_body_fetch_items(max_bytes: u32) -> String {
+    let probe_bytes = u64::from(max_bytes) + 1;
+    format!("(UID FLAGS INTERNALDATE BODY.PEEK[]<0.{probe_bytes}>)")
+}
+
+const fn fetch_response_budget(max_bytes: u32) -> u64 {
+    max_bytes as u64 + FETCH_RESPONSE_HEADROOM_BYTES
+}
 
 async fn with_timeout<R, F>(code: &'static str, fut: F) -> Result<R, MailServiceError>
 where
@@ -26,16 +37,37 @@ where
 
 /// An authenticated IMAP session driving one account's mailbox.
 pub(super) struct AsyncImapSession<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug> {
-    // `Option` so `logout` can take ownership of the session (async-imap's logout
-    // consumes `&mut self` but the Drop ordering is simplest with a take()).
-    pub(super) session: Option<Session<T>>,
+    // `Option` so `logout` or a hard-cap abort can drop and close the session.
+    pub(super) session: Option<Session<BoundedImapStream<T>>>,
+    pub(super) read_budget: ReadBudget,
 }
 
 impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug> AsyncImapSession<T> {
-    fn session_mut(&mut self) -> Result<&mut Session<T>, MailServiceError> {
+    pub(super) fn new(session: Session<BoundedImapStream<T>>, read_budget: ReadBudget) -> Self {
+        Self {
+            session: Some(session),
+            read_budget,
+        }
+    }
+
+    fn session_mut(&mut self) -> Result<&mut Session<BoundedImapStream<T>>, MailServiceError> {
         self.session.as_mut().ok_or(MailServiceError::Transport {
             code: "session_closed",
         })
+    }
+
+    fn fetch_error(&mut self) -> MailServiceError {
+        if self.read_budget.was_exceeded() {
+            // Drop the desynced socket so no subsequent command reuses it.
+            self.session = None;
+            MailServiceError::Transport {
+                code: "fetch_response_too_large",
+            }
+        } else {
+            MailServiceError::Transport {
+                code: "fetch_failed",
+            }
+        }
     }
 }
 
@@ -124,45 +156,72 @@ impl<T: AsyncRead + AsyncWrite + Unpin + std::fmt::Debug + Send> ImapSession
     fn fetch_message(
         &mut self,
         uid: u32,
-    ) -> MailFuture<'_, Result<Option<FetchedMessage>, MailServiceError>> {
+    ) -> MailFuture<'_, Result<FetchMessageOutcome, MailServiceError>> {
         Box::pin(with_timeout("fetch_timeout", async move {
-            let mut size_stream = self
-                .session_mut()?
-                .uid_fetch(uid.to_string(), "(UID RFC822.SIZE)")
-                .await
-                .map_err(|_| MailServiceError::Transport {
-                    code: "fetch_failed",
-                })?;
+            let _budget_guard = self
+                .read_budget
+                .arm(fetch_response_budget(MAX_RAW_MESSAGE_BYTES));
+
             let mut declared_size = None;
-            while let Some(item) = size_stream.next().await {
-                let fetch = item.map_err(|_| MailServiceError::Transport {
-                    code: "fetch_failed",
-                })?;
-                if fetch.uid == Some(uid) && fetch.size.is_some() {
-                    declared_size = fetch.size;
+            let preflight_res = async {
+                let mut size_stream = self
+                    .session_mut()
+                    .map_err(Some)?
+                    .uid_fetch(uid.to_string(), "(UID RFC822.SIZE)")
+                    .await
+                    .map_err(|_| None)?;
+                while let Some(item) = size_stream.next().await {
+                    let fetch = item.map_err(|_| None)?;
+                    if fetch.uid == Some(uid) && fetch.size.is_some() {
+                        declared_size = fetch.size;
+                    }
                 }
+                Ok::<(), Option<MailServiceError>>(())
             }
-            drop(size_stream);
-            if declared_size.is_some_and(|bytes| bytes > MAX_RAW_MESSAGE_BYTES) {
-                return Ok(None);
+            .await;
+            if let Err(err) = preflight_res {
+                return Err(err.unwrap_or_else(|| self.fetch_error()));
             }
-            let mut stream = self
-                .session_mut()?
-                .uid_fetch(uid.to_string(), SYNC_FETCH_ITEMS)
-                .await
-                .map_err(|_| MailServiceError::Transport {
-                    code: "fetch_failed",
-                })?;
-            let mut message = None;
-            while let Some(item) = stream.next().await {
-                let fetch = item.map_err(|_| MailServiceError::Transport {
-                    code: "fetch_failed",
-                })?;
-                if fetch.uid == Some(uid) && fetch.body().is_some() {
-                    message = fetched_to_message(uid, &fetch);
+            if let Some(bytes) = declared_size
+                && bytes > MAX_RAW_MESSAGE_BYTES
+            {
+                return Ok(FetchMessageOutcome::SkippedOversized {
+                    uid,
+                    size_bytes: bytes,
+                });
+            }
+
+            let fetch_items = bounded_body_fetch_items(MAX_RAW_MESSAGE_BYTES);
+            let mut outcome = FetchMessageOutcome::Missing;
+            let body_res = async {
+                let mut stream = self
+                    .session_mut()
+                    .map_err(Some)?
+                    .uid_fetch(uid.to_string(), &fetch_items)
+                    .await
+                    .map_err(|_| None)?;
+                while let Some(item) = stream.next().await {
+                    let fetch = item.map_err(|_| None)?;
+                    if fetch.uid == Some(uid)
+                        && let Some(body) = fetch.body()
+                    {
+                        if body.len() > MAX_RAW_MESSAGE_BYTES as usize {
+                            outcome = FetchMessageOutcome::SkippedOversized {
+                                uid,
+                                size_bytes: u32::try_from(body.len()).unwrap_or(u32::MAX),
+                            };
+                        } else if let Some(msg) = fetched_to_message(uid, &fetch) {
+                            outcome = FetchMessageOutcome::Message(msg);
+                        }
+                    }
                 }
+                Ok::<(), Option<MailServiceError>>(())
             }
-            Ok(message)
+            .await;
+            if let Err(err) = body_res {
+                return Err(err.unwrap_or_else(|| self.fetch_error()));
+            }
+            Ok(outcome)
         }))
     }
 
@@ -317,6 +376,7 @@ mod tests {
             let head = b"From: a@example.org\r\nSubject: Photo\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=parts\r\n\r\n--parts\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=photo.bin\r\n\r\n";
             let tail = b"\r\n--parts--\r\n";
             let chunk = [b'x'; 16 * 1024];
+            let expected_items = bounded_body_fetch_items(MAX_RAW_MESSAGE_BYTES);
             for uid in 1..=MESSAGES {
                 let size = head.len() + PART_BYTES + tail.len();
                 let preflight = commands.next_line().await.unwrap().unwrap();
@@ -333,11 +393,11 @@ mod tests {
                     .unwrap();
 
                 let fetch = commands.next_line().await.unwrap().unwrap();
-                assert!(fetch.ends_with(&format!("UID FETCH {uid} {SYNC_FETCH_ITEMS}")));
+                assert!(fetch.ends_with(&format!("UID FETCH {uid} {expected_items}")));
                 let tag = fetch.split_whitespace().next().unwrap();
                 write
                     .write_all(
-                        format!("* {uid} FETCH (UID {uid} FLAGS () BODY[] {{{size}}}\r\n")
+                        format!("* {uid} FETCH (UID {uid} FLAGS () BODY[]<0> {{{size}}}\r\n")
                             .as_bytes(),
                     )
                     .await
@@ -354,17 +414,19 @@ mod tests {
             }
         });
 
-        let session = async_imap::Client::new(client)
+        let (stream, read_budget) = BoundedImapStream::new(client);
+        let session = async_imap::Client::new(stream)
             .login("tester", "fixture")
             .await
             .unwrap();
-        let mut imap = AsyncImapSession {
-            session: Some(session),
-        };
+        let mut imap = AsyncImapSession::new(session, read_budget);
         let uids = imap.uids_since(0, MESSAGES).await.unwrap();
         assert_eq!(uids, (1..=MESSAGES).collect::<Vec<_>>());
         for uid in uids {
-            let message = imap.fetch_message(uid).await.unwrap().unwrap();
+            let FetchMessageOutcome::Message(message) = imap.fetch_message(uid).await.unwrap()
+            else {
+                panic!("expected parsed message for uid {uid}");
+            };
             assert_eq!(message.imap_uid, uid);
             assert_eq!(message.attachments.len(), 1);
             assert_eq!(message.attachments[0].bytes.len(), PART_BYTES);
@@ -376,6 +438,7 @@ mod tests {
     async fn oversized_rfc822_message_is_skipped_before_fetching_body() {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+        let huge = MAX_RAW_MESSAGE_BYTES + 1;
         let (client, server) = tokio::io::duplex(8 * 1024);
         let server = tokio::spawn(async move {
             let (read, mut write) = tokio::io::split(server);
@@ -390,7 +453,6 @@ mod tests {
             let preflight = commands.next_line().await.unwrap().unwrap();
             assert!(preflight.ends_with("UID FETCH 7 (UID RFC822.SIZE)"));
             let preflight_tag = preflight.split_whitespace().next().unwrap();
-            let huge = MAX_RAW_MESSAGE_BYTES + 1;
             write
                 .write_all(
                     format!("* 7 FETCH (UID 7 RFC822.SIZE {huge})\r\n{preflight_tag} OK size\r\n")
@@ -404,15 +466,278 @@ mod tests {
             );
         });
 
-        let session = async_imap::Client::new(client)
+        let (stream, read_budget) = BoundedImapStream::new(client);
+        let session = async_imap::Client::new(stream)
             .login("tester", "fixture")
             .await
             .unwrap();
-        let mut imap = AsyncImapSession {
-            session: Some(session),
-        };
-        assert!(imap.fetch_message(7).await.unwrap().is_none());
+        let mut imap = AsyncImapSession::new(session, read_budget);
+        assert!(matches!(
+            imap.fetch_message(7).await.unwrap(),
+            FetchMessageOutcome::SkippedOversized {
+                uid: 7,
+                size_bytes,
+            } if size_bytes == huge
+        ));
         drop(imap);
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn missing_uid_returns_missing_outcome() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let expected_items = bounded_body_fetch_items(MAX_RAW_MESSAGE_BYTES);
+        let (client, server) = tokio::io::duplex(8 * 1024);
+        let server = tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server);
+            let mut commands = BufReader::new(read).lines();
+            let login = commands.next_line().await.unwrap().unwrap();
+            let tag = login.split_whitespace().next().unwrap();
+            write
+                .write_all(format!("{tag} OK logged in\r\n").as_bytes())
+                .await
+                .unwrap();
+
+            let preflight = commands.next_line().await.unwrap().unwrap();
+            assert!(preflight.ends_with("UID FETCH 9 (UID RFC822.SIZE)"));
+            let preflight_tag = preflight.split_whitespace().next().unwrap();
+            write
+                .write_all(format!("{preflight_tag} OK empty\r\n").as_bytes())
+                .await
+                .unwrap();
+
+            let fetch = commands.next_line().await.unwrap().unwrap();
+            assert!(fetch.ends_with(&format!("UID FETCH 9 {expected_items}")));
+            let fetch_tag = fetch.split_whitespace().next().unwrap();
+            write
+                .write_all(format!("{fetch_tag} OK empty\r\n").as_bytes())
+                .await
+                .unwrap();
+        });
+
+        let (stream, read_budget) = BoundedImapStream::new(client);
+        let session = async_imap::Client::new(stream)
+            .login("tester", "fixture")
+            .await
+            .unwrap();
+        let mut imap = AsyncImapSession::new(session, read_budget);
+        assert!(matches!(
+            imap.fetch_message(9).await.unwrap(),
+            FetchMessageOutcome::Missing
+        ));
+        drop(imap);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn normal_message_with_omitted_size_parses_partial_body() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let expected_items = bounded_body_fetch_items(MAX_RAW_MESSAGE_BYTES);
+        let raw = b"From: sender@example.org\r\nTo: rcpt@example.org\r\nSubject: Hello\r\n\r\nBody text\r\n";
+        let (client, server) = tokio::io::duplex(8 * 1024);
+        let server = tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server);
+            let mut commands = BufReader::new(read).lines();
+            let login = commands.next_line().await.unwrap().unwrap();
+            let tag = login.split_whitespace().next().unwrap();
+            write
+                .write_all(format!("{tag} OK logged in\r\n").as_bytes())
+                .await
+                .unwrap();
+
+            let preflight = commands.next_line().await.unwrap().unwrap();
+            assert!(preflight.ends_with("UID FETCH 10 (UID RFC822.SIZE)"));
+            let preflight_tag = preflight.split_whitespace().next().unwrap();
+            write
+                .write_all(
+                    format!("* 10 FETCH (UID 10)\r\n{preflight_tag} OK no size\r\n").as_bytes(),
+                )
+                .await
+                .unwrap();
+
+            let fetch = commands.next_line().await.unwrap().unwrap();
+            assert!(fetch.ends_with(&format!("UID FETCH 10 {expected_items}")));
+            let fetch_tag = fetch.split_whitespace().next().unwrap();
+            write
+                .write_all(
+                    format!(
+                        "* 10 FETCH (UID 10 FLAGS (\\Seen) BODY[]<0> {{{}}}\r\n",
+                        raw.len()
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+            write.write_all(raw).await.unwrap();
+            write
+                .write_all(format!(")\r\n{fetch_tag} OK body\r\n").as_bytes())
+                .await
+                .unwrap();
+        });
+
+        let (stream, read_budget) = BoundedImapStream::new(client);
+        let session = async_imap::Client::new(stream)
+            .login("tester", "fixture")
+            .await
+            .unwrap();
+        let mut imap = AsyncImapSession::new(session, read_budget);
+        let FetchMessageOutcome::Message(msg) = imap.fetch_message(10).await.unwrap() else {
+            panic!("expected parsed message");
+        };
+        assert_eq!(msg.imap_uid, 10);
+        assert_eq!(msg.subject, "Hello");
+        assert!(msg.seen);
+        drop(imap);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn understated_size_is_skipped_via_bounded_partial_fetch() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let expected_items = bounded_body_fetch_items(MAX_RAW_MESSAGE_BYTES);
+        let actual_len = MAX_RAW_MESSAGE_BYTES as usize + 1;
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        let server = tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server);
+            let mut commands = BufReader::new(read).lines();
+            let login = commands.next_line().await.unwrap().unwrap();
+            let tag = login.split_whitespace().next().unwrap();
+            write
+                .write_all(format!("{tag} OK logged in\r\n").as_bytes())
+                .await
+                .unwrap();
+
+            let preflight = commands.next_line().await.unwrap().unwrap();
+            assert!(preflight.ends_with("UID FETCH 11 (UID RFC822.SIZE)"));
+            let preflight_tag = preflight.split_whitespace().next().unwrap();
+            write
+                .write_all(
+                    format!("* 11 FETCH (UID 11 RFC822.SIZE 100)\r\n{preflight_tag} OK lied\r\n")
+                        .as_bytes(),
+                )
+                .await
+                .unwrap();
+
+            let fetch = commands.next_line().await.unwrap().unwrap();
+            assert!(fetch.ends_with(&format!("UID FETCH 11 {expected_items}")));
+            let fetch_tag = fetch.split_whitespace().next().unwrap();
+            write
+                .write_all(
+                    format!("* 11 FETCH (UID 11 FLAGS () BODY[]<0> {{{actual_len}}}\r\n")
+                        .as_bytes(),
+                )
+                .await
+                .unwrap();
+            let chunk = [b'a'; 16 * 1024];
+            let mut remaining = actual_len;
+            while remaining >= chunk.len() {
+                write.write_all(&chunk).await.unwrap();
+                remaining -= chunk.len();
+            }
+            if remaining > 0 {
+                write.write_all(&chunk[..remaining]).await.unwrap();
+            }
+            write
+                .write_all(format!(")\r\n{fetch_tag} OK body\r\n").as_bytes())
+                .await
+                .unwrap();
+        });
+
+        let (stream, read_budget) = BoundedImapStream::new(client);
+        let session = async_imap::Client::new(stream)
+            .login("tester", "fixture")
+            .await
+            .unwrap();
+        let mut imap = AsyncImapSession::new(session, read_budget);
+        assert!(matches!(
+            imap.fetch_message(11).await.unwrap(),
+            FetchMessageOutcome::SkippedOversized {
+                uid: 11,
+                size_bytes,
+            } if size_bytes as usize == actual_len
+        ));
+        drop(imap);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn rogue_server_ignoring_partial_bound_is_aborted_at_transport_cap() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let expected_items = bounded_body_fetch_items(MAX_RAW_MESSAGE_BYTES);
+        let cap = fetch_response_budget(MAX_RAW_MESSAGE_BYTES);
+        let rogue_len = cap + 8 * 1024 * 1024;
+        let bytes_written = Arc::new(AtomicU64::new(0));
+        let bytes_written_server = Arc::clone(&bytes_written);
+
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        let server = tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server);
+            let mut commands = BufReader::new(read).lines();
+            let login = commands.next_line().await.unwrap().unwrap();
+            let tag = login.split_whitespace().next().unwrap();
+            write
+                .write_all(format!("{tag} OK logged in\r\n").as_bytes())
+                .await
+                .unwrap();
+
+            let preflight = commands.next_line().await.unwrap().unwrap();
+            let preflight_tag = preflight.split_whitespace().next().unwrap();
+            write
+                .write_all(
+                    format!("* 12 FETCH (UID 12 RFC822.SIZE 64)\r\n{preflight_tag} OK size\r\n")
+                        .as_bytes(),
+                )
+                .await
+                .unwrap();
+
+            let fetch = commands.next_line().await.unwrap().unwrap();
+            assert!(fetch.ends_with(&format!("UID FETCH 12 {expected_items}")));
+            let header = format!("* 12 FETCH (UID 12 FLAGS () BODY[] {{{rogue_len}}}\r\n");
+            if write.write_all(header.as_bytes()).await.is_err() {
+                return;
+            }
+            let chunk = [b'z'; 16 * 1024];
+            let mut remaining = rogue_len;
+            while remaining > 0 {
+                let to_send = usize::try_from(remaining.min(chunk.len() as u64)).unwrap();
+                if write.write_all(&chunk[..to_send]).await.is_err() {
+                    break;
+                }
+                bytes_written_server.fetch_add(to_send as u64, Ordering::Relaxed);
+                remaining -= to_send as u64;
+            }
+        });
+
+        let (stream, read_budget) = BoundedImapStream::new(client);
+        let session = async_imap::Client::new(stream)
+            .login("tester", "fixture")
+            .await
+            .unwrap();
+        let mut imap = AsyncImapSession::new(session, read_budget);
+        let err = imap.fetch_message(12).await.unwrap_err();
+        assert!(
+            matches!(
+                err,
+                MailServiceError::Transport {
+                    code: "fetch_response_too_large"
+                }
+            ),
+            "expected fetch_response_too_large, got {err:?}"
+        );
+        // Desynced session must be dropped so it cannot be reused.
+        assert!(imap.session.is_none());
+        server.await.unwrap();
+        // Server stopped near the transport cap, well before the full rogue literal.
+        let sent = bytes_written.load(Ordering::Relaxed);
+        assert!(
+            sent <= cap + 128 * 1024,
+            "client must abort near transport cap ({cap}), but server wrote {sent} bytes"
+        );
     }
 }

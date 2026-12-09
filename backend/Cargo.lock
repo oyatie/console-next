@@ -1022,6 +1022,8 @@ dependencies = [
  "console-attendance-domain",
  "console-kernel-core",
  "console-orgchange-domain",
+ "console-platform-auth",
+ "console-platform-authz",
  "console-platform-db",
  "console-platform-request-context",
  "console-platform-test-support",
@@ -1232,6 +1234,7 @@ dependencies = [
  "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -3419,6 +3422,7 @@ dependencies = [
 name = "console-platform-excel"
 version = "0.1.0"
 dependencies = [
+ "calamine",
  "tempfile",
  "umya-spreadsheet",
 ]

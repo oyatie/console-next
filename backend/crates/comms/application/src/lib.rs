@@ -1313,11 +1313,12 @@ pub trait ImapSession: Send {
         limit: u32,
     ) -> MailFuture<'_, Result<Vec<u32>, MailServiceError>>;
 
-    /// Fetch one body without changing its seen flag. A vanished UID has no body.
+    /// Fetch one body without changing its seen flag, distinguishing oversized
+    /// messages from vanished UIDs.
     fn fetch_message(
         &mut self,
         uid: u32,
-    ) -> MailFuture<'_, Result<Option<FetchedMessage>, MailServiceError>>;
+    ) -> MailFuture<'_, Result<FetchMessageOutcome, MailServiceError>>;
 
     /// Best-effort logout. Errors here are ignored by the engine.
     fn logout(&mut self) -> MailFuture<'_, ()>;
@@ -1473,6 +1474,7 @@ pub struct SyncOutcome {
     pub folders_synced: u32,
     pub messages_upserted: u32,
     pub messages_skipped_duplicate: u32,
+    pub messages_skipped_oversized: u32,
 }
 
 /// An account that is due for a sync pass, as the owner-conn enumeration reports
@@ -1515,7 +1517,9 @@ pub enum AddressLookup {
 }
 
 mod read_store;
+mod sync_fetch;
 pub use read_store::MailReadStore;
+pub use sync_fetch::FetchMessageOutcome;
 
 /// Query parameters for the paginated thread list.
 #[derive(Debug, Clone, Default)]
@@ -1748,18 +1752,15 @@ where
                 let uids = session.uids_since(floor, remaining).await?;
                 let last_page = uids.len() < remaining as usize;
                 for uid in uids {
-                    floor = uid;
-                    let Some(message) = session.fetch_message(uid).await? else {
-                        continue;
-                    };
-                    remaining -= 1;
-                    let inserted = self
-                        .persist_message(account, cursor.folder_id, validity, message)
-                        .await?;
-                    if inserted {
-                        outcome.messages_upserted += 1;
-                    } else {
-                        outcome.messages_skipped_duplicate += 1;
+                    floor = floor.max(uid);
+                    remaining = remaining.saturating_sub(1);
+                    let fetched = session.fetch_message(uid).await?;
+                    if !matches!(fetched, FetchMessageOutcome::Missing) {
+                        self.apply_fetch(account, cursor, validity, fetched, &mut outcome)
+                            .await?;
+                    }
+                    if remaining == 0 {
+                        break;
                     }
                 }
                 if last_page {
@@ -2248,15 +2249,22 @@ mod tests {
     // idempotency (re-sync same UID = no dup) and threading wiring.
     // -----------------------------------------------------------------------
 
-    use std::sync::Mutex;
+    use std::collections::{HashMap, HashSet};
+    use std::sync::{Arc, Mutex};
 
     #[derive(Default)]
     struct FakeImap {
         messages: Vec<FetchedMessage>,
+        oversized: HashMap<u32, u32>,
+        missing: HashSet<u32>,
+        fetched_uids: Arc<Mutex<Vec<u32>>>,
     }
 
     struct FakeSession {
         messages: Vec<FetchedMessage>,
+        oversized: HashMap<u32, u32>,
+        missing: HashSet<u32>,
+        fetched_uids: Arc<Mutex<Vec<u32>>>,
     }
 
     impl ImapClient for FakeImap {
@@ -2264,8 +2272,13 @@ mod tests {
             &'a self,
             _config: &'a ImapTransportConfig,
         ) -> MailFuture<'a, Result<Box<dyn ImapSession>, MailServiceError>> {
-            let messages = self.messages.clone();
-            Box::pin(async move { Ok(Box::new(FakeSession { messages }) as Box<dyn ImapSession>) })
+            let session = FakeSession {
+                messages: self.messages.clone(),
+                oversized: self.oversized.clone(),
+                missing: self.missing.clone(),
+                fetched_uids: Arc::clone(&self.fetched_uids),
+            };
+            Box::pin(async move { Ok(Box::new(session) as Box<dyn ImapSession>) })
         }
 
         fn test_connection<'a>(
@@ -2310,13 +2323,16 @@ mod tests {
             since_uid: u32,
             limit: u32,
         ) -> MailFuture<'_, Result<Vec<u32>, MailServiceError>> {
-            let mut uids: Vec<_> = self
+            let mut uids: Vec<u32> = self
                 .messages
                 .iter()
                 .map(|m| m.imap_uid)
+                .chain(self.oversized.keys().copied())
+                .chain(self.missing.iter().copied())
                 .filter(|uid| *uid > since_uid)
                 .collect();
             uids.sort_unstable();
+            uids.dedup();
             uids.truncate(limit as usize);
             Box::pin(async move { Ok(uids) })
         }
@@ -2324,9 +2340,17 @@ mod tests {
         fn fetch_message(
             &mut self,
             uid: u32,
-        ) -> MailFuture<'_, Result<Option<FetchedMessage>, MailServiceError>> {
-            let message = self.messages.iter().find(|m| m.imap_uid == uid).cloned();
-            Box::pin(async move { Ok(message) })
+        ) -> MailFuture<'_, Result<FetchMessageOutcome, MailServiceError>> {
+            self.fetched_uids.lock().unwrap().push(uid);
+            let outcome = if let Some(&size_bytes) = self.oversized.get(&uid) {
+                FetchMessageOutcome::SkippedOversized { uid, size_bytes }
+            } else if let Some(message) = self.messages.iter().find(|m| m.imap_uid == uid).cloned()
+            {
+                FetchMessageOutcome::Message(message)
+            } else {
+                FetchMessageOutcome::Missing
+            };
+            Box::pin(async move { Ok(outcome) })
         }
 
         fn logout(&mut self) -> MailFuture<'_, ()> {
@@ -2338,11 +2362,22 @@ mod tests {
     /// identity (validity, uid) + message_id, and advances a per-folder cursor —
     /// the same invariants the Postgres adapter enforces, so the engine logic is
     /// exercised without a database.
-    #[derive(Default)]
     struct FakeStore {
         seen_identity: Mutex<std::collections::HashSet<(i64, u32)>>,
+        uid_validity: Mutex<Option<i64>>,
         cursor: Mutex<i64>,
         threads: Mutex<std::collections::HashMap<String, usize>>,
+    }
+
+    impl Default for FakeStore {
+        fn default() -> Self {
+            Self {
+                seen_identity: Mutex::new(HashSet::new()),
+                uid_validity: Mutex::new(Some(1)),
+                cursor: Mutex::new(0),
+                threads: Mutex::new(HashMap::new()),
+            }
+        }
     }
 
     impl MailReadStore for FakeStore {
@@ -2353,12 +2388,13 @@ mod tests {
             folders: &'a [ImapFolder],
         ) -> MailFuture<'a, Result<Vec<FolderCursor>, MailServiceError>> {
             let cursor = *self.cursor.lock().unwrap();
+            let uid_validity = *self.uid_validity.lock().unwrap();
             let out: Vec<FolderCursor> = folders
                 .iter()
                 .map(|f| FolderCursor {
                     folder_id: uuid::Uuid::nil(),
                     imap_path: f.imap_path.clone(),
-                    uid_validity: Some(1),
+                    uid_validity,
                     last_seen_uid: cursor,
                 })
                 .collect();
@@ -2369,9 +2405,24 @@ mod tests {
             &'a self,
             _org: OrgId,
             _folder_id: uuid::Uuid,
-            _uid_validity: i64,
+            uid_validity: i64,
         ) -> MailFuture<'a, Result<(), MailServiceError>> {
+            *self.uid_validity.lock().unwrap() = Some(uid_validity);
             *self.cursor.lock().unwrap() = 0;
+            Box::pin(async { Ok(()) })
+        }
+
+        fn advance_folder_cursor<'a>(
+            &'a self,
+            _org: OrgId,
+            _folder_id: uuid::Uuid,
+            uid_validity: i64,
+            last_seen_uid: i64,
+        ) -> MailFuture<'a, Result<(), MailServiceError>> {
+            if *self.uid_validity.lock().unwrap() == Some(uid_validity) {
+                let mut cursor = self.cursor.lock().unwrap();
+                *cursor = (*cursor).max(last_seen_uid);
+            }
             Box::pin(async { Ok(()) })
         }
 
@@ -2545,6 +2596,7 @@ mod tests {
     async fn sync_is_idempotent_over_the_same_uid_range() {
         let imap = FakeImap {
             messages: vec![fetched(1, "Quote"), fetched(2, "Re: Quote")],
+            ..FakeImap::default()
         };
         let store = FakeStore::default();
         let service = SyncService::new(&store, imap, NoopAttachments, FakeCipher);
@@ -2557,6 +2609,7 @@ mod tests {
             .unwrap();
         assert_eq!(first.messages_upserted, 2);
         assert_eq!(first.messages_skipped_duplicate, 0);
+        assert_eq!(first.messages_skipped_oversized, 0);
 
         // The cursor advanced to UID 2, so a second pass fetches NOTHING new.
         let second = service
@@ -2585,6 +2638,7 @@ mod tests {
         // MATCHES, only UID > 5 is fetched (nothing) — proving the cursor gate.
         let imap = FakeImap {
             messages: vec![fetched(1, "A"), fetched(2, "B")],
+            ..FakeImap::default()
         };
         let store = FakeStore::default();
         *store.cursor.lock().unwrap() = 5;
@@ -2597,6 +2651,140 @@ mod tests {
         assert_eq!(
             outcome.messages_upserted, 0,
             "with a matching UIDVALIDITY, only UID > last_seen is fetched"
+        );
+    }
+
+    #[tokio::test]
+    async fn folder_ending_in_oversized_messages_checkpoints_cursor_and_does_not_refetch() {
+        let fetched_uids = Arc::new(Mutex::new(Vec::new()));
+        let oversized_bytes = (MAX_PREPARED_MAIL_BYTES + 1) as u32;
+        let imap = FakeImap {
+            messages: vec![fetched(1, "Alpha"), fetched(2, "Beta")],
+            oversized: HashMap::from([(3, oversized_bytes), (4, oversized_bytes + 10)]),
+            fetched_uids: Arc::clone(&fetched_uids),
+            ..FakeImap::default()
+        };
+        let store = FakeStore::default();
+        let service = SyncService::new(&store, imap, NoopAttachments, FakeCipher);
+        let account = sample_stored();
+
+        let first = service
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(first.messages_upserted, 2);
+        assert_eq!(first.messages_skipped_oversized, 2);
+        assert_eq!(*store.cursor.lock().unwrap(), 4);
+        assert_eq!(*fetched_uids.lock().unwrap(), vec![1, 2, 3, 4]);
+
+        let second = service
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(second.messages_upserted, 0);
+        assert_eq!(second.messages_skipped_oversized, 0);
+        assert_eq!(
+            *fetched_uids.lock().unwrap(),
+            vec![1, 2, 3, 4],
+            "second sync pass must not re-fetch checkpointed oversized UIDs"
+        );
+    }
+
+    #[tokio::test]
+    async fn oversized_sequence_respects_sync_batch_limit_and_drains_across_passes() {
+        let fetched_uids = Arc::new(Mutex::new(Vec::new()));
+        let total = SYNC_BATCH_LIMIT + 25;
+        let oversized_bytes = (MAX_PREPARED_MAIL_BYTES + 1) as u32;
+        let oversized = (1..=total).map(|uid| (uid, oversized_bytes)).collect();
+        let imap = FakeImap {
+            oversized,
+            fetched_uids: Arc::clone(&fetched_uids),
+            ..FakeImap::default()
+        };
+        let store = FakeStore::default();
+        let service = SyncService::new(&store, imap, NoopAttachments, FakeCipher);
+        let account = sample_stored();
+
+        let first = service
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(first.messages_upserted, 0);
+        assert_eq!(first.messages_skipped_oversized, SYNC_BATCH_LIMIT);
+        assert_eq!(*store.cursor.lock().unwrap(), i64::from(SYNC_BATCH_LIMIT));
+        assert_eq!(
+            fetched_uids.lock().unwrap().len(),
+            SYNC_BATCH_LIMIT as usize
+        );
+
+        let second = service
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(second.messages_upserted, 0);
+        assert_eq!(second.messages_skipped_oversized, 25);
+        assert_eq!(*store.cursor.lock().unwrap(), i64::from(total));
+        assert_eq!(fetched_uids.lock().unwrap().len(), total as usize);
+
+        let third = service
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(third.messages_skipped_oversized, 0);
+        assert_eq!(fetched_uids.lock().unwrap().len(), total as usize);
+    }
+
+    #[tokio::test]
+    async fn mixed_normal_oversized_and_missing_messages_account_accurately() {
+        let oversized_bytes = (MAX_PREPARED_MAIL_BYTES + 128) as u32;
+        let imap = FakeImap {
+            messages: vec![fetched(1, "One"), fetched(4, "Four")],
+            oversized: HashMap::from([(3, oversized_bytes), (5, oversized_bytes)]),
+            missing: HashSet::from([2]),
+            ..FakeImap::default()
+        };
+        let store = FakeStore::default();
+        let service = SyncService::new(&store, imap, NoopAttachments, FakeCipher);
+        let account = sample_stored();
+
+        let outcome = service
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(outcome.messages_upserted, 2);
+        assert_eq!(outcome.messages_skipped_duplicate, 0);
+        assert_eq!(outcome.messages_skipped_oversized, 2);
+        assert_eq!(*store.cursor.lock().unwrap(), 5);
+    }
+
+    #[tokio::test]
+    async fn missing_uids_do_not_checkpoint_cursor_and_stay_bounded_by_batch_limit() {
+        let fetched_uids = Arc::new(Mutex::new(Vec::new()));
+        let imap = FakeImap {
+            messages: vec![fetched(1, "Present")],
+            missing: (2..=(SYNC_BATCH_LIMIT + 50)).collect(),
+            fetched_uids: Arc::clone(&fetched_uids),
+            ..FakeImap::default()
+        };
+        let store = FakeStore::default();
+        let service = SyncService::new(&store, imap, NoopAttachments, FakeCipher);
+        let account = sample_stored();
+
+        let outcome = service
+            .sync_account(&account, uuid::Uuid::new_v4())
+            .await
+            .unwrap();
+        assert_eq!(outcome.messages_upserted, 1);
+        assert_eq!(outcome.messages_skipped_oversized, 0);
+        assert_eq!(
+            *store.cursor.lock().unwrap(),
+            1,
+            "missing UIDs must not advance the persisted cursor"
+        );
+        assert_eq!(
+            fetched_uids.lock().unwrap().len(),
+            SYNC_BATCH_LIMIT as usize,
+            "vanished UIDs must still respect the per-pass SYNC_BATCH_LIMIT budget"
         );
     }
 }

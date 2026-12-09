@@ -2530,7 +2530,8 @@ async fn statutory_push_enforces_the_section_61_windows_as_runtime_role(owner_po
     .expect("a duplicate round-1 push is idempotent");
     assert_eq!(r1_again.id, r1.id);
 
-    // A push for a DIFFERENT use period succeeds as a distinct row so multi-year cycles work.
+    // A push for a DIFFERENT use period collides on the retained legacy unique key.
+    // It must fail closed, never silently return last period's row.
     let other_period = push(
         PromotionKind::Promotion,
         1,
@@ -2540,8 +2541,8 @@ async fn statutory_push_enforces_the_section_61_windows_as_runtime_role(owner_po
         date!(2027 - 12 - 31),
     )
     .await
-    .expect("a second leave period records a distinct promotion row");
-    assert!(other_period.id != r1.id && other_period.inbox_doc_id != r1.inbox_doc_id);
+    .expect_err("a second leave period collides while the legacy unique key is retained");
+    assert_eq!(other_period.kind(), ErrorKind::Conflict);
 
     // --- Round 2: the worker's 10-day reply window, then the 2-months-before deadline ----
     let too_soon = push(
@@ -2633,7 +2634,7 @@ async fn statutory_push_enforces_the_section_61_windows_as_runtime_role(owner_po
             .fetch_one(&owner_pool)
             .await
             .unwrap();
-    assert_eq!(total_promotions, 4, "round1 (2026+2027) + round2 + refusal");
+    assert_eq!(total_promotions, 3, "round1 + round2 + refusal");
 
     // --- Ordering and evidence gates on a fresh employee --------------------
     let fresh_user = seed_user(&owner_pool, sae_uuid).await;
