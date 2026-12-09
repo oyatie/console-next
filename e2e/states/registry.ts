@@ -2,11 +2,24 @@
 import { id } from "../mock/fixtures";
 import { lifecycleSheetScreens } from "./lifecycle-sheets";
 import type { attendanceScreens, attendanceBoardScreens } from "./attendance";
-import type { payrollRunCreateScreen, payrollScreens, PayrollState } from "./payroll";
+import type { payrollMembersScreen, payrollRunCreateScreen, payrollScreens, PayrollState } from "./payroll";
 import type { accountScreens } from "./account";
 import type { accessScreens } from "./access";
 import type { numberingScreens } from "./numbering";
+import type { approvalsScreens } from "./approvals";
+import type { leaveScreen } from "./leave";
+import type { payslipsScreen } from "./payslips";
+import type { meScreens } from "./me";
+import type { salesScreens } from "./sales";
+import type { settingsOvertimeScreen } from "./settings-overtime";
 export { onboardingScreens } from "./onboarding";
+export { approvalsScreens } from "./approvals";
+export { leaveScreen } from "./leave";
+export { payslipsScreen } from "./payslips";
+export { meScreens } from "./me";
+export { payrollMembersScreen } from "./payroll";
+export { salesScreens } from "./sales";
+export { settingsOvertimeScreen } from "./settings-overtime";
 // Executable state matrix, keyed to the central screen registry route records.
 const states = {
   empty: "Return zero items and totals (first run / no work).",
@@ -37,5 +50,23 @@ export const orgChangeScreens = [
   }, registry: "org-changes-id--approval-chain", live: "e2e/orgchange-r2.spec.ts" },
 ] as const;
 export type { PayrollState };
-export type Screen = typeof teamScreen | typeof payrollRunCreateScreen | (typeof payrollScreens)[number] | (typeof screens)[number] | (typeof orgChangeScreens)[number] | (typeof lifecycleSheetScreens)[number] | (typeof accountScreens)[number] | (typeof accessScreens)[number] | (typeof numberingScreens)[number] | (typeof attendanceScreens)[number] | (typeof attendanceBoardScreens)[number];
+export type Screen =
+  | typeof teamScreen
+  | typeof payrollRunCreateScreen
+  | typeof payrollMembersScreen
+  | (typeof payrollScreens)[number]
+  | (typeof screens)[number]
+  | (typeof orgChangeScreens)[number]
+  | (typeof lifecycleSheetScreens)[number]
+  | (typeof accountScreens)[number]
+  | (typeof accessScreens)[number]
+  | (typeof numberingScreens)[number]
+  | (typeof attendanceScreens)[number]
+  | (typeof attendanceBoardScreens)[number]
+  | (typeof approvalsScreens)[number]
+  | typeof leaveScreen
+  | typeof payslipsScreen
+  | (typeof meScreens)[number]
+  | (typeof salesScreens)[number]
+  | typeof settingsOvertimeScreen;
 export type OrgChangeState = Exclude<State, "empty"> | keyof typeof recordStatuses | "missing";
