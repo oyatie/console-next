@@ -49,8 +49,12 @@ async fn an_offered_approval_is_decided_once_and_the_route_moves_on(pool: PgPool
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(
         first["my_actions"],
-        json!({"kind": "approve", "reject": {"consequence": "request_ends", "reason_domain": "org_change_reject"}}),
-        "return is not offered: the source has no such transition"
+        json!({
+            "kind": "approve",
+            "reject": {"consequence": "request_ends", "reason_domain": "org_change_reject"},
+            "return": {"consequence": "back_to_drafter", "reason_domain": "approval_return"}
+        }),
+        "org-change approval offers approve, reject, and return for supplement"
     );
     assert_eq!(first["consequence"], "next_step", "another step follows");
     assert!(first["opinion_max"].as_u64().unwrap() > 0);
@@ -254,10 +258,10 @@ async fn where_the_read_offers_nothing_the_decision_is_refused(pool: PgPool) {
         assert_eq!(body["error"][field], read_body["error"][field]);
     }
 
-    // Return for supplement is not a decision this document takes.
+    // Return for supplement requires a reason code; without one it is refused.
     let ctx = fixtures::ctx(&pool, org, checker, &["EXECUTIVE"], None).await;
     let (_, seen) = ctx.call("GET", &uri, None).await;
-    let returned = decision(&seen, "RETURN", json!({"reason_code": "NEEDS_SUPPLEMENT"}));
+    let returned = decision(&seen, "RETURN", json!({}));
     let (status, body) = ctx.call("POST", &decide, Some(returned)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(first_step(&pool, id).await.0, "PENDING");

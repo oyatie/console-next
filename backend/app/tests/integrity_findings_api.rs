@@ -113,17 +113,19 @@ async fn the_register_matches_cedar_grants_enrollment_and_opt_out(pool: PgPool) 
 #[cfg(feature = "integrity")]
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn two_reviewers_racing_on_one_open_finding_leave_one_decision(pool: PgPool) {
-    let (org, reviewer) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
+    let (org, grantor) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
+    let reviewer = http::add_user(&pool, org, &["SUPER_ADMIN"]).await;
     let second = http::add_user(&pool, org, &["EXECUTIVE"]).await;
-    let (foreign_org, foreign_reviewer) = http::tenant(&pool, &["EXECUTIVE"]).await;
+    let (foreign_org, foreign_grantor) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
+    let foreign_reviewer = http::add_user(&pool, foreign_org, &["EXECUTIVE"]).await;
     enroll_integrity(&pool, org).await;
     enroll_integrity(&pool, foreign_org).await;
-    grant_integrity(&pool, org, reviewer, reviewer, &["view", "approve"], None).await;
-    grant_integrity(&pool, org, reviewer, second, &["view", "approve"], None).await;
+    grant_integrity(&pool, org, grantor, reviewer, &["view", "approve"], None).await;
+    grant_integrity(&pool, org, grantor, second, &["view", "approve"], None).await;
     grant_integrity(
         &pool,
         foreign_org,
-        foreign_reviewer,
+        foreign_grantor,
         foreign_reviewer,
         &["view", "approve"],
         None,

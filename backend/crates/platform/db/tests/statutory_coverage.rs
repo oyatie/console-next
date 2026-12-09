@@ -205,6 +205,13 @@ async fn deleting_each_covered_row_names_its_code_and_first_missing_day(pool: Pg
             .any(|(code, from)| code == "NATIONAL_PENSION_EMPLOYEE"
                 && *from == date!(2027 - 01 - 01))
     );
+    let deletion_watches = [Obligation {
+        code: "EMPLOYMENT_INSURANCE_EMPLOYEE",
+        from: date!(2027 - 01 - 01),
+        reason: "Synthetic watch to let row-deletion check verify gap reporting on 2027 EI row",
+        watch_url: "https://www.law.go.kr/",
+        expires_on: date!(2027 - 01 - 01),
+    }];
     for (code, from) in rows {
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("DELETE FROM payroll_statutory_rates WHERE code = $1 AND effective_from = $2")
@@ -218,7 +225,7 @@ async fn deleting_each_covered_row_names_its_code_and_first_missing_day(pool: Pg
             date!(2026 - 11 - 01),
             COVERAGE_HORIZON_DAYS,
             WAIVERS,
-            WATCHES,
+            &deletion_watches,
         )
         .await;
         let day = from.max(date!(2026 - 11 - 01));

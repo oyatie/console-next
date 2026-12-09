@@ -84,15 +84,24 @@ async fn self_prepared_attendance_close_raises_finding_while_independent_closer_
         let branch = seed_branch(&pool, "self-close", "operations").await;
         let preparer = seed_user(&pool, "Preparer", "ADMIN", branch).await;
         let independent = seed_user(&pool, "Independent", "ADMIN", branch).await;
-        let employee: uuid::Uuid = sqlx::query_scalar(
-            "INSERT INTO employees (org_id,company,name,home_branch_id,source_filename,source_sheet,source_row,source_key) \
-             VALUES ($1,'TestCo','Worker',$2,'console','people',1,'emp-1') RETURNING id",
-        )
-        .bind(org_uuid)
-        .bind(branch.as_uuid())
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let employee: uuid::Uuid = {
+            let mut tx = pool.begin().await.unwrap();
+            sqlx::query("SET LOCAL session_replication_role = replica")
+                .execute(tx.as_mut())
+                .await
+                .unwrap();
+            let id: uuid::Uuid = sqlx::query_scalar(
+                "INSERT INTO employees (org_id,company,name,home_branch_id,source_filename,source_sheet,source_row,source_key) \
+                 VALUES ($1,'TestCo','Worker',$2,'console','people',1,'emp-1') RETURNING id",
+            )
+            .bind(org_uuid)
+            .bind(branch.as_uuid())
+            .fetch_one(tx.as_mut())
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            id
+        };
         let batch_id: uuid::Uuid = sqlx::query_scalar(
             "INSERT INTO attendance_batches (org_id,kind,source,created_by) \
              VALUES ($1,'RECORD','MANUAL',$2) RETURNING id",

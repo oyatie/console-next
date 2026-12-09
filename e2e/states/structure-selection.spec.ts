@@ -142,10 +142,19 @@ async function edit(page: Page, view: string, workplace: string, dept: string, r
       await page.keyboard.press("F2");
     }
     else await tree.getByRole("treeitem", { name: new RegExp(`^${workplace}\\s`) }).getByRole("button", { name: t("structure.tools.addDept"), exact: true }).click();
-  } else if (rename) await page.getByRole("button", { name: `${dept} ${t("orgUnit.rename.action")}`, exact: true }).click();
-  else await page.getByRole("row", { name: new RegExp(workplace) }).getByRole("button", { name: t("structure.tools.addDept"), exact: true }).click();
+  }
   const label = view === "panel" ? t(rename ? "orgUnit.rename.label" : "orgUnit.add.label", rename ? { name: dept } : { parent: dept }) : t(rename ? "structure.edit.renameLabel" : "structure.edit.addLabel", rename ? { name: dept } : { parent: workplace });
-  return page.getByRole("textbox", { name: new RegExp(`^${label}`) });
+  const input = page.getByRole("textbox", { name: new RegExp(`^${label}`) });
+  if (view === "list") {
+    const trigger = rename
+      ? page.getByRole("button", { name: `${dept} ${t("orgUnit.rename.action")}`, exact: true })
+      : page.getByRole("row", { name: new RegExp(workplace) }).getByRole("button", { name: t("structure.tools.addDept"), exact: true });
+    await expect(async () => {
+      await trigger.click();
+      await expect(input).toBeVisible({ timeout: 2000 });
+    }).toPass();
+  }
+  return input;
 }
 
 for (const view of ["chart", "outline", "list", "panel"]) {
