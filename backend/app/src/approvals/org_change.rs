@@ -131,6 +131,7 @@ SELECT r.id, r.created_at, r.box, r.in_page, jsonb_build_object( \
   'facts', '[]'::jsonb, 'effective_date', r.effective_date, 'route', coalesce(s.route, '[]'::jsonb), \
   'viewer', jsonb_build_object('kind', 'org_change', 'id', r.id)) AS document \
 FROM wanted r JOIN person_accounts_current u ON u.id = r.drafted_by AND u.org_id = r.org_id \
+CROSS JOIN LATERAL (SELECT COALESCE(MAX(m.round), 1) AS round FROM org_change_approval_steps m WHERE m.org_id = r.org_id AND m.request_id = r.id) lr \
 LEFT JOIN LATERAL ( \
   SELECT \
     (SELECT c.due_at FROM org_change_approval_steps c WHERE c.org_id = r.org_id AND c.request_id = r.id AND c.round = lr.round AND c.decision = 'PENDING' ORDER BY c.step_order ASC LIMIT 1) AS due_at, \
@@ -145,11 +146,11 @@ LEFT JOIN LATERAL ( \
         WHEN r.status = 'IN_APPROVAL' AND st.step_order = (SELECT min(n.step_order) FROM org_change_approval_steps n \
           WHERE n.org_id = r.org_id AND n.request_id = r.id AND n.round = lr.round AND n.decision = 'PENDING') THEN 'current' ELSE 'waiting' END \
     )) ORDER BY st.step_order) AS route \
-  FROM (SELECT COALESCE(MAX(m.round), 1) AS round FROM org_change_approval_steps m WHERE m.org_id = r.org_id AND m.request_id = r.id) lr \
-  JOIN org_change_approval_steps st ON st.org_id = r.org_id AND st.request_id = r.id AND st.round = lr.round \
+  FROM org_change_approval_steps st \
   LEFT JOIN person_accounts_current d ON d.id = st.decided_by AND d.org_id = st.org_id \
   LEFT JOIN person_accounts_current a ON a.id = st.assigned_user_id AND a.org_id = st.org_id \
   LEFT JOIN person_accounts_current del ON del.id = st.acted_as_delegate_for AND del.org_id = st.org_id \
+  WHERE st.org_id = r.org_id AND st.request_id = r.id AND st.round = lr.round \
 ) s ON true ORDER BY r.created_at DESC, r.id DESC";
 
 pub(super) async fn page(

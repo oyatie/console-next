@@ -75,6 +75,7 @@ LEFT JOIN LATERAL ( \
          SUM(c.net_won)::BIGINT AS net_sum \
   FROM payroll_current_line_calculations c WHERE c.run_id = r.id \
 ) calc ON true \
+CROSS JOIN LATERAL (SELECT COALESCE(MAX(m.round), 1) AS round FROM payroll_run_approval_steps m WHERE m.org_id = r.org_id AND m.run_id = r.id) lr \
 LEFT JOIN LATERAL ( \
   SELECT \
     (SELECT s.due_at FROM payroll_run_approval_steps s WHERE s.org_id = r.org_id AND s.run_id = r.id \
@@ -100,11 +101,11 @@ LEFT JOIN LATERAL ( \
           WHERE n.org_id = r.org_id AND n.run_id = r.id AND n.round = lr.round AND n.decision = 'PENDING' AND n.step_kind IN ('APPROVE','AGREE') \
         ) THEN 'current' ELSE 'waiting' END \
     )) ORDER BY st.step_order) AS route \
-  FROM (SELECT COALESCE(MAX(m.round), 1) AS round FROM payroll_run_approval_steps m WHERE m.org_id = r.org_id AND m.run_id = r.id) lr \
-  JOIN payroll_run_approval_steps st ON st.org_id = r.org_id AND st.run_id = r.id AND st.round = lr.round \
+  FROM payroll_run_approval_steps st \
   LEFT JOIN person_accounts_current decu ON decu.id = st.decided_by AND decu.org_id = st.org_id \
   LEFT JOIN person_accounts_current assu ON assu.id = st.assigned_user_id AND assu.org_id = st.org_id \
   LEFT JOIN person_accounts_current delu ON delu.id = st.acted_as_delegate_for AND delu.org_id = st.org_id \
+  WHERE st.org_id = r.org_id AND st.run_id = r.id AND st.round = lr.round \
 ) steps ON true \
 WHERE r.org_id = $1 AND r.id = ANY($2::uuid[])";
 

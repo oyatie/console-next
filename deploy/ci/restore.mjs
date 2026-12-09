@@ -449,10 +449,11 @@ async function drill() {
         throw error;
       }
       const unreachableSourceEndpoint = 'http://source-object-store.unavailable.invalid';
+      const unreachableSourceOrigin = new URL(unreachableSourceEndpoint).origin;
       objectStorageCheck = await runIndependentVerification(
         {...sourceObjectConfig, endpoint:unreachableSourceEndpoint},
         (url, init) => {
-          if (String(url).startsWith(unreachableSourceEndpoint)) {
+          if (new URL(String(url)).origin === unreachableSourceOrigin) {
             return Promise.reject(new Error('source object-store service is unavailable'));
           }
           return fetch(url, init);

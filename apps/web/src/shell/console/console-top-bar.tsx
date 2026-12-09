@@ -144,7 +144,7 @@ export function ConsoleTopBar({
           ) : null}
 
           <div className={s.navHost}>
-            {!platform && (held || navigationState === "loading") ? (
+            {!platform && (navigationState === "loading" || (held && navigationState !== "failed")) ? (
               <nav aria-label={t("shell.nav")} className={s.navSkeleton}>
                 <div className={s.navSkeleton} role="status" aria-busy="true" aria-label={t("common.loading")}>
                   {TENANT_NAV.slice(0, 3).map(group => (

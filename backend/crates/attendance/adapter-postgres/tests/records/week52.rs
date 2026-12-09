@@ -262,7 +262,7 @@ async fn week52_bounded_sql_preserves_prefix_and_suffix_pairing_errors(owner: Pg
     // Fix employee 1 by using a fresh employee (employee 2) to verify suffix anomalies too:
     // trailing unclosed CLOCK_IN after +48h still fails closed when employee 1 is removed from scope.
     let mut tx = w.owner.begin().await.unwrap();
-    sqlx::query("UPDATE employees SET employment_status = 'TERMINATED' WHERE id = $1")
+    sqlx::query("UPDATE employees SET employment_status = 'EXITED' WHERE id = $1")
         .bind(w.people[1])
         .execute(tx.as_mut())
         .await

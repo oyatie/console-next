@@ -145,8 +145,8 @@ for (const status of [403, 429]) test.each(["access/me", "users/me"])(`a refused
     await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
     await page.route(`**/api/v1/${path}`, route => route.fulfill({ status, json: { error: { code: "forbidden" } } }));
     await page.reload();
-    await element(banner.getByRole("status", { name: t("common.loading") })).toHaveCount(0);
     await element(banner.getByRole("status")).toContainText(status === 403 ? t("common.failed.permanent", { status: "403" }) : t("common.read.failedReason"));
+    await element(banner.getByRole("status", { name: t("common.loading") })).toHaveCount(0);
     await element(banner.getByRole("button", { name: t("common.retry"), exact: true })).toBeVisible();
     await element(rail.getByRole("link", { name: t("shell.link.people"), exact: true })).toHaveCount(0);
   } finally { await browser.close(); await server.close(); }

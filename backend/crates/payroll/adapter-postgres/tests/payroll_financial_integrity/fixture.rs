@@ -68,15 +68,41 @@ pub async fn seed_employee(pool: &PgPool, org: OrgId, number: &str, name: &str) 
 }
 
 pub async fn seed_run(pool: &PgPool, org: OrgId, label: &str, status: &str) -> Uuid {
-    sqlx::query_scalar(
-        "INSERT INTO payroll_draft_runs \
-         (org_id, period_start, period_end, pay_date, attribution_month, source_label, status) \
-         VALUES ($1, $2, $3, $4, $2, $5, $6) RETURNING id",
+    let entity: Uuid = sqlx::query_scalar(
+        "INSERT INTO legal_entities (org_id, id, needs_confirmation, created_change_mode) \
+         VALUES ($1, gen_random_uuid(), true, 'MIGRATION') RETURNING id",
     )
     .bind(org.as_uuid())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let pay_group: Uuid = sqlx::query_scalar(
+        "INSERT INTO pay_groups \
+         (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, \
+          proration, channel, sensitive, pay_basis_allowed) \
+         VALUES ($1, gen_random_uuid(), $2, 'Pay ' || substr(gen_random_uuid()::text, 1, 8), \
+                 '{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}', \
+                 '{\"start_day\":\"FIRST\",\"month_offset\":0}'::jsonb, \
+                 '{\"start_day\":16,\"month_offset\":-1}', \
+                 'CALENDAR_DAYS', 'ATTESTATION_ONLY', false, ARRAY['MONTHLY']) \
+         RETURNING id",
+    )
+    .bind(org.as_uuid())
+    .bind(entity)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO payroll_draft_runs \
+         (org_id, pay_group_id, kind, attribution_month, pay_date, period_start, period_end, \
+          variable_period_start, variable_period_end, source_label, status) \
+         VALUES ($1, $2, 'REGULAR', $3, $4, $3, $5, $3, $5, $6, $7) RETURNING id",
+    )
+    .bind(org.as_uuid())
+    .bind(pay_group)
     .bind(PERIOD_START)
-    .bind(PERIOD_END)
     .bind(PAY_DATE)
+    .bind(PERIOD_END)
     .bind(label)
     .bind(status)
     .fetch_one(pool)

@@ -127,8 +127,9 @@ async fn self_prepared_attendance_close_requires_fresh_state_bound_second_person
             id
         };
         let batch_id: uuid::Uuid = sqlx::query_scalar(
-            "INSERT INTO attendance_batches (org_id,kind,source,created_by) \
-             VALUES ($1,'RECORD','MANUAL',$2) RETURNING id",
+            "INSERT INTO attendance_batches \
+             (org_id,source,evidence_kind,cells,created_by,idempotency_key,request_fingerprint) \
+             VALUES ($1,'MANUAL','PAPER_SHEET',1,$2,'close-scope-test-batch-0001',repeat('a',64)) RETURNING id",
         )
         .bind(org_uuid)
         .bind(preparer.as_uuid())

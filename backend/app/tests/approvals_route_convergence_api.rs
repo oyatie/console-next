@@ -18,33 +18,6 @@ use ::http::StatusCode;
 use console_kernel_core::OrgId;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use uuid::Uuid;
-
-async fn seed_payroll_run(
-    pool: &PgPool,
-    org: Uuid,
-    submitter: Uuid,
-    status: &str,
-    label: &str,
-) -> Uuid {
-    sqlx::query_scalar(
-        "INSERT INTO payroll_draft_runs \
-         (org_id, kind, attribution_month, pay_date, period_start, period_end, \
-          variable_period_start, variable_period_end, source_label, status, \
-          submitted_by, submitted_at) \
-         VALUES ($1, 'REGULAR', DATE '2026-12-01', DATE '2026-12-25', \
-                 DATE '2026-12-01', DATE '2026-12-31', DATE '2026-11-16', DATE '2026-12-15', \
-                 $2, $3, $4, now() - interval '1 minute') \
-         RETURNING id",
-    )
-    .bind(org)
-    .bind(label)
-    .bind(status)
-    .bind(submitter)
-    .fetch_one(pool)
-    .await
-    .unwrap()
-}
 
 fn decide_body(doc: &Value, decision: &str) -> Value {
     json!({
@@ -61,8 +34,9 @@ async fn payroll_inbox_enforces_step_up_blocks_bulk_and_shows_disbursement_sched
     pay_view::grant_manage(&pool, org_id, maker, None).await;
     pay_view::grant_manage(&pool, org_id, checker, None).await;
 
-    let run_id = seed_payroll_run(&pool, org, *maker.as_uuid(), "SUBMITTED", "Dec Payroll").await;
-    let scheduled_id = seed_payroll_run(
+    let run_id =
+        fixtures::payroll_run(&pool, org, *maker.as_uuid(), "SUBMITTED", "Dec Payroll").await;
+    let scheduled_id = fixtures::payroll_run(
         &pool,
         org,
         *maker.as_uuid(),
@@ -132,7 +106,16 @@ async fn payroll_inbox_enforces_step_up_blocks_bulk_and_shows_disbursement_sched
     );
     assert_eq!(step_up_body["error"]["code"], "passkey_step_up_required");
 
-    // Bulk approve refuses payroll runs with step_up_required.
+    // Bulk approve refuses payroll runs with step_up_required even when bulk policy is enabled.
+    sqlx::query(
+        "INSERT INTO approval_policies (org_id, doc_class, version, allow_bulk, active, created_by) \
+         VALUES ($1, 'payroll_run', 1, true, true, $2)",
+    )
+    .bind(org)
+    .bind(maker.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
     let (bulk_status, bulk_body) = ctx
         .call(
             "POST",
@@ -172,8 +155,8 @@ async fn org_change_step_up_setting_gates_approve_with_428_while_reject_still_wo
     let (org, maker, checker) = fixtures::setup(&pool).await;
     sqlx::query(
         "INSERT INTO tenant_setting_overrides \
-         (org_id, key, value, effective_from, set_by, direction, onboarding_exempt) \
-         VALUES ($1, 'approval.step_up.org_structure', 'true'::jsonb, now() - interval '1 minute', $2, 'STRICTER', true)",
+         (org_id, key, value, effective_from, set_by, reason_code, direction, onboarding_exempt) \
+         VALUES ($1, 'approval.step_up.org_structure', 'true'::jsonb, now(), $2, 'policy_update', 'tighten', true)",
     )
     .bind(org)
     .bind(maker.as_uuid())
@@ -181,7 +164,7 @@ async fn org_change_step_up_setting_gates_approve_with_428_while_reject_still_wo
     .await
     .unwrap();
 
-    let id = fixtures::document(&pool, org, maker, "OC-STEPUP-0001").await;
+    let id = fixtures::document(&pool, org, maker, "OC-2026-0001").await;
     let ctx = fixtures::ctx(&pool, org, checker, &["EXECUTIVE"], None).await;
     let uri = format!("/api/v1/approvals/org_change:{id}");
     let (status, doc) = ctx.call("GET", &uri, None).await;
@@ -223,7 +206,7 @@ async fn org_change_step_up_setting_gates_approve_with_428_while_reject_still_wo
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn multi_round_steps_preserve_history_and_support_more_than_8_steps(pool: PgPool) {
     let (org, maker, checker) = fixtures::setup(&pool).await;
-    let id = fixtures::document(&pool, org, maker, "OC-ROUND-0001").await;
+    let id = fixtures::document(&pool, org, maker, "OC-2026-0002").await;
     // Mark round 1 step 1 as returned by checker, then append round 2 with 10 steps.
     sqlx::query(
         "UPDATE org_change_approval_steps \

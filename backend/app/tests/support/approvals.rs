@@ -11,6 +11,58 @@ pub async fn document(pool: &PgPool, org: Uuid, maker: UserId, code: &str) -> Uu
         .bind(org).bind(id).execute(pool).await.unwrap();
     id
 }
+
+#[allow(dead_code)]
+pub async fn payroll_run(
+    pool: &PgPool,
+    org: Uuid,
+    submitter: Uuid,
+    status: &str,
+    label: &str,
+) -> Uuid {
+    let entity: Uuid = sqlx::query_scalar(
+        "INSERT INTO legal_entities (org_id, id, needs_confirmation, created_change_mode) \
+         VALUES ($1, gen_random_uuid(), true, 'MIGRATION') RETURNING id",
+    )
+    .bind(org)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let pay_group: Uuid = sqlx::query_scalar(
+        "INSERT INTO pay_groups \
+         (org_id, id, legal_entity_id, name, pay_date_rule, base_period, variable_period, \
+          proration, channel, sensitive, pay_basis_allowed) \
+         VALUES ($1, gen_random_uuid(), $2, 'Pay ' || substr(gen_random_uuid()::text, 1, 8), \
+                 '{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}', \
+                 '{\"start_day\":\"FIRST\",\"month_offset\":0}'::jsonb, \
+                 '{\"start_day\":16,\"month_offset\":-1}', \
+                 'CALENDAR_DAYS', 'ATTESTATION_ONLY', false, ARRAY['MONTHLY']) \
+         RETURNING id",
+    )
+    .bind(org)
+    .bind(entity)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO payroll_draft_runs \
+         (org_id, pay_group_id, kind, attribution_month, pay_date, period_start, period_end, \
+          variable_period_start, variable_period_end, source_label, status, \
+          submitted_by, submitted_at) \
+         VALUES ($1, $2, 'REGULAR', DATE '2026-12-01', DATE '2026-12-25', \
+                 DATE '2026-12-01', DATE '2026-12-31', DATE '2026-11-16', DATE '2026-12-15', \
+                 $3, $4, $5, now() - interval '1 minute') \
+         RETURNING id",
+    )
+    .bind(org)
+    .bind(pay_group)
+    .bind(label)
+    .bind(status)
+    .bind(submitter)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
 pub async fn setup(pool: &PgPool) -> (Uuid, UserId, UserId) {
     let (org, maker) = http::tenant(pool, &["SUPER_ADMIN"]).await;
     let checker = http::add_user(pool, org, &["EXECUTIVE"]).await;
