@@ -251,11 +251,15 @@ jobs:
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
           echo "name=${IMAGE}" >> "${GITHUB_OUTPUT}"
           cosign sign --yes "${IMAGE}@${digest}"
+          # Runtime image SBOM: only the two shipped multi-arch container images.
+          # Workspace lockfiles (which include test-only and dev dependencies) are cataloged separately below.
           syft "registry:${IMAGE}@${digest}" --platform linux/amd64 -o spdx-json=.tmp/sbom-amd64.json
           syft "registry:${IMAGE}@${digest}" --platform linux/arm64 -o spdx-json=.tmp/sbom-arm64.json
+          node deploy/ci/sbom.mjs .tmp/sbom-amd64.json .tmp/sbom-arm64.json .tmp/sbom.json
+          # Workspace source lockfile SBOM: retained as a separate artifact, never attested as runtime image inventory.
           syft "file:backend/Cargo.lock" -o spdx-json=.tmp/sbom-rust.json
           syft "file:package-lock.json" -o spdx-json=.tmp/sbom-npm.json
-          node deploy/ci/sbom.mjs .tmp/sbom-amd64.json .tmp/sbom-arm64.json .tmp/sbom-rust.json .tmp/sbom-npm.json .tmp/sbom.json
+          node deploy/ci/sbom.mjs .tmp/sbom-rust.json .tmp/sbom-npm.json .tmp/source-sbom.json
       - name: SLSA provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
@@ -269,6 +273,13 @@ jobs:
           subject-digest: ${{ steps.image.outputs.digest }}
           sbom-path: .tmp/sbom.json
           push-to-registry: true
+      - name: Upload workspace source lockfile SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: source-sbom
+          path: .tmp/source-sbom.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Signed shadow deploy artifact
         id: artifact
         env:
@@ -316,16 +327,22 @@ jobs:
       - name: Locked candidate scan tools
         if: github.event_name == 'merge_group'
         run: python3 deploy/ci/tools.py syft grype
-      - name: Scan candidate image tarballs and Rust/npm lockfiles
+      - name: Scan candidate runtime image SBOM
         if: github.event_name == 'merge_group'
         run: |
           mkdir -p .tmp/sbom
           syft "docker-archive:.tmp/images/console-amd64.tar" -o spdx-json=.tmp/sbom/amd64.json
           syft "docker-archive:.tmp/images/console-arm64.tar" -o spdx-json=.tmp/sbom/arm64.json
+          node deploy/ci/sbom.mjs .tmp/sbom/amd64.json .tmp/sbom/arm64.json .tmp/sbom/candidate-image.json
+          grype "sbom:.tmp/sbom/candidate-image.json" --only-fixed --fail-on high
+      - name: Scan workspace source lockfiles (separate from runtime image)
+        if: github.event_name == 'merge_group'
+        run: |
+          mkdir -p .tmp/sbom
           syft "file:backend/Cargo.lock" -o spdx-json=.tmp/sbom/rust.json
           syft "file:package-lock.json" -o spdx-json=.tmp/sbom/npm.json
-          node deploy/ci/sbom.mjs .tmp/sbom/amd64.json .tmp/sbom/arm64.json .tmp/sbom/rust.json .tmp/sbom/npm.json .tmp/sbom/candidate.json
-          grype "sbom:.tmp/sbom/candidate.json" --only-fixed --fail-on high
+          node deploy/ci/sbom.mjs .tmp/sbom/rust.json .tmp/sbom/npm.json .tmp/sbom/source.json
+          grype "sbom:.tmp/sbom/source.json" --only-fixed --fail-on high
       - if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
         run: python3 deploy/ci/tools.py cosign grype
       - name: Scan the image's verified SPDX attestation

@@ -37,7 +37,7 @@ test('both native SBOMs retain packages, files and relationships without ID coll
   assert.equal(doc.packages[0].SPDXID, 'SPDXRef-package');
 });
 
-test('combine merges OS, Rust Cargo.lock, and npm package-lock.json SPDX documents via CLI without collisions', async () => {
+test('combine merges multiple SPDX documents via CLI without collisions', async () => {
   const {combine} = await import(pathToFileURL(resolve(root, 'deploy/ci/sbom.mjs')));
   assert.throws(() => combine([sampleDoc('only-one', 'pkg:deb/debian/libc6@2.41')]), /at least two/);
   const dir = mkdtempSync(join(tmpdir(), 'sbom-merge-'));
@@ -45,8 +45,6 @@ test('combine merges OS, Rust Cargo.lock, and npm package-lock.json SPDX documen
     const inputs = [
       ['amd64.json', sampleDoc('console-amd64', 'pkg:deb/debian/base-files@13')],
       ['arm64.json', sampleDoc('console-arm64', 'pkg:deb/debian/base-files@13')],
-      ['rust.json', sampleDoc('cargo-lock', 'pkg:cargo/axum@0.8.8')],
-      ['npm.json', sampleDoc('package-lock', 'pkg:npm/react@19.2.0')],
     ];
     for (const [file, doc] of inputs) writeFileSync(join(dir, file), JSON.stringify(doc));
     const output = join(dir, 'merged.json');
@@ -57,23 +55,39 @@ test('combine merges OS, Rust Cargo.lock, and npm package-lock.json SPDX documen
     ], {encoding:'utf8'});
     assert.equal(result.status, 0, result.stderr);
     const merged = JSON.parse(readFileSync(output, 'utf8'));
-    assert.equal(merged.packages.length, 4);
-    assert.equal(new Set(merged.packages.map(p => p.SPDXID)).size, 4);
+    assert.equal(merged.packages.length, 2);
+    assert.equal(new Set(merged.packages.map(p => p.SPDXID)).size, 2);
     assert.deepEqual(
       merged.packages.map(p => p.externalRefs[0].referenceLocator),
-      ['pkg:deb/debian/base-files@13', 'pkg:deb/debian/base-files@13', 'pkg:cargo/axum@0.8.8', 'pkg:npm/react@19.2.0'],
+      ['pkg:deb/debian/base-files@13', 'pkg:deb/debian/base-files@13'],
     );
   } finally {
     rmSync(dir, {recursive:true, force:true});
   }
 });
 
-test('platform workflow catalogs Rust and npm lockfiles in publish SBOM and scans candidate images on merge_group', () => {
+test('platform workflow separates signed runtime image SBOM from workspace source lockfiles across publish and scan', () => {
   const workflow = yaml.load(readFileSync(join(root, '.github/workflows/platform.yml'), 'utf8'));
-  const publishImage = workflow.jobs.publish.steps.find(step => step.id === 'image').run;
+  const publishSteps = workflow.jobs.publish.steps;
+  const publishImage = publishSteps.find(step => step.id === 'image').run;
+
+  // Signed runtime image SBOM contains ONLY the two shipped native container images.
+  assert.match(publishImage, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-amd64\.json \.tmp\/sbom-arm64\.json \.tmp\/sbom\.json/);
+  assert.doesNotMatch(publishImage, /sbom\.mjs[^\n]*(?:sbom-rust|sbom-npm)[^\n]*\.tmp\/sbom\.json/);
+
+  // Workspace lockfiles are cataloged separately into .tmp/source-sbom.json and uploaded as a separate artifact.
   assert.match(publishImage, /syft "file:backend\/Cargo\.lock" -o spdx-json=\.tmp\/sbom-rust\.json/);
   assert.match(publishImage, /syft "file:package-lock\.json" -o spdx-json=\.tmp\/sbom-npm\.json/);
-  assert.match(publishImage, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-amd64\.json \.tmp\/sbom-arm64\.json \.tmp\/sbom-rust\.json \.tmp\/sbom-npm\.json \.tmp\/sbom\.json/);
+  assert.match(publishImage, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-rust\.json \.tmp\/sbom-npm\.json \.tmp\/source-sbom\.json/);
+
+  const attestStep = publishSteps.find(step => step.uses?.startsWith('actions/attest-sbom@'));
+  assert.equal(attestStep.with['sbom-path'], '.tmp/sbom.json');
+  const uploadSourceSbom = publishSteps.find(step => step.uses?.startsWith('actions/upload-artifact@') && step.with?.name === 'source-sbom');
+  assert.ok(uploadSourceSbom, 'publish job must upload .tmp/source-sbom.json as a separate source-sbom artifact');
+  assert.equal(uploadSourceSbom.with.path, '.tmp/source-sbom.json');
+  const artifactStep = publishSteps.find(step => step.id === 'artifact').run;
+  assert.match(artifactStep, /cp \.tmp\/sbom\.json \.tmp\/bundle\/image-sbom\.json/);
+  assert.doesNotMatch(artifactStep, /source-sbom\.json/);
 
   const scan = workflow.jobs.scan;
   assert.ok(scan, 'platform.yml must define the image vulnerability scan job');
@@ -81,9 +95,16 @@ test('platform workflow catalogs Rust and npm lockfiles in publish SBOM and scan
   assert.match(scan.if, /github\.event_name == 'merge_group' && needs\.build\.result == 'success'/);
   assert.match(scan.if, /github\.event_name == 'push' && github\.ref == 'refs\/heads\/dev' && needs\.publish\.result == 'success'/);
   assert.deepEqual(scan.permissions, {contents:'read', packages:'read'});
-  const scanStep = scan.steps.find(step => step.run?.includes('grype "sbom:.tmp/sbom/candidate.json"'));
-  assert.ok(scanStep, 'scan job must scan the merged candidate SBOM with grype on merge_group');
-  assert.equal(scanStep.if, "github.event_name == 'merge_group'");
+
+  const runtimeScanStep = scan.steps.find(step => step.run?.includes('grype "sbom:.tmp/sbom/candidate-image.json"'));
+  assert.ok(runtimeScanStep, 'scan job must scan the candidate runtime image SBOM on merge_group');
+  assert.equal(runtimeScanStep.if, "github.event_name == 'merge_group'");
+  assert.doesNotMatch(runtimeScanStep.run, /Cargo\.lock|package-lock\.json/);
+
+  const sourceScanStep = scan.steps.find(step => step.run?.includes('grype "sbom:.tmp/sbom/source.json"'));
+  assert.ok(sourceScanStep, 'scan job must scan workspace source lockfiles separately on merge_group');
+  assert.equal(sourceScanStep.if, "github.event_name == 'merge_group'");
+  assert.doesNotMatch(sourceScanStep.run, /docker-archive:|candidate-image\.json/);
 
   const dir = mkdtempSync(join(tmpdir(), 'candidate-scan-'));
   try {
@@ -109,23 +130,39 @@ const sbom = JSON.parse(fs.readFileSync(args[0].slice('sbom:'.length), 'utf8'));
 fs.writeFileSync(process.env.SCAN_RECORD, JSON.stringify({args, count:sbom.packages.length, purls:sbom.packages.map(p => p.externalRefs[0].referenceLocator)}));
 process.exit(Number(process.env.GRYPE_EXIT ?? 0));
 `, {mode:0o755});
+
     const record = join(dir, 'record.json');
-    const ok = spawnSync('bash', ['-euo', 'pipefail', '-c', scanStep.run], {
+    const runtimeOk = spawnSync('bash', ['-euo', 'pipefail', '-c', runtimeScanStep.run], {
       cwd: dir, encoding: 'utf8',
       env: {...process.env, PATH:`${dir}:${process.env.PATH}`, SCAN_RECORD:record},
     });
-    assert.equal(ok.status, 0, ok.stderr);
-    const observed = JSON.parse(readFileSync(record, 'utf8'));
-    assert.deepEqual(observed.args, ['sbom:.tmp/sbom/candidate.json', '--only-fixed', '--fail-on', 'high']);
-    assert.equal(observed.count, 4);
-    assert.ok(observed.purls.includes('pkg:cargo/tokio@1.0.0'));
-    assert.ok(observed.purls.includes('pkg:npm/react@19.0.0'));
+    assert.equal(runtimeOk.status, 0, runtimeOk.stderr);
+    const runtimeObserved = JSON.parse(readFileSync(record, 'utf8'));
+    assert.deepEqual(runtimeObserved.args, ['sbom:.tmp/sbom/candidate-image.json', '--only-fixed', '--fail-on', 'high']);
+    assert.equal(runtimeObserved.count, 2);
+    assert.deepEqual(runtimeObserved.purls, ['pkg:deb/debian/libc6@2.41', 'pkg:deb/debian/libc6@2.41']);
 
-    const failing = spawnSync('bash', ['-euo', 'pipefail', '-c', scanStep.run], {
+    const runtimeFail = spawnSync('bash', ['-euo', 'pipefail', '-c', runtimeScanStep.run], {
       cwd: dir, encoding: 'utf8',
       env: {...process.env, PATH:`${dir}:${process.env.PATH}`, SCAN_RECORD:record, GRYPE_EXIT:'3'},
     });
-    assert.equal(failing.status, 3);
+    assert.equal(runtimeFail.status, 3);
+
+    const sourceOk = spawnSync('bash', ['-euo', 'pipefail', '-c', sourceScanStep.run], {
+      cwd: dir, encoding: 'utf8',
+      env: {...process.env, PATH:`${dir}:${process.env.PATH}`, SCAN_RECORD:record},
+    });
+    assert.equal(sourceOk.status, 0, sourceOk.stderr);
+    const sourceObserved = JSON.parse(readFileSync(record, 'utf8'));
+    assert.deepEqual(sourceObserved.args, ['sbom:.tmp/sbom/source.json', '--only-fixed', '--fail-on', 'high']);
+    assert.equal(sourceObserved.count, 2);
+    assert.deepEqual(sourceObserved.purls, ['pkg:cargo/tokio@1.0.0', 'pkg:npm/react@19.0.0']);
+
+    const sourceFail = spawnSync('bash', ['-euo', 'pipefail', '-c', sourceScanStep.run], {
+      cwd: dir, encoding: 'utf8',
+      env: {...process.env, PATH:`${dir}:${process.env.PATH}`, SCAN_RECORD:record, GRYPE_EXIT:'4'},
+    });
+    assert.equal(sourceFail.status, 4);
   } finally {
     rmSync(dir, {recursive:true, force:true});
   }

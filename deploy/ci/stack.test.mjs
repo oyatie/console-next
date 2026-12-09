@@ -22,6 +22,7 @@ async function stack({
   probeFile,
   probeStatus = 401,
   probeCode = 'unauthorized',
+  extraEnv = {},
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'platform-stack-'));
   const calls = [];
@@ -63,6 +64,7 @@ async function stack({
       const env = {
         ...process.env, PATH:`${dir}:${process.env.PATH}`, PLATFORM_TEST_URL:`http://127.0.0.1:${server.address().port}`,
         ...probeEnv,
+        ...extraEnv,
       };
       delete env.NODE_TEST_CONTEXT;
       const child = spawn(process.execPath, ['--test', join(root, 'deploy/ci/stack.e2e.mjs')], {env, timeout:10000});
@@ -103,12 +105,29 @@ test('stack honors an explicit api-probe.json target path', async () => {
 });
 
 for (const [name, options] of [
+  ['boundary healthy worker heartbeat at 0s', {evidenceBody:{schema:1, worker_age_seconds:0}}],
+  ['boundary healthy worker heartbeat at 120s', {evidenceBody:{schema:1, worker_age_seconds:120}}],
+  ['custom worker heartbeat threshold at 60s', {evidenceBody:{schema:1, worker_age_seconds:60}, extraEnv:{PLATFORM_WORKER_MAX_AGE_SECONDS:'60'}}],
+]) test(`stack accepts ${name}`, async () => {
+  const result = await stack(options);
+  assert.equal(result.status, 0, result.output);
+});
+
+for (const [name, options] of [
   ['business access from an enrollment token', {meStatus:200}],
   ['an unrelated forbidden response', {meCode:'forbidden'}],
   ['an unusable enrollment session', {consentStatus:401}],
   ['a replayed code being accepted', {replayStatus:200}],
   ['an unavailable status evidence endpoint', {evidenceStatus:503}],
   ['non-JSON status evidence response', {evidenceContentType:'text/html', evidenceBody:'<!doctype html>'}],
+  ['missing dispatch worker heartbeat (null)', {evidenceBody:{schema:1, worker_age_seconds:null}}],
+  ['omitted worker_age_seconds field', {evidenceBody:{schema:1}}],
+  ['stale dispatch worker heartbeat at 121s', {evidenceBody:{schema:1, worker_age_seconds:121}}],
+  ['stale dispatch worker heartbeat at 300s', {evidenceBody:{schema:1, worker_age_seconds:300}}],
+  ['future negative dispatch worker age', {evidenceBody:{schema:1, worker_age_seconds:-1}}],
+  ['string worker_age_seconds', {evidenceBody:{schema:1, worker_age_seconds:'3'}}],
+  ['boolean worker_age_seconds', {evidenceBody:{schema:1, worker_age_seconds:true}}],
+  ['stale heartbeat exceeding custom threshold', {evidenceBody:{schema:1, worker_age_seconds:61}, extraEnv:{PLATFORM_WORKER_MAX_AGE_SECONDS:'60'}}],
   ['an unauthenticated probe returning 200', {probeStatus:200}],
   ['an unauthenticated probe with wrong error code', {probeCode:'forbidden'}],
 ]) test(`stack fails on ${name}`, async () => {
@@ -116,10 +135,11 @@ for (const [name, options] of [
   assert.notEqual(result.status, 0, result.output);
 });
 
-test('probe workflow checks public status evidence and protected unauthorized API contract', () => {
+test('probe workflow checks public status evidence, worker heartbeat freshness, and protected unauthorized API contract', () => {
   const workflow = yaml.load(readFileSync(join(root, '.github/workflows/probe.yml'), 'utf8'));
   const step = workflow.jobs.probe.steps.find(item => item.env?.PROBE_URL);
   assert.ok(step, 'probe.yml must include a real API route probe step');
+  assert.equal(step.env.WORKER_MAX_AGE_SECONDS, '120');
   const fakeCurl = `
 curl() {
   local out="" format="" url="" body="" meta=""
@@ -142,16 +162,28 @@ curl() {
 `;
   const healthy = {
     PROBE_URL: 'https://probe.test',
+    WORKER_MAX_AGE_SECONDS: step.env.WORKER_MAX_AGE_SECONDS,
     EVIDENCE_META: '200 application/json; charset=utf-8',
     EVIDENCE_BODY: '{"schema":1,"worker_age_seconds":3}',
     ME_META: '401 application/problem+json',
     ME_BODY: '{"error":{"code":"unauthorized"}}',
   };
-  for (const [label, overrides, pass] of [
+  for (const [label, overrides, pass, expectedStderr] of [
     ['healthy API routes', {}, true],
+    ['boundary healthy worker age 0', {EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":0}'}, true],
+    ['boundary healthy worker age 120', {EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":120}'}, true],
+    ['custom max age healthy at 60', {WORKER_MAX_AGE_SECONDS:'60', EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":60}'}, true],
     ['evidence 503', {EVIDENCE_META:'503 application/json'}, false],
     ['evidence HTML fallback', {EVIDENCE_META:'200 text/html', EVIDENCE_BODY:'<!doctype html>'}, false],
     ['evidence missing schema', {EVIDENCE_BODY:'{"worker_age_seconds":3}'}, false],
+    ['missing worker heartbeat (null)', {EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":null}'}, false, /Dispatch worker heartbeat missing or stale/],
+    ['missing worker_age_seconds key', {EVIDENCE_BODY:'{"schema":1}'}, false, /Dispatch worker heartbeat missing or stale/],
+    ['stale worker heartbeat at 121s', {EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":121}'}, false, /Dispatch worker heartbeat missing or stale/],
+    ['stale worker heartbeat at 300s', {EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":300}'}, false, /Dispatch worker heartbeat missing or stale/],
+    ['future negative worker age', {EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":-1}'}, false, /Dispatch worker heartbeat missing or stale/],
+    ['string worker_age_seconds', {EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":"3"}'}, false, /Dispatch worker heartbeat missing or stale/],
+    ['boolean worker_age_seconds', {EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":true}'}, false, /Dispatch worker heartbeat missing or stale/],
+    ['custom max age exceeded at 61', {WORKER_MAX_AGE_SECONDS:'60', EVIDENCE_BODY:'{"schema":1,"worker_age_seconds":61}'}, false, /Dispatch worker heartbeat missing or stale/],
     ['protected route 200', {ME_META:'200 application/json'}, false],
     ['protected route wrong problem code', {ME_BODY:'{"error":{"code":"forbidden"}}'}, false],
   ]) {
@@ -159,6 +191,7 @@ curl() {
       env: {...process.env, ...healthy, ...overrides}, encoding: 'utf8',
     });
     assert.equal(result.status === 0, pass, `${label}: ${result.stderr}`);
+    if (expectedStderr) assert.match(result.stderr, expectedStderr, label);
   }
 });
 

@@ -81,8 +81,16 @@ jobs:
       - name: Probe real API routes (public status evidence and protected auth refusal)
         env:
           PROBE_URL: ${{ secrets.PROBE_URL }}
+          # Derived from Apalis default keep_alive (30s) * 4, covering the 5s
+          # /api/v1/status/evidence cache TTL plus brief worker restart headroom.
+          WORKER_MAX_AGE_SECONDS: "120"
         run: |
           [[ "${PROBE_URL}" == https://* ]] || { echo "PROBE_URL is not set" >&2; exit 1; }
+          worker_max_age="${WORKER_MAX_AGE_SECONDS:-120}"
+          [[ "${worker_max_age}" =~ ^[0-9]+$ ]] || {
+            echo "WORKER_MAX_AGE_SECONDS must be a non-negative integer, got ${worker_max_age}" >&2
+            exit 1
+          }
           dir="$(mktemp -d)"
           trap 'rm -rf "$dir"' EXIT
           fetch_api() {
@@ -94,7 +102,13 @@ jobs:
             echo "Expected 200 application/json from /api/v1/status/evidence, got ${evidence_meta}" >&2
             exit 1
           }
-          jq -e 'type == "object" and .schema == 1 and has("worker_age_seconds")' "$dir/evidence.json" >/dev/null
+          if ! jq -e --argjson max "${worker_max_age}" \
+            'type == "object" and .schema == 1 and (.worker_age_seconds | type == "number" and . >= 0 and . <= $max)' \
+            "$dir/evidence.json" >/dev/null; then
+            observed_age="$(jq -r 'if has("worker_age_seconds") then (.worker_age_seconds | tojson) else "missing" end' "$dir/evidence.json" 2>/dev/null || echo "unparseable")"
+            echo "Dispatch worker heartbeat missing or stale: worker_age_seconds=${observed_age} (allowed 0..${worker_max_age}s)" >&2
+            exit 1
+          fi
           me_meta="$(fetch_api "${PROBE_URL%/}/api/v1/users/me" "$dir/me.json")"
           [[ "${me_meta%%;*}" == "401 application/problem+json" ]] || {
             echo "Expected 401 application/problem+json from /api/v1/users/me, got ${me_meta}" >&2
@@ -141,5 +155,5 @@ jobs:
             -e OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING=True \
             ghcr.io/oracle/oci-cli:20261007@sha256:48884d8710d30356cac71c7aa678873a97c53c594fefdf2724c80270f3ca563b \
             ons message publish --auth api_key --topic-id "${ONS_TOPIC_ID}" --title "console probe failed" \
-            --body "GET /, its module entry under /assets/, or the real API route probe failed from a GitHub runner (edge, tunnel, host or release assets). console-infra RUNBOOK.md, alarm-probe. ${RUN_URL}" >/dev/null
+            --body "GET /, its module entry under /assets/, or the real API route probe (including dispatch worker heartbeat freshness) failed from a GitHub runner (edge, tunnel, host, worker or release assets). console-infra RUNBOOK.md, alarm-probe. ${RUN_URL}" >/dev/null
           rm -rf "${d}"

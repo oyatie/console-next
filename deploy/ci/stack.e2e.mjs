@@ -10,6 +10,11 @@ import { fileURLToPath } from 'node:url';
 
 const origin=process.env.PLATFORM_TEST_URL;
 assert.ok(origin,'PLATFORM_TEST_URL must target the ephemeral stack');
+// Derived from Apalis default keep_alive (30s) * 4, covering the 5s
+// /api/v1/status/evidence cache TTL plus brief worker restart headroom.
+const rawWorkerMaxAge=process.env.PLATFORM_WORKER_MAX_AGE_SECONDS??'120';
+assert.match(rawWorkerMaxAge,/^\d+$/,'PLAT_API_PROBE: PLATFORM_WORKER_MAX_AGE_SECONDS must be a non-negative integer');
+const workerMaxAgeSeconds=Number(rawWorkerMaxAge);
 
 function readApiProbe() {
   if (process.env.PLATFORM_API_PROBE_FILE) {
@@ -61,7 +66,11 @@ test('real API route probe verifies public status evidence and protected unautho
   assert.match(evidence.headers.get('content-type')??'',/^application\/json\b/i,'PLAT_API_PROBE: /api/v1/status/evidence must return JSON');
   const evidenceBody=await evidence.json();
   assert.equal(evidenceBody.schema,1,'PLAT_API_PROBE: status evidence schema must be 1');
-  assert.ok('worker_age_seconds' in evidenceBody,'PLAT_API_PROBE: status evidence must expose worker_age_seconds');
+  const workerAge=evidenceBody.worker_age_seconds;
+  assert.ok(
+    typeof workerAge==='number'&&Number.isFinite(workerAge)&&workerAge>=0&&workerAge<=workerMaxAgeSeconds,
+    `PLAT_API_PROBE: dispatch worker heartbeat missing or stale (worker_age_seconds=${JSON.stringify(workerAge)}, allowed 0..${workerMaxAgeSeconds}s)`,
+  );
   const probe=readApiProbe();
   assert.match(probe.path??'',/^\/api\/[A-Za-z0-9/_-]+$/,'PLAT_API_PROBE: api-probe.json must declare a valid API path');
   assert.equal(probe.code,'unauthorized','PLAT_API_PROBE: api-probe.json must expect unauthorized');
