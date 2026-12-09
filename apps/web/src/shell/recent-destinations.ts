@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-export type RecentDestination = { path: string; label: string };
+type RecentDestination = { path: string; label: string };
 
 const cleanPath = (raw: string) => {
   const path = (raw.split(/[?#]/)[0] ?? "").trim().replace(/\/{2,}/g, "/");

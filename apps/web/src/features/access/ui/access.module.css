@@ -83,6 +83,7 @@
 
 .gridWrap { display: flex; flex-direction: column; min-width: 0; }
 .gridGroupBtn { width: 100%; justify-content: flex-start; gap: var(--space-2); }
-.gridGroupCount { margin-left: auto; }
+.gridGroupBtn > strong { flex: 1; text-align: start; }
+.gridGroupCount { flex: none; }
 .analyzerFields { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .analyzerRolesBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }

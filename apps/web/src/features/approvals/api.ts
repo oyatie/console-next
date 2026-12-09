@@ -17,7 +17,7 @@ import type {
 
 export type { ApprovalDecision, ApprovalQuery } from "@console/api/pending";
 
-export type ApprovalDelegateRef = { id: string; name: string };
+type ApprovalDelegateRef = { id: string; name: string };
 
 export type ApprovalViewer = BaseApprovalViewer | { kind: "payroll_run"; id: string };
 
@@ -67,7 +67,7 @@ export type BulkApprovalDecisionResult = {
   message?: string;
 };
 
-export type BulkApprovalDecisionResponse = {
+type BulkApprovalDecisionResponse = {
   results: BulkApprovalDecisionResult[];
 };
 

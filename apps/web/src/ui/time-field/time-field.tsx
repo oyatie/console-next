@@ -18,7 +18,7 @@ import {
 } from "./time-format";
 import s from "./time-field.module.css";
 
-export type TimeFieldProps = {
+type TimeFieldProps = {
   /** Current 24-hour time string (`HH:MM`) or `""` while empty. */
   value: string;
   /** Called with canonical `HH:MM` (or raw text if invalid / `""` when cleared) and parsed minutes. */

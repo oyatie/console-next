@@ -93,9 +93,7 @@ export function AppointmentsContent({
       }
       list={
         <div className={s.notices}>
-          <AccessGate {...appointmentsNeed} layout="list">
-            <BulkBatchHistory onRescinded={setReceipt} />
-          </AccessGate>
+          {appointmentsAllowed ? <BulkBatchHistory onRescinded={setReceipt} /> : null}
           <AccessGate {...noticesNeed} layout="list">
             <NoticeListPage embedded />
           </AccessGate>

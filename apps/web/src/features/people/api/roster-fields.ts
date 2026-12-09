@@ -3,10 +3,9 @@ import { api, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { get } from "../../../lib/query";
 
-export type RosterFieldChoice = components["schemas"]["RosterFieldChoice"];
 export type EmployeeRosterFieldValue = components["schemas"]["EmployeeRosterFieldValue"];
 export type EmployeeRosterFieldValuesResponse = components["schemas"]["EmployeeRosterFieldValuesResponse"];
-export type PutEmployeeRosterFieldValue = components["schemas"]["PutEmployeeRosterFieldValue"];
+type PutEmployeeRosterFieldValue = components["schemas"]["PutEmployeeRosterFieldValue"];
 
 /** Persisted per-employee custom roster field values paired with tenant definitions. */
 export const employeeRosterFieldsQuery = (id: string) =>

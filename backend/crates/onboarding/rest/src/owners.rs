@@ -10,9 +10,6 @@ use uuid::Uuid;
 
 use crate::{OnboardingRestState, actor, error::RestError};
 
-pub const STEP_SKIP_PATH: &str = "/api/v1/onboarding/steps/{step}/skip";
-pub const STEP_OWNER_PATH: &str = "/api/v1/onboarding/steps/{key}/owner";
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SetStepOwnerBody {

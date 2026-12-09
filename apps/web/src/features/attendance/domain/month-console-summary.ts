@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api/schema";
-import type { GridTotalsWithPlannedVsActual } from "../api";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
 
 type GridRow = components["schemas"]["AttendanceGridRow"];
@@ -78,8 +77,8 @@ export function summarizeMonth(rows: readonly GridRow[], total: number, days: re
   let overtimePeopleCount = 0;
 
   for (const r of rows) {
-    const totals = r.totals as GridTotalsWithPlannedVsActual;
-    recognisedMinutes += r.totals.recognised;
+    const { totals } = r;
+    recognisedMinutes += totals.recognised;
     const outside = r.totals.outside_scheduled ?? r.totals.approved + r.totals.unrecognised;
     outsideMinutes += outside;
     unapprovedMinutes += r.totals.unrecognised;

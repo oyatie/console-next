@@ -36,9 +36,7 @@ export async function changeNotification(change: Change, key: string) {
 export const unreadCountPath = "/api/v1/me/notifications/unread-count";
 export const unreadCountQuery = () => get(unreadCountPath, { params: {} });
 
-export type TodoItem = S["TodoSummary"];
-export type TodoAssignee = S["TodoAssignee"];
-export type TodoAction =
+type TodoAction =
   | { kind: "create"; text: string }
   | { kind: "done"; id: string; done: boolean }
   | { kind: "return"; id: string; note: string }
@@ -47,7 +45,7 @@ export type TodoAction =
 
 export const todosPath = "/api/v1/me/todos";
 export const todoRequestsPath = "/api/v1/me/todos/requests";
-export const todoAssigneesPath = "/api/v1/me/todos/requests/assignees";
+const todoAssigneesPath = "/api/v1/me/todos/requests/assignees";
 
 export const todosQuery = () => get(todosPath, { params: {} });
 export const todoRequestsQuery = () => get(todoRequestsPath, { params: {} });

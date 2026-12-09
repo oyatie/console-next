@@ -4392,7 +4392,6 @@ paths:
   /api/v1/approval-delegations:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permissions": ["signed-in"], "scope": "self-or-tenant"}
       tags: [settings]
       operationId: listApprovalDelegations
       summary: List approval delegations
@@ -4422,7 +4421,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permissions": ["signed-in"], "scope": "self-or-tenant"}
       tags: [settings]
       operationId: createApprovalDelegation
       summary: Create an approval delegation
@@ -4453,7 +4451,6 @@ paths:
   /api/v1/approval-delegations/{id}/revoke:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
-      x-console-authz: {"permissions": ["signed-in"], "scope": "self-or-tenant"}
       tags: [settings]
       operationId: revokeApprovalDelegation
       summary: Revoke an active approval delegation
@@ -4715,6 +4712,7 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorBody'}
   /api/v1/attendance/batches/import:
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags: [attendance]
       operationId: importAttendancePunchBatch
       summary: Parse CSV or XLSX punch rows into an IMPORT/DEVICE_FILE batch with integer-minute KST precision
@@ -5549,6 +5547,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/audit/export:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "audit:view", "scope": "any"}
       tags:
         - audit
@@ -11719,6 +11718,7 @@ paths:
           $ref: '#/components/responses/ValidationError'
   /api/v1/employees/{id}/corrections:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - employees
       operationId: listEmployeeCorrections
@@ -13530,6 +13530,7 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/employees/{id}/roster-fields:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - employees
       operationId: getEmployeeRosterFields
@@ -13556,6 +13557,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
     put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - employees
       operationId: putEmployeeRosterFields
@@ -24905,6 +24907,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/onboarding/steps/{key}/owner:
     put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - onboarding
       operationId: setSetupStepOwner
@@ -27176,6 +27179,7 @@ paths:
           description: Invalid temporal coordinates.
   /api/v1/org-structure/units/{orgUnitId}/reactivate:
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - entity
       operationId: reactivateOrgUnit
@@ -28190,6 +28194,7 @@ paths:
           $ref: '#/components/responses/NotFound'
   /api/v1/payroll/runs/{id}/bank-transfer-export:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
       tags:
       - payroll
@@ -28498,6 +28503,7 @@ paths:
           $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/gl-journal-export:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "pay:view", "scope": "tenant"}
       tags:
       - payroll
@@ -28687,6 +28693,7 @@ paths:
         '422': {description: The submitted professional validation is incomplete or does not apply.}
   /api/v1/payroll/runs/{id}/retro-adjustments:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "pay:view", "scope": "tenant"}
       tags:
       - payroll
@@ -28714,6 +28721,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
       tags:
       - payroll
@@ -28823,6 +28831,7 @@ paths:
           $ref: '#/components/responses/Conflict'
   /api/v1/payroll/runs/{id}/wage-ledger:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "pay:view", "scope": "tenant"}
       tags:
       - payroll
@@ -39938,6 +39947,7 @@ components:
           - appointment
           - exit
           - attendance
+          - leave
           - pay
           - bank
           - evaluation
@@ -42685,6 +42695,7 @@ components:
       required: [kind, holiday_work]
       properties: { kind: { $ref: '#/components/schemas/AttendanceDayKind' }, shift: { $ref: '#/components/schemas/AttendanceShift' }, holiday_name: { type: string }, holiday_work: { type: boolean } }
     AttendancePlannedVsActual:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [scheduled_minutes, actual_worked_minutes, overtime_minutes, night_minutes, holiday_minutes, variance_minutes, source_provenance]
       properties:
@@ -42704,6 +42715,7 @@ components:
       required: [date, name, kind, basis]
       properties: { date: { type: string, format: date }, name: { type: string }, kind: { type: string, enum: [NATIONAL, SUBSTITUTE, ELECTION, LABOR_DAY] }, substitute_for: { type: string, format: date, nullable: true }, basis: { type: string } }
     AttendancePunchBatchImportReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [dry_run, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, closes, opens]
       properties:
@@ -42720,6 +42732,7 @@ components:
         closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
         opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }
     AttendancePunchBatchImportRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required: [filename]
@@ -42730,6 +42743,7 @@ components:
         evidence_note: { type: string, nullable: true, maxLength: 500 }
         dry_run: { type: boolean, default: false }
     AttendancePunchImportRowError:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required: [row_number, code, message]
       properties:
@@ -43727,6 +43741,7 @@ components:
         message:
           type: string
     BulkLifecycleBatchPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - items
@@ -43741,6 +43756,7 @@ components:
           - string
           - 'null'
     BulkLifecycleBatchSummary:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - batch_id
@@ -46852,6 +46868,7 @@ components:
       - {$ref: '#/components/schemas/PayGroupDefinition'}
       unevaluatedProperties: false
     CreatePayrollRetroAdjustmentRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required:
@@ -48771,6 +48788,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/ChangeRequest'
     EmployeeCorrectionItem:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - id
@@ -48811,6 +48829,7 @@ components:
           type: string
           format: date-time
     EmployeeCorrectionPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - items
@@ -51438,6 +51457,7 @@ components:
           type: integer
           minimum: 0
     EmployeeRosterFieldValue:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - field_id
@@ -51478,6 +51498,7 @@ components:
           type: string
           format: date-time
     EmployeeRosterFieldValuesResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - employee_id
@@ -62297,6 +62318,7 @@ components:
         proration: {type: string, enum: [CALENDAR_DAYS, SCHEDULED_WORKDAYS]}
         channel: {type: string, enum: [ATTESTATION_ONLY, FILE_GENERIC]}
     PayrollBankTransferBatch:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - run_id
@@ -62339,6 +62361,7 @@ components:
           items:
             $ref: '#/components/schemas/PayrollBankTransferExclusion'
     PayrollBankTransferExclusion:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - line_id
@@ -62355,6 +62378,7 @@ components:
         reason:
           type: string
     PayrollBankTransferItem:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - line_id
@@ -62680,6 +62704,7 @@ components:
           type: integer
           format: int64
     PayrollGlJournalEntry:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - line_no
@@ -62711,6 +62736,7 @@ components:
         description:
           type: string
     PayrollGlJournalReport:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - run_id
@@ -63332,6 +63358,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/PayrollRate'}
     PayrollRetroAdjustment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - id
@@ -63382,6 +63409,7 @@ components:
         created_at:
           $ref: '#/components/schemas/Timestamp'
     PayrollRetroAdjustmentList:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - run_id
@@ -63714,6 +63742,7 @@ components:
         url: { type: string }
         retrieved_on: { type: string, format: date }
     PayrollWageLedgerReport:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - run_id
@@ -63758,6 +63787,7 @@ components:
           items:
             $ref: '#/components/schemas/PayrollWageLedgerRow'
     PayrollWageLedgerRow:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - line_id
@@ -66987,6 +67017,7 @@ components:
       - OTHER
       - LEGACY_MANUAL
     PutEmployeeRosterFieldValue:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required:
@@ -67004,6 +67035,7 @@ components:
           - 'null'
           format: uuid
     PutEmployeeRosterFieldsRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       required:
@@ -70087,6 +70119,7 @@ components:
         muted:
           type: boolean
     SetSetupStepOwnerRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       additionalProperties: false
       properties:
@@ -70096,6 +70129,7 @@ components:
           - 'null'
           format: uuid
     SetSetupStepOwnerResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - step_key
@@ -70917,6 +70951,7 @@ components:
         owner:
           $ref: '#/components/schemas/SetupStepOwner'
     SetupStepOwner:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       required:
       - user_id

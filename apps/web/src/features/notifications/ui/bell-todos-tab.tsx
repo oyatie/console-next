@@ -7,6 +7,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button, Form } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
+import { DateInput } from "../../../ui/date/date-input";
 import { SelectInput } from "../../../ui/field/select-input";
 import { TextInput } from "../../../ui/field/text-input";
 import {
@@ -25,6 +26,7 @@ export function BellTodosTab() {
   const [assigneeId, setAssigneeId] = useState("");
   const [requestText, setRequestText] = useState("");
   const [dueOn, setDueOn] = useState("");
+  const [dueInvalid, setDueInvalid] = useState(false);
   const [returningId, setReturningId] = useState<string | null>(null);
   const [returnNote, setReturnNote] = useState("");
   const [sentNotice, setSentNotice] = useState(false);
@@ -46,6 +48,7 @@ export function BellTodosTab() {
       if (action.kind === "ask") {
         setRequestText("");
         setDueOn("");
+        setDueInvalid(false);
         setSentNotice(true);
       }
     },
@@ -64,7 +67,7 @@ export function BellTodosTab() {
 
   const onAskColleague = () => {
     const trimmed = requestText.trim();
-    if (!assigneeId || !trimmed || todoCmd.isPending) return;
+    if (!assigneeId || !trimmed || dueInvalid || todoCmd.isPending) return;
     setSentNotice(false);
     todoCmd.mutate({
       kind: "ask",
@@ -182,12 +185,12 @@ export function BellTodosTab() {
                   </option>
                 ))}
               </SelectInput>
-              <TextInput
-                type="date"
+              <DateInput
                 className={m.input}
                 value={dueOn}
-                aria-label={t("notificationCenter.dueOn")}
-                onChange={e => setDueOn(e.target.value)}
+                label={t("notificationCenter.dueOn")}
+                onChange={setDueOn}
+                onInvalid={setDueInvalid}
               />
             </div>
             <div className={m.inlineForm}>
@@ -204,7 +207,7 @@ export function BellTodosTab() {
                 size="sm"
                 type="submit"
                 variant="primary"
-                disabled={todoCmd.isPending || !assigneeId || !requestText.trim()}
+                disabled={todoCmd.isPending || dueInvalid || !assigneeId || !requestText.trim()}
               >
                 <Send size={12} aria-hidden="true" />
                 {t("notificationCenter.sendRequest")}

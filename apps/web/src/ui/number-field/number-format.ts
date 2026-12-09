@@ -3,7 +3,7 @@ import { fmtNumber } from "@console/i18n/format";
 
 export type NumberVariant = "integer" | "decimal" | "money";
 
-export type ParsedNumber = {
+type ParsedNumber = {
   canonical: string;
   numeric: number | null;
   valid: boolean;

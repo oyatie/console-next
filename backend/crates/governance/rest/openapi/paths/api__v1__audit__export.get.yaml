@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 x-console-authz: {"permission": "audit:view", "scope": "any"}
 tags:
   - audit

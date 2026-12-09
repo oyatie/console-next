@@ -93,14 +93,14 @@ pub(crate) async fn audit_log(
     };
     authorize_audit_read(&principal)?;
     let query = normalize_audit_query(query)?;
-    let branch_scope = principal.branch_scope.clone();
-    let audit_event = audit_read_event(&principal, audit_event_branch(&branch_scope))?;
+    let row_scope = AuditRowScope::from_principal(&principal);
+    let audit_event = audit_read_event(&principal, row_scope.audit_event_branch())?;
     let limit = query.limit;
     let offset = query.offset;
 
     let items = with_audit::<_, Vec<AuditRecord>, AppError>(pool, audit_event, |tx| {
         Box::pin(async move {
-            fetch_audit_records(tx.as_mut(), branch_scope, query)
+            fetch_audit_records(tx.as_mut(), row_scope, query)
                 .await
                 .map_err(AppError::Database)
         })
@@ -261,17 +261,51 @@ fn audit_read_event(
     })
 }
 
-fn audit_event_branch(scope: &BranchScope) -> Option<BranchId> {
-    match scope {
-        BranchScope::All => None,
-        // fabricated-branch: ok stamps the ACTOR's branch on an audit row; never reaches authorize
-        BranchScope::Branches(branches) => branches.iter().next().copied(),
+#[derive(Clone)]
+pub(super) enum AuditRowScope {
+    All,
+    Branches(Vec<uuid::Uuid>),
+}
+
+impl AuditRowScope {
+    pub(super) fn from_principal(principal: &Principal) -> Self {
+        match &principal.branch_scope {
+            BranchScope::All => Self::All,
+            BranchScope::Branches(branches) => {
+                Self::Branches(branches.iter().map(|branch| *branch.as_uuid()).collect())
+            }
+        }
+    }
+
+    pub(super) fn audit_event_branch(&self) -> Option<BranchId> {
+        match self {
+            Self::All => None,
+            // fabricated-branch: ok stamps the ACTOR's branch on an audit row; never reaches authorize
+            Self::Branches(branches) => branches.first().copied().map(BranchId::from_uuid),
+        }
+    }
+
+    pub(super) fn push_where_predicate(&self, builder: &mut QueryBuilder<Postgres>) {
+        match self {
+            Self::All => {
+                builder.push("TRUE");
+            }
+            Self::Branches(branches) if branches.is_empty() => {
+                builder.push("FALSE");
+            }
+            Self::Branches(branches) => {
+                builder
+                    .push("branch_id = ANY(")
+                    .push_bind(branches.clone())
+                    .push(")");
+            }
+        }
     }
 }
 
 async fn fetch_audit_records(
     conn: &mut sqlx::PgConnection,
-    branch_scope: BranchScope,
+    row_scope: AuditRowScope,
     query: NormalizedAuditQuery,
 ) -> Result<Vec<AuditRecord>, sqlx::Error> {
     let mut builder = QueryBuilder::<Postgres>::new(
@@ -294,24 +328,7 @@ async fn fetch_audit_records(
         "#,
     );
 
-    match branch_scope {
-        BranchScope::All => {
-            builder.push("TRUE");
-        }
-        BranchScope::Branches(branches) if branches.is_empty() => {
-            builder.push("FALSE");
-        }
-        BranchScope::Branches(branches) => {
-            let branch_ids: Vec<uuid::Uuid> = branches
-                .into_iter()
-                .map(|branch_id| *branch_id.as_uuid())
-                .collect();
-            builder
-                .push("branch_id = ANY(")
-                .push_bind(branch_ids)
-                .push(")");
-        }
-    }
+    row_scope.push_where_predicate(&mut builder);
 
     if let Some(target_type) = query.target_type {
         builder.push(" AND target_type = ").push_bind(target_type);

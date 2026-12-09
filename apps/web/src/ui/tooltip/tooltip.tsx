@@ -13,7 +13,7 @@ import {
 } from "react";
 import s from "./tooltip.module.css";
 
-export type TooltipPlacement = "top" | "bottom" | "start" | "end";
+type TooltipPlacement = "top" | "bottom" | "start" | "end";
 
 type Phase = "closed" | "opening" | "open" | "closing";
 
@@ -26,7 +26,7 @@ type TriggerChildProps = {
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
 };
 
-export type TooltipProps = {
+type TooltipProps = {
   /** Short supplementary label or hint displayed on hover and keyboard focus. */
   content: ReactNode;
   /** Interactive element that triggers the tooltip. */
@@ -77,7 +77,7 @@ export function Tooltip({
   useEffect(() => {
     if (!shown || typeof document === "undefined") return;
     const onEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setPhase("closed");
+      if (event.key === "Escape" && !event.isComposing) setPhase("closed");
     };
     document.addEventListener("keydown", onEscape);
     return () => document.removeEventListener("keydown", onEscape);

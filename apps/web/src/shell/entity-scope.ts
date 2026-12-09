@@ -20,17 +20,23 @@ export function getEntityScope(): string | null {
   return readStorage();
 }
 
+function persistStorage(next: string | null): void {
+  if (typeof sessionStorage === "undefined") {
+    fallbackScope = next;
+    return;
+  }
+  try {
+    if (next === null) sessionStorage.removeItem(ENTITY_SCOPE_KEY);
+    else sessionStorage.setItem(ENTITY_SCOPE_KEY, next);
+    fallbackScope = next;
+  } catch {
+    fallbackScope = next;
+  }
+}
+
 export function setEntityScope(entityId: string | null): void {
   const next = entityId?.trim() || null;
-  fallbackScope = next;
-  if (typeof sessionStorage !== "undefined") {
-    try {
-      if (next === null) sessionStorage.removeItem(ENTITY_SCOPE_KEY);
-      else sessionStorage.setItem(ENTITY_SCOPE_KEY, next);
-    } catch {
-      /* Storage is optional. */
-    }
-  }
+  persistStorage(next);
   for (const listener of listeners) listener();
 }
 

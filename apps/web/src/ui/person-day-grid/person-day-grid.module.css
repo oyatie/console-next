@@ -23,10 +23,8 @@
 .day[aria-selected="true"] { background: var(--primary-soft); }
 .sub { display: block; font-size: var(--text-xs); }
 .row { height: var(--row-h-compact); }
-.row > * { border-bottom: 1px solid var(--border); }
-.row[data-group] > * { border-top: 2px solid var(--control-border); }
-/* A visual style's rows can be as short as the smallest pointer target. There a row's rules take no room in it, and a
-   link in a side column is as tall as its row, so a name half under the sticky head is still a whole target. */
+/* Rows can be as short as the smallest pointer target, so row rules draw via inset box-shadow without consuming layout
+   height, and a link in a side column stays as tall as its row. */
 .row > * { --rules: inset 0 -1px 0 var(--border); border-bottom: 0; box-shadow: var(--rules); }
 .row[data-group] > * { --rules: inset 0 2px 0 var(--control-border), inset 0 -1px 0 var(--border); border-top: 0; }
 .lead > a { display: inline-block; line-height: var(--row-h-compact); vertical-align: middle; min-width: var(--target); min-height: var(--row-h-compact); }

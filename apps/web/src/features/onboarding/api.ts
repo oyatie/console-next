@@ -19,7 +19,6 @@ export const SETUP_READS: PathPrefix[] = ["/api/v1/onboarding", "/api/v1/users/m
 export const skipStep = (step: "org" | "employees" | "roles" | "overtime") => unwrap(api.POST("/api/v1/onboarding/steps/{step}/skip", { params: { path: { step } } }));
 
 export type SetupStepOwner = components["schemas"]["SetupStepOwner"];
-export type SetStepOwnerResponse = components["schemas"]["SetSetupStepOwnerResponse"];
 export type SetupStepKey = paths["/api/v1/onboarding/steps/{key}/owner"]["put"]["parameters"]["path"]["key"];
 
 /** Tenant active accounts eligible to be assigned as setup step owners. */

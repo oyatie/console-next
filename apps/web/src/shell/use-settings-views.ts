@@ -15,7 +15,7 @@ import { settingsViews, type SettingsView } from "./settings-views";
 type Modules = AllPaths["/api/v1/onboarding/modules"]["get"]["responses"][200]["content"]["application/json"];
 
 export type SettingsHostedLink = { to: string; label: MessageId };
-export type SettingsHostedContext = {
+type SettingsHostedContext = {
   modules?: Modules | null;
   supportApproval?: boolean;
   evidenceVault?: boolean;

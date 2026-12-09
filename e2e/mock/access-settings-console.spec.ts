@@ -522,7 +522,7 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
       validation_errors: [],
       review_status: "review_pending",
       reviewer_id: null,
-      created_by: saeonActorUser().id,
+      created_by: id(100),
       created_at: AT,
       updated_at: AT,
     };

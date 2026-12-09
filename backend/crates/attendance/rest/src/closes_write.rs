@@ -174,18 +174,25 @@ pub(crate) async fn close_preflight(
     headers: HeaderMap,
     Json(body): Json<CloseBody>,
 ) -> Result<Json<ClosePreflightDto>, RestError> {
+    let CloseBody {
+        month,
+        branch_scope,
+        second_attester_user_id,
+        step_up_receipt_id,
+        ..
+    } = body;
     let p = principal(&state, &headers).await?;
-    require_for_branch(&p, CLOSE, body.branch_scope)?;
+    require_for_branch(&p, CLOSE, branch_scope)?;
     let checks = state
         .store
         .close_checks(
             &scope(&p),
             &CloseMonth {
-                month: body.month,
-                branch_scope: body.branch_scope,
+                month,
+                branch_scope,
                 attest: false,
-                second_attester_user_id: body.second_attester_user_id,
-                step_up_receipt_id: body.step_up_receipt_id,
+                second_attester_user_id,
+                step_up_receipt_id,
             },
         )
         .await
@@ -241,18 +248,25 @@ pub(crate) async fn close_month(
     headers: HeaderMap,
     Json(body): Json<CloseBody>,
 ) -> Result<(StatusCode, Json<MonthCloseDto>), RestError> {
+    let CloseBody {
+        month,
+        branch_scope,
+        attest,
+        second_attester_user_id,
+        step_up_receipt_id,
+    } = body;
     let p = principal(&state, &headers).await?;
-    require_for_branch(&p, CLOSE, body.branch_scope)?;
+    require_for_branch(&p, CLOSE, branch_scope)?;
     let v = state
         .store
         .close_month(
             &scope(&p),
             CloseMonth {
-                month: body.month,
-                branch_scope: body.branch_scope,
-                attest: body.attest.unwrap_or(false),
-                second_attester_user_id: body.second_attester_user_id,
-                step_up_receipt_id: body.step_up_receipt_id,
+                month,
+                branch_scope,
+                attest: attest.unwrap_or(false),
+                second_attester_user_id,
+                step_up_receipt_id,
             },
         )
         .await

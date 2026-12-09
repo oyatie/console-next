@@ -20,7 +20,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/app/src/action_inbox/response.rs | reference | 2 |
 | BranchScope | backend/app/src/action_inbox/sources/entity_corrections.rs | reference | 3 |
 | BranchScope | backend/app/src/action_inbox/sources/hr_followups.rs | reference | 1 |
-| BranchScope | backend/app/src/audit_api.rs | reference | 9 |
+| BranchScope | backend/app/src/audit_api.rs | reference | 4 |
 | BranchScope | backend/app/src/collaboration.rs | reference | 4 |
 | BranchScope | backend/app/src/entity_wiring/correction_register.rs | reference | 3 |
 | BranchScope | backend/app/src/entity_wiring/exceptions.rs | reference | 2 |
@@ -30,8 +30,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/app/src/wiring/dispatch.rs | reference | 1 |
 | BranchScope | backend/app/src/workbench_native.rs | reference | 5 |
 | BranchScope | backend/app/src/workbench.rs | reference | 10 |
-| BranchScope | backend/crates/attendance/adapter-postgres/src/lib.rs | reference | 3 |
-| BranchScope | backend/crates/attendance/rest/src/lib.rs | reference | 16 |
+| BranchScope | backend/crates/attendance/rest/src/lib.rs | reference | 12 |
 | BranchScope | backend/crates/attendance/rest/src/schedule/mod.rs | reference | 4 |
 | BranchScope | backend/crates/benefit/adapter-postgres/src/lib.rs | reference | 20 |
 | BranchScope | backend/crates/benefit/application/src/lib.rs | reference | 7 |

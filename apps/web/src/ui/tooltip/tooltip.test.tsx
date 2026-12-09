@@ -5,28 +5,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Button } from "../button/button";
 import { Tooltip } from "./tooltip";
 
-const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0 }));
-vi.mock("react", async (original) => ({
-  ...await original<typeof import("react")>(),
+const tip = vi.hoisted(() => ({ phase: undefined as unknown }));
+vi.mock("react", async (orig) => ({
+  ...await orig<typeof import("react")>(),
   useId: () => "tip-1",
   useEffect: () => undefined,
-  useState: (initial: unknown) => {
-    const index = hooks.cursor++;
-    if (!(index in hooks.values)) hooks.values[index] = typeof initial === "function" ? initial() : initial;
-    return [hooks.values[index], (value: unknown) => { hooks.values[index] = value; }];
-  },
-  useRef: (initial: unknown) => {
-    const index = hooks.cursor++;
-    if (!(index in hooks.values)) hooks.values[index] = { current: initial };
-    return hooks.values[index];
+  useState: (init: unknown) => {
+    if (tip.phase === undefined) tip.phase = typeof init === "function" ? (init as () => unknown)() : init;
+    return [tip.phase, (v: unknown) => { tip.phase = typeof v === "function" ? (v as (p: unknown) => unknown)(tip.phase) : v; }];
   },
 }));
 
-beforeEach(() => { hooks.values = []; });
+beforeEach(() => { tip.phase = undefined; });
 
 test("wires aria-describedby on the trigger to a role=tooltip bubble and stays hidden until opened", () => {
   const label = "Details";
-  hooks.cursor = 0;
   const html = renderToStaticMarkup(
     <Tooltip content="Shows record details">
       <Button>{label}</Button>
@@ -41,7 +34,6 @@ test("wires aria-describedby on the trigger to a role=tooltip bubble and stays h
 
 test("preserves an existing aria-describedby on the trigger", () => {
   const label = "Action";
-  hooks.cursor = 0;
   const html = renderToStaticMarkup(
     <Tooltip content="Tooltip copy" defaultOpen placement="bottom">
       <Button aria-describedby="existing-hint">{label}</Button>
@@ -55,7 +47,6 @@ test("preserves an existing aria-describedby on the trigger", () => {
 
 test("omits tooltip wiring when disabled", () => {
   const label = "Muted";
-  hooks.cursor = 0;
   const html = renderToStaticMarkup(
     <Tooltip content="Hidden copy" disabled>
       <Button>{label}</Button>
@@ -67,10 +58,7 @@ test("omits tooltip wiring when disabled", () => {
 
 test("opens immediately on focus and dismisses on Escape or blur", () => {
   const label = "Help";
-  const render = () => {
-    hooks.cursor = 0;
-    return Tooltip({ content: "Keyboard hint", children: <Button>{label}</Button> });
-  };
+  const render = () => Tooltip({ content: "Keyboard hint", children: <Button>{label}</Button> });
   let tree = render();
   const trigger = tree.props.children[0] as ReactElement<ComponentProps<"button">>;
   expect(tree.props.children[1].props.hidden).toBe(true);

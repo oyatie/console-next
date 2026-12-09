@@ -8,7 +8,6 @@ export const markNoticeRead = (id: string) => unwrap(api.POST("/api/v1/me/action
 /** One of my inbox items' activity: who did what and when, newest first. */
 export const itemActivityQuery = (id: string) => get("/api/v1/me/action-inbox/items/{id}/activity", { params: { path: { id } } });
 
-export type InboxComment = components["schemas"]["ActionInboxComment"];
 export type InboxCommentsPage = components["schemas"]["ActionInboxCommentsPage"];
 
 /** Append-only comments on one inbox item, oldest first. */

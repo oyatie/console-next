@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permissions": ["signed-in"], "scope": "self-or-tenant"}
 tags: [settings]
 operationId: listApprovalDelegations
 summary: List approval delegations

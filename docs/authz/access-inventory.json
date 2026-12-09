@@ -29,7 +29,7 @@
       "model": "BranchScope",
       "file": "backend/app/src/audit_api.rs",
       "kind": "reference",
-      "count": 9
+      "count": 4
     },
     {
       "model": "BranchScope",
@@ -87,15 +87,9 @@
     },
     {
       "model": "BranchScope",
-      "file": "backend/crates/attendance/adapter-postgres/src/lib.rs",
-      "kind": "reference",
-      "count": 3
-    },
-    {
-      "model": "BranchScope",
       "file": "backend/crates/attendance/rest/src/lib.rs",
       "kind": "reference",
-      "count": 16
+      "count": 12
     },
     {
       "model": "BranchScope",

@@ -14,32 +14,19 @@ import {
   timeValidationProblem,
 } from "./time-format";
 
-const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0 }));
-vi.mock("react", async (original) => ({
-  ...await original<typeof import("react")>(),
+const slots = vi.hoisted(() => ({ data: [] as unknown[], at: 0 }));
+vi.mock("react", async (orig) => ({
+  ...await orig<typeof import("react")>(),
   useEffect: () => undefined,
-  useState: (initial: unknown) => {
-    const index = hooks.cursor++;
-    if (!(index in hooks.values)) hooks.values[index] = typeof initial === "function" ? (initial as () => unknown)() : initial;
-    return [
-      hooks.values[index],
-      (next: unknown) => {
-        hooks.values[index] = typeof next === "function" ? (next as (prev: unknown) => unknown)(hooks.values[index]) : next;
-      },
-    ];
-  },
-  useRef: (initial: unknown) => {
-    const index = hooks.cursor++;
-    if (!(index in hooks.values)) hooks.values[index] = { current: initial };
-    return hooks.values[index];
-  },
+  useState: (init: unknown) => { const i = slots.at++; return [i in slots.data ? slots.data[i] : (slots.data[i] = init), (v: unknown) => { slots.data[i] = v; }]; },
+  useRef: (init: unknown) => { const i = slots.at++; return i in slots.data ? slots.data[i] : (slots.data[i] = { current: init }); },
 }));
 
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { hooks.values = []; });
+beforeEach(() => { slots.data = []; slots.at = 0; });
 
 test("renders a 24-hour numeric text input wired inside Field", () => {
-  hooks.cursor = 0;
+  slots.at = 0;
   const html = renderToStaticMarkup(
     <Field label="Start time" required>
       {(p) => <TimeField {...p} value="09:00" onChange={() => undefined} />}
@@ -53,7 +40,7 @@ test("renders a 24-hour numeric text input wired inside Field", () => {
 });
 
 test("marks out-of-range time values with aria-invalid", () => {
-  hooks.cursor = 0;
+  slots.at = 0;
   const html = renderToStaticMarkup(
     <TimeField aria-label="End time" value="22:00" min="09:00" max="18:00" onChange={() => undefined} />,
   );
@@ -64,7 +51,7 @@ test("normalizes compact input on blur and steps with ArrowUp and PageDown", () 
   let current = "09:00";
   const onChange = vi.fn((next: string) => { current = next; });
   const renderInput = () => {
-    hooks.cursor = 0;
+    slots.at = 0;
     return TimeField({ value: current, onChange, step: 15, min: "08:00", max: "18:00" }) as ReactElement<ComponentProps<typeof TextInput>>;
   };
 

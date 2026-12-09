@@ -5,32 +5,18 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { TagGroup } from "./tag-group";
 
-const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0 }));
-vi.mock("react", async (original) => ({
-  ...await original<typeof import("react")>(),
+const tagState = vi.hoisted(() => ({ active: undefined as unknown, refs: { current: new Map() } }));
+vi.mock("react", async (orig) => ({
+  ...await orig<typeof import("react")>(),
   useId: () => "tag-group-1",
-  useState: (initial: unknown) => {
-    const index = hooks.cursor++;
-    if (!(index in hooks.values)) hooks.values[index] = typeof initial === "function" ? (initial as () => unknown)() : initial;
-    return [
-      hooks.values[index],
-      (next: unknown) => {
-        hooks.values[index] = typeof next === "function" ? (next as (prev: unknown) => unknown)(hooks.values[index]) : next;
-      },
-    ];
-  },
-  useRef: (initial: unknown) => {
-    const index = hooks.cursor++;
-    if (!(index in hooks.values)) hooks.values[index] = { current: initial };
-    return hooks.values[index];
-  },
+  useState: (init: unknown) => [tagState.active ?? init, (v: unknown) => { tagState.active = v; }],
+  useRef: () => tagState.refs,
 }));
 
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { hooks.values = []; });
+beforeEach(() => { tagState.active = undefined; });
 
 test("renders a labelled list of removable tags with roving tabindex and localized remove labels", () => {
-  hooks.cursor = 0;
   const html = renderToStaticMarkup(
     <TagGroup
       label="Filters"
@@ -50,7 +36,6 @@ test("renders a labelled list of removable tags with roving tabindex and localiz
 });
 
 test("renders toggleable tags with aria-pressed and selected styling", () => {
-  hooks.cursor = 0;
   const html = renderToStaticMarkup(
     <TagGroup
       aria-label="Statuses"
@@ -73,7 +58,6 @@ test("supports ArrowRight navigation, Backspace removal, and toggle selection", 
   const onRemove = vi.fn();
   const onSelectionChange = vi.fn();
   const renderList = (selectedIds: string[] = []) => {
-    hooks.cursor = 0;
     const tree = TagGroup({
       "aria-label": "Tags",
       items: [
@@ -106,7 +90,6 @@ test("supports ArrowRight navigation, Backspace removal, and toggle selection", 
 });
 
 test("renders empty message when no items remain", () => {
-  hooks.cursor = 0;
   const html = renderToStaticMarkup(
     <TagGroup aria-label="Empty" items={[]} empty="No filters applied" />,
   );

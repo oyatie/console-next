@@ -32,9 +32,6 @@
 .meta {
   line-height: var(--lh-tight);
 }
-.meta > * {
-  min-block-size: 0;
-}
 /* A phase line marked `below` takes the line under a band's command strip, so a count or a tool arriving in the row
    does not wrap it and move the page under it (the attendance heads keep that room at 1280 px and wider; narrower,
    their row can still wrap). It keeps that line while held unseen through a read. Any other phase line stays beside

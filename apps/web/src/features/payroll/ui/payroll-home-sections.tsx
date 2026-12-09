@@ -18,7 +18,7 @@ import s from "./payroll-console.module.css";
 
 const periodRange = (start: string, end: string) => `${fmtDate(start)} – ${fmtDate(end)}`;
 
-export type RunScopeFilters = Pick<PayrollRunsFilterParams, "workplace_id" | "attribution_month" | "sensitive_only">;
+type RunScopeFilters = Pick<PayrollRunsFilterParams, "workplace_id" | "attribution_month" | "sensitive_only">;
 
 export function GroupRunsConsole({
   group,

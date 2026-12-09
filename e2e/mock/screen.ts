@@ -44,6 +44,7 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: token() });
   await page.route("**/api/v1/client-errors", route => route.fulfill({ status: 204 }));
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: user });
+  await mockRoute(page, "get", "/api/v1/users", { status: 200, json: { items: [], total: 0, limit: 200, offset: 0 } });
   await mockRoute(page, "post", "/api/v1/users/me/employee-link/prepare", { status: 403, json: failure("account_link.refuse.solo_ineligible") });
   await page.route("**/api/v1/users/me/employee-link", route => route.request().method() === "GET"
     ? route.fulfill({ json: { attestation: null } }) : route.fallback());
@@ -78,6 +79,7 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockRoute(page, "get", "/api/v1/org-units/{id}/heads", { status: 200, json: { as_of: AT.slice(0, 10), items: [] } });
   await mockRoute(page, "get", "/api/v1/workplaces/{workplaceId}/heads", { status: 200, json: { as_of: AT.slice(0, 10), items: [] } });
   await mockRoute(page, "get", "/api/v1/employees/{id}/corrections", { status: 200, json: { items: [], next_cursor: null } });
+  await mockRoute(page, "get", "/api/v1/roster-fields", { status: 200, json: { items: [], can_manage: false, active_limit: 30 } });
   await mockRoute(page, "get", "/api/v1/employees/{id}/roster-fields", { status: 200, json: { employee_id: id(1), items: [], can_edit: true } });
   await mockRoute(page, "get", "/api/v1/employees/lifecycle-events/bulk", { status: 200, json: { items: [], next_cursor: null } });
   await mockRoute(page, "get", "/api/v1/approval-policies", { status: 200, json: { can_manage: true, items: [] } });

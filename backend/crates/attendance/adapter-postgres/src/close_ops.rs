@@ -25,12 +25,17 @@ impl PgAttendanceStore {
         caller: &CallerScope,
         close: &CloseMonth,
     ) -> Result<ClosePreflightRead, AttendanceStoreError> {
-        app::ensure_scope(caller, close.branch_scope)?;
-        let range = AttendanceDateRange::selected_month_with_buffer(&close.month)
+        let CloseMonth {
+            month: close_month,
+            branch_scope,
+            ..
+        } = close;
+        let branch_scope = *branch_scope;
+        app::ensure_scope(caller, branch_scope)?;
+        let range = AttendanceDateRange::selected_month_with_buffer(close_month)
             .map_err(app::AttendanceApplicationError::from)?;
         let month = range.from;
         let next = month_after(month)?;
-        let branch_scope = close.branch_scope;
         let actor_user_id = caller.user_id;
         let org = OrgId::from_uuid(caller.org_id);
         with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
@@ -59,14 +64,20 @@ impl PgAttendanceStore {
         caller: &CallerScope,
         close: CloseMonth,
     ) -> Result<MonthCloseRead, AttendanceStoreError> {
-        if !close.attest {
+        let CloseMonth {
+            month: close_month,
+            branch_scope: branch,
+            attest,
+            second_attester_user_id,
+            step_up_receipt_id,
+        } = close;
+        if !attest {
             return Err(AttendanceStoreError::Application(
                 app::AttendanceApplicationError::MissingAttestation,
             ));
         }
-        let branch = close.branch_scope;
         app::ensure_scope(caller, branch)?;
-        let month = AttendanceDateRange::selected_month_with_buffer(&close.month)
+        let month = AttendanceDateRange::selected_month_with_buffer(&close_month)
             .map_err(app::AttendanceApplicationError::from)?
             .from;
         let next = month_after(month)?;
@@ -87,8 +98,8 @@ impl PgAttendanceStore {
                     month,
                     next,
                     branch,
-                    close.second_attester_user_id,
-                    close.step_up_receipt_id,
+                    second_attester_user_id,
+                    step_up_receipt_id,
                 )
                 .await?;
                 let checks_json = json!({
@@ -137,7 +148,7 @@ impl PgAttendanceStore {
                             .bind(caller.org_id)
                             .bind(month)
                             .bind(last)
-                            .bind(format!("attendance close {}", close.month))
+                            .bind(format!("attendance close {close_month}"))
                             .bind(caller.user_id)
                             .fetch_one(tx.as_mut())
                             .await?;
@@ -213,7 +224,7 @@ impl PgAttendanceStore {
                         id,
                         branch,
                         Some(json!({
-                            "month": close.month,
+                            "month": close_month,
                             "stepUpReceiptId": guard.step_up_receipt_id,
                         })),
                     )?);

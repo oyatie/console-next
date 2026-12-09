@@ -8,7 +8,7 @@ use crate::telemetry::current_trace_context;
 use axum::extract::{Extension, Query, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use console_kernel_core::{AuditAction, AuditEvent, BranchId, BranchScope};
+use console_kernel_core::{AuditAction, AuditEvent, BranchId};
 use console_platform_authz::Principal;
 use console_platform_db::with_audit;
 use serde::Deserialize;
@@ -20,7 +20,7 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use super::export_format::{AuditExportFormat, decode_cursor, encode_cursor, render_export};
-use super::{AuditRecord, audit_event_branch, authorize_audit_read};
+use super::{AuditRecord, AuditRowScope, authorize_audit_read};
 
 pub const AUDIT_EXPORT_ROUTE_PATH: &str = "/api/v1/audit/export";
 
@@ -147,14 +147,14 @@ pub(crate) async fn audit_export(
     };
     authorize_audit_read(&principal)?;
     let query = normalize_export_query(query)?;
-    let branch_scope = principal.branch_scope.clone();
-    let audit_event = audit_export_event(&principal, audit_event_branch(&branch_scope), &query)?;
+    let row_scope = AuditRowScope::from_principal(&principal);
+    let audit_event = audit_export_event(&principal, row_scope.audit_event_branch(), &query)?;
     let format = query.format;
     let limit = query.limit;
 
     let mut items = with_audit::<_, Vec<AuditRecord>, AppError>(pool, audit_event, |tx| {
         Box::pin(async move {
-            fetch_export_records(tx.as_mut(), branch_scope, query)
+            fetch_export_records(tx.as_mut(), row_scope, query)
                 .await
                 .map_err(AppError::Database)
         })
@@ -203,7 +203,7 @@ pub(crate) async fn audit_export(
 
 async fn fetch_export_records(
     conn: &mut sqlx::PgConnection,
-    branch_scope: BranchScope,
+    row_scope: AuditRowScope,
     query: NormalizedExportQuery,
 ) -> Result<Vec<AuditRecord>, sqlx::Error> {
     let mut builder = QueryBuilder::<Postgres>::new(
@@ -225,21 +225,7 @@ async fn fetch_export_records(
         WHERE
         "#,
     );
-    match branch_scope {
-        BranchScope::All => {
-            builder.push("TRUE");
-        }
-        BranchScope::Branches(branches) if branches.is_empty() => {
-            builder.push("FALSE");
-        }
-        BranchScope::Branches(branches) => {
-            let branch_ids: Vec<Uuid> = branches.into_iter().map(|b| *b.as_uuid()).collect();
-            builder
-                .push("branch_id = ANY(")
-                .push_bind(branch_ids)
-                .push(")");
-        }
-    }
+    row_scope.push_where_predicate(&mut builder);
     if let Some(target_type) = query.target_type {
         builder.push(" AND target_type = ").push_bind(target_type);
     }

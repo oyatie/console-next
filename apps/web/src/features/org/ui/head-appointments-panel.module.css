@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LicenseRef-Proprietary */
 .stack { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
-.end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-left: auto; }
+.grow { flex: 1 1 auto; }
+.end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .form { display: flex; flex-direction: column; gap: var(--space-3); }
 .history { display: flex; flex-direction: column; gap: var(--space-2); }

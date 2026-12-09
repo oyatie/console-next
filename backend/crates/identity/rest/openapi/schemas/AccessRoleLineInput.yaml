@@ -12,6 +12,7 @@ properties:
     - appointment
     - exit
     - attendance
+    - leave
     - pay
     - bank
     - evaluation

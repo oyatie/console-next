@@ -33,7 +33,7 @@ import {
 
 const LIVE: ("ACTIVE" | "ON_LEAVE")[] = ["ACTIVE", "ON_LEAVE"];
 
-export type HeadAppointmentsPanelProps = {
+type HeadAppointmentsPanelProps = {
   targetKind: HeadTargetKind;
   targetId: string;
   memberUnitId?: string;
@@ -181,7 +181,7 @@ export function HeadAppointmentsPanel({
           <ul className={css.list}>
             {activeItems.map((item) => (
               <li key={item.id}>
-                <div className={s.row}>
+                <div className={`${s.row} ${s.grow}`}>
                   <Chip tone={roleTone(item.head_role)}>{t(`org.heads.role.${item.head_role}`)}</Chip>
                   <bdi>{item.employee_name ?? item.employee_id}</bdi>
                   <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>

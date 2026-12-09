@@ -151,7 +151,6 @@ export const refusedOf = (e: unknown): CellPreview[] =>
   e instanceof ApiError && e.code === "cells_refused" ? ((e.details.refused as CellPreview[] | undefined) ?? []) : [];
 
 // --- M5 Phase 5 lifecycle & set-based import ---
-export type ClosePreflight = S["AttendanceClosePreflight"];
 export type AttendanceSubstitution = S["AttendanceSubstitution"];
 export type AttendanceImportPreview = S["AttendanceImportPreviewResponse"];
 export type AttendanceImportDryRun = S["AttendanceImportDryRunSummary"];
@@ -160,11 +159,6 @@ export type AttendanceImportSummaryItem = S["AttendanceImportSummaryItem"];
 export const preflightClose = (month: string, branch_scope?: string | null) =>
   unwrap(api.POST("/api/v1/attendance/closes/preflight", {
     body: { month, ...(branch_scope && branch_scope !== "org" ? { branch_scope } : {}) },
-  }));
-
-export const confirmClose = (month: string, branch_scope?: string | null) =>
-  unwrap(api.POST("/api/v1/attendance/closes", {
-    body: { month, ...(branch_scope && branch_scope !== "org" ? { branch_scope } : {}), attest: true },
   }));
 
 export const amendClose = (close_id: string, body: S["AttendanceCloseAmendmentRequest"], key: string) =>
@@ -223,10 +217,8 @@ export {
   verifySoleHolderStepUp,
   type AttendancePlannedVsActual,
   type AttendancePunchBatchImportReceipt,
-  type AttendancePunchBatchImportRequest,
   type AttendancePunchImportRowError,
   type ClosePreflightWithGuard,
   type DayWithPlannedVsActual,
-  type GridTotalsWithPlannedVsActual,
   type MonthCloseWithGuard,
 } from "./api/punch-and-close";

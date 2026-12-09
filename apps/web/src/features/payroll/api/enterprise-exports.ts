@@ -6,8 +6,7 @@ import { get } from "../../../lib/query";
 type S = components["schemas"];
 
 export type PayrollRetroAdjustment = S["PayrollRetroAdjustment"];
-export type PayrollRetroAdjustmentList = S["PayrollRetroAdjustmentList"];
-export type CreatePayrollRetroAdjustmentRequest = S["CreatePayrollRetroAdjustmentRequest"];
+type CreatePayrollRetroAdjustmentRequest = S["CreatePayrollRetroAdjustmentRequest"];
 export type PayrollWageLedgerRow = S["PayrollWageLedgerRow"];
 export type PayrollWageLedgerReport = S["PayrollWageLedgerReport"];
 export type PayrollBankTransferItem = S["PayrollBankTransferItem"];

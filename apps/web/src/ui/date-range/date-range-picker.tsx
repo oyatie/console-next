@@ -15,7 +15,7 @@ import s from "./date-range-picker.module.css";
 
 export type { DateRange, DateRangePreset };
 
-export type DateRangePickerProps = {
+type DateRangePickerProps = {
   /** Group legend describing the date range. */
   label: ReactNode;
   /** Accessible label for the start date input. */

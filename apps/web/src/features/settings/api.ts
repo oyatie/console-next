@@ -24,7 +24,7 @@ export type ApprovalResolverKind =
   | "NAMED_USER";
 export type CoHeadRule = "ANY" | "ALL";
 
-export type ApprovalPolicyStep = {
+type ApprovalPolicyStep = {
   id: string;
   step_order: number;
   step_kind: ApprovalStepKind;
@@ -63,12 +63,7 @@ export type ApprovalPolicy = {
   steps: ApprovalPolicyStep[];
 };
 
-export type ApprovalPoliciesResponse = {
-  items: ApprovalPolicy[];
-  can_manage: boolean;
-};
-
-export type SaveApprovalPolicyRequest = {
+type SaveApprovalPolicyRequest = {
   due_mode: ApprovalDueMode;
   default_step_business_days: number;
   allow_bulk: boolean;
@@ -93,13 +88,7 @@ export type ApprovalDelegation = {
   created_at: string;
 };
 
-export type ApprovalDelegationsResponse = {
-  items: ApprovalDelegation[];
-  can_manage: boolean;
-  max_days: number;
-};
-
-export type CreateApprovalDelegationRequest = {
+type CreateApprovalDelegationRequest = {
   delegator_user_id?: string | null;
   delegate_user_id: string;
   doc_classes?: ApprovalDocClass[] | null;

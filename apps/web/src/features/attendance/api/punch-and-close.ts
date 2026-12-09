@@ -6,10 +6,9 @@ type S = components["schemas"];
 
 export type AttendancePlannedVsActual = S["AttendancePlannedVsActual"];
 export type DayWithPlannedVsActual = S["AttendanceDay"];
-export type GridTotalsWithPlannedVsActual = S["AttendanceGridRow"]["totals"];
 export type ClosePreflightWithGuard = S["AttendanceClosePreflight"];
 export type MonthCloseWithGuard = NonNullable<S["AttendanceMonthCloseItem"]["close"]>;
-export type AttendancePunchBatchImportRequest = S["AttendancePunchBatchImportRequest"];
+type AttendancePunchBatchImportRequest = S["AttendancePunchBatchImportRequest"];
 export type AttendancePunchImportRowError = S["AttendancePunchImportRowError"];
 export type AttendancePunchBatchImportReceipt = S["AttendancePunchBatchImportReceipt"];
 

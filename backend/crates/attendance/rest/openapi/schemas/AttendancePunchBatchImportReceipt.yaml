@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 required: [dry_run, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, closes, opens]
 properties:

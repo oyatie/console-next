@@ -24,7 +24,7 @@ import s from "./number-field.module.css";
 
 export type { NumberVariant };
 
-export type NumberFieldProps = {
+type NumberFieldProps = {
   /** Numeric parsing mode: integer, decimal, or integer KRW money. */
   variant?: NumberVariant;
   /** Currency code when `variant="money"`. */
@@ -67,7 +67,7 @@ export type NumberFieldProps = {
   ref?: Ref<HTMLInputElement>;
 };
 
-export type MoneyFieldProps = Omit<NumberFieldProps, "variant" | "currency"> & {
+type MoneyFieldProps = Omit<NumberFieldProps, "variant" | "currency"> & {
   currency?: "KRW";
 };
 

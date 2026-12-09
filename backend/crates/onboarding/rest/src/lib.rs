@@ -14,7 +14,6 @@ mod owners;
 use error::RestError;
 mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
-pub use owners::{STEP_OWNER_PATH, STEP_SKIP_PATH};
 
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -34,6 +33,8 @@ pub const GO_LIVE_PREVIEW_PATH: &str = "/api/v1/onboarding/go-live/preview";
 pub const GO_LIVE_RECEIPT_PATH: &str = "/api/v1/onboarding/go-live/receipt";
 pub const GO_LIVE_PATH: &str = "/api/v1/onboarding/go-live";
 pub const TERMS_PATH: &str = "/api/v1/onboarding/terms";
+pub const STEP_SKIP_PATH: &str = "/api/v1/onboarding/steps/{step}/skip";
+pub const STEP_OWNER_PATH: &str = "/api/v1/onboarding/steps/{key}/owner";
 
 pub const ONBOARDING_ROUTE_PATHS: &[&str] = &[
     CHECKLIST_PATH,

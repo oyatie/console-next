@@ -207,10 +207,14 @@ export function ConsoleTopBar({
           <div className={s.metaCluster}>
             <bdi className={s.dateText} data-held={held || undefined}>{formatTodayShort(i18n.locale)}</bdi>
             {!platform && !held ? <SupportAccessIndicator /> : null}
-            {!platform && !held ? (
-              <Suspense fallback={<div className={s.bellHold} aria-hidden="true" />}>
-                <ConsoleNotificationsBell />
-              </Suspense>
+            {!platform ? (
+              held ? (
+                <div className={s.bellHold} aria-hidden="true" />
+              ) : (
+                <Suspense fallback={<div className={s.bellHold} aria-hidden="true" />}>
+                  <ConsoleNotificationsBell />
+                </Suspense>
+              )
             ) : null}
             <ConsoleAccountSlot id="console-top-account" name={displayName} />
           </div>

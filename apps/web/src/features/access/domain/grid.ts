@@ -72,7 +72,7 @@ export function diffLines(before: Chosen, after: Chosen, order: readonly string[
   });
 }
 
-export const DOMAIN_GROUPS = [
+const DOMAIN_GROUPS = [
   "org_hr",
   "attendance_leave",
   "payroll_finance",
@@ -136,7 +136,7 @@ const DOMAIN_GROUP_MAP: Readonly<Record<string, Exclude<DomainGroupId, "other">>
 export const domainGroup = (domain: string): DomainGroupId =>
   Object.hasOwn(DOMAIN_GROUP_MAP, domain) ? DOMAIN_GROUP_MAP[domain]! : "other";
 
-export type GroupedDomains<T extends Offered> = { id: DomainGroupId; domains: T[] };
+type GroupedDomains<T extends Offered> = { id: DomainGroupId; domains: T[] };
 
 /** Filter sellable domains by search query and granted-only mode, then bucket into ordered category sections. */
 export function groupSellableDomains<T extends Offered>(

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-export type ParsedTime = {
+type ParsedTime = {
   formatted: string;
   minutes: number | null;
   valid: boolean;
@@ -9,7 +9,7 @@ export type ParsedTime = {
 const FULLWIDTH_DIGITS = /[０-９]/g;
 
 /** Normalizes full-width digits and colons to ASCII characters. */
-export function normalizeTimeDigits(raw: string): string {
+function normalizeTimeDigits(raw: string): string {
   return raw
     .replace(FULLWIDTH_DIGITS, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/：/g, ":")

@@ -193,9 +193,8 @@ export type HeadTargetKind = "ORG_UNIT" | "WORKPLACE";
 export type HeadRole = "PRIMARY" | "CO_HEAD" | "ACTING";
 
 export type HeadAppointment = S["OrgUnitHeadAppointment"];
-export type HeadAppointmentList = S["OrgUnitHeadAppointmentList"];
 export type AppointHeadInput = S["AppointHeadRequest"];
-export type EndHeadInput = S["EndHeadRequest"];
+type EndHeadInput = S["EndHeadRequest"];
 
 /** Active and historical head appointments for an org unit. */
 export const orgUnitHeadsQuery = (id: string, asOf?: string) => {

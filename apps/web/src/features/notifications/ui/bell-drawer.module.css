@@ -14,24 +14,21 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3) 0;
 }
 
 .title {
-  margin: 0;
+  line-height: var(--lh-tight);
 }
 
 .tabs {
   display: flex;
   gap: var(--space-1);
-  padding: 0 var(--space-3) var(--space-1-5);
 }
 
 .body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: 0 var(--space-3) var(--space-2);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -50,15 +47,13 @@
 }
 
 .sectionTitle {
-  margin: 0;
+  line-height: var(--lh-tight);
 }
 
 .list {
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
-  margin: 0;
-  padding: 0;
   list-style: none;
 }
 
@@ -67,7 +62,6 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2);
 }
 
 .itemMain {
@@ -99,7 +93,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
-  padding: var(--space-2);
 }
 
 .inlineForm {
@@ -120,14 +113,13 @@
 }
 
 .status {
-  margin: 0;
+  line-height: var(--lh-base);
 }
 
 .foot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: var(--space-2) var(--space-3);
 }
 
 .centerLink {

@@ -120,7 +120,13 @@ test("refused outlines and group borders draw resolved 2px solid cues with >=3:1
     }
     const borders = await page.locator("tr[data-group] > *").evaluateAll((cells) => cells.map((el) => {
       const style = getComputedStyle(el);
-      return { width: style.borderTopWidth, style: style.borderTopStyle, color: style.borderTopColor, surface: getComputedStyle(document.body).backgroundColor };
+      const match = /(rgb\([^)]+\))\s+0px\s+([1-9]\d*px)\s+0px\s+0px\s+inset/.exec(style.boxShadow);
+      return {
+        width: match?.[2] ?? style.borderTopWidth,
+        style: match ? "solid" : style.borderTopStyle,
+        color: match?.[1] ?? style.borderTopColor,
+        surface: getComputedStyle(document.body).backgroundColor,
+      };
     }));
     expect(borders).toHaveLength(10);
     for (const border of borders) {

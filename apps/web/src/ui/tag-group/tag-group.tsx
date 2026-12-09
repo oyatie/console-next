@@ -4,8 +4,8 @@ import { X } from "lucide-react";
 import { t } from "@console/i18n";
 import s from "./tag-group.module.css";
 
-export type TagTone = "neutral" | "outline" | "accent" | "ok" | "warn" | "danger" | "info";
-export type TagSelectionMode = "none" | "single" | "multiple";
+type TagTone = "neutral" | "outline" | "accent" | "ok" | "warn" | "danger" | "info";
+type TagSelectionMode = "none" | "single" | "multiple";
 
 export type TagItem = {
   id: string;
@@ -18,7 +18,7 @@ export type TagItem = {
   removable?: boolean;
 };
 
-export type TagGroupProps = {
+type TagGroupProps = {
   /** Visible heading rendered above the tag list. */
   label?: ReactNode;
   /** Accessible name for the tag list when `label` is omitted. */

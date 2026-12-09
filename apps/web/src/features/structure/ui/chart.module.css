@@ -19,7 +19,6 @@
 /* The view fills the list column; below 960 px the chart keeps its panel under it. */
 .view { display: flex; height: 100%; min-height: 0; gap: var(--space-3); }
 .side { width: var(--panel-w); flex: none; overflow: auto; }
-.skeleton, .chartWrap, .body:has(.chartWrap) { min-height: calc(var(--row-h) * 12); }
 .skeleton { flex: 1; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--canvas); }
 
 .chartWrap { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; gap: var(--space-2); }

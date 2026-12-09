@@ -112,6 +112,8 @@ const OWN_LISTENERS = [
   "ui/composer/composer.tsx",
   "ui/flexible-columns/flexible-columns.tsx",
   "ui/long-table/row-keys.ts",
+  // Not a shortcut: Escape dismisses a hovered tooltip without moving pointer or focus (WCAG 1.4.13).
+  "ui/tooltip/tooltip.tsx",
 ];
 
 test("only the listed files listen for keys on the document or window", () => {

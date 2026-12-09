@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { PolicyDraftRecord } from "../api/policy";
 
-export type PolicyChipTone = "ok" | "info" | "warn" | "danger" | "neutral";
+type PolicyChipTone = "ok" | "info" | "warn" | "danger" | "neutral";
+
+type PolicyDraftLifecycleInput = {
+  validation_status: string;
+  review_status: string;
+};
+
+type PolicyDraftGuardInput = PolicyDraftLifecycleInput & {
+  created_by: string;
+};
 
 export function policyStatusTone(status: string): PolicyChipTone {
   switch (status) {
@@ -22,17 +30,17 @@ export function policyStatusTone(status: string): PolicyChipTone {
   }
 }
 
-export const DRAFT_LIFECYCLE_STEPS = ["draft", "validated", "review", "approved"] as const;
+const DRAFT_LIFECYCLE_STEPS = ["draft", "validated", "review", "approved"] as const;
 export type DraftLifecycleStep = (typeof DRAFT_LIFECYCLE_STEPS)[number];
 
-export type DraftLifecycleRailState = {
+type DraftLifecycleRailState = {
   steps: readonly DraftLifecycleStep[];
   current: DraftLifecycleStep;
   failed: boolean;
 };
 
 export function draftLifecycleRail(
-  draft: Pick<PolicyDraftRecord, "validation_status" | "review_status">,
+  draft: PolicyDraftLifecycleInput,
 ): DraftLifecycleRailState {
   if (draft.review_status === "approved_for_promotion") {
     return { steps: DRAFT_LIFECYCLE_STEPS, current: "approved", failed: false };
@@ -52,7 +60,7 @@ export function draftLifecycleRail(
   return { steps: DRAFT_LIFECYCLE_STEPS, current: "draft", failed: false };
 }
 
-export type DraftActionGuards = {
+type DraftActionGuards = {
   canSubmit: boolean;
   isSelfReview: boolean;
   canReview: boolean;
@@ -60,7 +68,7 @@ export type DraftActionGuards = {
 };
 
 export function draftActionsState(
-  draft: Pick<PolicyDraftRecord, "validation_status" | "review_status" | "created_by"> | undefined,
+  draft: PolicyDraftGuardInput | undefined,
   currentUserId: string | undefined,
 ): DraftActionGuards {
   if (!draft) {

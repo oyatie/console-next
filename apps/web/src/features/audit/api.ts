@@ -84,7 +84,7 @@ export const uploadTimestampedEvidence = (body: components["schemas"]["Timestamp
   unwrap(api.POST(timestampedEvidencePath, { params: { header: { "Idempotency-Key": key } }, body }));
 
 export type AuditExportFormat = "csv" | "jsonl";
-export type AuditExportParams = {
+type AuditExportParams = {
   format: AuditExportFormat;
   target_type?: string;
   target_id?: string;
@@ -96,7 +96,7 @@ export type AuditExportParams = {
   limit?: number;
 };
 
-export type AuditExportResult = {
+type AuditExportResult = {
   blob: Blob;
   nextCursor: string | null;
   count: number;

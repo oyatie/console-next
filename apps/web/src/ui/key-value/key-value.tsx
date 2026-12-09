@@ -37,8 +37,8 @@ export function KeyValue({
   return (
     <dl className={s.kv} data-acts={acts || undefined} data-density={density} data-cols={columns === 2 && !acts ? "2" : undefined} aria-label={label} data-readonly={readOnly || undefined} aria-busy={loading || undefined}>
       {loading || error || (items.length === 0 && empty != null) ? (
-        <div className={s.state}><dt className="sr-only">{label}</dt><dd className={error ? s.error : loading ? s.loading : s.empty} role={error ? "alert" : loading ? "status" : undefined} data-state={error ? "error" : undefined}>
-          {error || (loading ? <div className={s.skeleton} /> : empty)}
+        <div className={s.state}><dt className="sr-only">{label}</dt><dd className={error ? s.error : loading ? s.loading : s.empty} data-state={error ? "error" : undefined}>
+          <div role={error ? "alert" : loading ? "status" : undefined}>{error || (loading ? <div className={s.skeleton} /> : empty)}</div>
         </dd></div>
       ) : items.map((i) => (
         <div
@@ -56,7 +56,7 @@ export function KeyValue({
 }
 
 /** Render props passed to `StatRow`'s optional `renderLink` for router integration. */
-export type StatRowLinkRenderProps = {
+type StatRowLinkRenderProps = {
   href: string;
   className: string;
   "aria-current"?: "page";

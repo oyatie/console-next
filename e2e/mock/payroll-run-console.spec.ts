@@ -337,8 +337,9 @@ test("Console /payroll/runs/$id supports row selection, attention filter, search
     await expect(root.getByRole("heading", { name: t("payroll.run.previewTitle"), exact: true })).toHaveCount(0);
 
     await root.getByRole("button", { name: t("payroll.run.export"), exact: true }).click();
-    await expect(page.getByRole("dialog", { name: t("payroll.run.exportSheetTitle") })).toBeVisible();
-    await page.getByRole("button", { name: t("common.cancel"), exact: true }).click();
+    const exportDialog = page.getByRole("dialog", { name: t("payroll.exports.title") });
+    await expect(exportDialog).toBeVisible();
+    await exportDialog.getByRole("button", { name: t("uiSheet.close"), exact: true }).last().click();
 
     await root.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true }).click();
     await expect(page.getByRole("dialog", { name: t("payroll.run.submitSheetTitle") })).toBeVisible();

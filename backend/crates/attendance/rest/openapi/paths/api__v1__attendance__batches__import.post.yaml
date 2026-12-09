@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 tags: [attendance]
 operationId: importAttendancePunchBatch
 summary: Parse CSV or XLSX punch rows into an IMPORT/DEVICE_FILE batch with integer-minute KST precision
