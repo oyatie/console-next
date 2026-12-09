@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- run_id
+- period_start
+- period_end
+- run_status
+- currency
+- line_count
+- total_debit_won
+- total_credit_won
+- balanced
+- entries
+properties:
+  run_id:
+    $ref: '#/components/schemas/Uuid'
+  attribution_month:
+    type: [string, 'null']
+  period_start:
+    type: string
+  period_end:
+    type: string
+  pay_date:
+    type: [string, 'null']
+  run_status:
+    type: string
+  currency:
+    type: string
+  line_count:
+    type: integer
+    format: int64
+  total_debit_won:
+    type: integer
+    format: int64
+  total_credit_won:
+    type: integer
+    format: int64
+  balanced:
+    type: boolean
+  entries:
+    type: array
+    items:
+      $ref: '#/components/schemas/PayrollGlJournalEntry'

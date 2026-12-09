@@ -966,6 +966,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/me/action-inbox/items/{id}/comments",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__me__action-inbox__items__id__comments.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__me__action-inbox__items__id__comments.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/me/action-inbox/items/{id}/snooze",
         operations: &[
             Operation {
@@ -1678,6 +1695,14 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/AccountStatus.yaml"),
     },
     NamedYaml {
+        name: "ActionInboxComment",
+        body: include_str!("../openapi/schemas/ActionInboxComment.yaml"),
+    },
+    NamedYaml {
+        name: "ActionInboxCommentsPage",
+        body: include_str!("../openapi/schemas/ActionInboxCommentsPage.yaml"),
+    },
+    NamedYaml {
         name: "ActionInboxDoneItem",
         body: include_str!("../openapi/schemas/ActionInboxDoneItem.yaml"),
     },
@@ -1780,6 +1805,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "CreateAccessRoleRequest",
         body: include_str!("../openapi/schemas/CreateAccessRoleRequest.yaml"),
+    },
+    NamedYaml {
+        name: "CreateActionInboxCommentRequest",
+        body: include_str!("../openapi/schemas/CreateActionInboxCommentRequest.yaml"),
     },
     NamedYaml {
         name: "CreateBranchRequest",

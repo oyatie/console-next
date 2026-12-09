@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { get, read } from "../../lib/query";
-import { api, unwrap, type components } from "@console/api";
+import { api, ApiError, assertPasskey, unwrap, type components } from "@console/api";
 import type { operations } from "@console/api/schema";
 export { payGroupSchemas } from "@console/api/pay-group-schema";
 export type { PayGroup, PayrollRate, PayrollRates, PayrollRun } from "@console/api/pending";
@@ -11,10 +11,34 @@ export const createPayGroup = (body: CreatePayGroup, key: string) => unwrap(api.
 export const createPayrollRun = (body: CreatePayrollRun, key: string) => unwrap(api.POST("/api/v1/payroll/runs", { body, headers: { "idempotency-key": key } }));
 export const payGroupsQuery = get("/api/v1/payroll/pay-groups");
 type PayrollRunsQueryParams = operations["listPayrollRuns"]["parameters"]["query"];
-const payrollRunsQuery = (params?: PayrollRunsQueryParams) =>
-  get("/api/v1/payroll/runs", params ? { params: { query: params } } : undefined);
+export type PayrollRunsFilterParams = NonNullable<PayrollRunsQueryParams> & {
+  workplace_id?: string;
+  attribution_month?: string;
+  sensitive_only?: boolean;
+};
+const ATTRIBUTION_MONTH_RE = /^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/;
+const RUN_SCOPE_LOOKUP_PAGE_SIZE = 100;
+const RUN_SCOPE_LOOKUP_MAX_PAGES = 50;
+
+function compactPayrollRunsQuery(params?: PayrollRunsFilterParams): PayrollRunsFilterParams | undefined {
+  if (!params) return undefined;
+  const out: PayrollRunsFilterParams = {};
+  if (typeof params.limit === "number" && params.limit > 0) out.limit = params.limit;
+  if (typeof params.offset === "number" && params.offset >= 0) out.offset = params.offset;
+  if (params.pay_group_id) out.pay_group_id = params.pay_group_id;
+  if (params.legal_entity_id) out.legal_entity_id = params.legal_entity_id;
+  if (params.workplace_id) out.workplace_id = params.workplace_id;
+  const attributionMonth = params.attribution_month?.trim();
+  if (attributionMonth && ATTRIBUTION_MONTH_RE.test(attributionMonth)) out.attribution_month = attributionMonth;
+  if (params.sensitive_only) out.sensitive_only = true;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+export const payrollRunsQuery = (params?: PayrollRunsFilterParams) => {
+  const clean = compactPayrollRunsQuery(params);
+  return get("/api/v1/payroll/runs", clean ? { params: { query: clean as NonNullable<PayrollRunsQueryParams> } } : undefined);
+};
 export const payrollRunsPages = (
-  params?: Omit<NonNullable<PayrollRunsQueryParams>, "offset">,
+  params?: Omit<PayrollRunsFilterParams, "offset">,
   pageSize = 50,
 ) => ({
   ...payrollRunsQuery({ ...params, limit: params?.limit ?? pageSize }),
@@ -26,6 +50,79 @@ export const payrollRunsPages = (
       ? page.offset + page.items.length
       : undefined,
 });
+
+export function findMatchingRun<
+  T extends {
+    id: string;
+    attribution_month: string | null;
+    pay_group_id: string | null;
+    legal_entity_id: string | null;
+    kind?: string | null;
+  },
+>(items: readonly T[], target: { period: string; groupId: string; entityId: string; kind?: string | null }): T | undefined {
+  return (
+    items.find(
+      item =>
+        item.attribution_month === target.period &&
+        item.pay_group_id === target.groupId &&
+        item.legal_entity_id === target.entityId &&
+        (!target.kind || item.kind === target.kind),
+    ) ??
+    items.find(
+      item =>
+        item.attribution_month === target.period &&
+        item.pay_group_id === target.groupId &&
+        item.legal_entity_id === target.entityId,
+    )
+  );
+}
+
+/**
+ * Resolves a payroll run for an entity/pay-group/period scope using server-side `attribution_month`
+ * filtering and bounded offset pagination so historical periods beyond the first page stay reachable.
+ */
+export function findPayrollRunForScopeQuery(target: {
+  period: string;
+  groupId: string;
+  entityId: string;
+  kind?: string | null;
+}) {
+  const period = target.period.trim();
+  const attributionMonth = ATTRIBUTION_MONTH_RE.test(period) ? period : undefined;
+  const normalizedTarget = {
+    period,
+    groupId: target.groupId,
+    entityId: target.entityId,
+    ...(target.kind ? { kind: target.kind } : {}),
+  };
+  return {
+    ...read("/api/v1/payroll/runs", async () => null, { lookup: "scope", ...normalizedTarget }),
+    queryFn: async (ctx?: { signal?: AbortSignal }): Promise<components["schemas"]["PayrollRunSummary"] | null> => {
+      let offset = 0;
+      let fallback: components["schemas"]["PayrollRunSummary"] | undefined;
+      for (let pageIndex = 0; pageIndex < RUN_SCOPE_LOOKUP_MAX_PAGES; pageIndex += 1) {
+        if (ctx?.signal?.aborted) return null;
+        const page = await payrollRunsQuery({
+          legal_entity_id: target.entityId,
+          pay_group_id: target.groupId,
+          ...(attributionMonth ? { attribution_month: attributionMonth } : {}),
+          limit: RUN_SCOPE_LOOKUP_PAGE_SIZE,
+          offset,
+        }).queryFn();
+        const match = findMatchingRun(page.items, normalizedTarget);
+        if (match) {
+          if (!normalizedTarget.kind || match.kind === normalizedTarget.kind) return match;
+          fallback ??= match;
+        }
+        if (page.items.length === 0) break;
+        const nextOffset = offset + page.items.length;
+        if (!(nextOffset < page.total)) break;
+        offset = nextOffset;
+      }
+      return fallback ?? null;
+    },
+  };
+}
 export const payrollRunPreviewQuery = (input: CreatePayrollRun) => get("/api/v1/payroll/runs/preview", { params: { query: input } });
 function compactPayrollRunQuery(query?: PayrollRunQueryParams): PayrollRunQueryParams {
   if (!query) return undefined;
@@ -75,20 +172,41 @@ export const resolvePayrollException = (id: string, exceptionId: string, body: c
 export const submitPayrollRun = (id: string) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/submit", { params: { path: { id } } }));
 
+type PayrollStepUp = components["schemas"]["PasskeyStepUpAssertion"];
+
+/** High-impact payroll lifecycle commands ask for a fresh passkey step-up (`428 passkey_step_up_required`) after authorization. */
+async function withPayrollStepUp<T>(send: (step_up?: PayrollStepUp) => Promise<T>): Promise<T> {
+  try {
+    return await send();
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 428 && e.code === "passkey_step_up_required")) throw e;
+    const step_up = (await assertPasskey()) as unknown as PayrollStepUp;
+    return send(step_up);
+  }
+}
+
 export const decidePayrollRun = (id: string, body: components["schemas"]["DecidePayrollRunRequest"]) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/decision", { params: { path: { id } }, body }));
+  withPayrollStepUp(step_up =>
+    unwrap(api.POST("/api/v1/payroll/runs/{id}/decision", { params: { path: { id } }, body: step_up ? { ...body, step_up } : body })),
+  );
 
 export const withdrawPayrollRun = (id: string) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/withdraw", { params: { path: { id } } }));
 
 export const schedulePayrollDisbursement = (id: string, scheduled_at: string) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/schedule-disbursement", { params: { path: { id } }, body: { scheduled_at } }));
+  withPayrollStepUp(step_up =>
+    unwrap(api.POST("/api/v1/payroll/runs/{id}/schedule-disbursement", { params: { path: { id } }, body: step_up ? { scheduled_at, step_up } : { scheduled_at } })),
+  );
 
 export const attestPayrollDisbursement = (id: string, body: components["schemas"]["AttestPayrollDisbursementRequest"]) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/disbursement/attest", { params: { path: { id } }, body }));
+  withPayrollStepUp(step_up =>
+    unwrap(api.POST("/api/v1/payroll/runs/{id}/disbursement/attest", { params: { path: { id } }, body: step_up ? { ...body, step_up } : body })),
+  );
 
 export const issuePayrollPayslips = (id: string) =>
-  unwrap(api.POST("/api/v1/payroll/runs/{id}/issue-payslips", { params: { path: { id } } }));
+  withPayrollStepUp(step_up =>
+    unwrap(api.POST("/api/v1/payroll/runs/{id}/issue-payslips", { params: { path: { id } }, ...(step_up ? { body: { step_up } } : {}) })),
+  );
 
 export const payrollPayslipDeliveryQuery = (id: string, query?: { limit?: number; offset?: number }) =>
   ({ ...get("/api/v1/payroll/runs/{id}/payslip-delivery", { params: { path: { id }, query } }), retry: false });
@@ -99,23 +217,28 @@ export const payGroupCandidates = (query: operations["searchPayGroupMembers"]["p
 export const assignMembership = (body: Membership, key: string) =>
   unwrap(api.POST("/api/v1/payroll/pay-group-memberships", { body, headers: { "idempotency-key": key } }));
 
-export type PayrollScenario = { series: number[]; horizon: number };
-export type Projection = components["schemas"]["ProjectionResult"];
-
-const projectPayroll = (request: PayrollScenario) => unwrap(api.POST("/api/v1/analytics/projection", { body: { ...request, kind: "money" } }));
-
-/** An opaque per-submit key keeps entered payroll amounts out of query keys and separates overlapping scenarios. */
-export const payrollProjectionQuery = (submitted: { key: string; request: PayrollScenario } | null) => ({
-  ...read("/api/v1/analytics/projection", async () => {
-    if (!submitted) throw new Error("No payroll scenario submitted");
-    return projectPayroll(submitted.request);
-  }, submitted?.key),
-  enabled: submitted !== null, retry: false, gcTime: 0, staleTime: Infinity,
-});
-
 export type ProfessionalGate = components["schemas"]["PayrollProfessionalGate"];
 export type ProfessionalCommand = components["schemas"]["PayrollProfessionalReviewCommand"];
 export const professionalReview = (id: string) =>
   get("/api/v1/payroll/runs/{id}/professional-validation", {params:{path:{id}}});
 export const recordProfessionalReview = (id: string, body: ProfessionalCommand, key: string) =>
   unwrap(api.POST("/api/v1/payroll/runs/{id}/professional-validation", {params:{path:{id},header:{"Idempotency-Key":key}},body}));
+
+export {
+  createPayrollRetroAdjustment,
+  downloadPayrollBankTransferCsv,
+  downloadPayrollGlJournalCsv,
+  downloadPayrollWageLedger,
+  fetchPayrollBankTransfer,
+  fetchPayrollGlJournal,
+  fetchPayrollWageLedger,
+  payrollRetroAdjustmentsQuery,
+  type PayrollBankTransferBatch,
+  type PayrollBankTransferExclusion,
+  type PayrollBankTransferItem,
+  type PayrollGlJournalEntry,
+  type PayrollGlJournalReport,
+  type PayrollRetroAdjustment,
+  type PayrollWageLedgerReport,
+  type PayrollWageLedgerRow,
+} from "./api/enterprise-exports";

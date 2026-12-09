@@ -82,7 +82,8 @@ pub(super) fn mount_attendance(router: Router, deps: &TenantDeps<'_>) -> Router 
         console_attendance_rest::AttendanceRestState::new(
             console_attendance_adapter_postgres::PgAttendanceStore::new(deps.pool.clone()),
             deps.state.jwt_verifier.clone(),
-        ),
+        )
+        .with_passkey_step_up(deps.state.policy_step_up.clone()),
     ))
 }
 
@@ -149,6 +150,7 @@ pub(super) fn mount_payroll(router: Router, deps: &TenantDeps<'_>) -> Router {
         console_payroll_rest::PayrollRestState::new(
             console_payroll_adapter_postgres::PgPayrollStore::new(deps.pool.clone()),
             deps.state.jwt_verifier.clone(),
-        ),
+        )
+        .with_passkey_step_up(deps.state.policy_step_up.clone()),
     ))
 }

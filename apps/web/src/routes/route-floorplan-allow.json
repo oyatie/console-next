@@ -1,10 +1,1 @@
-[
-  "/access",
-  "/access/grants",
-  "/access/grants/bulk",
-  "/access/people/$accountId",
-  "/access/ready",
-  "/access/roles",
-  "/access/roles/$roleId",
-  "/access/roles/new"
-]
+[]

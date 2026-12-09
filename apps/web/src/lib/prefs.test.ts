@@ -39,15 +39,6 @@ function boot(stored: Record<string, string> | "blocked" | "unreadable", source 
   return { attributes, published: window.consolePrefs! };
 }
 
-test("a known emergency fallback paints Classic before the entry reads the server, retaining the stored user preference", () => {
-  for (const stored of ["console", "baseline"]) {
-    const personal = { "console.experience": stored };
-    expect(boot(personal, SRC, "light", true).attributes["data-experience"], stored).toBe("baseline");
-    expect(boot(personal, SRC, "light", "blocked").attributes["data-experience"], stored).toBe("console");
-    expect(boot(personal, SRC, "light").attributes["data-experience"], stored).toBe("console");
-  }
-});
-
 test("a stored theme is on <html> as soon as the script has run, whatever the system prefers", () => {
   expect(boot({ "console.theme": "dark" }, SRC, "light").attributes).toEqual({ "data-theme": "dark", "data-experience": "console" });
   expect(boot({ "console.theme": "light" }, SRC, "dark").attributes).toEqual({ "data-theme": "light", "data-experience": "console" });
@@ -80,21 +71,11 @@ test("a browser that cannot say what the system prefers sets a stored theme and 
   }
 });
 
-for (const experience of ["console", "warm-clear"]) {
-  test(`${experience} applies the stored choice before the bundle in either theme`, () => {
+test("console and legacy stored experiences all paint console in either theme", () => {
+  for (const experience of ["console", "baseline", "warm-clear", "control-room"]) {
     for (const theme of THEMES) {
-      expect(boot({ "console.experience": experience, "console.theme": theme }).attributes).toEqual({ "data-theme": theme, "data-experience": experience });
+      expect(boot({ "console.experience": experience, "console.theme": theme }).attributes, `${experience}/${theme}`).toEqual({ "data-theme": theme, "data-experience": "console" });
     }
-  });
-}
-
-test("legacy control-room stored on a device upgrades to console at first paint", () => {
-  expect(boot({ "console.experience": "control-room", "console.theme": "dark" }).attributes).toEqual({ "data-theme": "dark", "data-experience": "console" });
-});
-
-test("a stored Classic choice paints Console at first paint in either theme: only the kill switch paints Classic", () => {
-  for (const theme of THEMES) {
-    expect(boot({ "console.experience": "baseline", "console.theme": theme }).attributes).toEqual({ "data-theme": theme, "data-experience": "console" });
   }
 });
 
@@ -112,12 +93,11 @@ test("only the supported experiences are registered", () => {
   expect(boot({}).published.experience).toEqual({ key: EXPERIENCE_KEY, values: experiences.map(experience => experience.id) });
 });
 
-test("the known experiences are exactly the ones with a token file", () => {
-  // The token gates take an experience's id from its file name; a list that differed would apply nothing, or an id with no tokens.
+test("the base token file exists and legacy per-experience override files are retired", () => {
   const dir = new URL("../../../../packages/tokens/experiences/", import.meta.url);
-  expect(existsSync(new URL("../tokens.css", dir)), "the folder is looked for beside the base token file").toBe(true);
-  const files = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".css")).map((name) => name.slice(0, -".css".length)) : [];
-  expect(boot({}).published.experience.values.filter(id => id !== "baseline").sort()).toEqual(files.sort());
+  expect(existsSync(new URL("../tokens.css", dir)), "the base token file exists").toBe(true);
+  const files = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".css")) : [];
+  expect(files).toEqual([]);
 });
 
 test("the boot script blocks the parser ahead of the entry, so it has run before anything can paint", () => {

@@ -62,6 +62,7 @@ export const bootKo: Record<BootMessageId, string> = {
   "shell.tabs.more": "열린 탭 더 보기",
   "shell.status.label": "작업 상태 표시줄",
   "shell.scope.allEntities": "전체 법인",
+  "shell.scope.label": "법인 범위",
   "shell.hub.work": "업무",
   "shell.hub.approvals": "결재",
   "shell.hub.people": "조직과 사람",

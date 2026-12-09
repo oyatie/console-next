@@ -1,19 +1,14 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
-import { QueryState } from "../../../lib/react/query-state";
-import { PageReadGate } from "../../../reference/authz/ui/access-gate";
-import { modHint } from "../../../lib/mod-hint";
 import { todayKst } from "../../../lib/pure/today";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { useNarrow } from "../../../ui/dock-sheet/use-narrow";
 import { EmptyState } from "../../../ui/empty-state";
-import { Kbd } from "../../../ui/kbd/kbd";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { at, rectIn, rectSize, type Range } from "../../../ui/sheet-grid/range";
 import { monthGridPages, type GridRow, type SaveReceipt } from "../api";
@@ -25,11 +20,9 @@ import { dayPaneHead, monthText, refusalText, type DayDockMode } from "../presen
 import { DayDock } from "./day-dock";
 import { MonthConsoleView } from "./month-console-view";
 import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
-import { MonthGridView, type GridAct } from "./month-grid-view";
+import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
 import { SaveDock } from "./save-dock";
-import { PeriodStepper } from "./period-stepper";
-import { ScopePicker } from "./scope-picker";
 import { PersonScheduleSheet } from "./person-schedule-sheet";
 import type { AssignTarget } from "./assign-sheet";
 import { UndoBatchSheet } from "./undo-batch-sheet";
@@ -49,11 +42,12 @@ const daysOf = (m: string) => Array.from({ length: new Date(Date.UTC(Number(m.sl
  * likely fix; the selection bar counts cells against the 10,000-cell save. A saved batch can be undone (batch undo) until
  * its month closes.
  */
-export function MonthTab({ head }: { head?: ReactNode }) {
+export function MonthTab() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const month = search.month ?? todayKst().slice(0, 7);
-  const gridRead = monthGridPages(month, search.wp, search.unit);
+  const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
+  const gridRead = monthGridPages(month, search.wp, search.unit, entityId);
   // A month a command changed since it was read (a schedule just assigned) is drawn once re-read, not swapped under
   // input; stepped onto, the month on screen stays until then.
   const grid = useFreshOnArrival(useInfiniteQuery({ ...gridRead, placeholderData: keepPreviousData }), gridRead, true);
@@ -69,7 +63,7 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const workPatternSummary = firstPage?.work_pattern_summary ?? null;
   const serverSummary = firstPage?.summary;
   const monthState = useMemo(() => pageState(rows.map((r) => r.month_state)), [rows]);
-  const store = useDrafts(`${shown}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
+  const store = useDrafts(`${shown}:${entityId ?? ""}:${search.wp ?? ""}:${search.unit ?? ""}`, rows);
   const online = useOnline();
   const narrow = useNarrow();
   // Keep hook indices 0..5 stable for unit-test mocks.
@@ -115,11 +109,6 @@ export function MonthTab({ head }: { head?: ReactNode }) {
   const saving = dock?.kind === "save" && drafts.length > 0 && !held;
   const saveWhy = !online ? t("attendanceRecords.save.offline") : null;
   const empty = grid.isSuccess && firstPage !== undefined && total === 0;
-  const saveButton = (
-    <Button variant={dock ? "secondary" : "primary"} disabled={!!saveWhy} onClick={openSave}>
-      {t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} />
-    </Button>
-  );
 
   const summary = useMemo(() => {
     const local = summarizeMonth(rows, total, days);
@@ -170,8 +159,16 @@ export function MonthTab({ head }: { head?: ReactNode }) {
     </>
   );
 
-  const emptyBlock = search.wp || search.unit ? (
-    <EmptyState title={t("attendanceRecords.empty.filteredTitle")} reason={t("attendanceRecords.empty.filteredReason")} actions={<Button onClick={() => go({ wp: undefined, unit: undefined })}>{t("attendanceRecords.empty.clear")}</Button>} />
+  const emptyBlock = search.wp || search.unit || entityId ? (
+    <EmptyState
+      title={t("attendanceRecords.empty.filteredTitle")}
+      reason={t("attendanceRecords.empty.filteredReason")}
+      actions={
+        <Button onClick={() => go({ wp: undefined, unit: undefined, ...(entityId ? { kind: undefined, id: undefined } : {}) })}>
+          {t("attendanceRecords.empty.clear")}
+        </Button>
+      }
+    />
   ) : (
     <EmptyState title={t("attendanceRecords.empty.title")} reason={t("attendanceRecords.empty.reason")} actions={<Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>{t("attendanceRecords.empty.toSchedule")}</Link>} />
   );
@@ -215,6 +212,7 @@ export function MonthTab({ head }: { head?: ReactNode }) {
       grid={grid}
       month={month}
       wp={search.wp}
+      entityId={entityId}
       empty={empty}
       rows={rows}
       filteredRows={filteredRows}
@@ -245,42 +243,6 @@ export function MonthTab({ head }: { head?: ReactNode }) {
       selectedDayKey={dock?.kind === "day" ? `${dock.employeeId}|${dock.date}` : undefined}
       record={record}
       overlays={overlays}
-      baseline={() => (
-        <div className={s.monthPage}>
-          {head}
-          <PageReadGate q={grid} own={refusalText} recovery={search.wp ? <ScopePicker value={search.wp} onChange={(wp) => go({ wp, unit: undefined })} /> : undefined}>
-          {!empty && <div className={s.toolbar} role="toolbar" aria-label={t("attendanceRecords.toolbar.label")}>
-            <ScopePicker value={search.wp} onChange={(wp) => go({ wp, unit: undefined })} />
-            <PeriodStepper unit="month" value={month} onChange={month => go({ month })} />
-            {drafts.length > 0 && !grid.error && <>
-              <span role="status">{t("attendanceRecords.toolbar.unsaved", { count: drafts.length, refused: bad.length })}</span>
-              {saveWhy ? <DisabledReason reason={saveWhy} control={() => saveButton} /> : saveButton}
-            </>}
-          </div>}
-          <QueryState q={grid} own={refusalText} layout="grid">{() => <>
-          {notes}
-          <div className={s.monthLayout} data-docked={dock ? "" : undefined}>
-            <div className={s.gridCol}>
-              {!rows.length ? emptyBlock : (
-                <>
-                  <MonthGridView rows={rows} total={total} days={days} store={store} held={held} range={range} onRange={(r) => (setNote(null), setRange(r))} act={act} />
-                  {noScheduleBanner}
-                  {moreButton}
-                </>
-              )}
-            </div>
-            {saving && (
-              <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
-            )}
-            {dock?.kind === "day" && (
-              <DayDock employeeId={dock.employeeId} date={dock.date} own={dock.own} onClose={closeDock} onRewrite={closeDock} onDone={(m) => (closeDock(), setNote(m))} />
-            )}
-          </div>
-          {overlays}
-        </>}</QueryState>
-        </PageReadGate>
-        </div>
-      )}
     />
   );
 }

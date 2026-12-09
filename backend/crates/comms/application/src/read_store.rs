@@ -35,6 +35,17 @@ pub trait MailReadStore: Send + Sync {
         uid_validity: i64,
     ) -> MailFuture<'a, Result<(), MailServiceError>>;
 
+    /// Advance a folder's `last_seen_uid` high-water mark under a matching
+    /// `UIDVALIDITY` without inserting a message row (for example, after
+    /// skipping an oversized RFC822 message). Arms the account's org.
+    fn advance_folder_cursor<'a>(
+        &'a self,
+        org: OrgId,
+        folder_id: uuid::Uuid,
+        uid_validity: i64,
+        last_seen_uid: i64,
+    ) -> MailFuture<'a, Result<(), MailServiceError>>;
+
     /// Idempotently UPSERT one inbound message into its thread/folder under the
     /// armed org, returning whether a NEW row was inserted (`true`) or an existing
     /// row was refreshed (`false`, a re-sync of the same UID). Maintains the
@@ -188,6 +199,16 @@ impl<R: MailReadStore + ?Sized> MailReadStore for &R {
         uid_validity: i64,
     ) -> MailFuture<'a, Result<(), MailServiceError>> {
         (**self).reset_folder_cursor(org, folder_id, uid_validity)
+    }
+
+    fn advance_folder_cursor<'a>(
+        &'a self,
+        org: OrgId,
+        folder_id: uuid::Uuid,
+        uid_validity: i64,
+        last_seen_uid: i64,
+    ) -> MailFuture<'a, Result<(), MailServiceError>> {
+        (**self).advance_folder_cursor(org, folder_id, uid_validity, last_seen_uid)
     }
 
     fn upsert_inbound<'a>(

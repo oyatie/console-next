@@ -195,3 +195,12 @@ Entries 320, 321 and 323 serve enrolled tenants in both shells. Branch-wide gran
 Daily-plan authors select named people and work orders within their authorized branch. Organizers can prepare plans for a mechanic with plan review authority in that branch. Employees submit their own plan for review, and reviewers approve or return it. An approved plan can be confirmed. The native admission and maintenance tests cover PostgreSQL permissions, transitions, conflicting edits and durable readback. The work-orders and work-order-decisions Chromium suites use deterministic API fixtures in Console and Classic.
 
 Entry 322 retains its separate dispatch profile. An eligible worker can respond to a P1 offer in the default image. Timer processing, the configured push delivery service and genuine evidence storage are deployment dependencies.
+
+## Post-cutover updates (2026-12-09)
+
+- **Classic and Warm clear retirement:** Both Classic (`baseline`) and Warm clear (`warm-clear`) shells, stylesheets, tokens, and browser suites have been retired from the shipped web application. Console is the sole shipped experience; `apps/web/src/experience/dom.ts` resolves any legacy persisted preference (`baseline`, `warm-clear`, `control-room`) to `console`.
+- **Removed and synthetic-only routes:** `/payroll/outlook` has been removed from the web application. `/stream-order` is a Vitest-only synthetic test route (`apps/web/src/routes/session-stream.test.ts`) verifying loader/stream ordering and is not part of the production route tree.
+- **Shipped enterprise Console surfaces:**
+  - **Organization, governance, and integrity:** dated head appointments with acting and co-head roles, approval policy configuration with business-day due rules and delegations, approval return flow, organization change undo, and the branch-scoped integrity module with self-approval finding detection.
+  - **People, onboarding, inbox, and communications:** as-of employee roster queries, extended personnel card fields, onboarding step owners, inbox comments, notifications bell promotion, leave workflow refinements, and audit log exports.
+  - **Attendance and payroll:** attendance punch batch import, month-close guard, planned-vs-actual summaries, payroll documents/bulk/print actions, retroactive pay adjustments, Labor Standards Act Article 48 wage ledger, bank transfer batch export, balanced double-entry GL journal export, and 2027 provisional statutory rate tables.

@@ -33,9 +33,11 @@ p256 = { workspace = true, features = ["pkcs8", "pem"] }
 tracing = { workspace = true }
 metrics = { workspace = true }
 url = "2.5.8"
-# Force the lockfile-pinned OpenSSL source into the auth test closure. The
-# `vendored` feature makes openssl-sys build and link its own static OpenSSL
-# rather than consulting the host SDK or Homebrew.
+openssl = "0.10.80"
+
+# Keep macOS and Windows inner-loop builds self-contained while Linux CI and
+# container builds link the distribution OpenSSL directly.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
 openssl = { version = "0.10.80", features = ["vendored"] }
 
 [dev-dependencies]

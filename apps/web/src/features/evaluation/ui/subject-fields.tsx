@@ -6,6 +6,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Field, FieldSet, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
+import { NumberField } from "../../../ui/number-field/number-field";
 import { Composer } from "../../../ui/composer/composer";
 import { saveGoals, cycleReads, type Goals, type Review, type Subject } from "../api";
 
@@ -54,8 +55,8 @@ export function GoalSheet({ subject, onClose }: { subject: Subject; onClose: () 
         if (metric_kind) update(i, { metric_kind });
       }}>{metrics.map(k => <option key={k} value={k}>{t(`evaluation.type.${k}`)}</option>)}</SelectInput>}</Field>
       <Field label={t("evaluation.target")} required>{p => <TextInput {...p} maxLength={200} value={row.target_label} onChange={e => update(i, { target_label: e.target.value })} />}</Field>
-      <Field label={t("evaluation.weight")} required>{p => <TextInput {...p} type="number" min={0} max={100} step={1}
-        value={Number.isNaN(row.weight_pct) ? "" : row.weight_pct} onChange={e => update(i, { weight_pct: e.target.valueAsNumber })} />}</Field>
+      <Field label={t("evaluation.weight")} required>{p => <NumberField {...p} variant="integer" min={0} max={100} step={1} unit="%"
+        value={Number.isNaN(row.weight_pct) ? "" : row.weight_pct} onChange={(_, n) => update(i, { weight_pct: n ?? Number.NaN })} />}</Field>
       <Button onClick={() => change(rows.filter((_, n) => n !== i))}>{t("evaluation.removeGoal")}</Button>
     </FieldSet>)}
     {rows.length < 20 && <Button onClick={() => change([...rows, { title: "", metric_kind: "KPI", target_label: "", weight_pct: 0 }])}>{t("evaluation.addGoal")}</Button>}

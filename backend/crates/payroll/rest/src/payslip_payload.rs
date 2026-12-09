@@ -28,6 +28,7 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
         "base_pay_won": line.base_pay_won,
         "overtime_pay_won": line.overtime_pay_won,
         "meal_allowance_won": line.meal_allowance_won,
+        "retro_adjustment_won": line.retro_adjustment_won,
         "taxable_won": line.taxable_won,
         "gross_won": line.gross_won,
         "deductions": line.deductions,

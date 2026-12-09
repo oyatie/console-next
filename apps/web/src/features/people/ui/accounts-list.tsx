@@ -1,5 +1,4 @@
-import { QueryState } from "../../../lib/react/query-state";
-import { PageReadGate } from "../../../reference/authz/ui/access-gate";
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useState, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
@@ -7,10 +6,11 @@ import { UserPlus } from "lucide-react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { Button } from "../../../ui/button/button";
+import { Button, ToggleButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
+import { ListRecord } from "../../../ui/patterns/list-record";
 import { focusSoon } from "../../../lib/react/announce";
 import { get } from "../../../lib/query";
 import { ACCOUNT_STATUS, labeled } from "../../../lib/labels";
@@ -20,6 +20,7 @@ import { AccountPanel } from "./account-panel";
 import { InviteSheet } from "./account-invite-sheet";
 import { IssuedCode } from "./account-issued-code";
 import type { Issued } from "./use-issue-code";
+import { personName } from "../../../reference/person/present";
 import { PersonLabel, PersonRef } from "../../../reference/person/ui/person-label";
 import { personOption } from "../../../reference/person/ui/person-option";
 import { ServerPicker } from "../../../ui/server-picker/server-picker";
@@ -35,11 +36,10 @@ const PATH = "/api/v1/directory/people";
 
 /**
  * Accounts: a server-searched list (deactivated accounts behind a toggle), loaded a page at a time; the selected
- * account's panel; and the invite sheet, opened by `act` so Back closes it. `q` is the page's search box (a name or
- * employee number, kept out of the URL). There are no preset roles (governance-01): an account carries no access, and
- * the panel links to Access for what it may do.
+ * account's split detail pane; and the invite sheet, opened by `act` so Back closes it. `q` is the page's search box
+ * (a name or employee number, kept out of the URL).
  */
-export function Accounts({ sel, head }: { sel?: string; head?: (available: boolean, search?: ReactNode) => ReactNode }) {
+export function Accounts({ sel, tabs, switcher }: { sel?: string; tabs?: ReactNode; switcher?: ReactNode }) {
   const [q, setQ] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [composing, setComposing] = useState(false);
@@ -67,12 +67,10 @@ export function Accounts({ sel, head }: { sel?: string; head?: (available: boole
     initialPageParam: undefined as string | number | undefined,
     placeholderData: keepPreviousData,
     getNextPageParam: (last, pages) => {
-      // shortcut: older responses omit next_cursor; remove offset support when all servers publish it.
       if (last.next_cursor !== undefined) return last.next_cursor ?? undefined;
       const n = pages.reduce((sum, p) => sum + p.items.length, 0);
       return last.items.length > 0 && n < last.total ? n : undefined;
     },
-    // Polling would re-read every loaded page; focus refetch keeps the list current.
     refetchInterval: false,
   });
   const seen = new Set<string>();
@@ -88,31 +86,51 @@ export function Accounts({ sel, head }: { sel?: string; head?: (available: boole
   const waiting = composing || q.trim() !== searchQuery;
   const stale = waiting || list.isPlaceholderData || list.isError;
   const options = stale ? [] : rows;
-  const search = <div onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}><ServerPicker
-    reserveError label={t("accounts.search.label")} group={t("accounts.title")}
-    query={q} onQueryChange={setQ} value={sel ?? null} onChange={select}
-    options={options.map((p) => personOption(p, options))}
-    total={stale ? undefined : total}
-    loading={waiting || list.isFetching} readError={!waiting && list.isError ? readFailureText(list.error) : undefined}
-    empty={t("accounts.noMatch.reason", { q })}
-  /></div>;
+  const selectedRow = sel ? rows.find((p) => p.id === sel) : undefined;
+
+  const search = (
+    <div onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>
+      <ServerPicker
+        reserveError label={t("accounts.search.label")} group={t("accounts.title")}
+        query={q} onQueryChange={setQ} value={sel ?? null} onChange={select}
+        options={options.map((p) => personOption(p, options))}
+        total={stale ? undefined : total}
+        loading={waiting || list.isFetching} readError={!waiting && list.isError ? readFailureText(list.error) : undefined}
+        empty={t("accounts.noMatch.reason", { q })}
+      />
+    </div>
+  );
 
   return (
-    <PageReadGate q={list} head={available => head?.(available, available ? search : undefined)}><div className="split" data-open={Boolean(sel)}>
-      <section className="card" aria-labelledby="accounts-title">
-        <div className="toolbar">
-          <h2 id="accounts-title" className="toolbar__title" tabIndex={-1}>{t("accounts.title")}</h2>
-          {admin && <Button variant="primary" onClick={() => set({ act: "invite" }, true)}><UserPlus size={16} aria-hidden /> {t("accounts.invite")}</Button>}
-        </div>
-        <div className="toolbar">
-          <Button variant={s.inactive ? "secondary" : "ghost"} aria-pressed={s.inactive ?? false} onClick={() => set({ inactive: s.inactive ? undefined : true })}>{t("accounts.includeInactive")}</Button>
-        </div>
-        <QueryState q={list} layout="list">{() => <LongTable
+    <ListRecord
+      tabs={tabs}
+      q={list}
+      head={{
+        title: t("accounts.title"),
+        titleId: "accounts-title",
+        actions: switcher,
+        primary: admin ? (
+          <Button variant="primary" onClick={() => set({ act: "invite" }, true)}>
+            <UserPlus size={16} aria-hidden /> {t("accounts.invite")}
+          </Button>
+        ) : undefined,
+      }}
+      find={search}
+      filters={
+        <ToggleButton size="sm" pressed={Boolean(s.inactive)} onClick={() => set({ inactive: s.inactive ? undefined : true })}>
+          {t("accounts.includeInactive")}
+        </ToggleButton>
+      }
+      list={
+        <LongTable
           label={t("accounts.table")}
           caption={total === undefined ? undefined : t("accounts.count", { count: total })}
           columns={columns(rows, sel)}
           rows={rows}
           rowId={(p) => p.id}
+          activeRowId={sel}
+          density="compact"
+          mobileLayout="compact"
           total={total}
           hasMore={list.hasNextPage}
           loadingMore={list.isFetchingNextPage}
@@ -126,41 +144,57 @@ export function Accounts({ sel, head }: { sel?: string; head?: (available: boole
             />
           }
           onRowAction={select}
-        />}</QueryState>
-      </section>
-      {/* Keyed per account: switching accounts must not carry one account's choices or errors to another. */}
-      {sel && (
-        <AccountPanel
-          key={sel}
-          id={sel}
-          row={rows.find((p) => p.id === sel)}
-          admin={admin}
-          receipt={receipt?.id === sel ? receipt.message : undefined}
-          onClose={() => set({ sel: undefined })}
-          onIssued={setIssued}
-          onRecorded={recorded(sel)}
         />
-      )}
-      {admin && sheet?.kind === "invite" && (
-        <InviteSheet
-          employeeId={s.employee}
-          onClose={() => closeSheet()}
-          onIssued={(r) => (
-            closeSheet({ sel: r.userId }),
-            setIssued(r),
-            setReceipt({
-              id: r.userId,
-              message: r.grantedCount
-                ? t("accounts.invite.doneWithRoles", { name: r.name, count: r.grantedCount })
-                : t("accounts.invite.done", { name: r.name }),
-            })
+      }
+      onSelect={select}
+      record={
+        sel
+          ? {
+              id: sel,
+              label: selectedRow ? personName(selectedRow.display_name) : t("accounts.title"),
+              title: selectedRow ? personName(selectedRow.display_name) : t("accounts.title"),
+              closeLabel: t("common.closePanel"),
+              onClose: () => set({ sel: undefined }),
+              children: (
+                <AccountPanel
+                  key={sel}
+                  id={sel}
+                  row={selectedRow}
+                  admin={admin}
+                  embedded
+                  receipt={receipt?.id === sel ? receipt.message : undefined}
+                  onClose={() => set({ sel: undefined })}
+                  onIssued={setIssued}
+                  onRecorded={recorded(sel)}
+                />
+              ),
+            }
+          : null
+      }
+      statusSegments={total !== undefined ? [{ id: "count", content: t("accounts.count", { count: total }) }] : undefined}
+      overlays={
+        <>
+          {admin && sheet?.kind === "invite" && (
+            <InviteSheet
+              employeeId={s.employee}
+              onClose={() => closeSheet()}
+              onIssued={(r) => (
+                closeSheet({ sel: r.userId }),
+                setIssued(r),
+                setReceipt({
+                  id: r.userId,
+                  message: r.grantedCount
+                    ? t("accounts.invite.doneWithRoles", { name: r.name, count: r.grantedCount })
+                    : t("accounts.invite.done", { name: r.name }),
+                })
+              )}
+              onOpenAccount={(id) => closeSheet({ sel: id })}
+            />
           )}
-          onOpenAccount={(id) => closeSheet({ sel: id })}
-        />
-      )}
-      {/* The sheet or panel that opened the code is gone, so focus goes to a stable heading after it. */}
-      <IssuedCode issued={issued} onDone={() => (setIssued(null), focusSoon("acct-title", "accounts-title"))} />
-    </div></PageReadGate>
+          <IssuedCode issued={issued} onDone={() => (setIssued(null), focusSoon("acct-title", "accounts-title"))} />
+        </>
+      }
+    />
   );
 }
 
@@ -170,7 +204,7 @@ const columns = (peers: readonly Person[], open?: string): LongColumn<Person>[] 
   {
     id: "name",
     header: t("accounts.col.name"),
-    // The ops account is the one preset: named as such, never by a role title (company-17).
+    // The ops account is the one preset: named as such, never by a role title.
     cell: (p) => <>{p.id === open ? <strong aria-current="true"><PersonLabel person={p} peers={peers} linked={false} /></strong> : <PersonLabel person={p} peers={peers} linked={false} />}{p.is_tenant_ops && <> <Chip tone="info">{t("accounts.ops")}</Chip></>}</>,
     rowHeader: true,
     width: "40%",

@@ -50,12 +50,14 @@ const codeOf = (e: unknown) => (typeof e === "object" && e !== null && "code" in
  * `user_manage`. `receipt` is the last recorded change to this account, shown at the head (role="status"). There are
  * no preset roles (governance-01): the access section links to what the account may do and to granting access.
  */
-export function AccountPanel({ id, row, admin, receipt, onClose, onIssued, onRecorded }: {
+export function AccountPanel({ id, row, admin, receipt, embedded = false, onClose, onIssued, onRecorded }: {
   id: string;
   /** The account's row when the list has it loaded: its facts, so a reader outside the users read scope sees them. */
   row?: User;
   admin: boolean;
   receipt?: string;
+  /** When hosted inside a `ListRecord` split detail pane, omit the outer Classic card chrome. */
+  embedded?: boolean;
   onClose: () => void;
   onIssued: (r: Issued) => void;
   onRecorded: (message: string, focusId?: string) => void;
@@ -65,13 +67,11 @@ export function AccountPanel({ id, row, admin, receipt, onClose, onIssued, onRec
   const u = row ?? q.data;
   const [reviewOpen, setReviewOpen] = useState(false);
   const can = useCan();
-  return (
-    <aside className="card panel" aria-labelledby="acct-title">
-      <div className="panel__head">
-        <h2 id="acct-title" className="panel__title" tabIndex={-1}>{u ? personName(u.display_name) : t("accounts.title")}</h2>
-        {can("employee_directory_manage", "branch") && <BindingReviewChip subjectId={id} onOpen={() => setReviewOpen(true)} />}
-        <Button variant="ghost" onClick={onClose} aria-label={t("common.closePanel")}><X size={16} aria-hidden /></Button>
-      </div>
+  const reviewChip = can("employee_directory_manage", "branch") ? (
+    <BindingReviewChip subjectId={id} onOpen={() => setReviewOpen(true)} />
+  ) : null;
+  const body = (
+    <>
       {reviewOpen && <Sheet open title={t("identity.binding.title")} onClose={() => setReviewOpen(false)} consequence={null} actions={<Button onClick={() => setReviewOpen(false)}>{t("uiSheet.close")}</Button>}>
         <BindingEvidence subjectId={id} />
       </Sheet>}
@@ -80,6 +80,24 @@ export function AccountPanel({ id, row, admin, receipt, onClose, onIssued, onRec
         title={t("common.read.notFound.title")} reason={t("common.read.notFound.reason")}
         actions={<Link from="/people" to="/people" search={previous => ({ ...previous, sel: undefined })} className={buttonClass()}>{t("accounts.back")}</Link>}
       /> : <QueryState q={q}>{() => null}</QueryState>}
+    </>
+  );
+  if (embedded) {
+    return (
+      <div id="acct-title" tabIndex={-1} className="stack">
+        {reviewChip && <div className="row">{reviewChip}</div>}
+        {body}
+      </div>
+    );
+  }
+  return (
+    <aside className="card panel" aria-labelledby="acct-title">
+      <div className="panel__head">
+        <h2 id="acct-title" className="panel__title" tabIndex={-1}>{u ? personName(u.display_name) : t("accounts.title")}</h2>
+        {reviewChip}
+        <Button variant="ghost" onClick={onClose} aria-label={t("common.closePanel")}><X size={16} aria-hidden /></Button>
+      </div>
+      {body}
     </aside>
   );
 }

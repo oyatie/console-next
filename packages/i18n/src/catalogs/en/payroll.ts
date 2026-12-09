@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { enPayrollEnterprise } from "../payroll-enterprise/en";
 export const enPayroll = {
+  ...enPayrollEnterprise,
   "payroll.refuse.employee_exited_read_only": "A former employee’s contract wage cannot be recorded. Request a correction from the personnel record.",
   "payroll.refuse.contract_wage_exists": "A contract wage with this effective date already exists, so it was not recorded. A recorded contract wage cannot be changed; record a new term with its actual effective date from the employment contract.",
   "payroll.refuse.identity_unbound": "The requester or decider identity could not be verified. Ask someone with account management permission to link the account to its personnel record or complete its identity review.",
@@ -274,6 +276,14 @@ export const enPayroll = {
   "payroll.home.groups": "Pay groups",
   "payroll.home.rulesTitle": "Pay group rules",
   "payroll.home.statusGroups": "{count, number} pay groups",
+  "payroll.home.filter.allEntities": "All entities",
+  "payroll.home.filter.workplace": "Workplace",
+  "payroll.home.filter.allWorkplaces": "All workplaces",
+  "payroll.home.filter.allMonths": "All months",
+  "payroll.home.filter.sensitiveOnly": "Sensitive only",
+  "payroll.home.filter.emptyTitle": "No pay groups match the current filter",
+  "payroll.home.filter.emptyReason": "Clear or adjust the legal entity or sensitivity filter.",
+  "payroll.home.filter.emptyRunsReason": "No payroll runs match the selected workplace, month, or sensitivity filter.",
   "payroll.reference.entities": "Legal entities",
   "payroll.reference.detail": "Rate details",
   "payroll.reference.periodLabel": "Effective period",

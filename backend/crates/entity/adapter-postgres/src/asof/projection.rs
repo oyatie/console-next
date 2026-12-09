@@ -78,6 +78,7 @@ pub(crate) async fn apply(
             position: None,
             code: None,
             head: None,
+            heads: Vec::new(),
             direct: 0,
             dispatched: 0,
         });

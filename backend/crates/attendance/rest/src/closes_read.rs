@@ -1,6 +1,49 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Month close board and its batched access record.
+//! Month close board DTOs and batched access-logged read handler.
 use crate::*;
+
+#[derive(Serialize)]
+pub(crate) struct MonthCloseItemDto {
+    pub(crate) branch_scope: String,
+    pub(crate) closed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) close: Option<MonthCloseDto>,
+    pub(crate) open_exceptions: i64,
+    pub(crate) pending_leave: i64,
+}
+
+#[derive(Serialize)]
+pub(crate) struct MonthCloseBoardDto {
+    pub(crate) month: String,
+    pub(crate) items: Vec<MonthCloseItemDto>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct CloseAttestationDto {
+    pub(crate) id: String,
+    pub(crate) month: String,
+    pub(crate) branch_scope: String,
+    pub(crate) attested_by: String,
+    pub(crate) state_digest: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub(crate) attested_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub(crate) expires_at: OffsetDateTime,
+}
+
+impl From<console_attendance_application::CloseAttestationRead> for CloseAttestationDto {
+    fn from(v: console_attendance_application::CloseAttestationRead) -> Self {
+        Self {
+            id: v.id.to_string(),
+            month: v.month.to_string(),
+            branch_scope: v.branch_id.map_or_else(|| "org".into(), |i| i.to_string()),
+            attested_by: v.attested_by.to_string(),
+            state_digest: v.state_digest,
+            attested_at: v.attested_at.to_offset(UtcOffset::UTC),
+            expires_at: v.expires_at.to_offset(UtcOffset::UTC),
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,6 +82,7 @@ pub(crate) async fn list_closes(
                     month: q.month.clone(),
                     branch_scope: q.branch_id,
                     attest: false,
+                    second_attestation_id: None,
                 },
             )
             .await

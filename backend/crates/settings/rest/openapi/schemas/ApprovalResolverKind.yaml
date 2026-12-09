@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: string
+enum:
+  - ORG_UNIT_HEAD
+  - PARENT_UNIT_HEAD
+  - WORKPLACE_HEAD
+  - ROLE
+  - NAMED_USER

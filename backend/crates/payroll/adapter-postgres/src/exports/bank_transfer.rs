@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Bank transfer batch export for approved/scheduled/paid payroll runs.
+//!
+//! Strictly excludes HELD/OPEN-exception, blocked, uncalculated, zero-net, and
+//! missing-bank-attestation lines; never fabricates or stores raw bank account
+//! numbers.
+
+use serde::Serialize;
+use sqlx::{Postgres, Row, Transaction};
+use time::Date;
+use uuid::Uuid;
+
+use crate::lifecycle::LifecycleError;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BankTransferItem {
+    pub line_id: Uuid,
+    pub employee_id: Option<Uuid>,
+    pub employee_number: Option<String>,
+    pub employee_name: String,
+    pub department: Option<String>,
+    pub bank_account_registered: bool,
+    pub net_pay_won: i64,
+    pub payment_memo: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BankTransferExclusion {
+    pub line_id: Uuid,
+    pub employee_id: Option<Uuid>,
+    pub employee_name: String,
+    pub reason: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BankTransferBatch {
+    pub run_id: Uuid,
+    pub attribution_month: Option<String>,
+    pub pay_date: Option<String>,
+    pub run_status: String,
+    pub currency: &'static str,
+    pub batch_reference: String,
+    pub transfer_count: usize,
+    pub total_transfer_won: i64,
+    pub excluded_count: usize,
+    pub items: Vec<BankTransferItem>,
+    pub excluded: Vec<BankTransferExclusion>,
+}
+
+pub async fn load_bank_transfer_batch_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<BankTransferBatch, LifecycleError> {
+    let run = sqlx::query(
+        r#"
+        SELECT id, to_char(attribution_month, 'YYYY-MM') AS attribution_month,
+               pay_date, period_end, status
+        FROM payroll_draft_runs
+        WHERE id = $1
+        "#,
+    )
+    .bind(run_id)
+    .fetch_optional(tx.as_mut())
+    .await?
+    .ok_or(LifecycleError::NotFound)?;
+
+    let status: String = run.try_get("status")?;
+    if !matches!(
+        status.as_str(),
+        "APPROVED" | "DISBURSEMENT_SCHEDULED" | "PAID" | "ISSUED"
+    ) {
+        return Err(LifecycleError::InvalidState(format!(
+            "bank transfer export requires an APPROVED or later run (current status: {status})"
+        )));
+    }
+    let attribution_month: Option<String> = run.try_get("attribution_month")?;
+    let pay_date: Option<Date> = run.try_get("pay_date")?;
+    let period_end: Date = run.try_get("period_end")?;
+    let month_tag = attribution_month
+        .clone()
+        .unwrap_or_else(|| format!("{}-{:02}", period_end.year(), u8::from(period_end.month())));
+
+    let rows = sqlx::query(
+        r#"
+        SELECT l.id AS line_id, l.employee_id, e.employee_number,
+               l.employee_display_name AS employee_name,
+               COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS department,
+               l.bank_account_registered,
+               l.calculation_status,
+               c.net_won,
+               EXISTS (
+                   SELECT 1 FROM payroll_run_exceptions ex
+                   WHERE ex.org_id = l.org_id AND ex.run_id = l.run_id
+                     AND ex.status IN ('HELD', 'OPEN')
+                     AND (ex.line_id = l.id OR (ex.line_id IS NULL AND ex.employee_id = l.employee_id))
+               ) AS has_blocking_exception
+        FROM payroll_draft_lines l
+        LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id
+        LEFT JOIN LATERAL (
+            SELECT r.attributes
+            FROM org_unit_revisions r
+            WHERE r.org_id = e.org_id AND r.org_unit_id = e.org_unit_id
+            ORDER BY r.version DESC
+            LIMIT 1
+        ) ou ON e.org_unit_id IS NOT NULL
+        LEFT JOIN payroll_current_line_calculations c
+          ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id)
+        WHERE l.run_id = $1 AND l.calculation_status <> 'VOID'
+        ORDER BY l.employee_company, l.employee_display_name, l.id
+        "#,
+    )
+    .bind(run_id)
+    .fetch_all(tx.as_mut())
+    .await?;
+
+    let mut items = Vec::new();
+    let mut excluded = Vec::new();
+    let mut total_transfer = 0i128;
+
+    for row in &rows {
+        let line_id: Uuid = row.try_get("line_id")?;
+        let employee_id: Option<Uuid> = row.try_get("employee_id")?;
+        let employee_name: String = row.try_get("employee_name")?;
+        let calc_status: String = row.try_get("calculation_status")?;
+        let bank_registered: bool = row.try_get("bank_account_registered")?;
+        let has_blocking_exception: bool = row.try_get("has_blocking_exception")?;
+        let net_won: Option<i64> = row.try_get("net_won")?;
+
+        if has_blocking_exception {
+            excluded.push(BankTransferExclusion {
+                line_id,
+                employee_id,
+                employee_name,
+                reason: "HELD_OR_OPEN_EXCEPTION",
+            });
+            continue;
+        }
+        if calc_status == "BLOCKED_LEGAL_GATE" || net_won.is_none() {
+            excluded.push(BankTransferExclusion {
+                line_id,
+                employee_id,
+                employee_name,
+                reason: "BLOCKED_OR_UNCALCULATED",
+            });
+            continue;
+        }
+        if !bank_registered {
+            excluded.push(BankTransferExclusion {
+                line_id,
+                employee_id,
+                employee_name,
+                reason: "MISSING_BANK_ACCOUNT_ATTESTATION",
+            });
+            continue;
+        }
+        let net_pay_won = net_won.unwrap_or(0);
+        if net_pay_won <= 0 {
+            excluded.push(BankTransferExclusion {
+                line_id,
+                employee_id,
+                employee_name,
+                reason: "NON_POSITIVE_NET_PAY",
+            });
+            continue;
+        }
+
+        total_transfer += i128::from(net_pay_won);
+        items.push(BankTransferItem {
+            line_id,
+            employee_id,
+            employee_number: row.try_get("employee_number")?,
+            employee_name,
+            department: row.try_get("department")?,
+            bank_account_registered: true,
+            net_pay_won,
+            payment_memo: format!("PAYROLL-{month_tag}"),
+        });
+    }
+
+    let short_id = &run_id.to_string()[..8];
+    Ok(BankTransferBatch {
+        run_id,
+        attribution_month,
+        pay_date: pay_date.map(|d| d.to_string()),
+        run_status: status,
+        currency: "KRW",
+        batch_reference: format!("BT-{month_tag}-{short_id}"),
+        transfer_count: items.len(),
+        total_transfer_won: i64::try_from(total_transfer).unwrap_or(i64::MAX),
+        excluded_count: excluded.len(),
+        items,
+        excluded,
+    })
+}

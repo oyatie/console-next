@@ -71,11 +71,16 @@
 
 .filterRow {
   display: inline-flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
   min-width: 0;
   max-width: 100%;
+}
+
+.filterControl {
+  min-inline-size: calc(var(--space-6) * 4);
+  max-inline-size: var(--panel-w);
 }
 
 .entitySelect {
@@ -104,11 +109,11 @@
   list-style: disc inside;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .plainLink {
+.plainLink {
   text-decoration: none;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .plainLink:hover {
+.plainLink:hover {
   text-decoration: underline;
 }
 
@@ -124,6 +129,11 @@
 
   .filterRow {
     width: 100%;
+  }
+
+  .filterControl {
+    flex: 1 1 calc(var(--space-6) * 4);
+    max-inline-size: 100%;
   }
 
   .entitySelect {

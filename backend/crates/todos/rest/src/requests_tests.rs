@@ -153,3 +153,8 @@ fn asking_needs_a_request_grant_or_the_ops_account_and_never_a_support_session()
     assert!(!may_ask(&in_support(holder)));
     assert!(!may_ask(&in_support(ops)));
 }
+
+#[test]
+fn todos_route_paths_constant_matches_router_table() {
+    assert_eq!(crate::TODOS_ROUTE_PATHS, crate::route_paths().as_slice());
+}

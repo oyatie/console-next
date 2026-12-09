@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDate, fmtDateInput } from "@console/i18n/format";
 import { expectAxe, fits } from "../a11y";
 import { authz, id, screenAccess, structure } from "../mock/fixtures";
 import { orgPanelReads } from "../mock/org-work";
@@ -142,10 +142,19 @@ async function edit(page: Page, view: string, workplace: string, dept: string, r
       await page.keyboard.press("F2");
     }
     else await tree.getByRole("treeitem", { name: new RegExp(`^${workplace}\\s`) }).getByRole("button", { name: t("structure.tools.addDept"), exact: true }).click();
-  } else if (rename) await page.getByRole("button", { name: `${dept} ${t("orgUnit.rename.action")}`, exact: true }).click();
-  else await page.getByRole("row", { name: new RegExp(workplace) }).getByRole("button", { name: t("structure.tools.addDept"), exact: true }).click();
+  }
   const label = view === "panel" ? t(rename ? "orgUnit.rename.label" : "orgUnit.add.label", rename ? { name: dept } : { parent: dept }) : t(rename ? "structure.edit.renameLabel" : "structure.edit.addLabel", rename ? { name: dept } : { parent: workplace });
-  return page.getByRole("textbox", { name: new RegExp(`^${label}`) });
+  const input = page.getByRole("textbox", { name: new RegExp(`^${label}`) });
+  if (view === "list") {
+    const trigger = rename
+      ? page.getByRole("button", { name: `${dept} ${t("orgUnit.rename.action")}`, exact: true })
+      : page.getByRole("row", { name: new RegExp(workplace) }).getByRole("button", { name: t("structure.tools.addDept"), exact: true });
+    await expect(async () => {
+      await trigger.click();
+      await expect(input).toBeVisible({ timeout: 2000 });
+    }).toPass();
+  }
+  return input;
 }
 
 for (const view of ["chart", "outline", "list", "panel"]) {
@@ -454,7 +463,7 @@ test("org: post-go-live inline + add and rename in place carry 적용일 (defaul
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await panel.getByRole("button", { name: `${t("orgUnit.gov.date")} · ${t("asof.today")}`, exact: true }).click();
     const panelDate = page.getByRole("dialog", { name: t("orgUnit.gov.date"), exact: true }).getByRole("textbox", { name: new RegExp(`^${t("orgUnit.gov.date")}`) });
-    await expect(panelDate).toHaveValue(fmtDate("2026-11-04"));
+    await expect(panelDate).toHaveValue(fmtDateInput("2026-11-04"));
     await panelDate.fill("20261215");
     await panelDate.press("Enter");
     const panelName = panel.getByRole("textbox", { name: new RegExp(`^${t("orgUnit.rename.label", { name: "플랫폼팀" })}`) });

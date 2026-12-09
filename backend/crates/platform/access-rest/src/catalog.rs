@@ -150,6 +150,12 @@ mod tests {
             dept["enforceable"], true,
             "AX-5: a 부서 subtree is enforced"
         );
-        assert_eq!(c["domains"][8]["grantable"], false, "discipline");
+        let discipline = c["domains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|domain| domain["domain"] == super::Domain::Discipline.as_str())
+            .unwrap();
+        assert_eq!(discipline["grantable"], false, "discipline");
     }
 }

@@ -1,6 +1,9 @@
 {
   "source": "console-attendance-rest",
   "paths": {
+    "/api/v1/attendance/batches/import": [
+      "post"
+    ],
     "/api/v1/attendance/batches/{batch_id}/undo": [
       "post"
     ],
@@ -123,6 +126,7 @@
     "AttendanceCellPreview",
     "AttendanceCloseAmendment",
     "AttendanceCloseAmendmentRequest",
+    "AttendanceCloseAttestation",
     "AttendanceCloseBoard",
     "AttendanceCloseCheck",
     "AttendanceClosePreflight",
@@ -182,6 +186,10 @@
     "AttendanceRecognition",
     "AttendanceRefusal",
     "AttendanceRotationSlot",
+    "AttendancePlannedVsActual",
+    "AttendancePunchBatchImportReceipt",
+    "AttendancePunchBatchImportRequest",
+    "AttendancePunchImportRowError",
     "AttendanceSaveInput",
     "AttendanceSavePreview",
     "AttendanceSaveReceipt",
@@ -218,6 +226,8 @@
     "ResolveAttendanceExceptionRequest"
   ],
   "external_schemas": [
+    "MobilePasskeyStepUpBinding",
+    "MobilePasskeyStepUpEnvelope",
     "Uuid"
   ]
 }

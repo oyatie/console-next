@@ -1,0 +1,33 @@
+{
+  "baseline": {
+    "apps/web/src/features/attendance/ui/punch-import-sheet.tsx#PunchImportSheet": 37,
+    "apps/web/src/features/payroll/ui/run-retro-sheet.tsx#RunRetroSheet": 29,
+    "apps/web/src/features/payroll/ui/run-exports-sheet.tsx#RunExportsSheet": 34
+  },
+  "newScreens": {
+    "apps/web/src/features/attendance/ui/punch-import-sheet.tsx#PunchImportSheet": {
+      "FACT": 15,
+      "REFUSAL": 20,
+      "EMPTY": 1,
+      "LEGAL": 0,
+      "RECEIPT": 1,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/payroll/ui/run-retro-sheet.tsx#RunRetroSheet": {
+      "FACT": 9,
+      "REFUSAL": 17,
+      "EMPTY": 2,
+      "LEGAL": 0,
+      "RECEIPT": 1,
+      "EXPLANATION": 0
+    },
+    "apps/web/src/features/payroll/ui/run-exports-sheet.tsx#RunExportsSheet": {
+      "FACT": 15,
+      "REFUSAL": 17,
+      "EMPTY": 1,
+      "LEGAL": 0,
+      "RECEIPT": 1,
+      "EXPLANATION": 0
+    }
+  }
+}

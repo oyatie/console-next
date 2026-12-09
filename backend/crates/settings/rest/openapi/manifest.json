@@ -1,6 +1,19 @@
 {
   "source": "console-settings-rest",
   "paths": {
+    "/api/v1/approval-delegations": [
+      "get",
+      "post"
+    ],
+    "/api/v1/approval-delegations/{id}/revoke": [
+      "post"
+    ],
+    "/api/v1/approval-policies": [
+      "get"
+    ],
+    "/api/v1/approval-policies/{doc_class}": [
+      "put"
+    ],
     "/api/v1/reason-codes": [
       "get",
       "post"
@@ -26,6 +39,16 @@
     ]
   },
   "schemas": [
+    "ApprovalDelegation",
+    "ApprovalDocClass",
+    "ApprovalDueMode",
+    "ApprovalPolicy",
+    "ApprovalPolicyStep",
+    "ApprovalPolicyStepInput",
+    "ApprovalResolverKind",
+    "ApprovalStepKind",
+    "CoHeadRule",
+    "CreateApprovalDelegationRequest",
     "CreateOvertimeAttestationRequest",
     "OvertimeRuleAttestation",
     "ReasonCatalogEntry",
@@ -33,6 +56,7 @@
     "ReasonCodeAddRequest",
     "ReasonCodeSourceStats",
     "ReasonCodeUpdateRequest",
+    "SaveApprovalPolicyRequest",
     "SettingChange",
     "SettingChangePlan",
     "SettingChangeRequest",

@@ -5,6 +5,7 @@ import { t } from "@console/i18n";
 import { todayKst } from "../../apps/web/src/lib/pure/today";
 import { fits } from "../a11y";
 import { test } from "../locale-fixture";
+import { openAppLink } from "../shell";
 import { installFaultClock } from "../states/fault-clock";
 import { screens } from "../states/registry";
 import { AT, authz, failure, id } from "./fixtures";
@@ -54,7 +55,7 @@ test("schedulers find authorized equipment and its branch mechanic, create a sch
   });
   try {
     await page.goto("/");
-    await page.getByRole("link", { name: t("inspection.title"), exact: true }).first().click();
+    await openAppLink(page, t("inspection.title"));
     await expect(page.getByText(t("inspection.empty"), { exact: true })).toBeVisible();
     await page.getByRole("button", { name: t("inspection.create") }).click();
     const form = page.getByRole("dialog");

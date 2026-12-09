@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::{
-    access_log, context::principal_from_headers, error::RestError, state::IdentityRestState,
+    access_log, context::resolve_request_principal, error::RestError, state::IdentityRestState,
 };
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Extension, Path, State},
     http::HeaderMap,
 };
 use console_identity_application::{AccountStatus, EmployeeLinkStatus};
 use console_kernel_core::{BranchId, UserId};
+use console_platform_authz::Principal;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -34,10 +35,11 @@ pub(crate) struct AccessPerson {
 
 pub(crate) async fn get_access_person(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Result<Json<AccessPerson>, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let summary = state
         .store
         .get_access_person(principal.user_id, UserId::from_uuid(id))

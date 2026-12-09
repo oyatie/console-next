@@ -132,17 +132,18 @@ async function settledStyle() {
   return page.evaluate(() => new Promise<string | undefined>(done => requestAnimationFrame(() => requestAnimationFrame(() => done(document.documentElement.dataset.experience)))));
 }
 
-// Each case: where the Classic choice is stored, the device seed, the workspace layout, the organization's setting,
+// Each case: where a retired style choice is stored, the device seed, the workspace layout, the organization's setting,
 // and what the device holds once the shell has synced (the style key, then its source).
-const storedClassic = [
-  ["on the device", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "personal" }, {}, "console", ["console", "personal"]],
+const storedRetired = [
+  ["on the device (baseline)", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "personal" }, {}, "console", ["console", "personal"]],
+  ["on the device (warm-clear)", { [EXPERIENCE_KEY]: "warm-clear", [EXPERIENCE_SOURCE_KEY]: "personal" }, {}, "console", ["console", "personal"]],
   ["in the workspace", {}, { experience: "baseline" }, "console", ["console", "personal"]],
   ["as the organization's default", {}, { experience: "tenant" }, "baseline", [null, null]],
   ["as the organization's default cached on the device", { [EXPERIENCE_KEY]: "baseline", [EXPERIENCE_SOURCE_KEY]: "tenant" }, {}, "baseline", [null, null]],
 ] as const;
 
-for (const [where, seed, layout, tenant, synced] of storedClassic) {
-  test(`a Classic choice stored ${where} opens Console on the first frame and after the reads, writes nothing to the server and leaves no Classic value on the device`, async () => {
+for (const [where, seed, layout, tenant, synced] of storedRetired) {
+  test(`a retired choice stored ${where} opens Console on the first frame and after the reads, writes nothing to the server and leaves no retired value on the device`, async () => {
     device = seed;
     workspace = { layout: { tabs: ["/people"], ...layout } };
     tenantStyle = tenant;
@@ -154,75 +155,21 @@ for (const [where, seed, layout, tenant, synced] of storedClassic) {
     expect(await atBoot()).toBe("console");
     expect(await settledStyle()).toBe("console");
     expect(writes).toEqual([]);
-    // The first sync rewrote the device: a stored Classic value does not outlive it.
+    // The first sync rewrote the device: a stored retired value does not outlive it.
     expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), [EXPERIENCE_KEY, EXPERIENCE_SOURCE_KEY])).toEqual(synced);
   });
 }
 
-test("the operator's kill switch forces Classic over a stored choice, holds it on reload, and releases it when cleared", async () => {
+test("legacy kill switch payloads keep Console active and clear any stale rollback flag", async () => {
   device = { [EXPERIENCE_KEY]: "warm-clear", [EXPERIENCE_SOURCE_KEY]: "personal" };
   workspace = { layout: { experience: "warm-clear" }, legacy_kill_switch_enabled: true };
   tenantStyle = "console";
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}experience-sync-test`, page.getByRole("heading", { name: "Experience Harness" }));
-  expect(await atBoot()).toBe("warm-clear");
-  expect(await settledStyle()).toBe("baseline");
-  // The forced style is not a preference: the stored choice stays as it was.
-  expect(await page.evaluate(key => localStorage.getItem(key), EXPERIENCE_KEY)).toBe("warm-clear");
-
+  await page.evaluate(() => sessionStorage.setItem("console.experience.rollback", "1"));
   await page.reload({ waitUntil: "commit" });
   await expect(page.getByRole("heading", { name: "Experience Harness" })).toBeVisible();
-  expect(await atBoot()).toBe("baseline");
-  expect(await settledStyle()).toBe("baseline");
-
-  workspace = { layout: { experience: "warm-clear" }, legacy_kill_switch_enabled: false };
-  await page.reload({ waitUntil: "commit" });
-  await expect(page.getByRole("heading", { name: "Experience Harness" })).toBeVisible();
-  expect(await settledStyle()).toBe("warm-clear");
+  expect(await atBoot()).toBe("console");
+  expect(await settledStyle()).toBe("console");
   expect(await page.evaluate(() => sessionStorage.getItem("console.experience.rollback"))).toBeNull();
-  expect(writes).toEqual([]);
-});
-
-test("a kill switch read that arrives while the page holds unsaved input waits until the input is cleared", async () => {
-  device = {};
-  workspace = { layout: {} };
-  tenantStyle = "console";
-  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}experience-sync-test`, page.getByRole("heading", { name: "Experience Harness" }));
-  expect(await settledStyle()).toBe("console");
-  const note = page.getByLabel("Page note");
-  await note.fill("unsaved draft text");
-
-  workspace = { layout: {}, legacy_kill_switch_enabled: true };
-  const reread = page.waitForResponse(response => response.url().endsWith("/api/v1/me/workspace"));
-  await page.evaluate(() => (window as Window & { rereadWorkspace?: () => Promise<void> }).rereadWorkspace?.());
-  await reread;
-  expect(await settledStyle()).toBe("console");
-  await expect(note).toHaveValue("unsaved draft text");
-
-  await note.fill("");
-  await expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
-  expect(writes).toEqual([]);
-});
-
-test("a kill switch read that arrives while a sheet holds unsaved input waits until the sheet closes", async () => {
-  device = {};
-  workspace = { layout: {} };
-  tenantStyle = "console";
-  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}experience-sync-test`, page.getByRole("heading", { name: "Experience Harness" }));
-  expect(await settledStyle()).toBe("console");
-  await page.getByRole("button", { name: "Open sheet" }).click();
-  const draft = page.getByRole("dialog", { name: "Sheet" }).getByLabel("Sheet input");
-  await draft.fill("sheet draft");
-
-  workspace = { layout: {}, legacy_kill_switch_enabled: true };
-  const reread = page.waitForResponse(response => response.url().endsWith("/api/v1/me/workspace"));
-  await page.evaluate(() => (window as Window & { rereadWorkspace?: () => Promise<void> }).rereadWorkspace?.());
-  await reread;
-  expect(await settledStyle()).toBe("console");
-  await expect(draft).toHaveValue("sheet draft");
-
-  // Closing the sheet discards its draft, and the forced style lands.
-  await draft.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute("data-experience", "baseline");
   expect(writes).toEqual([]);
 });

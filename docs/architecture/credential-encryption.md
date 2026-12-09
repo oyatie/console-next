@@ -172,7 +172,11 @@ an exclusive statutory algorithm list or evidence of this build's certification.
 
 - Remove legacy ChaCha20 (`chacha20poly1305`) and `v1`/`v2` reader arms only in
   a subsequent contract release after `console-app crypto-census` confirms
-  `v1 == 0` and `v2 == 0` across all three tables and N-1 binaries are retired.
+  `v1 == 0` and `v2 == 0` across all three tables, N-1 binaries are retired,
+  and all retained backups and PITR targets containing `v1`/`v2` ciphertexts
+  have aged past retention (or an archived, tested dual-read recovery path that
+  enforces independent erasure-witness checks and `SHREDDED` tombstones is in
+  place, per `docs/security/pq-crypto-plan.md`).
 - Drop legacy `rrn_hmac` (`v1`) only in a future contract migration after N-1
   binaries are retired and `WHERE rrn_hmac_v2 IS NULL` reaches zero.
 

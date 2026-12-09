@@ -1,17 +1,33 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use crate::StepDecision;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Debug, Default)]
 pub struct StepDecisionCommand {
     pub approved: bool,
+    /// When true, returns the request to the drafter for revision instead of rejecting.
+    pub returned: bool,
     pub memo: Option<String>,
     pub expected_version: Option<String>,
     pub through_step: Option<Uuid>,
     pub step_up: Option<serde_json::Value>,
-    /// The catalog reason of a rejection, validated by the caller
-    /// (`org_change_reject`); its note is `memo`. Never kept on an approval.
+    /// The catalog reason of a rejection or return, validated by the caller;
+    /// its note is `memo`. Never kept on an approval.
     pub reason_code: Option<String>,
+}
+
+impl StepDecisionCommand {
+    #[must_use]
+    pub const fn effective_decision(&self) -> StepDecision {
+        if self.returned {
+            StepDecision::Returned
+        } else if self.approved {
+            StepDecision::Approved
+        } else {
+            StepDecision::Rejected
+        }
+    }
 }
 
 /// A read-time token: partial step decisions change it even before status changes.

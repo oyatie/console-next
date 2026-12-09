@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t } from "@console/i18n";
 import { ATTENDANCE_MARK } from "../../lib/labels";
 import { fmtDate, fmtDateTime, fmtMonth, fmtWeekday } from "@console/i18n/format";
-import { clock, duration, nextDay, workMinutes, type Shift } from "./domain/minutes";
+import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
-import type { BoardRow, ContractualHoliday, Entry, Mark, Pattern } from "./api";
+import type { AttendancePlannedVsActual, BoardRow, ContractualHoliday, Entry, Mark, Pattern } from "./api";
 
 /** A grid row's mark totals retain their domain categories while tones come from the registry. */
 export function toneCounts(marks: readonly string[]) {
@@ -99,4 +100,31 @@ export function monthStateText(state: PageState, month: string) {
     return { text: state.relockAt ? t("attendanceRecords.month.reopened", { month: m, at: fmtDateTime(state.relockAt) }) : t("attendanceRecords.month.reopenedOpenEnded", { month: m }), link: t("attendanceRecords.month.locks"), unlock: undefined };
   }
   return { text: t(state.lockId ? "attendanceRecords.month.closed" : "attendanceRecords.month.closedNoLock", { month: m }), link: t(state.lockId ? "attendanceRecords.month.requestUnlock" : "attendanceRecords.month.locks"), unlock: state.lockId ?? undefined };
+}
+
+export function provenanceLabel(code: string): string {
+  const normalized = code.replace(/:/g, "_");
+  const key = `attendance.pva.source.${normalized}`;
+  return isMessageId(key) ? t(key) : code;
+}
+
+export function varianceTone(variance: number): "ok" | "info" | "warn" {
+  if (variance === 0) return "ok";
+  return variance > 0 ? "info" : "warn";
+}
+
+export function plannedVsActualSummaryText(pva: AttendancePlannedVsActual): string {
+  return [
+    t("attendance.pva.pair", {
+      actual: duration(pva.actual_worked_minutes),
+      scheduled: duration(pva.scheduled_minutes),
+    }),
+    t("attendance.pva.breakdown", {
+      variance: signedDuration(pva.variance_minutes),
+      overtime: duration(pva.overtime_minutes),
+      night: duration(pva.night_minutes),
+      holiday: duration(pva.holiday_minutes),
+    }),
+    provenanceLabel(pva.source_provenance),
+  ].join(" · ");
 }

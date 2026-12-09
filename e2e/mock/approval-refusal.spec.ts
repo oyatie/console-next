@@ -2,7 +2,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
-import { experienceState } from "../experience";
 import { screens } from "../states/registry";
 import { mockScreen } from "./screen";
 
@@ -61,24 +60,15 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
   });
 }
 
-// Classic titles the page with the document; Console titles it with the module and gives the document an h2, as the
-// approval board draws it.
+// Console titles a refused approval with the module and gives the document an h2.
 async function openRefused(page: Page) {
   await mockScreen(page, screens[0], "empty");
   await page.route(url => url.pathname === "/api/v1/approvals/approval-1", route => route.fulfill({ json: document(refusals[0].code) }));
   await page.goto("/approvals/approval-1");
 }
 
-test("Classic titles a refused approval with the document", { tag: "@baseline" }, async ({ page }) => {
+test("Console titles a refused approval with the module and the document as its h2", async ({ page }) => {
   await openRefused(page);
-  await expect(page.getByRole("heading", { level: 1, name: TITLE, exact: true })).toBeVisible();
-});
-
-test.describe("console look", () => {
-  test.use({ storageState: experienceState("console") });
-  test("Console titles a refused approval with the module and the document as its h2", async ({ page }) => {
-    await openRefused(page);
-    await expect(page.getByRole("heading", { level: 1, name: t("approvals.console.title"), exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: TITLE, exact: true })).toBeVisible();
-  });
+  await expect(page.getByRole("heading", { level: 1, name: t("approvals.console.title"), exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: TITLE, exact: true })).toBeVisible();
 });

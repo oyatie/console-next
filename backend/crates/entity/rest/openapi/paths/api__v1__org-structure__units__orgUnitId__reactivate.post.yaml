@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- entity
+operationId: reactivateOrgUnit
+summary: Restore a dissolved department with a new active revision (either phase)
+description: Restores a dissolved department after go-live (or during setup) by appending a new active revision
+  pinned to expected_version. Verifies the parent unit is active, its workplace is open, no open org change holds
+  the unit, and neither the sibling name nor active department code collides. Audited as org_unit.reactivate.
+security:
+- bearerAuth: []
+parameters:
+- name: Idempotency-Key
+  in: header
+  required: true
+  description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+    key with another request is 409 idempotency_key_reused.
+  schema:
+    type: string
+    format: uuid
+- name: orgUnitId
+  in: path
+  required: true
+  schema:
+    type: string
+    format: uuid
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/PinnedVersionRequest'
+responses:
+  '200':
+    description: Reactivated.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SetupOrgUnitResult'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Cedar org_unit_manage denies.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '404':
+    description: Not found in this tenant.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '409':
+    description: stale_revision, org_unit_not_dissolved, org_unit_change_open, parent_not_active, workplace_closed, name_taken, code_taken, site_is_a_workplace.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: 'Field issues: errors[{field, code}].'
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

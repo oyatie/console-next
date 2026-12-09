@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [settings]
+operationId: createApprovalDelegation
+summary: Create an approval delegation
+description: Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user. Bounded by approval.delegation.max_days.
+security:
+  - bearerAuth: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/CreateApprovalDelegationRequest'
+responses:
+  '201':
+    description: Delegation created
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ApprovalDelegation'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '409':
+    description: Overlapping active delegation
+  '422':
+    description: Validation refusal

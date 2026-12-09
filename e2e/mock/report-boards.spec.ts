@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { fits, expectAxe } from "../a11y";
+import { openAppLink } from "../shell";
 import { installFaultClock } from "../states/fault-clock";
 import { screens } from "../states/registry";
 import { AT, authz, failure, id } from "./fixtures";
@@ -39,7 +40,7 @@ for (const width of [390,1440]) test(`read scoped KPI totals, missing sources an
   });
   await page.setViewportSize({width,height:900});
   await page.goto(width === 1440 ? "/" : "/reports/kpi");
-  if (width === 1440) await page.getByRole("link",{name:"KPI report",exact:true}).first().click();
+  if (width === 1440) await openAppLink(page, "KPI report");
   const branch=page.getByRole("rowheader",{name:"North branch"});
   await branch.focus(); await page.keyboard.press("Enter");
   await expect(page.getByText("62.5%",{exact:true})).toBeVisible();
@@ -85,7 +86,7 @@ for (const width of [390,1440]) test(`edit dated diary content and confirm its r
     return {status:200,json:row};
   });
   await page.setViewportSize({width,height:900});await page.goto(width === 1440 ? "/" : "/reports/work-diary");
-  if (width === 1440) await page.getByRole("link",{name:"Work diary",exact:true}).first().click();
+  if (width === 1440) await openAppLink(page, "Work diary");
   const date=page.getByRole("textbox",{name:"Work date"});
   await date.fill("2026-11-22"); await date.press("Tab");
   await expect.poll(()=>row?.date).toBe("2026-11-22");

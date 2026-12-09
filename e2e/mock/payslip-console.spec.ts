@@ -25,7 +25,7 @@ const shellBottomBar = (page: Page, width: number) => width === 390
   ? page.getByRole("navigation", { name: t("shell.nav"), exact: true })
   : page.getByRole("contentinfo", { name: t("shell.status.label"), exact: true });
 
-async function setExperience(page: Page, experience: "console" | "baseline", theme: "light" | "dark" = "light") {
+async function setExperience(page: Page, experience: "console", theme: "light" | "dark" = "light") {
   await page.addInitScript(
     ({ expKey, expValue, themeValue }) => {
       localStorage.setItem(expKey, expValue);
@@ -45,7 +45,7 @@ async function setupPayslipMock(
     detailMode = "populated",
     faultClock = false,
   }: {
-    experience?: "console" | "baseline";
+    experience?: "console";
     theme?: "light" | "dark";
     listMode?: "populated" | "empty" | "loading" | "failed" | "refused";
     detailMode?: "populated" | "failed" | "refused" | "not_found";
@@ -409,22 +409,6 @@ test("Console /payslips state sweep: loading, empty, monthEmpty, failed (503 + r
   }
 });
 
-test("Baseline /payslips renders Classic layout without Console shell chrome", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const { fixture } = await setupPayslipMock(page, { experience: "baseline", theme: "light" });
-  try {
-    await page.goto("/payslips");
-    await expect(page.locator("[data-console-shell]")).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1, name: t("payslip.title"), exact: true })).toBeVisible();
-    await expect(page.locator("main")).toContainText(fmtNumber(3_141_755));
-    await fits(page, "Baseline Payslip 390 light");
-    await expectAxe(page, "Baseline Payslip 390 light");
-    expect(fixture.unexpected).toEqual([]);
-  } finally {
-    fixture.release();
-  }
-});
-
 for (const width of [390, 1440] as const) {
   test(`Console /payslips preserves active period pay_date, disables PDF export, and keeps compact hero & visible actions on pending and 503 failure at ${width}px`, async ({
     page,
@@ -534,196 +518,81 @@ for (const width of [390, 1440] as const) {
   });
 }
 
-for (const width of [390, 1440] as const) {
-  test(`Baseline /payslips handles detail 403 refusal and 503 failure inside card with visible actions at ${width}px`, async ({
-    page,
-  }) => {
-    const height = width === 1440 ? 900 : 844;
-    await page.setViewportSize({ width, height });
+test("Console /payslips preserves cached statement, ledgers, and enabled PDF save when SSE refetch fails with 503 (stale)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ctx = await setupPayslipMock(page, { experience: "console", theme: "light", faultClock: true });
 
-    {
-      const ctx403 = await setupPayslipMock(page, { experience: "baseline", detailMode: "refused" });
-      try {
-        await page.goto("/payslips");
-        const main = page.locator("main");
-        const deniedHeading = main.getByRole("heading", { name: t("common.denied.panel"), exact: true });
-        await expect(deniedHeading).toBeVisible();
-        const deniedCard = main
-          .locator('[class*="card"]')
-          .filter({ has: page.getByRole("heading", { name: t("common.denied.panel"), exact: true }) });
-        await expect(deniedCard).toBeVisible();
-        expect(
-          await deniedCard.evaluate(el => {
-            const cs = getComputedStyle(el);
-            return cs.borderTopStyle === "solid" && cs.backgroundColor !== "rgba(0, 0, 0, 0)";
+  await page.addInitScript(() => {
+    const prevFetch = window.fetch;
+    let pushFrame: ((chunk: string) => void) | null = null;
+    (window as Window & { __emitPayslipSse?: (frame: string) => void }).__emitPayslipSse = frame => {
+      pushFrame?.(frame);
+    };
+    window.fetch = (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (new URL(request.url).pathname !== "/api/v1/events") return prevFetch(input, init);
+      return Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              const enc = new TextEncoder();
+              pushFrame = chunk => controller.enqueue(enc.encode(chunk));
+              pushFrame(": heartbeat\n\n");
+              request.signal.addEventListener(
+                "abort",
+                () => {
+                  pushFrame = null;
+                  controller.close();
+                },
+                { once: true },
+              );
+            },
           }),
-        ).toBe(true);
-        await expect(main.locator('[data-read-layout="record"]')).toHaveCount(0);
-        await expect(main).not.toContainText(t("payslip.detail.unavailable"));
-
-        const saveBtn = main.getByRole("button", { name: t("payslip.action.savePdf"), exact: true });
-        const pastBtn = main.getByRole("button", { name: t("payslip.action.past"), exact: true });
-        await expect(saveBtn).toBeDisabled();
-        await expect(pastBtn).toBeEnabled();
-
-        const deniedCardBox = await deniedCard.boundingBox();
-        const saveBox = await saveBtn.boundingBox();
-        const pastBox = await pastBtn.boundingBox();
-        expect(deniedCardBox).not.toBeNull();
-        expect(saveBox).not.toBeNull();
-        expect(pastBox).not.toBeNull();
-        expect(deniedCardBox!.height).toBeLessThan(320);
-        expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(height);
-        expect(pastBox!.y + pastBox!.height).toBeLessThanOrEqual(height);
-
-        await fits(page, `Baseline Payslip ${width} 403`);
-        await expectAxe(page, `Baseline Payslip ${width} 403`);
-        expect(ctx403.fixture.unexpected).toEqual([]);
-      } finally {
-        ctx403.fixture.release();
-      }
-    }
-
-    {
-      const ctx503 = await setupPayslipMock(page, { experience: "baseline", detailMode: "failed" });
-      let recover = false;
-      await mockRoute(page, "get", "/api/v1/me/inbox-docs/{id}", request => {
-        if (!recover) return { status: 503, json: failure("service_unavailable") };
-        const id = new URL(request.url()).pathname.split("/").at(-1);
-        const detail = saeonHeroPayslipDetail(id);
-        return detail ? { status: 200, json: detail } : { status: 404, json: failure("not_found") };
-      });
-      try {
-        await page.goto("/payslips");
-        const main = page.locator("main");
-        const failedHeading = main.getByRole("heading", { name: t("common.loadFailed.title"), exact: true });
-        await expect(failedHeading).toBeVisible();
-        const failedCard = main
-          .locator('[class*="card"]')
-          .filter({ has: page.getByRole("heading", { name: t("common.loadFailed.title"), exact: true }) });
-        await expect(failedCard).toBeVisible();
-        expect(
-          await failedCard.evaluate(el => {
-            const cs = getComputedStyle(el);
-            return cs.borderTopStyle === "solid" && cs.backgroundColor !== "rgba(0, 0, 0, 0)";
-          }),
-        ).toBe(true);
-        await expect(main.locator('[data-read-layout="record"]')).toHaveCount(0);
-        await expect(main).not.toContainText(t("payslip.detail.unavailable"));
-
-        const saveBtn = main.getByRole("button", { name: t("payslip.action.savePdf"), exact: true });
-        const pastBtn = main.getByRole("button", { name: t("payslip.action.past"), exact: true });
-        await expect(saveBtn).toBeDisabled();
-        await expect(pastBtn).toBeEnabled();
-
-        const failedCardBox = await failedCard.boundingBox();
-        const saveBox = await saveBtn.boundingBox();
-        const pastBox = await pastBtn.boundingBox();
-        expect(failedCardBox).not.toBeNull();
-        expect(saveBox).not.toBeNull();
-        expect(pastBox).not.toBeNull();
-        expect(failedCardBox!.height).toBeLessThan(320);
-        expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(height);
-        expect(pastBox!.y + pastBox!.height).toBeLessThanOrEqual(height);
-        expect(saveBox!.y - (failedCardBox!.y + failedCardBox!.height)).toBeLessThan(60);
-
-        await fits(page, `Baseline Payslip ${width} 503`);
-        await expectAxe(page, `Baseline Payslip ${width} 503`);
-        recover = true;
-        await main.getByRole("button", { name: t("common.retry"), exact: true }).click();
-        await expect(main).toContainText(fmtNumber(3_141_755));
-        await expect(saveBtn).toBeEnabled();
-        expect(ctx503.fixture.unexpected).toEqual([]);
-      } finally {
-        ctx503.fixture.release();
-      }
-    }
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+      );
+    };
   });
-}
 
-for (const experience of ["console", "baseline"] as const) {
-  test(`${experience === "console" ? "Console" : "Baseline"} /payslips preserves cached statement, ledgers, and enabled PDF save when SSE refetch fails with 503 (stale)`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    const ctx = await setupPayslipMock(page, { experience, theme: "light", faultClock: true });
+  let failDetailRefetch = false;
+  await mockRoute(page, "get", "/api/v1/me/inbox-docs/{id}", request => {
+    if (failDetailRefetch) return { status: 503, json: failure("service_unavailable") };
+    const id = new URL(request.url()).pathname.split("/").at(-1);
+    const detail = saeonHeroPayslipDetail(id);
+    return detail ? { status: 200, json: detail } : { status: 404, json: failure("not_found") };
+  });
 
-    await page.addInitScript(() => {
-      const prevFetch = window.fetch;
-      let pushFrame: ((chunk: string) => void) | null = null;
-      (window as Window & { __emitPayslipSse?: (frame: string) => void }).__emitPayslipSse = frame => {
-        pushFrame?.(frame);
-      };
-      window.fetch = (input, init) => {
-        const request = input instanceof Request ? input : new Request(input, init);
-        if (new URL(request.url).pathname !== "/api/v1/events") return prevFetch(input, init);
-        return Promise.resolve(
-          new Response(
-            new ReadableStream({
-              start(controller) {
-                const enc = new TextEncoder();
-                pushFrame = chunk => controller.enqueue(enc.encode(chunk));
-                pushFrame(": heartbeat\n\n");
-                request.signal.addEventListener(
-                  "abort",
-                  () => {
-                    pushFrame = null;
-                    controller.close();
-                  },
-                  { once: true },
-                );
-              },
-            }),
-            { headers: { "content-type": "text/event-stream" } },
-          ),
-        );
-      };
+  try {
+    await page.goto("/payslips");
+    const container = page.locator('[data-pattern="phone-statement"]');
+    const saveBtn = container.getByRole("button", { name: t("payslip.action.savePdf"), exact: true });
+
+    await expect(container).toContainText(fmtNumber(3_141_755));
+    await expect(container).toContainText(t("payslip.item.basePay"));
+    await expect(container).toContainText(fmtNumber(3_100_000));
+    await expect(container).toContainText(t("payslip.deduction.NATIONAL_PENSION"));
+    await expect(saveBtn).toBeEnabled();
+
+    // Trigger background detail refetch via SSE change frame and fail with 503.
+    failDetailRefetch = true;
+    await page.evaluate(() => {
+      const emit = (window as Window & { __emitPayslipSse?: (frame: string) => void }).__emitPayslipSse;
+      emit?.('event: change\ndata: {"type":"tenant","id":null,"at":"2026-11-22T00:00:00Z"}\n\n');
     });
 
-    let failDetailRefetch = false;
-    await mockRoute(page, "get", "/api/v1/me/inbox-docs/{id}", request => {
-      if (failDetailRefetch) return { status: 503, json: failure("service_unavailable") };
-      const id = new URL(request.url()).pathname.split("/").at(-1);
-      const detail = saeonHeroPayslipDetail(id);
-      return detail ? { status: 200, json: detail } : { status: 404, json: failure("not_found") };
-    });
+    await expect(container).toContainText(t("common.read.stale"));
+    await expect(container).toContainText(fmtNumber(3_141_755));
+    await expect(container).toContainText(t("payslip.item.basePay"));
+    await expect(container).toContainText(fmtNumber(3_100_000));
+    await expect(container).toContainText(t("payslip.deduction.NATIONAL_PENSION"));
+    await expect(container).toContainText(fmtNumber(425_245));
+    await expect(container).not.toContainText(t("payslip.detail.unavailable"));
+    await expect(saveBtn).toBeEnabled();
 
-    try {
-      await page.goto("/payslips");
-      const container = experience === "console" ? page.locator('[data-pattern="phone-statement"]') : page.locator("main");
-      const saveBtn = container.getByRole("button", { name: t("payslip.action.savePdf"), exact: true });
-
-      await expect(container).toContainText(fmtNumber(3_141_755));
-      await expect(container).toContainText(t("payslip.item.basePay"));
-      await expect(container).toContainText(fmtNumber(3_100_000));
-      await expect(container).toContainText(t("payslip.deduction.NATIONAL_PENSION"));
-      await expect(saveBtn).toBeEnabled();
-
-      // Trigger background detail refetch via SSE change frame and fail with 503.
-      failDetailRefetch = true;
-      await page.evaluate(() => {
-        const emit = (window as Window & { __emitPayslipSse?: (frame: string) => void }).__emitPayslipSse;
-        emit?.('event: change\ndata: {"type":"tenant","id":null,"at":"2026-11-22T00:00:00Z"}\n\n');
-      });
-
-      await expect(container).toContainText(t("common.read.stale"));
-      await expect(container).toContainText(fmtNumber(3_141_755));
-      await expect(container).toContainText(t("payslip.item.basePay"));
-      await expect(container).toContainText(fmtNumber(3_100_000));
-      await expect(container).toContainText(t("payslip.deduction.NATIONAL_PENSION"));
-      await expect(container).toContainText(fmtNumber(425_245));
-      await expect(container).not.toContainText(t("payslip.detail.unavailable"));
-      await expect(saveBtn).toBeEnabled();
-
-      if (experience === "baseline") {
-        const cardCount = await container.locator('[class*="card"]').count();
-        expect(cardCount).toBeGreaterThanOrEqual(4);
-        expect(cardCount).toBeLessThanOrEqual(5);
-      }
-
-      expect(ctx.fixture.unexpected).toEqual([]);
-    } finally {
-      ctx.fixture.release();
-    }
-  });
-}
+    expect(ctx.fixture.unexpected).toEqual([]);
+  } finally {
+    ctx.fixture.release();
+  }
+});

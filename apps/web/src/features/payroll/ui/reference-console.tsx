@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -13,7 +13,6 @@ import { ExternalLink } from "../../../ui/external-link";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RecordSection } from "../../../ui/record/record-section";
 import { SelectField } from "../../../ui/select/select-field";
 import { payGroupsQuery, payrollRatesQuery, type PayrollRate } from "../api";
@@ -33,15 +32,7 @@ const phoneSnapshot = () =>
 const rateKey = (rate: PayrollRate) => `${rate.code}:${rate.effective_from}`;
 const rateTone = (rate: PayrollRate) => (!cited(rate) || rate.status === "HELD" ? "warn" : rate.status === "ACTIVE" ? "ok" : "info");
 
-export function PayrollReferenceConsole({ baseline }: { baseline: () => ReactNode }) {
-  return (
-    <ExperienceSwitch baseline={baseline}>
-      {() => <PayrollReferenceConsoleContent baseline={baseline} />}
-    </ExperienceSwitch>
-  );
-}
-
-function PayrollReferenceConsoleContent({ baseline }: { baseline: () => ReactNode }) {
+export function PayrollReferenceConsole() {
   const isPhone = useSyncExternalStore(subscribePhone, phoneSnapshot, () => false);
   const groups = useQuery(payGroupsQuery);
   const { entity } = useSearch({ from: "/app/payroll/reference" });
@@ -267,7 +258,6 @@ function PayrollReferenceConsoleContent({ baseline }: { baseline: () => ReactNod
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

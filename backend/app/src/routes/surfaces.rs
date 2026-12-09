@@ -291,6 +291,8 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "notifications",
         console_notifications_rest::NOTIFICATIONS_ROUTE_PATHS,
     ),
+    #[cfg(feature = "todos")]
+    surface("todos", console_todos_rest::TODOS_ROUTE_PATHS),
     #[cfg(feature = "recruiting")]
     surface(
         "recruiting",

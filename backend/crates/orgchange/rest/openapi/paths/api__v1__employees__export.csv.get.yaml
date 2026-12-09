@@ -10,6 +10,13 @@ description: Exports canonical employee fields only. Raw import ledger values, p
 security:
 - bearerAuth: []
 parameters:
+- name: as_of
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+  description: Optional YYYY-MM-DD effective date to export directory state as of that date.
 - name: company
   in: query
   required: false

@@ -7,14 +7,17 @@ import { chunk } from "../../../lib/chunk-guard";
 import { codeText } from "../../../lib/code-text";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { ChevronRight } from "lucide-react";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { BenefitCatalogLink } from "../../../reference/benefits/ui/benefit-catalog-link";
 import { settingsQuery } from "../../../reference/settings/api";
 import { canOpenOvertimeSettings, settingsViews, type SettingsView } from "../../../shell/settings-views";
+import { useSettingsHostedLinks, type SettingsHostedLink } from "../../../shell/use-settings-views";
 import { QueryState } from "../../../lib/react/query-state";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { Button } from "../../../ui/button/button-base";
-import { Page } from "../../../ui/page/page";
+import { buttonClass } from "../../../ui/button/button-class";
+import { Card } from "../../../ui/card/card";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import {
   formatEntryLabel,
@@ -39,9 +42,12 @@ const ReasonCodesPanel = lazy(() => chunk(import("./policy-reasons-panel")).then
 const PolicySavedReceipt = lazy(() => chunk(import("./policy-reasons-panel")).then(m => ({ default: m.PolicySavedReceipt })));
 const RolloutPanel = lazy(() => chunk(import("./rollout-panel")).then(m => ({ default: m.RolloutPanel })));
 const SettingsSummaryStrip = lazy(() => chunk(import("./settings-summary-strip")).then(m => ({ default: m.SettingsSummaryStrip })));
+const ApprovalPoliciesPanel = lazy(() => chunk(import("./approval-policies-panel")).then(m => ({ default: m.ApprovalPoliciesPanel })));
+const ApprovalDelegationsPanel = lazy(() => chunk(import("./approval-delegations-panel")).then(m => ({ default: m.ApprovalDelegationsPanel })));
 
 export function SettingsHub() {
   const access = useQuery(myAccessQuery);
+  const hosted = useSettingsHostedLinks();
   const router = useRouter();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { section?: string };
@@ -51,6 +57,7 @@ export function SettingsHub() {
   return (
     <SettingsHubView
       rows={rows}
+      hosted={hosted}
       showOvertime={canOpenOvertimeSettings(routes, access.data)}
       interactive
       section={section}
@@ -69,12 +76,14 @@ type EditState = { entry: SettingEntry; scopeEntityId: string | null; scopeLabel
 
 export function SettingsHubView({
   rows,
+  hosted = [],
   showOvertime = false,
   interactive = false,
   section = "overview",
   onSelectSection,
 }: {
   rows: readonly SettingsView[];
+  hosted?: readonly SettingsHostedLink[];
   showOvertime?: boolean;
   interactive?: boolean;
   section?: SettingSectionId;
@@ -91,6 +100,9 @@ export function SettingsHubView({
     <>
       {showOvertime && <Link to="/settings/overtime" className={s.link}>{t("setup.step.overtime")}</Link>}
       {rows.map(row => <SettingsCard key={row.to} row={row} />)}
+      {hosted.map(item => (
+        <Card key={item.to} title={<Link to={item.to} className={s.link}>{t(item.label)}<ChevronRight size={16} aria-hidden /></Link>} />
+      ))}
       <ApprovalSettingsCard onManage={interactive && onSelectSection ? () => onSelectSection("approvals") : undefined} />
       {interactive && onSelectSection && <ModuleOperationsCard onManage={() => onSelectSection("operations")} />}
     </>
@@ -146,23 +158,31 @@ export function SettingsHubView({
       );
     }
     return (
-      <QueryState q={settings} inline own={() => t("settingsHub.unknown")}>
-        {(data) => (
+      <div className={s.stack}>
+        <QueryState q={settings} inline own={() => t("settingsHub.unknown")}>
+          {(data) => (
+            <Suspense fallback={null}>
+              <PolicyCategoryPanel
+                category={section}
+                entries={data.items}
+                canChange={data.can_change}
+                selectedKey={activeInspect?.entry.key}
+                onInspect={(entry) => {
+                  setDismissedSection(null);
+                  setInspecting({ entry, scopeEntityId: null });
+                }}
+                onEdit={(entry) => setEditing({ entry, scopeEntityId: null })}
+              />
+            </Suspense>
+          )}
+        </QueryState>
+        {section === "approvals" && (
           <Suspense fallback={null}>
-            <PolicyCategoryPanel
-              category={section}
-              entries={data.items}
-              canChange={data.can_change}
-              selectedKey={activeInspect?.entry.key}
-              onInspect={(entry) => {
-                setDismissedSection(null);
-                setInspecting({ entry, scopeEntityId: null });
-              }}
-              onEdit={(entry) => setEditing({ entry, scopeEntityId: null })}
-            />
+            <ApprovalPoliciesPanel />
+            <ApprovalDelegationsPanel />
           </Suspense>
         )}
-      </QueryState>
+      </div>
     );
   };
 
@@ -196,6 +216,11 @@ export function SettingsHubView({
               >
                 {t(`settingsHub.section.${id}`)}
               </Button>
+            ))}
+            {hosted.map((item) => (
+              <Link key={item.to} to={item.to} className={buttonClass("ghost")}>
+                {t(item.label)}
+              </Link>
             ))}
           </nav>
         ) : undefined
@@ -258,18 +283,6 @@ export function SettingsHubView({
           </Suspense>
         ) : undefined
       }
-      baseline={() => (
-        <Page floorplan="P-05" head={{ title: t("shell.link.settings"), actions: interactive ? <BenefitCatalogLink /> : undefined }}>
-          {interactive && onSelectSection && (
-            <Button variant="ghost" onClick={() => selectSection(section === "rollout" ? "overview" : "rollout")}>
-              {t(section === "rollout" ? "settingsHub.section.overview" : "settingsHub.section.rollout")}
-            </Button>
-          )}
-          <section className={s.grid} aria-label={t("shell.settings.basics")}>
-            {section === "rollout" ? renderPanel() : cards}
-          </section>
-        </Page>
-      )}
     />
   );
 }

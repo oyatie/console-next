@@ -222,8 +222,9 @@ test("Console /people interactive filters (StatRow, FilterRail, IndexBar), side-
     const regularFooter = pattern.getByText(t("people.foot.typeCount", { label: t("enum.employmentType.REGULAR"), count: 0 }), { exact: true });
     const beforeContract = await parseViewCount();
     expect(beforeContract).toBeGreaterThan(0);
-    await page.getByRole("checkbox", { name: t("enum.employmentType.CONTRACT"), exact: true }).check();
+    await page.getByRole("checkbox", { name: new RegExp(`^${t("enum.employmentType.CONTRACT")}`) }).check();
     await expect(regularFooter).toBeVisible();
+    await expect.poll(() => parseViewCount()).toBeLessThan(saeonUniverse.counts.active);
     const contractCount = await parseViewCount();
     expect(contractCount).toBeGreaterThan(0);
     expect(contractCount).toBeLessThan(saeonUniverse.counts.active);
@@ -369,29 +370,6 @@ test("Capability-gated peek queries do not fire 403s for read-only users and EXI
     await expect(pattern).toContainText(fmtDate(saeonUniverse.statusSamples.exited.keptUntil, { style: "iso" }));
     expect(forbiddenUrls).toEqual([]);
     expect(directoryCalls).toEqual([]);
-    expect(fixture.unexpected).toEqual([]);
-  } finally {
-    fixture.release();
-  }
-});
-
-test("Baseline experience preserves legacy /people and /people/$id DOM unaltered", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const fixture = await setupConsoleSaeonPeople(page, { experience: "baseline" });
-  try {
-    await page.goto("/people");
-    await expect(page.getByRole("navigation", { name: t("roster.head.title"), exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: new RegExp(t("people.stat.activeViewing")) })).toHaveCount(0);
-    await fits(page, "Baseline /people 1440");
-
-    await page.goto(`/people/${SAEON_HERO_ID}`);
-    await expect(page.getByRole("heading", { level: 1, name: saeonUniverse.hero.name })).toBeVisible();
-    expect(await page.locator('button[data-k="cor"]').first().evaluate(el => getComputedStyle(el).borderTopStyle)).toBe("dashed");
-    await fits(page, "Baseline /people/$id 1440");
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator("#s5 [data-card]")).toHaveCount(0);
-    await fits(page, "Baseline /people/$id 390");
     expect(fixture.unexpected).toEqual([]);
   } finally {
     fixture.release();

@@ -6,6 +6,7 @@ use console_attendance_application::records::{
     CellInput, Evidence, MAX_CELLS, PreviewInput, SaveInput,
 };
 use console_attendance_application::records_read::{SavePreview, SaveReceipt};
+use console_attendance_domain::schedule::Window;
 use console_kernel_core::{AuditEvent, OrgId};
 use console_platform_db::{with_audits, with_org_snapshot};
 use serde_json::json;
@@ -115,14 +116,39 @@ pub(crate) async fn write_batch(
         "attendance_batch"
     };
     let id = supersede.map_or(batch, |s| s.0);
+    let confirmed_long_spans: Vec<_> = writes
+        .iter()
+        .filter(|(j, _, segments)| is_confirmed_long_span(j, segments))
+        .map(|(j, _, _)| {
+            json!({
+                "employee_id": j.cell.employee_id,
+                "work_date": j.cell.work_date.to_string(),
+                "threshold_minutes": j.preview.long_span_minutes,
+            })
+        })
+        .collect();
     let event = audit(
         caller,
         action,
         target,
         id,
-        json!({"batch_id": batch, "cells": writes.len(), "long_span_confirmations": writes.iter().filter(|(j, _, _)| j.cell.long_span_confirmed).map(|(j, _, _)| json!({"employee_id": j.cell.employee_id, "work_date": j.cell.work_date.to_string(), "threshold_minutes": j.preview.long_span_minutes})).collect::<Vec<_>>()}),
+        json!({"batch_id": batch, "cells": writes.len(), "long_span_confirmations": confirmed_long_spans}),
     )?;
     Ok((batch, vec![event]))
+}
+
+fn is_confirmed_long_span(j: &Judged, segments: &[Window]) -> bool {
+    if !j.cell.long_span_confirmed {
+        return false;
+    }
+    let (Some(threshold), Some(first), Some(last)) = (
+        j.preview.long_span_minutes,
+        segments.first(),
+        segments.last(),
+    ) else {
+        return false;
+    };
+    u32::from(last.end.saturating_sub(first.start)) > threshold
 }
 
 impl PgAttendanceStore {

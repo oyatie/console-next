@@ -14,16 +14,16 @@ use axum::{
 };
 use console_attendance_adapter_postgres::PgAttendanceStore;
 use console_attendance_application::{
-    AcknowledgeWeek52, AmendClose, AssignSubstitute, AttendanceEvidence, AttendanceExceptionRead,
-    AttendanceSubstitutionRead, CallerScope, CancelSubstitution, CloseMonth, ClosePreflightRead,
-    ListExceptions, ListSubstitutions, MonthCloseRead, RaiseException, ResolveException,
-    SubstitutionCandidateQuery, validate_week52_start,
+    AcknowledgeWeek52, AssignSubstitute, AttendanceEvidence, AttendanceExceptionRead,
+    AttendanceSubstitutionRead, CallerScope, CancelSubstitution, CloseMonth, ListExceptions,
+    ListSubstitutions, RaiseException, ResolveException, SubstitutionCandidateQuery,
+    validate_week52_start,
 };
 use console_attendance_domain::{
     AttendanceDateRange, ExceptionKind, ResolutionAction, SubstitutionWindow,
 };
 use console_kernel_core::{BranchId, BranchScope, KernelError};
-use console_platform_auth::JwtVerifier;
+use console_platform_auth::{JwtVerifier, PasskeyService};
 use console_platform_authz::{Action, Feature, Principal, authorize, authorize_org_wide};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
@@ -32,6 +32,14 @@ use uuid::Uuid;
 #[path = "records_audit.rs"]
 mod audit;
 mod closes_read;
+mod closes_write;
+#[cfg(test)]
+use closes_read::CloseAttestationDto;
+#[cfg(test)]
+use closes_write::CloseAmendmentDto;
+use closes_write::MonthCloseDto;
+mod punch_import;
+mod punch_parse;
 mod read_dto;
 mod self_service;
 #[cfg(test)]
@@ -97,6 +105,7 @@ pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     records::PERSON_MONTH_PATH,
     records::ENTRIES_PREVIEW_PATH,
     records::ENTRIES_PATH,
+    punch_import::BATCH_IMPORT_PATH,
     records::BATCH_UNDO_PATH,
     records::ENTRY_CORRECT_PATH,
     records::ENTRY_VOID_PATH,
@@ -146,13 +155,18 @@ fn record_read(surface: &'static str) {
 
 #[derive(Clone)]
 pub struct AttendanceRestState {
-    store: PgAttendanceStore,
-    jwt: Option<JwtVerifier>,
+    pub(crate) store: PgAttendanceStore,
+    pub(crate) jwt: Option<JwtVerifier>,
+    passkey_step_up: Option<PasskeyService>,
 }
 impl AttendanceRestState {
     #[must_use]
     pub fn new(store: PgAttendanceStore, jwt: Option<JwtVerifier>) -> Self {
-        Self { store, jwt }
+        Self {
+            store,
+            jwt,
+            passkey_step_up: None,
+        }
     }
 }
 pub fn router(state: AttendanceRestState) -> Router {
@@ -173,16 +187,10 @@ pub fn router(state: AttendanceRestState) -> Router {
             ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH,
             get(list_substitution_candidates),
         )
-        .route(ATTENDANCE_CLOSE_PREFLIGHT_PATH, post(close_preflight))
         .route(
             ATTENDANCE_SUBSTITUTION_CANCEL_PATH,
             post(cancel_substitution),
         )
-        .route(
-            ATTENDANCE_CLOSES_PATH,
-            get(closes_read::list_closes).post(close_month),
-        )
-        .route(ATTENDANCE_CLOSE_AMEND_PATH, post(amend_close))
         .route(ATTENDANCE_WEEK52_PATH, get(week52))
         .route(ATTENDANCE_WEEK52_ACK_PATH, post(acknowledge_week52))
         .route(
@@ -193,6 +201,7 @@ pub fn router(state: AttendanceRestState) -> Router {
             ATTENDANCE_ME_WEEK52_PATH,
             get(self_service::read_own_week52),
         )
+        .merge(closes_write::router())
         .merge(schedule::router())
         .merge(records::router())
         .merge(overtime::router())
@@ -200,8 +209,9 @@ pub fn router(state: AttendanceRestState) -> Router {
             state.clone(),
             audit::read_refusal,
         ))
-        .with_state(state);
+        .with_state(state.clone());
     console_platform_request_context::with_request_context(r, verifier, pool)
+        .merge(punch_import::mounted_router(state))
 }
 
 fn require_for_branch(
@@ -894,215 +904,6 @@ async fn cancel_substitution(
         .map_err(RestError::store)
 }
 
-#[derive(Serialize)]
-struct CloseCheckDto {
-    key: String,
-    ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    warn: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    note: Option<String>,
-}
-#[derive(Serialize)]
-struct CloseAmendmentDto {
-    id: String,
-    reason: String,
-    actor: String,
-    #[serde(with = "time::serde::rfc3339")]
-    created_at: OffsetDateTime,
-}
-#[derive(Serialize)]
-struct MonthCloseDto {
-    id: String,
-    month: String,
-    branch_scope: String,
-    checks: Vec<CloseCheckDto>,
-    attested_by: String,
-    #[serde(with = "time::serde::rfc3339")]
-    attested_at: OffsetDateTime,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    period_lock_id: Option<String>,
-    #[serde(with = "time::serde::rfc3339")]
-    closed_at: OffsetDateTime,
-    amendments: Vec<CloseAmendmentDto>,
-}
-impl From<console_attendance_application::CloseAmendmentRead> for CloseAmendmentDto {
-    fn from(value: console_attendance_application::CloseAmendmentRead) -> Self {
-        Self {
-            id: value.id.to_string(),
-            reason: value.reason,
-            actor: value.actor.to_string(),
-            created_at: value.created_at.to_offset(UtcOffset::UTC),
-        }
-    }
-}
-impl From<MonthCloseRead> for MonthCloseDto {
-    fn from(v: MonthCloseRead) -> Self {
-        Self {
-            id: v.id.to_string(),
-            month: v.month.to_string(),
-            branch_scope: v
-                .branch_id
-                .map(|i| i.to_string())
-                .unwrap_or_else(|| "org".into()),
-            checks: v
-                .checks
-                .into_iter()
-                .map(|c| CloseCheckDto {
-                    key: c.key,
-                    ok: c.ok,
-                    warn: c.warn,
-                    note: c.note,
-                })
-                .collect(),
-            attested_by: v.attested_by.to_string(),
-            attested_at: v.attested_at.to_offset(UtcOffset::UTC),
-            period_lock_id: v.period_lock_id.map(|i| i.to_string()),
-            closed_at: v.closed_at.to_offset(UtcOffset::UTC),
-            amendments: v
-                .amendments
-                .into_iter()
-                .map(CloseAmendmentDto::from)
-                .collect(),
-        }
-    }
-}
-#[derive(Serialize)]
-struct ClosePreflightDto {
-    month: String,
-    branch_scope: String,
-    checks: Vec<CloseCheckDto>,
-    can_close: bool,
-}
-impl From<ClosePreflightRead> for ClosePreflightDto {
-    fn from(v: ClosePreflightRead) -> Self {
-        Self {
-            month: v.month.to_string(),
-            branch_scope: v
-                .branch_id
-                .map(|i| i.to_string())
-                .unwrap_or_else(|| "org".into()),
-            checks: v
-                .checks
-                .into_iter()
-                .map(|c| CloseCheckDto {
-                    key: c.key,
-                    ok: c.ok,
-                    warn: c.warn,
-                    note: c.note,
-                })
-                .collect(),
-            can_close: v.can_close,
-        }
-    }
-}
-#[derive(Serialize)]
-struct MonthCloseItemDto {
-    branch_scope: String,
-    closed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    close: Option<MonthCloseDto>,
-    open_exceptions: i64,
-    pending_leave: i64,
-}
-#[derive(Serialize)]
-struct MonthCloseBoardDto {
-    month: String,
-    items: Vec<MonthCloseItemDto>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CloseBody {
-    month: String,
-    branch_scope: Option<Uuid>,
-    attest: Option<bool>,
-}
-async fn close_preflight(
-    State(state): State<AttendanceRestState>,
-    headers: HeaderMap,
-    Json(body): Json<CloseBody>,
-) -> Result<Json<ClosePreflightDto>, RestError> {
-    let p = principal(&state, &headers).await?;
-    require_for_branch(&p, CLOSE, body.branch_scope)?;
-    let checks = state
-        .store
-        .close_checks(
-            &scope(&p),
-            &CloseMonth {
-                month: body.month,
-                branch_scope: body.branch_scope,
-                attest: false,
-            },
-        )
-        .await
-        .map_err(RestError::store)?;
-    Ok(Json(ClosePreflightDto::from(checks)))
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AmendCloseBody {
-    reason: String,
-    detail: String,
-    #[serde(default)]
-    r#ref: Option<String>,
-}
-async fn amend_close(
-    State(state): State<AttendanceRestState>,
-    headers: HeaderMap,
-    axum::extract::Path(close_id): axum::extract::Path<Uuid>,
-    Json(body): Json<AmendCloseBody>,
-) -> Result<Json<CloseAmendmentDto>, RestError> {
-    let p = principal(&state, &headers).await?;
-    let branch = state
-        .store
-        .close_branch(*p.org_id.as_uuid(), close_id)
-        .await
-        .map_err(RestError::store)?
-        .ok_or_else(|| {
-            RestError::new(StatusCode::NOT_FOUND, "not_found", "resource was not found")
-        })?;
-    require_resource_branch(&p, CLOSE, branch)?;
-    state
-        .store
-        .amend_close(
-            &scope(&p),
-            AmendClose {
-                close_id,
-                reason: body.reason,
-                detail: body.detail,
-                reference: body.r#ref,
-                idempotency_key: idempotency(&headers)?,
-            },
-        )
-        .await
-        .map(CloseAmendmentDto::from)
-        .map(Json)
-        .map_err(RestError::store)
-}
-
-async fn close_month(
-    State(state): State<AttendanceRestState>,
-    headers: HeaderMap,
-    Json(body): Json<CloseBody>,
-) -> Result<(StatusCode, Json<MonthCloseDto>), RestError> {
-    let p = principal(&state, &headers).await?;
-    require_for_branch(&p, CLOSE, body.branch_scope)?;
-    let v = state
-        .store
-        .close_month(
-            &scope(&p),
-            CloseMonth {
-                month: body.month,
-                branch_scope: body.branch_scope,
-                attest: body.attest.unwrap_or(false),
-            },
-        )
-        .await
-        .map_err(RestError::store)?;
-    Ok((StatusCode::CREATED, Json(MonthCloseDto::from(v))))
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Week52AckBody {
@@ -1316,9 +1117,10 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            13 + 13 + 8 + 1,
-            "13 manager paths, 13 근무 일정 (ATT S1) and 8 근태 기록 paths (ATT S2) and one overtime decision resource; some host two operations"
+            13 + 13 + 9 + 1,
+            "13 manager paths, 13 schedule paths, 9 record/import paths, and 1 overtime decision resource"
         );
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_EXCEPTION_DETAIL_PATH));

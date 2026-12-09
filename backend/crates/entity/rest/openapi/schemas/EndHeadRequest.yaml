@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+properties:
+  valid_to:
+    type:
+    - string
+    - 'null'
+    format: date
+    description: Inclusive end date; defaults to today (KST) when omitted.

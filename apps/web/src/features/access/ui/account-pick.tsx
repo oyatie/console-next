@@ -7,8 +7,24 @@ import { pickable } from "../domain/accounts";
 import { accountSearchQuery, type Account } from "../api";
 import { personOption } from "../../../reference/person/ui/person-option";
 
-/** The grant dialog unmounts this picker when a person is chosen. Searches the directory server-side. */
-export function AccountPick({ accounts: all, ops, loading, onPick }: { accounts: readonly Account[]; ops: string | ReadonlySet<string> | undefined; loading: boolean; onPick: (a: Account) => void }) {
+/** Searchable server-backed account picker. Set `includeAll` to include ops and inactive accounts (e.g. access analyzer). */
+export function AccountPick({
+  accounts: all,
+  ops,
+  loading,
+  onPick,
+  includeAll = false,
+  label = t("access.grants.pick"),
+  value = null,
+}: {
+  accounts: readonly Account[];
+  ops: string | ReadonlySet<string> | undefined;
+  loading: boolean;
+  onPick: (a: Account) => void;
+  includeAll?: boolean;
+  label?: string;
+  value?: string | null;
+}) {
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
@@ -24,15 +40,15 @@ export function AccountPick({ accounts: all, ops, loading, onPick }: { accounts:
   // A result for earlier text can move under a pointer while selecting the grantee.
   const results = settling ? undefined : search.data;
   const raw = results?.items ?? (trimmed ? [] : all);
-  const accounts = pickable(raw, ops);
+  const accounts = includeAll ? raw : pickable(raw, ops);
   const total = results ? (results.items.length < results.total ? results.total : accounts.length) : undefined;
   return (
     <ServerPicker
-      label={t("access.grants.pick")}
+      label={label}
       query={q}
       onQueryChange={setQ}
       options={accounts.map((a) => personOption(a, accounts))}
-      value={null}
+      value={value}
       onChange={(id) => {
         const a = accounts.find((x) => x.id === id);
         if (a) onPick(a);

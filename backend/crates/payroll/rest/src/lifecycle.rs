@@ -23,8 +23,12 @@ mod lifecycle_refusal;
 #[path = "payslip_payload.rs"]
 mod payslip_payload;
 
+use crate::lifecycle_step_up::{
+    self, DecisionBody, parse_optional_issue_body, require_run_and_step_up,
+};
 use crate::run_detail::run_detail_in_tx;
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -34,20 +38,19 @@ use console_inbox_domain::{InboxDocKind, NewInboxDoc};
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext, UserId};
 use console_payroll_adapter_postgres::PayrollRunDetail;
 use console_payroll_adapter_postgres::lifecycle::{
-    self, ClosePreflight, Disbursement, ExceptionPage, PayrollException, PayslipDeliverySummary,
+    self, ClosePreflight, ExceptionPage, PayrollException, PayslipDeliverySummary,
 };
 use console_platform_authz::Feature;
 use console_platform_db::{with_audit, with_audits, with_org_conn};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::access::require_run_in_tx;
 use crate::{PageParams, PayrollRestState, RestError, principal_from_headers};
 
-pub(super) fn audit_event(
+pub(crate) fn audit_event(
     actor: UserId,
     org: console_kernel_core::OrgId,
     action: &str,
@@ -111,6 +114,7 @@ pub(crate) async fn get_close_preflight(
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct CloseAttendanceBody {
     attest: bool,
 }
@@ -285,12 +289,6 @@ pub(crate) async fn submit_run(
     Ok(Json(detail).into_response())
 }
 
-#[derive(Debug, Deserialize)]
-pub(crate) struct DecisionBody {
-    decision: String,
-    reason: Option<String>,
-}
-
 pub(crate) async fn decide_run(
     State(state): State<PayrollRestState>,
     headers: HeaderMap,
@@ -298,21 +296,34 @@ pub(crate) async fn decide_run(
     Json(body): Json<DecisionBody>,
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
+    if body.decision.trim().eq_ignore_ascii_case("APPROVE") {
+        require_run_and_step_up(
+            &state,
+            &principal,
+            run_id,
+            body.step_up,
+            "payroll run approval",
+        )
+        .await?;
+    }
     let (org, actor) = (principal.org_id, principal.user_id);
     let pool = state.store.pool().clone();
     let detail = with_audits::<_, PayrollRunDetail, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            lifecycle::decide_with_verification_in_tx(
-                tx,
+            let input = console_payroll_adapter_postgres::approval_steps::PayrollStepDecisionInput {
                 run_id,
-                *actor.as_uuid(),
-                &body.decision,
-                body.reason.as_deref(),
-                Some(crate::OVERTIME_CHECKS),
-            )
-            .await
-            .map_err(RestError::from_lifecycle)?;
+                actor: *actor.as_uuid(),
+                decision: &body.decision,
+                reason_code: None,
+                comment: body.reason.as_deref(),
+                expected_step_id: body.expected_step_id,
+                expected_version: body.expected_version.as_deref(),
+                verify: Some(crate::OVERTIME_CHECKS),
+            };
+            let outcome = console_payroll_adapter_postgres::approval_steps::decide_payroll_approval_step_in_tx(tx, input)
+                .await
+                .map_err(RestError::from_lifecycle)?;
             let detail = run_detail_in_tx(tx, run_id).await?;
             let event = audit_event(
                 actor,
@@ -320,7 +331,11 @@ pub(crate) async fn decide_run(
                 "payroll_run.decide",
                 "payroll_draft_run",
                 run_id,
-                Some(json!({ "decision": body.decision, "reason": body.reason })),
+                Some(json!({
+                    "decision": outcome.decision,
+                    "run_status": outcome.run_status,
+                    "reason": body.reason,
+                })),
             )?;
             Ok((detail, vec![event]))
         })
@@ -360,107 +375,6 @@ pub(crate) async fn withdraw_run(
 }
 
 // ---------------------------------------------------------------------------
-// Disbursement
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct ScheduleDisbursementBody {
-    scheduled_at: String,
-}
-
-pub(crate) async fn schedule_disbursement(
-    State(state): State<PayrollRestState>,
-    headers: HeaderMap,
-    Path(run_id): Path<Uuid>,
-    Json(body): Json<ScheduleDisbursementBody>,
-) -> Result<Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    let (org, actor) = (principal.org_id, principal.user_id);
-    let pool = state.store.pool().clone();
-    let disbursement = with_audits::<_, Disbursement, RestError>(&pool, org, move |tx| {
-        Box::pin(async move {
-            require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let scheduled_at =
-                OffsetDateTime::parse(&body.scheduled_at, &Rfc3339).map_err(|err| {
-                    RestError::new(
-                        StatusCode::UNPROCESSABLE_ENTITY,
-                        "validation",
-                        format!("scheduled_at must be an RFC 3339 timestamp: {err}"),
-                    )
-                })?;
-            if scheduled_at <= OffsetDateTime::now_utc() {
-                return Err(RestError::new(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "validation",
-                    "scheduled_at must be in the future",
-                ));
-            }
-
-            let disbursement = lifecycle::schedule_disbursement_in_tx(tx, run_id, scheduled_at)
-                .await
-                .map_err(RestError::from_lifecycle)?;
-            let event = audit_event(
-                actor,
-                org,
-                "payroll_run.disburse_schedule",
-                "payroll_disbursement",
-                disbursement.id,
-                Some(json!({ "run_id": run_id, "scheduled_at": body.scheduled_at })),
-            )?;
-            Ok((disbursement, vec![event]))
-        })
-    })
-    .await?;
-    Ok((StatusCode::CREATED, Json(disbursement)).into_response())
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct AttestDisbursementBody {
-    status: String,
-    reason: Option<String>,
-}
-
-pub(crate) async fn attest_disbursement(
-    State(state): State<PayrollRestState>,
-    headers: HeaderMap,
-    Path(run_id): Path<Uuid>,
-    Json(body): Json<AttestDisbursementBody>,
-) -> Result<Response, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
-    let (org, actor) = (principal.org_id, principal.user_id);
-    let pool = state.store.pool().clone();
-    let disbursement = with_audits::<_, Disbursement, RestError>(&pool, org, move |tx| {
-        Box::pin(async move {
-            require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let disbursement = lifecycle::attest_disbursement_in_tx(
-                tx,
-                run_id,
-                *actor.as_uuid(),
-                &body.status,
-                body.reason.as_deref(),
-            )
-            .await
-            .map_err(RestError::from_lifecycle)?;
-            let event = audit_event(
-                actor,
-                org,
-                "payroll_run.disburse_attest",
-                "payroll_disbursement",
-                disbursement.id,
-                Some(json!({
-                    "run_id": run_id,
-                    "status": body.status,
-                    "reason": body.reason,
-                })),
-            )?;
-            Ok((disbursement, vec![event]))
-        })
-    })
-    .await?;
-    Ok(Json(disbursement).into_response())
-}
-
-// ---------------------------------------------------------------------------
 // Payslip issuance + delivery readback
 // ---------------------------------------------------------------------------
 
@@ -468,16 +382,25 @@ pub(crate) async fn issue_payslips(
     State(state): State<PayrollRestState>,
     headers: HeaderMap,
     Path(run_id): Path<Uuid>,
+    bytes: Bytes,
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let (org, actor) = (principal.org_id, principal.user_id);
     let pool = state.store.pool().clone();
+    with_org_conn::<_, (), RestError>(&pool, org, move |tx| {
+        Box::pin(async move {
+            require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await
+        })
+    })
+    .await?;
+    let step_up = parse_optional_issue_body(&bytes)?;
+    lifecycle_step_up::verify_step_up(&state, &principal, step_up, "payslip issuance").await?;
 
     // Delivery and final authorization share one commit: refusals expose no payslip.
     let summary = with_audits::<_, PayslipDeliverySummary, RestError>(&pool, org, move |tx| {
         Box::pin(async move {
             require_run_in_tx(tx, org, actor, Feature::PayrollRunManage, run_id).await?;
-            let (run, lines) = lifecycle::load_payslip_issuance_in_tx(tx, run_id)
+            let (run, lines, skipped_unlinked) = lifecycle::load_payslip_issuance_in_tx(tx, run_id)
                 .await
                 .map_err(RestError::from_lifecycle)?;
             let mut events = Vec::new();
@@ -532,7 +455,7 @@ pub(crate) async fn issue_payslips(
                 "payroll_run.payslip_issue",
                 "payroll_draft_run",
                 run_id,
-                Some(json!({ "issued": summary.issued })),
+                Some(json!({ "issued": summary.issued, "skipped_unlinked": skipped_unlinked })),
             )?);
             Ok((summary, events))
         })

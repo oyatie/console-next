@@ -39,7 +39,7 @@ const other = { ...served, id: "approval-2", title: "Purchase request", document
 const RECORDED = {
   APPROVE: { answer: { decision: "APPROVED", status: "APPROVED" }, receipt: "approvals.receipt.approvedFinal" },
   REJECT: { answer: { decision: "REJECTED", status: "REJECTED" }, receipt: "approvals.receipt.rejected" },
-  RETURN: { answer: { decision: "RETURNED", status: "DRAFT" }, receipt: "approvals.receipt.recorded" },
+  RETURN: { answer: { decision: "RETURNED", status: "DRAFT" }, receipt: "approvals.receipt.returned" },
 } as const;
 type Decision = keyof typeof RECORDED;
 /**
@@ -93,7 +93,7 @@ async function open({ stillOffered = false, hold = false, refuse = false, host =
   await approve().waitFor();
   return { release, withdraw, offer, sent: () => posts };
 }
-const approve = () => page.getByRole("button", { name: commitLabel({ kind: "entityRecord", mode: "approve" }), exact: true });
+const approve = () => page.getByRole("article").getByRole("button", { name: commitLabel({ kind: "entityRecord", mode: "approve" }), exact: true });
 /** The find box beside the list: a text field in the baseline fixture, a search field in the Console inbox. */
 const find = () => page.getByLabel(t("approvals.filters.search"), { exact: true });
 const column = () => page.getByRole("complementary", { name: t("approvals.document.title"), exact: true });

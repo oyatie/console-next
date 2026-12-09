@@ -166,9 +166,6 @@ if (matrix) {
 
 
   for (const test of matrix.requiredBackendTests ?? []) requireFile(test, `G004 backend test ${test}`);
-
-  // T1-CONV: backlog ledger goal-id prose assertion removed; matrix.goalId is the executable source (see docs/program/ledger/2026-08-05-gate-input-provenance.md).
-  requireNotIncludes("scripts/check-people-hr-maturity.mjs", "G027-people-hr-lifecycle-org-scope-ui-mat", "people HR gate has no stale G027 owner id");
 }
 
 if (failures.length) {

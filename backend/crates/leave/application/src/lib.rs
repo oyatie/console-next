@@ -31,7 +31,9 @@ use console_leave_domain::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+mod balance;
 mod self_service;
+pub use balance::*;
 pub use self_service::*;
 
 // ---------------------------------------------------------------------------
@@ -331,38 +333,6 @@ pub struct LeaveRequestPage {
     /// Opaque id cursor for the next stable keyset page, or `None` when the
     /// current page exhausted the matching result set.
     pub next_cursor: Option<LeaveRequestId>,
-}
-
-/// Closed set for the balance roster's urgency/promotion bucket.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LeaveBalanceTone {
-    /// Normal balance.
-    Ok,
-    /// Mostly unused balance that should be promoted for statutory use.
-    Promote,
-    /// Nearly exhausted balance.
-    Low,
-}
-
-/// One employee's balance row (annual leave status per employee). `left` is derived here so the
-/// client never recomputes it. `tone` mirrors the prototype's ok/promote/low
-/// bucketing so the bar color and the promotion flag come from the backend.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LeaveBalanceView {
-    pub employee_id: Uuid,
-    pub name: String,
-    pub team: Option<String>,
-    pub grant: f64,
-    pub used: f64,
-    pub left: f64,
-    /// `low` (mostly used), `promote` (mostly unused → promotion target), or `ok`.
-    pub tone: LeaveBalanceTone,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LeaveBalancePage {
-    pub items: Vec<LeaveBalanceView>,
 }
 
 /// Exact self-service balance projection. `None` means the source roster has

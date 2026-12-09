@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- as_of
+- items
+properties:
+  as_of:
+    type: string
+    format: date
+  items:
+    type: array
+    items:
+      $ref: '#/components/schemas/OrgUnitHeadAppointment'

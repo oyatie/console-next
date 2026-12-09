@@ -32,7 +32,7 @@ test("a missing or unknown floorplan fails", () => {
   expect(() => assertFloorplan({ fullPath: "/unknown", options: { staticData: { floorplan: "P-06" as never } } }, [])).toThrow();
 });
 
-function assertExceptions(exceptions: typeof allow, root = process.cwd()) {
+function assertExceptions(exceptions: readonly string[], root = process.cwd()) {
   const base = qualityRef(root);
   const file = "apps/web/src/routes/route-floorplan-allow.json";
   const existed = execFileSync("git", ["ls-tree", "--name-only", base, "--", file], { cwd: root, encoding: "utf8" }).trim();
@@ -56,18 +56,19 @@ test("exception growth is refused against dev's upstream when local dev has no r
     git("commit", "--allow-empty", "-m", "test: seed local dev");
     git("switch", "-c", "topic");
     mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), JSON.stringify(allow));
+    const fixture = allow.length ? allow : ["/access"];
+    writeFileSync(join(root, file), JSON.stringify(fixture));
     git("add", ".");
     git("commit", "-m", "test: seed upstream exceptions");
     git("remote", "add", "team", "https://example.invalid/console.git");
     git("update-ref", "refs/remotes/team/dev", "HEAD");
     git("branch", "--set-upstream-to=team/dev", "dev");
-    expect(() => assertExceptions(allow, root)).not.toThrow();
+    expect(() => assertExceptions(fixture, root)).not.toThrow();
     writeFileSync(join(root, file), "[]");
     git("add", ".");
     git("commit", "-m", "test: remove upstream exceptions");
     git("update-ref", "refs/remotes/team/dev", "HEAD");
-    expect(() => assertExceptions(allow, root)).toThrow();
+    expect(() => assertExceptions(fixture, root)).toThrow();
   } finally {
     if (override === undefined) delete process.env.QUALITY_BASE;
     else process.env.QUALITY_BASE = override;

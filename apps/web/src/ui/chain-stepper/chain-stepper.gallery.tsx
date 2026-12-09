@@ -22,6 +22,7 @@ export default function ChainSteppers() {
       <ChainStepper steps={[{ key: "1", who: who(5), state: "done" }, { key: "2", who: who(6), state: "failed", meta: <>{t("orgChange.chain.REJECTED", { at: fmtDateTime("2026-10-01T10:00:00+09:00") })} · {t("orgChange.decide.reject.example")}</> }]} />
       <ChainStepper variant="chips" steps={steps} />
       <ChainStepper variant="chips" steps={[...steps, { key: "5", who: who(5), state: "waiting" }, { key: "6", who: who(6), state: "waiting" }]} />
+      <ChainStepper orientation="horizontal" steps={steps} />
     </section>
   );
 }

@@ -6,13 +6,13 @@ This folder is the target look of the console's web app: the boards a screen is 
 
 | Style | Status | Boards |
 |---|---|---|
-| **Console** | The default, at every width. Built first, through every module. | [boards/console](boards/console) |
-| **Warm clear** | A complete second style, desk and phone, that a tenant or a person can switch to. Built after Console covers every module. | [boards/c](boards/c) |
-| A third style | Later, from its own boards. | none yet |
+| **Console** | The sole shipped experience, at every width. All modules run on Console. | [boards/console](boards/console) |
+| **Classic (`baseline`)** | Retired. Removed from the shipped web app and test suites; any persisted `baseline` or `control-room` preference resolves to Console. | retired |
+| **Warm clear (`warm-clear`)** | Retired. Shell, app tokens, and browser suites removed; any persisted `warm-clear` preference resolves to Console. Board art and tokens remain only as historical reference. | [boards/c](boards/c) (archived) |
 
-- **Who chooses.** An admin sets the tenant's default style; each person can override it for themselves. With neither set, Console applies.
-- **The existing screen-style switch stays.** Today's classic look stays selectable beside the new styles until Console is signed off, then it is removed.
-- **One product, several arrangements.** Every style shows the same screens, data, commands, routes, roles and accessible names. A style changes tokens, the shell, and where a page's regions sit. It never changes what a screen does.
+- **Single shipped shell.** Classic and Warm clear have been retired and the runtime screen-style switch has been removed. Any legacy tenant default or personal preference (`baseline`, `control-room`, `warm-clear`) normalizes to Console (`apps/web/src/experience/dom.ts`).
+- **Route inventory notes.** The `/payroll/outlook` route has been removed from the shipped web app. `/stream-order` is a Vitest-only synthetic test route (`apps/web/src/routes/session-stream.test.ts`) used to assert stream ordering and is never mounted in the production router.
+- **Recent Console surfaces.** Console now also ships dated head appointments (acting and co-head roles), approval policy and delegation settings with business-day due rules, approval return flow, payroll documents/bulk/print/retro-pay/statutory exports (wage ledger, bank transfer, balanced GL journal), attendance punch import and close guards, as-of roster views, extended employee fields, onboarding owners, inbox comments, notifications bell promotion, org undo, audit log export, and branch-scoped integrity findings.
 
 ## Boards
 

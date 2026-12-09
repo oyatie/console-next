@@ -4,9 +4,10 @@ import { t } from "@console/i18n";
 import { codeText } from "../../../lib/code-text";
 import { Form } from "../../../ui/button/button";
 import { Button } from "../../../ui/button/button-base";
-import { Field, FieldSet, TextInput } from "../../../ui/field/field";
+import { Field, FieldSet } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
 import { SelectInput } from "../../../ui/field/select-input";
+import { MoneyField, NumberField } from "../../../ui/number-field/number-field";
 import type { Change, Condition, Item, Tier } from "../api";
 import { BenefitSelect, BenefitText } from "./benefit-fields";
 import s from "./benefits.module.css";
@@ -65,12 +66,12 @@ export function RuleFields({ kind, item, busy, submit }: { kind: RuleKind; item:
       <BenefitText label="benefits.key" required value={r.key} set={key => patch(r.id, { key })} />
       <BenefitText label="benefits.label" required value={r.label} set={label => patch(r.id, { label })} />
       {kind === "tiers" ? <>
-        <Field label={t("benefits.amount")} required={false}>{props => <TextInput {...props} type="number" min={0} step={1} value={r.amount} onChange={e => patch(r.id, { amount: e.target.value })} />}</Field>
+        <Field label={t("benefits.amount")} required={false}>{props => <MoneyField {...props} min={0} value={r.amount} onChange={amount => patch(r.id, { amount })} />}</Field>
         <Field label={t("benefits.period")} required={false}>{props => <SelectInput {...props} value={r.period} onChange={e => patch(r.id, { period: e.target.value })}>
           <option value="">{t("benefits.noPeriod")}</option>{options(periods).map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
         </SelectInput>}</Field>
       </> : <BenefitText label="benefits.policy" value={r.policy} set={policy => patch(r.id, { policy })} />}
-      <Field label={t("benefits.order")} required>{props => <TextInput {...props} type="number" step={1} value={r.order} onChange={e => patch(r.id, { order: e.target.value })} />}</Field>
+      <Field label={t("benefits.order")} required>{props => <NumberField {...props} variant="integer" useGrouping={false} step={1} value={r.order} onChange={order => patch(r.id, { order })} />}</Field>
       <Field label={t(kind === "tiers" ? "benefits.criteria" : "benefits.value")} required error={!object(r.data) ? t("benefits.objectError") : undefined}>
         {props => <TextArea {...props} rows={3} value={r.data} onChange={e => patch(r.id, { data: e.target.value })} />}
       </Field>

@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: Dated leadership appointment record for an org unit or workplace.
+required:
+- id
+- target_kind
+- target_id
+- employee_id
+- head_role
+- valid_from
+- active
+properties:
+  id:
+    type: string
+    format: uuid
+  target_kind:
+    $ref: '#/components/schemas/HeadTargetKind'
+  target_id:
+    type: string
+    format: uuid
+  employee_id:
+    type: string
+    format: uuid
+  employee_name:
+    type:
+    - string
+    - 'null'
+  head_role:
+    $ref: '#/components/schemas/HeadRole'
+  valid_from:
+    type: string
+    format: date
+  valid_to:
+    type:
+    - string
+    - 'null'
+    format: date
+  acting_for_appointment_id:
+    type:
+    - string
+    - 'null'
+    format: uuid
+  superseded_by:
+    type:
+    - string
+    - 'null'
+    format: uuid
+  note:
+    type:
+    - string
+    - 'null'
+  created_by:
+    type:
+    - string
+    - 'null'
+    format: uuid
+  active:
+    type: boolean

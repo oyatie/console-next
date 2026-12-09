@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+  - due_mode
+  - default_step_business_days
+  - allow_bulk
+  - allow_return
+  - allow_delegation
+  - steps
+properties:
+  due_mode:
+    $ref: '#/components/schemas/ApprovalDueMode'
+  default_step_business_days:
+    type: integer
+    minimum: 1
+    maximum: 30
+  allow_bulk:
+    type: boolean
+  allow_return:
+    type: boolean
+  allow_delegation:
+    type: boolean
+  steps:
+    type: array
+    maxItems: 20
+    items:
+      $ref: '#/components/schemas/ApprovalPolicyStepInput'

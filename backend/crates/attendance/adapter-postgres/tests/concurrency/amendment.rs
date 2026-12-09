@@ -17,6 +17,7 @@ async fn close_amendment_uses_runtime_role_without_updating_immutable_close_and_
                     month: CLOSE_MONTH.to_owned(),
                     branch_scope: Some(*branch.as_uuid()),
                     attest: true,
+                    second_attestation_id: None,
                 },
             )
             .await

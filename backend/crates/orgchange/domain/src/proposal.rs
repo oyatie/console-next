@@ -159,16 +159,18 @@ pub const ORG_STRUCTURE_CODES: [&str; 4] = [
 pub const ORG_CHANGE_SCHEDULED_CONTENT: &str = "org_change_scheduled_content";
 /// Under routing, an approved change is moved or cancelled only by an applier.
 pub const ORG_CHANGE_SCHEDULED_LOCKED: &str = "org_change_scheduled_locked";
-/// The codes an org change answers with when it cannot move its people
-/// (org-01, org-04): the person-move refusals keep their own code, so the
-/// console names the reason (a legal entity crossed, a later scheduled event …).
-pub const ORG_CHANGE_CODES: [&str; 15] = [
+/// Effective date falls inside a closed payroll or accounting period.
+pub const EFFECTIVE_DATE_FROZEN: &str = "effective_date_frozen";
+/// Machine-readable refusal codes returned by org-change mutations.
+pub const ORG_CHANGE_CODES: [&str; 17] = [
+    "approval_head_unresolved",
     "org_change_sod_violation",
     "org_change.refuse.missing_grant",
     "org_change.refuse.not_drafter",
     "org_change.refuse.identity_unbound",
     ORG_CHANGE_SCHEDULED_CONTENT,
     ORG_CHANGE_SCHEDULED_LOCKED,
+    EFFECTIVE_DATE_FROZEN,
     "transfer_cross_entity",
     "entity_change_needs_group_transfer",
     "org_unit_at_other_workplace",

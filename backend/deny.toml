@@ -14,26 +14,26 @@ ignore = [
   # apalis-postgres. It is absent from the resolved all-target feature graph,
   # so no RSA implementation is compiled from this crate. No fixed rsa release
   # exists; remove this exception when the jobs stack moves to sqlx 0.9.
-  "RUSTSEC-2023-0071", # expires 2027-01-07: rsa is lockfile-only via sqlx 0.8 optional MySQL metadata and absent from the all-target build graph; no fixed release
+  "RUSTSEC-2023-0071", # expires 2027-06-01: rsa is lockfile-only via sqlx 0.8 optional MySQL metadata and absent from the all-target build graph; no fixed release
   # paste: unmaintained (not a vulnerability). Build-time proc-macro pulled
   # transitively by umya-spreadsheet (Excel export); no runtime attack surface.
-  "RUSTSEC-2024-0436", # expires 2027-01-07: paste is unmaintained, not vulnerable; build-time proc-macro via umya-spreadsheet, no runtime surface
-  "RUSTSEC-2026-0441", # expires 2027-02-05: pin-utils is unmaintained, not vulnerable; via async-imap (comms IMAP adapter, not in MVP), 0.12 still depends on it
+  "RUSTSEC-2024-0436", # expires 2027-06-01: paste is unmaintained, not vulnerable; build-time proc-macro via umya-spreadsheet, no runtime surface
+  "RUSTSEC-2026-0441", # expires 2027-06-01: pin-utils is unmaintained, not vulnerable; via async-imap (comms IMAP adapter, not in MVP), 0.12 still depends on it
   # libsqlite3-sys (C SQLite CVE): retained in Cargo.lock by the optional SQLite
   # driver of sqlx 0.8 (via apalis-postgres) and sqlx 0.9. No workspace crate
   # enables it, so `cargo tree -i libsqlite3-sys --workspace --target all
   # -e normal,build,dev` prints nothing and no SQLite is compiled. The fixed
   # release (>=0.39) is outside sqlx's accepted range; remove this exception
   # when sqlx moves to it.
-  "RUSTSEC-2026-0459", # expires 2027-01-09: libsqlite3-sys is lockfile-only via sqlx's optional SQLite driver and absent from the all-target build graph; fixed 0.39 is outside sqlx's range
+  "RUSTSEC-2026-0459", # expires 2027-06-01: libsqlite3-sys is lockfile-only via sqlx's optional SQLite driver and absent from the all-target build graph; fixed 0.39 is outside sqlx's range
   # chrono: unmaintained (not a vulnerability); the advisory names no flaw and
   # no fixed release. It is the date and time type across the backend, so
   # replacing it is its own change.
-  "RUSTSEC-2026-0543", # expires 2027-01-16: chrono is unmaintained, not vulnerable; it is the backend's date and time library, and moving off it is a separate change
+  "RUSTSEC-2026-0543", # expires 2027-06-01: chrono is unmaintained, not vulnerable; it is the backend's date and time library, and moving off it is a separate change
   # chrono-tz: unmaintained (not a vulnerability); the advisory names no flaw
   # and no fixed release. Confined to the optional workflow_schedules cron
   # boundary alongside chrono (RUSTSEC-2026-0543), so replacing both is its own change.
-  "RUSTSEC-2026-0555", # expires 2027-01-16: chrono-tz is unmaintained, not vulnerable; confined to non-MVP workflow_schedules cron boundary alongside chrono (RUSTSEC-2026-0543), no fixed release
+  "RUSTSEC-2026-0555", # expires 2027-06-01: chrono-tz is unmaintained, not vulnerable; confined to non-MVP workflow_schedules cron boundary alongside chrono (RUSTSEC-2026-0543), no fixed release
 ]
 
 [licenses]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate, fmtMonth, fmtNumber } from "@console/i18n/format";
+import { fmtDateInput, fmtMonth, fmtNumber } from "@console/i18n/format";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
@@ -337,8 +337,9 @@ test("Console /payroll/runs/$id supports row selection, attention filter, search
     await expect(root.getByRole("heading", { name: t("payroll.run.previewTitle"), exact: true })).toHaveCount(0);
 
     await root.getByRole("button", { name: t("payroll.run.export"), exact: true }).click();
-    await expect(page.getByRole("dialog", { name: t("payroll.run.exportSheetTitle") })).toBeVisible();
-    await page.getByRole("button", { name: t("common.cancel"), exact: true }).click();
+    const exportDialog = page.getByRole("dialog", { name: t("payroll.exports.title") });
+    await expect(exportDialog).toBeVisible();
+    await exportDialog.getByRole("button", { name: t("uiSheet.close"), exact: true }).last().click();
 
     await root.getByRole("button", { name: t("payroll.run.requestApproval"), exact: true }).click();
     await expect(page.getByRole("dialog", { name: t("payroll.run.submitSheetTitle") })).toBeVisible();
@@ -420,46 +421,6 @@ test("Console /payroll/runs/$id latches 403 refusal across keepPreviousData pagi
     await root.getByRole("button", { name: t("payroll.run.nextPage", { count: 50 }), exact: true }).click();
     await expect(root.getByRole("region", { name: t("common.denied.title.plain") })).toBeVisible({ timeout: 15_000 });
     await expect(root.getByRole("heading", { name: t("payroll.run.previewTitle"), exact: true })).toHaveCount(0);
-    expect(fixture.unexpected).toEqual([]);
-  } finally {
-    await page.close();
-    fixture.release();
-  }
-});
-
-test("Baseline /payroll/runs/$id never calls payroll reference rates when lines are non-empty", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(expKey => {
-    localStorage.setItem(expKey, "baseline");
-    localStorage.setItem("console.locale", "ko");
-  }, EXPERIENCE_KEY);
-  const fixture = await mockScreen(page, payrollScreens[0], "populated");
-  const groups = saeonPayGroups();
-  const detail = saeonPayrollRunDetail({ offset: 0, limit: 50 });
-  const runId = detail.run.id;
-  const rateRequests: string[] = [];
-  page.on("request", request => {
-    if (new URL(request.url()).pathname.includes("/api/v1/payroll/reference/rates")) {
-      rateRequests.push(request.url());
-    }
-  });
-  await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: saeonAdminToken() });
-  await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: saeonAdminUser() });
-  await mockRoute(page, "get", "/api/v1/onboarding/modules", {
-    status: 200,
-    json: [...modules.ready, { key: "payroll", ready: true, unblock: null }],
-  });
-  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: screenAccess(`/payroll/runs/${runId}`) });
-  await mockRoute(page, "get", "/api/v1/payroll/pay-groups", { status: 200, json: groups });
-  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}", { status: 200, json: detail });
-
-  try {
-    expect(detail.lines.length).toBeGreaterThan(0);
-    await page.goto(`/payroll/runs/${runId}`);
-    const main = page.getByRole("main");
-    await expect(main.getByRole("list", { name: t("payroll.stages.title") })).toBeVisible();
-    await expect(page.locator('[data-pattern="register-totals"]')).toHaveCount(0);
-    expect(rateRequests).toEqual([]);
     expect(fixture.unexpected).toEqual([]);
   } finally {
     await page.close();
@@ -707,7 +668,7 @@ test("schedule an afternoon transfer on the company's pay date", async ({ page }
     await page.goto(`/payroll/runs/${runId}`);
     await page.getByRole("button", { name: t("payrollRun.cta.scheduleDisbursement"), exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByLabel(t("payrollRun.disbursement.scheduledAt")).first()).toHaveValue(fmtDate(payDate));
+    await expect(dialog.getByLabel(t("payrollRun.disbursement.scheduledAt")).first()).toHaveValue(fmtDateInput(payDate));
     const time = dialog.getByLabel(t("payrollRun.disbursement.time"));
     await time.fill("09:00");
     await expect(dialog.locator('button[type="submit"]')).toHaveCount(0);

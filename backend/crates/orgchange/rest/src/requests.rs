@@ -138,6 +138,7 @@ pub(crate) async fn update_draft(
                     effective_date: b.effective_date,
                     reason: b.reason,
                     proposal: b.proposal,
+                    expected_version: b.expected_version,
                 },
             )
             .await
@@ -181,6 +182,7 @@ pub(crate) async fn decide(
 ) -> Result<Json<serde_json::Value>, RestError> {
     let p = principal(&s, &h).await?;
     let approved = matches!(b.decision, WireDecision::Approved);
+    let returned = matches!(b.decision, WireDecision::Returned);
     respond(
         &decide_step_as(
             &s.store,
@@ -189,6 +191,7 @@ pub(crate) async fn decide(
             step_id,
             console_orgchange_domain::StepDecisionCommand {
                 approved,
+                returned,
                 memo: b.memo,
                 expected_version: b.expected_version,
                 through_step: b.through_step,

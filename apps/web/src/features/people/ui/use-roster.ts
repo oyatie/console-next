@@ -5,7 +5,7 @@ import { cursorPages, get } from "../../../lib/query";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { todayKst } from "../../../lib/pure/today";
 import { MAX_LINES } from "../domain/bulk";
-import { facetQueries, reviewCounts, reviewTotals, statusCounts, statusTotals } from "../domain/roster";
+import { facetQueries, railReviewCounts, reviewCounts, reviewTotals, statusCounts, statusTotals } from "../domain/roster";
 import { orderedQuery, type OrderedRoster } from "../domain/roster-order";
 
 type Employee = components["schemas"]["Employee"];
@@ -81,6 +81,7 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
     changed,
     status: { totals: statusTotals(statusCounts(windowSettled ? probe.data?.status : undefined)), failed: statusCounts().map(() => windowSettled && probe.isError) },
     review: { totals: reviewTotals(reviewCounts(windowSettled ? review.data?.review : undefined)), failed: reviewCounts().map(() => windowSettled && review.isError) },
+    railCounts: windowSettled ? railReviewCounts(review.data?.review) : { inProbation: undefined, addressMissing: undefined },
     facets: windowSettled ? probe.data : undefined,
     reviewFacets: windowSettled ? review.data : undefined,
     query,

@@ -1,7 +1,7 @@
 # Backend build profiles
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
-the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar, consulting, inspections, notices and the compliance catalog.
+the always-on organisation and HR core plus 20 compiled features: `workorder`, `equipment-console`, `support-desk`, `polls`, `attendance`, `payroll`, `leave`, `inbox`, `notifications`, `todos`, `benefit`, `sales-internal`, `evaluation`, `calendar`, `compliance-catalog`, `consulting`, `inspection`, `integrity`, `notices`, and `reporting-boards`.
 The `equipment-console` feature mounts the equipment register, imports, cost and quote endpoints and 3R rental operations. Provision the tenant’s equipment release module, then assign scoped access roles. The tenant setting can disable the module. Purchasing retains its separate build and permission requirements.
 The default work-order profile serves enrolled tenants at `/work-orders` and `/work-plans`. Scoped grants distinguish branch-wide reads, assigned work, intake, assignment, review and planning. P1 alert delivery and employee responses run with the dispatch worker. The dispatcher queue, candidate search and forced assignment require the separate `dispatch` profile.
 Inspection scheduling and mechanic rounds require tenant enrollment. Branch grants control who can manage schedules, and only the assigned active prevention mechanic can complete a round.
@@ -50,8 +50,9 @@ pay:edit is absent; legacy titles alone do not grant access.
 
 Promotion review: payroll enables only the existing payroll REST and PostgreSQL
 adapter dependencies. Its routes and route inventory use `cfg(feature = "payroll")`;
-state is initialized at the route mount. Payroll adds no periodic loop: the
-workflow outbox drainer still requires `workorder`, which remains outside `mvp`.
+state is initialized at the route mount. Payroll adds no periodic loop of its own:
+the workflow outbox drainer belongs to `workorder` (which is now included in `mvp`
+under its own tenant enrollment).
 OpenAPI fragments and payroll integration tests remain part of the payroll REST
 crate; the full OpenAPI drift suite checks the generated contract. Default-build
 surface tests cover payroll availability and unrelated-module isolation; the
@@ -74,6 +75,19 @@ and neither module introduces any periodic loop in `run/worker.rs` or `run/serve
 `inbox` route availability in `mvp` alongside unrelated-module 404s and
 `--no-default-features` compiled-out isolation.
 
+Integrity promotion review (2026-12-09): `integrity` enables only the existing
+`console-integrity` dependency, mounting `/api/v1/integrity/findings` and
+`/api/v1/integrity/findings/{id}/triage` under `cfg(feature = "integrity")` with
+no periodic worker loops. Admission requires tenant enrollment in
+`release_modules` (`integrity`) and an enabled `module.integrity.enabled`
+tenant opt-out setting (`TenantModule::Integrity`). Access is granted solely
+through Cedar `integrity` domain/level tags (`integrity::view` and
+`integrity::approve`) scoped by branch or tenant-wide (fixed role titles no
+longer confer implicit access), and reviewers are always excluded from seeing or
+triaging findings about themselves. Self-approval detection writes idempotently
+via `upsert_open_finding_tx` across org-change sole-holder approvals,
+self-prepared attendance month closes, and self-prepared payroll approvals.
+
 ## Optional module enrollment
 
 An installation serving the evaluation build admits evaluation requests only for an enrolled organization. The tenant-wide setting `module.evaluation.enabled` defaults to true for that organization. An administrator can schedule an opt-out in Settings → Operations. Cycle management and cross-person ledger access require organization-wide authority, which a tenant grants as a role with an evaluation line held over the whole company. A review needs no grant: the subject's own account and the reviewer named at enrollment work on that subject's reviews, provided the account is linked to an employee. No workplace membership is needed either, and the reviewers read only their own review: the other review, the calibration and the final grade stay with cycle readers. A cycle reader enrolled as a subject reads their own subject, or another record of the same person, only as its reviewer does, and cannot calibrate it. The My evaluation tasks entry appears only to an account that an enrollment in a cycle not yet finalized or archived names as subject or manager; the list itself answers every account, empty when nothing names it. Enrollment creates no cycles, assignments or notifications.
@@ -82,7 +96,7 @@ The benefits catalog and internal calendar are separately enrolled as `benefits`
 
 Deployments built with the `mail` feature expose tenant mailbox configuration at `/settings/mail` to operators with `MailAccountManage`. Configure incoming and outgoing connections separately. Changing a server, port, security mode or login requires a new credential for that connection. Operators can test the saved connections from the same screen.
 
-The release operator uses an individually attributable database session with deployment privileges and the approved change reference to record enrollment. The realtime service suppresses maintenance events from a direct login as the migration account `console_app`. Bind the organization UUID, module key, decision and reference from the approved change. Execute this transaction with psql variables `org`, `module`, `enabled` and `change_ref`. Release migrations register supported module keys in `release_modules` after their tenant opt-out settings exist. The initial keys are `evaluation`, `benefits` and `calendar`. A later release inserts its own key without modifying other registrations. Check the returned decision against the request. Reusing a reference for a different decision requires a new change. The operator role must have access to the confirmed tenant. The application runtime can only read that tenant's history.
+The release operator uses an individually attributable database session with deployment privileges and the approved change reference to record enrollment. The realtime service suppresses maintenance events from a direct login as the migration account `console_app`. Bind the organization UUID, module key, decision and reference from the approved change. Execute this transaction with psql variables `org`, `module`, `enabled` and `change_ref`. Release migrations register supported module keys in `release_modules` after their tenant opt-out settings exist. The initial keys were `benefits`, `calendar` and `evaluation`; the full set of registered `release_modules` keys is currently `benefits`, `calendar`, `compliance`, `consulting`, `equipment`, `evaluation`, `inspections`, `integrity`, `notices`, `polls`, `reporting`, `sales`, `support_desk` and `work_orders`. Each later release inserts its own key without modifying earlier registrations. Check the returned decision against the request. Reusing a reference for a different decision requires a new change. The operator role must have access to the confirmed tenant. The application runtime can only read that tenant's history.
 
 ```sql
 BEGIN;

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { expectAxe, fits } from "../a11y";
-import { seededDateStyle, seededExperience } from "../experience";
+import { seededDateStyle } from "../experience";
 import { failure } from "./fixtures";
 import { mockScreen } from "./screen";
 import { screens } from "../states/registry";
@@ -54,11 +54,7 @@ for (const theme of ["light", "dark"]) test(`the document opens beside the list,
   expect((await chain.boundingBox())!.y).toBeLessThan((await body.boundingBox())!.y);
   await expect(row(1)).toBeVisible();
   // A row says when its document takes effect, beside the title; a document with no date says nothing.
-  if (seededExperience(storageState) === "baseline") {
-    await expect(row(1)).toContainText(`조직 개편안 1 · ${t("approvals.row.effective", { date: fmtDate("2026-11-20", { style: seededDateStyle(storageState) }) })}`);
-  } else {
-    await expect(row(1)).toContainText(fmtDate("2026-11-20", { style: seededDateStyle(storageState) }));
-  }
+  await expect(row(1)).toContainText(fmtDate("2026-11-20", { style: seededDateStyle(storageState) }));
   await expect(row(2).getByText(t("approvals.row.effective", { date: "" }).trim())).toHaveCount(0);
   await expectAxe(page, `approval document column ${theme}`);
   await page.screenshot({ path: info.outputPath(`approvals-column-1440-${theme}.png`), fullPage: true });
@@ -159,6 +155,6 @@ for (const [name, status, code] of [["missing", 404, "not_found"], ["failed", 50
     const title = name === "missing" ? t("common.read.notFound.title") : name === "failed" ? t("common.loadFailed.title") : t("common.denied.panel");
     await expect(column(page).getByText(title, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("row", { name: /조직 개편안 2/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /승인|반려|보완 요청/ })).toHaveCount(0);
+    await expect(column(page).getByRole("button", { name: /승인|반려|보완 요청/ })).toHaveCount(0);
   });
 }

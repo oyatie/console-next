@@ -18,6 +18,8 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     let decider = seed_user(&pool, org, "EXECUTIVE", None).await;
     pay_view::grant_manage(&pool, org, submitter, None).await;
     pay_view::grant_manage(&pool, org, decider, None).await;
+    let mut submitter_key = soft_passkey::SoftKey::enroll(&pool, org, submitter).await;
+    let mut decider_key = soft_passkey::SoftKey::enroll(&pool, org, decider).await;
     let submitter_token = keys.token(&pool, submitter, org, "EXECUTIVE").await;
     let decider_token = keys.token(&pool, decider, org, "EXECUTIVE").await;
 
@@ -199,13 +201,23 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{submitted}");
     assert_eq!(submitted["run"]["status"], "SUBMITTED");
 
+    // Approval without step-up is refused (428); with step-up, SoD refuses the submitter.
+    issue_revocation::assert_step_up_required(
+        &rt,
+        &keys,
+        &format!("/api/v1/payroll/runs/{run}/decision"),
+        &submitter_token,
+        Some(json!({"decision": "APPROVE"})),
+    )
+    .await;
+
     let (status, sod) = send(
         &rt,
         &keys,
         "POST",
         &format!("/api/v1/payroll/runs/{run}/decision"),
         &submitter_token,
-        Some(json!({"decision": "APPROVE"})),
+        Some(json!({"decision": "APPROVE", "step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{sod}");
@@ -256,17 +268,27 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    let approve_step_up = decider_key.step_up(&pool).await;
     let (status, approved) = send(
         &rt,
         &keys,
         "POST",
         &format!("/api/v1/payroll/runs/{run}/decision"),
         &decider_token,
-        Some(json!({"decision": "APPROVE"})),
+        Some(json!({"decision": "APPROVE", "step_up": approve_step_up.clone()})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{approved}");
     assert_eq!(approved["run"]["status"], "APPROVED");
+
+    issue_revocation::assert_replayed_step_up_refused(
+        &rt,
+        &keys,
+        run,
+        &decider_token,
+        approve_step_up,
+    )
+    .await;
 
     // ---- Issuing BEFORE the run is PAID must refuse, and must leak no payslip.
     //
@@ -294,7 +316,7 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
         &submitter_token,
-        None,
+        Some(json!({"step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{premature}");
@@ -324,26 +346,7 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
 
     // An org-B EXECUTIVE: this run is indistinguishable from a missing one
     // on the issue-payslips write path (RLS deny-by-omission). 404 omit, not 403.
-    let org_b = OrgId::from_uuid(Uuid::new_v4());
-    sqlx::query("INSERT INTO organizations (id, slug, name) VALUES ($1, 'org-b', 'Org B')")
-        .bind(*org_b.as_uuid())
-        .execute(&pool)
-        .await
-        .unwrap();
-    let outsider = seed_user(&pool, org_b, "EXECUTIVE", None).await;
-    pay_view::grant_manage(&pool, org_b, outsider, None).await;
-    let outsider_token = keys.token(&pool, outsider, org_b, "EXECUTIVE").await;
-    let (status, omitted) = send(
-        &rt,
-        &keys,
-        "POST",
-        &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
-        &outsider_token,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{omitted}");
-    assert_eq!(omitted["error"]["code"], "not_found");
+    issue_revocation::assert_outsider_issue_omitted(&pool, &rt, &keys, run).await;
 
     sqlx::query(
         "UPDATE payroll_draft_runs SET legal_basis = legal_basis - 'release_gate' WHERE id = $1",
@@ -353,17 +356,25 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     .await
     .unwrap();
 
-    // ---- Disbursement: past date 422; then the operator-attested FSM.
+    // ---- Disbursement: missing step-up 428; past date 422; then the operator-attested FSM.
     let past = (OffsetDateTime::now_utc() - Duration::hours(1))
         .format(&Rfc3339)
         .unwrap();
+    issue_revocation::assert_step_up_required(
+        &rt,
+        &keys,
+        &format!("/api/v1/payroll/runs/{run}/schedule-disbursement"),
+        &submitter_token,
+        Some(json!({"scheduled_at": past})),
+    )
+    .await;
     let (status, _) = send(
         &rt,
         &keys,
         "POST",
         &format!("/api/v1/payroll/runs/{run}/schedule-disbursement"),
         &submitter_token,
-        Some(json!({"scheduled_at": past})),
+        Some(json!({"scheduled_at": past, "step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -376,20 +387,28 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/schedule-disbursement"),
         &submitter_token,
-        Some(json!({"scheduled_at": future})),
+        Some(json!({"scheduled_at": future, "step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{scheduled}");
     assert_eq!(scheduled["status"], "SCHEDULED");
 
-    // PAID straight from SCHEDULED is an invalid operator attestation.
+    // Attestation without step-up is 428; PAID straight from SCHEDULED is invalid transition.
+    issue_revocation::assert_step_up_required(
+        &rt,
+        &keys,
+        &format!("/api/v1/payroll/runs/{run}/disbursement/attest"),
+        &submitter_token,
+        Some(json!({"status": "PAID"})),
+    )
+    .await;
     let (status, skipped) = send(
         &rt,
         &keys,
         "POST",
         &format!("/api/v1/payroll/runs/{run}/disbursement/attest"),
         &submitter_token,
-        Some(json!({"status": "PAID"})),
+        Some(json!({"status": "PAID", "step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{skipped}");
@@ -401,7 +420,7 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/disbursement/attest"),
         &submitter_token,
-        Some(json!({"status": "SUBMITTED_TO_BANK"})),
+        Some(json!({"status": "SUBMITTED_TO_BANK", "step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -411,7 +430,7 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/disbursement/attest"),
         &submitter_token,
-        Some(json!({"status": "PAID"})),
+        Some(json!({"status": "PAID", "step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{paid}");
@@ -422,14 +441,22 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    // ---- Payslip issuance is hard-gated by the registered release gate.
+    // ---- Payslip issuance requires fresh step-up (428) and is hard-gated by the release gate.
+    issue_revocation::assert_step_up_required(
+        &rt,
+        &keys,
+        &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
+        &submitter_token,
+        None,
+    )
+    .await;
     let (status, gate) = send(
         &rt,
         &keys,
         "POST",
         &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
         &submitter_token,
-        None,
+        Some(json!({"step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{gate}");
@@ -438,15 +465,24 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     register_release_gate(&pool, run).await;
 
     issue_revocation::assert_missing_recipient(&pool, org, run).await;
-    issue_revocation::assert_second_gate(&pool, &rt, &keys, org, submitter, run, &submitter_token)
-        .await;
+    issue_revocation::assert_second_gate(
+        &pool,
+        &rt,
+        &keys,
+        org,
+        submitter,
+        run,
+        &submitter_token,
+        &mut submitter_key,
+    )
+    .await;
     let (status, issued) = send(
         &rt,
         &keys,
         "POST",
         &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
         &submitter_token,
-        None,
+        Some(json!({"step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{issued}");
@@ -461,7 +497,7 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
         "POST",
         &format!("/api/v1/payroll/runs/{run}/issue-payslips"),
         &submitter_token,
-        None,
+        Some(json!({"step_up": submitter_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{replay}");
@@ -513,35 +549,5 @@ async fn executive_drives_full_lifecycle_with_audit_readback(pool: PgPool) {
     assert_eq!(final_detail["run"]["status"], "ISSUED");
 
     // ---- Audit readback: every lifecycle mutation left its event.
-    for action in [
-        "payroll_run.close",
-        "payroll_run.calculate",
-        "payroll_run.submit",
-        "payroll_run.decide",
-        "payroll_run.withdraw",
-        "payroll_run.disburse_schedule",
-        "payroll_run.disburse_attest",
-        "payroll_run.payslip_issue",
-    ] {
-        let count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM audit_events WHERE action = $1 AND (target_id = $2 OR \
-             target_type = 'payroll_disbursement')",
-        )
-        .bind(action)
-        .bind(run.to_string())
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        assert!(count >= 1, "audit action {action} must be recorded");
-    }
-    let resolve_audits: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM audit_events WHERE action = 'payroll_run.exception_resolve'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        resolve_audits, 1,
-        "exactly the one successful resolve audits"
-    );
+    issue_revocation::assert_lifecycle_audits(&pool, run).await;
 }

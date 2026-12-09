@@ -5,7 +5,6 @@ import type { Page } from "@playwright/test";
 import { attendanceBoardReads } from "./attendance-board";
 import { attendanceBoardScreens } from "../states/attendance";
 import { mockRoute } from "./route";
-import { classicKillSwitch, guardClassicLeg } from "../experience";
 import { AT, authz, checklist, employees, facets, failure, id, inbox, modules, screenAccess, structure, token, user } from "./fixtures";
 import { orgChange, orgChanges } from "./org-changes";
 import { mockOrgChangeCounts } from "./org-changes-web";
@@ -45,14 +44,13 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: token() });
   await page.route("**/api/v1/client-errors", route => route.fulfill({ status: 204 }));
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: user });
+  await mockRoute(page, "get", "/api/v1/users", { status: 200, json: { items: [], total: 0, limit: 200, offset: 0 } });
   await mockRoute(page, "post", "/api/v1/users/me/employee-link/prepare", { status: 403, json: failure("account_link.refuse.solo_ineligible") });
   await page.route("**/api/v1/users/me/employee-link", route => route.request().method() === "GET"
     ? route.fulfill({ json: { attestation: null } }) : route.fallback());
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: authz });
   let workspaceLayout: Record<string, unknown> = {};
-  const classicLeg = await guardClassicLeg(page);
-  const classic = await classicKillSwitch(page, JSON.stringify([authz.org_id, user.id]));
-  await mockRoute(page, "get", "/api/v1/me/workspace", async () => ({ status: 200, json: { layout: workspaceLayout, ...(await classic() && { legacy_kill_switch_enabled: true }) } }));
+  await mockRoute(page, "get", "/api/v1/me/workspace", () => ({ status: 200, json: { layout: workspaceLayout } }));
   await mockRoute(page, "put", "/api/v1/me/workspace", request => {
     const body = request.postDataJSON() as { layout?: Record<string, unknown> };
     workspaceLayout = body?.layout ?? {};
@@ -74,8 +72,19 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
     json: screenAccess(new URL(request.headers().referer ?? request.url()).pathname),
   }));
   await mockRoute(page, "get", "/api/v1/org-structure/change-dates", { status: 200, json: { items: [] } });
-  // An opened 업무함 record reads its item's activity; a spec that cares overrides this empty answer.
+  // An opened 업무함 record reads its item's activity and comments; a spec that cares overrides these empty answers.
   await mockRoute(page, "get", "/api/v1/me/action-inbox/items/{id}/activity", { status: 200, json: { items: [] } });
+  await mockRoute(page, "get", "/api/v1/me/action-inbox/items/{id}/comments", { status: 200, json: { items: [] } });
+  await mockRoute(page, "get", "/api/v1/me/notifications/unread-count", { status: 200, json: { unread: 0 } });
+  await mockRoute(page, "get", "/api/v1/org-units/{id}/heads", { status: 200, json: { as_of: AT.slice(0, 10), items: [] } });
+  await mockRoute(page, "get", "/api/v1/workplaces/{workplaceId}/heads", { status: 200, json: { as_of: AT.slice(0, 10), items: [] } });
+  await mockRoute(page, "get", "/api/v1/employees/{id}/corrections", { status: 200, json: { items: [], next_cursor: null } });
+  await mockRoute(page, "get", "/api/v1/roster-fields", { status: 200, json: { items: [], can_manage: false, active_limit: 30 } });
+  await mockRoute(page, "get", "/api/v1/employees/{id}/roster-fields", { status: 200, json: { employee_id: id(1), items: [], can_edit: true } });
+  await mockRoute(page, "get", "/api/v1/employees/lifecycle-events/bulk", { status: 200, json: { items: [], next_cursor: null } });
+  await mockRoute(page, "get", "/api/v1/approval-policies", { status: 200, json: { can_manage: true, items: [] } });
+  await mockRoute(page, "get", "/api/v1/approval-delegations", { status: 200, json: { can_manage: true, max_days: 30, items: [] } });
+  await mockRoute(page, "get", "/api/v1/payroll/runs/{id}/retro-adjustments", { status: 200, json: { run_id: id(1), items: [], total: 0 } });
   const consentDoc = { version: "account-test", sha256: "a".repeat(64) };
   await mockRoute(page, "post", "/api/v1/auth/privacy-consent/status", {
     status: 200,
@@ -263,5 +272,5 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockPayroll(page, screen, state, held);
   const boardScreen = attendanceBoardScreens.find(candidate => candidate.key === screen.key);
   const board = boardScreen ? await attendanceBoardReads(page, boardScreen, state as "populated" | "empty" | "failed" | "refused" | "loading") : null;
-  return { unexpected, release: () => { release(); counts.release(); board?.release(); classicLeg(); }, count, operationId: id(99), ...(screen.key === "numbering" ? await numberingReads(page, "operating") : {}) };
+  return { unexpected, release: () => { release(); counts.release(); board?.release(); }, count, operationId: id(99), ...(screen.key === "numbering" ? await numberingReads(page, "operating") : {}) };
 }

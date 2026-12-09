@@ -6,3 +6,6 @@ properties:
     type: string
     format: date-time
     description: RFC 3339; must be in the future.
+  step_up:
+    $ref: '#/components/schemas/PasskeyStepUpAssertion'
+    description: Fresh passkey step-up assertion required to schedule disbursement (428 passkey_step_up_required when absent).

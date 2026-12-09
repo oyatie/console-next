@@ -1,3 +1,4 @@
+mod approval_policy;
 mod archive_cancel;
 mod cancel_admission;
 mod create;

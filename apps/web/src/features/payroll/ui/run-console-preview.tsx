@@ -2,7 +2,7 @@
 import { employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { ExternalLink } from "lucide-react";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -48,7 +48,11 @@ export function RunPayslipPreview({
   const monthNum = Number(detail.run.attribution_month?.slice(5, 7) ?? 0);
   const monthText = monthNum > 0 ? t("attendanceHolidays.monthN", { n: monthNum }) : detail.run.attribution_month;
   const effectiveOn = detail.run.pay_date || detail.run.period_end;
-  const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null;
+  const extraLine = line as PayrollLineSummary & { retro_adjustment_won?: number | null; wage_source_kind?: string | null };
+  const retroWon = extraLine.retro_adjustment_won;
+  const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
+  const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
+  const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null || (retroWon != null && retroWon !== 0);
   const earningsRows: LedgerRow[] = hasBreakdown
     ? [
         ...(line.base_pay_won != null
@@ -56,6 +60,7 @@ export function RunPayslipPreview({
               {
                 key: "base-pay",
                 label: t("payroll.run.col.basePay"),
+                detail: wageSourceDetail,
                 amount: fmtNumber(line.base_pay_won),
                 numericValue: line.base_pay_won,
               },
@@ -83,6 +88,16 @@ export function RunPayslipPreview({
                 detail: t("payroll.run.taxExempt"),
                 amount: fmtNumber(line.meal_allowance_won),
                 numericValue: line.meal_allowance_won,
+              },
+            ]
+          : []),
+        ...(retroWon != null && retroWon !== 0
+          ? [
+              {
+                key: "retro-adjustment",
+                label: t("payroll.run.retroAdjustment"),
+                amount: fmtNumber(retroWon),
+                numericValue: retroWon,
               },
             ]
           : []),

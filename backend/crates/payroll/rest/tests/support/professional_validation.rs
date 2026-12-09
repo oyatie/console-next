@@ -44,6 +44,8 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
     let checker = seed_user(&pool, org, "SUPER_ADMIN", None).await;
     pay_view::grant_manage(&pool, org, maker, None).await;
     pay_view::grant_manage(&pool, org, checker, None).await;
+    let mut maker_key = soft_passkey::SoftKey::enroll(&pool, org, maker).await;
+    let mut checker_key = soft_passkey::SoftKey::enroll(&pool, org, checker).await;
     let a = keys.token(&pool, maker, org, "SUPER_ADMIN").await;
     let b = keys.token(&pool, checker, org, "SUPER_ADMIN").await;
     let employee = seed_employee(&pool, org, "Employee").await;
@@ -77,7 +79,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
             "POST",
             &format!("{prefix}/schedule-disbursement"),
             &a,
-            Some(json!({"scheduled_at":scheduled}))
+            Some(json!({"scheduled_at":scheduled,"step_up":maker_key.step_up(&pool).await}))
         )
         .await
         .0,
@@ -91,7 +93,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
             "POST",
             &bank,
             &a,
-            Some(json!({"status":"SUBMITTED_TO_BANK"}))
+            Some(json!({"status":"SUBMITTED_TO_BANK","step_up":maker_key.step_up(&pool).await}))
         )
         .await
         .0,
@@ -200,7 +202,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
         "POST",
         &bank,
         &a,
-        Some(json!({"status":"SUBMITTED_TO_BANK"})),
+        Some(json!({"status":"SUBMITTED_TO_BANK","step_up":maker_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{detail}");
@@ -215,7 +217,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
         "POST",
         &bank,
         &a,
-        Some(json!({"status":"PAID"})),
+        Some(json!({"status":"PAID","step_up":maker_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{detail}");
@@ -225,7 +227,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
         "POST",
         &format!("{prefix}/issue-payslips"),
         &b,
-        None,
+        Some(json!({"step_up":checker_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{detail}");
@@ -241,7 +243,7 @@ async fn independently_reviewed_professional_record_qualifies_only_the_verified_
         "POST",
         &format!("{prefix}/issue-payslips"),
         &b,
-        None,
+        Some(json!({"step_up":checker_key.step_up(&pool).await})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{detail}");

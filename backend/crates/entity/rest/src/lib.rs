@@ -29,6 +29,7 @@ pub use check_inbox::registration_check_inbox;
 mod ends;
 mod error;
 mod handlers;
+mod head_appointments;
 mod org_setup;
 mod original;
 mod reach;
@@ -118,6 +119,8 @@ pub const ORG_STRUCTURE_UNIT_END_OPTIONS_PATH: &str =
 pub const ORG_STRUCTURE_UNIT_ERASE_PATH: &str = "/api/v1/org-structure/units/{orgUnitId}/erase";
 pub const ORG_STRUCTURE_UNIT_DISSOLVE_PATH: &str =
     "/api/v1/org-structure/units/{orgUnitId}/dissolve";
+pub const ORG_STRUCTURE_UNIT_REACTIVATE_PATH: &str =
+    "/api/v1/org-structure/units/{orgUnitId}/reactivate";
 pub const ORG_STRUCTURE_UNIT_DETAILS_PATH: &str = "/api/v1/org-structure/units/{orgUnitId}/details";
 pub const LEGAL_ENTITY_END_OPTIONS_PATH: &str = "/api/v1/legal-entities/{entityId}/end-options";
 pub const WORKPLACE_END_OPTIONS_PATH: &str = "/api/v1/workplaces/{workplaceId}/end-options";
@@ -127,6 +130,7 @@ pub const WORKPLACE_CLOSE_PLAN_PATH: &str = "/api/v1/workplaces/{workplaceId}/cl
 pub const WORKPLACE_CLOSE_PLAN_CANCEL_PATH: &str =
     "/api/v1/workplaces/{workplaceId}/close-plan/cancel";
 
+pub use head_appointments::{ORG_HEAD_END_PATH, ORG_UNIT_HEADS_PATH, WORKPLACE_HEADS_PATH};
 mod route_inventory;
 pub use route_inventory::ENTITY_ROUTE_PATHS;
 
@@ -308,6 +312,10 @@ pub fn router(state: EntityRestState) -> Router {
         )
         .route(ORG_STRUCTURE_UNIT_ERASE_PATH, post(ends::erase_unit))
         .route(ORG_STRUCTURE_UNIT_DISSOLVE_PATH, post(ends::dissolve_unit))
+        .route(
+            ORG_STRUCTURE_UNIT_REACTIVATE_PATH,
+            post(ends::reactivate_unit),
+        )
         .route(ORG_STRUCTURE_UNIT_DETAILS_PATH, put(ends::set_unit_details))
         .route(LEGAL_ENTITY_END_OPTIONS_PATH, get(ends::entity_end_options))
         .route(WORKPLACE_END_OPTIONS_PATH, get(ends::workplace_end_options))
@@ -320,6 +328,7 @@ pub fn router(state: EntityRestState) -> Router {
             WORKPLACE_CLOSURE_FILINGS_PATH,
             get(closure_filings::read).post(closure_filings::update),
         )
+        .merge(head_appointments::routes())
         .with_state(state);
     console_platform_request_context::with_request_context(router, verifier.clone(), pool.clone())
         .merge(

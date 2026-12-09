@@ -34,6 +34,23 @@ parameters:
   schema:
     type: string
     format: uuid
+- name: workplace_id
+  in: query
+  required: false
+  schema:
+    type: string
+    format: uuid
+- name: attribution_month
+  in: query
+  required: false
+  schema:
+    type: string
+    pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+- name: sensitive_only
+  in: query
+  required: false
+  schema:
+    type: boolean
 responses:
   '200':
     description: Page of payroll draft runs, newest period first. Runs of pay groups the caller may not read are left out of the page and its total.
@@ -45,3 +62,5 @@ responses:
     $ref: '#/components/responses/Unauthorized'
   '403':
     $ref: '#/components/responses/Forbidden'
+  '422':
+    $ref: '#/components/responses/ValidationError'

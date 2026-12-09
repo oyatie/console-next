@@ -86,13 +86,27 @@ const exitCase = createRoute({
   validateSearch: (s: Record<string, unknown>): { act?: string } => ({ act: str(s.act) }),
   component: lazyRouteComponent(screen(() => import("../features/people/ui/exit-page")), "ExitCasePage"),
 });
+const peopleAccess = () => ({
+  roster: readRequirement("/people"),
+  team: readRequirement("/team"),
+  appointments: readRequirement("/people/bulk"),
+  notices: readRequirement("/people/notices"),
+  exits: readRequirement("/people/exits"),
+  unplaced: readRequirement("/people/unplaced"),
+});
+const flag = (v: unknown) => (v === true || v === "true" || v === 1 || v === "1" ? true : undefined);
+const appointments = createRoute({
+  getParentRoute: () => app,
+  path: "/people/appointments",
+  staticData: { access: readRequirement("/people/appointments"), floorplan: "P-01", pattern: "list-record" },
+  beforeLoad: () => ({ peopleAccess: peopleAccess() }),
+  validateSearch: (s: Record<string, unknown>): { bulk?: "paste" } => ({ bulk: s.bulk === "paste" ? "paste" : undefined }),
+  component: lazyRouteComponent(screen(() => import("../features/people/ui/appointments-content")), "AppointmentsRoute"),
+});
 const people = createRoute({
   getParentRoute: () => app,
   path: "/people", staticData: { preloadUserCapabilities: true, access: readRequirement("/people"), floorplan: "P-01", pattern: "list-record" },
-  beforeLoad: () => ({ peopleAccess: {
-    roster: readRequirement("/people"), appointments: readRequirement("/people/bulk"),
-    notices: readRequirement("/people/notices"), exits: readRequirement("/people/exits"), unplaced: readRequirement("/people/unplaced"),
-  } }),
+  beforeLoad: () => ({ peopleAccess: peopleAccess() }),
   // The search term (a person's name) stays out of the URL and so out of history; only ids, filters and the view go here.
   // The accounts view adds its role chip, inactive toggle, open sheet (`act`) and the person to invite.
   validateSearch: (s: Record<string, unknown>): PeopleSearch & AccountsSearch & { full?: 1 } => ({
@@ -111,6 +125,8 @@ const people = createRoute({
     sort: str(s.sort),
     // Comma-joined attention chips; the roster drops tokens it does not know (domain/roster.ts parseReview).
     review: str(s.review),
+    inProbation: flag(s.inProbation),
+    addressMissing: flag(s.addressMissing),
     // `bulk=paste` opens the bulk appointment sheet from a paste (pushed: Back closes it).
     bulk: s.bulk === "paste" ? "paste" : undefined,
     // Keep the existing export options; the dated register is also available in /statutory.
@@ -119,4 +135,4 @@ const people = createRoute({
   component: lazyRouteComponent(screen(() => import("../features/people/ui/people-route")), "PeopleRoute"),
 });
 
-export const peopleRoutes = [people.addChildren([registerEmployee]), peopleImport, peopleRecordsImport, unplaced, dataHealth, bulk, run, renew, notices, noticeNew, notice, certificates, certificate, grid, periodLocks, exitCases, exitCase, changeRequests, jobTitles, rosterFields, employee];
+export const peopleRoutes = [people.addChildren([registerEmployee]), appointments, peopleImport, peopleRecordsImport, unplaced, dataHealth, bulk, run, renew, notices, noticeNew, notice, certificates, certificate, grid, periodLocks, exitCases, exitCase, changeRequests, jobTitles, rosterFields, employee];

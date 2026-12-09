@@ -38,6 +38,7 @@ pub enum OrgChangeStatus {
     Draft,
     Prechecked,
     InApproval,
+    Returned,
     Approved,
     Applied,
     Settling,
@@ -53,6 +54,7 @@ impl OrgChangeStatus {
             Self::Draft => "DRAFT",
             Self::Prechecked => "PRECHECKED",
             Self::InApproval => "IN_APPROVAL",
+            Self::Returned => "RETURNED",
             Self::Approved => "APPROVED",
             Self::Applied => "APPLIED",
             Self::Settling => "SETTLING",
@@ -67,6 +69,7 @@ impl OrgChangeStatus {
             "DRAFT" => Ok(Self::Draft),
             "PRECHECKED" => Ok(Self::Prechecked),
             "IN_APPROVAL" => Ok(Self::InApproval),
+            "RETURNED" => Ok(Self::Returned),
             "APPROVED" => Ok(Self::Approved),
             "APPLIED" => Ok(Self::Applied),
             "SETTLING" => Ok(Self::Settling),
@@ -91,7 +94,7 @@ impl OrgChangeStatus {
     /// proposal) may only change here.
     #[must_use]
     pub const fn is_draft_editable(self) -> bool {
-        matches!(self, Self::Draft | Self::Prechecked)
+        matches!(self, Self::Draft | Self::Prechecked | Self::Returned)
     }
 
     pub fn can_transition_to(self, next: Self) -> Result<(), KernelError> {
@@ -106,7 +109,16 @@ impl OrgChangeStatus {
                 // it keep every exit they had.
                 | (Self::Prechecked, Self::Draft)
                 | (Self::Prechecked, Self::InApproval)
-                | (Self::InApproval, Self::Approved | Self::Rejected | Self::Cancelled)
+                | (
+                    Self::InApproval,
+                    Self::Approved | Self::Rejected | Self::Returned | Self::Cancelled
+                )
+                // Returned requests may be edited back to DRAFT, resubmitted directly,
+                // or cancelled by the drafter.
+                | (
+                    Self::Returned,
+                    Self::Draft | Self::InApproval | Self::Approved | Self::Cancelled
+                )
                 // approval.policy.org_structure = none (decisions #26): submit
                 // approves at once and creates no step.
                 | (Self::Draft | Self::Prechecked, Self::Approved)
@@ -164,9 +176,7 @@ impl TargetKind {
     }
 }
 
-/// Ordered SoD chain roles (HR → finance → legal → executive), fixed in slice
-/// 1; the step table's `role_key TEXT + step_order` shape already accommodates
-/// a configurable approval matrix later without a migration.
+/// Ordered SoD chain roles and policy-resolved approver role keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalRoleKey {
@@ -174,6 +184,10 @@ pub enum ApprovalRoleKey {
     Finance,
     Legal,
     Executive,
+    OrgUnitHead,
+    ParentUnitHead,
+    WorkplaceHead,
+    NamedUser,
 }
 
 impl ApprovalRoleKey {
@@ -186,6 +200,10 @@ impl ApprovalRoleKey {
             Self::Finance => "finance",
             Self::Legal => "legal",
             Self::Executive => "executive",
+            Self::OrgUnitHead => "org_unit_head",
+            Self::ParentUnitHead => "parent_unit_head",
+            Self::WorkplaceHead => "workplace_head",
+            Self::NamedUser => "named_user",
         }
     }
 
@@ -195,9 +213,22 @@ impl ApprovalRoleKey {
             "finance" => Ok(Self::Finance),
             "legal" => Ok(Self::Legal),
             "executive" => Ok(Self::Executive),
+            "org_unit_head" => Ok(Self::OrgUnitHead),
+            "parent_unit_head" => Ok(Self::ParentUnitHead),
+            "workplace_head" => Ok(Self::WorkplaceHead),
+            "named_user" => Ok(Self::NamedUser),
             _ => Err(KernelError::conflict("unknown approval role key")),
         }
     }
+}
+
+/// Validates a persisted or policy-supplied approval role key (built-in, head-resolved, or custom).
+pub fn validate_approval_role_key(value: &str) -> Result<String, KernelError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 100 {
+        return Err(KernelError::conflict("invalid approval role key"));
+    }
+    Ok(trimmed.to_owned())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +237,7 @@ pub enum StepDecision {
     Pending,
     Approved,
     Rejected,
+    Returned,
 }
 
 impl StepDecision {
@@ -215,6 +247,7 @@ impl StepDecision {
             Self::Pending => "PENDING",
             Self::Approved => "APPROVED",
             Self::Rejected => "REJECTED",
+            Self::Returned => "RETURNED",
         }
     }
 
@@ -223,6 +256,7 @@ impl StepDecision {
             "PENDING" => Ok(Self::Pending),
             "APPROVED" => Ok(Self::Approved),
             "REJECTED" => Ok(Self::Rejected),
+            "RETURNED" => Ok(Self::Returned),
             _ => Err(KernelError::conflict("unknown step decision")),
         }
     }

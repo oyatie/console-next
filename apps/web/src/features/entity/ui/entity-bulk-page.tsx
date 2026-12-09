@@ -16,8 +16,6 @@ import { FileDrop } from "../../../ui/file-drop/file-drop";
 import { StatRow } from "../../../ui/key-value/key-value";
 import type { ReadState } from "../../../lib/react/query-view";
 import { buttonClass } from "../../../ui/button/button-class";
-import { PageHead } from "../../../ui/page-head/page-head";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { WizardPattern } from "../../../ui/patterns/wizard";
 import { BATCH_READS, entityBatch, type Committed } from "../../../reference/org/api/setup-batch";
 import { CommittedReceipt } from "../../../reference/org/ui/batch-receipt";
@@ -142,33 +140,14 @@ function EntityBulkEditor({ paste, canAct }: { paste: boolean; canAct: boolean }
   ) : null;
   const readyState: ReadState = { data: true, isPending: false, error: null, refetch: async () => undefined };
   return (
-    <ExperienceSwitch baseline={() => (
-      <div className="page form">
-        <PageHead title={t(paste ? "setup.entityBulk.paste" : "setup.entityBulk.import")} tools={cancelLink} />
-        {!canAct && <output>{hold}</output>}
-        {receipt ?? <>
-          {!rows && sourceStep}
-          <CommandError error={map.error} />
-          {rows && <>
-            {reviewRows}
-            {cmdErr}
-            {holdOut}
-            <div className="form__actions">{actionButtons}</div>
-          </>}
-        </>}
-      </div>
-    )}>
-      {() => (
-        <WizardPattern
-          q={readyState}
-          head={{ title: t(paste ? "setup.entityBulk.paste" : "setup.entityBulk.import"), tools: cancelLink }}
-          notes={<>{!canAct && <output>{hold}</output>}<CommandError error={map.error} /></>}
-          body={receipt ?? (rows ? reviewRows : sourceStep)}
-          notice={rows && !done ? cmdErr : undefined}
-          consequence={rows && !done ? holdOut : undefined}
-          actions={done ? undefined : actionButtons}
-        />
-      )}
-    </ExperienceSwitch>
+    <WizardPattern
+      q={readyState}
+      head={{ title: t(paste ? "setup.entityBulk.paste" : "setup.entityBulk.import"), tools: cancelLink }}
+      notes={<>{!canAct && <output>{hold}</output>}<CommandError error={map.error} /></>}
+      body={receipt ?? (rows ? reviewRows : sourceStep)}
+      notice={rows && !done ? cmdErr : undefined}
+      consequence={rows && !done ? holdOut : undefined}
+      actions={done ? undefined : actionButtons}
+    />
   );
 }

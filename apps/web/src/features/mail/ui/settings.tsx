@@ -6,6 +6,7 @@ import { t } from "@console/i18n";
 import { Button, Form } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
+import { NumberField } from "../../../ui/number-field/number-field";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -52,7 +53,7 @@ function MailForm({ account }: { account: Account | null }) {
       return <fieldset className="stack" disabled={busy} key={protocol}>
         <legend>{t(protocol === "imap" ? "mailSettings.incoming" : "mailSettings.outgoing")}</legend>
         <Field label={t("mailSettings.host")} required>{p => <TextInput {...p} value={draft[host]} onChange={e => set(host,e.target.value)} />}</Field>
-        <Field label={t("mailSettings.port")} required>{p => <TextInput {...p} type="number" min={1} max={65535} value={draft[port] || ""} onChange={e => set(port,Number(e.target.value))} />}</Field>
+        <Field label={t("mailSettings.port")} required>{p => <NumberField {...p} variant="integer" useGrouping={false} min={1} max={65535} step={1} value={draft[port] || ""} onChange={(_, n) => set(port, n ?? 0)} />}</Field>
         <Field label={t("mailSettings.security")} required>{p => <SelectInput {...p} value={draft[mode]} onChange={e => set(mode,e.target.value === "START_TLS" ? "START_TLS" : "SSL_TLS")}>
           <option value="SSL_TLS">{t("mailSettings.tls")}</option><option value="START_TLS">{t("mailSettings.starttls")}</option>
         </SelectInput>}</Field>

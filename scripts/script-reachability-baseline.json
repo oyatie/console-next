@@ -12,8 +12,6 @@
     "scripts/check-hermetic.test.mjs": "Must run separately: its clean-clone integration test invokes npm run check itself.",
     "scripts/check-korean-institutional-connectivity.mjs": "Legacy connectivity gate needs its missing public-cutover evidence inputs reconciled.",
     "scripts/check-node-audit-exceptions.mjs": "Requires an audit-report producer and the exception registry to be reconciled with public CI.",
-    "scripts/check-payroll-release-gate.mjs": "Legacy payroll release gate needs its missing public-cutover evidence inputs reconciled.",
-    "scripts/check-people-hr-maturity.mjs": "Legacy maturity gate needs its missing public-cutover evidence inputs reconciled.",
     "scripts/check-platform-contract-drift.mjs": "Legacy platform contract gate needs reconciliation with the current API and route layout.",
     "scripts/check-production-authority-blocked.mjs": "Legacy production authority gate expects deployment and authorization evidence absent from the public tree.",
     "scripts/check-release-metadata.mjs": "Legacy release metadata gate needs reconciliation with public release CI.",

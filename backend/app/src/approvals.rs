@@ -8,27 +8,42 @@ use axum::{
 };
 use console_kernel_core::KernelError;
 use console_orgchange_adapter_postgres::PgOrgChangeStore;
+use console_platform_auth::PasskeyService;
 use console_platform_authz::Principal;
 use serde::Deserialize;
 use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
+
+mod bulk;
 mod decision;
 mod document;
 mod org_change;
+mod payroll_run;
+mod payroll_run_decide;
+mod payroll_run_detail;
+mod sources;
 
 pub const APPROVALS_PATH: &str = "/api/v1/approvals";
+pub const BULK_DECISION_PATH: &str = "/api/v1/approvals/bulk-decision";
 pub const APPROVAL_PATH: &str = "/api/v1/approvals/{id}";
 pub const DECISION_PATH: &str = "/api/v1/approvals/{id}/decision";
-pub const ROUTE_PATHS: &[&str] = &[APPROVALS_PATH, APPROVAL_PATH, DECISION_PATH];
+pub const ROUTE_PATHS: &[&str] = &[
+    APPROVALS_PATH,
+    BULK_DECISION_PATH,
+    APPROVAL_PATH,
+    DECISION_PATH,
+];
 
 #[derive(Clone)]
 struct Approvals {
     pool: sqlx::PgPool,
-    /// The only approval source today; a decision runs its own command.
     org_changes: PgOrgChangeStore,
+    passkey_step_up: Option<PasskeyService>,
 }
+
 const BOXES: [&str; 5] = ["pending", "upcoming", "requested", "reference", "completed"];
+
 #[derive(Deserialize)]
 struct ListQuery {
     #[serde(rename = "box")]
@@ -39,15 +54,18 @@ struct ListQuery {
     cursor: Option<String>,
     limit: Option<usize>,
 }
+
 pub fn router(
     pool: sqlx::PgPool,
     org_changes: PgOrgChangeStore,
     verifier: Option<console_platform_auth::JwtVerifier>,
+    passkey_step_up: Option<PasskeyService>,
     released: bool,
 ) -> Router {
     console_platform_request_context::with_request_context(
         Router::new()
             .route(APPROVALS_PATH, get(list))
+            .route(BULK_DECISION_PATH, post(bulk::post))
             .route(APPROVAL_PATH, get(document::get))
             .route(DECISION_PATH, post(decision::post))
             .route_layer(axum::middleware::from_fn(
@@ -63,11 +81,13 @@ pub fn router(
             .with_state(Approvals {
                 pool: pool.clone(),
                 org_changes,
+                passkey_step_up,
             }),
         verifier,
         pool,
     )
 }
+
 async fn list(
     State(Approvals { pool, .. }): State<Approvals>,
     Extension(principal): Extension<Principal>,
@@ -85,9 +105,16 @@ async fn list(
                 let visible = org_change::visible(tx, &principal)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                org_change::page(tx, principal.org_id, &q, after, visible)
+                let org_page = org_change::page(tx, &principal, &q, after, visible)
                     .await
-                    .map_err(|e| crate::error::AppError::Internal(e.to_string()))
+                    .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
+                let payroll_page = payroll_run::page(tx, &principal, &q, after)
+                    .await
+                    .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
+                Ok(sources::merge_bounded_pages(
+                    vec![org_page, payroll_page],
+                    &q,
+                ))
             })
         },
     )
@@ -95,6 +122,7 @@ async fn list(
     .map_err(db)?;
     Ok(Json(result))
 }
+
 fn decode_cursor(value: &str) -> Result<(OffsetDateTime, Uuid), KernelError> {
     let parsed = value.split_once('~').and_then(|(stamp, id)| {
         Some((

@@ -9,6 +9,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 import { InboxActivity } from "./inbox-activity";
+import { InboxComments } from "./inbox-comments";
 import { Subject, reasonLines, recordAction, taskTitleKey, type RowAction } from "./grouped-queue";
 
 /** Item facts come from the loaded queue; opening a column reads only the item's own activity. */
@@ -31,5 +32,6 @@ export function InboxRecord({ item, action, extra, focusAfter, onBack }: { item?
     <KeyValue items={facts} />
     <div className="row">{action?.(item, focusAfter)}{recordAction(item, undefined, "home.inbox.record.original", focusAfter)}{extra?.(item)}</div>
     <InboxActivity id={item.id} />
+    <InboxComments id={item.id} />
   </>;
 }

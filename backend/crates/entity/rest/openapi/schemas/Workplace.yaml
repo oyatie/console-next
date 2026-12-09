@@ -66,6 +66,11 @@ properties:
     - $ref: '#/components/schemas/OrgUnitHeadRef'
     - type: 'null'
     description: Appointed workplace head when set.
+  heads:
+    type: array
+    description: Active head appointments (primary, co-head, dated acting) as of the read date.
+    items:
+      $ref: '#/components/schemas/OrgUnitHeadAppointmentRef'
   is_primary:
     type: boolean
   is_head_office:

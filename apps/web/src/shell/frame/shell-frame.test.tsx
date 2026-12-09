@@ -12,7 +12,6 @@ import { meQuery } from "../../features/account/api";
 import { checklistQuery, modulesQuery } from "../../features/onboarding/api";
 import { navigationRead } from "../../lib/query";
 import { modules, screenAccess, token } from "../../../../../e2e/mock/fixtures";
-import BaselineShell from "../baseline/shell";
 import { ShellFrame, type ShellLayoutProps } from "./shell-frame";
 
 const locationState = vi.hoisted(() => ({ pathname: "/account" }));
@@ -45,7 +44,6 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("../theme", () => ({ useTheme: () => ["light", vi.fn()] }));
 vi.mock("../session-recovery", () => ({ SessionRecovery: ({ children }: { children: ReactNode }) => children }));
 vi.mock("../phase-band", () => ({ PhaseBand: ({ children }: { children: ReactNode }) => children }));
-vi.mock("../../ui/live/live-status", () => ({ LiveStatus: () => null }));
 vi.mock("../../ui/live/change-notice", () => ({ ChangeNotice: () => null }));
 vi.mock("../../ui/live/held-notice", () => ({ HeldNotice: () => null }));
 vi.mock("../../auth/domain-notice", () => ({ DomainNotice: () => null }));
@@ -137,7 +135,7 @@ test("the menu waits for the served destinations' first answer and draws once, w
     expect(seen.at(-1)).toEqual({ state: "loading", links: [] });
     await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "served_notification_center", permission: "full" }] }) });
     render();
-    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/people/requests", "/notifications", "/approvals", "/people"] });
+    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/notifications", "/approvals", "/people"] });
   } finally {
     locationState.pathname = "/account";
     session.set(null);
@@ -145,7 +143,7 @@ test("the menu waits for the served destinations' first answer and draws once, w
   }
 });
 
-test("ConsoleShell renders distinct sub-route tab titles for /people/exits while BaselineShell stays unaltered", async () => {
+test("ConsoleShell renders distinct sub-route tab titles for /people/exits", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   const origDocument = globalThis.document;
   try {
@@ -174,15 +172,6 @@ test("ConsoleShell renders distinct sub-route tab titles for /people/exits while
     const exitsTabs = exitsHtml.split(`aria-label="${t("shell.tabs.label")}"`)[1]?.split("</nav>")[0] ?? "";
     expect(exitsTabs).toContain(t("shellRoutes.peopleExits"));
     expect(exitsTabs).not.toContain(`>${t("shell.link.people")}<`);
-
-    const baselineHtml = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <BaselineShell>
-          <h1>{t("shellRoutes.peopleExits")}</h1>
-        </BaselineShell>
-      </QueryClientProvider>,
-    );
-    expect(baselineHtml).not.toContain("data-workspace-tab");
   } finally {
     locationState.pathname = "/account";
     vi.stubGlobal("document", origDocument);

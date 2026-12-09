@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- run_id
+- period_start
+- period_end
+- run_status
+- statutory_basis
+- employee_count
+- total_gross_won
+- total_deductions_won
+- total_net_won
+- rows
+properties:
+  run_id:
+    $ref: '#/components/schemas/Uuid'
+  attribution_month:
+    type: [string, 'null']
+  period_start:
+    type: string
+  period_end:
+    type: string
+  pay_date:
+    type: [string, 'null']
+  run_status:
+    type: string
+  statutory_basis:
+    type: string
+  employee_count:
+    type: integer
+    format: int64
+  total_gross_won:
+    type: integer
+    format: int64
+  total_deductions_won:
+    type: integer
+    format: int64
+  total_net_won:
+    type: integer
+    format: int64
+  rows:
+    type: array
+    items:
+      $ref: '#/components/schemas/PayrollWageLedgerRow'

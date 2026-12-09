@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+  - id
+  - doc_class
+  - version
+  - due_mode
+  - default_step_business_days
+  - allow_bulk
+  - allow_return
+  - allow_delegation
+  - active
+  - configured
+  - created_by
+  - created_at
+  - steps
+properties:
+  id:
+    allOf: [{$ref: '#/components/schemas/Uuid'}]
+    nullable: true
+  doc_class:
+    $ref: '#/components/schemas/ApprovalDocClass'
+  version:
+    type: integer
+    minimum: 0
+  due_mode:
+    $ref: '#/components/schemas/ApprovalDueMode'
+  default_step_business_days:
+    type: integer
+    minimum: 1
+    maximum: 30
+  allow_bulk:
+    type: boolean
+  allow_return:
+    type: boolean
+  allow_delegation:
+    type: boolean
+  active:
+    type: boolean
+  configured:
+    type: boolean
+  created_by:
+    allOf: [{$ref: '#/components/schemas/Uuid'}]
+    nullable: true
+  created_at:
+    allOf: [{$ref: '#/components/schemas/Timestamp'}]
+    nullable: true
+  steps:
+    type: array
+    items:
+      $ref: '#/components/schemas/ApprovalPolicyStep'

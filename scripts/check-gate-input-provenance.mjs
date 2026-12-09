@@ -35,16 +35,6 @@ const FLOOR_GATES = [
     argv: ["node", "scripts/check-foundation-gates.mjs"],
   },
   {
-    gate: "check:payroll-release-gate",
-    script: "scripts/check-payroll-release-gate.mjs",
-    argv: ["node", "scripts/check-payroll-release-gate.mjs"],
-  },
-  {
-    gate: "check:people-hr-maturity",
-    script: "scripts/check-people-hr-maturity.mjs",
-    argv: ["node", "scripts/check-people-hr-maturity.mjs"],
-  },
-  {
     gate: "check:g004-identity-foundation",
     script: "scripts/check-g004-identity-foundation.mjs",
     argv: ["node", "scripts/check-g004-identity-foundation.mjs"],

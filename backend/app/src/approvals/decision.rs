@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The approval document's decision: an adapter over the source's own
-//! command, taken only where the document read offered it.
-use super::document::{OPINION_MAX, missing, read, source_id};
+//! command, taken only where the document read offered it, with fresh passkey
+//! step-up verification enforced before opening the write transaction.
+#[path = "decision_step_up.rs"]
+mod step_up;
+
+use self::step_up::{DecisionErr, verify_step_up};
+use super::document::{OPINION_MAX, SourceKey, missing, read, source_key};
 use super::*;
 use axum::response::{IntoResponse, Response};
 use console_orgchange_domain::StepDecisionCommand;
+use console_platform_auth::StepUpAssertionRequest;
 use console_settings_adapter_postgres::validate_reason_in_tx;
 use console_settings_domain::code_lists::ReasonDomain;
 use serde_json::json;
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-enum Decision {
+pub(super) enum Decision {
     Approve,
     Reject,
     Return,
@@ -20,28 +26,55 @@ enum Decision {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct DecisionRequest {
-    decision: Decision,
-    seen_fingerprint: String,
+    pub decision: Decision,
+    pub seen_fingerprint: String,
     #[serde(default)]
-    opinion: String,
-    reason_code: Option<String>,
-    note: Option<String>,
+    pub opinion: String,
+    pub reason_code: Option<String>,
+    pub note: Option<String>,
+    #[serde(default)]
+    pub step_up: Option<StepUpAssertionRequest>,
 }
 
 /// What the decision will run with, settled in one snapshot with the read.
-struct Admitted {
-    request: Uuid,
-    step: Uuid,
-    command: StepDecisionCommand,
+enum Admitted {
+    OrgChange {
+        request: Uuid,
+        step: Uuid,
+        command: StepDecisionCommand,
+        step_up_required: bool,
+    },
+    PayrollRun {
+        run_id: Uuid,
+        decision: Decision,
+        reason_code: Option<String>,
+        comment: Option<String>,
+        expected_step_id: Option<Uuid>,
+        expected_version: String,
+        step_up_required: bool,
+    },
 }
 
-fn changed() -> KernelError {
+impl Admitted {
+    const fn step_up_required(&self) -> bool {
+        match self {
+            Self::OrgChange {
+                step_up_required, ..
+            }
+            | Self::PayrollRun {
+                step_up_required, ..
+            } => *step_up_required,
+        }
+    }
+}
+
+pub(super) fn changed() -> KernelError {
     KernelError::conflict("the approval document changed after it was read")
         .with_code("approval_document_changed")
 }
 
-/// The opinion and a rejection's note in the step's one memo; neither is dropped.
-fn memo(opinion: &str, note: Option<&str>) -> Option<String> {
+/// The opinion and a rejection/return note in the step's one memo; neither is dropped.
+pub(super) fn memo(opinion: &str, note: Option<&str>) -> Option<String> {
     let parts: Vec<&str> = [note.unwrap_or(""), opinion]
         .into_iter()
         .map(str::trim)
@@ -56,67 +89,120 @@ pub(super) async fn post(
     Path(key): Path<String>,
     Json(body): Json<DecisionRequest>,
 ) -> Response {
-    match decide(state, principal, key, body).await {
+    match decide(&state, &principal, key, body).await {
         Ok(receipt) => Json(receipt).into_response(),
-        Err(refusal) => *refusal,
+        Err(refusal) => refusal.into_response(),
     }
 }
 
-async fn decide(
-    state: Approvals,
-    principal: Principal,
+pub(super) async fn decide_for_bulk(
+    state: &Approvals,
+    principal: &Principal,
     key: String,
     body: DecisionRequest,
-) -> Result<Value, Box<Response>> {
-    let refuse = |error: KernelError| Box::new(InboxError::from(error).into_response());
-    let id = source_id(&key).ok_or_else(|| refuse(missing()))?;
+) -> Result<Value, KernelError> {
+    decide(state, principal, key, body)
+        .await
+        .map_err(DecisionErr::into_kernel)
+}
+
+async fn decide(
+    state: &Approvals,
+    principal: &Principal,
+    key: String,
+    mut body: DecisionRequest,
+) -> Result<Value, DecisionErr> {
+    let target = source_key(&key).ok_or_else(|| DecisionErr::Kernel(missing()))?;
+    let step_up = body.step_up.take();
     let reader = principal.clone();
+    // Admit first so hidden/absent/stale documents return 404/409/422 before 428.
     let admitted = console_platform_db::with_org_locking_snapshot::<_, _, crate::error::AppError>(
         &state.pool,
         principal.org_id,
-        move |tx| Box::pin(async move { Ok(admit(tx, &reader, id, key, body).await) }),
+        move |tx| Box::pin(async move { Ok(admit(tx, &reader, target, key, body).await) }),
     )
     .await
-    .map_err(|error| refuse(db(error)))?
-    .map_err(refuse)?;
-    let approved = admitted.command.approved;
-    // The snapshot is closed: the command takes its own locks and re-checks
-    // authority, separation of duties, order and the version read above.
-    let detail = console_orgchange_rest::decide_step_as(
-        &state.org_changes,
-        &principal,
-        admitted.request,
-        admitted.step,
-        admitted.command,
-    )
-    .await
-    .map_err(|refusal| {
-        if refusal.code() == "lifecycle.refuse.stale_version" {
-            refuse(changed())
-        } else {
-            Box::new(refusal.into_response())
+    .map_err(|error| DecisionErr::Kernel(db(error)))?
+    .map_err(DecisionErr::Kernel)?;
+
+    if admitted.step_up_required() {
+        verify_step_up(state, principal, step_up).await?;
+    }
+
+    match admitted {
+        Admitted::OrgChange {
+            request,
+            step,
+            command,
+            ..
+        } => {
+            let decision_str = if command.returned {
+                "RETURNED"
+            } else if command.approved {
+                "APPROVED"
+            } else {
+                "REJECTED"
+            };
+            let detail = console_orgchange_rest::decide_step_as(
+                &state.org_changes,
+                principal,
+                request,
+                step,
+                command,
+            )
+            .await
+            .map_err(|refusal| {
+                if refusal.code() == "lifecycle.refuse.stale_version" {
+                    DecisionErr::Kernel(changed())
+                } else {
+                    DecisionErr::OrgRefusal(refusal)
+                }
+            })?;
+            Ok(json!({
+                "decision": decision_str,
+                "status": detail.summary.status.as_db(),
+            }))
         }
-    })?;
-    Ok(json!({
-        "decision": if approved { "APPROVED" } else { "REJECTED" },
-        "status": detail.summary.status.as_db(),
-    }))
+        Admitted::PayrollRun {
+            run_id,
+            decision,
+            reason_code,
+            comment,
+            expected_step_id,
+            expected_version,
+            ..
+        } => {
+            let decision_str = match decision {
+                Decision::Approve => "APPROVE",
+                Decision::Reject => "REJECT",
+                Decision::Return => "RETURN",
+            };
+            payroll_run_decide::execute_decision(
+                &state.pool,
+                principal,
+                run_id,
+                decision_str,
+                reason_code,
+                comment,
+                expected_step_id,
+                expected_version,
+            )
+            .await
+            .map_err(DecisionErr::Kernel)
+        }
+    }
 }
 
 async fn admit(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     principal: &Principal,
-    id: Uuid,
+    target: SourceKey,
     key: String,
     body: DecisionRequest,
 ) -> Result<Admitted, KernelError> {
-    // Hidden or missing is the read's own 404, before any other refusal.
-    let loaded = read(tx, principal, id, key).await?.ok_or_else(missing)?;
-    if body.decision == Decision::Return {
-        return Err(KernelError::validation(
-            "decision: this document does not take a return",
-        ));
-    }
+    let loaded = read(tx, principal, target, key)
+        .await?
+        .ok_or_else(missing)?;
     if body.opinion.chars().count() > OPINION_MAX {
         return Err(KernelError::validation(format!(
             "opinion: at most {OPINION_MAX} characters"
@@ -129,39 +215,69 @@ async fn admit(
         KernelError::conflict("this document is not awaiting your decision")
             .with_code("approval_decision_unavailable")
     })?;
-    let approved = body.decision == Decision::Approve;
-    let reason = if approved {
-        None
-    } else {
-        let code = body
-            .reason_code
-            .as_deref()
-            .ok_or_else(|| KernelError::validation("reason_code: a rejection names its reason"))?;
-        Some(
-            validate_reason_in_tx(
-                tx.as_mut(),
-                principal.org_id,
-                ReasonDomain::OrgChangeReject,
-                code,
-                body.note.as_deref(),
+    if body.decision == Decision::Return && loaded.document["my_actions"]["return"].is_null() {
+        return Err(KernelError::validation(
+            "decision: this document does not take a return",
+        ));
+    }
+    let reason = match body.decision {
+        Decision::Approve => None,
+        Decision::Reject | Decision::Return => {
+            let (domain, missing_msg) = if body.decision == Decision::Return {
+                (
+                    ReasonDomain::ApprovalReturn,
+                    "reason_code: a return names its reason",
+                )
+            } else {
+                (
+                    ReasonDomain::OrgChangeReject,
+                    "reason_code: a rejection names its reason",
+                )
+            };
+            let code = body
+                .reason_code
+                .as_deref()
+                .ok_or_else(|| KernelError::validation(missing_msg))?;
+            Some(
+                validate_reason_in_tx(
+                    tx.as_mut(),
+                    principal.org_id,
+                    domain,
+                    code,
+                    body.note.as_deref(),
+                )
+                .await?,
             )
-            .await?,
-        )
+        }
     };
-    Ok(Admitted {
-        request: id,
-        step,
-        command: StepDecisionCommand {
-            approved,
-            memo: memo(
-                &body.opinion,
-                reason.as_ref().and_then(|r| r.note.as_deref()),
-            ),
-            expected_version: Some(loaded.version),
+    let combined_memo = memo(
+        &body.opinion,
+        reason.as_ref().and_then(|r| r.note.as_deref()),
+    );
+    match target {
+        SourceKey::OrgChange(id) => Ok(Admitted::OrgChange {
+            request: id,
+            step,
+            step_up_required: body.decision == Decision::Approve && loaded.step_up_required,
+            command: StepDecisionCommand {
+                approved: body.decision == Decision::Approve,
+                returned: body.decision == Decision::Return,
+                memo: combined_memo,
+                expected_version: Some(loaded.version),
+                reason_code: reason.map(|r| r.code),
+                ..StepDecisionCommand::default()
+            },
+        }),
+        SourceKey::PayrollRun(id) => Ok(Admitted::PayrollRun {
+            run_id: id,
+            decision: body.decision,
             reason_code: reason.map(|r| r.code),
-            ..StepDecisionCommand::default()
-        },
-    })
+            comment: combined_memo,
+            expected_step_id: loaded.expected_step_id,
+            expected_version: loaded.version,
+            step_up_required: body.decision == Decision::Approve,
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -171,14 +287,14 @@ mod tests {
     #[test]
     fn the_memo_keeps_the_note_and_the_opinion() {
         assert_eq!(memo("", None), None);
+        assert_eq!(memo(" reviewed ", None).as_deref(), Some("reviewed"));
         assert_eq!(
-            memo(" 검토했습니다 ", None).as_deref(),
-            Some("검토했습니다")
+            memo("", Some("basis missing")).as_deref(),
+            Some("basis missing")
         );
-        assert_eq!(memo("", Some("근거 없음")).as_deref(), Some("근거 없음"));
         assert_eq!(
-            memo("다시 올려 주십시오", Some("근거 없음")).as_deref(),
-            Some("근거 없음\n\n다시 올려 주십시오")
+            memo("please resubmit", Some("basis missing")).as_deref(),
+            Some("basis missing\n\nplease resubmit")
         );
     }
 }

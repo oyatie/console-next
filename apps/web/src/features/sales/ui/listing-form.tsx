@@ -6,6 +6,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { TextArea } from "../../../ui/field/text-area";
 import { Composer } from "../../../ui/composer/composer";
 import { Field, TextInput } from "../../../ui/field/field";
+import { MoneyField, NumberField } from "../../../ui/number-field/number-field";
 import { createListing, listingPath, updateListing, type Listing, type ListingInput } from "../api";
 import { changedFields, draftFrom, listingInput, maximum, numbers, optionalText } from "../domain/listing-input";
 import { Choice } from "./choice";
@@ -89,15 +90,27 @@ export function ListingForm({
       />
       {numbers.map((f) => (
         <Field key={f} label={t(`sales.field.${f}`)} required={f === "sort_weight"}>
-          {(p) => (
-            <TextInput
-              {...p}
-              type="number"
-              step={1}
-              value={d[f]}
-              onChange={(e) => set({ ...d, [f]: e.target.value })}
-            />
-          )}
+          {(p) =>
+            f === "price_won" ? (
+              <MoneyField
+                {...p}
+                min={0}
+                value={d[f]}
+                onChange={(next) => set({ ...d, [f]: next })}
+              />
+            ) : (
+              <NumberField
+                {...p}
+                variant="integer"
+                useGrouping={f !== "model_year" && f !== "sort_weight"}
+                min={f === "model_year" ? 1980 : f === "capacity_milli" ? 1 : f === "usage_hours" ? 0 : -2147483648}
+                max={f === "model_year" ? 2100 : f === "usage_hours" || f === "sort_weight" ? 2147483647 : undefined}
+                step={1}
+                value={d[f]}
+                onChange={(next) => set({ ...d, [f]: next })}
+              />
+            )
+          }
         </Field>
       ))}
       {optionalText.map((f) => (

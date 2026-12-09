@@ -16,7 +16,8 @@ use axum::routing::{get, patch};
 use axum::{Json, Router};
 use console_kernel_core::KernelError;
 use console_platform_authz::Principal;
-use console_platform_request_context::current_audit_context;
+use console_platform_authz::access::{NodeKind, NodeRef};
+use console_platform_request_context::{Authorization, current_audit_context};
 use console_settings_application::Actor;
 use console_settings_application::reason_codes::{AddReasonCode, UpdateReasonCode};
 use console_settings_domain::code_lists::parse_domain;
@@ -139,7 +140,19 @@ async fn stats(
     State(state): State<SettingsRestState>,
     Extension(principal): Extension<Principal>,
 ) -> Result<impl IntoResponse, ApiError> {
-    authorize_manage(&principal, None)?;
+    let facts = Authorization::default()
+        .load(state.store.pool(), &principal)
+        .await?;
+    let tenant_node = NodeRef {
+        kind: NodeKind::Tenant,
+        id: *principal.org_id.as_uuid(),
+    };
+    let can_view = facts
+        .authorize("settings::view", tenant_node)
+        .map_err(|error| KernelError::internal(error.to_string()))?;
+    if !can_view {
+        authorize_manage(&principal, None)?;
+    }
     let items = state.store.reason_stats(principal.org_id).await?;
     Ok(Json(serde_json::json!({ "items": items })))
 }

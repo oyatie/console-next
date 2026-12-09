@@ -22,7 +22,12 @@ const openPhoneShell = (...args: Parameters<typeof shell.open>) => shell.open(..
 /** Where each drawn part of the desktop chrome sits, by its look and, for tabs and status segments, its text. */
 const chromePlaces = () => page.evaluate(() => Object.fromEntries(
   [...document.querySelectorAll("[data-console-shell] header > *, [data-console-shell] li, [data-console-shell] footer *")]
-    .map(el => [el.className + (el.matches("header > *") ? "" : `|${el.textContent}`), el.getBoundingClientRect()] as const)
+    .map(el => {
+      const key = el.matches("header > *")
+        ? (/scope(?:Chip|Wrap)/.test(el.className) ? "scope" : el.className)
+        : `${el.className}|${el.textContent}`;
+      return [key, el.getBoundingClientRect()] as const;
+    })
     .filter(([, r]) => r.width > 0)
     .map(([key, r]) => [key, `${Math.round(r.x)},${Math.round(r.y)}`]),
 ));

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+tags:
+- payroll
+operationId: exportPayrollRunGlJournal
+summary: Export balanced double-entry payroll GL journal by cost center and statutory account (audited)
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+- name: format
+  in: query
+  required: false
+  schema:
+    type: string
+    enum: [json, csv]
+- name: export_purpose
+  in: query
+  required: false
+  schema:
+    type: string
+responses:
+  '200':
+    description: Balanced double-entry GL journal (JSON or CSV).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PayrollGlJournalReport'
+      text/csv:
+        schema:
+          type: string
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'

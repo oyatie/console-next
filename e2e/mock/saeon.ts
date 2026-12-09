@@ -668,7 +668,9 @@ export function saeonEmployeeFacets(): S["EmployeeFacets"] {
       lifecycle_apply_failed: 0,
       contract_ended: 0,
       contract_ending_before: counts.contractEndingSoon,
-    },
+      in_probation: counts.probationEnding,
+      address_missing: counts.missingAddress,
+    } as S["EmployeeFacets"]["review"] & { in_probation: number; address_missing: number },
   };
 }
 
@@ -1381,14 +1383,47 @@ export function saeonOrgUnits() {
   );
 }
 
+const CHOSUNG_INITIALS: Record<number, readonly number[]> = {
+  0x3131: [0, 1],
+  0x3134: [2],
+  0x3137: [3, 4],
+  0x3139: [5],
+  0x3141: [6],
+  0x3142: [7, 8],
+  0x3145: [9, 10],
+  0x3147: [11],
+  0x3148: [12, 13],
+  0x314a: [14],
+  0x314b: [15],
+  0x314c: [16],
+  0x314d: [17],
+  0x314e: [18],
+};
+
+function matchesChosung(name: string, chosung: string): boolean {
+  const allowed = CHOSUNG_INITIALS[chosung.charCodeAt(0)];
+  if (!allowed) return true;
+  const first = name.trim().charCodeAt(0);
+  if (first < 0xac00 || first > 0xd7a3) return false;
+  return allowed.includes(Math.floor((first - 0xac00) / 588));
+}
+
+function isSaeonRowInProbation(row: SaeonRosterRow): boolean {
+  return row.hireDate >= "2026-08-10" && row.hireDate <= saeonUniverse.referenceDate;
+}
+
 export function saeonFilterEmployees(params: URLSearchParams): S["EmployeePage"] {
   const ids = params.getAll("ids").flatMap(v => v.split(",")).filter(Boolean);
   const numbers = params.getAll("employee_number").flatMap(v => v.split(",")).filter(Boolean);
   const statuses = params.getAll("status").filter(Boolean);
+  const employmentTypes = params.getAll("employment_type").flatMap(v => v.split(",")).filter(Boolean);
+  const chosung = (params.get("chosung") ?? "").trim();
   const search = (params.get("search") ?? "").trim().toLowerCase();
   const legalEntityId = params.get("legal_entity_id");
   const workplaceId = params.get("workplace_id");
   const registerReview = params.get("register_review_required") === "true";
+  const inProbation = params.get("in_probation");
+  const addressMissing = params.get("address_missing");
   const contractEnding = Boolean(params.get("contract_ending_before"));
   const sort = params.get("sort") ?? "";
   const cursor = params.get("cursor") ?? "";
@@ -1428,9 +1463,13 @@ export function saeonFilterEmployees(params: URLSearchParams): S["EmployeePage"]
   const isUnfilteredBoard =
     limit <= 100 &&
     !search &&
+    employmentTypes.length === 0 &&
+    !chosung &&
     !legalEntityId &&
     !workplaceId &&
     !registerReview &&
+    inProbation === null &&
+    addressMissing === null &&
     !contractEnding &&
     !cursor &&
     (!sort || sort === "name");
@@ -1446,9 +1485,15 @@ export function saeonFilterEmployees(params: URLSearchParams): S["EmployeePage"]
   }
 
   let matched = all.filter(row => {
+    if (employmentTypes.length > 0 && !employmentTypes.includes(row.employmentTypeCode)) return false;
+    if (chosung && !matchesChosung(row.name, chosung)) return false;
     if (legalEntityId && row.entityId !== legalEntityId) return false;
     if (workplaceId && (row.place === "" || row.workplaceId !== workplaceId)) return false;
     if (registerReview && !row.missingCode) return false;
+    if (inProbation === "true" && !isSaeonRowInProbation(row)) return false;
+    if (inProbation === "false" && isSaeonRowInProbation(row)) return false;
+    if (addressMissing === "true" && row.missingCode !== "ADDRESS") return false;
+    if (addressMissing === "false" && row.missingCode === "ADDRESS") return false;
     if (contractEnding && row.employmentTypeCode !== "CONTRACT") return false;
     if (search) {
       const hay = `${row.name} ${row.employeeNumber} ${row.place} ${row.entityName}`.toLowerCase();

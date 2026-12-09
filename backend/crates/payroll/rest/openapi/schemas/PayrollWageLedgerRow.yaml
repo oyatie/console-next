@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- line_id
+- employee_name
+- national_pension_won
+- health_insurance_won
+- long_term_care_won
+- employment_insurance_won
+- income_tax_won
+- local_income_tax_won
+- calculation_status
+- calculation_basis
+properties:
+  line_id:
+    $ref: '#/components/schemas/Uuid'
+  employee_id:
+    type: [string, 'null']
+    format: uuid
+  employee_number:
+    type: [string, 'null']
+  employee_name:
+    type: string
+  birth_date_or_masked_id:
+    type: [string, 'null']
+  hire_date:
+    type: [string, 'null']
+  department:
+    type: [string, 'null']
+  position:
+    type: [string, 'null']
+  work_days_hundredths:
+    type: [integer, 'null']
+    format: int64
+  regular_minutes:
+    type: [integer, 'null']
+    format: int64
+  overtime_minutes:
+    type: [integer, 'null']
+    format: int64
+  night_minutes:
+    type: [integer, 'null']
+    format: int64
+  holiday_minutes:
+    type: [integer, 'null']
+    format: int64
+  base_pay_won:
+    type: [integer, 'null']
+    format: int64
+  overtime_pay_won:
+    type: [integer, 'null']
+    format: int64
+  meal_allowance_won:
+    type: [integer, 'null']
+    format: int64
+  retro_adjustment_won:
+    type: [integer, 'null']
+    format: int64
+  other_allowance_won:
+    type: [integer, 'null']
+    format: int64
+  taxable_won:
+    type: [integer, 'null']
+    format: int64
+  gross_won:
+    type: [integer, 'null']
+    format: int64
+  national_pension_won:
+    type: integer
+    format: int64
+  health_insurance_won:
+    type: integer
+    format: int64
+  long_term_care_won:
+    type: integer
+    format: int64
+  employment_insurance_won:
+    type: integer
+    format: int64
+  income_tax_won:
+    type: integer
+    format: int64
+  local_income_tax_won:
+    type: integer
+    format: int64
+  total_deductions_won:
+    type: [integer, 'null']
+    format: int64
+  net_won:
+    type: [integer, 'null']
+    format: int64
+  calculation_status:
+    type: string
+  calculation_basis:
+    type: string

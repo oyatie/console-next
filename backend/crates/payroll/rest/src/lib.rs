@@ -34,11 +34,16 @@ mod openapi;
 pub use openapi::OPENAPI_FRAGMENT;
 
 mod access;
+mod exports;
+mod exports_format;
 mod lifecycle;
+mod lifecycle_disbursement;
+mod lifecycle_step_up;
 mod pay_groups;
 mod payslip_draft;
 mod professional_release;
 mod reference;
+mod retro;
 mod run_calculation;
 pub use run_calculation::OVERTIME_CHECKS;
 mod run_detail;
@@ -52,7 +57,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use console_kernel_core::KernelError;
 use console_payroll_adapter_postgres::{PgPayrollError, PgPayrollStore};
-use console_platform_auth::JwtVerifier;
+use console_platform_auth::{JwtVerifier, PasskeyService};
 use console_platform_db::DbError;
 use console_platform_request_context::RequestContextError;
 pub(crate) use runs_query::list_runs_page;
@@ -114,18 +119,24 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_PAYSLIP_DELIVERY_PATH_TEMPLATE,
     PAYROLL_EMPLOYEE_PAYSLIP_DRAFT_PATH_TEMPLATE,
     PAYROLL_EMPLOYEE_CONTRACT_WAGES_PATH_TEMPLATE,
+    retro::PAYROLL_RUN_RETRO_ADJUSTMENTS_PATH_TEMPLATE,
+    exports::PAYROLL_RUN_WAGE_LEDGER_PATH_TEMPLATE,
+    exports::PAYROLL_RUN_BANK_TRANSFER_EXPORT_PATH_TEMPLATE,
+    exports::PAYROLL_RUN_GL_JOURNAL_EXPORT_PATH_TEMPLATE,
 ];
 
 #[derive(Clone)]
 pub struct PayrollRestState {
     store: PgPayrollStore,
     jwt_verifier: Option<JwtVerifier>,
+    passkey_step_up: Option<PasskeyService>,
 }
 
 impl std::fmt::Debug for PayrollRestState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PayrollRestState")
             .field("has_jwt_verifier", &self.jwt_verifier.is_some())
+            .field("has_passkey_step_up", &self.passkey_step_up.is_some())
             .finish()
     }
 }
@@ -178,11 +189,11 @@ pub fn router(state: PayrollRestState) -> Router {
         )
         .route(
             PAYROLL_RUN_SCHEDULE_DISBURSEMENT_PATH_TEMPLATE,
-            post(lifecycle::schedule_disbursement),
+            post(lifecycle_disbursement::schedule_disbursement),
         )
         .route(
             PAYROLL_RUN_DISBURSEMENT_ATTEST_PATH_TEMPLATE,
-            post(lifecycle::attest_disbursement),
+            post(lifecycle_disbursement::attest_disbursement),
         )
         .route(
             PAYROLL_RUN_ISSUE_PAYSLIPS_PATH_TEMPLATE,
@@ -193,6 +204,8 @@ pub fn router(state: PayrollRestState) -> Router {
             get(lifecycle::get_payslip_delivery),
         )
         .route(PAYROLL_RUN_PREVIEW_PATH, get(pay_groups::preview))
+        .merge(retro::router())
+        .merge(exports::router())
         .merge(payslip_draft::routes())
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),

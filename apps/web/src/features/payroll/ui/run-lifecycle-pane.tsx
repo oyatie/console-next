@@ -80,11 +80,27 @@ export function RunLifecyclePane({
                 label={t("payrollRun.tool.preflight")}
                 items={data.checks.map((c, idx) => ({
                   key: `${c.key}-${idx}`,
-                  label: c.key === "workplace_attendance_close" ? t("payroll.preflight.workplaceClose") : (c.label_ko ?? c.key),
+                  label:
+                    c.key === "workplace_attendance_close"
+                      ? t("payroll.preflight.workplaceClose")
+                      : c.key === "period_lock"
+                        ? t("attendance.close.periodLock")
+                        : (c.label_ko ?? c.key),
                   value: (
-                    <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
-                      {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
-                    </Chip>
+                    <div className={s.headActions}>
+                      <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
+                        {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
+                      </Chip>
+                      {c.key === "period_lock" && !c.ok && (
+                        <Link
+                          to="/people/period-locks"
+                          search={{}}
+                          className={buttonClass("secondary", { size: "sm", className: s.nowrap })}
+                        >
+                          {t("periodLocks.title")}
+                        </Link>
+                      )}
+                    </div>
                   ),
                 }))}
               />
@@ -96,6 +112,14 @@ export function RunLifecyclePane({
   }
 
   if (tab === "delivery") {
+    const employeeNameById = new Map<string, string>();
+    const lineNameById = new Map<string, string>();
+    for (const line of detail.lines) {
+      if (line.employee_display_name) {
+        lineNameById.set(line.id, line.employee_display_name);
+        if (line.employee_id) employeeNameById.set(line.employee_id, line.employee_display_name);
+      }
+    }
     return (
       <div className={s.paneDetail}>
         <ProfessionalValidation run={detail.run.id} />
@@ -133,7 +157,14 @@ export function RunLifecyclePane({
                   density="compact"
                   mobileLayout="compact"
                   columns={[
-                    { header: t("payroll.run.col.name"), card: "title", cell: (item) => item.employee_id.slice(0, 8) },
+                    {
+                      header: t("payroll.run.col.name"),
+                      card: "title",
+                      cell: (item) =>
+                        employeeNameById.get(item.employee_id) ??
+                        lineNameById.get(item.line_id) ??
+                        item.employee_id.slice(0, 8),
+                    },
                     { header: t("attendance.close.closedAt"), card: "fact", cell: (item) => fmtDateTime(item.issued_at) },
                   ]}
                 />
@@ -169,12 +200,12 @@ export function RunLifecyclePane({
                   title={exc.employee_display_name}
                   tools={
                     <Chip tone={exc.status === "OPEN" ? (exc.severity === "danger" ? "danger" : "warn") : "ok"}>
-                      {exc.status}
+                      {t(`payrollRun.exceptions.status.${exc.status}`)}
                     </Chip>
                   }
                 >
                   <div className={s.sectionStack}>
-                    <div>{exc.summary_ko}</div>
+                    <div>{exceptionSummary(exc)}</div>
                     {exc.detail.attendance_holds?.map(hold => <div key={`${hold.entry_id}-${hold.from_minutes}-${hold.to_minutes}`}>
                       <time dateTime={hold.work_date}>{fmtDate(hold.work_date)}</time>{" · "}
                       {t("payrollRun.exceptions.interval", { start: shiftTime(hold.from_minutes), end: shiftTime(hold.to_minutes) })}
@@ -253,6 +284,15 @@ export function RunLifecyclePane({
       )}
     </div>
   );
+}
+
+function exceptionSummary(exc: PayrollException): string {
+  const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
+  const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
+  if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {
+    return t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });
+  }
+  return base || exc.summary_ko;
 }
 
 function shiftTime(minutes: number) {

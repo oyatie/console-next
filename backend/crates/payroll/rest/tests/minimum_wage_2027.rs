@@ -281,16 +281,16 @@ async fn payslip_draft_applies_2026_vs_2027_minimum_wage_floors_dynamically(owne
     assert_eq!(s26_ok, StatusCode::OK, "{d26_ok}");
     assert_eq!(d26_ok["minimum_wage_check"]["hourly_floor_won"], 10_320);
     assert_eq!(d26_ok["minimum_wage_check"]["passes"], true);
-    assert!(
-        !d26_ok["blockers"]
+    let has_mw_blocker = |body: &serde_json::Value| {
+        body["blockers"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|b| b == "MINIMUM_WAGE_BELOW_FLOOR"),
-        "{d26_ok}"
-    );
+            .any(|b| b == "MINIMUM_WAGE_BELOW_FLOOR")
+    };
+    assert!(!has_mw_blocker(&d26_ok), "{d26_ok}");
 
-    // 2027-01-15: payslip-draft fails closed while 2027 LTC is unpromulgated, and check_minimum_wage
+    // 2027-01-15: payslip-draft succeeds with provisional 2027 carry-forward rates and
     // applies the 2027 10,700 floor + 2026-60 notice dynamically with MINIMUM_WAGE_BELOW_FLOOR.
     let (s27, d27) = call(
         app(pool, &keys),
@@ -303,7 +303,8 @@ async fn payslip_draft_applies_2026_vs_2027_minimum_wage_floors_dynamically(owne
         None,
     )
     .await;
-    assert_eq!(s27, StatusCode::UNPROCESSABLE_ENTITY, "{d27}");
+    assert_eq!(s27, StatusCode::OK, "{d27}");
+    assert!(has_mw_blocker(&d27), "{d27}");
 
     let check_2027 = console_payroll_domain::check_minimum_wage(
         2_200_000,

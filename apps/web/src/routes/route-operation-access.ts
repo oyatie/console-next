@@ -57,6 +57,7 @@ export const routeAccess = {
   "/setup/go-live": r9,
   "/settings/company-domain": r10,
   "/people": r11,
+  "/people/appointments": r11,
   "/team": r11,
   "/people/new": { allOf: [r11, r6, r12] },
   "/people/run": { allOf: [r6, r12] },

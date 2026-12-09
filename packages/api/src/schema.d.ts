@@ -1763,6 +1763,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approval-delegations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List approval delegations
+         * @description Returns the caller's own delegations, or all tenant delegations for settings managers.
+         */
+        get: operations["listApprovalDelegations"];
+        put?: never;
+        /**
+         * Create an approval delegation
+         * @description Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user. Bounded by approval.delegation.max_days.
+         */
+        post: operations["createApprovalDelegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approval-delegations/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an active approval delegation
+         * @description Delegators may revoke their own delegations; settings managers may revoke any tenant delegation.
+         */
+        post: operations["revokeApprovalDelegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approval-inbox/bulk-tasks": {
         parameters: {
             query?: never;
@@ -1776,6 +1820,46 @@ export interface paths {
          */
         get: operations["listBulkApprovalInbox"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approval-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List active approval policies for all document classes
+         * @description Returns the active approval policy version for each document class, filling code defaults for unconfigured classes.
+         */
+        get: operations["listApprovalPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approval-policies/{doc_class}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save a new active approval policy version for a document class
+         * @description Deactivates the prior policy version and inserts version + 1 with ordered route steps.
+         */
+        put: operations["saveApprovalPolicy"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1797,6 +1881,26 @@ export interface paths {
         get: operations["listApprovalDocuments"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/bulk-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide multiple approval documents in one batch
+         * @description Enforces tenant bulk-approval and step-up policy independently per item. Ineligible or step-up-required items return REFUSED without aborting valid items in the batch. Each valid item executes through the same single-document decision command and audit trail.
+         */
+        post: operations["bulkDecideApprovalDocuments"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1834,9 +1938,26 @@ export interface paths {
         put?: never;
         /**
          * Decide the step of an approval document that awaits the caller
-         * @description An adapter over the source's own decision command (org change: decideOrgChangeApprovalStep), taken only where the document read offered my_actions.kind approve. Hidden and absent documents return the read's not_found first. A seen_fingerprint that no longer matches, or a source version that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. The source command then re-checks authority, separation of duties and step order and answers with its own codes. REJECT requires a reason_code of the org_change_reject catalog, with a note where the code requires one; the note and the opinion are both kept in the step's memo. RETURN is 422: no source takes a return yet. A repeated Idempotency-Key answers 409 command_applied.
+         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (payroll runs or step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key answers 409 command_applied.
          */
         post: operations["decideApprovalDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/batches/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Parse CSV or XLSX punch rows into an IMPORT/DEVICE_FILE batch with integer-minute KST precision */
+        post: operations["importAttendancePunchBatch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2527,6 +2648,26 @@ export interface paths {
          * @description Read-only recompute-and-compare verdict for the org's cryptographically-sealed audit-event hash chain: walks every stored seal, re-derives batch_hash/seal_hash from the underlying audit_events, checks chain continuity and coverage (no committed row sits in a gap the sealed ranges do not cover), and verifies the signature. `ok` reflects tamper integrity only; `unsealed_tail` is a separate freshness signal (rows committed but not yet sealed by the background worker) and never forces `ok=false` on a healthy live chain. Unlike GET /api/audit, which can branch-filter rows for branch-scoped admins, this whole-tenant attestation requires org-wide AuditLogRead authority; built-in access for this feature is SUPER_ADMIN, not ADMIN. Never mutates.
          */
         get: operations["getAuditChainAttestation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cursor-paginated SIEM export of audit log records (JSONL or CSV)
+         * @description Exports append-only audit records visible to the caller's branch scope in JSONL or RFC 4180 CSV format with keyset cursor pagination (X-Next-Cursor) and filter preservation. The export itself is recorded as an audit.export event in the same transaction.
+         */
+        get: operations["exportAuditLog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4983,7 +5124,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List bulk employee lifecycle appointment batches
+         * @description Keyset-paginated list of bulk lifecycle event batches with per-status counts and void eligibility.
+         */
+        get: operations["listBulkLifecycleBatches"];
         put?: never;
         /**
          * Record one TRANSFER, PROMOTE, APPOINT, EMPLOYMENT_TYPE_CHANGE or CONTRACT_RENEWAL for many employees, all or nothing
@@ -5222,6 +5367,23 @@ export interface paths {
          * @description Records a new contract, a renewal, or (with supersedes_id) a correction of an earlier row. Rows are never edited. Idempotency-Key (a UUID) is required; a replay with the same terms answers 200 with the stored row, the same key with other terms 409. A labour contract (OPEN_ENDED, FIXED_TERM, PART_TIME, DAILY) needs a wage above 0 and weekly_minutes (contractual weekly working hours, Labor Standards Act §17①). FIXED_TERM, DISPATCH_OUTSOURCING and FREELANCE_SERVICE need end_date; OPEN_ENDED has none. 409 when the period overlaps another live row (correct that row instead) or the corrected row was already corrected. Audited as employee.contract.record without the wage. 403 own_record_forbidden when the employee is the caller's own record (linked account, or the same person); nothing is written. Another holder in scope, or the ops account as the sole holder (audited authz.own_record.break_glass with review_required), records it (people-self-33).
          */
         post: operations["recordEmployeeContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Field-level correction ledger for an employee (audited read) */
+        get: operations["listEmployeeCorrections"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5743,6 +5905,24 @@ export interface paths {
          * @description The access record commits before the value is read. Every field shares the actor hourly ceiling. The response is never cached.
          */
         post: operations["revealEmployeeField"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/roster-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read persisted custom roster field values for one employee */
+        get: operations["getEmployeeRosterFields"];
+        /** Upsert or clear custom roster field values for one employee */
+        put: operations["putEmployeeRosterFields"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9955,6 +10135,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/action-inbox/items/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List append-only comments on an action inbox item
+         * @description Returns comments on an item resolved through the caller's own action inbox access scope.
+         */
+        get: operations["listActionInboxItemComments"];
+        put?: never;
+        /**
+         * Append a comment to an action inbox item
+         * @description Records an append-only comment on an item resolved through the caller's own action inbox access scope.
+         */
+        post: operations["createActionInboxItemComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/action-inbox/items/{id}/snooze": {
         parameters: {
             query?: never;
@@ -11093,6 +11297,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/onboarding/steps/{key}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Assign or clear the persisted owner account for a setup step */
+        put: operations["setSetupStepOwner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/onboarding/steps/{step}/skip": {
         parameters: {
             query?: never;
@@ -11655,6 +11876,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/org-heads/{appointmentId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End an active org-unit or workplace head appointment */
+        post: operations["endOrgHeadAppointment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/org-structure": {
         parameters: {
             query?: never;
@@ -11909,6 +12147,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/org-structure/units/{orgUnitId}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a dissolved department with a new active revision (either phase)
+         * @description Restores a dissolved department after go-live (or during setup) by appending a new active revision pinned to expected_version. Verifies the parent unit is active, its workplace is open, no open org change holds the unit, and neither the sibling name nor active department code collides. Audited as org_unit.reactivate.
+         */
+        post: operations["reactivateOrgUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/org-units": {
         parameters: {
             query?: never;
@@ -11959,6 +12217,24 @@ export interface paths {
          * @description Creates a DRAFT org change (kind REORG) with RENAME_ORG_UNIT and/or MOVE_ORG_UNIT.
          */
         patch: operations["draftUpdateOrgUnit"];
+        trace?: never;
+    };
+    "/api/v1/org-units/{id}/heads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active and historical head appointments of an org unit */
+        get: operations["listOrgUnitHeads"];
+        put?: never;
+        /** Appoint a primary, co-head, or dated acting head for an org unit */
+        post: operations["appointOrgUnitHead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/p1-dispatches/{dispatchId}": {
@@ -12203,6 +12479,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/bank-transfer-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (audited) */
+        get: operations["exportPayrollRunBankTransfer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/calculate": {
         parameters: {
             query?: never;
@@ -12322,6 +12615,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/gl-journal-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export balanced double-entry payroll GL journal by cost center and statutory account (audited) */
+        get: operations["exportPayrollRunGlJournal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/issue-payslips": {
         parameters: {
             query?: never;
@@ -12374,6 +12684,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/retro-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List retroactive pay adjustments attached to a payroll run (audited read) */
+        get: operations["listPayrollRunRetroAdjustments"];
+        put?: never;
+        /** Record an append-only retroactive pay adjustment for a run line (folded into calculation) */
+        post: operations["createPayrollRunRetroAdjustment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/schedule-disbursement": {
         parameters: {
             query?: never;
@@ -12405,6 +12733,23 @@ export interface paths {
          * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve.
          */
         post: operations["submitPayrollRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/wage-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the statutory wage ledger (LSA Art. 48) as JSON, CSV, or XLSX (audited with export_purpose) */
+        get: operations["exportPayrollRunWageLedger"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16124,6 +16469,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workplaces/{workplaceId}/heads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active and historical head appointments of a workplace */
+        get: operations["listWorkplaceHeads"];
+        put?: never;
+        /** Appoint a primary, co-head, or dated acting head for a workplace */
+        post: operations["appointWorkplaceHead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workplaces/{workplaceId}/insurance": {
         parameters: {
             query?: never;
@@ -16972,7 +17335,7 @@ export interface components {
         };
         AccessRoleLineInput: {
             /** @enum {string} */
-            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request" | "consulting" | "consulting_actions" | "inspection_scheduling" | "inspection_rounds" | "order_read" | "order_intake" | "order_assignment" | "order_work" | "order_target" | "order_review" | "plan_request" | "plan_review" | "equipment_register" | "equipment_import" | "equipment_ledger" | "equipment_quotes" | "rental_observation" | "rental_registration" | "rental_quoting" | "rental_approval" | "rental_delivery" | "rental_inspection" | "rental_assessment" | "rental_disposition";
+            domain: "org" | "hr_basic" | "appointment" | "exit" | "attendance" | "leave" | "pay" | "bank" | "evaluation" | "discipline" | "sensitive" | "documents" | "notice" | "access" | "audit" | "integrity" | "settings" | "exceptions" | "retention" | "tenant" | "support_access" | "todo_request" | "consulting" | "consulting_actions" | "inspection_scheduling" | "inspection_rounds" | "order_read" | "order_intake" | "order_assignment" | "order_work" | "order_target" | "order_review" | "plan_request" | "plan_review" | "equipment_register" | "equipment_import" | "equipment_ledger" | "equipment_quotes" | "rental_observation" | "rental_registration" | "rental_quoting" | "rental_approval" | "rental_delivery" | "rental_inspection" | "rental_assessment" | "rental_disposition";
             levels: components["schemas"]["AccessLevel"][];
         };
         /** @enum {string} */
@@ -17031,6 +17394,18 @@ export interface components {
             label: string;
             /** @enum {string} */
             kind: "automation" | "policy";
+        };
+        ActionInboxComment: {
+            id: components["schemas"]["Uuid"];
+            item_id: string;
+            author_id: components["schemas"]["Uuid"];
+            author_name?: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ActionInboxCommentsPage: {
+            items: components["schemas"]["ActionInboxComment"][];
         };
         /** @description An item the caller decided, as the done tab lists it. */
         ActionInboxDoneItem: {
@@ -17373,6 +17748,21 @@ export interface components {
             items: components["schemas"]["AccessGrant"][];
             operation_id: components["schemas"]["Uuid"];
         };
+        AppointHeadRequest: {
+            /** Format: uuid */
+            employee_id: string;
+            head_role: components["schemas"]["HeadRole"];
+            /** Format: date */
+            valid_from?: string | null;
+            /**
+             * Format: date
+             * @description Inclusive end date; required when head_role is ACTING.
+             */
+            valid_to?: string | null;
+            /** Format: uuid */
+            acting_for_appointment_id?: string | null;
+            note?: string | null;
+        };
         AppointmentNotice: components["schemas"]["AppointmentNoticeSummary"] & {
             note: string | null;
             lines: components["schemas"]["AppointmentNoticeLine"][];
@@ -17411,6 +17801,30 @@ export interface components {
             issued_at: string;
             line_count: number;
         };
+        ApprovalBulkDecisionRequest: {
+            items: {
+                /** @description Canonical source-prefixed approval document ID. */
+                id: string;
+                /** @description Seen revision integer of the document. */
+                revision: number;
+                /** @enum {string} */
+                decision: "APPROVE" | "REJECT" | "RETURN";
+                reason_code?: string | null;
+                comment?: string | null;
+            }[];
+        };
+        ApprovalBulkDecisionResponse: {
+            results: {
+                id: string;
+                /** @enum {string} */
+                status: "DECIDED" | "REFUSED";
+                /** @enum {string} */
+                decision?: "APPROVED" | "REJECTED" | "RETURNED";
+                document_status?: string;
+                error_code?: string;
+                message?: string;
+            }[];
+        };
         ApprovalDecisionReceipt: {
             decision: string;
             /** @description The source document's status key after the decision. */
@@ -17423,11 +17837,32 @@ export interface components {
             seen_fingerprint: string;
             /** @description Optional; at most the document's opinion_max characters. */
             opinion?: string;
-            /** @description Required to reject; a code of my_actions.reject.reason_domain. */
+            /** @description Required to reject or return; a code of the action's reason_domain. */
             reason_code?: string;
             /** @description The reason's note; required where the code requires one. */
             note?: string;
+            /** @description Fresh passkey step-up assertion; required on APPROVE when step_up_required is true. */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
+        ApprovalDelegation: {
+            id: components["schemas"]["Uuid"];
+            delegator_user_id: components["schemas"]["Uuid"];
+            delegator_name: string | null;
+            delegate_user_id: components["schemas"]["Uuid"];
+            delegate_name: string | null;
+            doc_classes: components["schemas"]["ApprovalDocClass"][] | null;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string;
+            reason: string;
+            revoked_at: components["schemas"]["Timestamp"] | null;
+            revoked_by: components["schemas"]["Uuid"] | null;
+            created_by: components["schemas"]["Uuid"];
+            created_at: components["schemas"]["Timestamp"];
+        };
+        /** @enum {string} */
+        ApprovalDocClass: "org_structure" | "payroll_run" | "leave" | "attendance_close" | "people_correction" | "exit" | "appointment" | "general";
         ApprovalDocument: {
             id: string;
             /** @enum {string} */
@@ -17452,6 +17887,15 @@ export interface components {
             effective_date?: string;
             /** Format: date-time */
             requested_at: string;
+            /** Format: date-time */
+            due_at?: string | null;
+            revision?: number;
+            step_up_required?: boolean;
+            delegated_from?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
             facts: {
                 key: string;
                 label: string;
@@ -17460,14 +17904,28 @@ export interface components {
             route: {
                 /** Format: uuid */
                 id: string;
-                role_key: components["schemas"]["OrgChangeApprovalRoleKey"];
+                /** @description Role or head-resolver key for the approval step. */
+                role_key: string;
+                /** @enum {string} */
+                step_kind?: "APPROVE" | "AGREE" | "REFERENCE";
                 assignee: string;
                 /** @enum {string} */
                 state: "done" | "current" | "waiting" | "failed";
+                /** @enum {string} */
+                decision?: "PENDING" | "APPROVED" | "REJECTED" | "RETURNED";
+                /** Format: date-time */
+                due_at?: string | null;
+                /** Format: date-time */
+                decided_at?: string | null;
+                acted_as_delegate_for?: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                } | null;
             }[];
             viewer: {
                 /** @enum {string} */
-                kind: "org_change";
+                kind: "org_change" | "payroll_run";
                 /** Format: uuid */
                 id: string;
             };
@@ -17489,9 +17947,11 @@ export interface components {
             fingerprint: string;
             consequence: string;
             opinion_max: number;
-            /** @description What the viewer may decide now. approve carries reject, and return only where the source takes one (none does yet). Each names the consequence and the reason-code catalog domain its reason_code comes from. */
+            /** @description What the viewer may decide now. approve carries step_up_required, reject, and return where the source policy permits it. Each action names the consequence and the reason-code catalog domain its reason_code comes from. */
             my_actions: {
                 kind: string;
+                /** @description True when APPROVE requires a fresh passkey step-up assertion. */
+                step_up_required?: boolean;
                 reject?: {
                     consequence: string;
                     reason_domain: string;
@@ -17519,6 +17979,8 @@ export interface components {
             }[];
             next_cursor: string | null;
         };
+        /** @enum {string} */
+        ApprovalDueMode: "LEGAL_DEADLINE" | "BUSINESS_DAYS";
         /** @description A typed approval task over an ontology object. The source-specific payloads are mutually exclusive; `source` selects which payload is populated. */
         ApprovalItem: {
             /** @description Stable federated id in `{source}:{source_id}` form. */
@@ -17579,6 +18041,21 @@ export interface components {
             tenant_id: components["schemas"]["Uuid"];
             branch_id: components["schemas"]["Uuid"];
         };
+        ApprovalPolicy: {
+            id: components["schemas"]["Uuid"] | null;
+            doc_class: components["schemas"]["ApprovalDocClass"];
+            version: number;
+            due_mode: components["schemas"]["ApprovalDueMode"];
+            default_step_business_days: number;
+            allow_bulk: boolean;
+            allow_return: boolean;
+            allow_delegation: boolean;
+            active: boolean;
+            configured: boolean;
+            created_by: components["schemas"]["Uuid"] | null;
+            created_at: components["schemas"]["Timestamp"] | null;
+            steps: components["schemas"]["ApprovalPolicyStep"][];
+        };
         /** @description Server policy result and requirements. Clients may display it, but must not treat it as authorization proof; source mutation endpoints always re-check PBAC/RBAC/ABAC server-side. */
         ApprovalPolicyContext: {
             /** @enum {string} */
@@ -17590,6 +18067,31 @@ export interface components {
             scope_kind: "BRANCH";
             scope_id: components["schemas"]["Uuid"];
         };
+        ApprovalPolicyStep: {
+            id: components["schemas"]["Uuid"];
+            step_order: number;
+            step_kind: components["schemas"]["ApprovalStepKind"];
+            resolver_kind: components["schemas"]["ApprovalResolverKind"];
+            role_key: string | null;
+            user_id: components["schemas"]["Uuid"] | null;
+            business_days_override: number | null;
+            allow_acting_head: boolean;
+            co_head_rule: components["schemas"]["CoHeadRule"];
+        };
+        ApprovalPolicyStepInput: {
+            step_order: number;
+            step_kind: components["schemas"]["ApprovalStepKind"];
+            resolver_kind: components["schemas"]["ApprovalResolverKind"];
+            role_key?: string | null;
+            user_id?: components["schemas"]["Uuid"] | null;
+            business_days_override?: number | null;
+            allow_acting_head: boolean;
+            co_head_rule: components["schemas"]["CoHeadRule"];
+        };
+        /** @enum {string} */
+        ApprovalResolverKind: "ORG_UNIT_HEAD" | "PARENT_UNIT_HEAD" | "WORKPLACE_HEAD" | "ROLE" | "NAMED_USER";
+        /** @enum {string} */
+        ApprovalStepKind: "APPROVE" | "AGREE" | "REFERENCE";
         ApprovalStepSummary: {
             id: components["schemas"]["Uuid"];
             /** Format: int32 */
@@ -17812,6 +18314,24 @@ export interface components {
             detail: string;
             ref?: string | null;
         };
+        AttendanceCloseAttestation: {
+            id: components["schemas"]["Uuid"];
+            month: string;
+            /** @description org denotes organization-wide scope; otherwise the branch UUID. */
+            branch_scope: string;
+            attested_by: components["schemas"]["Uuid"];
+            state_digest: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC timestamp with Z suffix
+             */
+            attested_at: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339 UTC timestamp with Z suffix
+             */
+            expires_at: string;
+        };
         AttendanceCloseBoard: {
             month: string;
             items: components["schemas"]["AttendanceMonthCloseItem"][];
@@ -17828,12 +18348,23 @@ export interface components {
             branch_scope: string;
             checks: components["schemas"]["AttendanceCloseCheck"][];
             can_close: boolean;
+            self_prepared?: boolean;
+            other_close_holders?: number;
+            second_person_required?: boolean;
+            sole_holder_step_up_required?: boolean;
+            state_digest: string;
+            second_person_attestation?: components["schemas"]["AttendanceCloseAttestation"];
+            step_up_binding?: components["schemas"]["MobilePasskeyStepUpBinding"];
         };
         AttendanceCloseRequest: {
             month: string;
             /** @description Omit or pass null for organization-wide scope; otherwise pass the branch UUID. Responses serialize organization-wide scope as org. */
             branch_scope?: components["schemas"]["Uuid"];
             attest?: boolean | null;
+            /** @description Server-recorded second-person attestation UUID bound to the current state digest. */
+            second_attestation_id?: components["schemas"]["Uuid"];
+            /** @description Bound passkey step-up envelope required when the caller is the sole authorized close-holder (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
         };
         AttendanceConflict: {
             employee_id: components["schemas"]["Uuid"];
@@ -17912,6 +18443,7 @@ export interface components {
             recognition: components["schemas"]["AttendanceRecognition"];
             intervals?: components["schemas"]["AttendanceInterval"][];
             marks: components["schemas"]["AttendanceMark"][];
+            planned_vs_actual?: components["schemas"]["AttendancePlannedVsActual"];
         };
         AttendanceDayBoard: {
             /** @description Requested-day issue counts before row filters or pagination; earliest_date is the oldest matching issue in the authorized scope within that calendar month, through the requested day, including people who left earlier in the month. */
@@ -18053,6 +18585,11 @@ export interface components {
             approved: number;
             unrecognised: number;
             not_worked: number;
+            planned_minutes?: number;
+            overtime_minutes?: number;
+            night_minutes?: number;
+            holiday_minutes?: number;
+            variance_minutes?: number;
             blocking: number;
             decision: number;
             outside_scheduled?: number;
@@ -18269,6 +18806,10 @@ export interface components {
              */
             closed_at: string;
             amendments: components["schemas"]["AttendanceCloseAmendment"][];
+            second_attester_user_id?: components["schemas"]["Uuid"];
+            second_attestation_id?: components["schemas"]["Uuid"];
+            close_guard_mode?: string | null;
+            step_up_receipt_id?: components["schemas"]["Uuid"];
         };
         AttendanceMonthCloseItem: {
             /** @description org denotes organization-wide scope; otherwise the branch UUID. Matches the stored close scope, or the requested scope for an open row. */
@@ -18300,9 +18841,19 @@ export interface components {
             /** Format: int64 */
             weekday_holidays: number;
             /** Format: int64 */
+            scheduled_minutes?: number;
+            /** Format: int64 */
             recognised_minutes: number;
             /** Format: int64 */
+            variance_minutes?: number;
+            /** Format: int64 */
             outside_minutes: number;
+            /** Format: int64 */
+            overtime_minutes?: number;
+            /** Format: int64 */
+            night_minutes?: number;
+            /** Format: int64 */
+            holiday_minutes?: number;
             /** Format: int64 */
             unapproved_minutes: number;
             /** Format: int64 */
@@ -18457,6 +19008,15 @@ export interface components {
             holiday_name?: string;
             holiday_work: boolean;
         };
+        AttendancePlannedVsActual: {
+            scheduled_minutes: number;
+            actual_worked_minutes: number;
+            overtime_minutes: number;
+            night_minutes: number;
+            holiday_minutes: number;
+            variance_minutes: number;
+            source_provenance: string;
+        };
         AttendancePreviewInput: {
             cells: components["schemas"]["AttendanceCellInput"][];
         };
@@ -18469,6 +19029,51 @@ export interface components {
             /** Format: date */
             substitute_for?: string | null;
             basis: string;
+        };
+        AttendancePunchBatchImportReceipt: {
+            dry_run: boolean;
+            committed: boolean;
+            batch_id?: components["schemas"]["Uuid"];
+            filename: string;
+            source: string;
+            evidence_kind: string;
+            parsed_rows: number;
+            imported_cells: number;
+            unchanged_cells: number;
+            error_count: number;
+            errors: components["schemas"]["AttendancePunchImportRowError"][];
+            long_spans: {
+                employee_id: components["schemas"]["Uuid"];
+                employee_number?: string | null;
+                /** Format: date */
+                work_date: string;
+                value: string;
+                span_minutes: number;
+                threshold_minutes: number;
+                source_rows: number[];
+                confirmed: boolean;
+            }[];
+            closes: components["schemas"]["AttendanceMarkCounts"];
+            opens: components["schemas"]["AttendanceMarkCounts"];
+        };
+        AttendancePunchBatchImportRequest: {
+            filename: string;
+            content_base64?: string | null;
+            csv_text?: string | null;
+            evidence_note?: string | null;
+            /** @default false */
+            dry_run: boolean;
+            confirmed_long_spans?: {
+                employee_id: components["schemas"]["Uuid"];
+                /** Format: date */
+                work_date: string;
+            }[];
+        };
+        AttendancePunchImportRowError: {
+            row_number: number;
+            source_rows: number[];
+            code: string;
+            message: string;
         };
         AttendanceReasonInput: {
             reason: string;
@@ -18790,6 +19395,8 @@ export interface components {
             status: "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
             /** @description Required for FAILED (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description Fresh passkey step-up assertion required to attest disbursement (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         AuditChainAttestation: {
             /** Format: uuid */
@@ -19246,6 +19853,35 @@ export interface components {
             code?: string;
             message?: string;
         };
+        BulkLifecycleBatchPage: {
+            items: components["schemas"]["BulkLifecycleBatchSummary"][];
+            next_cursor: string | null;
+        };
+        BulkLifecycleBatchSummary: {
+            batch_id: components["schemas"]["Uuid"];
+            event_type: string;
+            /** Format: date */
+            effective_date: string;
+            /** @enum {string} */
+            status: "APPLIED" | "SCHEDULED" | "VOIDED" | "PARTIAL" | "FAILED";
+            /** Format: int64 */
+            total_count: number;
+            /** Format: int64 */
+            applied_count: number;
+            /** Format: int64 */
+            scheduled_count: number;
+            /** Format: int64 */
+            voided_count: number;
+            /** Format: int64 */
+            failed_count: number;
+            created_by?: components["schemas"]["Uuid"];
+            created_by_name?: string;
+            /** Format: date-time */
+            created_at: string;
+            comment?: string;
+            voidable: boolean;
+            void_blocked_reason?: string;
+        };
         BulkLifecyclePreview: {
             event_type: string;
             /** Format: date */
@@ -19648,6 +20284,8 @@ export interface components {
             /** @description Why the business goes on (kept in the audit row). */
             why: string;
         };
+        /** @enum {string} */
+        CoHeadRule: "ANY" | "ALL";
         /** @description A reference-list value as sent. The server resolves the code and stamps its label and current list version; a supplied stale version is refused. */
         CodeInput: {
             code: string;
@@ -20309,6 +20947,19 @@ export interface components {
             status: "DRAFT" | "ACTIVE";
             lines: components["schemas"]["AccessRoleLineInput"][];
         };
+        CreateActionInboxCommentRequest: {
+            body: string;
+        };
+        CreateApprovalDelegationRequest: {
+            delegator_user_id?: components["schemas"]["Uuid"] | null;
+            delegate_user_id: components["schemas"]["Uuid"];
+            doc_classes?: components["schemas"]["ApprovalDocClass"][] | null;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string;
+            reason?: string | null;
+        };
         CreateBranchRequest: {
             region_id: components["schemas"]["Uuid"];
             name: string;
@@ -20819,6 +21470,31 @@ export interface components {
             reason: string;
         };
         CreatePayGroup: components["schemas"]["PayGroupDefinition"];
+        CreatePayrollRetroAdjustmentRequest: {
+            employee_id: components["schemas"]["Uuid"];
+            source_period: string;
+            reason: string;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            delta_base_won: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            delta_overtime_won: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            delta_taxable_won: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            delta_nontaxable_won: number;
+        };
         CreatePayrollRun: {
             pay_group_id: components["schemas"]["Uuid"];
             kind: components["schemas"]["PayrollRunKind"];
@@ -21347,6 +22023,8 @@ export interface components {
             decision: "APPROVE" | "REJECT";
             /** @description Required for REJECT (a blank reason is rejected with 422). */
             reason?: string;
+            /** @description Fresh passkey step-up assertion required for APPROVE (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         DecideWorkflowTaskRequest: {
             /** @enum {string} */
@@ -21692,6 +22370,10 @@ export interface components {
                 /** @description The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). */
                 failure_code: string;
             } | null;
+            /** @description Active tenant-defined custom roster field values keyed by field key; omitted when empty. */
+            custom_fields?: {
+                [key: string]: string;
+            };
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
         };
@@ -21738,6 +22420,27 @@ export interface components {
             /** @description A sole holder applied a high-risk field; reviewed after the fact. */
             review_required: boolean;
             pending_request?: components["schemas"]["ChangeRequest"] | null;
+        };
+        EmployeeCorrectionItem: {
+            id: components["schemas"]["Uuid"];
+            employee_id: components["schemas"]["Uuid"];
+            field: string;
+            before: unknown;
+            after: unknown;
+            reason_code: string;
+            note?: string;
+            actor_id: components["schemas"]["Uuid"];
+            actor_name?: string;
+            change_request_id?: components["schemas"]["Uuid"];
+            review_required: boolean;
+            batch_id?: components["schemas"]["Uuid"];
+            import_run_id?: components["schemas"]["Uuid"];
+            /** Format: date-time */
+            recorded_at: string;
+        };
+        EmployeeCorrectionPage: {
+            items: components["schemas"]["EmployeeCorrectionItem"][];
+            next_cursor: string | null;
         };
         EmployeeCreateWarning: {
             /**
@@ -22034,6 +22737,16 @@ export interface components {
                 contract_ended: number;
                 /** @description Current contract ends before the request's contract_ending_before; null without that date. */
                 contract_ending_before: number | null;
+                /**
+                 * Format: int64
+                 * @description Employees in an active, unconfirmed probation window, ignoring review filters.
+                 */
+                in_probation?: number;
+                /**
+                 * Format: int64
+                 * @description Employees without a recorded statutory register address, ignoring review filters.
+                 */
+                address_missing?: number;
             };
         };
         EmployeeFieldRevealRequest: {
@@ -22973,6 +23686,25 @@ export interface components {
             batch_id: components["schemas"]["Uuid"];
             changed: number;
         };
+        EmployeeRosterFieldValue: {
+            field_id: components["schemas"]["Uuid"];
+            label: string;
+            value_type: components["schemas"]["RosterFieldValueType"];
+            section: components["schemas"]["RosterFieldSection"];
+            active: boolean;
+            choices: components["schemas"]["RosterFieldChoice"][];
+            value_text: string | null;
+            /** Format: uuid */
+            value_choice_id: string | null;
+            value_choice_label?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        EmployeeRosterFieldValuesResponse: {
+            employee_id: components["schemas"]["Uuid"];
+            items: components["schemas"]["EmployeeRosterFieldValue"][];
+            can_edit: boolean;
+        };
         EmployeeRrnRecordRequest: {
             /** @description Resident registration number, validated by the server; never retained in a draft. */
             rrn: string;
@@ -23072,6 +23804,13 @@ export interface components {
          * @enum {string}
          */
         EmploymentType: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE";
+        EndHeadRequest: {
+            /**
+             * Format: date
+             * @description Inclusive end date; defaults to today (KST) when omitted.
+             */
+            valid_to?: string | null;
+        };
         EndOffer: {
             allowed: boolean;
             /** @description The stable code the write itself refuses with (absent when allowed). */
@@ -24687,6 +25426,11 @@ export interface components {
             entity_id: string;
             /**
              * Format: uuid
+             * @description Optional branch scope of the flagged record; null for tenant-wide findings.
+             */
+            branch_id?: string | null;
+            /**
+             * Format: uuid
              * @description Audit event that triggered the finding (OnWrite detectors); may be null.
              */
             source_audit_event_id?: string | null;
@@ -24773,6 +25517,10 @@ export interface components {
             readonly from_legal_entity_id?: components["schemas"]["Uuid"];
             readonly to_legal_entity_id?: components["schemas"]["Uuid"];
         };
+        /** @enum {string} */
+        HeadRole: "PRIMARY" | "CO_HEAD" | "ACTING";
+        /** @enum {string} */
+        HeadTargetKind: "ORG_UNIT" | "WORKPLACE";
         HireRecruitApplicantRequest: {
             employee_number: string;
             phone: string;
@@ -25710,10 +26458,17 @@ export interface components {
              */
             round: number;
             /**
-             * Format: double
-             * @description Unused annual-leave days motivating the push.
+             * @description Statutory §61 promotion track governing the legal notice window.
+             * @enum {string}
              */
-            unused_days?: number;
+            track: "annual" | "first_year_early" | "first_year_late";
+            /**
+             * Format: date
+             * @description Last day of the annual-leave use period under §60(7) (ISO 8601 date).
+             */
+            leave_period_end: string;
+            /** @description Leave dates designated by a round-2 notice (ISO 8601 dates). Omitted or empty for round 1. */
+            designated_dates?: string[];
         };
         LeaveProposeAlternateDatesRequest: {
             /**
@@ -25733,8 +26488,16 @@ export interface components {
             target_user_id: components["schemas"]["Uuid"];
             target_employee_id: components["schemas"]["Uuid"];
             target_name: string;
-            /** Format: double */
-            unused_days?: number;
+            /**
+             * @description Statutory §61 promotion track of the round-2 notice this refusal follows.
+             * @enum {string}
+             */
+            track: "annual" | "first_year_early" | "first_year_late";
+            /**
+             * Format: date
+             * @description Last day of the annual-leave use period under §60(7) (ISO 8601 date).
+             */
+            leave_period_end: string;
         };
         LeaveRequest: {
             /** Format: uuid */
@@ -25909,6 +26672,16 @@ export interface components {
              * @enum {string}
              */
             tone: "ok" | "promote" | "low";
+            /**
+             * Format: uuid
+             * @description Linked active user account id for statutory inbox delivery, when linked.
+             */
+            target_user_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Authoritative branch id for statutory notice delivery, when assigned.
+             */
+            branch_id?: string | null;
         };
         LeaveRosterPage: {
             items: components["schemas"]["LeaveRosterEntry"][];
@@ -27831,6 +28604,8 @@ export interface components {
             /** @description WORKPLACE: its workplace code; DEPARTMENT: its department code — when set. */
             code?: string;
             head?: components["schemas"]["OrgUnitHeadRef"];
+            /** @description Active head appointments (primary, co-head, dated acting) as of the read date. */
+            heads?: components["schemas"]["OrgUnitHeadAppointmentRef"][];
             /**
              * Format: int64
              * @description Headcount: people who have not left, everything below included. LEGAL_ENTITY includes its unplaced (direct_headcount) since this field was added; WORKPLACE and LEGAL_ENTITY count today's assignments, SITE and DEPARTMENT count members.
@@ -27918,6 +28693,51 @@ export interface components {
              */
             headcount: number;
             updatedAt: components["schemas"]["Timestamp"];
+        };
+        /** @description Dated leadership appointment record for an org unit or workplace. */
+        OrgUnitHeadAppointment: {
+            /** Format: uuid */
+            id: string;
+            target_kind: components["schemas"]["HeadTargetKind"];
+            /** Format: uuid */
+            target_id: string;
+            /** Format: uuid */
+            employee_id: string;
+            employee_name?: string | null;
+            head_role: components["schemas"]["HeadRole"];
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
+            /** Format: uuid */
+            acting_for_appointment_id?: string | null;
+            /** Format: uuid */
+            superseded_by?: string | null;
+            note?: string | null;
+            /** Format: uuid */
+            created_by?: string | null;
+            active: boolean;
+        };
+        OrgUnitHeadAppointmentList: {
+            /** Format: date */
+            as_of: string;
+            items: components["schemas"]["OrgUnitHeadAppointment"][];
+        };
+        /** @description Active leadership appointment as of the read date. */
+        OrgUnitHeadAppointmentRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employee_id: string;
+            employee_name?: string | null;
+            head_role: components["schemas"]["HeadRole"];
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
+            /** Format: uuid */
+            acting_for_appointment_id?: string | null;
+            concurrent: boolean;
         };
         /** @description A department's head as of today (dated; may belong to another unit). */
         OrgUnitHeadRef: {
@@ -28271,6 +29091,41 @@ export interface components {
             /** @enum {string} */
             channel: "ATTESTATION_ONLY" | "FILE_GENERIC";
         };
+        PayrollBankTransferBatch: {
+            run_id: components["schemas"]["Uuid"];
+            attribution_month?: string | null;
+            pay_date?: string | null;
+            run_status: string;
+            currency: string;
+            batch_reference: string;
+            /** Format: int64 */
+            transfer_count: number;
+            /** Format: int64 */
+            total_transfer_won: number;
+            /** Format: int64 */
+            excluded_count: number;
+            items: components["schemas"]["PayrollBankTransferItem"][];
+            excluded: components["schemas"]["PayrollBankTransferExclusion"][];
+        };
+        PayrollBankTransferExclusion: {
+            line_id: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            employee_id?: string | null;
+            employee_name: string;
+            reason: string;
+        };
+        PayrollBankTransferItem: {
+            line_id: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            employee_id?: string | null;
+            employee_number?: string | null;
+            employee_name: string;
+            department?: string | null;
+            bank_account_registered: boolean;
+            /** Format: int64 */
+            net_pay_won: number;
+            payment_memo: string;
+        };
         PayrollCalculationDeduction: {
             code: string;
             label_ko: string;
@@ -28438,6 +29293,36 @@ export interface components {
             /** Format: int64 */
             offset: number;
         };
+        PayrollGlJournalEntry: {
+            /** Format: int64 */
+            line_no: number;
+            account_code: string;
+            account_name_ko: string;
+            account_name_en: string;
+            cost_center: string;
+            /** Format: int64 */
+            debit_won: number;
+            /** Format: int64 */
+            credit_won: number;
+            description: string;
+        };
+        PayrollGlJournalReport: {
+            run_id: components["schemas"]["Uuid"];
+            attribution_month?: string | null;
+            period_start: string;
+            period_end: string;
+            pay_date?: string | null;
+            run_status: string;
+            currency: string;
+            /** Format: int64 */
+            line_count: number;
+            /** Format: int64 */
+            total_debit_won: number;
+            /** Format: int64 */
+            total_credit_won: number;
+            balanced: boolean;
+            entries: components["schemas"]["PayrollGlJournalEntry"][];
+        };
         PayrollLineSummary: {
             /** Format: uuid */
             legal_entity_id?: string | null;
@@ -28481,6 +29366,9 @@ export interface components {
             overtime_pay_won?: number | null;
             /** Format: int64 */
             meal_allowance_won?: number | null;
+            /** Format: int64 */
+            retro_adjustment_won?: number | null;
+            wage_source_kind?: string | null;
             /** Format: int64 */
             taxable_won?: number | null;
             /** Format: int64 */
@@ -28762,6 +29650,33 @@ export interface components {
             adopted: boolean;
             items: components["schemas"]["PayrollRate"][];
         };
+        PayrollRetroAdjustment: {
+            id: components["schemas"]["Uuid"];
+            run_id: components["schemas"]["Uuid"];
+            employee_id: components["schemas"]["Uuid"];
+            employee_display_name: string;
+            employee_number?: string | null;
+            source_period: string;
+            reason: string;
+            /** Format: int64 */
+            delta_base_won: number;
+            /** Format: int64 */
+            delta_overtime_won: number;
+            /** Format: int64 */
+            delta_taxable_won: number;
+            /** Format: int64 */
+            delta_nontaxable_won: number;
+            /** Format: int64 */
+            total_gross_delta_won: number;
+            created_by: components["schemas"]["Uuid"];
+            created_at: components["schemas"]["Timestamp"];
+        };
+        PayrollRetroAdjustmentList: {
+            run_id: components["schemas"]["Uuid"];
+            items: components["schemas"]["PayrollRetroAdjustment"][];
+            /** Format: int64 */
+            total: number;
+        };
         PayrollRunCalcSummary: {
             /** Format: int32 */
             version: number;
@@ -28939,6 +29854,77 @@ export interface components {
             /** Format: date */
             retrieved_on: string;
         };
+        PayrollWageLedgerReport: {
+            run_id: components["schemas"]["Uuid"];
+            attribution_month?: string | null;
+            period_start: string;
+            period_end: string;
+            pay_date?: string | null;
+            run_status: string;
+            statutory_basis: string;
+            /** Format: int64 */
+            employee_count: number;
+            /** Format: int64 */
+            total_gross_won: number;
+            /** Format: int64 */
+            total_deductions_won: number;
+            /** Format: int64 */
+            total_net_won: number;
+            rows: components["schemas"]["PayrollWageLedgerRow"][];
+        };
+        PayrollWageLedgerRow: {
+            line_id: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            employee_id?: string | null;
+            employee_number?: string | null;
+            employee_name: string;
+            birth_date_or_masked_id?: string | null;
+            hire_date?: string | null;
+            department?: string | null;
+            position?: string | null;
+            /** Format: int64 */
+            work_days_hundredths?: number | null;
+            /** Format: int64 */
+            regular_minutes?: number | null;
+            /** Format: int64 */
+            overtime_minutes?: number | null;
+            /** Format: int64 */
+            night_minutes?: number | null;
+            /** Format: int64 */
+            holiday_minutes?: number | null;
+            /** Format: int64 */
+            base_pay_won?: number | null;
+            /** Format: int64 */
+            overtime_pay_won?: number | null;
+            /** Format: int64 */
+            meal_allowance_won?: number | null;
+            /** Format: int64 */
+            retro_adjustment_won?: number | null;
+            /** Format: int64 */
+            other_allowance_won?: number | null;
+            /** Format: int64 */
+            taxable_won?: number | null;
+            /** Format: int64 */
+            gross_won?: number | null;
+            /** Format: int64 */
+            national_pension_won: number;
+            /** Format: int64 */
+            health_insurance_won: number;
+            /** Format: int64 */
+            long_term_care_won: number;
+            /** Format: int64 */
+            employment_insurance_won: number;
+            /** Format: int64 */
+            income_tax_won: number;
+            /** Format: int64 */
+            local_income_tax_won: number;
+            /** Format: int64 */
+            total_deductions_won?: number | null;
+            /** Format: int64 */
+            net_won?: number | null;
+            calculation_status: string;
+            calculation_basis: string;
+        };
         PayrollWageSourceInput: {
             /** Format: uuid */
             employee_id: string;
@@ -28976,6 +29962,8 @@ export interface components {
                     monthly_income_tax_won: number;
                     /** Format: int64 */
                     local_income_tax_won: number;
+                    /** Format: int64 */
+                    certified_taxable_won?: number | null;
                 };
             } & (unknown | unknown);
             reconciliation?: {
@@ -30427,6 +31415,15 @@ export interface components {
         PurchaseStatus: "STATEMENT_ATTACHED" | "REQUEST_SUBMITTED" | "ADMIN_APPROVED" | "EXECUTIVE_PENDING" | "READY_TO_EXECUTE" | "EXECUTED" | "REJECTED";
         /** @enum {string} */
         PurchaseType: "REGULAR" | "ONE_OFF" | "OTHER" | "LEGACY_MANUAL";
+        PutEmployeeRosterFieldValue: {
+            field_id: components["schemas"]["Uuid"];
+            value_text?: string | null;
+            /** Format: uuid */
+            value_choice_id?: string | null;
+        };
+        PutEmployeeRosterFieldsRequest: {
+            values: components["schemas"]["PutEmployeeRosterFieldValue"][];
+        };
         QuoteLine: {
             code: string;
             label: string;
@@ -31476,6 +32473,14 @@ export interface components {
             updated_at: components["schemas"]["Timestamp"];
             media: components["schemas"]["ListingMediaView"][];
         };
+        SaveApprovalPolicyRequest: {
+            due_mode: components["schemas"]["ApprovalDueMode"];
+            default_step_business_days: number;
+            allow_bulk: boolean;
+            allow_return: boolean;
+            allow_delegation: boolean;
+            steps: components["schemas"]["ApprovalPolicyStepInput"][];
+        };
         SaveEvaluationReviewRequest: {
             grade?: components["schemas"]["EvaluationGrade"] | null;
             note?: string | null;
@@ -31510,6 +32515,8 @@ export interface components {
              * @description RFC 3339; must be in the future.
              */
             scheduled_at: string;
+            /** @description Fresh passkey step-up assertion required to schedule disbursement (428 passkey_step_up_required when absent). */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         ScheduleRunItem: {
             run_id: components["schemas"]["Uuid"];
@@ -31714,6 +32721,14 @@ export interface components {
         };
         SetMessengerThreadMuteRequest: {
             muted: boolean;
+        };
+        SetSetupStepOwnerRequest: {
+            /** Format: uuid */
+            owner_user_id?: string | null;
+        };
+        SetSetupStepOwnerResponse: {
+            step_key: string;
+            owner?: components["schemas"]["SetupStepOwner"];
         };
         SetTodoDoneRequest: {
             /** @description Explicit target state (true = done, false = undo). */
@@ -32091,6 +33106,11 @@ export interface components {
             paths: ("one" | "paste" | "import")[];
             can_act: boolean;
             needs: string;
+            owner?: components["schemas"]["SetupStepOwner"];
+        };
+        SetupStepOwner: {
+            user_id: components["schemas"]["Uuid"];
+            display_name: string;
         };
         /** @enum {string} */
         SetupStepState: "todo" | "done" | "attention" | "blocked";
@@ -33161,6 +34181,8 @@ export interface components {
             effectiveDate?: components["schemas"]["Date"];
             reason?: string;
             proposal?: components["schemas"]["OrgProposalOp"][];
+            /** @description Optional optimistic-lock version token from the latest org-change detail; mismatches return 409 lifecycle.refuse.stale_version. */
+            expected_version?: string;
         };
         /** @description At least one of name (RENAME_ORG_UNIT) and parentId (MOVE_ORG_UNIT). */
         UpdateOrgUnitRequest: {
@@ -34070,6 +35092,8 @@ export interface components {
             code?: string | null;
             /** @description Appointed workplace head when set. */
             head?: components["schemas"]["OrgUnitHeadRef"] | null;
+            /** @description Active head appointments (primary, co-head, dated acting) as of the read date. */
+            heads?: components["schemas"]["OrgUnitHeadAppointmentRef"][];
             is_primary: boolean;
             is_head_office: boolean;
             needs_confirmation: boolean;
@@ -38151,6 +39175,110 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listApprovalDelegations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approval delegations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        can_manage: boolean;
+                        /** Format: int64 */
+                        max_days: number;
+                        items: components["schemas"]["ApprovalDelegation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createApprovalDelegation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApprovalDelegationRequest"];
+            };
+        };
+        responses: {
+            /** @description Delegation created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalDelegation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Overlapping active delegation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation refusal */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeApprovalDelegation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delegation revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalDelegation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Delegation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Delegation already revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listBulkApprovalInbox: {
         parameters: {
             query?: {
@@ -38174,6 +39302,66 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["ValidationError"];
+        };
+    };
+    listApprovalPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active approval policies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        can_manage: boolean;
+                        items: components["schemas"]["ApprovalPolicy"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    saveApprovalPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_class: components["schemas"]["ApprovalDocClass"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveApprovalPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved approval policy version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPolicy"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Validation refusal */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listApprovalDocuments: {
@@ -38206,6 +39394,43 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    bulkDecideApprovalDocuments: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalBulkDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Per-item decision results. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalBulkDecisionResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+            /** @description Sanitized approvals.projection_unavailable; includes a support reference. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     getApprovalDocument: {
@@ -38282,6 +39507,15 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+            /** @description Fresh passkey step-up assertion is required (passkey_step_up_required). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Sanitized approvals.projection_unavailable; includes a support reference. */
             500: {
                 headers: {
@@ -38291,6 +39525,59 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    importAttendancePunchBatch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendancePunchBatchImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Dry-run preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendancePunchBatchImportReceipt"];
+                };
+            };
+            /** @description Punch batch imported */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendancePunchBatchImportReceipt"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            /** @description Uploaded punch file exceeds the 8 MiB limit. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                        };
+                    };
+                };
+            };
+            422: components["responses"]["ValidationError"];
         };
     };
     undoAttendanceBatch: {
@@ -38376,6 +39663,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -38531,6 +39819,7 @@ export interface operations {
         parameters: {
             query: {
                 date: string;
+                legal_entity_id?: components["schemas"]["Uuid"];
                 workplace_id?: components["schemas"]["Uuid"];
                 /** @description open this department group (all its rows) */
                 unit_id?: components["schemas"]["Uuid"];
@@ -39024,6 +40313,7 @@ export interface operations {
         parameters: {
             query: {
                 month: string;
+                legal_entity_id?: components["schemas"]["Uuid"];
                 workplace_id?: components["schemas"]["Uuid"];
                 unit_id?: components["schemas"]["Uuid"];
                 cursor?: string;
@@ -39698,6 +40988,62 @@ export interface operations {
                 };
             };
             /** @description JWT verification is not configured, or the database is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    exportAuditLog: {
+        parameters: {
+            query?: {
+                format?: "jsonl" | "csv";
+                limit?: number;
+                /** @description Opaque keyset cursor returned in X-Next-Cursor from the previous page. */
+                cursor?: string;
+                target_type?: string;
+                target_id?: string;
+                actor?: components["schemas"]["Uuid"];
+                trace_id?: string;
+                from?: components["schemas"]["Timestamp"];
+                to?: components["schemas"]["Timestamp"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exported audit log slice in JSONL or CSV format. */
+            200: {
+                headers: {
+                    /** @description Number of audit rows included in this response. */
+                    "X-Export-Count"?: number;
+                    /** @description Opaque cursor to fetch the next page when more rows match the filter. */
+                    "X-Next-Cursor"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Invalid format, limit, cursor, or timestamp range. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Database is not configured for audit access. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -43281,6 +44627,8 @@ export interface operations {
     listEmployees: {
         parameters: {
             query?: {
+                /** @description Optional YYYY-MM-DD effective date to project employment status, placement, and assignment as of that date. */
+                as_of?: string;
                 /** @description Filter by workbook sheet/company name. */
                 company?: string;
                 /** @description Case-insensitive name or employee-number typeahead query. */
@@ -43297,6 +44645,10 @@ export interface operations {
                 identity_review_required?: boolean;
                 /** @description True selects people employed today without a live department (including site-only placement); false selects the complement. */
                 department_missing?: boolean;
+                /** @description True selects employees in an active, unconfirmed probation window (probation_end_date >= today); false selects the complement. */
+                in_probation?: boolean;
+                /** @description True selects employees without a recorded statutory register address; false selects those with an address. */
+                address_missing?: boolean;
                 /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
                 org_unit_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
@@ -43305,6 +44657,10 @@ export interface operations {
                 workplace_id?: components["schemas"]["Uuid"];
                 /** @description One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every status, EXITED included. PRE_HIRE is a pending hire (a future hire date, ONBOARD scheduled). */
                 status?: ("PRE_HIRE" | "ACTIVE" | "ON_LEAVE" | "EXITED" | "UNKNOWN")[];
+                /** @description One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`). */
+                employment_type?: ("REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE")[];
+                /** @description Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial. */
+                chosung?: string;
                 /** @description Exact employee numbers, comma-separated (`employee_number=A-1,A-2`), at most 500 (422 above). Resolves a pasted column in one read. */
                 employee_number?: string[];
                 /** @description Exact employee IDs, comma-separated (`ids=<uuid>,<uuid>`), at most 500 (422 above). */
@@ -43540,6 +44896,8 @@ export interface operations {
     exportEmployeesCsv: {
         parameters: {
             query: {
+                /** @description Optional YYYY-MM-DD effective date to export directory state as of that date. */
+                as_of?: string;
                 /** @description Filter by workbook sheet/company name. */
                 company?: string;
                 /** @description Case-insensitive name or employee-number typeahead query. */
@@ -43597,6 +44955,8 @@ export interface operations {
     getEmployeeFacets: {
         parameters: {
             query?: {
+                /** @description Optional YYYY-MM-DD effective date to compute roster counts as of that date. */
+                as_of?: string;
                 /** @description Filter by workbook sheet/company name. */
                 company?: string;
                 /** @description Case-insensitive name or employee-number typeahead query. */
@@ -43613,6 +44973,10 @@ export interface operations {
                 identity_review_required?: boolean;
                 /** @description true selects employed people without a live department; false selects all other records. Review counts ignore this filter, while total and the other facet groups apply it. */
                 department_missing?: boolean;
+                /** @description true selects employees in an active, unconfirmed probation window; false selects all other records. Review counts ignore this filter, while total and the other facet groups apply it. */
+                in_probation?: boolean;
+                /** @description true selects employees without a recorded statutory register address; false selects all other records. Review counts ignore this filter, while total and the other facet groups apply it. */
+                address_missing?: boolean;
                 /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
                 org_unit_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
@@ -43621,6 +44985,10 @@ export interface operations {
                 workplace_id?: components["schemas"]["Uuid"];
                 /** @description One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every status, EXITED included. */
                 status?: ("ACTIVE" | "ON_LEAVE" | "EXITED" | "UNKNOWN")[];
+                /** @description One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`). */
+                employment_type?: ("REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE")[];
+                /** @description Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial. */
+                chosung?: string;
                 /** @description Exact employee numbers, comma-separated (`employee_number=A-1,A-2`), at most 500 (422 above). Resolves a pasted column in one read. */
                 employee_number?: string[];
                 /** @description YYYY-MM-DD. Only employees whose current contract ends strictly before this date (e.g. tomorrow with status=ACTIVE finds expired contracts of still-active employees). `total` counts the filtered set. */
@@ -44107,6 +45475,32 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    listBulkLifecycleBatches: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bulk lifecycle batch page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkLifecycleBatchPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
         };
     };
     createBulkEmployeeLifecycleEvents: {
@@ -44744,6 +46138,43 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+        };
+    };
+    listEmployeeCorrections: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Field-level correction ledger entries, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeCorrectionPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Invalid cursor or limit. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     changeEmployeeNumber: {
@@ -45980,6 +47411,78 @@ export interface operations {
                 content?: never;
             };
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getEmployeeRosterFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Custom roster field definitions paired with the employee's stored values. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeRosterFieldValuesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putEmployeeRosterFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutEmployeeRosterFieldsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated custom roster field values for the employee. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeRosterFieldValuesResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Attempted to assign a value to a retired custom field or inactive choice. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Value failed definition type validation. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     getEmployeeRrn: {
@@ -55272,6 +56775,63 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    listActionInboxItemComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The item id as served by GET /api/v1/me/action-inbox (kind:uuid). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comments on the inbox item, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionInboxCommentsPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createActionInboxItemComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The item id as served by GET /api/v1/me/action-inbox (kind:uuid). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateActionInboxCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Comment recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionInboxComment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     snoozeMyActionInboxItem: {
         parameters: {
             query?: never;
@@ -57749,6 +59309,51 @@ export interface operations {
             };
         };
     };
+    setSetupStepOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: "entity" | "workplace" | "org" | "approval" | "people" | "passkey" | "employees" | "roles" | "overtime" | "golive";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSetupStepOwnerRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated setup step owner assignment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetSetupStepOwnerResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid step key or inactive/missing account. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     skipSetupStep: {
         parameters: {
             query?: never;
@@ -58866,6 +60471,63 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    endOrgHeadAppointment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndHeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Head appointment ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Appointment not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field validation refusal (valid_to_before_valid_from). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getOrgStructure: {
         parameters: {
             query?: {
@@ -59700,6 +61362,72 @@ export interface operations {
             };
         };
     };
+    reactivateOrgUnit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. A retry with the same key and request replays the first result; the same key with another request is 409 idempotency_key_reused. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgUnitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinnedVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Reactivated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOrgUnitResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Cedar org_unit_manage denies. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description stale_revision, org_unit_not_dissolved, org_unit_change_open, parent_not_active, workplace_closed, name_taken, code_taken, site_is_a_workplace. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field issues: errors[{field, code}]. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listOrgUnits: {
         parameters: {
             query?: never;
@@ -59870,6 +61598,124 @@ export interface operations {
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listOrgUnitHeads: {
+        parameters: {
+            query?: {
+                as_of?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active and historical head appointments for the org unit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointmentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Org unit not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid as_of date. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    appointOrgUnitHead: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointHeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Head appointment recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Cedar org_unit_manage denies. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Org unit not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict (site_is_a_workplace or idempotency_key_reused). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field validation refusal. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     getP1Dispatch: {
@@ -60362,6 +62208,9 @@ export interface operations {
                 offset?: number;
                 pay_group_id?: string;
                 legal_entity_id?: string;
+                workplace_id?: string;
+                attribution_month?: string;
+                sensitive_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -60380,6 +62229,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
         };
     };
     createPayrollRun: {
@@ -60522,6 +62372,37 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    exportPayrollRunBankTransfer: {
+        parameters: {
+            query?: {
+                format?: "json" | "csv";
+                export_purpose?: string;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bank transfer payout batch (JSON or CSV). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBankTransferBatch"];
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     calculatePayrollRun: {
         parameters: {
             query?: never;
@@ -60633,6 +62514,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     attestPayrollDisbursement: {
@@ -60664,6 +62546,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     listPayrollRunExceptions: {
@@ -60726,6 +62609,37 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    exportPayrollRunGlJournal: {
+        parameters: {
+            query?: {
+                format?: "json" | "csv";
+                export_purpose?: string;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Balanced double-entry GL journal (JSON or CSV). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollGlJournalReport"];
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     issuePayrollPayslips: {
         parameters: {
             query?: never;
@@ -60735,7 +62649,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Fresh passkey step-up assertion required to issue payslips (428 passkey_step_up_required when absent). */
+                    step_up?: components["schemas"]["PasskeyStepUpAssertion"];
+                };
+            };
+        };
         responses: {
             /** @description The delivery summary after issuance; the run moves to ISSUED. */
             200: {
@@ -60751,6 +62672,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     getPayrollPayslipDelivery: {
@@ -60851,6 +62773,62 @@ export interface operations {
             };
         };
     };
+    listPayrollRunRetroAdjustments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Retroactive pay adjustments for the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRetroAdjustmentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createPayrollRunRetroAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePayrollRetroAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Retroactive pay adjustment recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRetroAdjustment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     schedulePayrollDisbursement: {
         parameters: {
             query?: never;
@@ -60880,6 +62858,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     submitPayrollRun: {
@@ -60906,6 +62885,37 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    exportPayrollRunWageLedger: {
+        parameters: {
+            query?: {
+                format?: "json" | "csv" | "xlsx";
+                export_purpose?: string;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Wage ledger report (JSON, CSV, or XLSX). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollWageLedgerReport"];
+                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
         };
     };
     listPayrollOvertimeReceipts: {
@@ -69075,6 +71085,124 @@ export interface operations {
                 };
             };
             /** @description Field issues: errors[{field, code}] (head_employee_id: head_unavailable). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listWorkplaceHeads: {
+        parameters: {
+            query?: {
+                as_of?: string;
+            };
+            header?: never;
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active and historical head appointments for the workplace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointmentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Workplace not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid as_of date. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    appointWorkplaceHead: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointHeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Workplace head appointment recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Workplace not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict (workplace_closed, workplace_voided, or idempotency_key_reused). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field validation refusal. */
             422: {
                 headers: {
                     [name: string]: unknown;

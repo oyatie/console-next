@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -15,7 +15,6 @@ import { Field, FieldSet } from "../../../ui/field/field";
 import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
 import { RecordPattern } from "../../../ui/patterns/record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RecordSection } from "../../../ui/record/record-section";
 import { SecNav } from "../../../ui/record/sec-nav";
 import { payslipDraftQuery } from "../api";
@@ -34,15 +33,7 @@ const route = getRouteApi("/app/payroll/employees/$employeeId");
 const won = (amount: number) => t("payroll.employee.won", { amount: fmtNumber(amount) });
 const IDLE_READ: ReadState<true> = { isPending: false, error: null, data: true, refetch: () => undefined };
 
-export function EmployeePayConsole({ baseline }: { baseline: () => ReactNode }) {
-  return (
-    <ExperienceSwitch baseline={baseline}>
-      {() => <EmployeePayConsoleContent baseline={baseline} />}
-    </ExperienceSwitch>
-  );
-}
-
-function EmployeePayConsoleContent({ baseline }: { baseline: () => ReactNode }) {
+export function EmployeePayConsole() {
   const { employeeId } = route.useParams();
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -309,7 +300,6 @@ function EmployeePayConsoleContent({ baseline }: { baseline: () => ReactNode }) 
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

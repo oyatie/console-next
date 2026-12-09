@@ -25,12 +25,6 @@
   },
   {
     "locale": "ko",
-    "id": "empDoc.reg.asOfLocked",
-    "lane": "LMG-TIME",
-    "gap": "991/983"
-  },
-  {
-    "locale": "ko",
     "id": "empDoc.reg.privacy.mask.unserved",
     "lane": "LMG-TIME",
     "gap": "991/983"
@@ -70,12 +64,6 @@
     "id": "empCard.denied.unserved",
     "lane": "LMG-REFUSE",
     "gap": "REFUSE"
-  },
-  {
-    "locale": "en",
-    "id": "empDoc.reg.asOfLocked",
-    "lane": "LMG-TIME",
-    "gap": "991/983"
   },
   {
     "locale": "en",

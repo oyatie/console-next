@@ -25,6 +25,7 @@ pub mod settlement;
 pub mod settlement_store;
 pub mod store;
 pub mod types;
+pub mod weekly_hours;
 
 pub mod guards;
 pub mod hooks;

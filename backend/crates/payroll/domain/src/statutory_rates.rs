@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use crate::{
-    ContributionBasis, ContributionCode, EffectivePeriod, HALF_SHARE_ROUNDING, Instrument,
-    NO_FRACTION_RULE_IN_COLLECTION_ACT, Rounding, RoundingUnit, ShareRule, StatutoryRate,
-    employment_insurance_rate_instrument, fifty_fifty_share_instrument,
+    ContributionBasis, ContributionCode, EffectivePeriod, HEALTH_HALF_SHARE_ROUNDING, Instrument,
+    LONG_TERM_CARE_HALF_SHARE_ROUNDING, NO_FRACTION_RULE_IN_COLLECTION_ACT, Rounding, RoundingUnit,
+    ShareRule, StatutoryRate, employment_insurance_rate_instrument, fifty_fifty_share_instrument,
     long_term_care_fraction_instrument, long_term_care_half_share_instrument,
     national_pension_fraction_instrument, national_pension_rate_instrument,
     national_treasury_fraction_instrument, statutory_instruments_retrieved_on,
@@ -48,7 +48,7 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
                 instrument: national_treasury_fraction_instrument(),
             },
             employee_share: ShareRule::Half {
-                rounding: HALF_SHARE_ROUNDING,
+                rounding: HEALTH_HALF_SHARE_ROUNDING,
             },
             clamp_required: true,
             instrument: Instrument {
@@ -65,7 +65,7 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
                 retrieved_on: statutory_instruments_retrieved_on(),
             },
             share_instrument: Some(fifty_fifty_share_instrument()),
-            provenance: "요율은 2026-01-01 시행본을 eflaw로 직접 읽음 (법령ID 002813, MST 280453, 대통령령 제35931호) — 제44조제1항의 최종 개정은 2025.12.23이며 제36116호(시행 2026-02-19)는 이 조문을 건드리지 않았다. 종전 인용 「제36116호, 시행 2026-02-19」은 이 행의 effective_from(2026-01-01)보다 7주 늦은 문서였다. 50/50 분담(제76조제1항)과 10원 절사(제107조)는 이 행의 effective_from에 시행 중인 슬라이스에서 읽음 — MST 265877, efYd 20250423, 법률 제20505호. 종전 인용 「법률 제21065호」는 시행 2026-01-02로 이 행보다 하루 늦은 슬라이스였다. 총액은 10원 절사 후 상·하한 고시로 클램프하며, 절반 분담의 반올림 단위는 미해결(Q-HALF-SHARE-ROUNDING-UNIT).",
+            provenance: "2026-01-01 NHIA Enforcement Decree Art. 44(1) (Presidential Decree No. 35931, rate 719/10,000), NHIA Art. 76(1) (50/50 split) and Art. 107 / National Treasury Management Act Art. 47(1) (Act No. 20505). Total premium truncates below 10 KRW then clamps to statutory band; employee half-share truncates below 10 KRW (LSA Art. 43 worker protection) and employer absorbs the 10-KRW residual.",
         },
         // Long-term care's basis is the health insurance premium amount, and
         // its ratio is EXACT (9,448/71,900) until Article 9(1)'s round-half-up
@@ -85,7 +85,7 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
                 instrument: long_term_care_fraction_instrument(),
             },
             employee_share: ShareRule::Half {
-                rounding: HALF_SHARE_ROUNDING,
+                rounding: LONG_TERM_CARE_HALF_SHARE_ROUNDING,
             },
             clamp_required: false,
             instrument: Instrument {
@@ -115,7 +115,7 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
                 instrument: long_term_care_fraction_instrument(),
             },
             employee_share: ShareRule::Half {
-                rounding: HALF_SHARE_ROUNDING,
+                rounding: LONG_TERM_CARE_HALF_SHARE_ROUNDING,
             },
             clamp_required: false,
             instrument: Instrument {
@@ -230,14 +230,19 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
             },
             total_rounding: Rounding::Resolved { unit: RoundingUnit::Trunc10, instrument: Instrument { article_ko: national_treasury_fraction_instrument().article_ko, ..health_act } },
             share_instrument: Some(health_act),
-            provenance: "2026-10-27 LSW 20270101 시행본을 읽음. 대통령령 제36675호 제44조제1항 719/10000, 법률 제21687호 제76조제1항 분담·제107조 끝수 확인. 2027 상·하한 고시 UNVERIFIED: 밴드가 없으면 HEALTH_PREMIUM_BAND_MISSING. CTRL-KR-WORKFORCE-001 HOLD.",
+            provenance: "2027 health insurance rate (Presidential Decree No. 36675, 719/10,000; Act No. 21687 Art. 76(1) 50/50 split and Art. 107 Trunc10) paired with provisional 2027 carry-forward health premium band; pay on time and settle any difference once the 2027 band notice is promulgated.",
             ..rates[1]
+        },
+        StatutoryRate {
+            period,
+            provenance: "Provisional 2027 carry-forward of the latest promulgated rate pending 2027 statutory revision; pay on time and settle any difference once revised.",
+            ..rates[3]
         },
         StatutoryRate {
             period,
             instrument: Instrument { url: "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=280527&efYd=20251223", retrieved_on: date!(2026-10-27), ..rates[4].instrument },
             share_instrument: Some(collection_act),
-            provenance: "2026-10-27 LSW lsHstListR.do?lsId=009842 재확인: 최신 시행령 제35935호(20251223) 제12조제1항제2호 18/1000, 근로자 9/1000. 법률 제21472호 20270101 제13조제2항의 보수·2분의 1 부담 확인. 고용노동부 발표 https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19866 의 2027 총 2.0%는 미공포 UNVERIFIED; 2026-12-24 재확인 만료. CTRL-KR-WORKFORCE-001 HOLD.",
+            provenance: "Provisional 2027 carry-forward of Presidential Decree No. 35935 (9/1,000 employee share; Act No. 21472 Art. 13(2)) pending any promulgated 2027 decree revision; pay on time and settle any difference once revised.",
             ..rates[4]
         },
         StatutoryRate {

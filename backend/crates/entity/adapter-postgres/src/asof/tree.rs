@@ -1,6 +1,9 @@
 //! Dated org-unit tree loader and recursive chart nodes.
 use crate::{PgEntityError, Tx};
-use console_entity_application::{OrgStructureNode, OrgUnitHeadRef, ReadPoint};
+use console_entity_application::{
+    OrgStructureNode, OrgUnitHeadAppointmentRef, OrgUnitHeadRef, ReadPoint,
+};
+use console_entity_domain::head_appointments::HeadTargetKind;
 use console_orgchange_domain::{TreeEntry, sibling_cmp};
 use sqlx::Row;
 use std::collections::HashMap;
@@ -13,6 +16,7 @@ pub(crate) struct Unit {
     pub(crate) position: Option<i32>,
     pub(crate) code: Option<String>,
     pub(crate) head: Option<OrgUnitHeadRef>,
+    pub(crate) heads: Vec<OrgUnitHeadAppointmentRef>,
     pub(crate) direct: i64,
     pub(crate) dispatched: i64,
 }
@@ -42,6 +46,7 @@ impl Tree {
             workplace_kind: None,
             code: unit.code.clone(),
             head: unit.head.clone(),
+            heads: unit.heads.clone(),
             headcount: unit.direct + kids.iter().map(|k| k.headcount).sum::<i64>(),
             direct_headcount: unit.direct,
             dispatched_headcount: unit.dispatched
@@ -103,6 +108,7 @@ pub(crate) async fn load(tx: &mut Tx<'_>, point: ReadPoint) -> Result<Tree, PgEn
                 position: r.try_get("position")?,
                 code: text("code"),
                 head,
+                heads: Vec::new(),
                 direct: 0,
                 dispatched: 0,
             },
@@ -126,6 +132,14 @@ pub(crate) async fn load(tx: &mut Tx<'_>, point: ReadPoint) -> Result<Tree, PgEn
                 ))
             })
             .collect::<Result<_, sqlx::Error>>()?;
+    let unit_ids: Vec<Uuid> = units.keys().copied().collect();
+    let mut appointments = crate::head_appointments::active_heads_for_targets_in_tx(
+        tx,
+        HeadTargetKind::OrgUnit,
+        &unit_ids,
+        point,
+    )
+    .await?;
     for (id, unit) in &mut units {
         if let Some(head) = unit.head.as_mut() {
             let person = people.get(&head.employee_id);
@@ -133,6 +147,7 @@ pub(crate) async fn load(tx: &mut Tx<'_>, point: ReadPoint) -> Result<Tree, PgEn
             head.concurrent = person.is_some_and(|p| p.1 != Some(*id))
                 || heads.iter().filter(|h| **h == head.employee_id).count() > 1;
         }
+        unit.heads = appointments.remove(id).unwrap_or_default();
     }
     let mut children: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
     for (id, unit) in &units {

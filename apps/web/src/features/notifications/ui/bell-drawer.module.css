@@ -1,0 +1,131 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+.drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  inline-size: calc(var(--space-6) * 16);
+  max-inline-size: calc(100dvw - var(--space-6));
+  max-block-size: calc(100dvh - var(--space-6) * 3);
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.title {
+  line-height: var(--lh-tight);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.sectionTitle {
+  line-height: var(--lh-tight);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.itemMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.itemText {
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+}
+
+.itemDone {
+  text-decoration: line-through;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-variant-numeric: tabular-nums;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.inlineForm {
+  display: flex;
+  gap: var(--space-1-5);
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1-5);
+}
+
+.input,
+.select {
+  min-width: 0;
+  flex: 1;
+}
+
+.status {
+  line-height: var(--lh-base);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.centerLink {
+  text-decoration: none;
+}
+
+.centerLink:hover {
+  text-decoration: underline;
+}

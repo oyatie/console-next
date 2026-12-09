@@ -22,8 +22,10 @@
 //! fixed, non-secret error code.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod bounded_stream;
 pub mod parse;
 mod session;
+use bounded_stream::{BoundedImapStream, ReadBudget};
 use session::AsyncImapSession;
 pub mod ssrf;
 
@@ -66,10 +68,12 @@ impl AsyncImapClient {
     }
 
     /// Resolve + pin the host, dial the pinned IP, and complete the TLS handshake
-    /// (implicit for 993, STARTTLS for 143). Returns an authenticated session.
+    /// (implicit for 993, STARTTLS for 143). Returns an authenticated session
+    /// wrapped in a [`BoundedImapStream`] alongside its shared read budget.
     async fn open_session(
         config: &ImapTransportConfig,
-    ) -> Result<Session<TlsStream<TcpStream>>, MailServiceError> {
+    ) -> Result<(Session<BoundedImapStream<TlsStream<TcpStream>>>, ReadBudget), MailServiceError>
+    {
         // Defense-in-depth: re-assert the IMAP port allowlist at the transport.
         if !ALLOWED_IMAP_PORTS.contains(&config.port) {
             return Err(MailServiceError::Transport {
@@ -82,7 +86,8 @@ impl AsyncImapClient {
             .map_err(|err| MailServiceError::Transport { code: err.code() })?;
 
         let tls = connect_tls(config, pinned).await?;
-        let client = Client::new(tls);
+        let (stream, read_budget) = BoundedImapStream::new(tls);
+        let client = Client::new(stream);
 
         // LOGIN with the decrypted credential. On failure the tuple's Client half
         // is dropped here (closing the socket); we map to a fixed auth code.
@@ -92,7 +97,7 @@ impl AsyncImapClient {
             .map_err(|_| MailServiceError::Transport {
                 code: "auth_failed",
             })?;
-        Ok(session)
+        Ok((session, read_budget))
     }
 }
 
@@ -255,10 +260,8 @@ impl ImapClient for AsyncImapClient {
         config: &'a ImapTransportConfig,
     ) -> MailFuture<'a, Result<Box<dyn ImapSession>, MailServiceError>> {
         Box::pin(async move {
-            let session = Self::open_session(config).await?;
-            Ok(Box::new(AsyncImapSession {
-                session: Some(session),
-            }) as Box<dyn ImapSession>)
+            let (session, read_budget) = Self::open_session(config).await?;
+            Ok(Box::new(AsyncImapSession::new(session, read_budget)) as Box<dyn ImapSession>)
         })
     }
 
@@ -268,7 +271,7 @@ impl ImapClient for AsyncImapClient {
     ) -> MailFuture<'a, Result<TestConnectionResult, MailServiceError>> {
         Box::pin(async move {
             match Self::open_session(config).await {
-                Ok(mut session) => {
+                Ok((mut session, _budget)) => {
                     // Clean logout; ignore the result (best-effort).
                     let _ = session.logout().await;
                     Ok(TestConnectionResult {

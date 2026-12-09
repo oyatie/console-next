@@ -12,6 +12,7 @@ import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { TextArea } from "../../../ui/field/text-area";
+import { NumberField } from "../../../ui/number-field/number-field";
 import { Pager } from "../../../ui/pager";
 import { ServerPicker } from "../../../ui/server-picker/server-picker";
 import { cancelSchedule, mySchedulesPath, optionsQuery, recordRound, reviseSchedule, scheduleInspection, schedulesPath, type Option, type Schedule, type RoundInput, type ScheduleInput } from "../api";
@@ -86,7 +87,7 @@ export function ScheduleForm({ existing, changed, recover, onClose, onSaved }: C
     <Field label={t("inspection.cycle")} required>{p => <SelectInput {...p} value={cycle} disabled={disabled}
       onChange={e => { const value = cycles.find(c => c === e.target.value); if (value) setCycle(value); }}>
       {cycles.map(c => <option key={c} value={c}>{t(`inspection.cycle.${c}`)}</option>)}</SelectInput>}</Field>
-    <Field label={t("inspection.interval")} required>{p => <TextInput {...p} type="number" min={1} max={2147483647} step={1} disabled={disabled} value={days} onChange={e => setDays(e.target.value)} />}</Field>
+    <Field label={t("inspection.interval")} required>{p => <NumberField {...p} variant="integer" min={1} max={2147483647} step={1} disabled={disabled} value={days} onChange={setDays} />}</Field>
     <DateField label={t("inspection.due")} today={todayKst()} required disabled={disabled} value={date} onChange={setDate} onInvalid={setInvalidDate} />
     <Field label={t("inspection.note")} required={false}>{p => <TextArea {...p} disabled={disabled} value={note} onChange={e => setNote(e.target.value)} />}</Field>
   </Composer>;

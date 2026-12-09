@@ -10,9 +10,10 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::exits::payloads::{build_insurance_loss_payload, exit_statutory_basis};
-use crate::exits::settlement::{build_settlement_calculation, with_ordinary_wage_basis};
+use crate::exits::settlement::with_ordinary_wage_basis;
 use crate::exits::store::load_exit_case_context;
 use crate::exits::types::ExitSettlementInput;
+use crate::exits::weekly_hours::{build_settlement_with_weekly_hours, evaluate_exit_weekly_hours};
 
 pub async fn upsert_exit_settlement_package(
     tx: &mut sqlx::Transaction<'_, Postgres>,
@@ -47,6 +48,9 @@ pub async fn upsert_exit_settlement_package(
         }
         _ => false,
     };
+    let weekly_hours_check =
+        evaluate_exit_weekly_hours(tx, org_uuid, context.employee_id, exit).await?;
+    let under_weekly_hours = !under_service && weekly_hours_check.is_ineligible();
     let (
         package_status,
         service_days,
@@ -60,18 +64,34 @@ pub async fn upsert_exit_settlement_package(
         monthly_ordinary_wage_won,
         ordinary_daily_wage_won,
         statutory_daily_wage_milliwon,
-    ) = build_settlement_calculation(&context, settlement_input.as_ref(), years)?;
+    ) = build_settlement_with_weekly_hours(
+        &context,
+        settlement_input.as_ref(),
+        years,
+        under_weekly_hours,
+    )?;
     let mut statutory_basis = exit_statutory_basis();
-    statutory_basis["calculation_references"] = json!({"rules": [{
+    let mut calc_rules = vec![json!({
         "code": rule.code, "effective_from": rule.effective_from,
         "citation": {"instrument_ko": rule.instrument, "article_ko": rule.article},
-    }]});
-    if under_service {
-        statutory_basis["severance_eligibility"] = json!({
+    })];
+    if let Some(weekly_ref) = weekly_hours_check.rule_reference() {
+        calc_rules.push(weekly_ref);
+    }
+    statutory_basis["calculation_references"] = json!({"rules": calc_rules});
+    let ineligibility_payload = if under_service {
+        Some(json!({
             "outcome": "NOT_ELIGIBLE", "reason": "UNDER_SERVICE_YEARS",
             "threshold": {"num": years, "den": 1}, "rule": rule,
             "as_of": exit.to_string(), "review_required": true,
-        });
+        }))
+    } else if under_weekly_hours {
+        weekly_hours_check.ineligibility_payload(exit)
+    } else {
+        None
+    };
+    if let Some(payload) = ineligibility_payload {
+        statutory_basis["severance_eligibility"] = payload;
         let event = AuditEvent::new(
             None,
             AuditAction::new("employee.exit.severance_eligibility")?,

@@ -50,3 +50,30 @@ test("support approval is a server-catalogued authority with approval wording", 
   expect(html).toContain('aria-label="인사기본 결정"');
   expect(html.match(/type="checkbox"/g)).toHaveLength(2);
 });
+
+test("grouped matrix renders category sections including integrity, fallback domains, search and granted-only switch", () => {
+  const make = (domain: string): AccessCatalogDomain => ({
+    domain,
+    grantable: true,
+    levels: ["view", "edit"],
+    operations: [{ operation: `${domain}::view`, level: "view" }],
+  });
+  const html = renderToStaticMarkup(
+    <PermissionGrid
+      domains={[make("hr_basic"), make("attendance"), make("pay"), make("integrity"), make("order_read"), make("equipment_register"), make("custom_future")]}
+      value={{ integrity: ["view"] }}
+      routed={undefined}
+      onChange={() => {}}
+    />,
+  );
+  expect(html).toContain('type="search"');
+  expect(html).toContain('role="switch"');
+  expect(html).toContain(t("accessGrants.grid.grantedOnly", { count: 1 }));
+  for (const group of ["org_hr", "attendance_leave", "payroll_finance", "governance", "work_ops", "equipment_rental", "other"] as const) {
+    expect(html).toContain(t(`accessGrants.grid.group.${group}`));
+  }
+  expect(html).toContain(t("accessCodes.domain.integrity"));
+  expect(html).toContain("custom_future");
+  expect(html.match(/type="checkbox"/g)).toHaveLength(7);
+  expect(html).not.toContain("aria-pressed");
+});

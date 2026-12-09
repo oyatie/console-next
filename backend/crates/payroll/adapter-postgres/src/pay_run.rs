@@ -765,6 +765,11 @@ mod port_error_kind_tests {
         );
         assert_lifecycle_kind(LifecycleError::ExceptionsOpen(3), ErrorKind::Conflict);
         assert_lifecycle_kind(LifecycleError::SodViolation, ErrorKind::Conflict);
+        assert_lifecycle_kind(LifecycleError::StaleVersion, ErrorKind::Conflict);
+        assert_lifecycle_kind(
+            LifecycleError::ApprovalHeadUnresolved("missing head".into()),
+            ErrorKind::Conflict,
+        );
         assert_lifecycle_kind(LifecycleError::AlreadyResolved, ErrorKind::Conflict);
         assert_lifecycle_kind(
             LifecycleError::LegalGate("missing reviewed_on".into()),

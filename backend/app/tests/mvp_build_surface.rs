@@ -26,6 +26,8 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "payroll",
         "leave",
         "inbox",
+        "notifications",
+        "todos",
         "benefit",
         "compliance-catalog",
         "sales-internal",
@@ -40,6 +42,7 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "evaluation",
         "calendar",
         "consulting",
+        "integrity",
         "collaboration",
         "reporting-boards",
     ] {
@@ -66,6 +69,8 @@ const COMPILED_OUT: &[(&str, &str, &str)] = &[
         "compliance",
         "/api/v1/location-consents/ledger.csv",
     ),
+    #[cfg(not(feature = "integrity"))]
+    ("integrity", "integrity", "/api/v1/integrity/findings"),
     #[cfg(not(feature = "polls"))]
     ("polls", "collaboration", "/api/v1/collaboration/polls"),
     #[cfg(not(feature = "reporting"))]
@@ -84,6 +89,10 @@ const COMPILED_OUT: &[(&str, &str, &str)] = &[
     ("leave", "leave", "/api/v2/me/leave"),
     #[cfg(not(feature = "inbox"))]
     ("inbox", "inbox", "/api/v1/me/inbox-docs"),
+    #[cfg(not(feature = "notifications"))]
+    ("notifications", "notifications", "/api/v1/me/notifications"),
+    #[cfg(not(feature = "todos"))]
+    ("todos", "todos", "/api/v1/me/todos"),
     #[cfg(not(feature = "inventory"))]
     ("inventory", "inventory", "/api/v1/inventory/items"),
     #[cfg(not(feature = "workorder"))]
@@ -196,6 +205,10 @@ async fn build_surface(pool: PgPool) -> Result<(), TestError> {
             let (status, body) = get(&app, "/api/v1/payroll/payslips/me", &token).await?;
             assert_eq!(status, StatusCode::OK, "{body}");
             let (status, body) = get(&app, "/api/v1/me/inbox-docs?filter=payslip", &token).await?;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            let (status, body) = get(&app, "/api/v1/me/notifications", &token).await?;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            let (status, body) = get(&app, "/api/v1/me/todos", &token).await?;
             assert_eq!(status, StatusCode::OK, "{body}");
             let (status, body) = get(&app, "/api/v2/leave/requests", &token).await?;
             assert_eq!(status, StatusCode::OK, "{body}");

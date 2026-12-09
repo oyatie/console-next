@@ -57,7 +57,7 @@
   .cols2 { grid-template-columns: minmax(0, 1fr); }
 }
 
-:where([data-experience]:not([data-experience="baseline"])) [data-pattern="form"] [data-read-region] > div:has(.workplaces) {
+[data-pattern="form"] [data-read-region] > div:has(.workplaces) {
   max-width: none;
 }
 

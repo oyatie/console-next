@@ -13,13 +13,8 @@ import { MonthTab } from "./month-tab";
 const state = vi.hoisted(() => ({
   cursor: 0, people: 1, drafts: {} as Drafts, receipt: false, saveDock: false,
   load: "ready" as "ready" | "loading" | "error" | "refused",
-  experience: "baseline" as "baseline" | "console",
   blocking: 0,
 }));
-vi.mock("../../../experience/dom", async (original) => {
-  const actual = await original<typeof import("../../../experience/dom")>();
-  return { ...actual, useActiveExperienceId: () => state.experience };
-});
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
   return { ...actual, useState: (initial: unknown) => {
@@ -71,7 +66,6 @@ beforeEach(() => {
   state.receipt = false;
   state.saveDock = false;
   state.load = "ready";
-  state.experience = "baseline";
   state.blocking = 0;
 });
 const render = () => renderToStaticMarkup(<MonthTab />);
@@ -92,7 +86,7 @@ test("the save receipt keeps undo without offering a future review queue", () =>
 
 test("populated boards keep navigation without zero-draft save controls", () => {
   const html = render();
-  expect(html).toContain('role="toolbar"');
+  expect(html).toContain('data-pattern="month-grid"');
   expect(html).toContain(t("attendanceRecords.toolbar.prevMonth"));
   expect(html).not.toContain(t("attendanceRecords.toolbar.unsaved", { count: 0, refused: 0 }));
   expect(html).not.toContain(t("attendanceRecords.save.nothing"));
@@ -102,21 +96,30 @@ test("populated boards keep navigation without zero-draft save controls", () => 
 test("the first draft exposes save status and command", () => {
   state.drafts = { "person|2026-10-06": { value: "=", base: null } };
   const html = render();
-  expect(html).toContain(`<span role="status">${t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 })}</span><button`);
+  expect(html).toContain(`role="status"`);
+  expect(html).toContain(`${t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 })}</bdi><button`);
   expect(html).toContain(`>${t("attendanceRecords.toolbar.save")} `);
 });
 
-test("a successful empty month hides its toolbar and keeps schedule assignment", () => {
+test("a successful empty month hides its head filters and keeps schedule assignment", () => {
   state.people = 0;
   const html = render();
-  expect(html).not.toContain('role="toolbar"');
+  expect(html).not.toContain(t("attendanceRecords.toolbar.prevMonth"));
   expect(html).toContain(t("attendanceRecords.empty.toSchedule"));
   expect(html).toContain('class="btn btn--primary"');
 });
 
-test.each(["loading", "error"] as const)("%s preserves the existing toolbar behavior", (load) => {
+test.each(["loading", "error"] as const)("%s keeps the month-grid frame and omits data-dependent filters until rows arrive", (load) => {
   state.load = load;
-  expect(render()).toContain('role="toolbar"');
+  const html = render();
+  expect(html).toContain('data-pattern="month-grid"');
+  expect(html).toContain('id="attendance-month-title"');
+  expect(html).not.toContain(t("attendanceRecords.toolbar.prevMonth"));
+  if (load === "loading") expect(html).toContain('aria-busy="true"');
+  else {
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(t("common.retry"));
+  }
 });
 
 test("opening save without drafts does not mount the save dock", () => {
@@ -131,7 +134,6 @@ test("opening save with a draft mounts the save dock", () => {
 });
 
 test("Console P5 renders MonthGridPattern, 6 StatRow tiles, recognition basis without contrary overtime claim, and disables Month Close when blocking > 0", () => {
-  state.experience = "console";
   state.blocking = 1;
   const html = render();
   expect(html).toContain('data-pattern="month-grid"');
@@ -147,7 +149,6 @@ test("Console P5 renders MonthGridPattern, 6 StatRow tiles, recognition basis wi
 });
 
 test("Console P5 mounts SaveDock inside SidePane when save is open with drafts", () => {
-  state.experience = "console";
   state.saveDock = true;
   state.drafts = { "person|2026-10-06": { value: "=", base: null } };
   const html = render();
@@ -156,8 +157,7 @@ test("Console P5 mounts SaveDock inside SidePane when save is open with drafts",
 });
 
 // Save takes Command or Control in the grid; the hint names the key this system's keyboard has.
-test.each((["baseline", "console"] as const).flatMap(look => [[look, "Win32", "Ctrl+S"], [look, "MacIntel", "⌘S"]] as const))("%s look: on %s the save command's key hint reads %s", (look, platform, hint) => {
-  state.experience = look;
+test.each([["Win32", "Ctrl+S"], ["MacIntel", "⌘S"]] as const)("on %s the save command's key hint reads %s", (platform, hint) => {
   // The hint reads the navigator only inside a page, so the test stands in for both.
   vi.stubGlobal("document", {});
   vi.stubGlobal("navigator", { platform, onLine: true });
@@ -170,17 +170,14 @@ test.each((["baseline", "console"] as const).flatMap(look => [[look, "Win32", "C
 });
 
 test("Console month keeps the jump back to this month beside its month stepper", () => {
-  state.experience = "console";
   expect(render()).toContain(`>${t("attendance.period.thisMonth")}</button>`);
 });
 
-test("Console month keeps the tenant phase line Classic draws beside the title", () => {
-  state.experience = "console";
+test("Console month keeps the tenant phase line beside the title", () => {
   expect(render()).toContain(t("attendance.phase.operating"));
 });
 
 test("a refused Console month names the server's refusal inside its disclosure", () => {
-  state.experience = "console";
   state.load = "refused";
   const html = render();
   expect(html).toContain(t("common.denied.title.plain"));

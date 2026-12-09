@@ -16,7 +16,11 @@ pub const OPENAPI_FRAGMENT: Fragment = Fragment {
     external_schemas: EXTERNAL_SCHEMAS,
 };
 
-const EXTERNAL_SCHEMAS: &[&str] = &["Uuid"];
+const EXTERNAL_SCHEMAS: &[&str] = &[
+    "MobilePasskeyStepUpBinding",
+    "MobilePasskeyStepUpEnvelope",
+    "Uuid",
+];
 
 const PATHS: &[PathItem] = &[
     PathItem {
@@ -35,6 +39,13 @@ const PATHS: &[PathItem] = &[
                 ),
             },
         ],
+    },
+    PathItem {
+        path: "/api/v1/attendance/batches/import",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__attendance__batches__import.post.yaml"),
+        }],
     },
     PathItem {
         path: "/api/v1/attendance/batches/{batch_id}/undo",
@@ -392,6 +403,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/AttendanceCloseAmendmentRequest.yaml"),
     },
     NamedYaml {
+        name: "AttendanceCloseAttestation",
+        body: include_str!("../openapi/schemas/AttendanceCloseAttestation.yaml"),
+    },
+    NamedYaml {
         name: "AttendanceCloseBoard",
         body: include_str!("../openapi/schemas/AttendanceCloseBoard.yaml"),
     },
@@ -746,6 +761,22 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "RaiseAttendanceExceptionRequest",
         body: include_str!("../openapi/schemas/RaiseAttendanceExceptionRequest.yaml"),
+    },
+    NamedYaml {
+        name: "AttendancePlannedVsActual",
+        body: include_str!("../openapi/schemas/AttendancePlannedVsActual.yaml"),
+    },
+    NamedYaml {
+        name: "AttendancePunchBatchImportReceipt",
+        body: include_str!("../openapi/schemas/AttendancePunchBatchImportReceipt.yaml"),
+    },
+    NamedYaml {
+        name: "AttendancePunchBatchImportRequest",
+        body: include_str!("../openapi/schemas/AttendancePunchBatchImportRequest.yaml"),
+    },
+    NamedYaml {
+        name: "AttendancePunchImportRowError",
+        body: include_str!("../openapi/schemas/AttendancePunchImportRowError.yaml"),
     },
     NamedYaml {
         name: "ResolveAttendanceExceptionRequest",

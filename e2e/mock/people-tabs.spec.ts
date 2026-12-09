@@ -6,7 +6,6 @@ import { authz, failure, id, screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
 import { screens } from "../states/registry";
-import { seededExperience } from "../experience";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -45,32 +44,29 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
       const main = page.getByRole("main");
       const nav = main.getByRole("navigation", { name: t("roster.head.title"), exact: true });
       const links = nav.getByRole("link");
-      await expect(links).toHaveText(["명부", "발령", "퇴직 진행"]);
-      const destination = new URL((await links.nth(1).getAttribute("href"))!, page.url());
-      expect(destination.searchParams.get("tab")).toBe("appointments");
-      expect(destination.searchParams.get("sort")).toBe("hire_date");
-      expect(destination.searchParams.get("review")).toBe("identity");
-      expect(destination.hash).toBe("#people-title");
+      await expect(links).toHaveText(["명부", "내 팀", "발령", "퇴직 진행"]);
+      const destination = new URL((await links.nth(2).getAttribute("href"))!, page.url());
+      expect(destination.pathname).toBe("/people/appointments");
       await expect(links.first()).toHaveAttribute("aria-current", "page");
       await expect(main.getByRole("heading", { level: 1, name: t("roster.head.title"), exact: true })).toBeVisible();
-      const history = await page.evaluate(() => window.history.length);
       await links.first().focus();
       await page.keyboard.press("Tab");
       await expect(links.nth(1)).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(links.nth(1)).toHaveAttribute("aria-current", "page");
-      await expect(main.getByText(t("bulk.page.empty.title"), { exact: true })).toBeVisible();
-      await expect(main.getByRole("heading", { name: t("notice.title"), exact: true })).toBeVisible();
-      await expect(page).toHaveURL(/tab=appointments/);
-      expect(new URL(page.url()).searchParams.get("review")).toBe("identity");
-      expect(await page.evaluate(() => window.history.length)).toBe(history);
-      await fits(page, `appointments ${width} ${theme}`);
-      await expectAxe(page, "appointments");
-      await page.screenshot({ path: info.outputPath(`appointments-${width}-${theme}.png`), fullPage: true });
       await page.keyboard.press("Tab");
       await expect(links.nth(2)).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(links.nth(2)).toHaveAttribute("aria-current", "page");
+      await expect(main.getByText(t("bulk.page.empty.title"), { exact: true })).toBeVisible();
+      await expect(main.getByRole("heading", { name: t("notice.title"), exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/\/people\/appointments$/);
+      await fits(page, `appointments ${width} ${theme}`);
+      await expectAxe(page, "appointments");
+      await page.screenshot({ path: info.outputPath(`appointments-${width}-${theme}.png`), fullPage: true });
+      await links.nth(2).focus();
+      await page.keyboard.press("Tab");
+      await expect(links.nth(3)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(links.nth(3)).toHaveAttribute("aria-current", "page");
       await expect(main.getByRole("grid", { name: t("exit.list.title"), exact: true })).toBeVisible();
       const statusSelect = main.getByRole("combobox", { name: t("exit.list.chips"), exact: true });
       const closedButton = main.getByRole("button", { name: new RegExp(t("exit.list.chip.closed")) });
@@ -80,7 +76,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
       } else await closedButton.click();
       await expect(page).toHaveURL(/exitStatus=closed/);
       await page.reload();
-      await expect(links.nth(2)).toHaveAttribute("aria-current", "page");
+      await expect(links.nth(3)).toHaveAttribute("aria-current", "page");
       if (width === 390) await expect(statusSelect).toHaveValue("closed");
       else await expect(closedButton).toHaveAttribute("aria-pressed", "true");
       await fits(page, `exits ${width} ${theme}`);
@@ -88,7 +84,6 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
       await page.screenshot({ path: info.outputPath(`exits-${width}-${theme}.png`), fullPage: true });
       await links.first().click();
       await expect(main.getByRole("grid", { name: "직원", exact: true })).toBeVisible();
-      expect(new URL(page.url()).searchParams.get("sort")).toBe("hire_date");
       await expect(main.locator("h1")).toHaveCount(1);
       await expect(page.locator("main")).toHaveCount(1);
       await fits(page, `roster ${width} ${theme}`);
@@ -100,7 +95,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
 }
 
 for (const first of ["effective", "capability"] as const) for (const refused of [false, true]) {
-test(`the directory waits for both grants with ${first} first and ${refused ? "a refusal" : "a grant and recheck on return"}`, async ({ page, storageState }) => {
+test(`the directory waits for both grants with ${first} first and ${refused ? "a refusal" : "a grant and recheck on return"}`, async ({ page }) => {
   const state = await fixture(page);
   const effective = Promise.withResolvers<void>(), capability = Promise.withResolvers<void>();
   const counts = { effective: 0, capability: 0, employees: 0, facets: 0, inactiveTabs: 0 };
@@ -148,10 +143,10 @@ test(`the directory waits for both grants with ${first} first and ${refused ? "a
     await expect(grid).toBeVisible();
     expect(counts.employees).toBe(1);
     expect(counts.inactiveTabs).toBe(0);
-    expect(layouts).toEqual([seededExperience(storageState) === "baseline" ? "roster-screen" : "roster-console"]);
+    expect(layouts).toEqual(["roster-console"]);
 
     const tabs = page.getByRole("navigation", { name: t("roster.head.title"), exact: true }).getByRole("link");
-    await tabs.nth(1).click();
+    await tabs.nth(2).click();
     await expect(page.getByRole("heading", { name: t("notice.title"), exact: true })).toBeVisible();
     await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/people"), entries: [], is_ops: false } });
     const checked = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/access/me");
@@ -302,7 +297,7 @@ for (const textSize of ["100%", "75%"]) {
       await page.goto("/people?sort=hire_date&review=identity#people-title");
       const main = page.getByRole("main");
       const nav = main.getByRole("navigation", { name: t("roster.head.title"), exact: true });
-      await expect(nav.getByRole("link")).toHaveText(["명부", "발령", "퇴직 진행"]);
+      await expect(nav.getByRole("link")).toHaveText(["명부", "내 팀", "발령", "퇴직 진행"]);
       await nav.evaluate((el, size) => { el.style.fontSize = size; }, textSize);
       await page.evaluate(() => document.fonts.ready);
       const history = await page.evaluate(() => window.history.length);
@@ -347,7 +342,7 @@ for (const [tab, path] of [["roster", "/api/v1/employees"], ["appointments", "/a
       mode = "refused";
       await main.getByRole("button", { name: t("common.retry"), exact: true }).first().click();
       await expect(main.getByText(t("common.denied.title.plain"), { exact: true })).toBeVisible();
-      await expect(main.getByRole("navigation", { name: t("roster.head.title"), exact: true }).getByRole("link")).toHaveCount(3);
+      await expect(main.getByRole("navigation", { name: t("roster.head.title"), exact: true }).getByRole("link")).toHaveCount(4);
       await expect(target).toHaveCount(0);
       expect(state.unexpected).toEqual([]);
     } finally { await page.close(); state.release(); }

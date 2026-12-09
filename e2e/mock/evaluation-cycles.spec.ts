@@ -3,8 +3,8 @@ import { expect, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
-import { experienceState } from "../experience";
 import { test } from "../locale-fixture";
+import { openAppLink } from "../shell";
 import { installFaultClock } from "../states/fault-clock";
 import { screens } from "../states/registry";
 import { AT, authz, failure, id } from "./fixtures";
@@ -26,8 +26,8 @@ async function mount(page: Page, access: { read?: boolean; create?: boolean }, l
   return fixture;
 }
 
-for (const experience of ["baseline","console"] as const) for (const lang of ["ko","en"] as const) test.describe(`${experience} ${lang}`, () => {
-  test.use({ storageState: experienceState(experience), locale: lang === "en" ? "en-US" : "ko-KR" });
+for (const lang of ["ko","en"] as const) test.describe(lang, () => {
+  test.use({ locale: lang === "en" ? "en-US" : "ko-KR" });
   test("register navigation, pagination, record facts and archived selection follow read permission", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const screen = await mount(page, { read: true }, lang);
@@ -40,7 +40,7 @@ for (const experience of ["baseline","console"] as const) for (const lang of ["k
     });
     try {
       await page.goto("/");
-      await page.getByRole("link", { name: t("evaluation.title"), exact: true }).first().click();
+      await openAppLink(page, t("evaluation.title"));
       await expect(page.getByRole("heading", { name: t("evaluation.title"), exact: true })).toBeVisible();
       await expect(page.getByRole("link", { name: t("evaluation.create"), exact: true })).toHaveCount(0);
       await page.getByRole("button", { name: t("common.page.next"), exact: true }).click();
@@ -60,7 +60,7 @@ for (const experience of ["baseline","console"] as const) for (const lang of ["k
   test("creation uses its own permission and command key without a register read", async ({ page }) => {
     await page.setViewportSize({width:1440,height:900});
     const screen = await mount(page, {create:true}, lang);
-    const loseResponse = experience === "console" && lang === "en";
+    const loseResponse = lang === "en";
     const submissions: {key:string|undefined; body:Schema["CreateEvaluationCycleRequest"]}[] = [];
     await mockRoute(page,"post",endpoint,req => {
       const body = req.postDataJSON() as Schema["CreateEvaluationCycleRequest"];
@@ -78,7 +78,7 @@ for (const experience of ["baseline","console"] as const) for (const lang of ["k
     });
     try {
       await page.goto("/");
-      await page.getByRole("link", {name:t("evaluation.create"),exact:true}).first().click();
+      await openAppLink(page, t("evaluation.create"));
       await page.getByRole("textbox", {name:t("evaluation.name")}).fill("Spring check-in");
       await page.getByRole("combobox", {name:t("evaluation.kind")}).selectOption("PROBATION");
       await page.getByRole("textbox", {name:t("evaluation.period")}).fill("2030 Q2");

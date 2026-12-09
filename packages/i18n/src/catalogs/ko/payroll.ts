@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { koPayrollEnterprise } from "../payroll-enterprise/ko";
 import type { enPayroll } from "../en/payroll";
 export const koPayroll: Record<keyof typeof enPayroll, string> = {
+  ...koPayrollEnterprise,
   "payroll.refuse.employee_exited_read_only": "퇴직한 직원의 계약 임금은 등록할 수 없습니다. 인사카드에서 정정을 요청하십시오.",
   "payroll.refuse.contract_wage_exists": "같은 적용 시작일의 계약 임금이 이미 있어 등록하지 않았습니다. 등록된 계약 임금은 변경할 수 없습니다. 새 계약 조건은 근로계약서의 실제 적용 시작일로 등록하십시오.",
   "payroll.refuse.identity_unbound": "요청자 또는 결정자의 본인 정보를 확인할 수 없어 거부했습니다. 계정 관리 권한이 있는 담당자에게 계정을 인사카드에 연결하거나 동일인 확인을 완료해 달라고 요청하십시오.",
@@ -275,6 +277,14 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.home.groups": "급여 그룹 목록",
   "payroll.home.rulesTitle": "급여 그룹 규칙",
   "payroll.home.statusGroups": "급여 그룹 {count, number}개",
+  "payroll.home.filter.allEntities": "전체 법인",
+  "payroll.home.filter.workplace": "사업장",
+  "payroll.home.filter.allWorkplaces": "전체 사업장",
+  "payroll.home.filter.allMonths": "전체 귀속월",
+  "payroll.home.filter.sensitiveOnly": "민감 그룹만",
+  "payroll.home.filter.emptyTitle": "조건에 맞는 급여 그룹이 없습니다",
+  "payroll.home.filter.emptyReason": "법인 또는 민감 그룹 필터를 해제하거나 변경하십시오.",
+  "payroll.home.filter.emptyRunsReason": "선택한 사업장, 귀속월 또는 민감 그룹 조건에 맞는 급여 내역이 없습니다.",
   "payroll.reference.entities": "법인 목록",
   "payroll.reference.detail": "기준 상세",
   "payroll.reference.periodLabel": "적용 기간",

@@ -8,3 +8,6 @@ properties:
   reason:
     type: string
     description: Required for FAILED (a blank reason is rejected with 422).
+  step_up:
+    $ref: '#/components/schemas/PasskeyStepUpAssertion'
+    description: Fresh passkey step-up assertion required to attest disbursement (428 passkey_step_up_required when absent).

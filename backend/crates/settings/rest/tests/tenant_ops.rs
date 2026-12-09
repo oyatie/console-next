@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use console_kernel_core::{BranchScope, OrgId, UserId};
+use std::collections::BTreeSet;
+
+use console_kernel_core::{BranchScope, ErrorKind, OrgId, UserId};
 use console_platform_authz::access::{NodeKind, ScopeGrant};
-use console_platform_authz::{Feature, Principal};
+use console_platform_authz::{Feature, Principal, Role};
 use console_settings_application::ChangeFacts;
 use console_settings_domain::code_lists::ReasonDomain;
 use console_settings_domain::{Direction, SettingKey};
+use console_settings_rest::authorize_history;
 use console_settings_rest::authz::{authorize_change, authorize_manage};
 use uuid::Uuid;
 
@@ -48,11 +51,46 @@ fn ops_policy_overrides_scope_grants_but_keeps_step_up_and_closed_domains() {
         facts.step_up = true;
         assert!(authorize_change(&principal, &facts).is_ok());
     }
+    assert!(authorize_history(&principal).is_ok());
     assert!(authorize_manage(&principal, Some(ReasonDomain::OrgChangeReason)).is_ok());
+    assert!(authorize_manage(&principal, None).is_ok());
     assert_eq!(
         authorize_manage(&principal, Some(ReasonDomain::Exception))
             .unwrap_err()
             .code,
         Some("reason_domain_closed")
     );
+}
+
+#[test]
+fn legacy_super_admin_and_scoped_settings_grants_cannot_read_tenant_wide_history_or_stats() {
+    let legacy_admin = Principal::new(
+        UserId::new(),
+        OrgId::one(),
+        BTreeSet::from([Role::SuperAdmin]),
+        BranchScope::All,
+    );
+    for got in [
+        authorize_history(&legacy_admin),
+        authorize_manage(&legacy_admin, None),
+    ] {
+        let err = got.unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Forbidden);
+        assert_eq!(err.code, None);
+    }
+
+    let settings_scoped = Principal::new(
+        UserId::new(),
+        OrgId::one(),
+        BTreeSet::from([Role::Member]),
+        BranchScope::All,
+    )
+    .with_scope_grants(vec![ScopeGrant {
+        feature: Feature::SettingsManage,
+        kind: NodeKind::LegalEntity,
+        id: Uuid::new_v4(),
+    }]);
+    let history_err = authorize_history(&settings_scoped).unwrap_err();
+    assert_eq!(history_err.kind, ErrorKind::Forbidden);
+    assert_eq!(history_err.code, Some("scope_tenant_wide_only"));
 }

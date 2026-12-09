@@ -20,6 +20,7 @@ const EXTERNAL_SCHEMAS: &[&str] = &[
     "ActorKind",
     "AddressSource",
     "AuditLastChange",
+    "BulkLifecycleBatchPage",
     "Date",
     "EndOffer",
     "ErrorBody",
@@ -102,6 +103,13 @@ const PATHS: &[PathItem] = &[
         operations: &[Operation {
             method: "get",
             body: include_str!("../openapi/paths/api__v1__approvals.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/approvals/bulk-decision",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__approvals__bulk-decision.post.yaml"),
         }],
     },
     PathItem {
@@ -430,12 +438,20 @@ const PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/v1/employees/lifecycle-events/bulk",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../openapi/paths/api__v1__employees__lifecycle-events__bulk.post.yaml"
-            ),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__lifecycle-events__bulk.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__lifecycle-events__bulk.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/employees/lifecycle-events/bulk/jobs/{job_id}",
@@ -1248,6 +1264,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AppointmentNoticeSummary",
         body: include_str!("../openapi/schemas/AppointmentNoticeSummary.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalBulkDecisionRequest",
+        body: include_str!("../openapi/schemas/ApprovalBulkDecisionRequest.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalBulkDecisionResponse",
+        body: include_str!("../openapi/schemas/ApprovalBulkDecisionResponse.yaml"),
     },
     NamedYaml {
         name: "ApprovalDecisionReceipt",

@@ -40,9 +40,9 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
-// The base token's 32 px, then a smaller and a larger row, as a visual style or a container would set them.
+// The base token's 28 px, then a smaller and a larger row, as a container would set them.
 test.each([null, 24, 40])("virtual rows are placed by the compact row height the CSS gives (%s px)", async row => {
-  const height = row ?? 32;
+  const height = row ?? 28;
   const grid = page.getByRole("grid", { name: "October" });
   const scroller = grid.locator("..");
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}grid-test${row ? `?row=${row}` : ""}`, grid.getByText("Person 1", { exact: true }));
@@ -107,8 +107,8 @@ test.each([390, 180])("a grid with one total column keeps it at the right edge o
   }, to);
   const { end } = await total(0);
   // Ten days do not fit: the box scrolls sideways.
-  expect(end).toBeGreaterThan(100);
-  for (const to of [0, 100, end]) await expect.poll(async () => (await total(to)).ends, { message: `scrolled to ${to}` }).toEqual([0, 0]);
+  expect(end).toBeGreaterThan(40);
+  for (const to of [0, Math.round(end / 2), end]) await expect.poll(async () => (await total(to)).ends, { message: `scrolled to ${to}` }).toEqual([0, 0]);
 });
 
 // At least eight rows fewer than the box was scrolled past: until the box reports its new scroll, no person row is drawn.

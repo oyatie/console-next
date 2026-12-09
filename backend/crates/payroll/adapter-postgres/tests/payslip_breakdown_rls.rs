@@ -243,6 +243,12 @@ async fn bank_flag_search_breakdown_and_invalid_amounts_work_with_rls(pool: PgPo
             assert_eq!(ok_line.overtime_pay_won, Some(200_000));
             assert_eq!(ok_line.meal_allowance_won, Some(200_000));
             assert_eq!(ok_line.taxable_won, Some(2_800_000));
+            // 4-insurance deductions use taxable_won (2,800,000), excluding non-taxable
+            // meal allowance (200,000), while gross_won (3,000,000) and net_won include it:
+            //   NPS 133,000 + NHIS 100,660 + LTC 13,220 + EI 25,200 + tax 80,000 + local 8,000 = 360,080.
+            assert_eq!(ok_line.gross_won, Some(3_000_000));
+            assert_eq!(ok_line.total_deductions_won, Some(360_080));
+            assert_eq!(ok_line.net_won, Some(2_639_920));
 
             let bad_line = detail
                 .lines

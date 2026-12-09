@@ -72,10 +72,10 @@
   gap: var(--space-2);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .plainLink {
+.plainLink {
   text-decoration: none;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .plainLink:hover {
+.plainLink:hover {
   text-decoration: underline;
 }

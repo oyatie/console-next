@@ -3,7 +3,6 @@ import { expect, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { t } from "@console/i18n";
 import { fits } from "../a11y";
-import { experienceState } from "../experience";
 import { test } from "../locale-fixture";
 import { screens } from "../states/registry";
 import { AT, authz, failure, id } from "./fixtures";
@@ -28,8 +27,8 @@ async function mount(page: Page, lang: string, caps: string[], branch?: string) 
 }
 
 const read = "served_compliance_catalog", manage = "served_compliance_catalog_manage";
-for (const style of ["baseline","console"] as const) for (const locale of ["ko","en"] as const) test.describe(`${style} ${locale}`, () => {
-  test.use({ storageState: experienceState(style), locale: locale === "ko" ? "ko-KR" : "en-US" });
+for (const locale of ["ko","en"] as const) test.describe(locale, () => {
+  test.use({ locale: locale === "ko" ? "ko-KR" : "en-US" });
   test("catalog pages and the selected framework's controls preserve scope", async ({page})=>{
     const screen = await mount(page,locale,[read]);
     const rows = Array.from({length:26},(_,i)=>frame(601+i));

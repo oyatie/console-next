@@ -310,8 +310,8 @@
   {
    "record": "HR.person_record_import_batch",
    "op": "create",
-   "lane": "unit: crud-g42 (orchestra; section import)",
-   "why": "인사카드 section import has no UI"
+   "lane": "unit: ra-reach-hr-import (orchestra; reach from the record page)",
+   "why": "section import UI ships at /people/records/import; no action on the record's own page found within two interactions"
   }
  ],
  "operations": {
@@ -434,11 +434,6 @@
    "lane": "E3a",
    "reason": "E3a owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
    "when": "mvp"
-  },
-  "GET /api/v1/me/todos": {
-   "lane": "MAT-PARITY",
-   "reason": "할 일 board is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
   },
   "GET /api/v1/me/workbench": {
    "lane": "H2",
@@ -649,16 +644,6 @@
    "lane": "H1",
    "reason": "H1 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
    "when": "mvp"
-  },
-  "POST /api/v1/me/todos": {
-   "lane": "MAT-PARITY",
-   "reason": "할 일 board is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
-  },
-  "POST /api/v1/me/todos/{todoId}/done": {
-   "lane": "MAT-PARITY",
-   "reason": "할 일 board is ideal scope, outside the MVP; units/maturity/plan.md §3–4.",
-   "when": "ideal"
   },
   "POST /api/v1/org-structure/units": {
    "lane": "O4b",

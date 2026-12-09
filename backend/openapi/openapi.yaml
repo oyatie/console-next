@@ -4389,6 +4389,95 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/approval-delegations:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [settings]
+      operationId: listApprovalDelegations
+      summary: List approval delegations
+      description: Returns the caller's own delegations, or all tenant delegations for settings managers.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Approval delegations
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, can_manage, max_days]
+                properties:
+                  can_manage:
+                    type: boolean
+                  max_days:
+                    type: integer
+                    format: int64
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApprovalDelegation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [settings]
+      operationId: createApprovalDelegation
+      summary: Create an approval delegation
+      description: Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user. Bounded by approval.delegation.max_days.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApprovalDelegationRequest'
+      responses:
+        '201':
+          description: Delegation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalDelegation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Overlapping active delegation
+        '422':
+          description: Validation refusal
+  /api/v1/approval-delegations/{id}/revoke:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [settings]
+      operationId: revokeApprovalDelegation
+      summary: Revoke an active approval delegation
+      description: Delegators may revoke their own delegations; settings managers may revoke any tenant delegation.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Delegation revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalDelegation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Delegation not found
+        '409':
+          description: Delegation already revoked
   /api/v1/approval-inbox/bulk-tasks:
     get:
       tags:
@@ -4422,6 +4511,71 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/approval-policies:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["settings:view"], "scope": "tenant"}
+      tags: [settings]
+      operationId: listApprovalPolicies
+      summary: List active approval policies for all document classes
+      description: Returns the active approval policy version for each document class, filling code defaults for unconfigured classes.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Active approval policies
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, can_manage]
+                properties:
+                  can_manage:
+                    type: boolean
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApprovalPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/approval-policies/{doc_class}:
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["settings:edit"], "scope": "tenant"}
+      tags: [settings]
+      operationId: saveApprovalPolicy
+      summary: Save a new active approval policy version for a document class
+      description: Deactivates the prior policy version and inserts version + 1 with ordered route steps.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: doc_class
+          required: true
+          schema:
+            $ref: '#/components/schemas/ApprovalDocClass'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveApprovalPolicyRequest'
+      responses:
+        '200':
+          description: Saved approval policy version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Validation refusal
   /api/v1/approvals:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -4452,6 +4606,37 @@ paths:
         '422': {$ref: '#/components/responses/ValidationError'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/approvals/bulk-decision:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [org]
+      operationId: bulkDecideApprovalDocuments
+      summary: Decide multiple approval documents in one batch
+      security: [{bearerAuth: []}]
+      description: >-
+        Enforces tenant bulk-approval and step-up policy independently per item. Ineligible or
+        step-up-required items return REFUSED without aborting valid items in the batch.
+        Each valid item executes through the same single-document decision command and audit trail.
+      parameters:
+      - {name: Idempotency-Key, in: header, required: false, schema: {type: string, minLength: 16, maxLength: 200}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApprovalBulkDecisionRequest'}
+      responses:
+        '200':
+          description: Per-item decision results.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalBulkDecisionResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500':
+          description: Sanitized approvals.projection_unavailable; includes a support reference.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorBody'}
   /api/v1/approvals/{id}:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -4489,14 +4674,14 @@ paths:
       summary: Decide the step of an approval document that awaits the caller
       security: [{bearerAuth: []}]
       description: >-
-        An adapter over the source's own decision command (org change: decideOrgChangeApprovalStep), taken only where
-        the document read offered my_actions.kind approve. Hidden and absent documents return the read's not_found
-        first. A seen_fingerprint that no longer matches, or a source version that moved before the command ran,
-        returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409
-        approval_decision_unavailable. The source command then re-checks authority, separation of duties and step
-        order and answers with its own codes. REJECT requires a reason_code of the org_change_reject catalog, with a
-        note where the code requires one; the note and the opinion are both kept in the step's memo. RETURN is 422:
-        no source takes a return yet. A repeated Idempotency-Key answers 409 command_applied.
+        An adapter over the source's own decision command, taken only where the document read offered my_actions.kind
+        approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a
+        source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides
+        nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey
+        step-up (payroll runs or step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a
+        failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective
+        catalog domain, with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key
+        answers 409 command_applied.
       parameters:
       - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID from the inbox.}
       - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 200}}
@@ -4520,11 +4705,54 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorBody'}
         '422': {$ref: '#/components/responses/ValidationError'}
+        '428':
+          description: Fresh passkey step-up assertion is required (passkey_step_up_required).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorBody'}
         '500':
           description: Sanitized approvals.projection_unavailable; includes a support reference.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorBody'}
+  /api/v1/attendance/batches/import:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [attendance]
+      operationId: importAttendancePunchBatch
+      summary: Parse CSV or XLSX punch rows into an IMPORT/DEVICE_FILE batch with integer-minute KST precision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, minLength: 16, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttendancePunchBatchImportRequest' }
+      responses:
+        '200': { description: Dry-run preview, idempotent replay, refused commit, or no-op report, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
+        '201': { description: Punch batch imported, content: { application/json: { schema: { $ref: '#/components/schemas/AttendancePunchBatchImportReceipt' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Uploaded punch file exceeds the 8 MiB limit.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: { type: string }
+                      message: { type: string }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/batches/{batch_id}/undo:
     post:
       tags: [attendance]
@@ -4567,6 +4795,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/v1/attendance/closes/preflight:
     post:
@@ -4651,6 +4880,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
+        - { name: legal_entity_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: unit_id, in: query, required: false, description: open this department group (all its rows), schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: issues_only, in: query, required: false, schema: { type: boolean } }
@@ -4900,6 +5130,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: month, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+        - { name: legal_entity_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: unit_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: cursor, in: query, required: false, schema: { type: string } }
@@ -5330,6 +5561,109 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '503':
           description: JWT verification is not configured, or the database is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/audit/export:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "audit:view", "scope": "any"}
+      tags:
+        - audit
+      operationId: exportAuditLog
+      summary: Cursor-paginated SIEM export of audit log records (JSONL or CSV)
+      description: Exports append-only audit records visible to the caller's branch scope in JSONL or RFC 4180 CSV format
+        with keyset cursor pagination (X-Next-Cursor) and filter preservation. The export itself is recorded as an audit.export
+        event in the same transaction.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - jsonl
+          - csv
+          default: jsonl
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 1000
+          default: 500
+      - name: cursor
+        in: query
+        required: false
+        description: Opaque keyset cursor returned in X-Next-Cursor from the previous page.
+        schema:
+          type: string
+      - name: target_type
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: target_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: actor
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: trace_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Timestamp'
+      - name: to
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Timestamp'
+      responses:
+        '200':
+          description: Exported audit log slice in JSONL or CSV format.
+          headers:
+            X-Export-Count:
+              description: Number of audit rows included in this response.
+              schema:
+                type: integer
+            X-Next-Cursor:
+              description: Opaque cursor to fetch the next page when more rows match the filter.
+              schema:
+                type: string
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Invalid format, limit, cursor, or timestamp range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: Database is not configured for audit access.
           content:
             application/json:
               schema:
@@ -9065,6 +9399,13 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Optional YYYY-MM-DD effective date to project employment status, placement, and assignment as of that date.
       - name: company
         in: query
         required: false
@@ -9108,6 +9449,18 @@ paths:
         schema:
           type: boolean
         description: True selects people employed today without a live department (including site-only placement); false selects the complement.
+      - name: in_probation
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: True selects employees in an active, unconfirmed probation window (probation_end_date >= today); false selects the complement.
+      - name: address_missing
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: True selects employees without a recorded statutory register address; false selects those with an address.
       - name: org_unit_id
         in: query
         required: false
@@ -9144,6 +9497,32 @@ paths:
             - UNKNOWN
         description: One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every status,
           EXITED included. PRE_HIRE is a pending hire (a future hire date, ONBOARD scheduled).
+      - name: employment_type
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - REGULAR
+            - CONTRACT
+            - PART_TIME
+            - INTERN
+            - DAILY
+            - EXECUTIVE
+            - DISPATCHED_IN
+            - OUTSOURCED_ON_SITE
+            - FREELANCE
+        description: One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`).
+      - name: chosung
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial.
       - name: employee_number
         in: query
         required: false
@@ -9487,6 +9866,13 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Optional YYYY-MM-DD effective date to export directory state as of that date.
       - name: company
         in: query
         required: false
@@ -9633,6 +10019,13 @@ paths:
       security:
       - bearerAuth: []
       parameters:
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Optional YYYY-MM-DD effective date to compute roster counts as of that date.
       - name: company
         in: query
         required: false
@@ -9677,6 +10070,20 @@ paths:
           type: boolean
         description: true selects employed people without a live department; false selects all other records. Review
           counts ignore this filter, while total and the other facet groups apply it.
+      - name: in_probation
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true selects employees in an active, unconfirmed probation window; false selects all other records. Review
+          counts ignore this filter, while total and the other facet groups apply it.
+      - name: address_missing
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true selects employees without a recorded statutory register address; false selects all other records. Review
+          counts ignore this filter, while total and the other facet groups apply it.
       - name: org_unit_id
         in: query
         required: false
@@ -9708,6 +10115,32 @@ paths:
             enum: [ACTIVE, ON_LEAVE, EXITED, UNKNOWN]
         description: One employment status or a comma-separated list (`status=ACTIVE,ON_LEAVE`). Omitted means every
           status, EXITED included.
+      - name: employment_type
+        in: query
+        required: false
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - REGULAR
+            - CONTRACT
+            - PART_TIME
+            - INTERN
+            - DAILY
+            - EXECUTIVE
+            - DISPATCHED_IN
+            - OUTSOURCED_ON_SITE
+            - FREELANCE
+        description: One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`).
+      - name: chosung
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Korean Hangul initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E), matching names whose first syllable begins with that initial.
       - name: employee_number
         in: query
         required: false
@@ -10376,6 +10809,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/employees/lifecycle-events/bulk:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "hr"}
+      tags:
+        - employees
+      operationId: listBulkLifecycleBatches
+      summary: List bulk employee lifecycle appointment batches
+      description: Keyset-paginated list of bulk lifecycle event batches with per-status counts and void eligibility.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Bulk lifecycle batch page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkLifecycleBatchPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       x-console-authz: {"action": "bulk_appointment", "scope": "tenant"}
       tags:
@@ -11266,6 +11736,53 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/employees/{id}/corrections:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - employees
+      operationId: listEmployeeCorrections
+      summary: Field-level correction ledger for an employee (audited read)
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Field-level correction ledger entries, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeCorrectionPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid cursor or limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/employees/{id}/employee-number:
     post:
       tags:
@@ -13031,6 +13548,79 @@ paths:
           description: reveal_rate_limited — retry after the rolling one-hour window.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/employees/{id}/roster-fields:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - employees
+      operationId: getEmployeeRosterFields
+      summary: Read persisted custom roster field values for one employee
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Custom roster field definitions paired with the employee's stored values.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeRosterFieldValuesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - employees
+      operationId: putEmployeeRosterFields
+      summary: Upsert or clear custom roster field values for one employee
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutEmployeeRosterFieldsRequest'
+      responses:
+        '200':
+          description: Updated custom roster field values for the employee.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeRosterFieldValuesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Attempted to assign a value to a retired custom field or inactive choice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Value failed definition type validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/employees/{id}/rrn:
     get:
       tags:
@@ -21663,6 +22253,73 @@ paths:
           $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/me/action-inbox/items/{id}/comments:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - me
+      operationId: listActionInboxItemComments
+      summary: List append-only comments on an action inbox item
+      description: Returns comments on an item resolved through the caller's own action inbox access scope.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The item id as served by GET /api/v1/me/action-inbox (kind:uuid).
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Comments on the inbox item, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionInboxCommentsPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - me
+      operationId: createActionInboxItemComment
+      summary: Append a comment to an action inbox item
+      description: Records an append-only comment on an item resolved through the caller's own action inbox access scope.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The item id as served by GET /api/v1/me/action-inbox (kind:uuid).
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateActionInboxCommentRequest'
+      responses:
+        '201':
+          description: Comment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionInboxComment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/me/action-inbox/items/{id}/snooze:
     delete:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -24268,6 +24925,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/onboarding/steps/{key}/owner:
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - onboarding
+      operationId: setSetupStepOwner
+      summary: Assign or clear the persisted owner account for a setup step
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - entity
+          - workplace
+          - org
+          - approval
+          - people
+          - passkey
+          - employees
+          - roles
+          - overtime
+          - golive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetSetupStepOwnerRequest'
+      responses:
+        '200':
+          description: Updated setup step owner assignment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetSetupStepOwnerResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Invalid step key or inactive/missing account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/onboarding/steps/{step}/skip:
     post:
       tags:
@@ -25635,6 +26345,62 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/org-heads/{appointmentId}/end:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: endOrgHeadAppointment
+      summary: End an active org-unit or workplace head appointment
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent.
+        schema:
+          type: string
+          format: uuid
+      - name: appointmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EndHeadRequest'
+      responses:
+        '200':
+          description: Head appointment ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Appointment not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Field validation refusal (valid_to_before_valid_from).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/org-structure:
     get:
       x-console-authz: {"permission": "OrgChangeRead", "scope": "entity"}
@@ -26431,6 +27197,72 @@ paths:
           description: Unit is not visible in the authorized snapshot.
         '422':
           description: Invalid temporal coordinates.
+  /api/v1/org-structure/units/{orgUnitId}/reactivate:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: reactivateOrgUnit
+      summary: Restore a dissolved department with a new active revision (either phase)
+      description: Restores a dissolved department after go-live (or during setup) by appending a new active revision
+        pinned to expected_version. Verifies the parent unit is active, its workplace is open, no open org change holds
+        the unit, and neither the sibling name nor active department code collides. Audited as org_unit.reactivate.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+          key with another request is 409 idempotency_key_reused.
+        schema:
+          type: string
+          format: uuid
+      - name: orgUnitId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinnedVersionRequest'
+      responses:
+        '200':
+          description: Reactivated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupOrgUnitResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Cedar org_unit_manage denies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: stale_revision, org_unit_not_dissolved, org_unit_change_open, parent_not_active, workplace_closed, name_taken, code_taken, site_is_a_workplace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: 'Field issues: errors[{field, code}].'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/org-units:
     get:
       x-console-authz: {"permission": "OrgChangeRead", "scope": "capability"}
@@ -26634,6 +27466,116 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/org-units/{id}/heads:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: listOrgUnitHeads
+      summary: List active and historical head appointments of an org unit
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Active and historical head appointments for the org unit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Org unit not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Invalid as_of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: appointOrgUnitHead
+      summary: Appoint a primary, co-head, or dated acting head for an org unit
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent.
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointHeadRequest'
+      responses:
+        '201':
+          description: Head appointment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Cedar org_unit_manage denies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Org unit not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Conflict (site_is_a_workplace or idempotency_key_reused).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Field validation refusal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/p1-dispatches/{dispatchId}:
     get:
       tags:
@@ -27128,6 +28070,23 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: workplace_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: attribution_month
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+      - name: sensitive_only
+        in: query
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: Page of payroll draft runs, newest period first. Runs of pay groups the caller may not read are left out of the page and its total.
@@ -27139,6 +28098,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "pay:edit", "scope": "entity"}
@@ -27251,6 +28212,53 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/payroll/runs/{id}/bank-transfer-export:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: exportPayrollRunBankTransfer
+      summary: Export bank transfer payout batch for an approved or later run, excluding HELD and blocked lines (audited)
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [json, csv]
+      - name: export_purpose
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Bank transfer payout batch (JSON or CSV).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollBankTransferBatch'
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/calculate:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -27385,6 +28393,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/disbursement/attest:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -27423,6 +28433,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/exceptions:
     get:
       x-console-authz: {"permission": "pay:view", "scope": "tenant"}
@@ -27509,6 +28521,53 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/payroll/runs/{id}/gl-journal-export:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: exportPayrollRunGlJournal
+      summary: Export balanced double-entry payroll GL journal by cost center and statutory account (audited)
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [json, csv]
+      - name: export_purpose
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Balanced double-entry GL journal (JSON or CSV).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollGlJournalReport'
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/issue-payslips:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -27524,6 +28583,16 @@ paths:
         required: true
         schema:
           $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                step_up:
+                  $ref: '#/components/schemas/PasskeyStepUpAssertion'
+                  description: Fresh passkey step-up assertion required to issue payslips (428 passkey_step_up_required when absent).
       responses:
         '200':
           description: The delivery summary after issuance; the run moves to ISSUED.
@@ -27541,6 +28610,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/payslip-delivery:
     get:
       x-console-authz: {"permission": "pay:view", "scope": "tenant"}
@@ -27640,6 +28711,73 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {description: The proposal or payroll calculation changed.}
         '422': {description: The submitted professional validation is incomplete or does not apply.}
+  /api/v1/payroll/runs/{id}/retro-adjustments:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: listPayrollRunRetroAdjustments
+      summary: List retroactive pay adjustments attached to a payroll run (audited read)
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Retroactive pay adjustments for the run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollRetroAdjustmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: createPayrollRunRetroAdjustment
+      summary: Record an append-only retroactive pay adjustment for a run line (folded into calculation)
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePayrollRetroAdjustmentRequest'
+      responses:
+        '201':
+          description: Retroactive pay adjustment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollRetroAdjustment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/schedule-disbursement:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -27678,6 +28816,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
   /api/v1/payroll/runs/{id}/submit:
     post:
       x-console-authz: {"permission": "pay:edit", "scope": "tenant"}
@@ -27709,6 +28849,55 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/payroll/runs/{id}/wage-ledger:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permission": "pay:view", "scope": "tenant"}
+      tags:
+      - payroll
+      operationId: exportPayrollRunWageLedger
+      summary: Export the statutory wage ledger (LSA Art. 48) as JSON, CSV, or XLSX (audited with export_purpose)
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [json, csv, xlsx]
+      - name: export_purpose
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Wage ledger report (JSON, CSV, or XLSX).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayrollWageLedgerReport'
+            text/csv:
+              schema:
+                type: string
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v1/payroll/runs/{id}/wage-sources:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -36333,6 +37522,116 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workplaces/{workplaceId}/heads:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: listWorkplaceHeads
+      summary: List active and historical head appointments of a workplace
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: workplaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Active and historical head appointments for the workplace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Workplace not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Invalid as_of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: appointWorkplaceHead
+      summary: Appoint a primary, co-head, or dated acting head for a workplace
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent.
+        schema:
+          type: string
+          format: uuid
+      - name: workplaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointHeadRequest'
+      responses:
+        '201':
+          description: Workplace head appointment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Workplace not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Conflict (workplace_closed, workplace_voided, or idempotency_key_reused).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Field validation refusal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/workplaces/{workplaceId}/insurance:
     put:
       tags:
@@ -37682,6 +38981,7 @@ components:
       - appointment
       - exit
       - attendance
+      - leave
       - pay
       - bank
       - evaluation
@@ -37691,6 +38991,7 @@ components:
       - notice
       - access
       - audit
+      - integrity
       - settings
       - exceptions
       - retention
@@ -38666,6 +39967,7 @@ components:
           - appointment
           - exit
           - attendance
+          - leave
           - pay
           - bank
           - evaluation
@@ -38675,6 +39977,7 @@ components:
           - notice
           - access
           - audit
+          - integrity
           - settings
           - exceptions
           - retention
@@ -38847,6 +40150,39 @@ components:
         id: { type: string, format: uuid }
         label: { type: string }
         kind: { type: string, enum: [automation, policy] }
+    ActionInboxComment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - id
+      - item_id
+      - author_id
+      - body
+      - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        item_id:
+          type: string
+        author_id:
+          $ref: '#/components/schemas/Uuid'
+        author_name:
+          type: string
+        body:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    ActionInboxCommentsPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActionInboxComment'
     ActionInboxDoneItem:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -39632,6 +40968,40 @@ components:
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/AccessGrant'}}
         operation_id: {$ref: '#/components/schemas/Uuid'}
+    AppointHeadRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - employee_id
+      - head_role
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        head_role:
+          $ref: '#/components/schemas/HeadRole'
+        valid_from:
+          type:
+          - string
+          - 'null'
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Inclusive end date; required when head_role is ACTING.
+        acting_for_appointment_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
     AppointmentNotice:
       allOf:
       - $ref: '#/components/schemas/AppointmentNoticeSummary'
@@ -39717,6 +41087,43 @@ components:
           format: date-time
         line_count:
           type: integer
+    ApprovalBulkDecisionRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, revision, decision]
+            properties:
+              id: {type: string, description: Canonical source-prefixed approval document ID.}
+              revision: {type: integer, minimum: 1, description: Seen revision integer of the document.}
+              decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
+              reason_code: {type: string, nullable: true}
+              comment: {type: string, nullable: true}
+    ApprovalBulkDecisionResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [id, status]
+            properties:
+              id: {type: string}
+              status: {type: string, enum: [DECIDED, REFUSED]}
+              decision: {type: string, enum: [APPROVED, REJECTED, RETURNED]}
+              document_status: {type: string}
+              error_code: {type: string}
+              message: {type: string}
     ApprovalDecisionReceipt:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -39733,8 +41140,77 @@ components:
         decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
         seen_fingerprint: {type: string, description: The fingerprint of the document the decision was made on.}
         opinion: {type: string, description: Optional; at most the document's opinion_max characters.}
-        reason_code: {type: string, description: Required to reject; a code of my_actions.reject.reason_domain.}
+        reason_code: {type: string, description: Required to reject or return; a code of the action's reason_domain.}
         note: {type: string, description: The reason's note; required where the code requires one.}
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion; required on APPROVE when step_up_required is true.
+    ApprovalDelegation:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - delegator_user_id
+        - delegator_name
+        - delegate_user_id
+        - delegate_name
+        - doc_classes
+        - valid_from
+        - valid_to
+        - reason
+        - revoked_at
+        - revoked_by
+        - created_by
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        delegator_user_id:
+          $ref: '#/components/schemas/Uuid'
+        delegator_name:
+          type: string
+          nullable: true
+        delegate_user_id:
+          $ref: '#/components/schemas/Uuid'
+        delegate_name:
+          type: string
+          nullable: true
+        doc_classes:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApprovalDocClass'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        reason:
+          type: string
+        revoked_at:
+          allOf: [{$ref: '#/components/schemas/Timestamp'}]
+          nullable: true
+        revoked_by:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        created_by:
+          $ref: '#/components/schemas/Uuid'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    ApprovalDocClass:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - org_structure
+        - payroll_run
+        - leave
+        - attendance_close
+        - people_correction
+        - exit
+        - appointment
+        - general
     ApprovalDocument:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -39765,6 +41241,16 @@ components:
             name: {type: string}
         effective_date: {type: string, format: date}
         requested_at: {type: string, format: date-time}
+        due_at: {type: string, format: date-time, nullable: true}
+        revision: {type: integer}
+        step_up_required: {type: boolean}
+        delegated_from:
+          type: object
+          nullable: true
+          required: [id, name]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
         facts:
           type: array
           items:
@@ -39781,14 +41267,28 @@ components:
             required: [id, role_key, assignee, state]
             properties:
               id: {type: string, format: uuid}
-              role_key: {$ref: '#/components/schemas/OrgChangeApprovalRoleKey'}
+              role_key:
+                type: string
+                maxLength: 100
+                description: Role or head-resolver key for the approval step.
+              step_kind: {type: string, enum: [APPROVE, AGREE, REFERENCE]}
               assignee: {type: string}
               state: {type: string, enum: [done, current, waiting, failed]}
+              decision: {type: string, enum: [PENDING, APPROVED, REJECTED, RETURNED]}
+              due_at: {type: string, format: date-time, nullable: true}
+              decided_at: {type: string, format: date-time, nullable: true}
+              acted_as_delegate_for:
+                type: object
+                nullable: true
+                required: [id, name]
+                properties:
+                  id: {type: string, format: uuid}
+                  name: {type: string}
         viewer:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, enum: [org_change]}
+            kind: {type: string, enum: [org_change, payroll_run]}
             id: {type: string, format: uuid}
     ApprovalDocumentDetail:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -39825,10 +41325,13 @@ components:
             type: object
             required: [kind]
             description: >-
-              What the viewer may decide now. approve carries reject, and return only where the source takes one
-              (none does yet). Each names the consequence and the reason-code catalog domain its reason_code comes from.
+              What the viewer may decide now. approve carries step_up_required, reject, and return where the source policy
+              permits it. Each action names the consequence and the reason-code catalog domain its reason_code comes from.
             properties:
               kind: {type: string, x-extensible-enum: [none, approve]}
+              step_up_required:
+                type: boolean
+                description: True when APPROVE requires a fresh passkey step-up assertion.
               reject:
                 type: object
                 required: [consequence, reason_domain]
@@ -39867,6 +41370,12 @@ components:
               label: {type: string}
               count: {type: integer, minimum: 0}
         next_cursor: {type: [string, 'null']}
+    ApprovalDueMode:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - LEGAL_DEADLINE
+        - BUSINESS_DAYS
     ApprovalItem:
       type: object
       description: A typed approval task over an ontology object. The source-specific payloads are mutually exclusive; `source`
@@ -40020,6 +41529,59 @@ components:
           $ref: '#/components/schemas/Uuid'
         branch_id:
           $ref: '#/components/schemas/Uuid'
+    ApprovalPolicy:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - doc_class
+        - version
+        - due_mode
+        - default_step_business_days
+        - allow_bulk
+        - allow_return
+        - allow_delegation
+        - active
+        - configured
+        - created_by
+        - created_at
+        - steps
+      properties:
+        id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        doc_class:
+          $ref: '#/components/schemas/ApprovalDocClass'
+        version:
+          type: integer
+          minimum: 0
+        due_mode:
+          $ref: '#/components/schemas/ApprovalDueMode'
+        default_step_business_days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        allow_bulk:
+          type: boolean
+        allow_return:
+          type: boolean
+        allow_delegation:
+          type: boolean
+        active:
+          type: boolean
+        configured:
+          type: boolean
+        created_by:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        created_at:
+          allOf: [{$ref: '#/components/schemas/Timestamp'}]
+          nullable: true
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalPolicyStep'
     ApprovalPolicyContext:
       type: object
       description: Server policy result and requirements. Clients may display it, but must not treat it as authorization proof;
@@ -40049,6 +41611,95 @@ components:
           - BRANCH
         scope_id:
           $ref: '#/components/schemas/Uuid'
+    ApprovalPolicyStep:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - step_order
+        - step_kind
+        - resolver_kind
+        - role_key
+        - user_id
+        - business_days_override
+        - allow_acting_head
+        - co_head_rule
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        step_order:
+          type: integer
+          minimum: 1
+        step_kind:
+          $ref: '#/components/schemas/ApprovalStepKind'
+        resolver_kind:
+          $ref: '#/components/schemas/ApprovalResolverKind'
+        role_key:
+          type: string
+          nullable: true
+        user_id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        business_days_override:
+          type: integer
+          minimum: 1
+          maximum: 30
+          nullable: true
+        allow_acting_head:
+          type: boolean
+        co_head_rule:
+          $ref: '#/components/schemas/CoHeadRule'
+    ApprovalPolicyStepInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - step_order
+        - step_kind
+        - resolver_kind
+        - allow_acting_head
+        - co_head_rule
+      properties:
+        step_order:
+          type: integer
+          minimum: 1
+        step_kind:
+          $ref: '#/components/schemas/ApprovalStepKind'
+        resolver_kind:
+          $ref: '#/components/schemas/ApprovalResolverKind'
+        role_key:
+          type: string
+          maxLength: 100
+          nullable: true
+        user_id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        business_days_override:
+          type: integer
+          minimum: 1
+          maximum: 30
+          nullable: true
+        allow_acting_head:
+          type: boolean
+        co_head_rule:
+          $ref: '#/components/schemas/CoHeadRule'
+    ApprovalResolverKind:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - ORG_UNIT_HEAD
+        - PARENT_UNIT_HEAD
+        - WORKPLACE_HEAD
+        - ROLE
+        - NAMED_USER
+    ApprovalStepKind:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - APPROVE
+        - AGREE
+        - REFERENCE
     ApprovalStepSummary:
       type: object
       required:
@@ -40439,6 +42090,31 @@ components:
       additionalProperties: false
       required: [reason, detail]
       properties: { reason: { type: string }, detail: { type: string }, ref: { type: string, nullable: true } }
+    AttendanceCloseAttestation:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [id, month, branch_scope, attested_by, state_digest, attested_at, expires_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        month:
+          type: string
+        branch_scope:
+          type: string
+          description: org denotes organization-wide scope; otherwise the branch UUID.
+        attested_by:
+          $ref: '#/components/schemas/Uuid'
+        state_digest:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        attested_at:
+          type: string
+          format: date-time
+          description: RFC 3339 UTC timestamp with Z suffix
+        expires_at:
+          type: string
+          format: date-time
+          description: RFC 3339 UTC timestamp with Z suffix
     AttendanceCloseBoard:
       type: object
       required: [month, items]
@@ -40449,13 +42125,57 @@ components:
       properties: { key: { type: string }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true } }
     AttendanceClosePreflight:
       type: object
-      required: [month, branch_scope, checks, can_close]
-      properties: { month: { type: string }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, can_close: { type: boolean } }
+      required: [month, branch_scope, checks, can_close, state_digest]
+      properties:
+        month:
+          type: string
+        branch_scope:
+          type: string
+          description: org denotes organization-wide scope; otherwise the branch UUID.
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttendanceCloseCheck'
+        can_close:
+          type: boolean
+        self_prepared:
+          type: boolean
+        other_close_holders:
+          type: integer
+        second_person_required:
+          type: boolean
+        sole_holder_step_up_required:
+          type: boolean
+        state_digest:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        second_person_attestation:
+          $ref: '#/components/schemas/AttendanceCloseAttestation'
+        step_up_binding:
+          $ref: '#/components/schemas/MobilePasskeyStepUpBinding'
     AttendanceCloseRequest:
       type: object
       additionalProperties: false
       required: [month]
-      properties: { month: { type: string, pattern: '^\\d{4}-\\d{2}$' }, branch_scope: { $ref: '#/components/schemas/Uuid', nullable: true, description: 'Omit or pass null for organization-wide scope; otherwise pass the branch UUID. Responses serialize organization-wide scope as org.' }, attest: { type: boolean, nullable: true } }
+      properties:
+        month:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+        branch_scope:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+          description: Omit or pass null for organization-wide scope; otherwise pass the branch UUID. Responses serialize organization-wide scope as org.
+        attest:
+          type: boolean
+          nullable: true
+        second_attestation_id:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+          description: Server-recorded second-person attestation UUID bound to the current state digest.
+        step_up:
+          $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+          nullable: true
+          description: Bound passkey step-up envelope required when the caller is the sole authorized close-holder (428 passkey_step_up_required when absent).
     AttendanceConflict:
       type: object
       required: [employee_id, work_date, mine]
@@ -40492,7 +42212,7 @@ components:
       type: object
       # Additive for N-1 fixtures; the server always returns intervals.
       required: [date, plan, recognition, marks]
-      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } } }
+      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true } }
     AttendanceDayBoard:
       type: object
       required: [date, judged, ledger, marks, groups]
@@ -40568,7 +42288,7 @@ components:
       type: object
       description: Recognised total · work outside the schedule · unapproved excess (recognised included) · not worked · unresolved ▲ / ◆
       required: [recognised, approved, unrecognised, not_worked, blocking, decision]
-      properties: { recognised: { type: integer }, approved: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, blocking: { type: integer }, decision: { type: integer }, outside_scheduled: { type: integer } }
+      properties: { recognised: { type: integer }, approved: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, planned_minutes: { type: integer }, overtime_minutes: { type: integer }, night_minutes: { type: integer }, holiday_minutes: { type: integer }, variance_minutes: { type: integer }, blocking: { type: integer }, decision: { type: integer }, outside_scheduled: { type: integer } }
     AttendanceHistoryRow:
       type: object
       required: [date, entry]
@@ -40901,7 +42621,7 @@ components:
     AttendanceMonthClose:
       type: object
       required: [id, month, branch_scope, checks, attested_by, attested_at, closed_at, amendments]
-      properties: { id: { $ref: '#/components/schemas/Uuid' }, month: { type: string, pattern: '^\\d{4}-\\d{2}$' }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, description: 'Immutable preflight checks captured at close time; later exception or leave changes do not update them.', items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, attested_by: { $ref: '#/components/schemas/Uuid' }, attested_at: { type: string, format: date-time, description: 'RFC 3339 UTC timestamp with Z suffix' }, period_lock_id: { $ref: '#/components/schemas/Uuid', nullable: true }, closed_at: { type: string, format: date-time, description: 'RFC 3339 UTC timestamp with Z suffix' }, amendments: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseAmendment' } } }
+      properties: { id: { $ref: '#/components/schemas/Uuid' }, month: { type: string, pattern: '^\\d{4}-\\d{2}$' }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, description: 'Immutable preflight checks captured at close time; later exception or leave changes do not update them.', items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, attested_by: { $ref: '#/components/schemas/Uuid' }, attested_at: { type: string, format: date-time, description: 'RFC 3339 UTC timestamp with Z suffix' }, period_lock_id: { $ref: '#/components/schemas/Uuid', nullable: true }, closed_at: { type: string, format: date-time, description: 'RFC 3339 UTC timestamp with Z suffix' }, amendments: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseAmendment' } }, second_attester_user_id: { $ref: '#/components/schemas/Uuid', nullable: true }, second_attestation_id: { $ref: '#/components/schemas/Uuid', nullable: true }, close_guard_mode: { type: string, nullable: true }, step_up_receipt_id: { $ref: '#/components/schemas/Uuid', nullable: true } }
     AttendanceMonthCloseItem:
       type: object
       required: [branch_scope, closed, open_exceptions, pending_leave]
@@ -40934,10 +42654,25 @@ components:
         weekday_holidays:
           type: integer
           format: int64
+        scheduled_minutes:
+          type: integer
+          format: int64
         recognised_minutes:
           type: integer
           format: int64
+        variance_minutes:
+          type: integer
+          format: int64
         outside_minutes:
+          type: integer
+          format: int64
+        overtime_minutes:
+          type: integer
+          format: int64
+        night_minutes:
+          type: integer
+          format: int64
+        holiday_minutes:
           type: integer
           format: int64
         unapproved_minutes:
@@ -41057,6 +42792,18 @@ components:
       type: object
       required: [kind, holiday_work]
       properties: { kind: { $ref: '#/components/schemas/AttendanceDayKind' }, shift: { $ref: '#/components/schemas/AttendanceShift' }, holiday_name: { type: string }, holiday_work: { type: boolean } }
+    AttendancePlannedVsActual:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [scheduled_minutes, actual_worked_minutes, overtime_minutes, night_minutes, holiday_minutes, variance_minutes, source_provenance]
+      properties:
+        scheduled_minutes: { type: integer }
+        actual_worked_minutes: { type: integer }
+        overtime_minutes: { type: integer }
+        night_minutes: { type: integer }
+        holiday_minutes: { type: integer }
+        variance_minutes: { type: integer }
+        source_provenance: { type: string }
     AttendancePreviewInput:
       type: object
       required: [cells]
@@ -41065,6 +42812,72 @@ components:
       type: object
       required: [date, name, kind, basis]
       properties: { date: { type: string, format: date }, name: { type: string }, kind: { type: string, enum: [NATIONAL, SUBSTITUTE, ELECTION, LABOR_DAY] }, substitute_for: { type: string, format: date, nullable: true }, basis: { type: string } }
+    AttendancePunchBatchImportReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, closes, opens]
+      properties:
+        dry_run: { type: boolean }
+        committed: { type: boolean }
+        batch_id: { $ref: '#/components/schemas/Uuid', nullable: true }
+        filename: { type: string }
+        source: { type: string }
+        evidence_kind: { type: string }
+        parsed_rows: { type: integer }
+        imported_cells: { type: integer }
+        unchanged_cells: { type: integer }
+        error_count: { type: integer }
+        errors: { type: array, items: { $ref: '#/components/schemas/AttendancePunchImportRowError' } }
+        long_spans:
+          type: array
+          items:
+            type: object
+            required: [employee_id, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              employee_number: { type: string, nullable: true }
+              work_date: { type: string, format: date }
+              value: { type: string }
+              span_minutes: { type: integer, minimum: 0 }
+              threshold_minutes: { type: integer, minimum: 0 }
+              source_rows:
+                type: array
+                items: { type: integer, minimum: 1 }
+              confirmed: { type: boolean }
+        closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
+        opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }
+    AttendancePunchBatchImportRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [filename]
+      properties:
+        filename: { type: string, minLength: 1, maxLength: 200 }
+        content_base64: { type: string, nullable: true, maxLength: 11184812 }
+        csv_text: { type: string, nullable: true, maxLength: 8388608 }
+        evidence_note: { type: string, nullable: true, maxLength: 500 }
+        dry_run: { type: boolean, default: false }
+        confirmed_long_spans:
+          type: array
+          maxItems: 10000
+          items:
+            type: object
+            additionalProperties: false
+            required: [employee_id, work_date]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              work_date: { type: string, format: date }
+    AttendancePunchImportRowError:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [row_number, source_rows, code, message]
+      properties:
+        row_number: { type: integer, minimum: 1 }
+        source_rows:
+          type: array
+          items: { type: integer, minimum: 1 }
+        code: { type: string }
+        message: { type: string }
     AttendanceReasonInput:
       type: object
       required: [reason]
@@ -41270,6 +43083,9 @@ components:
         reason:
           type: string
           description: Required for FAILED (a blank reason is rejected with 422).
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion required to attest disbursement (428 passkey_step_up_required when absent).
     AuditChainAttestation:
       type: object
       required:
@@ -42051,6 +43867,80 @@ components:
         code:
           type: string
         message:
+          type: string
+    BulkLifecycleBatchPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - items
+      - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkLifecycleBatchSummary'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    BulkLifecycleBatchSummary:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - batch_id
+      - event_type
+      - effective_date
+      - status
+      - total_count
+      - applied_count
+      - scheduled_count
+      - voided_count
+      - failed_count
+      - created_at
+      - voidable
+      properties:
+        batch_id:
+          $ref: '#/components/schemas/Uuid'
+        event_type:
+          type: string
+        effective_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - APPLIED
+          - SCHEDULED
+          - VOIDED
+          - PARTIAL
+          - FAILED
+        total_count:
+          type: integer
+          format: int64
+        applied_count:
+          type: integer
+          format: int64
+        scheduled_count:
+          type: integer
+          format: int64
+        voided_count:
+          type: integer
+          format: int64
+        failed_count:
+          type: integer
+          format: int64
+        created_by:
+          $ref: '#/components/schemas/Uuid'
+        created_by_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        comment:
+          type: string
+        voidable:
+          type: boolean
+        void_blocked_reason:
           type: string
     BulkLifecyclePreview:
       type: object
@@ -43008,6 +44898,12 @@ components:
           type: string
           maxLength: 200
           description: Why the business goes on (kept in the audit row).
+    CoHeadRule:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - ANY
+        - ALL
     CodeInput:
       type: object
       description: A reference-list value as sent. The server resolves the code and stamps its label and current list version; a supplied stale version is refused.
@@ -44028,6 +45924,46 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/AccessRoleLineInput'
+    CreateActionInboxCommentRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - body
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    CreateApprovalDelegationRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - delegate_user_id
+        - valid_from
+        - valid_to
+      properties:
+        delegator_user_id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        delegate_user_id:
+          $ref: '#/components/schemas/Uuid'
+        doc_classes:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApprovalDocClass'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        reason:
+          type: string
+          maxLength: 500
+          nullable: true
     CreateBranchRequest:
       type: object
       required:
@@ -45059,6 +46995,40 @@ components:
       allOf:
       - {$ref: '#/components/schemas/PayGroupDefinition'}
       unevaluatedProperties: false
+    CreatePayrollRetroAdjustmentRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - employee_id
+      - source_period
+      - reason
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        source_period:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        delta_base_won:
+          type: integer
+          format: int64
+          default: 0
+        delta_overtime_won:
+          type: integer
+          format: int64
+          default: 0
+        delta_taxable_won:
+          type: integer
+          format: int64
+          default: 0
+        delta_nontaxable_won:
+          type: integer
+          format: int64
+          default: 0
     CreatePayrollRun:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -46132,6 +48102,9 @@ components:
         reason:
           type: string
           description: Required for REJECT (a blank reason is rejected with 422).
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion required for APPROVE (428 passkey_step_up_required when absent).
     DecideWorkflowTaskRequest:
       type: object
       required:
@@ -46821,6 +48794,11 @@ components:
                 type: string
                 description: The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code).
           - type: 'null'
+        custom_fields:
+          type: object
+          description: Active tenant-defined custom roster field values keyed by field key; omitted when empty.
+          additionalProperties:
+            type: string
         created_at:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
@@ -46937,6 +48915,62 @@ components:
           nullable: true
           allOf:
           - $ref: '#/components/schemas/ChangeRequest'
+    EmployeeCorrectionItem:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - id
+      - employee_id
+      - field
+      - before
+      - after
+      - reason_code
+      - actor_id
+      - review_required
+      - recorded_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        field:
+          type: string
+        before: {}
+        after: {}
+        reason_code:
+          type: string
+        note:
+          type: string
+        actor_id:
+          $ref: '#/components/schemas/Uuid'
+        actor_name:
+          type: string
+        change_request_id:
+          $ref: '#/components/schemas/Uuid'
+        review_required:
+          type: boolean
+        batch_id:
+          $ref: '#/components/schemas/Uuid'
+        import_run_id:
+          $ref: '#/components/schemas/Uuid'
+        recorded_at:
+          type: string
+          format: date-time
+    EmployeeCorrectionPage:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - items
+      - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeCorrectionItem'
+        next_cursor:
+          type:
+          - string
+          - 'null'
     EmployeeCreateWarning:
       type: object
       required: [code, employee_ids]
@@ -47506,6 +49540,14 @@ components:
               - type: integer
                 format: int64
               - type: 'null'
+            in_probation:
+              type: integer
+              format: int64
+              description: Employees in an active, unconfirmed probation window, ignoring review filters.
+            address_missing:
+              type: integer
+              format: int64
+              description: Employees without a recorded statutory register address, ignoring review filters.
     EmployeeFieldRevealRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -49542,6 +51584,63 @@ components:
         changed:
           type: integer
           minimum: 0
+    EmployeeRosterFieldValue:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - field_id
+      - label
+      - value_type
+      - section
+      - active
+      - choices
+      - value_text
+      - value_choice_id
+      properties:
+        field_id:
+          $ref: '#/components/schemas/Uuid'
+        label:
+          type: string
+        value_type:
+          $ref: '#/components/schemas/RosterFieldValueType'
+        section:
+          $ref: '#/components/schemas/RosterFieldSection'
+        active:
+          type: boolean
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/RosterFieldChoice'
+        value_text:
+          type:
+          - string
+          - 'null'
+        value_choice_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        value_choice_label:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    EmployeeRosterFieldValuesResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - employee_id
+      - items
+      - can_edit
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeRosterFieldValue'
+        can_edit:
+          type: boolean
     EmployeeRrnRecordRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -49735,6 +51834,17 @@ components:
       type: string
       enum: [REGULAR, CONTRACT, PART_TIME, INTERN, DAILY, EXECUTIVE, DISPATCHED_IN, OUTSOURCED_ON_SITE, FREELANCE]
       description: Employment type (E13, employee_employment_profiles.employment_type).
+    EndHeadRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      properties:
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Inclusive end date; defaults to today (KST) when omitted.
     EndOffer:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -52724,6 +54834,12 @@ components:
         entity_id:
           type: string
           description: Identifier of the entity the finding concerns.
+        branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Optional branch scope of the flagged record; null for tenant-wide findings.
         source_audit_event_id:
           type:
           - string
@@ -52882,6 +54998,19 @@ components:
         to_legal_entity_id:
           $ref: '#/components/schemas/Uuid'
           readOnly: true
+    HeadRole:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+      - PRIMARY
+      - CO_HEAD
+      - ACTING
+    HeadTargetKind:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+      - ORG_UNIT
+      - WORKPLACE
     HireRecruitApplicantRequest:
       type: object
       required:
@@ -54567,6 +56696,8 @@ components:
       - target_employee_id
       - target_name
       - round
+      - track
+      - leave_period_end
       properties:
         branch_id:
           $ref: '#/components/schemas/Uuid'
@@ -54580,10 +56711,20 @@ components:
           type: integer
           format: int32
           description: §61 round — 1 (urge use) or 2 (timing designation).
-        unused_days:
-          type: number
-          format: double
-          description: Unused annual-leave days motivating the push.
+        track:
+          type: string
+          enum: [annual, first_year_early, first_year_late]
+          description: Statutory §61 promotion track governing the legal notice window.
+        leave_period_end:
+          type: string
+          format: date
+          description: Last day of the annual-leave use period under §60(7) (ISO 8601 date).
+        designated_dates:
+          type: array
+          items:
+            type: string
+            format: date
+          description: Leave dates designated by a round-2 notice (ISO 8601 dates). Omitted or empty for round 1.
     LeaveProposeAlternateDatesRequest:
       type: object
       additionalProperties: false
@@ -54607,6 +56748,8 @@ components:
       - target_user_id
       - target_employee_id
       - target_name
+      - track
+      - leave_period_end
       properties:
         branch_id:
           $ref: '#/components/schemas/Uuid'
@@ -54616,9 +56759,14 @@ components:
           $ref: '#/components/schemas/Uuid'
         target_name:
           type: string
-        unused_days:
-          type: number
-          format: double
+        track:
+          type: string
+          enum: [annual, first_year_early, first_year_late]
+          description: Statutory §61 promotion track of the round-2 notice this refusal follows.
+        leave_period_end:
+          type: string
+          format: date
+          description: Last day of the annual-leave use period under §60(7) (ISO 8601 date).
     LeaveRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -54905,6 +57053,18 @@ components:
           type: string
           description: Bar color / promotion bucket — one of ok, promote, low.
           enum: [ok, promote, low]
+        target_user_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Linked active user account id for statutory inbox delivery, when linked.
+        branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Authoritative branch id for statutory notice delivery, when assigned.
     LeaveRosterPage:
       type: object
       required:
@@ -59316,6 +61476,11 @@ components:
           description: 'WORKPLACE: its workplace code; DEPARTMENT: its department code — when set.'
         head:
           $ref: '#/components/schemas/OrgUnitHeadRef'
+        heads:
+          type: array
+          description: Active head appointments (primary, co-head, dated acting) as of the read date.
+          items:
+            $ref: '#/components/schemas/OrgUnitHeadAppointmentRef'
         headcount:
           type: integer
           format: int64
@@ -59488,6 +61653,117 @@ components:
             tenant. The same set blocks a dissolve (ORG_UNIT_ACTIVE_MEMBERS) and moves with REASSIGN_ORG_UNIT.
         updatedAt:
           $ref: '#/components/schemas/Timestamp'
+    OrgUnitHeadAppointment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: Dated leadership appointment record for an org unit or workplace.
+      required:
+      - id
+      - target_kind
+      - target_id
+      - employee_id
+      - head_role
+      - valid_from
+      - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_kind:
+          $ref: '#/components/schemas/HeadTargetKind'
+        target_id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        employee_name:
+          type:
+          - string
+          - 'null'
+        head_role:
+          $ref: '#/components/schemas/HeadRole'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        acting_for_appointment_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        superseded_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        note:
+          type:
+          - string
+          - 'null'
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        active:
+          type: boolean
+    OrgUnitHeadAppointmentList:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - as_of
+      - items
+      properties:
+        as_of:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgUnitHeadAppointment'
+    OrgUnitHeadAppointmentRef:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: Active leadership appointment as of the read date.
+      required:
+      - id
+      - employee_id
+      - head_role
+      - valid_from
+      - concurrent
+      properties:
+        id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        employee_name:
+          type:
+          - string
+          - 'null'
+        head_role:
+          $ref: '#/components/schemas/HeadRole'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        acting_for_appointment_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        concurrent:
+          type: boolean
     OrgUnitHeadRef:
       type: object
       description: A department's head as of today (dated; may belong to another unit).
@@ -60169,6 +62445,94 @@ components:
             month_offset: {type: integer, enum: [0, 1]}
         proration: {type: string, enum: [CALENDAR_DAYS, SCHEDULED_WORKDAYS]}
         channel: {type: string, enum: [ATTESTATION_ONLY, FILE_GENERIC]}
+    PayrollBankTransferBatch:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - run_id
+      - run_status
+      - currency
+      - batch_reference
+      - transfer_count
+      - total_transfer_won
+      - excluded_count
+      - items
+      - excluded
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        attribution_month:
+          type: [string, 'null']
+        pay_date:
+          type: [string, 'null']
+        run_status:
+          type: string
+        currency:
+          type: string
+        batch_reference:
+          type: string
+        transfer_count:
+          type: integer
+          format: int64
+        total_transfer_won:
+          type: integer
+          format: int64
+        excluded_count:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollBankTransferItem'
+        excluded:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollBankTransferExclusion'
+    PayrollBankTransferExclusion:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - line_id
+      - employee_name
+      - reason
+      properties:
+        line_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          type: [string, 'null']
+          format: uuid
+        employee_name:
+          type: string
+        reason:
+          type: string
+    PayrollBankTransferItem:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - line_id
+      - employee_name
+      - bank_account_registered
+      - net_pay_won
+      - payment_memo
+      properties:
+        line_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          type: [string, 'null']
+          format: uuid
+        employee_number:
+          type: [string, 'null']
+        employee_name:
+          type: string
+        department:
+          type: [string, 'null']
+        bank_account_registered:
+          type: boolean
+        net_pay_won:
+          type: integer
+          format: int64
+        payment_memo:
+          type: string
     PayrollCalculationDeduction:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -60467,6 +62831,82 @@ components:
         offset:
           type: integer
           format: int64
+    PayrollGlJournalEntry:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - line_no
+      - account_code
+      - account_name_ko
+      - account_name_en
+      - cost_center
+      - debit_won
+      - credit_won
+      - description
+      properties:
+        line_no:
+          type: integer
+          format: int64
+        account_code:
+          type: string
+        account_name_ko:
+          type: string
+        account_name_en:
+          type: string
+        cost_center:
+          type: string
+        debit_won:
+          type: integer
+          format: int64
+        credit_won:
+          type: integer
+          format: int64
+        description:
+          type: string
+    PayrollGlJournalReport:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - run_id
+      - period_start
+      - period_end
+      - run_status
+      - currency
+      - line_count
+      - total_debit_won
+      - total_credit_won
+      - balanced
+      - entries
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        attribution_month:
+          type: [string, 'null']
+        period_start:
+          type: string
+        period_end:
+          type: string
+        pay_date:
+          type: [string, 'null']
+        run_status:
+          type: string
+        currency:
+          type: string
+        line_count:
+          type: integer
+          format: int64
+        total_debit_won:
+          type: integer
+          format: int64
+        total_credit_won:
+          type: integer
+          format: int64
+        balanced:
+          type: boolean
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollGlJournalEntry'
     PayrollLineSummary:
       type: object
       required:
@@ -60583,6 +63023,15 @@ components:
           - integer
           - 'null'
           format: int64
+        retro_adjustment_won:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        wage_source_kind:
+          type:
+          - string
+          - 'null'
         taxable_won:
           type:
           - integer
@@ -61036,6 +63485,74 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/PayrollRate'}
+    PayrollRetroAdjustment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - id
+      - run_id
+      - employee_id
+      - employee_display_name
+      - source_period
+      - reason
+      - delta_base_won
+      - delta_overtime_won
+      - delta_taxable_won
+      - delta_nontaxable_won
+      - total_gross_delta_won
+      - created_by
+      - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_display_name:
+          type: string
+        employee_number:
+          type: [string, 'null']
+        source_period:
+          type: string
+        reason:
+          type: string
+        delta_base_won:
+          type: integer
+          format: int64
+        delta_overtime_won:
+          type: integer
+          format: int64
+        delta_taxable_won:
+          type: integer
+          format: int64
+        delta_nontaxable_won:
+          type: integer
+          format: int64
+        total_gross_delta_won:
+          type: integer
+          format: int64
+        created_by:
+          $ref: '#/components/schemas/Uuid'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    PayrollRetroAdjustmentList:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - run_id
+      - items
+      - total
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollRetroAdjustment'
+        total:
+          type: integer
+          format: int64
     PayrollRunCalcSummary:
       type: object
       required:
@@ -61352,6 +63869,147 @@ components:
             date, and not the latest promulgated slice.
         url: { type: string }
         retrieved_on: { type: string, format: date }
+    PayrollWageLedgerReport:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - run_id
+      - period_start
+      - period_end
+      - run_status
+      - statutory_basis
+      - employee_count
+      - total_gross_won
+      - total_deductions_won
+      - total_net_won
+      - rows
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Uuid'
+        attribution_month:
+          type: [string, 'null']
+        period_start:
+          type: string
+        period_end:
+          type: string
+        pay_date:
+          type: [string, 'null']
+        run_status:
+          type: string
+        statutory_basis:
+          type: string
+        employee_count:
+          type: integer
+          format: int64
+        total_gross_won:
+          type: integer
+          format: int64
+        total_deductions_won:
+          type: integer
+          format: int64
+        total_net_won:
+          type: integer
+          format: int64
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayrollWageLedgerRow'
+    PayrollWageLedgerRow:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - line_id
+      - employee_name
+      - national_pension_won
+      - health_insurance_won
+      - long_term_care_won
+      - employment_insurance_won
+      - income_tax_won
+      - local_income_tax_won
+      - calculation_status
+      - calculation_basis
+      properties:
+        line_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_id:
+          type: [string, 'null']
+          format: uuid
+        employee_number:
+          type: [string, 'null']
+        employee_name:
+          type: string
+        birth_date_or_masked_id:
+          type: [string, 'null']
+        hire_date:
+          type: [string, 'null']
+        department:
+          type: [string, 'null']
+        position:
+          type: [string, 'null']
+        work_days_hundredths:
+          type: [integer, 'null']
+          format: int64
+        regular_minutes:
+          type: [integer, 'null']
+          format: int64
+        overtime_minutes:
+          type: [integer, 'null']
+          format: int64
+        night_minutes:
+          type: [integer, 'null']
+          format: int64
+        holiday_minutes:
+          type: [integer, 'null']
+          format: int64
+        base_pay_won:
+          type: [integer, 'null']
+          format: int64
+        overtime_pay_won:
+          type: [integer, 'null']
+          format: int64
+        meal_allowance_won:
+          type: [integer, 'null']
+          format: int64
+        retro_adjustment_won:
+          type: [integer, 'null']
+          format: int64
+        other_allowance_won:
+          type: [integer, 'null']
+          format: int64
+        taxable_won:
+          type: [integer, 'null']
+          format: int64
+        gross_won:
+          type: [integer, 'null']
+          format: int64
+        national_pension_won:
+          type: integer
+          format: int64
+        health_insurance_won:
+          type: integer
+          format: int64
+        long_term_care_won:
+          type: integer
+          format: int64
+        employment_insurance_won:
+          type: integer
+          format: int64
+        income_tax_won:
+          type: integer
+          format: int64
+        local_income_tax_won:
+          type: integer
+          format: int64
+        total_deductions_won:
+          type: [integer, 'null']
+          format: int64
+        net_won:
+          type: [integer, 'null']
+          format: int64
+        calculation_status:
+          type: string
+        calculation_basis:
+          type: string
     PayrollWageSourceInput:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -61398,6 +64056,7 @@ components:
                 table_version: { type: string, minLength: 1, maxLength: 120 }
                 monthly_income_tax_won: { type: integer, format: int64, minimum: 0 }
                 local_income_tax_won: { type: integer, format: int64, minimum: 0 }
+                certified_taxable_won: { type: [integer, 'null'], format: int64, minimum: 0 }
 
         reconciliation:
           type: object
@@ -64486,6 +67145,35 @@ components:
       - ONE_OFF
       - OTHER
       - LEGACY_MANUAL
+    PutEmployeeRosterFieldValue:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - field_id
+      properties:
+        field_id:
+          $ref: '#/components/schemas/Uuid'
+        value_text:
+          type:
+          - string
+          - 'null'
+        value_choice_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    PutEmployeeRosterFieldsRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - values
+      properties:
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/PutEmployeeRosterFieldValue'
     QuoteLine:
       type: object
       required:
@@ -66942,6 +69630,35 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ListingMediaView'
+    SaveApprovalPolicyRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - due_mode
+        - default_step_business_days
+        - allow_bulk
+        - allow_return
+        - allow_delegation
+        - steps
+      properties:
+        due_mode:
+          $ref: '#/components/schemas/ApprovalDueMode'
+        default_step_business_days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        allow_bulk:
+          type: boolean
+        allow_return:
+          type: boolean
+        allow_delegation:
+          type: boolean
+        steps:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ApprovalPolicyStepInput'
     SaveEvaluationReviewRequest:
       type: object
       additionalProperties: false
@@ -67020,6 +69737,9 @@ components:
           type: string
           format: date-time
           description: RFC 3339; must be in the future.
+        step_up:
+          $ref: '#/components/schemas/PasskeyStepUpAssertion'
+          description: Fresh passkey step-up assertion required to schedule disbursement (428 passkey_step_up_required when absent).
     ScheduleRunItem:
       type: object
       required: [run_id, status, definition_id, definition_version, started_at]
@@ -67527,6 +70247,26 @@ components:
       properties:
         muted:
           type: boolean
+    SetSetupStepOwnerRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      properties:
+        owner_user_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    SetSetupStepOwnerResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - step_key
+      properties:
+        step_key:
+          type: string
+        owner:
+          $ref: '#/components/schemas/SetupStepOwner'
     SetTodoDoneRequest:
       type: object
       required:
@@ -68336,6 +71076,19 @@ components:
         can_act:
           type: boolean
         needs:
+          type: string
+        owner:
+          $ref: '#/components/schemas/SetupStepOwner'
+    SetupStepOwner:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - user_id
+      - display_name
+      properties:
+        user_id:
+          $ref: '#/components/schemas/Uuid'
+        display_name:
           type: string
     SetupStepState:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -70776,6 +73529,9 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/OrgProposalOp'
+        expected_version:
+          type: string
+          description: Optional optimistic-lock version token from the latest org-change detail; mismatches return 409 lifecycle.refuse.stale_version.
     UpdateOrgUnitRequest:
       type: object
       additionalProperties: false
@@ -73021,6 +75777,11 @@ components:
           - $ref: '#/components/schemas/OrgUnitHeadRef'
           - type: 'null'
           description: Appointed workplace head when set.
+        heads:
+          type: array
+          description: Active head appointments (primary, co-head, dated acting) as of the read date.
+          items:
+            $ref: '#/components/schemas/OrgUnitHeadAppointmentRef'
         is_primary:
           type: boolean
         is_head_office:

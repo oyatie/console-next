@@ -5,7 +5,7 @@ import { t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
 import { SEARCH_DEBOUNCE_MS } from "../../../lib/freshness";
 import { queryView, readGroup } from "../../../lib/react/query-view";
-import { payGroupsQuery, payrollRatesQuery, payrollRunQuery } from "../api";
+import { findPayrollRunForScopeQuery, payGroupsQuery, payrollRatesQuery, payrollRunQuery } from "../api";
 import {
   filterRegisterLines,
   isLineAttention,
@@ -17,7 +17,7 @@ import type { RunSideTab } from "./run-lifecycle-pane";
 
 export const RUN_PAGE_LIMIT = 50;
 
-export function useRunConsole(id: string) {
+export function useRunConsole(id: string, onSelectRun?: (runId: string) => void) {
   const [prevId, setPrevId] = useState(id);
   const [offset, setOffset] = useState(0);
   const [filter, setFilter] = useState<RegisterFilterMode>("all");
@@ -156,6 +156,22 @@ export function useRunConsole(id: string) {
       ((periodOverride && periodOverride !== run.attribution_month) ||
         (groupOverride && groupOverride !== defaultGroupKey)),
   );
+  const targetGroupId = selectedGroup?.groupId ?? run?.pay_group_id ?? "";
+  const matchingRun = useQuery({
+    ...findPayrollRunForScopeQuery({
+      entityId: activeEntityId,
+      groupId: targetGroupId,
+      period: activePeriod,
+      kind: run?.kind,
+    }),
+    enabled: Boolean(scopeMismatch && activeEntityId && targetGroupId && activePeriod),
+  });
+  const matchedRun = scopeMismatch ? (matchingRun.data ?? undefined) : undefined;
+  useEffect(() => {
+    if (matchedRun && matchedRun.id !== id && onSelectRun) {
+      onSelectRun(matchedRun.id);
+    }
+  }, [matchedRun, id, onSelectRun]);
 
   const awaitingServerFilter = composing || findQuery.trim() !== debouncedQ || detail.isPlaceholderData;
   const visibleLines = scopeMismatch

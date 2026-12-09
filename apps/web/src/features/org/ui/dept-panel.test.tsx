@@ -15,7 +15,9 @@ vi.mock("../../../reference/org/ui/structure-members", () => ({ Members: () => n
 vi.mock("../../../reference/org/ui/order-buttons", () => ({ OrderButtons: () => null }));
 vi.mock("./unit-history", () => ({ UnitHistory: () => null }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => counts.mockClear());
+beforeEach(() => {
+  counts.mockClear();
+});
 
 const child: Node = { id: "child", kind: "DEPARTMENT", name: "품질팀", children: [], headcount: 136, direct_headcount: 136, dispatched_headcount: 0, chips: [] };
 const node: Node = { ...child, id: "unit", name: "본사", children: [child], headcount: 148, direct_headcount: 12, code: "HQ" };
@@ -61,6 +63,11 @@ test("historical department facts offer no edit actions", () => {
 
 test.each([true, false])("department name edit preserves a refused server draft decision (setup %s)", setup => {
   expect(render(setup, false, false)).not.toContain('id="act-dept-rename"');
+});
+
+// Console's pane head already names the kind, so the record body omits a duplicate kind chip.
+test("the console record does not duplicate the department kind chip", () => {
+  expect(render(false).match(/<span class="chip chip--neutral">[^<]*<\/span>/g) ?? []).toHaveLength(0);
 });
 
 test("department employee anchors and headings follow the glossary", () => {

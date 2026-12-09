@@ -77,6 +77,8 @@ function makeCard(contacts: unknown[] = []): Card {
     request: false,
     users: false,
     events: { data: { items: [] } } as unknown as Card["events"],
+    corrections: { data: { items: [], next_cursor: null } } as unknown as Card["corrections"],
+    rosterFields: { data: { employee_id: "00000000-0000-0000-0000-000000000001", items: [], can_edit: true } } as unknown as Card["rosterFields"],
     personal: {
       data: {
         employee_id: "00000000-0000-0000-0000-000000000001",

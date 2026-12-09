@@ -33,4 +33,71 @@ export async function changeNotification(change: Change, key: string) {
   }
 }
 
-export const unreadCountQuery = () => get("/api/v1/me/notifications/unread-count", { params: {} });
+export const unreadCountPath = "/api/v1/me/notifications/unread-count";
+export const unreadCountQuery = () => get(unreadCountPath, { params: {} });
+
+type TodoAction =
+  | { kind: "create"; text: string }
+  | { kind: "done"; id: string; done: boolean }
+  | { kind: "return"; id: string; note: string }
+  | { kind: "ask"; assignee_account_id: string; text: string; due_on?: string }
+  | { kind: "withdraw"; id: string };
+
+export const todosPath = "/api/v1/me/todos";
+export const todoRequestsPath = "/api/v1/me/todos/requests";
+const todoAssigneesPath = "/api/v1/me/todos/requests/assignees";
+
+export const todosQuery = () => get(todosPath, { params: {} });
+export const todoRequestsQuery = () => get(todoRequestsPath, { params: {} });
+export const todoAssigneesQuery = () => get(todoAssigneesPath, { params: {} });
+
+export function isTodoAssignForbidden(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 403 || error.code === "todo_assign_forbidden");
+}
+
+async function submitTodo(action: TodoAction, key: string) {
+  const headers = { "Idempotency-Key": key };
+  switch (action.kind) {
+    case "create":
+      await unwrap(api.POST(todosPath, { body: { text: action.text }, headers }));
+      break;
+    case "done":
+      await unwrap(api.POST("/api/v1/me/todos/{todoId}/done", {
+        params: { path: { todoId: action.id } },
+        body: { done: action.done },
+        headers,
+      }));
+      break;
+    case "return":
+      await unwrap(api.POST("/api/v1/me/todos/{todoId}/return", {
+        params: { path: { todoId: action.id } },
+        body: { note: action.note },
+        headers,
+      }));
+      break;
+    case "ask":
+      await unwrap(api.POST(todoRequestsPath, {
+        body: {
+          assignee_account_id: action.assignee_account_id,
+          text: action.text,
+          ...(action.due_on ? { due_on: action.due_on } : {}),
+        },
+        headers,
+      }));
+      break;
+    case "withdraw":
+      await unwrap(api.DELETE("/api/v1/me/todos/requests/{todoId}", {
+        params: { path: { todoId: action.id } },
+        headers,
+      }));
+      break;
+  }
+}
+
+export async function changeTodo(action: TodoAction, key: string) {
+  try {
+    await submitTodo(action, key);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.code === "command_applied")) throw error;
+  }
+}

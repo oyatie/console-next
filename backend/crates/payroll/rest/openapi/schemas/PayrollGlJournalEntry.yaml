@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- line_no
+- account_code
+- account_name_ko
+- account_name_en
+- cost_center
+- debit_won
+- credit_won
+- description
+properties:
+  line_no:
+    type: integer
+    format: int64
+  account_code:
+    type: string
+  account_name_ko:
+    type: string
+  account_name_en:
+    type: string
+  cost_center:
+    type: string
+  debit_won:
+    type: integer
+    format: int64
+  credit_won:
+    type: integer
+    format: int64
+  description:
+    type: string

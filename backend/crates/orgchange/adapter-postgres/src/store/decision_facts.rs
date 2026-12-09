@@ -21,8 +21,10 @@ pub struct StepDecisionFacts {
     pub id: Uuid,
     pub decision: Facts,
     pub requester: bool,
+    pub participant: bool,
     pub completed: bool,
     pub read: bool,
+    pub delegated: bool,
 }
 
 impl StepDecisionFacts {
@@ -33,7 +35,11 @@ impl StepDecisionFacts {
         console_platform_authz::cedar_pbac::actions::approval_document_list::Facts {
             read: self.read,
             requester: self.requester,
-            participant: self.decision.actor_decided_prior_step,
+            participant: if self.completed {
+                self.participant
+            } else {
+                self.decision.actor_decided_prior_step
+            },
             can_review: self.decision.holds_permission && !self.decision.actor_is_drafter,
             completed: self.completed,
         }
@@ -69,12 +75,22 @@ pub async fn step_decision_facts_with_access_in_tx(
         kind: NodeKind::Tenant,
         id: *org.as_uuid(),
     };
-    let holds_permission = access
+    let mut holds_permission = access
         .authorize("org_change_approve", node)
         .map_err(|_| KernelError::forbidden("org approval facts unavailable"))?;
-    let read = access
+    let mut read = access
         .authorize("org_change_read", node)
         .map_err(|_| KernelError::forbidden("org read facts unavailable"))?;
+    let mut delegated = false;
+    if !holds_permission
+        && super::approval_policy::delegated_approver_in_tx(tx, org, actor)
+            .await?
+            .is_some()
+    {
+        holds_permission = true;
+        read = true;
+        delegated = true;
+    }
     let base = Facts {
         holds_permission,
         identities_bound: false,
@@ -96,15 +112,18 @@ pub async fn step_decision_facts_with_access_in_tx(
                 id,
                 decision: base,
                 requester: false,
+                participant: false,
                 completed: false,
                 read,
+                delegated,
             })
             .collect());
     }
-    let rows: Vec<(Uuid, bool, bool, bool, bool, bool)> = sqlx::query_as(
+    let rows: Vec<(Uuid, bool, bool, bool, bool, bool, bool)> = sqlx::query_as(
         "SELECT r.id, d.maker_person IS NOT NULL AND d.checker_person IS NOT NULL \
                 AND coalesce(p.bound,true), \
                 coalesce(d.maker_person=d.checker_person,false), coalesce(p.repeated,false), \
+                coalesce(any_r.participant,false), \
                 r.drafted_by=$2, r.status <> 'IN_APPROVAL' \
          FROM org_change_requests r \
          CROSS JOIN LATERAL public.console_decision_people($1,r.drafted_by,$2) d \
@@ -114,7 +133,15 @@ pub async fn step_decision_facts_with_access_in_tx(
            FROM org_change_approval_steps s \
            CROSS JOIN LATERAL public.console_decision_people($1,s.decided_by,$2) h \
            WHERE s.org_id=$1 AND s.request_id=r.id AND s.decision <> 'PENDING' \
+             AND s.round = (SELECT COALESCE(MAX(m.round), 1) FROM org_change_approval_steps m \
+                            WHERE m.org_id=$1 AND m.request_id=r.id) \
          ) p ON true \
+         LEFT JOIN LATERAL ( \
+           SELECT bool_or(s.decided_by=$2 OR h.maker_person=h.checker_person) AS participant \
+           FROM org_change_approval_steps s \
+           CROSS JOIN LATERAL public.console_decision_people($1,s.decided_by,$2) h \
+           WHERE s.org_id=$1 AND s.request_id=r.id AND s.decision <> 'PENDING' \
+         ) any_r ON true \
          WHERE r.org_id=$1 AND (r.id=ANY($3::uuid[]) OR ($3 IS NULL AND NOT $4 AND r.status='IN_APPROVAL') \
            OR ($4 AND r.status NOT IN ('DRAFT','PRECHECKED') AND EXISTS \
              (SELECT 1 FROM org_change_approval_steps s WHERE s.org_id=r.org_id AND s.request_id=r.id)))",
@@ -132,11 +159,13 @@ pub async fn step_decision_facts_with_access_in_tx(
     Ok(rows
         .into_iter()
         .map(
-            |(id, bound, drafter, prior, requester, completed)| StepDecisionFacts {
+            |(id, bound, drafter, prior, participant, requester, completed)| StepDecisionFacts {
                 id,
                 requester,
+                participant,
                 completed,
                 read,
+                delegated,
                 decision: Facts {
                     identities_bound: bound,
                     actor_is_drafter: drafter,

@@ -1,34 +1,166 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, unwrap } from "@console/api";
+import { api, ApiError, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { describeOp } from "../../reference/org/present";
 import { read } from "../../lib/query";
 import { APPROVAL_ROLE, ORG_CHANGE_STATUS, label, labeled } from "../../lib/labels";
 import type { components } from "@console/api/schema";
+import type {
+  ApprovalDecision,
+  ApprovalDocument as BaseApprovalDocument,
+  ApprovalItem as BaseApprovalItem,
+  ApprovalPage as BaseApprovalPage,
+  ApprovalQuery,
+  ApprovalViewer as BaseApprovalViewer,
+} from "@console/api/pending";
 
-import type { ApprovalDocument as BaseApprovalDocument, ApprovalDecision, ApprovalQuery, ApprovalPage, ApprovalItem } from "@console/api/pending";
-export type { ApprovalViewer, ApprovalItem, ApprovalDecision, ApprovalPage } from "@console/api/pending";
-export type ApprovalDocument = BaseApprovalDocument & Pick<components["schemas"]["ApprovalDocumentDetail"], "proposal" | "proposal_names">;
+export type { ApprovalDecision, ApprovalQuery } from "@console/api/pending";
+
+type ApprovalDelegateRef = { id: string; name: string };
+
+export type ApprovalViewer = BaseApprovalViewer | { kind: "payroll_run"; id: string };
+
+export type ApprovalRouteStep = BaseApprovalItem["route"][number] & {
+  step_kind?: "APPROVE" | "AGREE" | "REFERENCE" | null;
+  decision?: "PENDING" | "APPROVED" | "REJECTED" | "RETURNED" | null;
+  due_at?: string | null;
+  decided_at?: string | null;
+  acted_as_delegate_for?: ApprovalDelegateRef | null;
+};
+
+export type ApprovalItem = Omit<BaseApprovalItem, "route" | "viewer"> & {
+  revision?: number;
+  step_up_required?: boolean;
+  delegated_from?: ApprovalDelegateRef | null;
+  route: ApprovalRouteStep[];
+  viewer?: ApprovalViewer | null;
+};
+
+export type ApprovalDocument = Omit<BaseApprovalDocument, "route" | "viewer"> &
+  Pick<components["schemas"]["ApprovalDocumentDetail"], "proposal" | "proposal_names"> & {
+    step_up_required?: boolean;
+    delegated_from?: ApprovalDelegateRef | null;
+    route: ApprovalRouteStep[];
+    viewer?: ApprovalViewer | null;
+  };
+
+export type ApprovalPage = Omit<BaseApprovalPage, "items" | "focused"> & {
+  items: ApprovalItem[];
+  focused?: ApprovalItem | null;
+};
+
+export type BulkApprovalDecisionItem = {
+  id: string;
+  revision: number;
+  decision: ApprovalDecision["decision"];
+  reason_code?: string;
+  comment?: string;
+};
+
+export type BulkApprovalDecisionResult = {
+  id: string;
+  status: "DECIDED" | "REFUSED";
+  decision?: "APPROVED" | "REJECTED" | "RETURNED";
+  document_status?: string;
+  error_code?: string;
+  message?: string;
+};
+
+type BulkApprovalDecisionResponse = {
+  results: BulkApprovalDecisionResult[];
+};
 
 const SOURCE_LABELS: Record<string, MessageId> = {
   org_change: "approvals.source.orgChange",
+  payroll: "approvals.source.payroll",
   leave: "approvals.source.leave",
   attendance: "approvals.source.attendance",
   personnel: "approvals.source.personnel",
   certificate: "approvals.source.certificate",
 };
+
+const PAYROLL_FACT_LABELS: Record<string, MessageId> = {
+  pay_period: "approvals.payrollFact.pay_period",
+  pay_date: "approvals.payrollFact.pay_date",
+  headcount: "approvals.payrollFact.headcount",
+  gross_total: "approvals.payrollFact.gross_total",
+  deductions_total: "approvals.payrollFact.deductions_total",
+  net_total: "approvals.payrollFact.net_total",
+  payroll_status: "approvals.payrollFact.payroll_status",
+};
+
 const sourceLabel = (source: { key: string; label?: string }) =>
   Object.hasOwn(SOURCE_LABELS, source.key) ? t(SOURCE_LABELS[source.key]!) : source.label ?? source.key;
-const present = (item: components["schemas"]["ApprovalDocument"]): ApprovalItem => {
-  const status = labeled(ORG_CHANGE_STATUS, item.status.key);
-  return { ...item, source: { ...item.source, label: sourceLabel(item.source) },
-    facts: [...item.facts, ...(item.effective_date ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: fmtDate(item.effective_date) }] : [])], status: { key: item.status.key, label: status.label, tone: status.tone ?? "neutral" },
-    route: item.route.map(step => ({ ...step, label: label(APPROVAL_ROLE, step.role_key) })) };
+
+const presentFact = (fact: { key: string; label: string; value: string }) => {
+  if (!Object.hasOwn(PAYROLL_FACT_LABELS, fact.key)) return fact;
+  const localizedLabel = t(PAYROLL_FACT_LABELS[fact.key]!);
+  if (fact.key === "pay_date") return { ...fact, label: localizedLabel, value: fmtDate(fact.value) };
+  if (["gross_total", "deductions_total", "net_total", "headcount"].includes(fact.key)) {
+    const parsed = Number(fact.value);
+    if (Number.isFinite(parsed)) {
+      return { ...fact, label: localizedLabel, value: fmtNumber(parsed) };
+    }
+  }
+  return { ...fact, label: localizedLabel };
 };
+
+type WireApprovalDocument = components["schemas"]["ApprovalDocument"] & {
+  due_at?: string | null;
+  revision?: number;
+  step_up_required?: boolean;
+  delegated_from?: ApprovalDelegateRef | null;
+  route: (components["schemas"]["ApprovalDocument"]["route"][number] & {
+    step_kind?: "APPROVE" | "AGREE" | "REFERENCE" | null;
+    decision?: "PENDING" | "APPROVED" | "REJECTED" | "RETURNED" | null;
+    due_at?: string | null;
+    decided_at?: string | null;
+    acted_as_delegate_for?: ApprovalDelegateRef | null;
+  })[];
+  viewer?: ApprovalViewer | null;
+};
+
+const presentStatus = (key: string): ApprovalItem["status"] => {
+  if (key === "RETURNED") {
+    return { key: "RETURNED", label: t("approvals.status.returned"), tone: "warn" };
+  }
+  const status = labeled(ORG_CHANGE_STATUS, key);
+  return { key, label: status.label, tone: status.tone ?? "neutral" };
+};
+
+const present = (raw: WireApprovalDocument): ApprovalItem => {
+  const isPayroll = raw.source.key === "payroll";
+  const baseFacts = isPayroll ? raw.facts.map(presentFact) : raw.facts;
+  const hasPayDate = baseFacts.some(f => f.key === "pay_date");
+  return {
+    ...raw,
+    source: { ...raw.source, label: sourceLabel(raw.source) },
+    facts: [
+      ...baseFacts,
+      ...(raw.effective_date && !hasPayDate
+        ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: fmtDate(raw.effective_date) }]
+        : []),
+    ],
+    status: presentStatus(raw.status.key),
+    route: raw.route.map(step => ({
+      ...step,
+      label: label(APPROVAL_ROLE, step.role_key),
+    })),
+    viewer: raw.viewer ?? null,
+  };
+};
+
 const page = async (query: ApprovalQuery): Promise<ApprovalPage> => {
   const result = await unwrap(api.GET("/api/v1/approvals", { params: { query } }));
-  return { ...result, items: result.items.map(present), focused: result.focused && present(result.focused), sources: result.sources.map(source => ({ ...source, label: sourceLabel(source) })) };
+  const items = (result.items as WireApprovalDocument[]).map(present);
+  const focused = result.focused ? present(result.focused as WireApprovalDocument) : result.focused;
+  return {
+    ...result,
+    items,
+    focused,
+    sources: result.sources.map(source => ({ ...source, label: sourceLabel(source) })),
+  };
 };
 
 /** Canonical approval projection; queue membership, facets and preview fields are server decisions. */
@@ -39,14 +171,66 @@ export const approvalPages = (query: Omit<ApprovalQuery, "cursor">) => ({
   getNextPageParam: (last: ApprovalPage) => last.next_cursor ?? undefined,
 });
 
-export const approvalDocumentQuery = (id: string) => read("/api/v1/approvals/{id}", async (): Promise<ApprovalDocument> => {
+export const fetchApprovalDocument = async (id: string): Promise<ApprovalDocument> => {
   const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } } }));
-  const name = (unitId?: string | null) => unitId ? document.proposal_names?.[unitId] : undefined;
-  return { ...document, ...present(document), body: [
-    ...document.body,
-    ...(document.proposal ?? []).map((op, index) => ({ key: `proposal-${index}`, label: t("approvals.field.proposal"),
-      value: describeOp(op, { unit: name, region: name, branch: name }) })),
-  ] };
-}, { id });
-export const decideApproval = (id: string, body: ApprovalDecision, key: string) =>
-  unwrap(api.POST("/api/v1/approvals/{id}/decision", { params: { path: { id }, header: { "Idempotency-Key": key } }, body }));
+  const name = (unitId?: string | null) => (unitId ? document.proposal_names?.[unitId] : undefined);
+  const presented = present(document as unknown as WireApprovalDocument);
+  const isPayroll = document.source.key === "payroll";
+  return {
+    ...document,
+    ...presented,
+    body: [
+      ...(isPayroll ? document.body.map(presentFact) : document.body),
+      ...(document.proposal ?? []).map((op, index) => ({
+        key: `proposal-${index}`,
+        label: t("approvals.field.proposal"),
+        value: describeOp(op, { unit: name, region: name, branch: name }),
+      })),
+    ],
+  };
+};
+
+export const approvalDocumentQuery = (id: string) =>
+  read("/api/v1/approvals/{id}", () => fetchApprovalDocument(id), { id });
+
+export const decideApproval = async (
+  id: string,
+  body: ApprovalDecision,
+  key: string,
+  options?: { stepUpRequired?: boolean },
+) => {
+  const send = (intentKey: string, payload: ApprovalDecision) =>
+    unwrap(
+      api.POST("/api/v1/approvals/{id}/decision", {
+        params: { path: { id }, header: { "Idempotency-Key": intentKey } },
+        body: payload as components["schemas"]["ApprovalDecisionRequest"],
+      }),
+    );
+  const initialPayload =
+    body.decision === "APPROVE" && options?.stepUpRequired && !body.step_up
+      ? { ...body, step_up: (await assertPasskey()) as ApprovalDecision["step_up"] }
+      : body;
+  try {
+    return await send(key, initialPayload);
+  } catch (error) {
+    if (
+      body.decision === "APPROVE" &&
+      !initialPayload.step_up &&
+      error instanceof ApiError &&
+      error.status === 428 &&
+      error.code === "passkey_step_up_required"
+    ) {
+      const step_up = (await assertPasskey()) as ApprovalDecision["step_up"];
+      return send(crypto.randomUUID(), { ...body, step_up });
+    }
+    throw error;
+  }
+};
+
+export const bulkDecideApprovals = (items: BulkApprovalDecisionItem[], key: string): Promise<BulkApprovalDecisionResponse> =>
+  unwrap(
+    api.POST("/api/v1/approvals/bulk-decision", {
+      params: { header: { "Idempotency-Key": key } },
+      body: { items },
+    }),
+  ) as Promise<BulkApprovalDecisionResponse>;

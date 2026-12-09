@@ -5,6 +5,7 @@
     "deferred": [
       "src/auth/LoginRecovery.tsx",
       "src/auth/SetupPasskeyRecovery.tsx",
+      "src/features/notifications/ui/bell-drawer.tsx",
       "src/lib/react/crash-console-extras.tsx",
       "src/lib/react/crash-details.tsx",
       "src/routes/not-found.tsx"
@@ -18,7 +19,10 @@
       "src/lib/react/route-error.tsx",
       "src/lib/react/session.ts",
       "src/shell/console/console-account-menu.tsx",
+      "src/shell/console/console-apps-launcher.tsx",
+      "src/shell/console/console-notifications-bell.tsx",
       "src/shell/console/console-phone-chrome.tsx",
+      "src/shell/console/console-scope-switcher.tsx",
       "src/shell/top-bar/needs-me.tsx",
       "src/shell/top-bar/needs-me-panel.tsx",
       "src/ui/bar-overflow-links.tsx"
@@ -47,6 +51,7 @@
       "src/features/attendance/ui/import-console-view.tsx",
       "src/features/attendance/ui/issues-console-sheets.tsx",
       "src/features/attendance/ui/leave-console-view.tsx",
+      "src/features/attendance/ui/punch-import-sheet.tsx",
       "src/features/attendance/ui/substitutions-sheet.tsx",
       "src/features/entity/ui/entity-record.tsx",
       "src/features/me/ui/me-attendance-page.tsx",
@@ -58,10 +63,11 @@
       "src/features/people/ui/roster-export-dialog.tsx",
       "src/features/people/ui/bulk-sheet.tsx",
       "src/features/people/ui/bulk-exit-sheet.tsx",
-      "src/features/people/ui/roster-panel.tsx",
       "src/features/people/ui/roster-saved-content.tsx",
       "src/features/people/ui/roster-unit-panel.tsx",
       "src/features/people/ui/roster-console-panel.tsx",
+      "src/features/settings/ui/approval-delegations-panel.tsx",
+      "src/features/settings/ui/approval-policies-panel.tsx",
       "src/features/settings/ui/overtime-attestation-panel.tsx",
       "src/features/settings/ui/policy-edit-sheet.tsx",
       "src/features/settings/ui/policy-inspector.tsx",
@@ -112,7 +118,6 @@
       "src/features/org/ui/propose-card.tsx",
       "src/features/org/ui/structure-sheets.tsx",
       "src/features/payroll/ui/payroll-home.tsx",
-      "src/features/payroll/ui/payroll-outlook.tsx",
       "src/features/payroll/ui/reference-page.tsx",
       "src/features/people/Accounts.tsx",
       "src/features/people/ui/appointments-content.tsx",
@@ -128,7 +133,6 @@
       "src/features/people/ui/requests-page.tsx",
       "src/features/people/ui/roster-fields-page.tsx",
       "src/features/people/ui/roster-console.tsx",
-      "src/features/people/ui/roster-screen.tsx",
       "src/features/people/ui/unplaced-console.tsx",
       "src/features/people/ui/unplaced-page.tsx",
       "src/features/people/ui/unplaced-roster.tsx",
@@ -157,8 +161,10 @@
     "css_budget_kb": 32,
     "deferred": [
       "src/features/access/ui/policy-draft-page.tsx",
+      "src/features/payroll/ui/run-exports-sheet.tsx",
       "src/features/payroll/ui/run-lifecycle-pane.tsx",
       "src/features/payroll/ui/run-lifecycle-sheets.tsx",
+      "src/features/payroll/ui/run-retro-sheet.tsx",
       "src/ui/external-url-host.tsx"
     ],
     "routes": [
@@ -190,13 +196,12 @@
   "wizard": {
     "budget_kb": 167,
     "css_budget_kb": 16,
-    "deferred": ["src/ui/date/date-calendar.tsx", "src/features/import/ui/resolve-controls.tsx", "src/features/people/ui/register-classic-footer.tsx", "src/features/people/ui/register-console-footer.tsx"],
+    "deferred": ["src/ui/date/date-calendar.tsx", "src/features/import/ui/resolve-controls.tsx", "src/features/people/ui/register-console-footer.tsx"],
     "routes": [
       "src/features/equipment/ui/import.tsx",
       "src/features/compliance/ui/evidence-proposal.tsx",
       "src/features/compliance/ui/catalog-form.tsx",
       "src/features/evaluation/ui/create-cycle.tsx",
-      "src/features/entity/ui/entity-wizard-baseline.tsx",
       "src/features/entity/ui/entity-wizard-console.tsx",
       "src/features/entity/ui/entity-wizard.tsx",
       "src/features/import/ui/dryrun-step.tsx",
@@ -216,7 +221,6 @@
       "src/features/payroll/ui/pay-group-members-page.tsx",
       "src/features/payroll/ui/payroll-setup.tsx",
       "src/features/payroll/ui/run-create-page.tsx",
-      "src/features/people/ui/bulk-baseline.tsx",
       "src/features/people/ui/bulk-console.tsx",
       "src/features/people/ui/bulk-page.tsx",
       "src/features/people/ui/notice-new-console.tsx",
@@ -240,6 +244,6 @@
       "src/ui/live/outage-banner.tsx",
       "src/ui/live/staleness-bar.tsx"
     ],
-    "routes": ["src/shell/baseline/shell.tsx", "src/shell/console/shell.tsx"]
+    "routes": ["src/shell/console/shell.tsx"]
   }
 }

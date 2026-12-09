@@ -2,7 +2,7 @@
 import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
 import { todayKst } from "../../../lib/pure/today";
@@ -15,7 +15,12 @@ import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-record-parts";
-import { closesQuery, preflightClose, type AttendanceMonthCloseItem, type ClosePreflight } from "../api";
+import {
+  closesQuery,
+  preflightClose,
+  type AttendanceMonthCloseItem,
+  type ClosePreflightWithGuard,
+} from "../api";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { CloseConsoleActions } from "./close-console-actions";
@@ -28,7 +33,7 @@ const CloseAmendSheet = lazy(() => chunk(import("./close-console-sheets")).then(
 
 const route = getRouteApi("/app/attendance");
 
-export function CloseConsoleView({ baseline }: { baseline: () => React.ReactNode }) {
+export function CloseConsoleView() {
   const isDesktop = useIsDesktop();
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -37,7 +42,7 @@ export function CloseConsoleView({ baseline }: { baseline: () => React.ReactNode
   const branches = useQuery(branchesQuery);
   const [selectedScope, setSelectedScope] = useState<string>();
   const [dismissedAuto, setDismissedAuto] = useState(false);
-  const [preflightByScope, setPreflightByScope] = useState<Record<string, ClosePreflight>>({});
+  const [preflightByScope, setPreflightByScope] = useState<Record<string, ClosePreflightWithGuard>>({});
   const [sheet, setSheet] = useState<"confirm" | "amend" | null>(null);
   const go = (patch: Record<string, unknown>) => void navigate({ search: prev => ({ ...prev, ...patch }) });
 
@@ -198,21 +203,21 @@ export function CloseConsoleView({ baseline }: { baseline: () => React.ReactNode
                       density="dense"
                       label={t("attendance.close.pane.title")}
                       items={[
-                        {
-                          key: "issues",
-                          label: t("attendance.tab.issues"),
-                          value: t(selectedRow.closed ? "attendance.close.frozenCount" : "attendance.count", { count: selectedRow.open_exceptions }),
-                        },
-                        {
-                          key: "leave",
-                          label: t("attendance.close.pendingLeave"),
-                          value: t(selectedRow.closed ? "attendance.close.frozenCount" : "attendance.count", { count: selectedRow.pending_leave }),
-                        },
+                        { key: "issues", label: t("attendance.tab.issues"), value: t(selectedRow.closed ? "attendance.close.frozenCount" : "attendance.count", { count: selectedRow.open_exceptions }) },
+                        { key: "leave", label: t("attendance.close.pendingLeave"), value: t(selectedRow.closed ? "attendance.close.frozenCount" : "attendance.count", { count: selectedRow.pending_leave }) },
                         ...(selectedRow.close
-                          ? [
-                              { key: "attested", label: t("attendance.close.pane.attestedAt"), value: fmtDateTime(selectedRow.close.attested_at) },
-                              { key: "closedAt", label: t("attendance.close.closedAt"), value: fmtDateTime(selectedRow.close.closed_at) },
-                            ]
+                          ? (() => {
+                              const close = selectedRow.close;
+                              const modeKey = close.close_guard_mode ? `attendance.close.guard.mode.${close.close_guard_mode}` : "";
+                              return [
+                                { key: "attested", label: t("attendance.close.pane.attestedAt"), value: fmtDateTime(close.attested_at) },
+                                { key: "closedAt", label: t("attendance.close.closedAt"), value: fmtDateTime(close.closed_at) },
+                                ...(close.close_guard_mode ? [{ key: "guardMode", label: t("attendance.close.guard.modeLabel"), value: <Chip tone={close.close_guard_mode === "SOLE_HOLDER_STEP_UP" ? "warn" : "ok"}>{isMessageId(modeKey) ? t(modeKey) : close.close_guard_mode}</Chip> }] : []),
+                                ...(close.second_attester_user_id ? [{ key: "secondAttester", label: t("attendance.close.guard.secondAttesterLabel"), value: <bdi className="num">{close.second_attester_user_id}</bdi> }] : []),
+                                ...(close.second_attestation_id ? [{ key: "secondAttestation", label: t("attendance.close.guard.secondAttestationLabel"), value: <bdi className="num">{close.second_attestation_id}</bdi> }] : []),
+                                ...(close.step_up_receipt_id ? [{ key: "stepUpReceipt", label: t("attendance.close.guard.stepUpReceiptLabel"), value: <bdi className="num">{close.step_up_receipt_id}</bdi> }] : []),
+                              ];
+                            })()
                           : []),
                       ]}
                     />
@@ -222,11 +227,7 @@ export function CloseConsoleView({ baseline }: { baseline: () => React.ReactNode
                       <KeyValue
                         density="dense"
                         label={t("attendance.close.pane.checks")}
-                        items={selectedRow.close.checks.map((c, i) => ({
-                          key: `${c.key}-${i}`,
-                          label: c.note ?? c.key,
-                          value: <Chip tone={c.ok ? "ok" : "warn"}>{t(c.ok ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip>,
-                        }))}
+                        items={selectedRow.close.checks.map((c, i) => ({ key: `${c.key}-${i}`, label: c.note ?? c.key, value: <Chip tone={c.ok ? "ok" : "warn"}>{t(c.ok ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip> }))}
                       />
                     </RecordPaneSection>
                   ) : null}
@@ -235,11 +236,7 @@ export function CloseConsoleView({ baseline }: { baseline: () => React.ReactNode
                       <KeyValue
                         density="dense"
                         label={t("attendance.close.pane.amendments")}
-                        items={selectedRow.close.amendments.map(a => ({
-                          key: a.id,
-                          label: a.reason,
-                          value: <bdi className="num t-xs muted">{fmtDateTime(a.created_at)}</bdi>,
-                        }))}
+                        items={selectedRow.close.amendments.map(a => ({ key: a.id, label: a.reason, value: <bdi className="num t-xs muted">{fmtDateTime(a.created_at)}</bdi> }))}
                       />
                     </RecordPaneSection>
                   ) : null}
@@ -276,7 +273,6 @@ export function CloseConsoleView({ baseline }: { baseline: () => React.ReactNode
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

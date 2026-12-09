@@ -4014,7 +4014,7 @@
    "effective_dated": false,
    "ops": {
     "create": {
-     "st": "partial",
+     "st": "ok",
      "be": [
       "POST /api/v1/employee-records/{section}/import/preview",
       "POST /api/v1/employee-records/{section}/import/apply"
@@ -4042,20 +4042,6 @@
     "st": "partial"
    },
    "gaps": [
-    {
-     "op": "create",
-     "sev": "P1",
-     "layer": "FE",
-     "title": "인사카드 section import has no UI",
-     "lane": "existing: cx-people-capability (docs/plans/mvp-completion.md:69)"
-    },
-    {
-     "op": "test",
-     "sev": "P3",
-     "layer": "test",
-     "title": "No HTTP/e2e test for section import routes",
-     "lane": "existing: cx-people-capability (docs/plans/mvp-completion.md:69)"
-    },
     {
      "op": "read",
      "sev": "P2",

@@ -29,6 +29,7 @@ use crate::schedule::{Closes, ScheduleStoreError};
 #[derive(Debug, Clone, Default)]
 pub struct BoardQuery {
     pub date: Option<Date>,
+    pub legal_entity_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
     pub unit_id: Option<Uuid>,
     pub issues_only: bool,
@@ -118,14 +119,23 @@ impl PgAttendanceStore {
                     let org = load_org(tx).await?;
                     let u = Universe::load(tx, org, (date.year(), date.year())).await?;
                     let access = load_access(tx).await?;
-                    super::authorize_filters(&u, q.workplace_id, q.unit_id, &access)?;
+                    super::authorize_filters(
+                        &u,
+                        q.legal_entity_id,
+                        q.workplace_id,
+                        q.unit_id,
+                        &access,
+                    )?;
                     let own = own_employee(tx, caller.user_id).await?;
                     let first = date
                         .replace_day(1)
                         .map_err(|_| ScheduleStoreError::Corrupt("board month"))?;
                     let members = load_members(tx, first, date, None).await?;
                     let permitted = |p: &Person| -> Result<bool, ScheduleStoreError> {
-                        if !(q.workplace_id.is_none_or(|w| p.workplace_id == Some(w))
+                        if !(q
+                            .legal_entity_id
+                            .is_none_or(|e| p.legal_entity_id == Some(e))
+                            && q.workplace_id.is_none_or(|w| p.workplace_id == Some(w))
                             && (!q.no_schedule_only
                                 || q.unit_id.is_none_or(|unit| {
                                     p.unit.is_some_and(|id| {
@@ -168,7 +178,7 @@ impl PgAttendanceStore {
                         BoardGroup,
                     > = BTreeMap::new();
                     for p in &people {
-                        let entry = records.entries.remove(&(p.id, date));
+                        let entry = records.take_effective_entry(p.id, date);
                         let e = evaluate_day(
                             &u,
                             p,

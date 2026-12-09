@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useId, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import { i18n, t } from "@console/i18n";
 import { SupportAccessIndicator } from "../../features/support-access/ui/support-access-status";
 import { chunk } from "../../lib/chunk-guard";
@@ -11,7 +11,7 @@ import { Avatar } from "../../ui/avatar/avatar";
 import { Kbd } from "../../ui/kbd/kbd";
 import { ModuleNavBar, type ModuleNavItem } from "../../ui/module-nav/module-nav";
 import { Skeleton } from "../../ui/skeleton/skeleton";
-import { TENANT_NAV } from "../nav";
+import { TENANT_NAV, type NavLink } from "../nav";
 import s from "./shell.module.css";
 
 function ConsoleBrandMark() {
@@ -26,6 +26,15 @@ function ConsoleBrandMark() {
 
 const ConsoleAccountMenu = lazy(() =>
   chunk(import("./console-account-menu")).then(m => ({ default: m.ConsoleAccountMenu })),
+);
+const ConsoleAppsLauncher = lazy(() =>
+  chunk(import("./console-apps-launcher")).then(m => ({ default: m.ConsoleAppsLauncher })),
+);
+const ConsoleScopeSwitcher = lazy(() =>
+  chunk(import("./console-scope-switcher")).then(m => ({ default: m.ConsoleScopeSwitcher })),
+);
+const ConsoleNotificationsBell = lazy(() =>
+  chunk(import("./console-notifications-bell")).then(m => ({ default: m.ConsoleNotificationsBell })),
 );
 
 function formatTodayShort(locale: string): string {
@@ -72,6 +81,7 @@ export function ConsoleTopBar({
   navigationState,
   navigationNotice,
   navItems,
+  appLinks = [],
   currentModuleTo,
   displayName,
   onNavigate,
@@ -92,6 +102,7 @@ export function ConsoleTopBar({
   navigationState: "loading" | "failed" | "ready";
   navigationNotice: ReactNode;
   navItems: readonly ModuleNavItem[];
+  appLinks?: readonly NavLink[];
   currentModuleTo?: string;
   displayName: string;
   onNavigate: (href: string) => void;
@@ -112,10 +123,28 @@ export function ConsoleTopBar({
             ) : null}
           </Link>
 
-          {!platform ? <div className={s.scopeChip}>{t("shell.scope.allEntities")}</div> : null}
+          {!platform ? (
+            held ? (
+              <div className={s.scopeChip}>
+                {t("shell.scope.allEntities")}
+                <ChevronDown size={12} aria-hidden="true" />
+              </div>
+            ) : (
+              <Suspense
+                fallback={
+                  <div className={s.scopeChip}>
+                    {t("shell.scope.allEntities")}
+                    <ChevronDown size={12} aria-hidden="true" />
+                  </div>
+                }
+              >
+                <ConsoleScopeSwitcher />
+              </Suspense>
+            )
+          ) : null}
 
           <div className={s.navHost}>
-            {!platform && (held || navigationState === "loading") ? (
+            {!platform && (navigationState === "loading" || (held && navigationState !== "failed")) ? (
               <nav aria-label={t("shell.nav")} className={s.navSkeleton}>
                 <div className={s.navSkeleton} role="status" aria-busy="true" aria-label={t("common.loading")}>
                   {TENANT_NAV.slice(0, 3).map(group => (
@@ -147,6 +176,11 @@ export function ConsoleTopBar({
             ) : (
               <nav aria-label={t("shell.nav")} />
             )}
+            {!platform && !held && navigationState !== "loading" && appLinks.length > 0 ? (
+              <Suspense fallback={null}>
+                <ConsoleAppsLauncher links={appLinks} activeTo={currentModuleTo} />
+              </Suspense>
+            ) : null}
             {navigationNotice}
           </div>
 
@@ -173,6 +207,15 @@ export function ConsoleTopBar({
           <div className={s.metaCluster}>
             <bdi className={s.dateText} data-held={held || undefined}>{formatTodayShort(i18n.locale)}</bdi>
             {!platform && !held ? <SupportAccessIndicator /> : null}
+            {!platform ? (
+              held ? (
+                <div className={s.bellHold} aria-hidden="true" />
+              ) : (
+                <Suspense fallback={<div className={s.bellHold} aria-hidden="true" />}>
+                  <ConsoleNotificationsBell />
+                </Suspense>
+              )
+            ) : null}
             <ConsoleAccountSlot id="console-top-account" name={displayName} />
           </div>
         </>

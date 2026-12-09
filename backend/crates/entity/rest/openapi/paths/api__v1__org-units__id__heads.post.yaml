@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- entity
+operationId: appointOrgUnitHead
+summary: Appoint a primary, co-head, or dated acting head for an org unit
+security:
+- bearerAuth: []
+parameters:
+- name: Idempotency-Key
+  in: header
+  required: true
+  description: A UUID per user intent.
+  schema:
+    type: string
+    format: uuid
+- name: id
+  in: path
+  required: true
+  schema:
+    type: string
+    format: uuid
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/AppointHeadRequest'
+responses:
+  '201':
+    description: Head appointment recorded.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/OrgUnitHeadAppointment'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Cedar org_unit_manage denies.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '404':
+    description: Org unit not found in this tenant.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '409':
+    description: Conflict (site_is_a_workplace or idempotency_key_reused).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: Field validation refusal.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

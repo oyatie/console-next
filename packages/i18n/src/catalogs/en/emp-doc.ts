@@ -14,7 +14,6 @@ export const enEmpDoc = {
   "empDoc.reg.options": "Register to export",
   "empDoc.reg.site": "Workplace",
   "empDoc.reg.asOf": "As of",
-  "empDoc.reg.asOfLocked": "Past dates are not available yet · today only",
   "empDoc.reg.people": "People",
   "empDoc.reg.peopleCount": "{workers} workers (active, on leave) + {exited} exited",
   "empDoc.reg.pickSite": "Choose a workplace to see the count",

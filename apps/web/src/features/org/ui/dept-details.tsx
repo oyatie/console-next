@@ -17,6 +17,7 @@ import { PersonLabel } from "../../../reference/person/ui/person-label";
 import { personOption } from "../../../reference/person/ui/person-option";
 import { ownRefusal } from "../../../reference/crud/present";
 import { appointHead } from "../api";
+import { HeadAppointmentsPanel } from "./head-appointments-panel";
 import css from "../../../reference/org/ui/structure.module.css";
 
 /** The code rule the server checks (the org change's): 1–30 letters, digits, '.', '_' or '-'. */
@@ -73,6 +74,7 @@ export function DeptDetails({ node, onDone, appoint = false }: { node: Node; onD
         {!appoint && <Field label={t("orgUnit.fact.code")} required={null} hint={t("orgUnit.code.hint")} error={bad ? t("orgUnit.code.invalid") : undefined}>
           {(p) => <TextInput {...p} maxLength={30} value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onDone()} />}
         </Field>}
+        <HeadAppointmentsPanel targetKind="ORG_UNIT" targetId={opened.id} memberUnitId={opened.id} canManage />
       </div>
     </Composer>
   );

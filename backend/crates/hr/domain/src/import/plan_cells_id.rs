@@ -178,7 +178,7 @@ pub(super) fn is_pre_hire_not_issued_candidate(
         None => None,
     };
     matches!(
-        super::plan_status::new_status(row, (hire, exit), facts, decisions),
+        super::plan_status::new_status(row, (Some(hire), exit), facts, decisions),
         Ok(("PRE_HIRE", _))
     )
 }

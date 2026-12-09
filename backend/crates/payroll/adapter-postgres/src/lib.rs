@@ -10,6 +10,10 @@
 //! Pay groups separately persist explicit legal-entity pay rules, without defaults.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod approval_steps;
+pub mod contract_source;
+mod decisions_self_approval;
+pub mod exports;
 pub mod lifecycle;
 pub mod pay_groups;
 pub use pay_groups::run_preview::PayrollRunSummary;
@@ -19,6 +23,7 @@ pub use pay_groups::run_preview::PayrollRunSummary;
 pub mod pay_run;
 pub mod payslip_draft;
 pub mod reference;
+pub mod retro;
 pub mod roster;
 mod run_detail;
 pub use run_detail::{
@@ -26,7 +31,9 @@ pub use run_detail::{
     get_run_in_tx,
 };
 mod runs_read;
-pub use runs_read::{list_runs_filtered_in_tx, list_runs_in_tx};
+pub use runs_read::{
+    RunListFilter, list_runs_filtered_in_tx, list_runs_in_tx, list_runs_with_filter_in_tx,
+};
 
 use console_kernel_core::{KernelError, UserId};
 use console_platform_db::with_org_conn;

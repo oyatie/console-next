@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { RunSettlementStatement } from "./run-settlement-statement";
 import { t, type MessageId } from "@console/i18n";
 import { fmtMonth, fmtNumber } from "@console/i18n/format";
@@ -8,7 +9,6 @@ import { chunk } from "../../../lib/chunk-guard";
 import { Button } from "../../../ui/button/button";
 import { EmptyState } from "../../../ui/empty-state";
 import { StatRow } from "../../../ui/key-value/key-value";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RegisterTotals } from "../../../ui/patterns/register-totals";
 import {
   RegisterFootBar,
@@ -29,15 +29,15 @@ const RunLifecyclePane = lazy(() => chunk(import("./run-lifecycle-pane")).then(m
 
 const formatWonOrDash = (value: number | null | undefined) =>
   typeof value === "number" && Number.isFinite(value) ? t("payroll.employee.won", { amount: fmtNumber(value) }) : "—";
-/** Console (`P6` `RegisterTotals`) view for `/payroll/runs/$id`, falling back to `baseline()` in Classic mode. */
-export function RunConsole({ id, baseline }: { id: string; baseline: () => ReactNode }) {
-  return (
-    <ExperienceSwitch baseline={baseline}>
-      {() => <RunConsoleContent id={id} baseline={baseline} />}
-    </ExperienceSwitch>
+/** Console (`P6` `RegisterTotals`) view for `/payroll/runs/$id`. */
+export function RunConsole({ id }: { id: string }) {
+  const navigate = useNavigate();
+  const handleSelectRun = useCallback(
+    (nextId: string) => {
+      void navigate({ to: "/payroll/runs/$id", params: { id: nextId } });
+    },
+    [navigate],
   );
-}
-function RunConsoleContent({ id, baseline }: { id: string; baseline: () => ReactNode }) {
   const {
     q,
     detailData,
@@ -88,15 +88,14 @@ function RunConsoleContent({ id, baseline }: { id: string; baseline: () => React
     handleFilterChange,
     handleFindChange,
     resetFilters,
-  } = useRunConsole(id);
+  } = useRunConsole(id, handleSelectRun);
 
+  const [retroOpen, setRetroOpen] = useState(false);
   const stageAction = run ? resolveRunStageAction(run.status) : null;
   const showStatutoryLink = Boolean(run && ["APPROVED", "DISBURSEMENT_SCHEDULED", "PAID", "ISSUED"].includes(run.status));
   return (
-    <>
     <RegisterTotals
       q={q}
-      baseline={baseline}
       head={{
         title: t("payroll.title"),
         titleId: "payroll-run-title",
@@ -125,6 +124,7 @@ function RunConsoleContent({ id, baseline }: { id: string; baseline: () => React
             showStatutoryLink={showStatutoryLink}
             canRecalculate={run?.status === "CALCULATED"}
             onRecalculate={() => setLifecycleSheet("calculate")}
+            onOpenRetro={() => setRetroOpen(true)}
             onOpenExport={() => setExportOpen(true)}
             showPreview={showPreview}
             onTogglePreview={() => setShowPreview(prev => !prev)}
@@ -215,26 +215,31 @@ function RunConsoleContent({ id, baseline }: { id: string; baseline: () => React
         )
       }
       foot={
-        !scopeMismatch && detailData && detailData.lines_total > 0 && visibleLines.length > 0 ? (
-          <RegisterFootBar
-            range={t("payroll.run.range", { from: rangeFrom, to: rangeTo, total: detailData.lines_total })}
-            actions={
-              <>
-                {detailData.lines_offset > 0 && (
-                  <Button size="sm" onClick={() => setOffset(Math.max(0, detailData.lines_offset - RUN_PAGE_LIMIT))}>
-                    <ChevronUp size={13} aria-hidden="true" />
-                    <RegisterNowrap>{t("payroll.run.prevPage", { count: RUN_PAGE_LIMIT })}</RegisterNowrap>
-                  </Button>
-                )}
-                {rangeTo < detailData.lines_total && (
-                  <Button size="sm" onClick={() => setOffset(rangeTo)}>
-                    <ChevronDown size={13} aria-hidden="true" />
-                    <RegisterNowrap>{t("payroll.run.nextPage", { count: Math.min(RUN_PAGE_LIMIT, detailData.lines_total - rangeTo) })}</RegisterNowrap>
-                  </Button>
-                )}
-              </>
-            }
-          />
+        !scopeMismatch && detailData ? (
+          <>
+            {detailData.lines_total > 0 && visibleLines.length > 0 ? (
+              <RegisterFootBar
+                range={t("payroll.run.range", { from: rangeFrom, to: rangeTo, total: detailData.lines_total })}
+                actions={
+                  <>
+                    {detailData.lines_offset > 0 && (
+                      <Button size="sm" onClick={() => setOffset(Math.max(0, detailData.lines_offset - RUN_PAGE_LIMIT))}>
+                        <ChevronUp size={13} aria-hidden="true" />
+                        <RegisterNowrap>{t("payroll.run.prevPage", { count: RUN_PAGE_LIMIT })}</RegisterNowrap>
+                      </Button>
+                    )}
+                    {rangeTo < detailData.lines_total && (
+                      <Button size="sm" onClick={() => setOffset(rangeTo)}>
+                        <ChevronDown size={13} aria-hidden="true" />
+                        <RegisterNowrap>{t("payroll.run.nextPage", { count: Math.min(RUN_PAGE_LIMIT, detailData.lines_total - rangeTo) })}</RegisterNowrap>
+                      </Button>
+                    )}
+                  </>
+                }
+              />
+            ) : null}
+            <RunSettlementStatement summary={detailData.source_summary} />
+          </>
         ) : null
       }
       preview={
@@ -260,43 +265,28 @@ function RunConsoleContent({ id, baseline }: { id: string; baseline: () => React
       statusSegments={
         dataReady && detailData
           ? buildRunStatusSegments({
-              runHeadcount,
-              rangeFrom,
-              rangeTo,
-              checkedLines: checkedOnPage,
-              selectedStatusLine,
-              selectedStatusCount,
-              selectedStatusName,
-              attentionCount,
-              hasBankIssues,
+              runHeadcount, rangeFrom, rangeTo, checkedLines: checkedOnPage,
+              selectedStatusLine, selectedStatusCount, selectedStatusName, attentionCount, hasBankIssues,
             })
           : null
       }
       overlays={
         <>
           <RunActionSheets
-            detail={detailData}
-            entityLabel={entityLabel}
-            groupLabel={groupLabel}
-            visibleLines={visibleLines}
-            exportOpen={exportOpen}
-            onCloseExport={() => setExportOpen(false)}
+            detail={detailData} entityLabel={entityLabel} groupLabel={groupLabel}
+            visibleLines={visibleLines} exportOpen={exportOpen} onCloseExport={() => setExportOpen(false)}
+            retroOpen={retroOpen} onCloseRetro={() => setRetroOpen(false)}
           />
           {lifecycleSheet && detailData && (
             <Suspense fallback={null}>
               <RunLifecycleSheet
-                kind={lifecycleSheet}
-                detail={detailData}
-                runHeadcount={runHeadcount}
-                bankHoldCount={hasBankIssues ? attentionCount : 0}
-                onClose={() => setLifecycleSheet(null)}
+                kind={lifecycleSheet} detail={detailData} runHeadcount={runHeadcount}
+                bankHoldCount={hasBankIssues ? attentionCount : 0} onClose={() => setLifecycleSheet(null)}
               />
             </Suspense>
           )}
         </>
       }
     />
-    <RunSettlementStatement summary={detailData?.source_summary} />
-    </>
   );
 }

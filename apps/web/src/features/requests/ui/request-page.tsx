@@ -4,19 +4,14 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
-import { QueryState } from "../../../lib/react/query-state";
 import { failureText } from "../../../lib/refusal";
 import { Field, TextInput } from "../../../ui/field/field";
 import { Button } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
-import { Skeleton, ReadSkeleton } from "../../../ui/skeleton/skeleton";
+import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { Banner } from "../../../ui/banner/banner";
-import { Card } from "../../../ui/card/card";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { buttonClass } from "../../../ui/button/button-class";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { ApiError, outcomeQuery, recordHref } from "../api";
-import { RequestHistory } from "./request-history";
 import { requestKey } from "../../../lib/pure/request-key";
 
 const RequestLookupConsole = lazy(() => chunk(import("./request-console")).then((m) => ({ default: m.RequestLookupConsole })));
@@ -29,25 +24,13 @@ export function RequestLookup() {
   const fieldNode = (
     <Field label={t("requestOutcome.lookup")} required hint={t("requestOutcome.invalid")}>{c=><TextInput {...c} ref={input} value={key} onChange={e=>setKey(e.target.value)} autoComplete="off" />}</Field>
   );
-  const actionNode = (disclosure: boolean) => valid
+  const actionNode = valid
     ? <Button onClick={()=>void nav({to:"/requests/$id",params:{id:valid}})}>{t("requestOutcome.find")}</Button>
-    : <DisabledReason layout={disclosure ? "disclosure" : "stacked"} reason={t("requestOutcome.invalid")} control={p=><Button {...p} onClick={e=>{p.onClick(e);input.current?.focus();}}>{t("requestOutcome.find")}</Button>} />;
+    : <DisabledReason layout="disclosure" reason={t("requestOutcome.invalid")} control={p=><Button {...p} onClick={e=>{p.onClick(e);input.current?.focus();}}>{t("requestOutcome.find")}</Button>} />;
   return (
-    <ExperienceSwitch
-      baseline={() => (
-        <main className="page">
-          <PageHead title={t("requestOutcome.title")} />
-          <Card><div className="form">{fieldNode}{actionNode(false)}</div></Card>
-          <Card><RequestHistory /></Card>
-        </main>
-      )}
-    >
-      {() => (
-        <Suspense fallback={<ReadSkeleton layout="form" />}>
-          <RequestLookupConsole sections={fieldNode} actions={actionNode(true)} onSubmit={() => { if (valid) void nav({ to: "/requests/$id", params: { id: valid } }); }} />
-        </Suspense>
-      )}
-    </ExperienceSwitch>
+    <Suspense fallback={<ReadSkeleton layout="form" />}>
+      <RequestLookupConsole sections={fieldNode} actions={actionNode} onSubmit={() => { if (valid) void nav({ to: "/requests/$id", params: { id: valid } }); }} />
+    </Suspense>
   );
 }
 const requestRoute = getRouteApi("/app/requests/$id");
@@ -71,23 +54,9 @@ export function RequestPage() {
     </>
   );
   return (
-    <ExperienceSwitch
-      baseline={() => (
-        <main className="page">
-          <PageHead title={t("requestOutcome.title")} />
-          <Link to="/requests" className={buttonClass("ghost")}>{t("requestOutcome.lookup")}</Link>
-          <QueryState q={q} own={own} loading={<Skeleton label={t("common.loading")} bones={["title","line","row","row"]} />}>
-            {out => <Card><div className="form">{renderOutcome(out)}</div></Card>}
-          </QueryState>
-        </main>
-      )}
-    >
-      {() => (
-        <Suspense fallback={<ReadSkeleton layout="record" />}>
-          <RequestPageConsole q={q} own={own} sections={q.data ? renderOutcome(q.data) : null} />
-        </Suspense>
-      )}
-    </ExperienceSwitch>
+    <Suspense fallback={<ReadSkeleton layout="record" />}>
+      <RequestPageConsole q={q} own={own} sections={q.data ? renderOutcome(q.data) : null} />
+    </Suspense>
   );
 }
 

@@ -2,7 +2,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible, expectAxe, fits } from "../a11y";
-import { experienceState } from "../experience";
 import { openNav } from "../shell";
 import { recordShifts } from "../stability";
 import { failure } from "./fixtures";
@@ -151,112 +150,11 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
   });
 }
 
-// Classic keeps the split list's row to one line and carries the route as chips: the steps around the current one, the
-// rest counted. No board draws the approvals list.
-test("Classic's split approval list keeps one-line rows with the route as chips", { tag: "@baseline" }, async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await mockScreen(page, screens[0], "empty");
-  await mockApprovals(page);
-  await mockDocument(page);
-  await page.goto("/approvals");
-  const row = page.getByRole("row", { name: /영업 조직 개편안/ });
-  await row.click();
-  await expect(column(page).getByRole("heading", { name: item.title, exact: true })).toBeVisible();
-  const rowHeight = await row.evaluate(el => parseFloat(getComputedStyle(el).getPropertyValue("--row-h")));
-  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(rowHeight + 1);
-  const metrics = await row.getByText(item.document_no, { exact: true }).evaluate(el => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    return { height: range.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(el).lineHeight) };
-  });
-  expect(metrics.height, `${item.document_no} stays on one line in the split list`).toBeLessThanOrEqual(metrics.lineHeight + 1);
-  const chips = row.getByRole("list", { name: t("approvals.preview.route"), exact: true });
-  await expect(chips.locator('[aria-current="step"]')).toContainText(`${t("enum.approvalRole.legal")} · ${item.route[2].assignee}`);
-  await expect(chips.getByRole("listitem").last()).toHaveText("+2");
-});
-
 const longItem = {
   ...item,
   title: "전사 영업 조직 개편 및 인사 운영 체계 변경 승인요청",
   document_no: "OC-2026-HR-1103-001",
 };
-
-// The readable-content measurements read Classic's list cells (the title's span, the --row-h row height).
-for (const width of [1280, 1440]) for (const theme of ["light", "dark"]) {
-  test(`approval columns preserve readable content at ${width}px ${theme}`, { tag: "@baseline" }, async ({ page }, info) => {
-    await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
-    const mock = await mockScreen(page, screens[0], "empty");
-    await page.route(url => url.pathname === "/api/v1/approvals", route => route.fulfill({
-      json: { ...response(), items: Array.from({ length: 50 }, (_, i) => ({ ...longItem, id: `approval-${i + 1}` })) },
-    }));
-    await mockDocument(page, longItem);
-    await page.goto("/approvals");
-    const grid = page.getByRole("grid", { name: t("approvals.list"), exact: true });
-    const rows = grid.getByRole("row").filter({ hasText: longItem.title });
-    await expect(rows).toHaveCount(50);
-    for (const preview of [false, true, false]) {
-      if (!preview) await expect(grid.getByRole("columnheader")).toHaveText([
-        t("approvals.field.documentNo"), t("approvals.col.title"), t("approvals.col.source"),
-        t("approvals.preview.route"), t("approvals.col.requester"), t("approvals.col.requestedAt"), t("approvals.col.status"),
-      ]);
-      await expect(grid.getByRole("columnheader", { name: t("approvals.col.title"), exact: true })).toBeVisible();
-      await expect(grid.getByRole("columnheader", { name: t("approvals.col.status"), exact: true })).toBeVisible();
-      const measurements = await rows.evaluateAll((elements, title) => elements.map(row => {
-        const cells = Array.from(row.querySelectorAll<HTMLElement>("td"));
-        const textBounds = (cell: HTMLElement) => {
-          const range = document.createRange();
-          range.selectNodeContents(cell);
-          return range.getBoundingClientRect();
-        };
-        const titleCell = cells.find(cell => cell.textContent === title)!;
-        const titleText = titleCell.querySelector("span") ?? titleCell;
-        const textNode = titleText.firstChild!;
-        const style = getComputedStyle(titleCell);
-        const ellipsis = titleText.scrollWidth > titleText.clientWidth ? parseFloat(style.fontSize) : 0;
-        const right = titleCell.getBoundingClientRect().right - parseFloat(style.paddingRight) - ellipsis;
-        let visibleCharacters = 0;
-        for (let i = 0; i < title.length; i++) {
-          const range = document.createRange();
-          range.setStart(textNode, i);
-          range.setEnd(textNode, i + 1);
-          if (range.getBoundingClientRect().right <= right) visibleCharacters++;
-        }
-        return {
-          height: row.getBoundingClientRect().height,
-          rowHeight: parseFloat(getComputedStyle(row).getPropertyValue("--row-h")),
-          visibleCharacters,
-          compact: cells.filter(cell => getComputedStyle(cell).display !== "none" && (cell.querySelector("code, time") || cell.dataset.card === "status")).map(cell => ({
-            text: cell.textContent,
-            clipped: (cell.firstElementChild ?? cell).scrollWidth > (cell.firstElementChild ?? cell).clientWidth,
-            textHeight: textBounds(cell).height,
-            lineHeight: parseFloat(getComputedStyle(cell).lineHeight),
-          })),
-        };
-      }), longItem.title);
-      for (const row of measurements) {
-        expect(row.height).toBeLessThanOrEqual(row.rowHeight + 1);
-        // Keep at least 40% of the 30-character subject readable beside its identities.
-        expect(row.visibleCharacters).toBeGreaterThanOrEqual(12);
-        for (const cell of row.compact) {
-          expect(cell.clipped, `${cell.text} is not clipped`).toBe(false);
-          expect(cell.textHeight, `${cell.text} stays on one line`).toBeLessThanOrEqual(cell.lineHeight + 1);
-        }
-      }
-      const bounds = await grid.evaluate(el => {
-        const card = el.closest("section")!;
-        return { table: el.getBoundingClientRect().right, card: card.getBoundingClientRect().right, overflow: card.scrollWidth - card.clientWidth };
-      });
-      expect(bounds.table).toBeLessThanOrEqual(bounds.card + 1);
-      expect(bounds.overflow).toBeLessThanOrEqual(1);
-      await fits(page, "approval list");
-      await page.screenshot({ path: info.outputPath(`approvals-columns-${width}-${theme}-${preview}.png`), fullPage: true });
-      if (!preview) await rows.first().click();
-      else await column(page).getByRole("button", { name: t("common.closePanel"), exact: true }).click();
-    }
-    expect(mock.unexpected).toEqual([]);
-  });
-}
 
 async function openLongList(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -268,17 +166,17 @@ async function openLongList(page: Page, width: number) {
   return page.getByRole("grid", { name: t("approvals.list"), exact: true }).getByRole("columnheader");
 }
 
-// No board draws the approvals list, so these are the render's columns: status first and the open command last, with the
-// number, route, requester and date only where the desk is wide.
-test.describe("console look", () => {
-  test.use({ storageState: experienceState("console") });
-  for (const width of [1280, 1440]) test(`Console approval list columns at ${width}px`, async ({ page }) => {
-    const wide = width === 1440 ? [t("approvals.field.documentNo")] : [];
-    const wideTail = width === 1440 ? [t("approvals.preview.route"), t("approvals.col.requester"), t("approvals.col.requestedAt")] : [];
-    await expect(await openLongList(page, width)).toHaveText([
-      t("approvals.col.status"), ...wide, t("approvals.col.title"), t("approvals.col.source"), ...wideTail, t("home.worklist.col.action"),
-    ]);
-  });
+// Console approval list columns: status first and the open command last, with the number, route, requester and date
+// only where the desk is wide.
+for (const width of [1280, 1440]) test(`Console approval list columns at ${width}px`, async ({ page }) => {
+  const selectCol = width === 1440 ? [""] : [];
+  const wide = width === 1440 ? [t("approvals.field.documentNo")] : [];
+  const wideTail = width === 1440
+    ? [t("approvals.preview.route"), t("approvals.col.dueAt"), t("approvals.col.requester"), t("approvals.col.requestedAt")]
+    : [];
+  await expect(await openLongList(page, width)).toHaveText([
+    ...selectCol, t("approvals.col.status"), ...wide, t("approvals.col.title"), t("approvals.col.source"), ...wideTail, t("home.worklist.col.action"),
+  ]);
 });
 
 test("approval rows keep absent document numbers and routes unknown", async ({ page }) => {

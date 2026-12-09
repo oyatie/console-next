@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+- employee_id
+- source_period
+- reason
+properties:
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  source_period:
+    type: string
+    pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+  reason:
+    type: string
+    minLength: 1
+    maxLength: 500
+  delta_base_won:
+    type: integer
+    format: int64
+    default: 0
+  delta_overtime_won:
+    type: integer
+    format: int64
+    default: 0
+  delta_taxable_won:
+    type: integer
+    format: int64
+    default: 0
+  delta_nontaxable_won:
+    type: integer
+    format: int64
+    default: 0

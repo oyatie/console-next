@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApiError } from "../../../reference/authz/api";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { GrantsPage } from "./grants-page";
 import type { AccessGrant } from "../api";
 
@@ -18,7 +18,7 @@ vi.mock("./use-access-context", () => ({ useAccessContext: () => ({
   accounts: [], accountsQ: {}, roles: [{ id: "r", name_ko: "인사 조회" }], cat: {},
 }) }));
 vi.mock("./use-org-roots", () => ({ useOrgRoots: () => [] }));
-vi.mock("./access-head", () => ({ AccessHead: ({ actions }: { actions: ReactNode }) => <header>{actions}</header> }));
+vi.mock("./access-head", () => ({ AccessHead: ({ actions }: { actions: ReactNode }) => <header>{actions}</header>, AccessNavTabs: () => null }));
 vi.mock("./access-requests", () => ({ AccessRequests: () => <section data-requests-stub /> }));
 vi.mock("./grant-change", () => ({ GrantChange: () => null }));
 
@@ -58,7 +58,7 @@ test("populated grants have one search and a header grant action", () => {
   const html = render();
   expect(html.match(/type="search"/g)).toHaveLength(1);
   expect(html).not.toContain("권한을 부여할 사람 (이름 또는 사번)");
-  expect(html).toMatch(/<header>.*권한 부여.*<\/header>/);
+  expect(html).toMatch(new RegExp(`<header\\b[^>]*>[\\s\\S]*${t("access.grant.title")}[\\s\\S]*</header>`));
 });
 
 test("empty grants name the grant action and hide filters", () => {

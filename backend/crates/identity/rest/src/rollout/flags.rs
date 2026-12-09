@@ -1,5 +1,5 @@
 use crate::authz::authorize_org_manage;
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::rollout::dto::ConsoleRolloutResponse;
 use crate::rollout::dto::UpdateConsoleLegacyKillSwitchRequest;
@@ -9,13 +9,13 @@ use crate::rollout::status::fetch_console_rollout_status_tx;
 use crate::rollout::status::normalize_console_rollout_note;
 use crate::state::IdentityRestState;
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use console_kernel_core::AuditAction;
 use console_kernel_core::AuditEvent;
 use console_kernel_core::TraceContext;
-use console_platform_authz::Feature;
+use console_platform_authz::{Feature, Principal};
 use console_platform_db::DbError;
 use console_platform_db::with_audits;
 use console_platform_request_context::current_org;
@@ -24,10 +24,11 @@ use time::OffsetDateTime;
 
 pub(crate) async fn update_console_rollout_org_flag(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<UpdateConsoleRolloutOrgFlagRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage(&principal, Feature::RoleManage)?;
     let org = current_org()?;
     let actor = principal.user_id;
@@ -113,10 +114,11 @@ pub(crate) async fn update_console_rollout_org_flag(
 /// operation stays in the API surface for released clients and refuses every principal.
 pub(crate) async fn update_console_legacy_kill_switch(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(_body): Json<UpdateConsoleLegacyKillSwitchRequest>,
 ) -> Result<Json<ConsoleRolloutResponse>, RestError> {
-    principal_from_headers(&state, &headers).await?;
+    resolve_request_principal(&state, principal, &headers).await?;
     Err(RestError::forbidden(
         "the console kill switch is set by the operator, not through the product",
     ))

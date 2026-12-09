@@ -15,7 +15,8 @@ import { PagePhoneHeader } from "../../ui/page/page-scope";
 import { openWorkspaceTab, resolveAppHref } from "../../ui/workspace-tabs/open-tab";
 import { WorkspaceTabs } from "../../ui/workspace-tabs/workspace-tabs";
 import { ShellFrame, type ShellLayoutProps } from "../frame/shell-frame";
-import { activeLink, PLATFORM_NAV, TENANT_NAV, type NavLink } from "../nav";
+import { activeLink, partitionNavLinks, PLATFORM_NAV, TENANT_NAV, type NavLink } from "../nav";
+import { recordRecentDestination } from "../recent-destinations";
 import { ConsoleStatusBar } from "./console-status-bar";
 import { ConsoleTopBar } from "./console-top-bar";
 import { tabIconForHref } from "./tab-icon";
@@ -87,6 +88,7 @@ function ConsoleLayout({
   const effectiveTenantPhase = tenantPhase ?? profileRead.data?.tenant?.phase;
 
   const allLinks: readonly NavLink[] = useMemo(() => menu?.flatMap(group => group.links) ?? [], [menu]);
+  const { core: coreLinks, apps: appLinks } = useMemo(() => partitionNavLinks(allLinks), [allLinks]);
   const showMyDesk = !platform && effectiveTenantPhase !== "SETUP" && effectiveProfile?.employee_link_status === "LINKED";
   const currentModuleTo = useMemo(
     () =>
@@ -99,20 +101,25 @@ function ConsoleLayout({
   );
 
   const navItems: readonly ModuleNavItem[] = useMemo(() => {
-    const base = allLinks.map(link =>
+    const base = coreLinks.map(link =>
       link.countKey === "inbox"
         ? { id: link.to, href: link.to, label: t(link.label), reserveCount: true, count: inboxCount, countMore: !inboxExact, name: inboxName, description: inboxDescription }
         : { id: link.to, href: link.to, label: t(link.label), reserveCount: link.countKey === "approvals", count: link.countKey === "approvals" ? approvalsCount : undefined },
     );
     return showMyDesk ? [...base, { id: "/me/desk", href: "/me/desk", label: t("shell.link.meDesk") }] : base;
-  }, [allLinks, inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, showMyDesk]);
+  }, [coreLinks, inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, showMyDesk]);
 
-  const { title: currentTitle, isFallback, tabTarget } = useResolvedTabTitle({
+  const { title: currentTitle, genericTitle, isFallback, tabTarget } = useResolvedTabTitle({
     pathname,
     searchStr,
     allLinks,
     platform,
   });
+
+  useEffect(() => {
+    if (platform || restoring || !session.token) return;
+    recordRecentDestination(pathname, genericTitle);
+  }, [platform, restoring, pathname, genericTitle]);
 
   const defaultHref = platform ? "/platform" : "/";
   const defaultLabel = platform ? t("shell.link.tenants") : t("shell.link.todo");
@@ -226,6 +233,7 @@ function ConsoleLayout({
               navigationState={navigationState}
               navigationNotice={navigationNotice}
               navItems={navItems}
+              appLinks={appLinks}
               currentModuleTo={currentModuleTo}
               displayName={displayName}
               onNavigate={navigateToHref}
@@ -268,16 +276,7 @@ function ConsoleLayout({
           <>
             <div className={s.phoneTop} data-pinned-bar>
               <Suspense fallback={topHold}>
-                <ConsolePhoneTop
-                  title={phoneHeader?.title ?? currentTitle}
-                  shellOwnsH1={phoneHeader?.shellOwnsH1}
-                  context={phoneHeader?.context ?? (!platform ? effectiveTenantName : undefined)}
-                  back={phoneHeader?.back}
-                  hideActions={phoneHeader?.hideActions}
-                  platform={platform}
-                  displayName={displayName}
-                  onSearch={onSearch}
-                />
+                <ConsolePhoneTop title={phoneHeader?.title ?? currentTitle} shellOwnsH1={phoneHeader?.shellOwnsH1} context={phoneHeader?.context ?? (!platform ? effectiveTenantName : undefined)} back={phoneHeader?.back} hideActions={phoneHeader?.hideActions} platform={platform} displayName={displayName} onSearch={onSearch} />
               </Suspense>
             </div>
             {/* The menu's own failure, with its retry, beside the bar as on a desktop. */}
@@ -299,13 +298,7 @@ function ConsoleLayout({
         {!isPhone ? (
           <div className={s.statusArea}>
             {!holding ? (
-              <ConsoleStatusBar
-                platform={platform}
-                tenantName={effectiveTenantName}
-                currentTitle={currentTitle}
-                inboxCount={inboxCount}
-                inboxExact={inboxExact}
-              />
+              <ConsoleStatusBar platform={platform} tenantName={effectiveTenantName} currentTitle={currentTitle} inboxCount={inboxCount} inboxExact={inboxExact} />
             ) : null}
           </div>
         ) : restoring ? (
@@ -313,20 +306,7 @@ function ConsoleLayout({
         ) : (
           <div className={s.phoneNav} data-pinned-bar>
             <Suspense fallback={navHold}>
-              <ConsolePhoneBottom
-                links={allLinks}
-                inboxCount={inboxCount}
-                inboxExact={inboxExact}
-                inboxName={inboxName}
-                inboxDescription={inboxDescription}
-                approvalsCount={approvalsCount}
-                platform={platform}
-                mode={phoneHeader?.phoneNav}
-                unlinked={effectiveProfile?.employee_link_status === "UNLINKED"}
-                activeId={phoneActiveId}
-                onNavigate={navigateToHref}
-                menuAway={menuAway}
-              />
+              <ConsolePhoneBottom links={allLinks} inboxCount={inboxCount} inboxExact={inboxExact} inboxName={inboxName} inboxDescription={inboxDescription} approvalsCount={approvalsCount} platform={platform} mode={phoneHeader?.phoneNav} unlinked={effectiveProfile?.employee_link_status === "UNLINKED"} activeId={phoneActiveId} onNavigate={navigateToHref} menuAway={menuAway} />
             </Suspense>
           </div>
         )}

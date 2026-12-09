@@ -879,7 +879,6 @@ dependencies = [
  "console-entity-rest",
  "console-equipment-adapter-postgres",
  "console-equipment-rest",
- "console-erp-domain",
  "console-evaluation-adapter-postgres",
  "console-evaluation-rest",
  "console-facilities-rest",
@@ -1023,6 +1022,8 @@ dependencies = [
  "console-attendance-domain",
  "console-kernel-core",
  "console-orgchange-domain",
+ "console-platform-auth",
+ "console-platform-authz",
  "console-platform-db",
  "console-platform-request-context",
  "console-platform-test-support",
@@ -1069,6 +1070,7 @@ name = "console-attendance-rest"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "console-attendance-adapter-postgres",
  "console-attendance-application",
  "console-attendance-domain",
@@ -1076,6 +1078,7 @@ dependencies = [
  "console-kernel-core",
  "console-platform-auth",
  "console-platform-authz",
+ "console-platform-excel",
  "console-platform-request-context",
  "metrics",
  "serde",
@@ -1231,6 +1234,7 @@ dependencies = [
  "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -2129,6 +2133,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "console-compliance-adapter-postgres",
+ "console-contracts",
  "console-hr-adapter-postgres",
  "console-hr-domain",
  "console-identity-adapter-postgres",
@@ -3146,6 +3151,7 @@ dependencies = [
  "console-platform-auth",
  "console-platform-authz",
  "console-platform-db",
+ "console-platform-excel",
  "console-platform-request-context",
  "console-platform-test-support",
  "http",
@@ -3416,6 +3422,7 @@ dependencies = [
 name = "console-platform-excel"
 version = "0.1.0"
 dependencies = [
+ "calamine",
  "tempfile",
  "umya-spreadsheet",
 ]
@@ -7749,9 +7756,9 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -7779,18 +7786,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",

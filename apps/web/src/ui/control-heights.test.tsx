@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -34,9 +34,8 @@ const chart = scoped("chart"), roster = scoped("roster");
 beforeAll(async () => {
   browser = await chromium.launch();
   page = await browser.newPage();
-  const experiences = readdirSync(new URL("experiences/", tokens)).filter(file => file.endsWith(".css")).map(file => read(`experiences/${file}`, tokens));
   // The build expands the named breakpoints; a browser reading the files as written would drop every such block.
-  const css = [read("tokens.css", tokens), ...experiences, read("../app.css").replace(/@import[^;]+;/g, ""),
+  const css = [read("tokens.css", tokens), read("../app.css").replace(/@import[^;]+;/g, ""),
     moduleCss("./button/segmented.module.css", seg),
     moduleCss("./approval-card/approval-card.module.css", card), moduleCss("./menu/menu.module.css", menu), moduleCss("../features/structure/ui/chart.module.css", chart),
     moduleCss("../features/people/ui/roster.module.css", roster),
@@ -125,25 +124,12 @@ async function sizes(experience: string | null, form: Form) {
   }, experience);
 }
 
-// A compact grid has 32px rows today and in Warm clear: a button is the row less 4px, a toolbar that and 12px above and
-// below, a decision button the row.
-const COMPACT = { button: 28, toolbar: 52, decision: 32 };
-// What each style draws today. A change to how these sizes are worked out leaves every number here as it is.
-const TODAY = {
-  baseline: { button: 36, icon: [36, 36], toolbar: 60, toolbarPadding: [12, 12], toolbarButton: 36, bareToolbar: 60, decision: 40, menuIcon: [36, 36], compactGrid: COMPACT },
-  "warm-clear": { button: 52, icon: [52, 52], toolbar: 76, toolbarPadding: [12, 12], toolbarButton: 52, bareToolbar: 76, decision: 56, menuIcon: [52, 52], compactGrid: COMPACT },
-};
-
-for (const style of ["baseline", "warm-clear"] as const) test.each(["desk", "phone"] as const)(`${style} draws its controls and toolbars at today's sizes on a %s`, async form => {
-  expect(await sizes(style === "baseline" ? null : style, form)).toEqual(TODAY[style]);
-});
-
 test("a control's height is a role of its own: a container that sets it moves the button and not the row", async () => {
-  await sizes(null, "desk");
+  await sizes("console", "desk");
   expect(await page.evaluate(() => ({
     button: document.querySelector('[data-probe="own"] button')!.getBoundingClientRect().height,
     row: document.querySelector('[data-probe="own"] > div')!.getBoundingClientRect().height,
-  }))).toEqual({ button: 50, row: 40 });
+  }))).toEqual({ button: 50, row: 28 });
 });
 
 // As its boards draw them: a 24px control in a 40px toolbar on a desk, and touch sizes on a phone. A compact grid's row
@@ -180,27 +166,12 @@ async function fields(experience: string | null, form: Form) {
   });
 }
 
-// A compact grid has 32px rows today and in Warm clear: its cell editor is as tall as the row, and so is a field in a
-// toolbar there, which with 12px above and below makes that toolbar taller than its least height.
-const COMPACT_FIELDS = { compactCell: [32, 32], compactToolbar: [32, 56] };
-// What each style draws today: a field is as tall as a row, in a toolbar too, where it makes the toolbar taller than
-// its least height. The chart's find box is as tall as a button, by its own module's rule, in a toolbar as well. The
-// roster keeps a field's height free for its find box.
-const FIELDS_TODAY = {
-  baseline: { input: 40, select: 40, area: 80, static: 40, toolbar: [40, 64], chartFind: 36, findSlot: 40, cell: [40, 40], ...COMPACT_FIELDS },
-  "warm-clear": { input: 56, select: 56, area: 112, static: 56, toolbar: [56, 80], chartFind: 52, findSlot: 56, cell: [56, 56], ...COMPACT_FIELDS },
-};
-
-for (const style of ["baseline", "warm-clear"] as const) test.each(["desk", "phone"] as const)(`${style} draws its fields at today's sizes on a %s`, async form => {
-  expect(await fields(style === "baseline" ? null : style, form)).toEqual(FIELDS_TODAY[style]);
-});
-
 test("a field's height is a role of its own: a container that sets it moves the input, and not the row or the button", async () => {
-  await sizes(null, "desk");
+  await sizes("console", "desk");
   expect(await page.evaluate(() => {
     const height = (selector: string) => document.querySelector(`[data-probe="own-field"] > ${selector}`)!.getBoundingClientRect().height;
     return { input: height("input"), row: height("div"), button: height("button") };
-  })).toEqual({ input: 50, row: 40, button: 36 });
+  })).toEqual({ input: 50, row: 28, button: 24 });
 });
 
 // As its boards draw them: a 24px field on a desk, as tall as the controls beside it, in a toolbar too, and inside a
@@ -221,19 +192,13 @@ async function segSizes(experience: string | null, form: Form) {
   }));
 }
 
-test("Segmented sizes across experiences and CSS import-order immunity", async () => {
-  expect(await segSizes(null, "desk")).toEqual({ default: 32, sm: 32, lg: 40 });
-  expect(await segSizes(null, "phone")).toEqual({ default: 32, sm: 32, lg: 40 });
-  expect(await segSizes("warm-clear", "desk")).toEqual({ default: 52, sm: 44, lg: 56 });
-  expect(await segSizes("warm-clear", "phone")).toEqual({ default: 52, sm: 44, lg: 56 });
+test("Segmented sizes in Console and CSS import-order immunity", async () => {
   expect(await segSizes("console", "desk")).toEqual({ default: 24, sm: 24, lg: 32 });
   expect(await segSizes("console", "phone")).toEqual({ default: 44, sm: 44, lg: 48 });
 
   // Verify reversed import order (segmented.module.css BEFORE app.css) preserves sizes and pressed Console light colors.
-  const experiences = readdirSync(new URL("experiences/", tokens)).filter(file => file.endsWith(".css")).map(file => read(`experiences/${file}`, tokens));
   const reversedCss = [
     read("tokens.css", tokens),
-    ...experiences,
     moduleCss("./button/segmented.module.css", seg),
     read("../app.css").replace(/@import[^;]+;/g, ""),
   ].join("\n").replace(/\(--([\w-]+)\)/g, (query, name: string) => mediaQueries[name as keyof typeof mediaQueries] ?? query);

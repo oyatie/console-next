@@ -167,6 +167,14 @@ async fn tenant_ops_without_grants_can_write_settings_and_reason_codes(pool: PgP
         let (status, body) = send(&service, "POST", uri, Some(&token), Some(body)).await;
         assert_eq!(status, StatusCode::CREATED, "{uri}: {body}");
     }
+    for uri in [
+        "/api/v1/settings/approval.policy.org_structure/history",
+        "/api/v1/reason-codes/stats",
+    ] {
+        let (status, body) = send(&service, "GET", uri, Some(&token), None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        assert!(body["items"].is_array(), "{uri}: {body}");
+    }
     for sql in [
         "SELECT count(*) FROM tenant_setting_overrides WHERE org_id = $1",
         "SELECT count(*) FROM reason_codes WHERE org_id = $1",
