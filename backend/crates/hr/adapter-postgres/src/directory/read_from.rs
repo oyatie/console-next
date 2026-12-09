@@ -169,6 +169,7 @@ fn push_count_filters(builder: &mut QueryBuilder<Postgres>, filters: &EmployeeLi
         || filters.contract_ending_on_or_after.is_some()
         || filters.team_review_required.is_some()
         || filters.register_review_required.is_some()
+        || filters.in_probation.is_some()
         || !filters.employment_types.is_empty()
     {
         builder.push(PROFILE_JOIN);

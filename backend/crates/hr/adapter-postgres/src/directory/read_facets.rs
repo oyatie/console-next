@@ -9,6 +9,7 @@ use sqlx::{Postgres, QueryBuilder, Row};
 
 use crate::authz::{Tier, hr_reach_in};
 use crate::clock::today_kst;
+use crate::directory::read_filter_groups::{ADDRESS_MISSING, IN_PROBATION};
 use crate::directory::read_filters::{
     DEPARTMENT_MISSING, EmployeeListFilters, EmployeeListQuery, FacetGroup, push_facets_from,
 };
@@ -35,6 +36,12 @@ pub struct EmployeeReviewCounts {
     /// Current contract ends before the request's `contract_ending_before`;
     /// null when the request named no date.
     pub contract_ending_before: Option<i64>,
+    /// Employees currently in an active, unconfirmed probation window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_probation: Option<i64>,
+    /// Employees without a recorded statutory register address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address_missing: Option<i64>,
 }
 
 /// Each group is counted with every filter except its own, as the chips
@@ -85,6 +92,10 @@ impl HrService {
         query.push(" AS register_gap, ");
         query.push(DEPARTMENT_MISSING);
         query.push(" AS no_department, ");
+        query.push(IN_PROBATION);
+        query.push(" AS in_probation, ");
+        query.push(ADDRESS_MISSING);
+        query.push(" AS address_missing, ");
         for (group, alias) in [
             (FacetGroup::Status, " AS s, "),
             (FacetGroup::LegalEntity, " AS en, "),
@@ -107,6 +118,8 @@ impl HrService {
              count(*) FILTER (WHERE s AND en AND w AND identity) AS identity, \
              count(*) FILTER (WHERE s AND en AND w AND no_branch) AS branch, \
              count(*) FILTER (WHERE s AND en AND w AND no_department) AS department_missing, \
+             count(*) FILTER (WHERE s AND en AND w AND in_probation) AS in_probation, \
+             count(*) FILTER (WHERE s AND en AND w AND address_missing) AS address_missing, \
              count(*) FILTER (WHERE s AND en AND w AND failed) AS failed, \
              count(*) FILTER (WHERE s AND en AND w AND contract_end < ",
         );
@@ -137,6 +150,8 @@ impl HrService {
                 lifecycle_apply_failed: 0,
                 contract_ended: 0,
                 contract_ending_before: window.map(|_| 0),
+                in_probation: Some(0),
+                address_missing: Some(0),
             },
         };
         for row in rows {
@@ -158,6 +173,8 @@ impl HrService {
                         contract_ending_before: window
                             .map(|_| row.try_get("ending"))
                             .transpose()?,
+                        in_probation: Some(row.try_get("in_probation")?),
+                        address_missing: Some(row.try_get("address_missing")?),
                     };
                     continue;
                 }

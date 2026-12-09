@@ -196,6 +196,9 @@ export function WorklistConsole({
         meta: mode === "inbox" && !loading && !inSetup && !meError && !inbox.error && first?.as_of
           ? <time className="muted t-sm" dateTime={first.as_of}>{t("home.asOf", { time: fmtDateTime(first.as_of) })}</time>
           : undefined,
+        actions: mode === "home" && !loading && !inSetup && !meError && !inbox.error
+          ? <Link to="/people/requests" className={buttonClass("secondary", { size: "sm" })}>{t("shell.link.requests")}</Link>
+          : undefined,
       }}
       stats={mode === "inbox" && !initialLoading && !meError && !inSetup && !inbox.isPending && !inbox.error ? <InboxTabs view={view} /> : undefined}
       views={showControls && mode === "home" && first?.attention_filters?.length ? (

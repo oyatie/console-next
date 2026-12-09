@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useId, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import { i18n, t } from "@console/i18n";
 import { SupportAccessIndicator } from "../../features/support-access/ui/support-access-status";
 import { chunk } from "../../lib/chunk-guard";
@@ -29,6 +29,9 @@ const ConsoleAccountMenu = lazy(() =>
 );
 const ConsoleAppsLauncher = lazy(() =>
   chunk(import("./console-apps-launcher")).then(m => ({ default: m.ConsoleAppsLauncher })),
+);
+const ConsoleScopeSwitcher = lazy(() =>
+  chunk(import("./console-scope-switcher")).then(m => ({ default: m.ConsoleScopeSwitcher })),
 );
 
 function formatTodayShort(locale: string): string {
@@ -117,7 +120,25 @@ export function ConsoleTopBar({
             ) : null}
           </Link>
 
-          {!platform ? <div className={s.scopeChip}>{t("shell.scope.allEntities")}</div> : null}
+          {!platform ? (
+            held ? (
+              <div className={s.scopeChip}>
+                {t("shell.scope.allEntities")}
+                <ChevronDown size={12} aria-hidden="true" />
+              </div>
+            ) : (
+              <Suspense
+                fallback={
+                  <div className={s.scopeChip}>
+                    {t("shell.scope.allEntities")}
+                    <ChevronDown size={12} aria-hidden="true" />
+                  </div>
+                }
+              >
+                <ConsoleScopeSwitcher />
+              </Suspense>
+            )
+          ) : null}
 
           <div className={s.navHost}>
             {!platform && (held || navigationState === "loading") ? (

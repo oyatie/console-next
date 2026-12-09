@@ -2,12 +2,13 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "@console/api";
 
+const get = vi.fn();
 const post = vi.fn();
 const assertPasskey = vi.fn();
 
 vi.mock("@console/api", async original => ({
   ...(await original<typeof import("@console/api")>()),
-  api: { POST: (...args: unknown[]) => post(...args) },
+  api: { GET: (...args: unknown[]) => get(...args), POST: (...args: unknown[]) => post(...args) },
   assertPasskey: () => assertPasskey(),
 }));
 
@@ -15,6 +16,8 @@ import {
   attestPayrollDisbursement,
   decidePayrollRun,
   issuePayrollPayslips,
+  payrollRunsPages,
+  payrollRunsQuery,
   schedulePayrollDisbursement,
 } from "./api";
 
@@ -24,6 +27,7 @@ const stepUp = {
 };
 
 beforeEach(() => {
+  get.mockReset();
   post.mockReset();
   assertPasskey.mockReset();
   assertPasskey.mockResolvedValue(stepUp);
@@ -63,4 +67,50 @@ test("403 forbidden propagates without prompting for a passkey", async () => {
   await expect(issuePayrollPayslips(runId)).rejects.toBeInstanceOf(ApiError);
   expect(assertPasskey).not.toHaveBeenCalled();
   expect(post).toHaveBeenCalledTimes(1);
+});
+
+test("payrollRunsQuery and payrollRunsPages forward optional filter params and omit unset values", async () => {
+  get.mockResolvedValue({
+    response: new Response(null, { status: 200 }),
+    data: { items: [], total: 0, limit: 50, offset: 0 },
+  });
+
+  const q = payrollRunsQuery({
+    legal_entity_id: "entity-1",
+    workplace_id: "wp-1",
+    attribution_month: "2026-10",
+    sensitive_only: true,
+  });
+  await q.queryFn();
+  expect(get).toHaveBeenLastCalledWith("/api/v1/payroll/runs", {
+    params: {
+      query: {
+        legal_entity_id: "entity-1",
+        workplace_id: "wp-1",
+        attribution_month: "2026-10",
+        sensitive_only: true,
+      },
+    },
+  });
+
+  const pages = payrollRunsPages({
+    pay_group_id: "group-1",
+    legal_entity_id: "entity-1",
+    workplace_id: "wp-1",
+    attribution_month: "2026-10",
+    sensitive_only: false,
+  });
+  await pages.queryFn({ pageParam: 50 });
+  expect(get).toHaveBeenLastCalledWith("/api/v1/payroll/runs", {
+    params: {
+      query: {
+        pay_group_id: "group-1",
+        legal_entity_id: "entity-1",
+        workplace_id: "wp-1",
+        attribution_month: "2026-10",
+        limit: 50,
+        offset: 50,
+      },
+    },
+  });
 });

@@ -92,24 +92,44 @@ export type SaveReceipt = S["AttendanceSaveReceipt"];
 export type Conflict = S["AttendanceConflict"];
 type CellPreview = S["AttendanceCellPreview"];
 type DayBoardQuery = operations["readAttendanceDayBoard"]["parameters"]["query"];
+type DayBoardQueryWithEntity = DayBoardQuery & { legal_entity_id?: string };
 
 
 // Reads. A save, undo, correction or void anywhere re-reads them (the prefix is invalidated; the live topic
 // `attendance_day` does the same for another HR worker's writes).
-export const dayBoardQuery = (date: DayBoardQuery["date"], workplace_id?: DayBoardQuery["workplace_id"], unit_id?: DayBoardQuery["unit_id"], issues_only?: DayBoardQuery["issues_only"], no_schedule_only?: DayBoardQuery["no_schedule_only"], rows?: DayBoardQuery["rows"], mark?: DayBoardQuery["mark"]) => {
-  const query = { date, workplace_id, unit_id, issues_only: issues_only || undefined, no_schedule_only: no_schedule_only || undefined, rows, ...(mark ? { mark } : {}) } satisfies DayBoardQuery;
-  const board = get("/api/v1/attendance/days", { params: { query } });
+export const dayBoardQuery = (
+  date: DayBoardQuery["date"],
+  workplace_id?: DayBoardQuery["workplace_id"],
+  unit_id?: DayBoardQuery["unit_id"],
+  issues_only?: DayBoardQuery["issues_only"],
+  no_schedule_only?: DayBoardQuery["no_schedule_only"],
+  rows?: DayBoardQuery["rows"],
+  mark?: DayBoardQuery["mark"],
+  legal_entity_id?: string,
+) => {
+  const query: DayBoardQueryWithEntity = {
+    date,
+    workplace_id,
+    unit_id,
+    issues_only: issues_only || undefined,
+    no_schedule_only: no_schedule_only || undefined,
+    rows,
+    ...(mark ? { mark } : {}),
+    ...(legal_entity_id ? { legal_entity_id } : {}),
+  };
+  const board = get("/api/v1/attendance/days", { params: { query: query as DayBoardQuery } });
   return { ...board, queryFn: async (): Promise<DayBoard> => {
     try { return await board.queryFn(); }
     catch (error) {
       // N-1 servers reject unknown query fields; retry once with their existing request shape.
       if (!rows || !(error instanceof ApiError) || error.status !== 400 || error.code !== "invalid_query") throw error;
-      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: undefined } } }).queryFn();
+      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: undefined } as DayBoardQuery } }).queryFn();
     }
   } };
 };
 /** The month grid, 100 people a page by keyset (useInfiniteQuery). */
-export const monthGridPages = (month: string, workplace_id?: string, unit_id?: string) => cursorPages("/api/v1/attendance/month", { month, workplace_id, unit_id, limit: 100 });
+export const monthGridPages = (month: string, workplace_id?: string, unit_id?: string, legal_entity_id?: string) =>
+  cursorPages("/api/v1/attendance/month", { month, workplace_id, unit_id, ...(legal_entity_id ? { legal_entity_id } : {}), limit: 100 });
 export const personMonthQuery = (employee_id: string, month: string) => get("/api/v1/attendance/people/{employee_id}/month", { params: { path: { employee_id }, query: { month } } });
 
 // The preview writes nothing; it answers what the save would do, and the save re-checks every cell.

@@ -22038,6 +22038,16 @@ export interface components {
                 contract_ended: number;
                 /** @description Current contract ends before the request's contract_ending_before; null without that date. */
                 contract_ending_before: number | null;
+                /**
+                 * Format: int64
+                 * @description Employees in an active, unconfirmed probation window, ignoring review filters.
+                 */
+                in_probation?: number;
+                /**
+                 * Format: int64
+                 * @description Employees without a recorded statutory register address, ignoring review filters.
+                 */
+                address_missing?: number;
             };
         };
         EmployeeFieldRevealRequest: {
@@ -38569,6 +38579,7 @@ export interface operations {
         parameters: {
             query: {
                 date: string;
+                legal_entity_id?: components["schemas"]["Uuid"];
                 workplace_id?: components["schemas"]["Uuid"];
                 /** @description open this department group (all its rows) */
                 unit_id?: components["schemas"]["Uuid"];
@@ -39062,6 +39073,7 @@ export interface operations {
         parameters: {
             query: {
                 month: string;
+                legal_entity_id?: components["schemas"]["Uuid"];
                 workplace_id?: components["schemas"]["Uuid"];
                 unit_id?: components["schemas"]["Uuid"];
                 cursor?: string;
@@ -43335,6 +43347,10 @@ export interface operations {
                 identity_review_required?: boolean;
                 /** @description True selects people employed today without a live department (including site-only placement); false selects the complement. */
                 department_missing?: boolean;
+                /** @description True selects employees in an active, unconfirmed probation window (probation_end_date >= today); false selects the complement. */
+                in_probation?: boolean;
+                /** @description True selects employees without a recorded statutory register address; false selects those with an address. */
+                address_missing?: boolean;
                 /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
                 org_unit_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
@@ -43655,6 +43671,10 @@ export interface operations {
                 identity_review_required?: boolean;
                 /** @description true selects employed people without a live department; false selects all other records. Review counts ignore this filter, while total and the other facet groups apply it. */
                 department_missing?: boolean;
+                /** @description true selects employees in an active, unconfirmed probation window; false selects all other records. Review counts ignore this filter, while total and the other facet groups apply it. */
+                in_probation?: boolean;
+                /** @description true selects employees without a recorded statutory register address; false selects all other records. Review counts ignore this filter, while total and the other facet groups apply it. */
+                address_missing?: boolean;
                 /** @description Only employees bound to this OrgUnit (direct members; child units are not included). */
                 org_unit_id?: components["schemas"]["Uuid"];
                 /** @description Only employees whose current employment assignment (the last one once exited, the first one before the hire date) names this legal entity. */
@@ -60408,6 +60428,9 @@ export interface operations {
                 offset?: number;
                 pay_group_id?: string;
                 legal_entity_id?: string;
+                workplace_id?: string;
+                attribution_month?: string;
+                sensitive_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -60426,6 +60449,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
         };
     };
     createPayrollRun: {

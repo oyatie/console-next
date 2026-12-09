@@ -11,10 +11,29 @@ export const createPayGroup = (body: CreatePayGroup, key: string) => unwrap(api.
 export const createPayrollRun = (body: CreatePayrollRun, key: string) => unwrap(api.POST("/api/v1/payroll/runs", { body, headers: { "idempotency-key": key } }));
 export const payGroupsQuery = get("/api/v1/payroll/pay-groups");
 type PayrollRunsQueryParams = operations["listPayrollRuns"]["parameters"]["query"];
-export const payrollRunsQuery = (params?: PayrollRunsQueryParams) =>
-  get("/api/v1/payroll/runs", params ? { params: { query: params } } : undefined);
+export type PayrollRunsFilterParams = NonNullable<PayrollRunsQueryParams> & {
+  workplace_id?: string;
+  attribution_month?: string;
+  sensitive_only?: boolean;
+};
+function compactPayrollRunsQuery(params?: PayrollRunsFilterParams): PayrollRunsFilterParams | undefined {
+  if (!params) return undefined;
+  const out: PayrollRunsFilterParams = {};
+  if (typeof params.limit === "number" && params.limit > 0) out.limit = params.limit;
+  if (typeof params.offset === "number" && params.offset >= 0) out.offset = params.offset;
+  if (params.pay_group_id) out.pay_group_id = params.pay_group_id;
+  if (params.legal_entity_id) out.legal_entity_id = params.legal_entity_id;
+  if (params.workplace_id) out.workplace_id = params.workplace_id;
+  if (params.attribution_month) out.attribution_month = params.attribution_month;
+  if (params.sensitive_only) out.sensitive_only = true;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+export const payrollRunsQuery = (params?: PayrollRunsFilterParams) => {
+  const clean = compactPayrollRunsQuery(params);
+  return get("/api/v1/payroll/runs", clean ? { params: { query: clean as NonNullable<PayrollRunsQueryParams> } } : undefined);
+};
 export const payrollRunsPages = (
-  params?: Omit<NonNullable<PayrollRunsQueryParams>, "offset">,
+  params?: Omit<PayrollRunsFilterParams, "offset">,
   pageSize = 50,
 ) => ({
   ...payrollRunsQuery({ ...params, limit: params?.limit ?? pageSize }),

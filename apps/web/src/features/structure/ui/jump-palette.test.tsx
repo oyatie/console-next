@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { PaletteSection } from "../../../ui/command-palette/command-palette";
+import { RECENT_DESTINATIONS_KEY } from "../../../shell/recent-destinations";
 import { JumpPalette } from "./jump-palette";
 
 const view = vi.hoisted(() => ({ query: "", sections: [] as readonly PaletteSection[], people: [] as { id: string; name: string }[], navigate: vi.fn() }));
@@ -16,7 +17,8 @@ vi.mock("../../../ui/command-palette/command-palette", () => ({
   CommandPalette: ({ sections }: { sections: readonly PaletteSection[] }) => { view.sections = sections; return null; },
 }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { view.people = []; });
+beforeEach(() => { view.people = []; view.query = ""; view.navigate.mockClear(); });
+afterEach(() => vi.unstubAllGlobals());
 
 test.each(["x".repeat(16), "x".repeat(200), "  request/with?reserved#characters  ", "😀".repeat(16)])("pasted request key %s opens the existing resolver with the trimmed key", key => {
   view.query = key;
@@ -42,4 +44,43 @@ test("a long matching name keeps the person ahead of the optional request lookup
   const ids = view.sections.flatMap(section => section.items).map(item => item.id);
   expect(ids).toContain("request");
   expect(ids[0]).toBe("person:person-1");
+});
+
+test("empty query shows session recent destinations, core modules and quick actions", () => {
+  const recent = [
+    { path: "/payroll", label: "Payroll" },
+    { path: "/people/emp-1", label: "Employee card" },
+  ];
+  vi.stubGlobal("sessionStorage", { getItem: (key: string) => key === RECENT_DESTINATIONS_KEY ? JSON.stringify(recent) : null });
+  renderToStaticMarkup(<JumpPalette onClose={() => {}} />);
+
+  const byId = Object.fromEntries(view.sections.map(section => [section.id, section.items]));
+  expect(byId.recent?.map(item => item.detail)).toEqual(["/payroll", "/people/emp-1"]);
+  expect(byId.modules?.map(item => item.detail)).toEqual(expect.arrayContaining([
+    "/", "/approvals", "/org", "/people", "/people/appointments", "/attendance", "/payroll", "/settings", "/access", "/audit",
+  ]));
+  expect(byId.actions?.map(item => item.detail)).toEqual(["/people/new", "/payroll/runs/new", "/org", "/access/check"]);
+
+  byId.recent![0]!.onAction();
+  expect(view.navigate).toHaveBeenCalledWith({ href: "/payroll" });
+});
+
+test("query filters modules and quick actions, hides recents, and respects canOpen", () => {
+  vi.stubGlobal("sessionStorage", {
+    getItem: () => JSON.stringify([{ path: "/org", label: "Org" }]),
+  });
+  view.query = "payroll";
+  renderToStaticMarkup(<JumpPalette onClose={() => {}} canOpen={to => to !== "/payroll/runs/new"} />);
+
+  const byId = Object.fromEntries(view.sections.map(section => [section.id, section.items]));
+  expect(byId.recent).toEqual([]);
+  expect(byId.modules?.map(item => item.detail)).toEqual(["/payroll"]);
+  expect(byId.actions).toEqual([]);
+
+  view.query = t("accessCheck.title");
+  renderToStaticMarkup(<JumpPalette onClose={() => {}} />);
+  const accessActions = view.sections.find(section => section.id === "actions")?.items ?? [];
+  expect(accessActions.map(item => item.detail)).toEqual(["/access/check"]);
+  accessActions[0]!.onAction();
+  expect(view.navigate).toHaveBeenCalledWith({ href: "/access/check" });
 });

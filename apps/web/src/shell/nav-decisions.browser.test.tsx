@@ -10,6 +10,9 @@ beforeAll(() => loadCatalog("ko"));
 test("support approval changes only on navigation, including revocation", async () => {
   const { server, browser, page, errors } = await navFixture(browserEngine());
   let approved = false;
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: {
+    account_id: "00000000-0000-0000-0000-000000000010", is_ops: false, phase: "OPERATING", as_of: "2026-10-01T00:00:00Z", entries: [],
+  } }));
   await page.route("**/api/v1/support-sessions/active", route => route.fulfill({ json: {
     sessions: [], pending_count: 0, pending_approvals: [], can_approve: approved,
   } }));

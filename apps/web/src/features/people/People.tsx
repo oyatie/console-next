@@ -12,7 +12,7 @@ import s from "./ui/roster.module.css";
 import { PEOPLE_TABS, type PeopleTab } from "./domain/people-tabs";
 import type { ExitFilter } from "./api";
 import { useTabSearch } from "../../lib/react/use-tab-search";
-import { PageTabs } from "../../ui/tabs/page-tabs";
+import { PeoplePageTabs } from "./ui/people-page-tabs";
 import { ReadSkeleton } from "../../ui/skeleton/skeleton";
 import { accessRefusal, type AccessRequirement } from "../../reference/authz/domain/access";
 
@@ -26,7 +26,23 @@ const UnplacedRoster = lazy(() => import("./ui/unplaced-roster").then(module => 
  * nothing = current staff; `review`: comma-joined attention chips, see domain/roster.ts). The search term (a
  * person's name or number) stays out of the URL and so out of history. `bulk=paste` opens the bulk sheet from a paste.
  */
-export type PeopleSearch = { tab?: PeopleTab; exitStatus?: ExitFilter; placement?: "unplaced"; sel?: string; sel2?: string; view?: PeopleView; unit?: string; ids?: string; status?: string; sort?: string; review?: string; bulk?: "paste"; export?: "register" };
+export type PeopleSearch = {
+  tab?: PeopleTab;
+  exitStatus?: ExitFilter;
+  placement?: "unplaced";
+  sel?: string;
+  sel2?: string;
+  view?: PeopleView;
+  unit?: string;
+  ids?: string;
+  status?: string;
+  sort?: string;
+  review?: string;
+  inProbation?: boolean;
+  addressMissing?: boolean;
+  bulk?: "paste";
+  export?: "register";
+};
 
 const route = getRouteApi("/app/people");
 
@@ -36,13 +52,7 @@ export function People() {
   const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
   const currentTab: PeopleTab = tabs.selected === "appointments" || tabs.selected === "exits" ? tabs.selected : "roster";
-  const pageTabs = (
-    <PageTabs
-      {...tabs}
-      label={t("roster.head.title")}
-      items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}
-    />
-  );
+  const pageTabs = <PeoplePageTabs current={currentTab} onRoute="/people" />;
 
   return (
     <div className={s.tabHost} data-page-view={currentTab}>
@@ -52,7 +62,7 @@ export function People() {
             <PeopleDirectory tabs={pageTabs} />
           </ConsoleTabGate>
         )}
-        {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
+        {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} routePath="/people" />}
         {currentTab === "exits" && (
           <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
             <ExitCaseListContent

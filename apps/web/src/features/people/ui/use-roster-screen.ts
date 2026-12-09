@@ -40,6 +40,8 @@ export function useRosterScreen() {
   const today = todayKst();
   const status = parseStatus(search.status);
   const review = parseReview(search.review);
+  const inProbation = Boolean(search.inProbation);
+  const addressMissing = Boolean(search.addressMissing);
   const { unit } = search;
   const ids = parseIds(search.ids);
   const { sel: open, sel2: openUnit, select, selectRelated, full, expand, restore } = columnSelection(search, navigate);
@@ -47,7 +49,7 @@ export function useRosterScreen() {
   const unitItems = useQuery({ ...unitsQuery, enabled: Boolean(openUnit) }).data?.items ?? [];
   const selectedUnit = openUnit ? unitItems.find((u) => u.id === openUnit) : undefined;
   const sort = parseOrder(search.sort);
-  const key = JSON.stringify([status, review, unit ?? null, ids, sort]);
+  const key = JSON.stringify([status, review, inProbation, addressMissing, unit ?? null, ids, sort]);
   const [back] = useState(() => (memory?.key === key ? memory : null));
   const [q, setQ] = useState(back?.q ?? "");
   const [jump, setJump] = useState<string | null>(null);
@@ -66,7 +68,18 @@ export function useRosterScreen() {
   const rescindReady = useReasonCodesReady(batch ? "lifecycle_cancel" : null);
   const employmentTypes = empTypes.size > 0 ? [...empTypes].sort() : undefined;
   const r = useRoster(
-    { status, review, unit, ...(ids.length > 0 ? { ids } : {}), q, sort, employmentTypes, chosung: activeChosung ?? undefined },
+    {
+      status,
+      review,
+      ...(inProbation ? { inProbation: true } : {}),
+      ...(addressMissing ? { addressMissing: true } : {}),
+      unit,
+      ...(ids.length > 0 ? { ids } : {}),
+      q,
+      sort,
+      employmentTypes,
+      chosung: activeChosung ?? undefined,
+    },
     soonDays,
     !contractWindow.isPending,
   );
@@ -85,7 +98,15 @@ export function useRosterScreen() {
     setActiveChosungState(next);
   };
 
-  const setFilter = (f: { status?: StatusView; review?: Review[]; unit?: string | null; ids?: string | null; sort?: RosterOrder }) => {
+  const setFilter = (f: {
+    status?: StatusView;
+    review?: Review[];
+    inProbation?: boolean;
+    addressMissing?: boolean;
+    unit?: string | null;
+    ids?: string | null;
+    sort?: RosterOrder;
+  }) => {
     // A select-all selection is a saved query: a new filter would silently mean other people.
     if (sel.kind === "all") setSel(NO_SELECTION);
     setRecorded(undefined);
@@ -96,6 +117,8 @@ export function useRosterScreen() {
         sel2: undefined,
         ...(f.status && { status: f.status === "current" ? undefined : f.status }),
         ...(f.review && { review: joinReview(f.review) }),
+        ...(f.inProbation !== undefined && { inProbation: f.inProbation ? true : undefined }),
+        ...(f.addressMissing !== undefined && { addressMissing: f.addressMissing ? true : undefined }),
         ...(f.unit !== undefined && { unit: f.unit ?? undefined }),
         ...(f.ids !== undefined && { ids: f.ids ?? undefined }),
         ...(f.sort && { sort: f.sort === "name" ? undefined : f.sort }),
@@ -118,7 +141,7 @@ export function useRosterScreen() {
     setEmpTypesState(new Set());
     setActiveChosungState(null);
     find("");
-    setFilter({ status: "current", review: [], unit: null, ids: null });
+    setFilter({ status: "current", review: [], inProbation: false, addressMissing: false, unit: null, ids: null });
     focusSoon("people-title");
   };
   // A saved view holds the URL filters; applying one starts over from them, as a reset does.
@@ -128,7 +151,15 @@ export function useRosterScreen() {
     setEmpTypesState(new Set());
     setActiveChosungState(null);
     find("");
-    setFilter({ status: parseStatus(filters.status), review: parseReview(filters.review), unit: filters.unit ?? null, ids: null, sort: parseOrder(filters.sort) });
+    setFilter({
+      status: parseStatus(filters.status),
+      review: parseReview(filters.review),
+      inProbation: false,
+      addressMissing: false,
+      unit: filters.unit ?? null,
+      ids: null,
+      sort: parseOrder(filters.sort),
+    });
     focusSoon("people-title");
   };
   const closePaste = () => void navigate({ search: (prev) => ({ ...prev, bulk: undefined }), replace: true });
@@ -179,12 +210,12 @@ export function useRosterScreen() {
 
   const onRowFocus = (id: string) => remember(key, q, { row: id });
 
-  const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || empTypes.size > 0 || activeChosung);
-  const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || empTypes.size > 0 || activeChosung);
+  const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung);
+  const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || inProbation || addressMissing || empTypes.size > 0 || activeChosung);
   // People who share a name keep it as written: said once, and told apart by number, placement and dates.
   const sameName = q && r.rows.length > 1 && r.rows.every((e) => e.name === r.rows[0]!.name) ? r.rows.length : 0;
   return {
-    contractWindow, soonDays, search, navigate, today, status, review, unit, ids,
+    contractWindow, soonDays, search, navigate, today, status, review, inProbation, addressMissing, unit, ids,
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated, full, expand, restore, unitTrigger, unitItems, selectedUnit,
     sort, q, exitView, setExitView, findSlot, setFindSlot, sel, setSel,

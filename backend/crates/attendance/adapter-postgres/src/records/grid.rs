@@ -42,6 +42,7 @@ pub(crate) fn month_range(month: &str) -> Result<(Date, Date), ScheduleStoreErro
 #[derive(Debug, Clone, Default)]
 pub struct GridQuery {
     pub month: String,
+    pub legal_entity_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
     pub unit_id: Option<Uuid>,
     pub cursor: Option<Uuid>,
@@ -71,12 +72,20 @@ impl PgAttendanceStore {
                     let org = load_org(tx).await?;
                     let u = Universe::load(tx, org, (first.year(), first.year())).await?;
                     let access = load_access(tx).await?;
-                    super::authorize_filters(&u, q.workplace_id, q.unit_id, &access)?;
+                    super::authorize_filters(
+                        &u,
+                        q.legal_entity_id,
+                        q.workplace_id,
+                        q.unit_id,
+                        &access,
+                    )?;
                     let own = own_employee(tx, caller.user_id).await?;
                     // A person belongs to the page when placed in scope on some day of the month.
                     let in_scope =
                         |p: &crate::schedule::org::Person| -> Result<_, ScheduleStoreError> {
-                            Ok(q.workplace_id.is_none_or(|w| p.workplace_id == Some(w))
+                            Ok(q.legal_entity_id
+                                .is_none_or(|e| p.legal_entity_id == Some(e))
+                                && q.workplace_id.is_none_or(|w| p.workplace_id == Some(w))
                                 && q.unit_id.is_none_or(|x| {
                                     p.unit.is_some_and(|unit| {
                                         u.org.chain(unit).iter().any(|(c, _)| *c == x)

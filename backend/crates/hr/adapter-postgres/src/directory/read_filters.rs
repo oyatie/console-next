@@ -38,6 +38,10 @@ pub struct EmployeeListQuery {
     // Preserve N-1 bulk-selection fingerprints when this filter is absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub department_missing: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_probation: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address_missing: Option<bool>,
     pub org_unit_id: Option<Uuid>,
     /// Legal entity by id: employees whose current (or, once exited, last)
     /// employment assignment names it (E-S3a).
@@ -88,6 +92,8 @@ pub struct EmployeeListFilters {
     pub team_review_required: Option<bool>,
     pub contract_ending_on_or_after: Option<Date>,
     pub department_missing: Option<bool>,
+    pub in_probation: Option<bool>,
+    pub address_missing: Option<bool>,
     pub org_unit_id: Option<Uuid>,
     pub legal_entity_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
@@ -189,6 +195,8 @@ impl EmployeeListFilters {
                 .map(|s| parse_yyyy_mm_dd(&s))
                 .transpose()?,
             department_missing: query.department_missing,
+            in_probation: query.in_probation,
+            address_missing: query.address_missing,
             org_unit_id: query.org_unit_id,
             legal_entity_id: query.legal_entity_id,
             workplace_id: query.workplace_id,

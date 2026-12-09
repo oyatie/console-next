@@ -241,7 +241,22 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
       </PageMain>
       {jump && (
         <Suspense fallback={null}>
-          <JumpPalette onClose={() => setJump(false)} />
+          <JumpPalette
+            onClose={() => setJump(false)}
+            canOpen={(to, host) => {
+              const route = router.routesByPath[to as keyof typeof router.routesByPath];
+              if (!route) return false;
+              const topLinks = menu.flatMap(g => g.links.map(l => l.to));
+              const allowedByMenu =
+                topLinks.includes(to) ||
+                (host !== undefined && topLinks.includes(host)) ||
+                (to.startsWith("/access/") && topLinks.includes("/access"));
+              if (menuShown && !allowedByMenu) return false;
+              const need = route.options.staticData?.access;
+              if (displayed && need && need !== "signed-in") return accessRefusal(displayed.access, need, destinations.served) === null;
+              return true;
+            }}
+          />
         </Suspense>
       )}
     </Layout>

@@ -29,7 +29,7 @@ test("partitionNavLinks keeps the four flagship pillars in core and routes verti
   const corePaths = core.map(link => link.to);
   const appPaths = apps.map(link => link.to);
 
-  for (const pillar of ["/", "/approvals", "/org", "/people", "/attendance", "/payroll", "/statutory", "/access", "/audit", "/settings"]) {
+  for (const pillar of ["/", "/approvals", "/org", "/people", "/attendance", "/payroll", "/statutory", "/settings"]) {
     expect(corePaths).toContain(pillar);
   }
   for (const vertical of ["/equipment", "/work-orders", "/sales/listings", "/evaluation", "/compliance", "/notices"]) {

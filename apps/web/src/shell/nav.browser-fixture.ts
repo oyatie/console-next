@@ -48,7 +48,7 @@ export async function navFixture(engine = chromium, style: "console" = "console"
           const complete=useCommand({run:()=>skipStep('org'),invalidates:SETUP_READS});
           return React.createElement(React.Fragment,null,React.createElement(PageHead,{title:'Setup'}),React.createElement(Link,{to:'/setup/go-live'},'Start operations'),React.createElement(Link,{to:'/people/period-locks'},'Period locks'),React.createElement('button',{onClick:()=>complete.mutate()},'Complete setup'));
         }
-        const routes=paths.map(path=>createRoute({getParentRoute:()=>root,path,staticData:{access:'signed-in'},component:Fixture}));
+        const routes=paths.map(path=>createRoute({getParentRoute:()=>root,path,staticData:{access:path==='/settings'?{domain:'settings',level:'view'}:'signed-in'},component:Fixture}));
         const router=createRouter({routeTree:root.addChildren([...routes,createRoute({getParentRoute:()=>root,path:'/setup/go-live',staticData:{access:'signed-in'},component:GoLive})])});
         const client=new QueryClient({defaultOptions:{queries:{retry:false,retryOnMount:false,staleTime:Infinity}}});
         window.switchNavPrincipal=()=>{

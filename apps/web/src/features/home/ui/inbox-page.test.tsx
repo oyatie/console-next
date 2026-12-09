@@ -121,3 +121,9 @@ test("a row that cannot be postponed leaves no actions column behind", () => {
   view.list.data = { pages: [samplePage({ items: [{ ...samplePage().items[0]!, links: [], snooze: { allowed: false, reason: "blocks_others" } }] })] };
   expect(html()).not.toContain(`>${t("home.inbox.column.actions")}<`);
 });
+
+test("InboxPage exposes a direct tab link to /people/requests", () => {
+  const markup = html();
+  expect(markup).toContain(`href="/people/requests"`);
+  expect(markup).toContain(t("shell.link.requests"));
+});

@@ -90,6 +90,7 @@ test("the screens drawn through built patterns declare them, and no other route 
     "/people": "list-record",
     "/people/$id": "record",
     "/people/$id/identifiers": "record",
+    "/people/appointments": "list-record",
     "/people/bulk": "wizard",
     "/people/certificates": "list-record",
     "/people/certificates/$certificateId": "record",

@@ -6,6 +6,16 @@ use uuid::Uuid;
 
 use crate::{DEFAULT_LIMIT, MAX_LIMIT, PayrollRunPage, PgPayrollError, run_summary_from_row};
 
+/// Optional filter predicates for `GET /api/v1/payroll/runs`.
+#[derive(Debug, Clone, Default)]
+pub struct RunListFilter {
+    pub pay_group_id: Option<Uuid>,
+    pub legal_entity_id: Option<Uuid>,
+    pub workplace_id: Option<Uuid>,
+    pub attribution_month: Option<String>,
+    pub sensitive_only: bool,
+}
+
 /// Org-scoped page of payroll draft runs, newest period first. Runs of pay
 /// groups are left out: this caller has no visible set to admit them.
 pub async fn list_runs_in_tx(
@@ -13,7 +23,7 @@ pub async fn list_runs_in_tx(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> Result<PayrollRunPage, PgPayrollError> {
-    list_runs_filtered_in_tx(tx, limit, offset, None, None, &[]).await
+    list_runs_with_filter_in_tx(tx, limit, offset, &RunListFilter::default(), &[]).await
 }
 
 /// Filtered org-scoped page of payroll draft runs, newest period first. A run of
@@ -26,6 +36,23 @@ pub async fn list_runs_filtered_in_tx(
     legal_entity_id: Option<Uuid>,
     visible: &[Uuid],
 ) -> Result<PayrollRunPage, PgPayrollError> {
+    let filter = RunListFilter {
+        pay_group_id,
+        legal_entity_id,
+        ..Default::default()
+    };
+    list_runs_with_filter_in_tx(tx, limit, offset, &filter, visible).await
+}
+
+/// Filtered org-scoped page of payroll draft runs, newest period first. A run of
+/// a pay group outside `visible` is left out of the page and of its total.
+pub async fn list_runs_with_filter_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+    filter: &RunListFilter,
+    visible: &[Uuid],
+) -> Result<PayrollRunPage, PgPayrollError> {
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = offset.unwrap_or(0).max(0);
     let total: i64 = sqlx::query_scalar(
@@ -34,10 +61,19 @@ pub async fn list_runs_filtered_in_tx(
          LEFT JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id \
          WHERE ($1::uuid IS NULL OR r.pay_group_id = $1) \
            AND ($2::uuid IS NULL OR g.legal_entity_id = $2) \
-           AND (r.pay_group_id IS NULL OR r.pay_group_id = ANY($3))",
+           AND ($3::uuid IS NULL OR EXISTS ( \
+                 SELECT 1 FROM payroll_draft_lines l \
+                 WHERE l.org_id = r.org_id AND l.run_id = r.id AND l.workplace_id = $3 \
+               )) \
+           AND ($4::text IS NULL OR COALESCE(to_char(r.attribution_month, 'YYYY-MM'), to_char(r.period_start, 'YYYY-MM')) = $4) \
+           AND (NOT $5::bool OR (r.pay_group_id IS NOT NULL AND COALESCE(g.sensitive, true))) \
+           AND (r.pay_group_id IS NULL OR r.pay_group_id = ANY($6))",
     )
-    .bind(pay_group_id)
-    .bind(legal_entity_id)
+    .bind(filter.pay_group_id)
+    .bind(filter.legal_entity_id)
+    .bind(filter.workplace_id)
+    .bind(filter.attribution_month.as_deref())
+    .bind(filter.sensitive_only)
     .bind(visible)
     .fetch_one(tx.as_mut())
     .await?;
@@ -56,13 +92,22 @@ pub async fn list_runs_filtered_in_tx(
         LEFT JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
         WHERE ($1::uuid IS NULL OR r.pay_group_id = $1)
           AND ($2::uuid IS NULL OR g.legal_entity_id = $2)
-          AND (r.pay_group_id IS NULL OR r.pay_group_id = ANY($5))
+          AND ($3::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM payroll_draft_lines l
+                WHERE l.org_id = r.org_id AND l.run_id = r.id AND l.workplace_id = $3
+              ))
+          AND ($4::text IS NULL OR COALESCE(to_char(r.attribution_month, 'YYYY-MM'), to_char(r.period_start, 'YYYY-MM')) = $4)
+          AND (NOT $5::bool OR (r.pay_group_id IS NOT NULL AND COALESCE(g.sensitive, true)))
+          AND (r.pay_group_id IS NULL OR r.pay_group_id = ANY($8))
         ORDER BY r.period_start DESC, r.period_end DESC, r.id DESC
-        LIMIT $3 OFFSET $4
+        LIMIT $6 OFFSET $7
         "#,
     )
-    .bind(pay_group_id)
-    .bind(legal_entity_id)
+    .bind(filter.pay_group_id)
+    .bind(filter.legal_entity_id)
+    .bind(filter.workplace_id)
+    .bind(filter.attribution_month.as_deref())
+    .bind(filter.sensitive_only)
     .bind(limit)
     .bind(offset)
     .bind(visible)

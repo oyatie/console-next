@@ -20,6 +20,7 @@
       "src/shell/console/console-account-menu.tsx",
       "src/shell/console/console-apps-launcher.tsx",
       "src/shell/console/console-phone-chrome.tsx",
+      "src/shell/console/console-scope-switcher.tsx",
       "src/shell/top-bar/needs-me.tsx",
       "src/shell/top-bar/needs-me-panel.tsx",
       "src/ui/bar-overflow-links.tsx"

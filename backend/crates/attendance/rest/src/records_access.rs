@@ -18,7 +18,7 @@ pub(crate) fn access_for(
 ) -> Result<BoardReadAccess, ScheduleStoreError> {
     let action = feature.as_str();
     let mut admitted = false;
-    for kind in [NodeKind::Tenant, NodeKind::Workplace] {
+    for kind in [NodeKind::Tenant, NodeKind::LegalEntity, NodeKind::Workplace] {
         admitted |= !facts
             .visible(action, kind, "id", 1)
             .map_err(unavailable)?
@@ -31,6 +31,7 @@ pub(crate) fn access_for(
         let node = match target {
             BoardReadTarget::Scope(level, id) => NodeRef {
                 kind: match level {
+                    Level::LegalEntity => NodeKind::LegalEntity,
                     Level::Workplace => NodeKind::Workplace,
                     Level::Department => NodeKind::Department,
                     _ => return Err(ScheduleStoreError::Forbidden),

@@ -4651,6 +4651,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
+        - { name: legal_entity_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: unit_id, in: query, required: false, description: open this department group (all its rows), schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: issues_only, in: query, required: false, schema: { type: boolean } }
@@ -4900,6 +4901,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: month, in: query, required: true, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+        - { name: legal_entity_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: unit_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: cursor, in: query, required: false, schema: { type: string } }
@@ -9108,6 +9110,18 @@ paths:
         schema:
           type: boolean
         description: True selects people employed today without a live department (including site-only placement); false selects the complement.
+      - name: in_probation
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: True selects employees in an active, unconfirmed probation window (probation_end_date >= today); false selects the complement.
+      - name: address_missing
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: True selects employees without a recorded statutory register address; false selects those with an address.
       - name: org_unit_id
         in: query
         required: false
@@ -9702,6 +9716,20 @@ paths:
         schema:
           type: boolean
         description: true selects employed people without a live department; false selects all other records. Review
+          counts ignore this filter, while total and the other facet groups apply it.
+      - name: in_probation
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true selects employees in an active, unconfirmed probation window; false selects all other records. Review
+          counts ignore this filter, while total and the other facet groups apply it.
+      - name: address_missing
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true selects employees without a recorded statutory register address; false selects all other records. Review
           counts ignore this filter, while total and the other facet groups apply it.
       - name: org_unit_id
         in: query
@@ -27180,6 +27208,23 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: workplace_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: attribution_month
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+      - name: sensitive_only
+        in: query
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: Page of payroll draft runs, newest period first. Runs of pay groups the caller may not read are left out of the page and its total.
@@ -27191,6 +27236,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "pay:edit", "scope": "entity"}
@@ -47584,6 +47631,14 @@ components:
               - type: integer
                 format: int64
               - type: 'null'
+            in_probation:
+              type: integer
+              format: int64
+              description: Employees in an active, unconfirmed probation window, ignoring review filters.
+            address_missing:
+              type: integer
+              format: int64
+              description: Employees without a recorded statutory register address, ignoring review filters.
     EmployeeFieldRevealRequest:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object

@@ -222,7 +222,7 @@ test("Console /people interactive filters (StatRow, FilterRail, IndexBar), side-
     const regularFooter = pattern.getByText(t("people.foot.typeCount", { label: t("enum.employmentType.REGULAR"), count: 0 }), { exact: true });
     const beforeContract = await parseViewCount();
     expect(beforeContract).toBeGreaterThan(0);
-    await page.getByRole("checkbox", { name: t("enum.employmentType.CONTRACT"), exact: true }).check();
+    await page.getByRole("checkbox", { name: new RegExp(`^${t("enum.employmentType.CONTRACT")}`) }).check();
     await expect(regularFooter).toBeVisible();
     await expect.poll(() => parseViewCount()).toBeLessThan(saeonUniverse.counts.active);
     const contractCount = await parseViewCount();

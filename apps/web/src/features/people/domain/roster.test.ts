@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { retentionEnd, exactNumber, facetQueries, headcount, joinReview, listQuery, nextItems, offeredVerbs, parseIds, parseReview, parseStatus, reviewCounts, reviewTotals, statusCounts, statusTotals, tenure, toggleReview } from "./roster";
+import { retentionEnd, exactNumber, facetQueries, headcount, joinReview, listQuery, nextItems, offeredVerbs, parseIds, parseReview, parseStatus, railReviewCounts, reviewCounts, reviewTotals, statusCounts, statusTotals, tenure, toggleReview } from "./roster";
 
 type Employee = components["schemas"]["Employee"];
 const person = (p: Partial<Employee>): Employee => ({ id: "1", company: "c", name: "n", org_unit_id: null, legal_entity_id: null, workplace_id: null, home_branch_review_required: false, identity_resolution_strategy: "employee_number", identity_resolution_confidence: "high", identity_review_required: false, identity_name_only_merge: false, next_event: null, failed_event: null, created_at: "", updated_at: "", status: "ACTIVE", ...p });
@@ -206,4 +206,33 @@ test("listQuery and facetQueries forward employment_type and chosung filters to 
     employment_type: ["REGULAR", "CONTRACT"],
     chosung,
   });
+});
+
+test("listQuery and facetQueries forward in_probation and address_missing and read additive rail facet counts", () => {
+  const filter = {
+    status: "current" as const,
+    review: [] as const,
+    inProbation: true,
+    addressMissing: true,
+  };
+  expect(listQuery(filter, TODAY, 60)).toMatchObject({
+    in_probation: true,
+    address_missing: true,
+  });
+  const facets = facetQueries(filter, TODAY, 60);
+  expect(facets.list).toMatchObject({ in_probation: true, address_missing: true });
+  expect(facets.review).not.toHaveProperty("in_probation");
+  expect(facets.review).not.toHaveProperty("address_missing");
+  const review = {
+    contract_ended: 0,
+    contract_ending_before: 0,
+    identity_review_required: 0,
+    home_branch_review_required: 0,
+    register_review_required: 0,
+    lifecycle_apply_failed: 0,
+    in_probation: 12,
+    address_missing: 34,
+  };
+  expect(railReviewCounts(review)).toEqual({ inProbation: 12, addressMissing: 34 });
+  expect(railReviewCounts(undefined)).toEqual({ inProbation: undefined, addressMissing: undefined });
 });
