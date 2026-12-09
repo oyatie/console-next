@@ -1,5 +1,5 @@
 {
-  "$comment": "SPDX-License-Identifier: LicenseRef-Proprietary. High and critical npm advisories admitted in development and code-generation dependencies only; read by scripts/check-node-audit-exceptions.mjs. Production dependencies admit no exception.",
+  "$comment": "SPDX-License-Identifier: LicenseRef-Proprietary. High and critical npm advisories admitted in packages npm marks as development only; read by scripts/check-node-audit-exceptions.mjs. Production dependencies admit no exception, but the production audit sees only what a manifest declares for production: ExcelJS ships in the web app while the root manifest declares it for development, so its findings reach only the full audit.",
   "schema_version": "node-audit-exceptions-v1",
   "entries": [
     {
@@ -10,7 +10,7 @@
       "scope": "dev-codegen",
       "owner": "repository maintainers",
       "tracking": "Replace with a scoped exceljs > unzipper override at 0.12.5 once the owner dependency register records unzipper; 0.12.5 is the first release whose code carries the path fix.",
-      "rationale": "ExcelJS 4.4.0 requires unzipper ^0.10.11 and only reads through unzipper.Parse in its streaming workbook reader. The bypassed path check guards Extract and directory extraction, which neither ExcelJS nor this repository calls. ExcelJS ships in the web app (the import screen loads it on demand to read pasted sheets), but its browser build does not include unzipper, and this repository reads workbooks through xlsx.load (JSZip). The root manifest declares ExcelJS as a development dependency, so its findings reach only the full audit until the web app declares it.",
+      "rationale": "ExcelJS 4.4.0 requires unzipper ^0.10.11 and calls it only in its Node streaming workbook reader (unzipper.Parse). The bypassed path check guards Extract and directory extraction, which neither ExcelJS nor this repository calls. The web app's import screen loads ExcelJS's prebuilt browser build on demand to write pasted text or a CSV file into a workbook for the server to read; it never reads a workbook in the browser, and that build does not include unzipper. Tests and E2E helpers read workbooks through ExcelJS's xlsx.load (JSZip). The production audit does not see ExcelJS until the web app declares it, which needs an owner dependency register entry.",
       "trivy_statement": "vulnerable_code_not_in_execute_path",
       "expires_on": "2027-01-07"
     }

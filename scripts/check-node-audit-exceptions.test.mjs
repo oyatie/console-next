@@ -19,7 +19,10 @@ const lockfile = { packages: Object.fromEntries(
   [["exceljs", "4.4.0"], ["unzipper", "0.10.14"], ["archiver", "5.3.2"], ["glob", "7.2.3"]]
     .map(([name, version]) => [`node_modules/${name}`, { version }]),
 ) };
-const audit = (vulnerabilities = findings) => ({ auditReportVersion: 2, vulnerabilities, metadata: { vulnerabilities: {} } });
+// npm counts every severity in metadata; the counts here follow the findings unless a test overrides the report.
+const count = (vulnerabilities) => Object.fromEntries(["info", "low", "moderate", "high", "critical"]
+  .map((severity) => [severity, Object.values(vulnerabilities).filter((v) => v.severity === severity).length]));
+const audit = (vulnerabilities = findings, report = {}) => ({ auditReportVersion: 2, vulnerabilities, metadata: { vulnerabilities: count(vulnerabilities) }, ...report });
 const day = (offset) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
 const exception = (fields = {}) => ({
   advisory: "GHSA-2756-j7rr-9464", package: "unzipper", version: "0.10.14", path: "node_modules/unzipper",
@@ -54,6 +57,21 @@ test("production passes a clean report and refuses a high finding even with an e
   refuses(check(t, audit(), "production"), /exceptions are forbidden/);
 });
 
+for (const mode of ["production", "dev-codegen"]) {
+  test(`${mode} refuses a report version it does not read`, (t) => {
+    refuses(check(t, audit({}, { auditReportVersion: 3 }), mode, []), /report version 3 is not 2/);
+  });
+
+  test(`${mode} refuses a severity npm does not name instead of reading it as below high`, (t) => {
+    refuses(check(t, audit({ pkg: { severity: "severe", via: [zipSlip], nodes: ["node_modules/pkg"] } }), mode, []), /unknown severity "severe": pkg/);
+  });
+}
+
+test("production refuses high or critical counts in the metadata even when no finding is listed", (t) => {
+  refuses(check(t, audit({}, { metadata: { vulnerabilities: { ...count({}), critical: 1 } } }), "production", []), /counts 1 HIGH\/CRITICAL/);
+  refuses(check(t, audit({}, { metadata: { vulnerabilities: {} } }), "production", []), /lacks its high and critical counts/);
+});
+
 test("a dependent passes through the one exception for its high cause; moderate causes need none", (t) => {
   passes(check(t, audit()));
 });
@@ -80,6 +98,9 @@ for (const [label, fields, reason] of [
   ["past the 30-day TTL", { expires_on: day(31) }, /exceeds 30-day TTL/],
   ["for another locked version", { version: "0.10.13" }, /lockfile mismatch/],
   ["outside dev-codegen scope", { scope: "production" }, /must be dev-codegen scoped/],
+  ["with a blank rationale", { rationale: "  " }, /missing rationale/],
+  ["without an expiry", { expires_on: undefined }, /missing expires_on/],
+  ["with a malformed advisory id", { advisory: "GHSA-2756-j7rr" }, /has invalid advisory/],
 ]) {
   test(`dev-codegen refuses an exception ${label}`, (t) => {
     refuses(check(t, audit(), "dev-codegen", [exception(fields)]), reason);

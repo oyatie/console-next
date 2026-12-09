@@ -20,6 +20,8 @@ const lock = JSON.parse(readFileSync(resolve(root, lockPath), "utf8"));
 if (!Number.isInteger(report.auditReportVersion) || typeof report.vulnerabilities !== "object" || report.vulnerabilities === null || typeof report.metadata?.vulnerabilities !== "object") {
   throw new Error("npm audit report is incomplete; refusing to treat an audit execution failure as clean");
 }
+// Another report shape could carry its findings where this gate does not look, so it is refused rather than read as clean.
+if (report.auditReportVersion !== 2) throw new Error(`npm audit report version ${report.auditReportVersion} is not 2; refusing a shape this gate does not read`);
 if (registry.schema_version !== "node-audit-exceptions-v1" || !Array.isArray(registry.entries)) {
   throw new Error("node audit exception registry must be node-audit-exceptions-v1 with an entries array");
 }
@@ -50,6 +52,10 @@ const unmatchableFindings = [];
 const grounded = new Set();
 const dependents = [];
 for (const [name, vulnerability] of Object.entries(vulnerabilities)) {
+  if (!["info", "low", "moderate", "high", "critical"].includes(vulnerability.severity)) {
+    failures.push(`unknown severity ${JSON.stringify(vulnerability.severity)}: ${name}; refusing to read it as below high`);
+    continue;
+  }
   if (!["high", "critical"].includes(vulnerability.severity)) continue;
   const via = Array.isArray(vulnerability.via) ? vulnerability.via : [];
   const advisories = via
@@ -83,6 +89,9 @@ for (let added = true; added;) {
 for (const { name, severity } of dependents) if (!grounded.has(name)) unmatchableFindings.push({ package: name, severity });
 if (mode === "production") {
   if (directFindings.length || Object.values(vulnerabilities).some((v) => ["high", "critical"].includes(v.severity))) failures.push("production npm audit contains HIGH/CRITICAL findings; exceptions are forbidden");
+  const { high, critical } = report.metadata.vulnerabilities;
+  if (!Number.isInteger(high) || !Number.isInteger(critical)) failures.push("production npm audit metadata lacks its high and critical counts");
+  else if (high + critical > 0) failures.push(`production npm audit counts ${high + critical} HIGH/CRITICAL findings; exceptions are forbidden`);
 } else {
   for (const finding of unmatchableFindings) {
     failures.push(`unmatchable ${finding.severity} vulnerability: ${finding.package} lacks an exact structured GHSA and lockfile path, itself or through a high or critical named cause`);
