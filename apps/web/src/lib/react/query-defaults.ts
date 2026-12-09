@@ -12,8 +12,9 @@ export const isAnswer = (e: unknown) => e instanceof ApiError && e.status >= 400
  * MAX_RETRY_AFTER_MS is not waited out (the error says when to come back). A client deadline timeout
  * (isDeadlineTimeout) already spent the server timeout plus transport slack and is not retried automatically.
  * An exhausted read stays failed on mount: the shell's pending gate and a child reading the same key must not
- * restart each other's retry budgets. Nothing re-reads on a timer, on focus or on reconnect (decision #27):
- * the event stream (lib/live) invalidates.
+ * restart each other's retry budgets. So a read with no data that fails, is retried, and is left before the retry
+ * lands shows the earlier failure on return; one more Retry recovers, and that is accepted. Nothing re-reads on a
+ * timer, on focus or on reconnect (decision #27): the event stream (lib/live) invalidates.
  */
 /** The longest Retry-After a read waits on its own; past it the error shows when to come back (TS-28). */
 export const MAX_RETRY_AFTER_MS = 30_000;

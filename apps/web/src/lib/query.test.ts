@@ -144,13 +144,13 @@ test("a read nobody waits for any more is aborted at the network, and a direct c
     return new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true }));
   });
   const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
-  const unsubscribe = new QueryObserver(client, get("/api/v1/onboarding/checklist")).subscribe(() => undefined);
-  await vi.waitFor(() => expect(sent).toHaveLength(1));
-  unsubscribe();
-  expect(sent[0]!.signal.aborted).toBe(true);
-  await expect(get("/api/v1/onboarding/checklist").queryFn()).resolves.toEqual({ steps: [] });
-  vi.unstubAllGlobals();
-  client.clear();
+  try {
+    const unsubscribe = new QueryObserver(client, get("/api/v1/onboarding/checklist")).subscribe(() => undefined);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    unsubscribe();
+    expect(sent[0]!.signal.aborted).toBe(true);
+    await expect(get("/api/v1/onboarding/checklist").queryFn()).resolves.toEqual({ steps: [] });
+  } finally { vi.unstubAllGlobals(); client.clear(); }
 });
 
 test.each<[string, (client: QueryClient) => { subscribe: (listener: () => void) => () => void }]>([
@@ -165,34 +165,54 @@ test.each<[string, (client: QueryClient) => { subscribe: (listener: () => void) 
     return new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true }));
   });
   const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
-  const unsubscribe = observe(client).subscribe(() => undefined);
-  await vi.waitFor(() => expect(sent).toHaveLength(1));
-  unsubscribe();
-  expect(sent[0]!.signal.aborted).toBe(true);
-  vi.unstubAllGlobals();
-  client.clear();
+  try {
+    const unsubscribe = observe(client).subscribe(() => undefined);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    unsubscribe();
+    expect(sent[0]!.signal.aborted).toBe(true);
+  } finally { vi.unstubAllGlobals(); client.clear(); }
 });
 
-test("a shared read whose request lost its last reader to a remount reads again instead of staying in flight", async () => {
+// The shell's identity read: a page reader of /users/me and the rail's snapshot that joins the same request, whose first
+// request waits until it is aborted.
+function sharedMe() {
   configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
-  let sent = 0;
+  const sent = { count: 0 };
   vi.stubGlobal("fetch", async (request: Request) => {
-    if (++sent === 1) await new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true }));
+    if (++sent.count === 1) await new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true }));
     return Response.json({ id: "me" });
   });
   const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
   const base = get("/api/v1/users/me");
-  const shared = { ...navigationRead(base), refetchOnMount: true as const, queryFn: ({ client }: { client: QueryClient }) => fetchSharedRead(client, base) };
+  const shared = { ...navigationRead(base), refetchOnMount: true as const,
+    queryFn: ({ client, signal }: { client: QueryClient; signal?: AbortSignal }) => fetchSharedRead(client, base, signal) };
   const mount = () => {
     const reader = new QueryObserver(client, shared);
     return { reader, leave: [new QueryObserver(client, base).subscribe(() => undefined), reader.subscribe(() => undefined)] };
   };
-  const first = mount();
-  await vi.waitFor(() => expect(sent).toBe(1));
-  for (const unsubscribe of first.leave) unsubscribe();
-  const second = mount();
-  await vi.waitFor(() => expect(second.reader.getCurrentResult()).toMatchObject({ fetchStatus: "idle", status: "success", data: { id: "me" } }));
-  for (const unsubscribe of second.leave) unsubscribe();
-  vi.unstubAllGlobals();
-  client.clear();
+  return { sent, client, mount };
+}
+
+test("a shared read whose request lost its last reader to a remount reads again instead of staying in flight", async () => {
+  const { sent, client, mount } = sharedMe();
+  try {
+    const first = mount();
+    await vi.waitFor(() => expect(sent.count).toBe(1));
+    for (const unsubscribe of first.leave) unsubscribe();
+    const second = mount();
+    await vi.waitFor(() => expect(second.reader.getCurrentResult()).toMatchObject({ fetchStatus: "idle", status: "success", data: { id: "me" } }));
+    for (const unsubscribe of second.leave) unsubscribe();
+  } finally { vi.unstubAllGlobals(); client.clear(); }
+});
+
+test("a shared read whose readers all leave without a remount ends there instead of reading again", async () => {
+  const { sent, client, mount } = sharedMe();
+  try {
+    const { leave } = mount();
+    await vi.waitFor(() => expect(sent.count).toBe(1));
+    for (const unsubscribe of leave) unsubscribe();
+    // A read again would start a few promise hops after the abort: let them all run before counting.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent.count, "nobody waits for the read, so nothing asks again").toBe(1);
+  } finally { vi.unstubAllGlobals(); client.clear(); }
 });

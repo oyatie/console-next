@@ -24,14 +24,15 @@ export const get = <P extends Gettable>(path: P, init?: { params: Params<P> }) =
 /** A read the API client wraps (not a plain GET), keyed by its path all the same. */
 export const read = <T>(path: string, queryFn: (context?: { signal?: AbortSignal }) => Promise<T>, params?: unknown) => ({ queryKey: [path, params ?? null] as const, queryFn });
 
-export async function fetchSharedRead<T>(client: QueryClient, descriptor: { queryKey: readonly unknown[]; queryFn: () => Promise<T> }) {
+export async function fetchSharedRead<T>(client: QueryClient, descriptor: { queryKey: readonly unknown[]; queryFn: () => Promise<T> }, signal?: AbortSignal) {
   for (;;) {
     try {
       return await client.fetchQuery({ ...descriptor, staleTime: 0, retry: false });
     } catch (error) {
-      if (!isCancelledError(error)) throw error;
-      // A live invalidation replaced the shared request (silent), or its last reader left and it was aborted (a remount
-      // in one commit): join its replacement or read again, else use the replacement's settled answer.
+      // The caller's own query was cancelled (its readers left): nobody waits for the answer, so nothing reads again.
+      if (!isCancelledError(error) || signal?.aborted) throw error;
+      // A live invalidation replaced the shared request (silent), or its last reader left and it was aborted while the
+      // caller still waits (a remount in one commit): join its replacement or read again, else use its settled answer.
       const latest = client.getQueryState<T>(descriptor.queryKey);
       if (!error.silent || (latest && latest.fetchStatus !== "idle")) continue;
       if (latest?.status === "success") return latest.data;
