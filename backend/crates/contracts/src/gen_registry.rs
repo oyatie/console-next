@@ -3454,6 +3454,15 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/org-heads/{appointmentId}/end",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../entity/rest/openapi/paths/api__v1__org-heads__appointmentId__end.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/org-structure",
         operations: &[Operation {
             method: "get",
@@ -3583,6 +3592,23 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
                 "../../entity/rest/openapi/paths/api__v1__org-structure__units__orgUnitId__members.get.yaml"
             ),
         }],
+    },
+    PathItem {
+        path: "/api/v1/org-units/{id}/heads",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../entity/rest/openapi/paths/api__v1__org-units__id__heads.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../entity/rest/openapi/paths/api__v1__org-units__id__heads.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/ref/address-detail",
@@ -3750,6 +3776,23 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/workplaces/{workplaceId}/heads",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../entity/rest/openapi/paths/api__v1__workplaces__workplaceId__heads.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../entity/rest/openapi/paths/api__v1__workplaces__workplaceId__heads.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/workplaces/{workplaceId}/insurance",
         operations: &[Operation {
             method: "put",
@@ -3808,6 +3851,10 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AddressSearchResult",
         body: include_str!("../../entity/rest/openapi/schemas/AddressSearchResult.yaml"),
+    },
+    NamedYaml {
+        name: "AppointHeadRequest",
+        body: include_str!("../../entity/rest/openapi/schemas/AppointHeadRequest.yaml"),
     },
     NamedYaml {
         name: "BindAssignmentRequest",
@@ -3870,6 +3917,10 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmploymentAssignmentList",
         body: include_str!("../../entity/rest/openapi/schemas/EmploymentAssignmentList.yaml"),
+    },
+    NamedYaml {
+        name: "EndHeadRequest",
+        body: include_str!("../../entity/rest/openapi/schemas/EndHeadRequest.yaml"),
     },
     NamedYaml {
         name: "EntityBizKind",
@@ -3982,6 +4033,14 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "FormattedValue",
         body: include_str!("../../entity/rest/openapi/schemas/FormattedValue.yaml"),
+    },
+    NamedYaml {
+        name: "HeadRole",
+        body: include_str!("../../entity/rest/openapi/schemas/HeadRole.yaml"),
+    },
+    NamedYaml {
+        name: "HeadTargetKind",
+        body: include_str!("../../entity/rest/openapi/schemas/HeadTargetKind.yaml"),
     },
     NamedYaml {
         name: "IaciBusinessForm",
@@ -4122,6 +4181,18 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "OrgUnitErased",
         body: include_str!("../../entity/rest/openapi/schemas/OrgUnitErased.yaml"),
+    },
+    NamedYaml {
+        name: "OrgUnitHeadAppointment",
+        body: include_str!("../../entity/rest/openapi/schemas/OrgUnitHeadAppointment.yaml"),
+    },
+    NamedYaml {
+        name: "OrgUnitHeadAppointmentList",
+        body: include_str!("../../entity/rest/openapi/schemas/OrgUnitHeadAppointmentList.yaml"),
+    },
+    NamedYaml {
+        name: "OrgUnitHeadAppointmentRef",
+        body: include_str!("../../entity/rest/openapi/schemas/OrgUnitHeadAppointmentRef.yaml"),
     },
     NamedYaml {
         name: "OrgUnitHeadRef",
@@ -10699,6 +10770,15 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/approvals/bulk-decision",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__approvals__bulk-decision.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/approvals/{id}",
         operations: &[Operation {
             method: "get",
@@ -12066,6 +12146,16 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AppointmentNoticeSummary",
         body: include_str!("../../orgchange/rest/openapi/schemas/AppointmentNoticeSummary.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalBulkDecisionRequest",
+        body: include_str!("../../orgchange/rest/openapi/schemas/ApprovalBulkDecisionRequest.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalBulkDecisionResponse",
+        body: include_str!(
+            "../../orgchange/rest/openapi/schemas/ApprovalBulkDecisionResponse.yaml"
+        ),
     },
     NamedYaml {
         name: "ApprovalDecisionReceipt",
@@ -15385,6 +15475,50 @@ const SETTINGS_FRAGMENT_EXTERNAL: &[&str] = &["ActorKind", "Timestamp", "Uuid"];
 
 const SETTINGS_FRAGMENT_PATHS: &[PathItem] = &[
     PathItem {
+        path: "/api/v1/approval-delegations",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../settings/rest/openapi/paths/api__v1__approval-delegations.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../settings/rest/openapi/paths/api__v1__approval-delegations.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v1/approval-delegations/{id}/revoke",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../settings/rest/openapi/paths/api__v1__approval-delegations__id__revoke.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/approval-policies",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../settings/rest/openapi/paths/api__v1__approval-policies.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/approval-policies/{doc_class}",
+        operations: &[Operation {
+            method: "put",
+            body: include_str!(
+                "../../settings/rest/openapi/paths/api__v1__approval-policies__doc_class.put.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/reason-codes",
         operations: &[
             Operation {
@@ -15465,6 +15599,48 @@ const SETTINGS_FRAGMENT_PATHS: &[PathItem] = &[
 
 const SETTINGS_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
+        name: "ApprovalDelegation",
+        body: include_str!("../../settings/rest/openapi/schemas/ApprovalDelegation.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalDocClass",
+        body: include_str!("../../settings/rest/openapi/schemas/ApprovalDocClass.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalDueMode",
+        body: include_str!("../../settings/rest/openapi/schemas/ApprovalDueMode.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalPolicy",
+        body: include_str!("../../settings/rest/openapi/schemas/ApprovalPolicy.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalPolicyStep",
+        body: include_str!("../../settings/rest/openapi/schemas/ApprovalPolicyStep.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalPolicyStepInput",
+        body: include_str!("../../settings/rest/openapi/schemas/ApprovalPolicyStepInput.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalResolverKind",
+        body: include_str!("../../settings/rest/openapi/schemas/ApprovalResolverKind.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalStepKind",
+        body: include_str!("../../settings/rest/openapi/schemas/ApprovalStepKind.yaml"),
+    },
+    NamedYaml {
+        name: "CoHeadRule",
+        body: include_str!("../../settings/rest/openapi/schemas/CoHeadRule.yaml"),
+    },
+    NamedYaml {
+        name: "CreateApprovalDelegationRequest",
+        body: include_str!(
+            "../../settings/rest/openapi/schemas/CreateApprovalDelegationRequest.yaml"
+        ),
+    },
+    NamedYaml {
         name: "CreateOvertimeAttestationRequest",
         body: include_str!(
             "../../settings/rest/openapi/schemas/CreateOvertimeAttestationRequest.yaml"
@@ -15493,6 +15669,10 @@ const SETTINGS_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ReasonCodeUpdateRequest",
         body: include_str!("../../settings/rest/openapi/schemas/ReasonCodeUpdateRequest.yaml"),
+    },
+    NamedYaml {
+        name: "SaveApprovalPolicyRequest",
+        body: include_str!("../../settings/rest/openapi/schemas/SaveApprovalPolicyRequest.yaml"),
     },
     NamedYaml {
         name: "SettingChange",

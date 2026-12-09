@@ -27,6 +27,16 @@ properties:
       name: {type: string}
   effective_date: {type: string, format: date}
   requested_at: {type: string, format: date-time}
+  due_at: {type: string, format: date-time, nullable: true}
+  revision: {type: integer}
+  step_up_required: {type: boolean}
+  delegated_from:
+    type: object
+    nullable: true
+    required: [id, name]
+    properties:
+      id: {type: string, format: uuid}
+      name: {type: string}
   facts:
     type: array
     items:
@@ -44,11 +54,22 @@ properties:
       properties:
         id: {type: string, format: uuid}
         role_key: {$ref: '#/components/schemas/OrgChangeApprovalRoleKey'}
+        step_kind: {type: string, enum: [APPROVE, AGREE, REFERENCE]}
         assignee: {type: string}
         state: {type: string, enum: [done, current, waiting, failed]}
+        decision: {type: string, enum: [PENDING, APPROVED, REJECTED, RETURNED]}
+        due_at: {type: string, format: date-time, nullable: true}
+        decided_at: {type: string, format: date-time, nullable: true}
+        acted_as_delegate_for:
+          type: object
+          nullable: true
+          required: [id, name]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
   viewer:
     type: object
     required: [kind, id]
     properties:
-      kind: {type: string, enum: [org_change]}
+      kind: {type: string, enum: [org_change, payroll_run]}
       id: {type: string, format: uuid}

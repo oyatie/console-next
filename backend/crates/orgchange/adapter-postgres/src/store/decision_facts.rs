@@ -23,6 +23,7 @@ pub struct StepDecisionFacts {
     pub requester: bool,
     pub completed: bool,
     pub read: bool,
+    pub delegated: bool,
 }
 
 impl StepDecisionFacts {
@@ -69,12 +70,22 @@ pub async fn step_decision_facts_with_access_in_tx(
         kind: NodeKind::Tenant,
         id: *org.as_uuid(),
     };
-    let holds_permission = access
+    let mut holds_permission = access
         .authorize("org_change_approve", node)
         .map_err(|_| KernelError::forbidden("org approval facts unavailable"))?;
-    let read = access
+    let mut read = access
         .authorize("org_change_read", node)
         .map_err(|_| KernelError::forbidden("org read facts unavailable"))?;
+    let mut delegated = false;
+    if !holds_permission
+        && super::approval_policy::delegated_approver_in_tx(tx, org, actor)
+            .await?
+            .is_some()
+    {
+        holds_permission = true;
+        read = true;
+        delegated = true;
+    }
     let base = Facts {
         holds_permission,
         identities_bound: false,
@@ -98,6 +109,7 @@ pub async fn step_decision_facts_with_access_in_tx(
                 requester: false,
                 completed: false,
                 read,
+                delegated,
             })
             .collect());
     }
@@ -137,6 +149,7 @@ pub async fn step_decision_facts_with_access_in_tx(
                 requester,
                 completed,
                 read,
+                delegated,
                 decision: Facts {
                     identities_bound: bound,
                     actor_is_drafter: drafter,

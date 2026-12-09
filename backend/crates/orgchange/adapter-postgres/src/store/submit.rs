@@ -26,7 +26,7 @@ impl PgOrgChangeStore {
                 super::draft_admission::require_proposal(&access, org, _actor, &request.proposal)?;
                 if !request.status.is_draft_editable() {
                     return Err(KernelError::conflict(
-                        "preflight runs only on a DRAFT or PRECHECKED request",
+                        "preflight runs only on a DRAFT, PRECHECKED, or RETURNED request",
                     )
                     .into());
                 }
@@ -87,7 +87,7 @@ impl PgOrgChangeStore {
                 // receipt is recomputed below either way.
                 if !request.status.is_draft_editable() {
                     return Err(KernelError::conflict(
-                        "submit requires a DRAFT or PRECHECKED request",
+                        "submit requires a DRAFT, PRECHECKED, or RETURNED request",
                     )
                     .into());
                 }
@@ -122,22 +122,10 @@ impl PgOrgChangeStore {
                 }
                 let (site_count, team_count) = proposal_stats(&request.target, &request.proposal);
                 store_preflight(tx, id, &report, next, site_count, team_count, now).await?;
-                let steps = if routed {
-                    &ApprovalRoleKey::ORDER[..]
-                } else {
-                    &[]
-                };
-                for (index, role) in steps.iter().enumerate() {
-                    sqlx::query(
-                        "INSERT INTO org_change_approval_steps \
-                         (org_id, request_id, step_order, role_key) VALUES ($1, $2, $3, $4)",
-                    )
-                    .bind(*org.as_uuid())
-                    .bind(id)
-                    .bind(i16::try_from(index + 1).unwrap_or(i16::MAX))
-                    .bind(role.as_db())
-                    .execute(tx.as_mut())
-                    .await?;
+                if routed {
+                    let steps =
+                        super::approval_policy::plan_steps_in_tx(tx, org, today_kst()).await?;
+                    super::approval_policy::upsert_steps_in_tx(tx, org, id, &steps).await?;
                 }
                 insert_event(
                     tx,

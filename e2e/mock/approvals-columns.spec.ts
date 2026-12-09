@@ -155,6 +155,6 @@ for (const [name, status, code] of [["missing", 404, "not_found"], ["failed", 50
     const title = name === "missing" ? t("common.read.notFound.title") : name === "failed" ? t("common.loadFailed.title") : t("common.denied.panel");
     await expect(column(page).getByText(title, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("row", { name: /조직 개편안 2/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /승인|반려|보완 요청/ })).toHaveCount(0);
+    await expect(column(page).getByRole("button", { name: /승인|반려|보완 요청/ })).toHaveCount(0);
   });
 }

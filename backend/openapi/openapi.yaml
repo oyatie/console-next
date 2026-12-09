@@ -4389,6 +4389,98 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/approval-delegations:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["signed-in"], "scope": "self-or-tenant"}
+      tags: [settings]
+      operationId: listApprovalDelegations
+      summary: List approval delegations
+      description: Returns the caller's own delegations, or all tenant delegations for settings managers.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Approval delegations
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, can_manage, max_days]
+                properties:
+                  can_manage:
+                    type: boolean
+                  max_days:
+                    type: integer
+                    format: int64
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApprovalDelegation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["signed-in"], "scope": "self-or-tenant"}
+      tags: [settings]
+      operationId: createApprovalDelegation
+      summary: Create an approval delegation
+      description: Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user. Bounded by approval.delegation.max_days.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApprovalDelegationRequest'
+      responses:
+        '201':
+          description: Delegation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalDelegation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Overlapping active delegation
+        '422':
+          description: Validation refusal
+  /api/v1/approval-delegations/{id}/revoke:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["signed-in"], "scope": "self-or-tenant"}
+      tags: [settings]
+      operationId: revokeApprovalDelegation
+      summary: Revoke an active approval delegation
+      description: Delegators may revoke their own delegations; settings managers may revoke any tenant delegation.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Delegation revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalDelegation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Delegation not found
+        '409':
+          description: Delegation already revoked
   /api/v1/approval-inbox/bulk-tasks:
     get:
       tags:
@@ -4422,6 +4514,71 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v1/approval-policies:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["settings:view"], "scope": "tenant"}
+      tags: [settings]
+      operationId: listApprovalPolicies
+      summary: List active approval policies for all document classes
+      description: Returns the active approval policy version for each document class, filling code defaults for unconfigured classes.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Active approval policies
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, can_manage]
+                properties:
+                  can_manage:
+                    type: boolean
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApprovalPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/approval-policies/{doc_class}:
+    put:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      x-console-authz: {"permissions": ["settings:edit"], "scope": "tenant"}
+      tags: [settings]
+      operationId: saveApprovalPolicy
+      summary: Save a new active approval policy version for a document class
+      description: Deactivates the prior policy version and inserts version + 1 with ordered route steps.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: doc_class
+          required: true
+          schema:
+            $ref: '#/components/schemas/ApprovalDocClass'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveApprovalPolicyRequest'
+      responses:
+        '200':
+          description: Saved approval policy version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Validation refusal
   /api/v1/approvals:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -4452,6 +4609,37 @@ paths:
         '422': {$ref: '#/components/responses/ValidationError'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/approvals/bulk-decision:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [org]
+      operationId: bulkDecideApprovalDocuments
+      summary: Decide multiple approval documents in one batch
+      security: [{bearerAuth: []}]
+      description: >-
+        Enforces tenant bulk-approval and step-up policy independently per item. Ineligible or
+        step-up-required items return REFUSED without aborting valid items in the batch.
+        Each valid item executes through the same single-document decision command and audit trail.
+      parameters:
+      - {name: Idempotency-Key, in: header, required: false, schema: {type: string, minLength: 16, maxLength: 200}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApprovalBulkDecisionRequest'}
+      responses:
+        '200':
+          description: Per-item decision results.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalBulkDecisionResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '500':
+          description: Sanitized approvals.projection_unavailable; includes a support reference.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorBody'}
   /api/v1/approvals/{id}:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -25715,6 +25903,62 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/org-heads/{appointmentId}/end:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: endOrgHeadAppointment
+      summary: End an active org-unit or workplace head appointment
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent.
+        schema:
+          type: string
+          format: uuid
+      - name: appointmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EndHeadRequest'
+      responses:
+        '200':
+          description: Head appointment ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Appointment not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Field validation refusal (valid_to_before_valid_from).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/org-structure:
     get:
       x-console-authz: {"permission": "OrgChangeRead", "scope": "entity"}
@@ -26714,6 +26958,116 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/org-units/{id}/heads:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: listOrgUnitHeads
+      summary: List active and historical head appointments of an org unit
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Active and historical head appointments for the org unit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Org unit not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Invalid as_of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: appointOrgUnitHead
+      summary: Appoint a primary, co-head, or dated acting head for an org unit
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent.
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointHeadRequest'
+      responses:
+        '201':
+          description: Head appointment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Cedar org_unit_manage denies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Org unit not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Conflict (site_is_a_workplace or idempotency_key_reused).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Field validation refusal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/p1-dispatches/{dispatchId}:
     get:
       tags:
@@ -36450,6 +36804,116 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workplaces/{workplaceId}/heads:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: listWorkplaceHeads
+      summary: List active and historical head appointments of a workplace
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: workplaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: as_of
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Active and historical head appointments for the workplace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Workplace not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Invalid as_of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: appointWorkplaceHead
+      summary: Appoint a primary, co-head, or dated acting head for a workplace
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent.
+        schema:
+          type: string
+          format: uuid
+      - name: workplaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointHeadRequest'
+      responses:
+        '201':
+          description: Workplace head appointment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgUnitHeadAppointment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Workplace not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: Conflict (workplace_closed, workplace_voided, or idempotency_key_reused).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: Field validation refusal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/workplaces/{workplaceId}/insurance:
     put:
       tags:
@@ -39751,6 +40215,40 @@ components:
       properties:
         items: {type: array, items: {$ref: '#/components/schemas/AccessGrant'}}
         operation_id: {$ref: '#/components/schemas/Uuid'}
+    AppointHeadRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - employee_id
+      - head_role
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        head_role:
+          $ref: '#/components/schemas/HeadRole'
+        valid_from:
+          type:
+          - string
+          - 'null'
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Inclusive end date; required when head_role is ACTING.
+        acting_for_appointment_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
     AppointmentNotice:
       allOf:
       - $ref: '#/components/schemas/AppointmentNoticeSummary'
@@ -39836,6 +40334,43 @@ components:
           format: date-time
         line_count:
           type: integer
+    ApprovalBulkDecisionRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, revision, decision]
+            properties:
+              id: {type: string, description: Canonical source-prefixed approval document ID.}
+              revision: {type: integer, minimum: 1, description: Seen revision integer of the document.}
+              decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
+              reason_code: {type: string, nullable: true}
+              comment: {type: string, nullable: true}
+    ApprovalBulkDecisionResponse:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [id, status]
+            properties:
+              id: {type: string}
+              status: {type: string, enum: [DECIDED, REFUSED]}
+              decision: {type: string, enum: [APPROVED, REJECTED, RETURNED]}
+              document_status: {type: string}
+              error_code: {type: string}
+              message: {type: string}
     ApprovalDecisionReceipt:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -39854,6 +40389,72 @@ components:
         opinion: {type: string, description: Optional; at most the document's opinion_max characters.}
         reason_code: {type: string, description: Required to reject; a code of my_actions.reject.reason_domain.}
         note: {type: string, description: The reason's note; required where the code requires one.}
+    ApprovalDelegation:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - delegator_user_id
+        - delegator_name
+        - delegate_user_id
+        - delegate_name
+        - doc_classes
+        - valid_from
+        - valid_to
+        - reason
+        - revoked_at
+        - revoked_by
+        - created_by
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        delegator_user_id:
+          $ref: '#/components/schemas/Uuid'
+        delegator_name:
+          type: string
+          nullable: true
+        delegate_user_id:
+          $ref: '#/components/schemas/Uuid'
+        delegate_name:
+          type: string
+          nullable: true
+        doc_classes:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApprovalDocClass'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        reason:
+          type: string
+        revoked_at:
+          allOf: [{$ref: '#/components/schemas/Timestamp'}]
+          nullable: true
+        revoked_by:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        created_by:
+          $ref: '#/components/schemas/Uuid'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    ApprovalDocClass:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - org_structure
+        - payroll_run
+        - leave
+        - attendance_close
+        - people_correction
+        - exit
+        - appointment
+        - general
     ApprovalDocument:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -39884,6 +40485,16 @@ components:
             name: {type: string}
         effective_date: {type: string, format: date}
         requested_at: {type: string, format: date-time}
+        due_at: {type: string, format: date-time, nullable: true}
+        revision: {type: integer}
+        step_up_required: {type: boolean}
+        delegated_from:
+          type: object
+          nullable: true
+          required: [id, name]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
         facts:
           type: array
           items:
@@ -39901,13 +40512,24 @@ components:
             properties:
               id: {type: string, format: uuid}
               role_key: {$ref: '#/components/schemas/OrgChangeApprovalRoleKey'}
+              step_kind: {type: string, enum: [APPROVE, AGREE, REFERENCE]}
               assignee: {type: string}
               state: {type: string, enum: [done, current, waiting, failed]}
+              decision: {type: string, enum: [PENDING, APPROVED, REJECTED, RETURNED]}
+              due_at: {type: string, format: date-time, nullable: true}
+              decided_at: {type: string, format: date-time, nullable: true}
+              acted_as_delegate_for:
+                type: object
+                nullable: true
+                required: [id, name]
+                properties:
+                  id: {type: string, format: uuid}
+                  name: {type: string}
         viewer:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, enum: [org_change]}
+            kind: {type: string, enum: [org_change, payroll_run]}
             id: {type: string, format: uuid}
     ApprovalDocumentDetail:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -39986,6 +40608,12 @@ components:
               label: {type: string}
               count: {type: integer, minimum: 0}
         next_cursor: {type: [string, 'null']}
+    ApprovalDueMode:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - LEGAL_DEADLINE
+        - BUSINESS_DAYS
     ApprovalItem:
       type: object
       description: A typed approval task over an ontology object. The source-specific payloads are mutually exclusive; `source`
@@ -40139,6 +40767,59 @@ components:
           $ref: '#/components/schemas/Uuid'
         branch_id:
           $ref: '#/components/schemas/Uuid'
+    ApprovalPolicy:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - doc_class
+        - version
+        - due_mode
+        - default_step_business_days
+        - allow_bulk
+        - allow_return
+        - allow_delegation
+        - active
+        - configured
+        - created_by
+        - created_at
+        - steps
+      properties:
+        id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        doc_class:
+          $ref: '#/components/schemas/ApprovalDocClass'
+        version:
+          type: integer
+          minimum: 0
+        due_mode:
+          $ref: '#/components/schemas/ApprovalDueMode'
+        default_step_business_days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        allow_bulk:
+          type: boolean
+        allow_return:
+          type: boolean
+        allow_delegation:
+          type: boolean
+        active:
+          type: boolean
+        configured:
+          type: boolean
+        created_by:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        created_at:
+          allOf: [{$ref: '#/components/schemas/Timestamp'}]
+          nullable: true
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalPolicyStep'
     ApprovalPolicyContext:
       type: object
       description: Server policy result and requirements. Clients may display it, but must not treat it as authorization proof;
@@ -40168,6 +40849,95 @@ components:
           - BRANCH
         scope_id:
           $ref: '#/components/schemas/Uuid'
+    ApprovalPolicyStep:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - step_order
+        - step_kind
+        - resolver_kind
+        - role_key
+        - user_id
+        - business_days_override
+        - allow_acting_head
+        - co_head_rule
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        step_order:
+          type: integer
+          minimum: 1
+        step_kind:
+          $ref: '#/components/schemas/ApprovalStepKind'
+        resolver_kind:
+          $ref: '#/components/schemas/ApprovalResolverKind'
+        role_key:
+          type: string
+          nullable: true
+        user_id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        business_days_override:
+          type: integer
+          minimum: 1
+          maximum: 30
+          nullable: true
+        allow_acting_head:
+          type: boolean
+        co_head_rule:
+          $ref: '#/components/schemas/CoHeadRule'
+    ApprovalPolicyStepInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - step_order
+        - step_kind
+        - resolver_kind
+        - allow_acting_head
+        - co_head_rule
+      properties:
+        step_order:
+          type: integer
+          minimum: 1
+        step_kind:
+          $ref: '#/components/schemas/ApprovalStepKind'
+        resolver_kind:
+          $ref: '#/components/schemas/ApprovalResolverKind'
+        role_key:
+          type: string
+          maxLength: 100
+          nullable: true
+        user_id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        business_days_override:
+          type: integer
+          minimum: 1
+          maximum: 30
+          nullable: true
+        allow_acting_head:
+          type: boolean
+        co_head_rule:
+          $ref: '#/components/schemas/CoHeadRule'
+    ApprovalResolverKind:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - ORG_UNIT_HEAD
+        - PARENT_UNIT_HEAD
+        - WORKPLACE_HEAD
+        - ROLE
+        - NAMED_USER
+    ApprovalStepKind:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - APPROVE
+        - AGREE
+        - REFERENCE
     ApprovalStepSummary:
       type: object
       required:
@@ -43130,6 +43900,12 @@ components:
           type: string
           maxLength: 200
           description: Why the business goes on (kept in the audit row).
+    CoHeadRule:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+        - ANY
+        - ALL
     CodeInput:
       type: object
       description: A reference-list value as sent. The server resolves the code and stamps its label and current list version; a supplied stale version is refused.
@@ -44150,6 +44926,35 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/AccessRoleLineInput'
+    CreateApprovalDelegationRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - delegate_user_id
+        - valid_from
+        - valid_to
+      properties:
+        delegator_user_id:
+          allOf: [{$ref: '#/components/schemas/Uuid'}]
+          nullable: true
+        delegate_user_id:
+          $ref: '#/components/schemas/Uuid'
+        doc_classes:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApprovalDocClass'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        reason:
+          type: string
+          maxLength: 500
+          nullable: true
     CreateBranchRequest:
       type: object
       required:
@@ -49868,6 +50673,17 @@ components:
       type: string
       enum: [REGULAR, CONTRACT, PART_TIME, INTERN, DAILY, EXECUTIVE, DISPATCHED_IN, OUTSOURCED_ON_SITE, FREELANCE]
       description: Employment type (E13, employee_employment_profiles.employment_type).
+    EndHeadRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      properties:
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Inclusive end date; defaults to today (KST) when omitted.
     EndOffer:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -53021,6 +53837,19 @@ components:
         to_legal_entity_id:
           $ref: '#/components/schemas/Uuid'
           readOnly: true
+    HeadRole:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+      - PRIMARY
+      - CO_HEAD
+      - ACTING
+    HeadTargetKind:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: string
+      enum:
+      - ORG_UNIT
+      - WORKPLACE
     HireRecruitApplicantRequest:
       type: object
       required:
@@ -59486,6 +60315,11 @@ components:
           description: 'WORKPLACE: its workplace code; DEPARTMENT: its department code — when set.'
         head:
           $ref: '#/components/schemas/OrgUnitHeadRef'
+        heads:
+          type: array
+          description: Active head appointments (primary, co-head, dated acting) as of the read date.
+          items:
+            $ref: '#/components/schemas/OrgUnitHeadAppointmentRef'
         headcount:
           type: integer
           format: int64
@@ -59658,6 +60492,117 @@ components:
             tenant. The same set blocks a dissolve (ORG_UNIT_ACTIVE_MEMBERS) and moves with REASSIGN_ORG_UNIT.
         updatedAt:
           $ref: '#/components/schemas/Timestamp'
+    OrgUnitHeadAppointment:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: Dated leadership appointment record for an org unit or workplace.
+      required:
+      - id
+      - target_kind
+      - target_id
+      - employee_id
+      - head_role
+      - valid_from
+      - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_kind:
+          $ref: '#/components/schemas/HeadTargetKind'
+        target_id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        employee_name:
+          type:
+          - string
+          - 'null'
+        head_role:
+          $ref: '#/components/schemas/HeadRole'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        acting_for_appointment_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        superseded_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        note:
+          type:
+          - string
+          - 'null'
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        active:
+          type: boolean
+    OrgUnitHeadAppointmentList:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required:
+      - as_of
+      - items
+      properties:
+        as_of:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgUnitHeadAppointment'
+    OrgUnitHeadAppointmentRef:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: Active leadership appointment as of the read date.
+      required:
+      - id
+      - employee_id
+      - head_role
+      - valid_from
+      - concurrent
+      properties:
+        id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        employee_name:
+          type:
+          - string
+          - 'null'
+        head_role:
+          $ref: '#/components/schemas/HeadRole'
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        acting_for_appointment_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        concurrent:
+          type: boolean
     OrgUnitHeadRef:
       type: object
       description: A department's head as of today (dated; may belong to another unit).
@@ -67112,6 +68057,35 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ListingMediaView'
+    SaveApprovalPolicyRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+        - due_mode
+        - default_step_business_days
+        - allow_bulk
+        - allow_return
+        - allow_delegation
+        - steps
+      properties:
+        due_mode:
+          $ref: '#/components/schemas/ApprovalDueMode'
+        default_step_business_days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        allow_bulk:
+          type: boolean
+        allow_return:
+          type: boolean
+        allow_delegation:
+          type: boolean
+        steps:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ApprovalPolicyStepInput'
     SaveEvaluationReviewRequest:
       type: object
       additionalProperties: false
@@ -73197,6 +74171,11 @@ components:
           - $ref: '#/components/schemas/OrgUnitHeadRef'
           - type: 'null'
           description: Appointed workplace head when set.
+        heads:
+          type: array
+          description: Active head appointments (primary, co-head, dated acting) as of the read date.
+          items:
+            $ref: '#/components/schemas/OrgUnitHeadAppointmentRef'
         is_primary:
           type: boolean
         is_head_office:

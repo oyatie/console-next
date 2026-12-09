@@ -105,6 +105,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/approvals/bulk-decision",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v1__approvals__bulk-decision.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/approvals/{id}",
         operations: &[Operation {
             method: "get",
@@ -1248,6 +1255,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AppointmentNoticeSummary",
         body: include_str!("../openapi/schemas/AppointmentNoticeSummary.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalBulkDecisionRequest",
+        body: include_str!("../openapi/schemas/ApprovalBulkDecisionRequest.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalBulkDecisionResponse",
+        body: include_str!("../openapi/schemas/ApprovalBulkDecisionResponse.yaml"),
     },
     NamedYaml {
         name: "ApprovalDecisionReceipt",

@@ -21,8 +21,13 @@ pub(crate) async fn load_detail(
 
     let step_rows = sqlx::query(
         "SELECT s.id, s.step_order, s.role_key, s.decision, s.decided_by, \
-         u.display_name AS decided_by_name, s.decided_at, s.memo \
-         FROM org_change_approval_steps s LEFT JOIN person_accounts_current u ON u.id = s.decided_by \
+         u.display_name AS decided_by_name, s.decided_at, s.due_at, \
+         s.assigned_user_id, au.display_name AS assigned_user_name, \
+         s.acted_as_delegate_for, du.display_name AS acted_as_delegate_for_name, s.memo \
+         FROM org_change_approval_steps s \
+         LEFT JOIN person_accounts_current u ON u.id = s.decided_by \
+         LEFT JOIN person_accounts_current au ON au.id = s.assigned_user_id \
+         LEFT JOIN person_accounts_current du ON du.id = s.acted_as_delegate_for \
          WHERE s.request_id = $1 ORDER BY s.step_order",
     )
     .bind(id)
@@ -38,6 +43,11 @@ pub(crate) async fn load_detail(
             decided_by: step.try_get("decided_by")?,
             decided_by_name: step.try_get("decided_by_name")?,
             decided_at: step.try_get("decided_at")?,
+            due_at: step.try_get("due_at")?,
+            assigned_user_id: step.try_get("assigned_user_id")?,
+            assigned_user_name: step.try_get("assigned_user_name")?,
+            acted_as_delegate_for: step.try_get("acted_as_delegate_for")?,
+            acted_as_delegate_for_name: step.try_get("acted_as_delegate_for_name")?,
             memo: step.try_get("memo")?,
         });
     }
@@ -161,10 +171,38 @@ pub(crate) async fn insert_event(
     reason: Option<&str>,
     at: OffsetDateTime,
 ) -> Result<(), PgOrgChangeError> {
+    insert_event_with_code(
+        tx,
+        org,
+        request_id,
+        actor,
+        action,
+        from_status,
+        to_status,
+        reason,
+        None,
+        at,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn insert_event_with_code(
+    tx: Tx<'_, '_>,
+    org: OrgId,
+    request_id: Uuid,
+    actor: UserId,
+    action: &str,
+    from_status: Option<OrgChangeStatus>,
+    to_status: Option<OrgChangeStatus>,
+    reason: Option<&str>,
+    reason_code: Option<&str>,
+    at: OffsetDateTime,
+) -> Result<(), PgOrgChangeError> {
     sqlx::query(
         "INSERT INTO org_change_events \
-         (org_id, request_id, actor, action, from_status, to_status, reason, created_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+         (org_id, request_id, actor, action, from_status, to_status, reason, reason_code, created_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(*org.as_uuid())
     .bind(request_id)
@@ -173,6 +211,7 @@ pub(crate) async fn insert_event(
     .bind(from_status.map(OrgChangeStatus::as_db))
     .bind(to_status.map(OrgChangeStatus::as_db))
     .bind(reason)
+    .bind(reason_code)
     .bind(at)
     .execute(tx.as_mut())
     .await?;

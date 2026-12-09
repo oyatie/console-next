@@ -23,6 +23,23 @@ impl PgOrgChangeStore {
         .await
     }
 
+    pub async fn has_active_org_change_delegation(
+        &self,
+        actor: UserId,
+    ) -> Result<bool, PgOrgChangeError> {
+        let org = current_org().map_err(KernelError::from)?;
+        with_org_conn(&self.pool, org, move |tx| {
+            Box::pin(async move {
+                Ok(
+                    super::approval_policy::delegated_approver_in_tx(tx, org, actor)
+                        .await?
+                        .is_some(),
+                )
+            })
+        })
+        .await
+    }
+
     pub async fn decide_step_command(
         &self,
         actor: UserId,
@@ -30,7 +47,8 @@ impl PgOrgChangeStore {
         step_id: Uuid,
         command: StepDecisionCommand,
     ) -> Result<OrgChangeDetail, PgOrgChangeError> {
-        let approved = command.approved;
+        let next_decision = command.effective_decision();
+        let approved = next_decision == StepDecision::Approved;
         if let Some(memo) = &command.memo {
             bounded_text(memo, "memo", 2000)?;
         }
@@ -47,7 +65,8 @@ impl PgOrgChangeStore {
                     .into());
                 }
                 let step = sqlx::query(
-                    "SELECT step_order, role_key, decision FROM org_change_approval_steps \
+                    "SELECT step_order, role_key, decision, assigned_user_id \
+                     FROM org_change_approval_steps \
                      WHERE id = $1 AND request_id = $2 FOR UPDATE",
                 )
                 .bind(step_id)
@@ -57,6 +76,7 @@ impl PgOrgChangeStore {
                 .ok_or_else(|| KernelError::not_found("approval step was not found"))?;
                 let step_order: i16 = step.try_get("step_order")?;
                 let role_key: String = step.try_get("role_key")?;
+                let assigned_user_id: Option<Uuid> = step.try_get("assigned_user_id")?;
                 let decision =
                     StepDecision::from_db(step.try_get::<String, _>("decision")?.as_str())?;
                 if decision != StepDecision::Pending {
@@ -75,8 +95,16 @@ impl PgOrgChangeStore {
                     );
                 }
 
+                let acted_as_delegate_for = super::approval_policy::resolve_step_delegator_in_tx(
+                    tx,
+                    org,
+                    actor,
+                    assigned_user_id,
+                )
+                .await?;
+
                 let now = OffsetDateTime::now_utc();
-                let exception = if let Some(assertion) = command.step_up.clone() {
+                let exception = if approved && let Some(assertion) = command.step_up.clone() {
                     Some(
                         super::sole_holder_decision::record(
                             tx,
@@ -92,16 +120,18 @@ impl PgOrgChangeStore {
                 } else {
                     None
                 };
-                // Record the decision through gov_approvals so the DB-level
+                // Record final step decisions through gov_approvals so the DB-level
                 // approver <> requester CHECK is the second SoD net.
-                if exception.is_none() {
+                if exception.is_none() && next_decision != StepDecision::Returned {
+                    let gov_ref =
+                        super::approval_policy::gov_approval_ref_in_tx(tx, org, step_id).await?;
                     sqlx::query(
                         "INSERT INTO gov_approvals \
                      (org_id, request_ref, kind, requested_by, approver_id, decision, decided_at) \
                      VALUES ($1, $2, 'org_change_step', $3, $4, $5, $6)",
                     )
                     .bind(*org.as_uuid())
-                    .bind(step_id)
+                    .bind(gov_ref)
                     .bind(request.drafted_by)
                     .bind(*actor.as_uuid())
                     .bind(if approved { "approved" } else { "rejected" })
@@ -110,15 +140,10 @@ impl PgOrgChangeStore {
                     .await?;
                 }
 
-                let next_decision = if approved {
-                    StepDecision::Approved
-                } else {
-                    StepDecision::Rejected
-                };
                 sqlx::query(
                     "UPDATE org_change_approval_steps SET decision = $2, decided_by = $3, \
                      decided_at = $4, memo = $5, sole_holder_exception_id = $6, \
-                     reason_code = $7 WHERE id = $1",
+                     reason_code = $7, acted_as_delegate_for = $8 WHERE id = $1",
                 )
                 .bind(step_id)
                 .bind(next_decision.as_db())
@@ -127,6 +152,7 @@ impl PgOrgChangeStore {
                 .bind(command.memo.as_deref())
                 .bind(exception)
                 .bind(command.reason_code.as_deref().filter(|_| !approved))
+                .bind(acted_as_delegate_for)
                 .execute(tx.as_mut())
                 .await?;
                 if let Some(exception_id) = exception {
@@ -159,21 +185,20 @@ impl PgOrgChangeStore {
                     .await?;
                 }
 
-                let next_status = if approved {
-                    let pending: i64 = sqlx::query_scalar(
-                        "SELECT count(*) FROM org_change_approval_steps \
-                         WHERE request_id = $1 AND decision = 'PENDING'",
-                    )
-                    .bind(id)
-                    .fetch_one(tx.as_mut())
-                    .await?;
-                    if pending == 0 {
-                        Some(OrgChangeStatus::Approved)
-                    } else {
-                        None
+                let next_status = match next_decision {
+                    StepDecision::Approved => {
+                        let pending: i64 = sqlx::query_scalar(
+                            "SELECT count(*) FROM org_change_approval_steps \
+                             WHERE request_id = $1 AND decision = 'PENDING'",
+                        )
+                        .bind(id)
+                        .fetch_one(tx.as_mut())
+                        .await?;
+                        (pending == 0).then_some(OrgChangeStatus::Approved)
                     }
-                } else {
-                    Some(OrgChangeStatus::Rejected)
+                    StepDecision::Rejected => Some(OrgChangeStatus::Rejected),
+                    StepDecision::Returned => Some(OrgChangeStatus::Returned),
+                    StepDecision::Pending => None,
                 };
                 if let Some(next) = next_status {
                     request.status.can_transition_to(next)?;
@@ -186,15 +211,21 @@ impl PgOrgChangeStore {
                     .execute(tx.as_mut())
                     .await?;
                 }
-                insert_event(
+                let event_reason = format!("{role_key}:{}", next_decision.as_db());
+                insert_event_with_code(
                     tx,
                     org,
                     id,
                     actor,
-                    "step.decide",
+                    if next_decision == StepDecision::Returned {
+                        "step.return"
+                    } else {
+                        "step.decide"
+                    },
                     Some(request.status),
                     next_status,
-                    Some(&format!("{role_key}:{}", next_decision.as_db())),
+                    Some(&event_reason),
+                    command.reason_code.as_deref().filter(|_| !approved),
                     now,
                 )
                 .await?;
@@ -213,7 +244,11 @@ impl PgOrgChangeStore {
                     vec![audit(
                         org,
                         actor,
-                        "org_change.step.decide",
+                        if next_decision == StepDecision::Returned {
+                            "org_change.step.return"
+                        } else {
+                            "org_change.step.decide"
+                        },
                         "org_change_approval_step",
                         step_id.to_string(),
                         now,

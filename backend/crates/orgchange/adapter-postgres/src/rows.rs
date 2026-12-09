@@ -84,6 +84,7 @@ pub(crate) async fn summary_from_row(
             status,
             OrgChangeStatus::Draft
                 | OrgChangeStatus::Prechecked
+                | OrgChangeStatus::Returned
                 | OrgChangeStatus::InApproval
                 | OrgChangeStatus::Approved
         ))

@@ -40,13 +40,19 @@
 .consoleDesktopSource { display: inline; }
 .consoleBody { display: flex; flex-direction: column; min-width: 0; }
 .consoleKicker { display: inline-flex; align-items: center; gap: var(--space-1-5); flex-wrap: wrap; }
+.consoleListWrap { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.statusCell { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+.inlineActions { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: nowrap; }
+.bulkReceipt { display: flex; flex-direction: column; gap: var(--space-1); }
 @container list-table (max-width: 480px) {
   .consolePhoneMeta { display: inline; }
   .consoleDesktopSource { display: none; }
 }
 @container list-table (481px <= width < 920px) {
-  .consoleTable :is(th, td):is(:nth-child(6), :nth-child(7)) { display: none; }
+  .consoleTable:not([data-selectable="true"]) :is(th, td):is(:nth-child(7), :nth-child(8)) { display: none; }
+  .consoleTable[data-selectable="true"] :is(th, td):is(:nth-child(8), :nth-child(9)) { display: none; }
 }
 @container list-table (481px <= width < 720px) {
-  .consoleTable :is(th, td):is(:nth-child(2), :nth-child(5)) { display: none; }
+  .consoleTable:not([data-selectable="true"]) :is(th, td):is(:nth-child(2), :nth-child(5)) { display: none; }
+  .consoleTable[data-selectable="true"] :is(th, td):is(:nth-child(3), :nth-child(6)) { display: none; }
 }

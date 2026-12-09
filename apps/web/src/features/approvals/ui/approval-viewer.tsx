@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { useCachedInfinitePages } from "../../../lib/react/cached-pages";
@@ -29,6 +29,7 @@ import { approvalDocumentQuery, type ApprovalDocument } from "../api";
 import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText, proposalDiffs } from "../present";
 import { ApprovalDecisionPanel } from "./approval-decision-panel";
 export { ApprovalDecisionPanel };
+import { printApprovalDocument } from "./approval-print";
 import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
 import { SourceViewerLink } from "./source-viewer-link";
 
@@ -138,6 +139,10 @@ export function ApprovalViewerPage() {
         </>,
         actions: d && <>
           <Link to="/approvals" search={{}} className={buttonClass("secondary", { size: "sm" })}>{t("approvals.title")}</Link>
+          <Button size="sm" variant="secondary" onClick={() => printApprovalDocument(d)}>
+            <Printer size={14} aria-hidden="true" />
+            {t("approvals.print.action")}
+          </Button>
           <SourceViewerLink viewer={d.viewer} size="sm" />
         </>,
       }}

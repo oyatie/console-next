@@ -84,6 +84,7 @@ pub(crate) struct UpdateOrgChangeDraftRequest {
 pub(crate) enum WireDecision {
     Approved,
     Rejected,
+    Returned,
 }
 
 #[derive(Deserialize)]

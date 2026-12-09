@@ -13,22 +13,35 @@ use serde::Deserialize;
 use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
+
+mod bulk;
 mod decision;
 mod document;
 mod org_change;
+mod payroll_run;
+mod payroll_run_decide;
+mod payroll_run_detail;
+mod sources;
 
 pub const APPROVALS_PATH: &str = "/api/v1/approvals";
+pub const BULK_DECISION_PATH: &str = "/api/v1/approvals/bulk-decision";
 pub const APPROVAL_PATH: &str = "/api/v1/approvals/{id}";
 pub const DECISION_PATH: &str = "/api/v1/approvals/{id}/decision";
-pub const ROUTE_PATHS: &[&str] = &[APPROVALS_PATH, APPROVAL_PATH, DECISION_PATH];
+pub const ROUTE_PATHS: &[&str] = &[
+    APPROVALS_PATH,
+    BULK_DECISION_PATH,
+    APPROVAL_PATH,
+    DECISION_PATH,
+];
 
 #[derive(Clone)]
 struct Approvals {
     pool: sqlx::PgPool,
-    /// The only approval source today; a decision runs its own command.
     org_changes: PgOrgChangeStore,
 }
+
 const BOXES: [&str; 5] = ["pending", "upcoming", "requested", "reference", "completed"];
+
 #[derive(Deserialize)]
 struct ListQuery {
     #[serde(rename = "box")]
@@ -39,6 +52,7 @@ struct ListQuery {
     cursor: Option<String>,
     limit: Option<usize>,
 }
+
 pub fn router(
     pool: sqlx::PgPool,
     org_changes: PgOrgChangeStore,
@@ -48,6 +62,7 @@ pub fn router(
     console_platform_request_context::with_request_context(
         Router::new()
             .route(APPROVALS_PATH, get(list))
+            .route(BULK_DECISION_PATH, post(bulk::post))
             .route(APPROVAL_PATH, get(document::get))
             .route(DECISION_PATH, post(decision::post))
             .route_layer(axum::middleware::from_fn(
@@ -68,6 +83,7 @@ pub fn router(
         pool,
     )
 }
+
 async fn list(
     State(Approvals { pool, .. }): State<Approvals>,
     Extension(principal): Extension<Principal>,
@@ -85,9 +101,14 @@ async fn list(
                 let visible = org_change::visible(tx, &principal)
                     .await
                     .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
-                org_change::page(tx, principal.org_id, &q, after, visible)
+                let mut all = org_change::projected(tx, &principal, &q, visible)
                     .await
-                    .map_err(|e| crate::error::AppError::Internal(e.to_string()))
+                    .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
+                let payroll_items = payroll_run::projected(tx, &principal, &q, None)
+                    .await
+                    .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
+                all.extend(payroll_items);
+                Ok(sources::merge_page(all, &q, after))
             })
         },
     )
@@ -95,6 +116,7 @@ async fn list(
     .map_err(db)?;
     Ok(Json(result))
 }
+
 fn decode_cursor(value: &str) -> Result<(OffsetDateTime, Uuid), KernelError> {
     let parsed = value.split_once('~').and_then(|(stamp, id)| {
         Some((

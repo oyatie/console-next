@@ -10,9 +10,11 @@ type Receipt = Awaited<ReturnType<typeof decideApproval>>;
 const receiptText = (r: Receipt) =>
   r.decision === "REJECTED"
     ? t("approvals.receipt.rejected")
-    : r.decision === "APPROVED"
-      ? t(r.status === "IN_APPROVAL" ? "approvals.receipt.approvedNext" : "approvals.receipt.approvedFinal")
-      : t("approvals.receipt.recorded");
+    : r.decision === "RETURNED"
+      ? t("approvals.receipt.returned")
+      : r.decision === "APPROVED"
+        ? t(r.status === "IN_APPROVAL" ? "approvals.receipt.approvedNext" : "approvals.receipt.approvedFinal")
+        : t("approvals.receipt.recorded");
 
 export function useApprovalDecisionCommand(documentId: string, onReceipt?: (text: string) => void) {
   const [localReceipt, setLocalReceipt] = useState<string>();

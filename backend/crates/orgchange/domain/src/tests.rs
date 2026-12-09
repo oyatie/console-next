@@ -13,7 +13,12 @@ fn allows_each_documented_transition() {
         (S::Prechecked, S::Approved),
         (S::InApproval, S::Approved),
         (S::InApproval, S::Rejected),
+        (S::InApproval, S::Returned),
         (S::InApproval, S::Cancelled),
+        (S::Returned, S::Draft),
+        (S::Returned, S::InApproval),
+        (S::Returned, S::Approved),
+        (S::Returned, S::Cancelled),
         (S::Approved, S::Applied),
         // A legacy SETTLING abolition still archives (org-05: none opens now).
         (S::Settling, S::Archived),
@@ -53,6 +58,7 @@ fn status_round_trips_through_db_vocabulary() {
         S::Draft,
         S::Prechecked,
         S::InApproval,
+        S::Returned,
         S::Approved,
         S::Applied,
         S::Settling,
@@ -72,6 +78,7 @@ fn terminal_statuses_are_exactly_the_four_documented_ones() {
         S::Draft,
         S::Prechecked,
         S::InApproval,
+        S::Returned,
         S::Approved,
         S::Applied,
         S::Settling,
@@ -134,4 +141,36 @@ fn approval_chain_order_and_settlement_catalog_are_fixed() {
             serde_json::Value::String(key.as_db().to_owned())
         );
     }
+}
+
+#[test]
+fn returned_status_is_editable_non_terminal_and_resubmittable() {
+    use OrgChangeStatus as S;
+    assert!(!S::Returned.is_terminal());
+    assert!(S::Returned.is_draft_editable());
+    assert!(S::Draft.is_draft_editable());
+    assert!(S::Prechecked.is_draft_editable());
+    assert!(!S::InApproval.is_draft_editable());
+    assert!(!S::Rejected.is_draft_editable());
+    assert_eq!(
+        StepDecision::from_db("RETURNED").unwrap(),
+        StepDecision::Returned
+    );
+    assert_eq!(StepDecision::Returned.as_db(), "RETURNED");
+    assert!(S::Returned.can_transition_to(S::Applied).is_err());
+    assert!(S::Returned.can_transition_to(S::Rejected).is_err());
+    assert!(S::Draft.can_transition_to(S::Returned).is_err());
+    let ret_cmd = StepDecisionCommand {
+        approved: false,
+        returned: true,
+        ..Default::default()
+    };
+    assert_eq!(ret_cmd.effective_decision(), StepDecision::Returned);
+    let approve_cmd = StepDecisionCommand {
+        approved: true,
+        ..Default::default()
+    };
+    assert_eq!(approve_cmd.effective_decision(), StepDecision::Approved);
+    let reject_cmd = StepDecisionCommand::default();
+    assert_eq!(reject_cmd.effective_decision(), StepDecision::Rejected);
 }

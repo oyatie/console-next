@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [results]
+properties:
+  results:
+    type: array
+    items:
+      type: object
+      required: [id, status]
+      properties:
+        id: {type: string}
+        status: {type: string, enum: [DECIDED, REFUSED]}
+        decision: {type: string, enum: [APPROVED, REJECTED, RETURNED]}
+        document_status: {type: string}
+        error_code: {type: string}
+        message: {type: string}

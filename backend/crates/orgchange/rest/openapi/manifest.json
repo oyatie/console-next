@@ -14,6 +14,9 @@
     "/api/v1/approvals": [
       "get"
     ],
+    "/api/v1/approvals/bulk-decision": [
+      "post"
+    ],
     "/api/v1/approvals/{id}": [
       "get"
     ],
@@ -431,6 +434,8 @@
     "AppointmentNoticeLine",
     "AppointmentNoticePage",
     "AppointmentNoticeSummary",
+    "ApprovalBulkDecisionRequest",
+    "ApprovalBulkDecisionResponse",
     "ApprovalDecisionReceipt",
     "ApprovalDecisionRequest",
     "ApprovalDocument",

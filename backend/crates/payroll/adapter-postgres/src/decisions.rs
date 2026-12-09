@@ -33,6 +33,7 @@ pub async fn submit_run_in_tx(
     .bind(actor)
     .execute(tx.as_mut())
     .await?;
+    crate::approval_steps::seed_steps_on_submit_in_tx(tx, &run).await?;
     Ok(())
 }
 
