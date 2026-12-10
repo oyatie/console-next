@@ -3756,23 +3756,29 @@ async fn cookie_mode_login_then_refresh_reads_and_rotates_cookie(pool: PgPool) {
     assert!(login_body["refresh_token"].is_null());
 
     // Refresh reading the token from the cookie (NO body token) rotates and sets
-    // a fresh cookie whose value differs from the one presented.
-    let refreshed = post_cookie_mode(
-        service.clone(),
-        "/api/v1/auth/token/refresh",
-        Some(&cookie_value),
-        json!({}),
-    )
-    .await;
-    assert_eq!(refreshed.status(), StatusCode::OK);
-    let rotated_cookie = console_refresh_set_cookie(&refreshed)
-        .expect("cookie-mode refresh must rotate the __Host-console_refresh cookie");
-    let rotated_value = cookie_token(&rotated_cookie).to_owned();
+    // a fresh cookie whose value differs from the one presented. The same cookie
+    // again inside the reuse grace (its response lost) sets that same successor.
+    let mut rotated = Vec::new();
+    for _ in 0..2 {
+        let refreshed = post_cookie_mode(
+            service.clone(),
+            "/api/v1/auth/token/refresh",
+            Some(&cookie_value),
+            json!({}),
+        )
+        .await;
+        assert_eq!(refreshed.status(), StatusCode::OK);
+        let rotated_cookie = console_refresh_set_cookie(&refreshed)
+            .expect("cookie-mode refresh must rotate the __Host-console_refresh cookie");
+        rotated.push(cookie_token(&rotated_cookie).to_owned());
+        assert!(body_json(refreshed).await["refresh_token"].is_null());
+    }
+    assert_eq!(rotated[0], rotated[1], "a replay sets the same successor");
+    let rotated_value = rotated.remove(0);
     assert_ne!(
         rotated_value, cookie_value,
         "the refresh token cookie must rotate on use"
     );
-    assert!(body_json(refreshed).await["refresh_token"].is_null());
 
     // Logout in cookie mode clears the cookie (Max-Age=0) and revokes the family,
     // so the rotated cookie can no longer refresh. (Reuse-detection of the old
