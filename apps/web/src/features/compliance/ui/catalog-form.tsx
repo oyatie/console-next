@@ -45,7 +45,7 @@ export function ComplianceCatalogForm() {
       const value = values.find(v => v === e.target.value); if (value) update({ [key]: value });
     }}>{values.map(v => <option key={v} value={v}>{complianceCode(v)}</option>)}</SelectInput>}</Field>;
   const dated = mode === "regulation" || mode === "framework" || mode === "obligation";
-  const back = read ? { to: "/compliance" as never, label: t("compliance.title") } : undefined;
+  const back = read ? { to: "/compliance" as const, label: t("compliance.title") } : undefined;
   return <FormPattern q={authz} head={{ title: t("compliance.create"), titleId: "compliance-catalog-command" }} back={back}
     sections={saved ? <Receipt state="recorded" message={t("compliance.saved", { action: t(`compliance.action.${mode}`) })} /> : <>
       {manage.orgWide && <Field label={t("compliance.action")} required>{p => <SelectInput {...p} value={action} disabled={disabled} onChange={e => {
@@ -68,7 +68,7 @@ export function ComplianceCatalogForm() {
       {dated && <><DateField required={false} label={t("compliance.from")} today={todayKst()} value={draft.from} disabled={disabled} onChange={from => update({ from })} />
         <DateField required={false} label={t("compliance.to")} today={todayKst()} value={draft.to} disabled={disabled} onChange={to => update({ to })} /></>}
     </>} notice={<CommandError error={command.error} />}
-    actions={saved ? <>{read && <Link to={"/compliance" as never}>{t("compliance.title")}</Link>}
+    actions={saved ? <>{read && <Link to="/compliance">{t("compliance.title")}</Link>}
       <Button onClick={() => { command.reset(); setDraft(initial); setSaved(false); }}>{t("compliance.another")}</Button></> :
       <Button type="submit" variant="primary" disabled={!body || disabled}>{t("compliance.save")}</Button>}
     onSubmit={() => { if (body && !saved && !disabled) command.mutate(body); }} />;

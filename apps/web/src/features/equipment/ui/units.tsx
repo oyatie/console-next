@@ -39,7 +39,7 @@ function UnitRecord({ id }: { id: string }) {
                 ]}
               />
               {detail.data.activeCaseId && (
-                <Link to={"/equipment-3r/rental-cases/$caseId" as never} params={{ caseId: detail.data.activeCaseId } as never}>
+                <Link to="/equipment-3r/rental-cases/$caseId" params={{ caseId: detail.data.activeCaseId }}>
                   {t("equipment.openRental")}
                 </Link>
               )}

@@ -63,6 +63,29 @@ test("the E2E route walk equals the router's static paths", () => {
   expect(router.routesByPath).toHaveProperty("/audit/access-log");
 });
 
+test("retired non-core verticals are absent from the default router tree", () => {
+  for (const path of [
+    "/support",
+    "/work-orders",
+    "/inspections",
+    "/equipment",
+    "/sales/listings",
+    "/consulting",
+    "/evaluation",
+    "/compliance",
+    "/polls",
+    "/reports/kpi",
+    "/notices",
+    "/settings/mail",
+    "/notifications",
+    "/calendar",
+    "/me/dispatch-offers",
+    "/me/evaluations",
+  ]) {
+    expect(router.routesByPath, path).not.toHaveProperty(path);
+  }
+});
+
 test("exception growth is refused against dev's upstream when local dev has no registry", () => {
   const root = mkdtempSync(join(tmpdir(), "route-exceptions-"));
   const env = gitFixtureEnvironment();

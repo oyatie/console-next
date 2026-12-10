@@ -72,7 +72,7 @@ export function EquipmentImport() {
                   ))}
                 </ol>
               )}
-              <Link to={"/equipment" as never}>{t("equipment.register")}</Link>
+              <Link to="/equipment">{t("equipment.register")}</Link>
             </>
           )}
         </>

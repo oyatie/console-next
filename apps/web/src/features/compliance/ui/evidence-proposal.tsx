@@ -33,7 +33,7 @@ export function EvidenceProposal() {
   const pending = command.isPending;
   const valid = !!control && !!target.trim() && (!source || /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(source))
     && (!digest || /^[\da-f]{64}$/i.test(digest)) && (!from || !to || from <= to);
-  const back = { to: "/compliance/evidence" as never, label: t("compliance.evidence") };
+  const back = { to: "/compliance/evidence" as const, label: t("compliance.evidence") };
   return <FormPattern q={authz} head={{ title: t("compliance.propose"), titleId: "propose-evidence-binding" }} back={back}
     sections={saved ? <Receipt state="recorded" message={t("compliance.proposed")} /> : <>
       <ReferenceField kind="framework" canRead value={framework} onChange={id => { setFramework(id); setControl(""); }} disabled={pending} />
@@ -51,7 +51,7 @@ export function EvidenceProposal() {
       <DateField label={t("compliance.validFrom")} required={false} today={todayKst()} value={from} onChange={setFrom} disabled={pending} />
       <DateField label={t("compliance.validTo")} required={false} today={todayKst()} value={to} onChange={setTo} disabled={pending} />
     </>} notice={<CommandError error={command.error} />}
-    actions={saved ? <Link to={"/compliance/evidence" as never}>{back.label}</Link> :
+    actions={saved ? <Link to="/compliance/evidence">{back.label}</Link> :
       <Button type="submit" variant="primary" disabled={!valid || pending}>{t("compliance.propose")}</Button>}
     onSubmit={() => {
       if (valid && !saved && !pending) command.mutate({ propose: { control_id: control, obligation_id: obligation || null,

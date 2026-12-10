@@ -83,7 +83,7 @@ export function RentalCases() {
           label: t("equipment.rental"),
           onClose: () => select(undefined),
           expand: (
-            <Link to={"/equipment-3r/rental-cases/$caseId" as never} params={{ caseId: row.id } as never}>
+            <Link to="/equipment-3r/rental-cases/$caseId" params={{ caseId: row.id }}>
               {t("equipment.openRental")}
             </Link>
           ),
@@ -156,7 +156,7 @@ export function RentalCases() {
                 }
                 done={(r) => {
                   create(false);
-                  void navigate({ to: "/equipment-3r/rental-cases/$caseId" as never, params: { caseId: r.id } as never });
+                  void navigate({ to: "/equipment-3r/rental-cases/$caseId", params: { caseId: r.id } });
                 }}
               />
             )}

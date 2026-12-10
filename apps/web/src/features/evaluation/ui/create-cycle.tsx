@@ -28,7 +28,7 @@ export function CreateEvaluationCycle() {
   const update = (patch: Partial<CreateCycle>) => { command.reset(); setDraft(old => ({ ...old, ...patch })); };
   const body = { ...draft, name: draft.name.trim(), period_label: draft.period_label.trim() };
   const complete = Boolean(body.name && body.period_label && body.due_date);
-  const back = canRead ? { to: "/evaluation" as never, label: t("evaluation.title") } : undefined;
+  const back = canRead ? { to: "/evaluation" as const, label: t("evaluation.title") } : undefined;
   return <FormPattern q={authz} head={{ title: t("evaluation.create"), titleId: "new-evaluation-cycle-title" }} back={back}
     sections={saved ? <Receipt state="recorded" message={t("evaluation.created", { name: saved })} /> : <>
       <Field label={t("evaluation.name")} required>{p => <TextInput {...p} maxLength={120} value={draft.name}
@@ -44,7 +44,7 @@ export function CreateEvaluationCycle() {
     </>}
     notice={<CommandError error={command.error} />}
     actions={saved ? <>
-      {canRead && <Link to={"/evaluation" as never}>{t("evaluation.title")}</Link>}
+      {canRead && <Link to="/evaluation">{t("evaluation.title")}</Link>}
       <Button onClick={() => { command.reset(); setSaved(undefined); setDraft(initial); }}>{t("evaluation.another")}</Button>
     </> : <Button type="submit" variant="primary" disabled={!complete || command.isPending}>{t("evaluation.save")}</Button>}
     onSubmit={() => { if (complete && !saved && !command.isPending) command.mutate(body); }} />;

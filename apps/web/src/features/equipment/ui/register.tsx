@@ -92,7 +92,7 @@ export function EquipmentRegister() {
           title: row.equipment_no,
           onClose: () => select(undefined),
           expand: (
-            <Link to={"/equipment/$id" as never} params={{ id: row.equipment_id } as never}>
+            <Link to="/equipment/$id" params={{ id: row.equipment_id }}>
               {t("equipment.openAsset")}
             </Link>
           ),
@@ -117,7 +117,7 @@ export function EquipmentRegister() {
             run={(v, k) => createAsset(createInput(v), k)}
             done={(out) => {
               create(false);
-              void navigate({ to: "/equipment/$id" as never, params: { id: out.id } as never });
+              void navigate({ to: "/equipment/$id", params: { id: out.id } });
             }}
           />
         )
@@ -150,7 +150,7 @@ function Lookup() {
       {exact ? (
         <QueryState q={row}>
           {(r) => (
-            <Link to={"/equipment/$id" as never} params={{ id: r.id } as never}>
+            <Link to="/equipment/$id" params={{ id: r.id }}>
               {r.equipment_no} · {r.site.name}
             </Link>
           )}
@@ -162,7 +162,7 @@ function Lookup() {
               <ul>
                 {r.items.map((m) => (
                   <li key={m.id}>
-                    <Link to={"/equipment/$id" as never} params={{ id: m.id } as never}>
+                    <Link to="/equipment/$id" params={{ id: m.id }}>
                       {m.management_no} · {m.equipment_no}
                     </Link>
                   </li>

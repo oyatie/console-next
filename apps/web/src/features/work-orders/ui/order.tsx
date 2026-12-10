@@ -19,9 +19,9 @@ import { orderActions } from "../domain/actions";
 import { useWorkAccess } from "./use-work-access";
 import { ActionForm } from "./action-form";
 import { Flow, Costs } from "./order-related";
-const route = getRouteApi("/app/work-orders/$workOrderId" as never);
+const route = getRouteApi("/app/work-orders/$workOrderId");
 export function WorkOrderRecord() {
-  const { workOrderId } = route.useParams() as { workOrderId: string };
+  const { workOrderId } = route.useParams();
   return <RecordView key={workOrderId} id={workOrderId} />;
 }
 function RecordView({ id }: { id: string }) {

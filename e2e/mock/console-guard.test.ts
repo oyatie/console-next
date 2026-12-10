@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { classifyConsoleError } from "../e2e/console-guard";
+import { classifyConsoleError } from "../console-guard";
 
 test("CSP console guard catches real Chromium, Firefox, and WebKit resource blocks", () => {
   const mustFail = [

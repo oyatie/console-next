@@ -91,7 +91,9 @@ test("opens immediately on focus and dismisses on Escape or blur", () => {
 });
 
 test("toggles on touch pointerdown and dismisses on outside pointerdown or non-composing Escape", () => {
-  class FakeNode {}
+  class FakeNode {
+    readonly tag = "fake";
+  }
   const inside = new FakeNode();
   const outside = new FakeNode();
   const listeners = new Map<string, (event: unknown) => void>();
@@ -102,9 +104,10 @@ test("toggles on touch pointerdown and dismisses on outside pointerdown or non-c
   });
   tip.root = { contains: (target) => target === inside };
 
+  const label = "Info";
   const render = () => {
     tip.effects = [];
-    return Tooltip({ content: "Touch hint", children: <Button>Info</Button> });
+    return Tooltip({ content: "Touch hint", children: <Button>{label}</Button> });
   };
   let tree = render();
   const trigger = () => tree.props.children[0] as ReactElement<ComponentProps<"button">>;
