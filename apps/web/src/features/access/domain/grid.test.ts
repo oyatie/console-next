@@ -150,17 +150,25 @@ test("in-scope domains including integrity map to named categories while out-of-
 
 test("groupSellableDomains filters by search text and granted-only mode while preserving in-scope category order", () => {
   const catalog = [...CORE_DOMAINS, ...OUT_OF_SCOPE_DOMAINS, "future_custom"].map((domain) => op(domain, ["view", "edit"]));
-  const allGroups = groupSellableDomains(catalog, undefined);
+  // Without integrity-findings released, integrity behaves as a screenless domain (hidden from the role editor).
+  const defaultGroups = groupSellableDomains(catalog, undefined);
+  expect(defaultGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(43);
+  expect(defaultGroups.flatMap((g) => g.domains.map((d) => d.domain))).not.toContain("integrity");
+  expect(sellable(op("integrity", ["view", "approve"]), undefined)).toBe(false);
+
+  const releases = new Set(["integrity-findings"]);
+  expect(sellable(op("integrity", ["view", "approve"]), undefined, releases)).toBe(true);
+  const allGroups = groupSellableDomains(catalog, undefined, { releases });
   expect(allGroups.map((g) => g.id)).toEqual([
     "org_hr", "attendance_leave", "payroll_finance", "governance", "other",
   ]);
-  // Screenless domains (notice, todo_request) are excluded while out-of-scope and future_custom stay selectable in other.
+  // Screenless domains (notice, todo_request) stay excluded while integrity appears once released.
   expect(allGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(44);
   expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("future_custom");
   expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("order_review");
   expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("rental_disposition");
 
-  const byCode = groupSellableDomains(catalog, undefined, { query: "INTEGRITY" });
+  const byCode = groupSellableDomains(catalog, undefined, { query: "INTEGRITY", releases });
   expect(byCode).toHaveLength(1);
   expect(byCode[0]?.id).toBe("governance");
   expect(byCode[0]?.domains.map((d) => d.domain)).toEqual(["integrity"]);
@@ -168,12 +176,14 @@ test("groupSellableDomains filters by search text and granted-only mode while pr
   const byText = groupSellableDomains(catalog, undefined, {
     query: "anomaly",
     textFor: (d) => (d === "integrity" ? "Integrity review anomaly findings" : d),
+    releases,
   });
   expect(byText.map((g) => g.domains.map((d) => d.domain))).toEqual([["integrity"]]);
 
   const granted = groupSellableDomains(catalog, undefined, {
     grantedOnly: true,
     value: { pay: ["view"], integrity: ["edit"] },
+    releases,
   });
   expect(granted.map((g) => ({ id: g.id, domains: g.domains.map((d) => d.domain) }))).toEqual([
     { id: "payroll_finance", domains: ["pay"] },

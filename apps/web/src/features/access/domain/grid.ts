@@ -41,6 +41,10 @@ export const isEmpty = (grid: Chosen) => Object.values(grid).every((v) => !v.len
 type Offered = { domain: string; grantable: boolean; levels: readonly Level[]; operations: readonly { level: Level }[] };
 /** Domains with no console screen in the MVP (Org + HR first): listed as "not yet", never sold as a permission. */
 const NO_SCREEN = new Set(["notice", "todo_request"]);
+/** Domains whose screen is gated behind a release toggle stay hidden in role setup until released. */
+const TOGGLED_SCREEN: Readonly<Record<string, string>> = { integrity: "integrity-findings" };
+const hasScreen = (domain: string, releases?: ReadonlySet<string>) =>
+  !NO_SCREEN.has(domain) && (!Object.hasOwn(TOGGLED_SCREEN, domain) || Boolean(releases?.has(TOGGLED_SCREEN[domain]!)));
 const ROUTE_CLASS: Readonly<Record<string, string>> = { org: "org_structure", exit: "exit" };
 /** The approval classes the tenant routes (settings `approval.policy.<class>` = route). */
 export type Routed = ReadonlySet<string> | undefined;
@@ -55,11 +59,12 @@ export const approveWord = (domain: string, routed: Routed): "routed" | "confirm
  */
 export const liveLevels = (d: Offered, _routed?: Routed): Level[] =>
   d.levels.filter((l) => (d.operations.some((o) => o.level === l) || (l === "view" && d.operations.length > 0)));
-/** A domain a role can hold today: grantable, with a screen, and at least one level that does something. */
-export const sellable = (d: Offered, routed?: Routed) => d.grantable && !NO_SCREEN.has(d.domain) && liveLevels(d, routed).length > 0;
+/** A domain a role can hold today: grantable, with a released screen, and at least one level that does something. */
+export const sellable = (d: Offered, routed?: Routed, releases?: ReadonlySet<string>) =>
+  d.grantable && hasScreen(d.domain, releases) && liveLevels(d, routed).length > 0;
 /** The grid's columns: only levels some sellable domain offers. */
-export const liveColumns = (domains: readonly Offered[], routed?: Routed): Level[] =>
-  LEVELS.filter((l) => domains.some((d) => sellable(d, routed) && liveLevels(d, routed).includes(l)));
+export const liveColumns = (domains: readonly Offered[], routed?: Routed, releases?: ReadonlySet<string>): Level[] =>
+  LEVELS.filter((l) => domains.some((d) => sellable(d, routed, releases) && liveLevels(d, routed).includes(l)));
 
 /** What editing a held role changes: per domain, the levels added and the levels taken away. */
 export function diffLines(before: Chosen, after: Chosen, order: readonly string[]) {
@@ -120,16 +125,18 @@ export function groupSellableDomains<T extends Offered>(
     grantedOnly?: boolean;
     value?: Chosen;
     textFor?: (domain: string) => string;
+    releases?: ReadonlySet<string>;
   },
 ): GroupedDomains<T>[] {
   const needle = options?.query?.trim().toLowerCase() ?? "";
   const grantedOnly = Boolean(options?.grantedOnly);
   const value = options?.value;
   const textFor = options?.textFor;
+  const releases = options?.releases;
   const buckets = new Map<DomainGroupId, T[]>(DOMAIN_GROUPS.map((id) => [id, []]));
 
   for (const item of domains) {
-    if (!sellable(item, routed)) continue;
+    if (!sellable(item, routed, releases)) continue;
     if (grantedOnly && !(value?.[item.domain]?.length)) continue;
     if (needle) {
       const hay = `${item.domain} ${textFor ? textFor(item.domain) : ""}`.toLowerCase();

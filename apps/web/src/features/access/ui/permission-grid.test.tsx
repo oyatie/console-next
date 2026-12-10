@@ -52,7 +52,7 @@ test("support approval is a server-catalogued authority with approval wording", 
   expect(html.match(/type="checkbox"/g)).toHaveLength(2);
 });
 
-test("grouped matrix renders category sections including integrity, fallback domains, search and granted-only switch", () => {
+test("grouped matrix hides integrity by default and renders category sections, fallback domains, search and granted-only switch", () => {
   const make = (domain: string): AccessCatalogDomain => ({
     domain,
     grantable: true,
@@ -61,8 +61,8 @@ test("grouped matrix renders category sections including integrity, fallback dom
   });
   const html = renderToStaticMarkup(
     <PermissionGrid
-      domains={[make("hr_basic"), make("attendance"), make("pay"), make("integrity"), make("order_read"), make("equipment_register"), make("custom_future")]}
-      value={{ integrity: ["view"] }}
+      domains={[make("hr_basic"), make("attendance"), make("pay"), make("audit"), make("integrity"), make("order_read"), make("equipment_register"), make("custom_future")]}
+      value={{ audit: ["view"] }}
       routed={undefined}
       onChange={() => {}}
     />,
@@ -73,10 +73,39 @@ test("grouped matrix renders category sections including integrity, fallback dom
   for (const group of ["org_hr", "attendance_leave", "payroll_finance", "governance", "other"] as const) {
     expect(html).toContain(t(`accessGrants.grid.group.${group}`));
   }
-  expect(html).toContain(t("accessCodes.domain.integrity"));
+  expect(html).toContain(t("accessCodes.domain.audit"));
+  expect(html).not.toContain(t("accessCodes.domain.integrity"));
   expect(html).toContain("custom_future");
   expect(html.match(/type="checkbox"/g)).toHaveLength(7);
   expect(html).not.toContain("aria-pressed");
+});
+
+test("grouped matrix exposes integrity domain once integrity-findings toggle is released", async () => {
+  vi.resetModules();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: ["integrity-findings"] })));
+  vi.doMock("react", async (original) => ({
+    ...(await original<typeof import("react")>()),
+    useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
+  }));
+  const i18nMod = await import("@console/i18n");
+  await i18nMod.loadCatalog("ko");
+  const toggles = await import("../../../lib/release-toggles");
+  await toggles.releaseTogglesRead;
+  const { PermissionGrid: Grid } = await import("./permission-grid");
+  const html = renderToStaticMarkup(
+    createElement(Grid, {
+      domains: [
+        { domain: "audit", grantable: true, levels: ["view"], operations: [{ operation: "audit::view", level: "view" }] },
+        { domain: "integrity", grantable: true, levels: ["view", "approve"], operations: [{ operation: "integrity::view", level: "view" }] },
+      ],
+      value: { integrity: ["view"] },
+      routed: undefined,
+      onChange: () => {},
+    }),
+  );
+  expect(html).toContain(i18nMod.t("accessCodes.domain.integrity"));
+  vi.doUnmock("react");
+  vi.unstubAllGlobals();
 });
 
 test("group toggle buttons are disabled while filtering and never silently collapse groups after clearing search", async () => {
@@ -87,6 +116,7 @@ test("group toggle buttons are disabled while filtering and never silently colla
     const actual = await original<typeof import("react")>();
     return {
       ...actual,
+      useSyncExternalStore: (_sub: unknown, snapshot: () => unknown) => snapshot(),
       useState: <T,>(initial: T | (() => T)) => {
         const idx = cursor++;
         if (!(idx in stateValues)) {
