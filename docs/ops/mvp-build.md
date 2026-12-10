@@ -32,6 +32,12 @@ worker loops and state initialization; test its routes and isolation, and confir
 the default build still excludes unrelated modules. `dev-auth` remains opt-in and
 is excluded from `default`, `mvp` and `full`.
 
+## Release toggles
+
+`CONSOLE_RELEASE_TOGGLES` lists the screens released on a deployment; an unlisted or misspelt name stays off. While a screen's toggle is off, the server also refuses that screen's new reads and writes with `403 feature_not_released`, after authentication, so an anonymous request still gets `401`.
+
+Two toggles also hold role-line domains: `integrity-findings` (the integrity domain) and `leave-approval-grants` (the leave domain). Until a toggle is on, no role can be granted its domain. Turn either toggle on only once the release that came before these domains is no longer a rollback target: that release fails the whole role list when a role holds a line in a domain it does not know.
+
 ## Tenant activation for additional modules
 
 A module may become default-on for tenants whose plan includes it after its server routes, navigation, tenant isolation and opt-out have passed release qualification. Start with designated tenants. Preserve each tenant's explicit choice when the platform default changes. A missing entitlement, a disabled tenant setting or a failed policy read must withhold the module.
