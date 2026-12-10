@@ -15,7 +15,8 @@
 }
 
 /* A control focused from the keyboard stops below the sticky nav (WCAG 2.4.11); the pattern measures the nav. */
-.body :where(a[href], button, input, select, textarea, summary, [tabindex]) {
+/* Sections (tabindex -1, focused by a jump) keep their own margin from the record section rule. */
+.body :where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])) {
   scroll-margin-top: var(--record-sticky, 0px);
 }
 
