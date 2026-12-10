@@ -25,7 +25,7 @@ beforeAll(async () => {
       import { createElement as h, useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-      import { configure } from '@console/api';
+      import { configure, session } from '@console/api';
       import { loadCatalog } from '@console/i18n';
       import { SheetEntry } from '/apps/web/src/features/import/ui/sheet-entry.tsx';
       import '/apps/web/src/app.css';
@@ -47,6 +47,9 @@ beforeAll(async () => {
         ? new Response(JSON.stringify(form), { status: 200, headers: { 'content-type': 'application/json' } })
         : new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } });
       configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
+      // Signed in, so the sheet keeps its draft in this tab as it does on the import screen.
+      const claims = { sub: 'subject', org: 'org', exp: Math.floor(Date.now() / 1000) + 3600 };
+      session.set({ access_token: 'e30.' + btoa(JSON.stringify(claims)) + '.signature', token_type: 'Bearer' });
       const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
       function Harness() {
         const [sheet, setSheet] = useState(null);
@@ -113,7 +116,10 @@ test("the identity cell shows only the mask, starts empty when edited, and copie
     return data.getData("text/plain");
   });
   expect(copied).toBe(MASK);
-  expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }))).not.toMatch(/\d{6}-?\d{7}/);
+  // The draft is kept, names and all, but never a number.
+  const stored = await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }));
+  expect(stored).toContain("Avery Synthetic");
+  expect(stored).not.toMatch(/\d{6}-?\d{7}/);
 });
 
 test("the problems filter shows only the rows the importer would refuse, and counts them", async () => {
@@ -160,3 +166,17 @@ test("2,000 pasted people take one step and the grid draws only the rows in view
   await expect(grid.getByRole("row").last()).toContainText("2001");
   expect(await grid.getByRole("row").count()).toBeLessThan(80);
 }, 60_000);
+
+test("a tab that refuses to keep the draft says so in place of the draft line", async () => {
+  const { page } = mounted;
+  await expect(page.getByText(t("importEntry.draft"))).toBeVisible();
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException("refused", "QuotaExceededError"); };
+  });
+  // The 2,000-row test left the grid at its end: a cell in view takes the edit.
+  await page.locator("[role=gridcell][id^=grid-]").last().click();
+  await page.keyboard.type("Casey Synthetic");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(t("draft.unavailable"))).toBeVisible();
+  await expect(page.getByText(t("importEntry.draft"))).toHaveCount(0);
+});
