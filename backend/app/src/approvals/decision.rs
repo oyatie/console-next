@@ -180,9 +180,11 @@ async fn admit(
             .with_code("approval_decision_unavailable")
     })?;
     if body.decision == Decision::Return && loaded.document["my_actions"]["return"].is_null() {
-        return Err(KernelError::validation(
-            "decision: this document does not take a return",
-        ));
+        return Err(
+            KernelError::validation("decision: this document does not take a return")
+                .with_code("approval_return_not_allowed")
+                .with_field("decision"),
+        );
     }
     let reason = match body.decision {
         Decision::Approve => None,
