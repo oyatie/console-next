@@ -3,9 +3,16 @@
 use sqlx::{PgConnection, PgPool};
 use time::{Date, Duration, OffsetDateTime, macros::date};
 
+#[path = "statutory_coverage/obligations.rs"]
+mod obligations;
+
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 // REFDATA-2027 S1/S2: see the next statutory/calendar cliff 90 days ahead.
 const COVERAGE_HORIZON_DAYS: i64 = 90;
+
+// A watch keeps a provisional row green for at most four weeks after it takes
+// effect; by then the promulgated value must be inserted as a superseding revision.
+const MAX_WATCH_DAYS_AFTER_FROM: i64 = 28;
 
 #[derive(Clone, Copy)]
 struct Obligation {
@@ -15,36 +22,32 @@ struct Obligation {
     watch_url: &'static str,
     expires_on: Date,
 }
-const WAIVERS: &[Obligation] = &[
+// A waiver excuses a missing row; it must expire before the row would apply.
+const WAIVERS: &[Obligation] = &[];
+// A watch names a provisional row: present, used, and labelled provisional on payslips.
+const WATCHES: &[Obligation] = &[
     Obligation {
-        code: "LONG_TERM_CARE_TOTAL",
+        code: "EMPLOYMENT_INSURANCE_EMPLOYEE",
         from: date!(2027 - 01 - 01),
-        reason: "장기요양위원회 결정 대기",
-        watch_url: "https://www.mohw.go.kr/board.es?mid=a10503000000&bid=0027",
-        expires_on: date!(2026 - 12 - 24),
+        reason: "실업급여 보험료율 2.0% 인상 시행령 미공포 — 현행 9/1000 잠정 적용",
+        watch_url: "https://www.law.go.kr/LSW/lsHstListR.do?lsId=009842",
+        expires_on: date!(2027 - 01 - 29),
     },
     Obligation {
         code: "HEALTH_PREMIUM_BAND",
         from: date!(2027 - 01 - 01),
-        reason: "보건복지부 상·하한 고시 대기",
+        reason: "2027년 월별 건강보험료액 상·하한 고시 미발령 — 제2025-222호 잠정 적용",
         watch_url: "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000270472",
-        expires_on: date!(2026 - 12 - 24),
+        expires_on: date!(2027 - 01 - 29),
     },
     Obligation {
-        code: "SIMPLIFIED_WITHHOLDING_TABLE",
+        code: "LONG_TERM_CARE_TOTAL",
         from: date!(2027 - 01 - 01),
-        reason: "REFDATA-2027 S5 / 세무사 검토 필요",
-        watch_url: "https://www.law.go.kr/법령/소득세법시행령",
-        expires_on: date!(2026 - 12 - 24),
+        reason: "2027년 장기요양보험료율 0.9994% 의결, 시행령 미개정 — 현행 1314/10000 잠정 적용",
+        watch_url: "https://www.law.go.kr/LSW/lsHstListR.do?lsId=010526",
+        expires_on: date!(2027 - 01 - 29),
     },
 ];
-const WATCHES: &[Obligation] = &[Obligation {
-    code: "EMPLOYMENT_INSURANCE_EMPLOYEE",
-    from: date!(2027 - 01 - 01),
-    reason: "2.0% 인상 발표, 시행령 미공포 — 재확인 필요",
-    watch_url: "https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=19866",
-    expires_on: date!(2026 - 12 - 24),
-}];
 
 type Gap = (String, Date, String);
 async fn coverage_gaps(
@@ -54,23 +57,25 @@ async fn coverage_gaps(
     waivers: &[Obligation],
     watches: &[Obligation],
 ) -> Vec<Gap> {
-    // S1's provisional EI row is not the promulgated 2027 change promised by MOEL 19866.
-    let settled: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM payroll_statutory_rates \
-         WHERE code = 'EMPLOYMENT_INSURANCE_EMPLOYEE' AND effective_from <= '2027-01-01' \
-         AND effective_to_exclusive > '2027-01-01' AND provenance_ko NOT LIKE '%미공포%')",
+    // The latest insert-only revision states a row's provisional status.
+    let provisional: Vec<(String, Date, Option<Date>)> = sqlx::query_as(
+        "SELECT r.code, r.effective_from, r.effective_to_exclusive FROM payroll_statutory_rates r \
+         LEFT JOIN LATERAL (SELECT provisional_override FROM payroll_statutory_rate_provenance p \
+             WHERE p.country_code = COALESCE(r.country_code, 'KR') AND p.code = r.code \
+               AND p.effective_from = r.effective_from ORDER BY p.revision DESC LIMIT 1) p ON TRUE \
+         WHERE COALESCE(p.provisional_override, r.provisional) ORDER BY r.code, r.effective_from",
     )
-    .fetch_one(&mut *conn)
+    .fetch_all(&mut *conn)
     .await
     .unwrap();
-    if !settled {
-        assert!(
-            watches
-                .iter()
-                .any(|w| w.code == "EMPLOYMENT_INSURANCE_EMPLOYEE"
-                    && w.from == date!(2027 - 01 - 01)),
-            "WATCH_REQUIRED: EMPLOYMENT_INSURANCE_EMPLOYEE 2027-01-01"
-        );
+    let last_day = today + Duration::days(horizon);
+    for (code, from, to) in &provisional {
+        if *from <= last_day && to.is_none_or(|to| to > today) {
+            assert!(
+                watches.iter().any(|w| w.code == code && w.from == *from),
+                "WATCH_REQUIRED: {code} {from}"
+            );
+        }
     }
     let codes: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT (regexp_matches(pg_get_constraintdef(c.oid), $re$'([^']+)'$re$, 'g'))[1] \
@@ -106,9 +111,35 @@ async fn coverage_gaps(
             )
         })
         .collect();
+    for waiver in waivers {
+        assert!(
+            waiver.expires_on <= waiver.from,
+            "WAIVER_AFTER_FROM: {} {}",
+            waiver.code,
+            waiver.from
+        );
+    }
+    for watch in watches {
+        assert!(
+            watch.expires_on <= watch.from + Duration::days(MAX_WATCH_DAYS_AFTER_FROM),
+            "WATCH_TOO_LONG: {} {}",
+            watch.code,
+            watch.from
+        );
+        if !provisional
+            .iter()
+            .any(|(code, from, _)| code == watch.code && *from == watch.from)
+        {
+            gaps.push((
+                watch.code.into(),
+                watch.from,
+                "WATCH_NOT_PROVISIONAL".into(),
+            ));
+        }
+    }
     for obligation in waivers.iter().chain(watches) {
         assert!(codes.iter().any(|code| code == obligation.code));
-        assert!(obligation.expires_on <= obligation.from && !obligation.reason.trim().is_empty());
+        assert!(!obligation.reason.trim().is_empty());
         assert!(obligation.watch_url.starts_with("https://"));
         if today >= obligation.expires_on {
             gaps.push((
@@ -133,7 +164,12 @@ async fn coverage_gaps(
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn payroll_rates_cover_fixed_and_live_90_day_horizons(pool: PgPool) {
     let mut conn = pool.acquire().await.unwrap();
-    for today in [date!(2026 - 11 - 01), OffsetDateTime::now_utc().date()] {
+    for today in [
+        date!(2026 - 11 - 01),
+        date!(2026 - 12 - 24),
+        date!(2027 - 01 - 02),
+        OffsetDateTime::now_utc().date(),
+    ] {
         let gaps = coverage_gaps(&mut conn, today, COVERAGE_HORIZON_DAYS, WAIVERS, WATCHES).await;
         assert!(gaps.is_empty(), "{today}: {gaps:#?}");
     }
@@ -181,36 +217,6 @@ async fn holiday_editions_cover_every_year_touched_by_the_horizon(pool: PgPool) 
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-#[should_panic(expected = "WATCH_REQUIRED: EMPLOYMENT_INSURANCE_EMPLOYEE 2027-01-01")]
-async fn an_empty_watch_list_cannot_hide_an_unpromulgated_rate(pool: PgPool) {
-    let mut conn = pool.acquire().await.unwrap();
-    coverage_gaps(
-        &mut conn,
-        date!(2026 - 11 - 01),
-        COVERAGE_HORIZON_DAYS,
-        WAIVERS,
-        &[],
-    )
-    .await;
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
-#[should_panic(expected = "WATCH_REQUIRED: EMPLOYMENT_INSURANCE_EMPLOYEE 2027-01-01")]
-async fn an_empty_watch_list_cannot_hide_a_missing_watched_row(pool: PgPool) {
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("DELETE FROM payroll_statutory_rates WHERE code = 'EMPLOYMENT_INSURANCE_EMPLOYEE' AND effective_from = '2027-01-01'")
-        .execute(&mut *tx).await.unwrap();
-    coverage_gaps(
-        &mut tx,
-        date!(2026 - 11 - 01),
-        COVERAGE_HORIZON_DAYS,
-        WAIVERS,
-        &[],
-    )
-    .await;
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
 async fn deleting_each_covered_row_names_its_code_and_first_missing_day(pool: PgPool) {
     let rows: Vec<(String, Date)> = sqlx::query_as("SELECT code, effective_from FROM payroll_statutory_rates WHERE effective_from <= '2027-01-30' AND effective_to_exclusive > '2026-11-01'").fetch_all(&pool).await.unwrap();
     assert!(
@@ -241,50 +247,4 @@ async fn deleting_each_covered_row_names_its_code_and_first_missing_day(pool: Pg
         );
         tx.rollback().await.unwrap();
     }
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn zero_row_codes_overlaps_expired_waivers_and_watches_are_red(pool: PgPool) {
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("DELETE FROM payroll_statutory_rates WHERE code = 'MINIMUM_WAGE'")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    let gaps = coverage_gaps(
-        &mut tx,
-        date!(2026 - 11 - 01),
-        COVERAGE_HORIZON_DAYS,
-        WAIVERS,
-        WATCHES,
-    )
-    .await;
-    assert_eq!(gaps.iter().filter(|g| g.0 == "MINIMUM_WAGE").count(), 91);
-    tx.rollback().await.unwrap();
-    let mut conn = pool.acquire().await.unwrap();
-    for obligation in WAIVERS.iter().chain(WATCHES) {
-        let gaps = coverage_gaps(
-            &mut conn,
-            obligation.expires_on,
-            COVERAGE_HORIZON_DAYS,
-            WAIVERS,
-            WATCHES,
-        )
-        .await;
-        assert!(gaps.iter().any(|g| g.0 == obligation.code
-            && g.1 == obligation.expires_on
-            && g.2.starts_with("EXPIRED:")));
-    }
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query("UPDATE payroll_statutory_rates SET effective_to_exclusive = '2026-12-01' WHERE code = 'LONG_TERM_CARE_TOTAL' AND effective_from = '2026-01-01'").execute(&mut *tx).await.unwrap();
-    let gaps = coverage_gaps(
-        &mut tx,
-        date!(2026 - 11 - 01),
-        COVERAGE_HORIZON_DAYS,
-        WAIVERS,
-        WATCHES,
-    )
-    .await;
-    assert!(gaps.iter().any(|g| g.0 == "LONG_TERM_CARE_TOTAL"
-        && g.1 == date!(2026 - 11 - 01)
-        && g.2 == "COVERAGE_COUNT=2"));
 }
