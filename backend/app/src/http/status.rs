@@ -27,6 +27,8 @@ pub(crate) const STATUS_ROUTE_PATHS: &[&str] =
 /// The 5-second `EvidenceCache` bounds database reads to at most once per 5 s regardless of
 /// total request volume, so there is intentionally no global denial bucket. Only abusive single
 /// IPs or devices are throttled (well above observed synthetic probe and status-page load).
+/// Once `MAX_TRACKED_KEYS` distinct clients are counted in one window, an unseen one is refused
+/// until the next window rather than admitted uncounted.
 /// `TrustedClientIp` is derived by the trusted-proxy layer behind the tunnel; rollback is
 /// reverting the `admit_evidence` guard in `evidence`.
 pub(crate) const EVIDENCE_PER_IP_CAP: i64 = 120;
@@ -54,8 +56,9 @@ impl EvidenceBuckets {
             self.window = window;
             self.counts.clear();
         }
+        // A full table refuses a key it cannot count; admitting it uncounted would lift every cap.
         if self.counts.len() >= MAX_TRACKED_KEYS && !self.counts.contains_key(&key) {
-            return 1;
+            return i64::MAX;
         }
         let count = self.counts.entry(key).or_insert(0);
         *count += 1;
@@ -200,7 +203,7 @@ mod tests {
     use axum::extract::ConnectInfo;
     use axum::http::Request;
     use console_platform_request_context::rate_limit::WINDOW;
-    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tower::ServiceExt;
 
@@ -289,6 +292,32 @@ mod tests {
         }
         assert!(!admit_evidence(&buckets, &headers, noisy_ip, now));
         assert!(admit_evidence(&buckets, &headers, noisy_ip, now + WINDOW));
+    }
+
+    #[test]
+    fn status_evidence_refuses_unseen_clients_once_the_window_table_is_full() {
+        let now = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
+        let buckets = Mutex::new(EvidenceBuckets::new(now));
+        let headers = HeaderMap::new();
+        let prefix = |n: u16| {
+            Some(TrustedClientIp::new(IpAddr::V6(Ipv6Addr::new(
+                0x2001, 0xdb8, 0, n, 0, 0, 0, 1,
+            ))))
+        };
+        let full = u16::try_from(MAX_TRACKED_KEYS).unwrap();
+        for n in 0..full {
+            assert!(admit_evidence(&buckets, &headers, prefix(n), now));
+        }
+        // A fresh /64 is refused rather than admitted uncounted; one already counted keeps its cap.
+        assert!(!admit_evidence(&buckets, &headers, prefix(full), now));
+        assert!(admit_evidence(&buckets, &headers, prefix(0), now));
+        // The next window starts with an empty table.
+        assert!(admit_evidence(
+            &buckets,
+            &headers,
+            prefix(full),
+            now + WINDOW
+        ));
     }
 
     #[tokio::test]
