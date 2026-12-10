@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { OrgChangeDetail } from "@console/api/pending";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "../locale-fixture";
 import { i18n, loadCatalog, LOCALES, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
@@ -17,6 +17,9 @@ const words = {
 };
 
 test.afterEach(async () => { await loadCatalog("ko"); i18n.set("ko"); });
+
+/** The acknowledgement, named by the words the decider attests to (read in the locale `setup` loaded). */
+const acknowledgement = (dialog: Locator) => dialog.getByRole("checkbox", { name: t("orgChange.sole.acknowledge", { count: offer.notice_count }), exact: true });
 
 async function setup(page: Page, locale: "ko" | "en", offered = true) {
   await loadCatalog(locale);
@@ -51,7 +54,7 @@ for (const locale of LOCALES) for (const width of [1440, 390]) {
       approvalSteps: record.approvalSteps.map(s => ({ ...s, decision: "APPROVED" as const })) };
     await mockRoute(page, "post", "/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", async request => {
       writes++;
-      expect(request.postDataJSON()).toEqual({ decision: "APPROVED", expected_version: "17", step_up: {
+      expect(request.postDataJSON()).toEqual({ decision: "APPROVED", expected_version: "17", sole_holder_acknowledged: true, step_up: {
         binding: { action_kind: "EXCEPTION_DECIDE", object_id: record.id, reason_key: "passkey_step_up_exception_decide", replay_attempt: null, payload_hash: offer.payload_hash },
         assertion: { ceremony_id: id(7000), credential: { id: "test-credential", type: "public-key" } },
       } });
@@ -62,6 +65,7 @@ for (const locale of LOCALES) for (const width of [1440, 390]) {
       await page.goto(orgChangeScreens[1].path);
       await page.getByRole("button", { name: words[locale].open, exact: true }).click();
       const dialog = page.getByRole("dialog", { name: words[locale].open, exact: true });
+      await acknowledgement(dialog).check();
       await expect(dialog).toContainText(record.reason);
       await expect(dialog).toContainText(record.target.label!);
       await expect(dialog).toContainText(words[locale].notices);
@@ -126,6 +130,7 @@ for (const locale of LOCALES) {
       await page.goto(orgChangeScreens[1].path);
       await page.getByRole("button", { name: words[locale].open, exact: true }).click();
       const dialog = page.getByRole("dialog", { name: words[locale].open, exact: true });
+      await acknowledgement(dialog).check();
       await dialog.getByRole("button", { name: words[locale].commit, exact: true }).click();
       await expect(dialog).toContainText(updated.payload_hash.slice(0, 12));
       await expect(dialog.getByRole("alert")).toContainText(words[locale].changed);
@@ -158,6 +163,7 @@ for (const locale of LOCALES) {
         await page.goto(orgChangeScreens[1].path);
         await page.getByRole("button", { name: words[locale].open, exact: true }).click();
         const dialog = page.getByRole("dialog", { name: words[locale].open, exact: true });
+        await acknowledgement(dialog).check();
         await dialog.getByRole("button", { name: words[locale].commit, exact: true }).click();
         await expect(dialog.getByRole("alert")).toBeVisible();
         await expect(dialog.getByRole("alert")).toContainText(code === "lifecycle.refuse.stale_version" ? words[locale].changed : t(code === "step_up_failed" ? "orgChange.sole.stepUpFailed" : code));
@@ -190,6 +196,27 @@ for (const locale of LOCALES) {
   }
 }
 
+test("org sole holder: nothing is decided until the decider acknowledges deciding alone @ui-state", async ({ page }) => {
+  const { fixture } = await setup(page, "ko");
+  let starts = 0;
+  let writes = 0;
+  await mockRoute(page, "post", "/api/v1/auth/passkey/step-up/start", () => { starts++; return { status: 403, json: failure("forbidden") }; });
+  await mockRoute(page, "post", "/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", () => { writes++; return { status: 403, json: failure("forbidden") }; });
+  try {
+    await page.goto(orgChangeScreens[1].path);
+    await page.getByRole("button", { name: words.ko.open, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: words.ko.open, exact: true });
+    const commit = dialog.getByRole("button", { name: words.ko.commit, exact: true });
+    await expect(acknowledgement(dialog)).not.toBeChecked();
+    await expect(commit).toBeDisabled();
+    await expect(dialog).toContainText(t("orgChange.sole.acknowledgeMissing"));
+    await commit.dispatchEvent("click");
+    await expect(dialog).toBeVisible();
+    expect({ starts, writes }).toEqual({ starts: 0, writes: 0 });
+    expect(fixture.unexpected).toEqual([]);
+  } finally { await page.close(); fixture.release(); }
+});
+
 test("org sole holder: cancelling a passkey sends no decision @ui-state", async ({ page }) => {
   const { fixture } = await setup(page, "ko");
   await passkey(page, true);
@@ -199,6 +226,7 @@ test("org sole holder: cancelling a passkey sends no decision @ui-state", async 
     await page.goto(orgChangeScreens[1].path);
     await page.getByRole("button", { name: words.ko.open, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: words.ko.open, exact: true });
+    await acknowledgement(dialog).check();
     await dialog.getByRole("button", { name: words.ko.commit, exact: true }).click();
     await expect(dialog.getByRole("status")).toContainText(t("orgChange.sole.cancelled"));
     expect(writes).toBe(0);
@@ -237,6 +265,7 @@ test("org sole holder: each stored step needs an explicit reopen and a fresh bin
     await page.goto(orgChangeScreens[1].path);
     for (let step = 0; step < roles.length; step++) {
       await page.getByRole("button", { name: words.ko.open, exact: true }).click();
+      await acknowledgement(page.getByRole("dialog")).check();
       await page.getByRole("dialog").getByRole("button", { name: words.ko.commit, exact: true }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.getByRole("button", { name: words.ko.open, exact: true })).toHaveCount(0);
