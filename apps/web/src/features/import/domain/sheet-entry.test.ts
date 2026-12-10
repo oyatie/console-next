@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
+import spellings from "../../../../../../packages/i18n/src/catalogs/import-value-spellings.json" with { type: "json" };
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import { isAllowedTargetForHeader } from "./restricted";
 import {
-  MASK, addRow, change, columnLetter, draftText, fromDraft, outsideCells, pasteRows, problemsOf, readDate, removeRows, rrnProblem,
+  MASK, addRow, change, columnLetter, draftText, fromDraft, outsideCells, parseRrn, pasteRows, problemsOf, readDate, removeRows, rrnProblem,
   sheetOf, undo, uploadOf, type Form, type Sheet,
 } from "./sheet-entry";
 
@@ -60,6 +61,10 @@ test("a whole number Excel stripped the leading zero from still reads as a 2000s
   const good = citizen("050315323456");
   expect(rrnProblem(good.replace("-", "").replace(/^0/, ""))).toBeNull();
   expect(rrnProblem(`${good.replace("-", "")}.0`)).toBeNull();
+});
+
+test("a registration number reads as the importer reads it, in every form the importer's own test lists", () => {
+  for (const [typed, digits] of spellings.registration_number_forms as [string, string | null][]) expect(parseRrn(typed), JSON.stringify(typed)).toBe(digits);
 });
 
 test("dates read as the importer reads them and are kept as YYYY-MM-DD", () => {

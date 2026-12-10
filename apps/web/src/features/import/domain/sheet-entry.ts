@@ -25,6 +25,9 @@ const CHOICE_CODE: Readonly<Record<string, Problem>> = { id_type: "id_type_inval
 
 const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 const digits = (s: string) => /^\d+$/.test(s);
+const halfWidth = (s: string) => s.replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, " ");
+/** A number cell as the importer reads it: full-width characters as ASCII, whitespace dropped, Unicode dashes as `-`. */
+const numberText = (s: string) => halfWidth(s).replace(/\p{White_Space}/gu, "").replace(/[\u2010-\u2015\u2212\uFE58\uFE63]/g, "-");
 
 /** A whole number Excel stripped the leading zero from: 11 or 12 digits of a 2000s birth date (the importer's rule). */
 function strippedZero(whole: string) {
@@ -35,9 +38,9 @@ function strippedZero(whole: string) {
 }
 
 /** The 13 digits of a registration number the importer would read, or null: its shape and a real birth date. */
-function parseRrn(text: string): string | null {
-  const trimmed = text.trim();
-  const whole = trimmed.endsWith(".0") ? trimmed.slice(0, -2) : trimmed;
+export function parseRrn(text: string): string | null {
+  const read = numberText(text);
+  const whole = read.endsWith(".0") ? read.slice(0, -2) : read;
   const dash = whole.indexOf("-");
   const d = strippedZero(whole) ? whole.padStart(13, "0") : dash >= 0 ? whole.slice(0, dash) + whole.slice(dash + 1) : whole.length === 13 ? whole : "";
   if (!/^\d{13}$/.test(d)) return null;
@@ -72,7 +75,7 @@ function ymd(y: string, m: string, d: string): { iso: string } | null {
  */
 export function readDate(raw: string): { iso: string } | { problem: "invalid_date" | "two_digit_year" } | null {
   const invalid = { problem: "invalid_date" } as const, twoDigit = { problem: "two_digit_year" } as const;
-  let text = raw.trim().replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, " ");
+  let text = halfWidth(raw.trim());
   if (/\p{Script=Hangul}/u.test(text)) return null;
   const cut = text.search(/[ T]/);
   if (cut >= 0 && text.slice(cut + 1).includes(":")) text = text.slice(0, cut);
