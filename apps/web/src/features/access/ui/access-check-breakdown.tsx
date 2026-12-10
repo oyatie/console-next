@@ -22,6 +22,9 @@ export type PointVerdict = {
   action: StandardAction;
   resourceType: string;
   resourceId: string;
+  subjectLabel: string;
+  orgLabel: string;
+  roles: readonly string[];
   draftTitle?: string;
 };
 
@@ -41,8 +44,6 @@ function formatPolicies(
 
 export function AccessCheckBreakdown({
   accountId,
-  subjectLabel,
-  orgLabel,
   pointResult,
   bulkResults,
   policyCatalog,
@@ -56,8 +57,6 @@ export function AccessCheckBreakdown({
   showRbacBreakdown = true,
 }: {
   accountId: string;
-  subjectLabel: string;
-  orgLabel: string;
   pointResult: PointVerdict | null;
   bulkResults: readonly MatrixRow[];
   policyCatalog: readonly PolicyCatalogEntry[];
@@ -105,8 +104,9 @@ export function AccessCheckBreakdown({
                   ? t("accessCheck.mode.draft", { title: pointResult.draftTitle })
                   : t("accessCheck.mode.live"),
               },
-              { key: "subject", label: t("accessCheck.subjectLabel"), value: subjectLabel },
-              { key: "org", label: t("accessCheck.orgLabel"), value: orgLabel },
+              { key: "subject", label: t("accessCheck.subjectLabel"), value: pointResult.subjectLabel },
+              { key: "org", label: t("accessCheck.orgLabel"), value: pointResult.orgLabel },
+              { key: "roles", label: t("accessCheck.rolesLabel"), value: pointResult.roles.join(", ") || "—" },
               {
                 key: "target",
                 label: t("accessCheck.section.target"),
