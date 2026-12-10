@@ -188,7 +188,6 @@ fn refusal() -> Response {
 mod tests {
     use super::{closed_writes, held_domains};
     use console_platform_authz::access::Domain;
-    use console_platform_request_context::RequestContextError as E;
 
     #[test]
     fn a_write_with_two_toggles_stays_open_while_either_is_on() {
