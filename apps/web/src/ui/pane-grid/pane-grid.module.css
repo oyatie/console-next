@@ -103,6 +103,8 @@
 }
 
 .paneHead {
+  /* A body that overflows below must not squeeze the head above it, which would move everything under it. */
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-2);

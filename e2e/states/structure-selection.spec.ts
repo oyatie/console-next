@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { expectAxe, fits } from "../a11y";
-import { authz, id, screenAccess, structure } from "../mock/fixtures";
+import { AT, authz, id, screenAccess, structure } from "../mock/fixtures";
 import { orgPanelReads } from "../mock/org-work";
 import { orgChange } from "../mock/org-changes";
 import { mockRoute } from "../mock/route";
@@ -128,14 +128,22 @@ for (const width of [1440, 390]) for (const phase of ["SETUP", "OPERATING"] as c
   });
 }
 
-// The history lands below the add opener: landing shorter than its placeholder moved the opener, by scrolling a pane at its end back or by ending a pane's overflow, which grew its squeezed head.
-for (const width of [1440, 390]) for (const unit of ["workplace", "department"] as const) {
+// The history lands below the add opener: a taller placeholder scrolled a pane at its end back, and a body that began to overflow squeezed the head (only a desk pane is height-capped, so the department runs at 1440).
+for (const [width, unit] of [[1440, "workplace"], [390, "workplace"], [1440, "department"]] as const) {
   test(`org: a ${unit}'s history lands without moving its panel's add opener at ${width}px @ui-state`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     const { fixture, workplace, dept } = await operating(page);
     const [parent, section, read, ended] = unit === "workplace"
       ? [workplace, "wp-history", "**/api/v1/workplaces/*/revisions", "#act-wp-close"]
       : [dept, "dept-history", `**/api/v1/org-units/${dept.id}`, "#act-dept-delete:not([aria-disabled])"];
+    const revision = (version: number, name: string, code: string | null, effectiveFrom: string) =>
+      ({ version, name, code, parentId: workplace.id, status: "ACTIVE" as const, effectiveFrom, actorId: id(1), actorName: "검증관리자", createdAt: `${effectiveFrom}T09:00:00Z` });
+    // A real department always has its created revision; this one was also renamed and given a code.
+    if (unit === "department") await mockRoute(page, "get", "/api/v1/org-units/{id}", { status: 200, json: {
+      id: dept.id, kind: "DEPARTMENT", name: dept.name, parentId: workplace.id, status: "ACTIVE", effectiveFrom: "2026-01-01", headcount: 1, updatedAt: AT,
+      members: { headcount: 1, items: [{ employeeId: id(100), name: "검증직원 1" }] },
+      revisions: [revision(1, "준비팀", null, "2026-01-01"), revision(2, dept.name, null, "2026-03-01"), revision(3, dept.name, "D-100", "2026-06-01")],
+    } });
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     await page.route(read, async route => { await held; await route.fallback(); });
