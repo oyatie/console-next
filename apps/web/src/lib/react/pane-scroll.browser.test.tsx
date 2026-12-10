@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { realpathSync } from "node:fs";
-import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
-import { createServer, type ViteDevServer } from "vite";
-import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page } from "../browser-test";
+import type { ViteDevServer } from "vite";
+import { openBrowserTestPage, type Browser, type Page } from "../browser-test";
+import { serveFixturePage } from "../gallery-browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./pane-scroll.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 beforeAll(async () => {
-  server = await createServer({ configFile: false, cacheDir: ".cache/pane-scroll-test", logLevel: "error",
-    optimizeDeps: browserTestOptimizeDeps,
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
-  });
-  await server.listen();
-  browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await page.route(url => url.pathname.endsWith("/pane-scroll-test"), route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Pane scroll</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
+  ({ server, browser, page } = await serveFixturePage("pane-scroll", fixture!, "Pane scroll"));
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
