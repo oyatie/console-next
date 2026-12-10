@@ -103,8 +103,10 @@ test("a platform session's tenant request is refused unsent: no fetch, no renewa
   const server = renewingServer(true);
   await expect(unwrap(api.GET("/api/v1/users/me"))).rejects.toMatchObject({ status: 403, code: "forbidden", fromServer: false });
   await expect(unwrap(api.POST("/api/v1/onboarding/terms", { body: { version: "v1", sha256: "00" } }))).rejects.toMatchObject({ status: 403 });
+  // A tenant-only route under /auth/: an admin's one-time code is issued within the admin's tenant.
+  await expect(unwrap(api.POST("/api/v1/auth/admin/otp/issue", { body: { user_id: "u1", step_up: { ceremony_id: "c1", credential: {} } } }))).rejects.toMatchObject({ status: 403 });
   expect(server.fetch).not.toHaveBeenCalled();
-  expect(refused.mock.calls).toEqual([["/api/v1/users/me"], ["/api/v1/onboarding/terms"]]);
+  expect(refused.mock.calls).toEqual([["/api/v1/users/me"], ["/api/v1/onboarding/terms"], ["/api/v1/auth/admin/otp/issue"]]);
   expect(session.token).toBe(operator.access_token);
   expect(session.lost).toBe(false);
 });
@@ -119,10 +121,10 @@ test("a tenant session's tenant request still renews on an expired 401 and repor
   expect(refused).not.toHaveBeenCalled();
 });
 
-test("a platform session's own reads, its auth routes and the published terms still go out and renew on an expired 401", async () => {
+test("a platform session's own reads, its own passkeys and the published terms still go out and renew on an expired 401", async () => {
   const refused = vi.fn();
   configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => "rt", save: async () => {} }, refused });
-  for (const read of [() => api.GET("/api/platform/users/me"), () => api.GET("/api/v1/auth/passkeys"), () => api.GET("/api/v1/onboarding/terms")]) {
+  for (const read of [() => api.GET("/api/platform/users/me"), () => api.GET("/api/v1/auth/passkeys"), () => api.DELETE("/api/v1/auth/passkeys/{id}", { params: { path: { id: "pk1" } }, body: { step_up: { ceremony_id: "c1", credential: {} } } }), () => api.GET("/api/v1/onboarding/terms")]) {
     session.set(signedIn(true));
     const server = renewingServer(true);
     expect((await read()).response.status).toBe(200);

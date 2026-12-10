@@ -3,6 +3,7 @@ import createClient from "openapi-fetch";
 import type { AllPaths as paths } from "./pending/entity";
 import { ApiError, interactionHeaders, languageHeader, noteServerDate, reauthenticated, refresh, session } from "./session";
 import { platform, setPlatform, type Platform } from "./platform";
+import { servesPlatform } from "./tier-routes";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   LONG_REQUEST_TIMEOUT_MS,
@@ -28,9 +29,6 @@ const withBearer = (req: Request) => {
 // Unauthenticated sign-in calls (and refresh itself): a 401 there is the answer, not an expired token.
 const NO_REFRESH = ["/api/v1/auth/token/refresh", "/api/v1/auth/otp/redeem", "/api/v1/auth/passkey/login/"];
 
-// The /api/v1 routes a platform token may use through this client: sign-in and the session (auth/*), and the published terms.
-const bothTiers = (method: string, path: string) => path.startsWith("/api/v1/auth/") || (method === "GET" && path === "/api/v1/onboarding/terms");
-
 const longRequest = (method: string, path: string) =>
   (method === "POST" && ["/api/v1/entity-documents", "/api/v1/employees/import/preview"].includes(path)) ||
   (method === "GET" && (["/api/v1/employees/export.csv", "/api/v1/statutory/worker-register/export"].includes(path) || /^\/api\/v1\/entity-documents\/[^/]+\/content$/.test(path)));
@@ -44,7 +42,7 @@ export async function authFetch(input: Request): Promise<Response> {
   const path = new URL(input.url).pathname;
   // A tenant route refuses a platform token with 401, which renewal cannot cure: renewing would only rotate the refresh
   // family. Such a request is a client bug, so it is reported and refused here, unsent, with a 403 that never was on the wire.
-  if (session.claims?.platform && path.startsWith("/api/v1/") && !bothTiers(input.method, path)) {
+  if (session.claims?.platform && path.startsWith("/api/v1/") && !servesPlatform(input.method, path)) {
     platform().refused?.(path);
     return new Response(JSON.stringify({ error: { code: "forbidden", message: "" } }), { status: 403, headers: { "content-type": "application/json" } });
   }
