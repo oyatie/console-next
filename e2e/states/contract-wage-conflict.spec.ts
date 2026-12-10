@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { test, expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDateInput } from "@console/i18n/format";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { expectAxe, fits } from "../a11y";
 import { draft, employeePayScreen, mockEmployeePay } from "../mock/employee-pay";
@@ -39,7 +39,7 @@ for (const [width, colorScheme] of [[1440, "light"], [390, "dark"]] as const) te
     await expect(form.getByRole("alert")).toContainText(t("payroll.refuse.contract_wage_exists"));
     await expect(form.getByRole("alert")).toContainText("contract_wage_exists");
     await expect(form.getByRole("status")).toHaveCount(0);
-    await expect(form.getByLabel(t("payroll.employee.effective"), { exact: false })).toHaveValue(fmtDate(original.effective_from));
+    await expect(form.getByLabel(t("payroll.employee.effective"), { exact: false })).toHaveValue(fmtDateInput(original.effective_from));
     await expect(form.getByRole("combobox")).toHaveValue(original.wage_kind);
     await expect(form.getByLabel(t("payroll.employee.amount"), { exact: false })).toHaveValue(original.amount_won.toLocaleString("en-US"));
     await expect(form.getByLabel(t("payroll.employee.hours"), { exact: false })).toHaveValue(String(original.monthly_standard_hours));
