@@ -18,7 +18,7 @@ const RETIRED = "scripts/quality/retired-modules.json";
  */
 function retiredProblems(found, held, previous) {
   return [
-    ...held.filter((key) => !/^(?:dead-file|unused-export):/.test(key) || !(key in found)).map((key) => `${key}: not a current dead-code finding; remove it from ${RETIRED}`),
+    ...held.filter((key) => !/^(?:dead-file|unused-export):/.test(key) || !Object.hasOwn(found, key)).map((key) => `${key}: not a current dead-code finding; remove it from ${RETIRED}`),
     ...(previous ? held.filter((key) => !previous.includes(key)).map((key) => `${key}: ${RETIRED} must only shrink`) : []),
   ];
 }
