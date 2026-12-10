@@ -25,6 +25,25 @@ test.each([
   expect(load(`${child}/package.json`).version).toBe(note.version);
 });
 
+// Only ExcelJS's Node streaming reader loads unzipper, and nothing here calls it, so the lock pin is the contract.
+test("exceljs resolves its scoped unzipper override to a release whose code fixes the path traversal", () => {
+  const note = ledger["package.json:overrides:exceljs:unzipper"];
+  expect(note).toBeDefined();
+  expect(manifest.overrides?.exceljs?.unzipper).toBe(note.requirement);
+  expect(manifest.overrides?.unzipper).toBeUndefined();
+  const pin = lock.packages["node_modules/exceljs/node_modules/unzipper"] ?? lock.packages["node_modules/unzipper"];
+  expect(pin.version).toBe(note.version);
+  expect(pin.integrity).toMatch(/^sha512-/);
+  // GHSA-2756-j7rr-9464 lists <=0.12.3, but 0.12.4 still ships the prefix check; 0.12.5 is the first release that fixes it.
+  const [major, minor, patch] = pin.version.split(".").map(Number);
+  expect(major > 0 || minor > 12 || (minor === 12 && patch >= 5)).toBe(true);
+});
+
+test("the web app declares the ExcelJS it ships, so the production audit covers it and its dependencies", () => {
+  expect(read("../apps/web/package.json").dependencies.exceljs).toBe(manifest.devDependencies.exceljs);
+  for (const name of ["exceljs", "unzipper", "jszip", "saxes"]) expect(lock.packages[`node_modules/${name}`].dev, name).toBeUndefined();
+});
+
 test("ExcelJS CommonJS writes and reads extended conditional formatting using UUID v4", async () => {
   const ExcelJS = require("exceljs") as typeof import("exceljs");
   const workbook = new ExcelJS.Workbook();

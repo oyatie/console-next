@@ -51638,12 +51638,18 @@
       "direct": true,
       "uses": [
         {
+          "file": "apps/web/package.json",
+          "user": "@console/web",
+          "layer": "web: UI"
+        },
+        {
           "file": "package.json",
           "user": "console-react",
           "layer": "test"
         }
       ],
       "callsites": [
+        "apps/web/package.json:15",
         "apps/web/src/features/org-bulk/domain/entity-names.test.ts:2",
         "apps/web/src/features/org-bulk/domain/import.test.ts:2",
         "apps/web/src/lib/sheet-paste.test.ts:1",
@@ -51651,21 +51657,25 @@
         "e2e/emp/universe.ts:1",
         "e2e/entity-record-actions.spec.ts:2",
         "e2e/helpers/import-layouts.ts:1",
-        "e2e/helpers/import.ts:1",
+        "e2e/helpers/import.ts:2",
+        "e2e/import/column-confirmation.spec.ts:8",
         "e2e/import/company-names.spec.ts:1",
         "e2e/mock/import-csv.spec.ts:3",
         "e2e/org-import-parent.spec.ts:1",
-        "e2e/org-import.spec.ts:1",
+        "e2e/org-import.spec.ts:2",
         "e2e/parity/statutory-1012.capture.ts:3",
         "e2e/workbook.ts:1",
         "package.json:38",
-        "scripts/dependency-overrides.test.ts:14"
+        "scripts/check-node-audit-exceptions.test.mjs:13",
+        "scripts/dependency-overrides.test.ts:14",
+        "scripts/dependency-ruling.test.ts:17"
       ],
       "evidence": [
         "package-lock.json",
         "https://registry.npmjs.org/exceljs",
         "https://github.com/exceljs/exceljs",
-        "docs/quality/dependency-ruling-2026-10-26.md"
+        "docs/quality/dependency-ruling-2026-10-26.md",
+        "docs/quality/dependencies/exceljs-web.md"
       ],
       "lastRelease": "2023-10-19T19:49:55.669Z",
       "license": "MIT",
@@ -51699,34 +51709,57 @@
         }
       },
       "allowedUsers": [
+        "@console/web",
         "console-react"
       ],
       "observedLayers": [
-        "test"
+        "test",
+        "web: UI"
       ],
       "layerFindings": [],
       "group": "Spreadsheets/import",
-      "job": "Workbook fixtures for spreadsheet import/export tests; removing it breaks the listed readers or enforcement",
+      "job": "Writes pasted text and CSV files into workbooks on the web import screen, and builds workbook fixtures for import/export tests; removing it breaks the listed readers or enforcement",
       "verdict": "remove",
       "convention": "contested / review required",
-      "class": "NEEDS-OWNER",
-      "approval": null,
+      "class": "STANDARD",
+      "approval": {
+        "by": "owner",
+        "on": "2026-12-10",
+        "ruling": "Declare ExcelJS where the web app ships it and pin its zip reader to unzipper 0.12.5",
+        "source": "docs/quality/dependencies/exceljs-web.md"
+      },
       "alternatives": "Existing Rust calamine/umya fixtures; own ZIP/XML writer; own code approximately 2000 LOC (review estimate, not implementation)",
-      "reason": "c: last release 2023-10-19, unmaintained. Test-only workbook fixtures.",
+      "reason": "Owner approval 2026-12-10 for the web import screen's workbook writer, kept on a removal path. c: last release 2023-10-19, unmaintained.",
       "allowedLayers": [
+        "web: UI",
         "test",
         "build/tooling"
       ],
-      "layer": "test; build/tooling",
-      "exitPlan": "Replace at listed users only after contract and performance parity; remove dependency and regenerate locks/register together.",
-      "securityProcess": "not independently verified; no delegated approval",
+      "layer": "web: UI; test; build/tooling",
+      "exitPlan": "Replace the prebuilt browser bundle the import screen loads, which npm audit cannot see into, with a writer the audit covers; then replace the test fixtures and remove ExcelJS, its overrides and lock entries together.",
+      "securityProcess": "npm audit covers the declared package tree; the copies embedded in the prebuilt browser bundle are not audited",
       "ruleMapping": "Preserve listed call-site contracts, error handling, wire formats and target/features.",
-      "recommendation": "Remove: generate fixtures on the Rust side (umya/calamine) or commit fixture files.",
+      "recommendation": "Remove: replace the import screen's browser bundle with an audited writer; generate test fixtures on the Rust side (umya/calamine) or commit fixture files.",
       "rulingEvidence": {
         "source": "docs/quality/dependency-ruling-2026-10-26.md",
         "checkedOn": "2026-10-26",
         "reason": "c: last release 2023-10-19, unmaintained. Test-only workbook fixtures."
-      }
+      },
+      "architectureRecord": "docs/architecture/frontend-module-map.md",
+      "approvedUsers": [
+        "@console/web",
+        "console-react"
+      ],
+      "approvedUses": [
+        {
+          "user": "@console/web",
+          "layer": "web: UI"
+        },
+        {
+          "user": "console-react",
+          "layer": "test"
+        }
+      ]
     },
     {
       "kind": "npm",
@@ -54870,6 +54903,69 @@
           "reason": "Home layer: build/tooling; exact approved users and permitted use contexts with the named exit plan are recorded under the 2026-10-26 ruling. Other observed uses remain findings."
         }
       }
+    },
+    {
+      "kind": "npm",
+      "name": "unzipper",
+      "direct": true,
+      "uses": [
+        {
+          "file": "package.json",
+          "user": "console-react",
+          "layer": "build/tooling",
+          "override": "exceljs > unzipper"
+        }
+      ],
+      "callsites": [
+        "package.json:55",
+        "scripts/check-node-audit-exceptions.test.mjs:13",
+        "scripts/dependency-overrides.test.ts:28",
+        "scripts/dependency-ruling.test.ts:17"
+      ],
+      "evidence": [
+        "package-lock.json",
+        "https://registry.npmjs.org/unzipper",
+        "docs/quality/dependencies/exceljs-web.md",
+        "https://github.com/advisories/GHSA-2756-j7rr-9464"
+      ],
+      "allowedUsers": [
+        "console-react"
+      ],
+      "observedLayers": [
+        "build/tooling"
+      ],
+      "layerFindings": [],
+      "group": "Spreadsheets/import",
+      "job": "Security override for ExcelJS's zip reader (unzipper.Parse in its Node streaming workbook reader)",
+      "verdict": "remove",
+      "class": "STANDARD",
+      "approval": {
+        "by": "owner",
+        "on": "2026-12-10",
+        "ruling": "Declare ExcelJS where the web app ships it and pin its zip reader to unzipper 0.12.5",
+        "source": "docs/quality/dependencies/exceljs-web.md"
+      },
+      "architectureRecord": "docs/architecture/frontend-module-map.md",
+      "approvedUsers": [
+        "console-react"
+      ],
+      "approvedUses": [
+        {
+          "user": "console-react",
+          "layer": "build/tooling"
+        }
+      ],
+      "allowedLayers": [
+        "build/tooling"
+      ],
+      "layer": "build/tooling",
+      "alternatives": "Wait for an ExcelJS release that requires a fixed unzipper; replace ExcelJS",
+      "reason": "Scoped remediation of GHSA-2756-j7rr-9464: 0.12.5 is the first release whose code fixes the path traversal, although the advisory range reads <=0.12.3. Nothing in the repository reaches unzipper.",
+      "license": "MIT",
+      "exitPlan": "Remove with ExcelJS, or once ExcelJS requires unzipper >=0.12.5 and the lockfile and audits pass without the override.",
+      "securityProcess": "Upstream advisory and the patched registry tarball verified",
+      "ruleMapping": "Preserve ExcelJS workbook reading through unzipper.Parse.",
+      "recommendation": "Remove with exceljs."
     },
     {
       "kind": "npm",
