@@ -21,13 +21,14 @@ import { apiOf, bearerOf, codeOf } from "./helpers/api";
 const STREAM = "/api/v1/events";
 const exitPanel = (page: Page) => page.getByRole("region", { name: "퇴직", exact: true });
 
-/** Every request a page makes, in order: the stream, and data reads (GETs under /api/ other than auth). */
+/** Every request a page makes, in order: the stream, and data reads (GETs under /api/ other than auth and the release list). */
 function track(page: Page) {
   const log: { stream: boolean; url: string }[] = [];
   page.on("request", (r: Request) => {
     const { pathname, search } = new URL(r.url());
     if (pathname === STREAM) log.push({ stream: true, url: pathname });
-    else if (r.method() === "GET" && pathname.startsWith("/api/") && !pathname.startsWith("/api/v1/auth/")) log.push({ stream: false, url: pathname + search });
+    // The release list is unauthenticated deployment config, read once at boot; no stream event ever changes it.
+    else if (r.method() === "GET" && pathname.startsWith("/api/") && !pathname.startsWith("/api/v1/auth/") && pathname !== "/api/v1/release-toggles") log.push({ stream: false, url: pathname + search });
   });
   const reads = (from = 0, to = log.length) => log.slice(from, to).filter((e) => !e.stream).map((e) => e.url);
   /** Reads since `from` that repeat a read (made before `from`, or twice since): a re-read. */
