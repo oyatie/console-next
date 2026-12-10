@@ -189,6 +189,52 @@ const setUnitDetails = (key: string, id: string, body: { expected_version: numbe
 export const appointHead = (key: string, unitId: string, employeeId: string | null, details: { expected_version: number; code: string | null }) =>
   setUnitDetails(key, unitId, { ...details, head_employee_id: employeeId });
 
+export type HeadTargetKind = "ORG_UNIT" | "WORKPLACE";
+export type HeadRole = "PRIMARY" | "CO_HEAD" | "ACTING";
+
+export type HeadAppointment = S["OrgUnitHeadAppointment"];
+export type AppointHeadInput = S["AppointHeadRequest"];
+type EndHeadInput = S["EndHeadRequest"];
+
+/** Active and historical head appointments for an org unit. */
+export const orgUnitHeadsQuery = (id: string, asOf?: string) => {
+  const params = { path: { id }, query: asOf ? { as_of: asOf } : undefined };
+  return get("/api/v1/org-units/{id}/heads", { params });
+};
+
+/** Active and historical head appointments for a workplace. */
+export const workplaceHeadsQuery = (workplaceId: string, asOf?: string) => {
+  const params = { path: { workplaceId }, query: asOf ? { as_of: asOf } : undefined };
+  return get("/api/v1/workplaces/{workplaceId}/heads", { params });
+};
+
+/** Appoint a primary, co-head, or dated acting head for an org unit. */
+export const appointOrgUnitHead = (key: string, id: string, body: AppointHeadInput) =>
+  unwrap(
+    api.POST("/api/v1/org-units/{id}/heads", {
+      params: { path: { id }, header: { "Idempotency-Key": key } },
+      body,
+    }),
+  );
+
+/** Appoint a primary, co-head, or dated acting head for a workplace. */
+export const appointWorkplaceHead = (key: string, workplaceId: string, body: AppointHeadInput) =>
+  unwrap(
+    api.POST("/api/v1/workplaces/{workplaceId}/heads", {
+      params: { path: { workplaceId }, header: { "Idempotency-Key": key } },
+      body,
+    }),
+  );
+
+/** End an existing org-unit or workplace head appointment on an optional inclusive date. */
+export const endOrgHeadAppointment = (key: string, appointmentId: string, body: EndHeadInput = {}) =>
+  unwrap(
+    api.POST("/api/v1/org-heads/{appointmentId}/end", {
+      params: { path: { appointmentId }, header: { "Idempotency-Key": key } },
+      body,
+    }),
+  );
+
 
 /** Every scheduled action for one unit, read atomically before the timeline is shown. */
 export const scheduledUnitChangesQuery = (unitId: string) => {
