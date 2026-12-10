@@ -291,6 +291,9 @@ jobs:
           flux tag artifact "oci://${DEPLOY}@${digest}" --tag=shadow
           echo "reference=oci://${DEPLOY}@${digest}" >> "${GITHUB_OUTPUT}"
 
+  # On a merge group this scan is advisory: the merge ruleset requires only ci-ok and the code-scanning gate, so a
+  # finding here cannot hold a merge. The dev-push scan of the signed image is what blocks a release, because
+  # promotion takes only a dev commit whose platform run concluded successfully.
   scan:
     name: Image vulnerability scan
     if: >-

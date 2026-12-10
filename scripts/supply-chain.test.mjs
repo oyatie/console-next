@@ -371,7 +371,8 @@ test("the shipped image stage builds on images.runtime, the reviewed Distroless 
   const runtime = dockerfileStages(read(file), file).at(-1);
   assert.equal(runtime?.image, "${RUNTIME_IMAGE}", "the shipped stage must build on images.runtime");
   assert.equal(runtime.platform, undefined, "the shipped stage must take the build's target platform");
-  // Image vulnerability scans run on merge_group candidates and dev pushes. Update this reviewed digest with the build pin so regressions fail before merge.
+  // Update this reviewed digest with the build pin. The merge_group image scan reports a regression early but only
+  // advises; the dev-push scan, which promotion requires to be green, is what keeps it from release.
   assert.equal(versions.images.runtime, "gcr.io/distroless/cc-debian13@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea");
 });
 
