@@ -18,7 +18,7 @@ const state = vi.hoisted(() => ({
   selectChange: undefined as ((id: string) => void) | undefined,
   personChange: undefined as ((id: string | null) => void) | undefined,
   toggleOn: true,
-  grants: new Set<string>(["org_change_apply", "legal_entity_manage"]),
+  canEditOrg: true,
 }));
 
 vi.mock("react", async (original) => {
@@ -44,14 +44,21 @@ vi.mock("../../../lib/release-toggles", () => ({
   useReleaseToggle: (name: string) => name === "org-head-appointments" && state.toggleOn,
 }));
 
-vi.mock("../../../reference/authz/ui/use-can", () => ({
-  useCan: () => (feature: string) => state.grants.has(feature),
-}));
-
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQuery: (q: Parameters<typeof readIdentity>[0]) => {
     state.queries.push(q);
+    if (readIdentity(q).includes("/access/me")) {
+      return {
+        data: {
+          is_ops: false,
+          entries: state.canEditOrg
+            ? [{ grant_id: "g1", domain: "org", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }]
+            : [],
+        },
+        isPending: false,
+      };
+    }
     if (readIdentity(q).includes("/employees")) {
       return { data: { items: state.employees }, isPending: false };
     }
@@ -147,7 +154,7 @@ beforeEach(() => {
   state.selectChange = undefined;
   state.personChange = undefined;
   state.toggleOn = true;
-  state.grants = new Set(["org_change_apply", "legal_entity_manage"]);
+  state.canEditOrg = true;
 });
 
 test("renders nothing when org-head-appointments toggle is off", () => {
@@ -156,18 +163,16 @@ test("renders nothing when org-head-appointments toggle is off", () => {
   expect(renderPanel()).toBe("");
 });
 
-test("derives canManage from real org_change_apply and legal_entity_manage grants", () => {
+test("derives canManage from real Cedar org edit grants via myAccessQuery", () => {
   state.heads = [appt({ id: "a-primary", employee_name: "Alice Kim" })];
-  state.grants = new Set();
+  state.canEditOrg = false;
   const deniedUnit = renderPanel({ targetKind: "ORG_UNIT" });
   expect(deniedUnit).not.toContain(t("org.heads.add"));
   expect(deniedUnit).not.toContain(t("org.heads.end"));
-
-  state.grants = new Set(["org_change_apply"]);
-  expect(renderPanel({ targetKind: "ORG_UNIT" })).toContain(t("org.heads.add"));
   expect(renderPanel({ targetKind: "WORKPLACE", targetId: "wp-1" })).not.toContain(t("org.heads.add"));
 
-  state.grants = new Set(["legal_entity_manage"]);
+  state.canEditOrg = true;
+  expect(renderPanel({ targetKind: "ORG_UNIT" })).toContain(t("org.heads.add"));
   expect(renderPanel({ targetKind: "WORKPLACE", targetId: "wp-1" })).toContain(t("org.heads.add"));
 });
 
@@ -245,7 +250,7 @@ test("workplace targets query workplace head endpoints and ending triggers end m
 
   const html = renderPanel({ targetKind: "WORKPLACE", targetId: "wp-9", memberUnitId: undefined });
   expect(html).toContain("Dana Choi");
-  const enabledQuery = state.queries.find((q) => (q as { enabled?: boolean }).enabled !== false);
+  const enabledQuery = state.queries.find((q) => (q as { enabled?: boolean }).enabled !== false && readIdentity(q).includes("/heads"));
   expect(JSON.stringify(enabledQuery)).toContain("/api/v1/workplaces/{workplaceId}/heads");
 
   state.clicks.get(t("org.heads.end"))?.();

@@ -8,7 +8,8 @@ import { get } from "../../../lib/query";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useReleaseToggle } from "../../../lib/release-toggles";
-import { useCan } from "../../../reference/authz/ui/use-can";
+import { myAccessQuery } from "../../../reference/authz/api";
+import { accessRefusal } from "../../../reference/authz/domain/access";
 import { STRUCTURE_READS } from "../../../reference/org/api";
 import { ownRefusal } from "../../../reference/crud/present";
 import { personOption } from "../../../reference/person/ui/person-option";
@@ -71,9 +72,9 @@ export function HeadAppointmentsPanel({
   asOf,
 }: HeadAppointmentsPanelProps) {
   const enabled = useReleaseToggle("org-head-appointments");
-  const can = useCan();
+  const access = useQuery({ ...myAccessQuery, enabled: enabled && canManage === undefined });
   const effectiveCanManage =
-    canManage ?? (targetKind === "WORKPLACE" ? can("legal_entity_manage") : can("org_change_apply"));
+    canManage ?? Boolean(access.data && accessRefusal(access.data, { domain: "org", level: "edit" }) === null);
 
   const today = todayKst();
   const [adding, setAdding] = useState(false);
