@@ -12,6 +12,9 @@ const dots = (n: number) => DOT.repeat(n);
 /** birth date as shown by default: nothing of it (the reveal opens it with a reason). */
 export const maskedBirth = () => `${dots(4)}-${dots(2)}-${dots(2)}`;
 
+/** A registration number as shown off its cell: nothing of it. */
+export const maskedRrn = () => `${dots(6)}-${dots(7)}`;
+
 /** Whether a value is shown as a mask (ours or the server's), so it is not the value itself. */
 export const isMasked = (v: string) => v.includes(DOT);
 

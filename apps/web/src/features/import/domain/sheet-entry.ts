@@ -5,6 +5,7 @@
 import type { components } from "@console/api/schema";
 import { tsvCell } from "../../../lib/pure/sheet-text";
 import { pasteBlock } from "../../../ui/sheet-grid/paste";
+import { maskedRrn } from "../../people/domain/card";
 
 export type Form = components["schemas"]["EmployeeImportForm"];
 type FormColumn = components["schemas"]["EmployeeImportFormColumn"];
@@ -17,7 +18,7 @@ export type Problem =
   | "id_type_invalid" | "status_unmapped" | "leave_type_unmapped" | "choice";
 
 /** What an identity cell shows whatever it holds: the same for every number, so not even its length shows. */
-export const MASK = "••••••-•••••••";
+export const MASK = maskedRrn();
 const UNDO_STEPS = 100;
 // The importer's code for a choice it cannot read, where it has one.
 const CHOICE_CODE: Readonly<Record<string, Problem>> = { id_type: "id_type_invalid", employment_status: "status_unmapped", leave_type: "leave_type_unmapped" };
