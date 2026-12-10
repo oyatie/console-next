@@ -3,7 +3,6 @@ import createClient from "openapi-fetch";
 import type { AllPaths as paths } from "./pending/entity";
 import { ApiError, interactionHeaders, languageHeader, noteServerDate, reauthenticated, refresh, session } from "./session";
 import { platform, setPlatform, type Platform } from "./platform";
-import { servesPlatform } from "./tier-routes";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   LONG_REQUEST_TIMEOUT_MS,
@@ -42,7 +41,8 @@ export async function authFetch(input: Request): Promise<Response> {
   const path = new URL(input.url).pathname;
   // A tenant route refuses a platform token with 401, which renewal cannot cure: renewing would only rotate the refresh
   // family. Such a request is a client bug, so it is reported and refused here, unsent, with a 403 that never was on the wire.
-  if (session.claims?.platform && path.startsWith("/api/v1/") && !servesPlatform(input.method, path)) {
+  // The tier table loads only for a platform session, the one that reads it, so a tenant reader's first page never pays for it.
+  if (session.claims?.platform && path.startsWith("/api/v1/") && !(await import("./tier-routes")).servesPlatform(input.method, path)) {
     platform().refused?.(path);
     return new Response(JSON.stringify({ error: { code: "forbidden", message: "" } }), { status: 403, headers: { "content-type": "application/json" } });
   }
