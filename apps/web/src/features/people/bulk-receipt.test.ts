@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test, vi } from "vitest";
-import { bulkReceipt } from "./bulk-receipt";
+import { bulkReceipt } from "./api/bulk-receipt";
 
 const signedIn = vi.hoisted(() => ({ sub: "account-a" as string | undefined }));
 vi.mock("@console/api", () => ({ session: { get claims() { return signedIn.sub ? { sub: signedIn.sub } : undefined; } } }));
