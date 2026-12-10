@@ -102,6 +102,10 @@ test("our own form's restricted columns keep their target in both languages, wit
       expect(isAllowedTargetForHeader(header, "name"), header).toBe(false);
     }
   }
+  // Every column of the form keeps its own field, so a filled form is confirmed with nothing dropped.
+  for (const c of form.columns) {
+    for (const header of [c.label.ko, c.label.en].flatMap((l) => [l, `${l} *`])) expect(isAllowedTargetForHeader(header, c.key), header).toBe(true);
+  }
   // The mark is read only on the form's labels, as the server reads it: another registration-number header stays unmapped.
   expect(restrictedKind(`${rules.rrnAliases[1]} *`)).toBe("unmapped");
 });
