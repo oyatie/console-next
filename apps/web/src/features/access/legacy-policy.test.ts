@@ -7,15 +7,16 @@ const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: tru
 // The generated contract lists every served path, so it is the one shared file that may name them.
 const scanned = () => [...sources("apps/web/src"), ...sources("packages")].filter(file => !file.endsWith(".d.ts"));
 
-const legacy = /\/api\/v1\/policy\/(?:roles\b|features\b|assignments\b|users\/[^/]+\/assignment)/;
+const legacy = /\/api\/v1\/policy\/(?:roles\b|role-templates\b|features\b|assignments\b|users\/[^/]+\/assignment)/;
 
 // The server retires these one release after their last caller; access is granted through /access/roles and grants.
-test("no web module calls the legacy custom-role, feature-list or role-assignment operations", () => {
+test("no web module calls the legacy custom-role, role-template, feature-list or role-assignment operations", () => {
   expect(scanned().filter(file => legacy.test(readFileSync(file, "utf8")))).toEqual([]);
 });
 
 test("the guard names a legacy path however its id is written, and reads the shared packages", () => {
   expect(legacy.test("fetch(`/api/v1/policy/users/${id}/assignment-preview`)")).toBe(true);
+  expect(legacy.test('api.GET("/api/v1/policy/role-templates")')).toBe(true);
   // The policy drafts and catalog are the live way to grant access.
   expect(legacy.test("`/api/v1/policy/drafts/${id}/submit` /api/v1/policy/catalog")).toBe(false);
   const files = scanned();
