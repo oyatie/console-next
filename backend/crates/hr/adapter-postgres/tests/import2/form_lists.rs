@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The import form's department and workplace lists, read from the tenant: an
-//! empty tenant offers none, and a name two departments share is left out so
+//! The import form's department and workplace lists, read from the tenant: a
+//! tenant with no workplace offers none, and a name two departments share is left out so
 //! the form never offers a name the importer would have to ask about. A
 //! workplace-scoped holder of the import's grant reads neither list.
 
@@ -17,13 +17,17 @@ use crate::shared;
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_form_lists_each_name_that_names_one_place(pool: PgPool) {
     let i = importer(pool).await;
-    let empty =
+    // The fixture's tenant has one department ("site") and no workplace yet.
+    let first =
         i.f.hr
             .employee_import_form(&i.f.principal, false)
             .await
             .unwrap();
-    assert!(empty.units.is_empty() && empty.workplaces.is_empty());
-    assert_eq!(empty.columns[0].key, "name");
+    assert_eq!(
+        (first.units.as_slice(), first.workplaces.len()),
+        (["site".to_owned()].as_slice(), 0)
+    );
+    assert_eq!(first.columns[0].key, "name");
 
     shared::setup_headquarters(&i, i.f.branch).await;
     i.unit("Sales").await;
@@ -34,9 +38,11 @@ async fn the_form_lists_each_name_that_names_one_place(pool: PgPool) {
             .employee_import_form(&i.f.principal, true)
             .await
             .unwrap();
+    let mut units = form.units.clone();
+    units.sort();
     assert_eq!(
-        (form.locale, form.units.as_slice()),
-        ("ko", ["Sales".to_owned()].as_slice())
+        (form.locale, units.as_slice()),
+        ("ko", ["Sales".to_owned(), "site".to_owned()].as_slice())
     );
     assert_eq!(form.workplaces.len(), 1, "the one open workplace");
 }
