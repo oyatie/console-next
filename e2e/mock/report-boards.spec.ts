@@ -111,7 +111,10 @@ test("empty, failed and refused KPI reads never invent a total",async({page})=>{
   const screen=await mount(page,["served_reporting_kpi"]);
   await mockRoute(page,"get",kpi,{status:200,json:{...report,rollups:[],unavailable_metrics:[]}});
   await page.goto("/reports/kpi");await expect(page.getByText("No work was recorded for this period.")).toBeVisible();
-  await mockRoute(page,"get",kpi,{status:403,json:failure("forbidden")});await page.reload();
+  await mockRoute(page,"get",kpi,{status:403,json:failure("forbidden")});
+  // The absences below hold before the reloaded page has read anything; the refusal must land before the fault clock starts.
+  const refused=page.waitForResponse(res=>new URL(res.url()).pathname===kpi&&res.status()===403);
+  await page.reload();await refused;
   await expect(page.getByRole("rowheader",{name:"North branch"})).toHaveCount(0);
   await expect(page.getByText("No work was recorded for this period.")).toHaveCount(0);
   await installFaultClock(page,req=>new URL(req.url()).pathname===kpi);
