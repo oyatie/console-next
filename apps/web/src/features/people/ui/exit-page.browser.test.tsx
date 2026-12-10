@@ -24,6 +24,9 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
+/** The fixture reader's grants: the HQ step's alone. */
+const grants = { capabilities: [{ feature: "exit_case_hq_confirm", permission: "allow", org_wide: true }] };
+
 /** Opens the case (at its HQ step unless `act` says otherwise) with the case's trail held, until `release` lets it answer. */
 async function openHeld(look: string, act = "confirm_exit_hq") {
   let release!: () => void;
@@ -31,6 +34,8 @@ async function openHeld(look: string, act = "confirm_exit_hq") {
   await page.unrouteAll();
   await page.route("**/exit-page-test*", route => route.fulfill({ contentType: "text/html", body: `<html><title>Exit case</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.route("**/api/v1/**", async route => {
+    // The grants are read again on open; a refused read grants every door, and a directory reader's facts settle late.
+    if (new URL(route.request().url()).pathname === "/api/v1/me/authz") return route.fulfill({ json: grants });
     if (!route.request().url().includes("/lifecycle-cases/")) return route.abort();
     await held;
     await route.fulfill({ status: 404, json: { code: "not_found" } });
@@ -105,7 +110,7 @@ async function openCase(query: string, answer: () => object) {
   await page.route("**/api/v1/**", route => {
     const path = new URL(route.request().url()).pathname;
     // The grants are read again on open; a failed read would grant every step.
-    if (path === "/api/v1/me/authz") return route.fulfill({ json: { capabilities: [{ feature: "exit_case_hq_confirm", permission: "allow", org_wide: true }] } });
+    if (path === "/api/v1/me/authz") return route.fulfill({ json: grants });
     if (path.includes("/lifecycle-cases/")) return route.fulfill({ json: trail });
     if (path === "/api/v1/hr/exit-cases/case" || path === "/api/v1/hr/exit-cases/case/confirm") return route.fulfill({ json: answer() });
     return route.abort();

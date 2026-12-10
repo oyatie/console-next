@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { Chip } from "../../../ui/chip";
@@ -16,15 +16,19 @@ type NumberFact = "monthly_hours" | "weekly_hours" | "continuous_months" | "work
 const variantOf = (key: NumberFact) => key === "monthly_income_won" ? "money" : "integer";
 const problemOf = (key: NumberFact, text: string) => validationProblem(text, { variant: variantOf(key), min: 0 });
 
-/** `onInvalid` says whether a number fact shows text it cannot read or a value below zero: the form holds its save on it. */
-export function FilingFactsFields({ task, facts, onChange, onInvalid, editAll = false, error = false }: { task: FilingTask; facts: FilingFacts; onChange: (v: FilingFacts) => void; onInvalid?: (invalid: boolean) => void; editAll?: boolean; error?: boolean }) {
+/**
+ * `onInvalid` says whether a number fact shows text it cannot read or a value below zero: the form holds its save on it.
+ * `detailsRef` is the additional facts section, for the form to open where a held save leaves such a field folded.
+ */
+export function FilingFactsFields({ task, facts, onChange, onInvalid, editAll = false, detailsRef }: { task: FilingTask; facts: FilingFacts; onChange: (v: FilingFacts) => void; onInvalid?: (invalid: boolean) => void; editAll?: boolean; detailsRef?: Ref<HTMLDetailsElement> }) {
   const types = new Set(task.basis?.exclusions.map((r) => r.type));
   const pension = Boolean(task.basis?.exclusions.some((r) => r.pension_exceptions));
   const daysException = Boolean(task.basis?.exclusions.some((r) => r.days_exception != null));
   const showMultipleJobs = types.has("INCOME") || pension;
   const showWorkDays = task.kind === "WORK_CONFIRMATION" || daysException;
   const missing = "missing" in task.applicability && Array.isArray(task.applicability.missing) ? task.applicability.missing : [];
-  const mustOpen = task.applicability.status === "UNKNOWN" || missing.length > 0 || Boolean(error);
+  // Fixed for the task: React sets `open` only when this changes, so the user's own fold holds between renders.
+  const mustOpen = task.applicability.status === "UNKNOWN" || missing.length > 0;
   const [typed, setTyped] = useState<Partial<Record<NumberFact, string>>>({});
   const update = (key: keyof FilingFacts, value: FilingFacts[keyof FilingFacts]) => onChange({ ...facts, [key]: value });
   const number = (key: NumberFact) => {
@@ -55,7 +59,7 @@ export function FilingFactsFields({ task, facts, onChange, onInvalid, editAll = 
     {(types.has("FOREIGN_TREATY") || types.has("FOREIGN_VISA")) && (editAll || task.applicability_facts.foreign == null) && choice("foreign")}
     {types.has("INCOME") && task.can_record_sensitive_facts && number("monthly_income_won")}
     {showWorkDays && task.kind === "WORK_CONFIRMATION" && number("work_days")}
-    <details open={mustOpen}><summary>{t("statutory.additionalFacts")}</summary><div className="form">
+    <details ref={detailsRef} open={mustOpen}><summary>{t("statutory.additionalFacts")}</summary><div className="form">
       {showMultipleJobs && choice("multiple_jobs_covered")}
       {types.has("MINOR_OPT_OUT") && choice("minor_opt_out")}
       {pension && <>{choice("pension_opt_in")}{choice("pension_lecturer_covered")}{choice("income_exception_covered")}</>}
