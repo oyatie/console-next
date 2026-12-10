@@ -12,6 +12,9 @@
 mod inbox;
 mod node_commit;
 mod node_replay;
+mod schedule_claim;
+
+pub use schedule_claim::ScheduleFireClaim;
 
 use std::collections::BTreeSet;
 
@@ -445,30 +448,10 @@ fn receipt_node_after_finalize(definition: &serde_json::Value) -> Option<Receipt
     })
 }
 
-/// A held schedule-fire claim: the lock ends with its transaction, on
-/// release, on drop, or when the connection closes.
-#[derive(Debug)]
-pub struct ScheduleFireClaim(sqlx::Transaction<'static, sqlx::Postgres>);
-
-impl ScheduleFireClaim {
-    pub async fn release(self) {
-        // A failed rollback closes the connection, which ends the lock too.
-        let _ = self.0.rollback().await;
-    }
-}
-
 /// Postgres-backed workflow runtime store.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct PgWorkflowRuntimeStore {
     pool: PgPool,
-}
-
-impl std::fmt::Debug for PgWorkflowRuntimeStore {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PgWorkflowRuntimeStore")
-            .field("pool", &self.pool)
-            .finish()
-    }
 }
 
 impl PgWorkflowRuntimeStore {
@@ -645,28 +628,6 @@ impl PgWorkflowRuntimeStore {
         )
         .await
         .map_err(KernelError::from)
-    }
-
-    /// Claim one schedule's fire for this poller: a try-lock held on its own
-    /// connection until the claim is released or dropped, so two pollers (an
-    /// overlapping tick, or both colours during a release) never start and
-    /// drive the same fire at once. `None` when another poller holds it; that
-    /// poller starts and advances the fire, so the caller skips it.
-    pub async fn claim_schedule_fire(
-        &self,
-        schedule_id: Uuid,
-    ) -> Result<Option<ScheduleFireClaim>, KernelError> {
-        let lost = |err: sqlx::Error| KernelError::from(PgWorkflowRuntimeError::from(err));
-        let mut claim = self.pool.begin().await.map_err(lost)?;
-        // rls-arming: ok an advisory lock keyed on the schedule id reads no tenant row
-        let claimed: bool = sqlx::query_scalar(
-            "SELECT pg_try_advisory_xact_lock(hashtextextended('workflow-schedule-fire:' || $1::text, 0))",
-        )
-        .bind(schedule_id)
-        .fetch_one(&mut *claim)
-        .await
-        .map_err(lost)?;
-        Ok(claimed.then_some(ScheduleFireClaim(claim)))
     }
 
     /// Due schedules for the poller: `enabled AND next_run_at <= now`, oldest
