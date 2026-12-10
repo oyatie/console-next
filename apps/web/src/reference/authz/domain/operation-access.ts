@@ -32,6 +32,8 @@ export const operationAccess = {
   "PUT /api/v1/employee-number-rules": {"domain":"hr_basic","level":"edit","tenant":true,"scopes":["TENANT"]},
   "GET /api/v1/employees": {"domain":"hr_basic","level":"view"},
   "POST /api/v1/employees": {"domain":"hr_basic","level":"edit"},
+  "GET /api/v1/employees/import/form": {"domain":"hr_basic","level":"edit","tenant":true,"scopes":["TENANT"]},
+  "GET /api/v1/employees/import/form/workbook": {"domain":"hr_basic","level":"edit","tenant":true,"scopes":["TENANT"]},
   "GET /api/v1/employees/import/unplaced": {"domain":"hr_basic","level":"edit","tenant":true,"scopes":["TENANT"]},
   "PUT /api/v1/employees/import/{run_id}/cells": {"domain":"hr_basic","level":"edit"},
   "PUT /api/v1/employees/import/{run_id}/rows/{source_key}/identifier": {"domain":"hr_basic","level":"edit"},
