@@ -30,6 +30,16 @@ test("mock navigation accepts a registered redirect destination", async ({ page 
   await expect(page).toHaveURL(/\/access\/roles$/);
 });
 
+test("a spec's own mock wins over the shell answers mock navigation gives", async ({ page }) => {
+  await page.route("**/api/v1/access/granters", route => route.fulfill({ json: { count: 0, names: [] } }));
+  await mockNavigate(page, "/_gallery");
+  expect(await page.evaluate(() => fetch("/api/v1/access/granters").then(response => response.json()))).toEqual({ count: 0, names: [] });
+});
+
+test("the mocked preview answers an API request itself instead of proxying it", async ({ page }) => {
+  expect((await page.request.get("/api/v1/access/me")).status()).toBe(501);
+});
+
 for (const [width, theme] of [[1440, "light"], [390, "dark"]] as const) {
   test(`mock navigation waits beyond the assertion deadline for the gallery chunk at ${width}px ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
