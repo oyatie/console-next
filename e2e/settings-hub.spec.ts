@@ -7,8 +7,10 @@ import { expectAxe, fits } from "./a11y";
 
 test.beforeAll(() => loadCatalog("ko"));
 
+const SLUG = "settingshub";
+
 test("a first-run tenant operator reaches the served settings pages from one hub", async ({ browser }) => {
-  const page = await openTenant(browser, "settingshub", "설정 검증 회사");
+  const page = await openTenant(browser, SLUG, "설정 검증 회사");
   // The overtime work-rule confirmation leads the hub while the operator can open it.
   const rows = [
     ["/settings/overtime", "setup.step.overtime", "setup.step.overtime"],
@@ -25,7 +27,7 @@ test("a first-run tenant operator reaches the served settings pages from one hub
     await expect(main.getByRole("heading", { name: t("shell.link.settings"), exact: true })).toBeVisible();
     await expect(main.getByRole("link")).toHaveCount(rows.length);
     // The default sign-in domain is the tenant's slug; the hub reads identity once, so no response is waited on.
-    await expect(main.getByRole("region", { name: t("shell.settings.domain"), exact: true })).toContainText(unique("settingshub"));
+    await expect(main.getByRole("region", { name: t("shell.settings.domain"), exact: true })).toContainText(unique(SLUG));
     await expect(main.getByRole("region", { name: t("identifiers.numbering.title"), exact: true })).toContainText(t("settingsHub.numbering.empty"));
     await expect(main.getByRole("region", { name: t("rosterFields.title"), exact: true })).toContainText(t("settingsHub.rosterFields.empty"));
     const approval = main.getByRole("region", { name: t("settingsHub.approval"), exact: true });
