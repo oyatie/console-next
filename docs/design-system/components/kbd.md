@@ -103,14 +103,15 @@ Known gaps:
   A caller can pick the text first with `modHint` (`lib/mod-hint`), which passes the page's navigator to `modChord`
   (`lib/pure/keys`). It puts `⌘` before the rest of the chord on an Apple system and `Ctrl+` on any other, so `⇧↵`
   reads `⌘⇧↵` or `Ctrl+⇧↵`. These callers do: the commit of `Composer`; under `features/people/ui`, the register
-  sheet's second commit and the register run's finish button, and in the Console look the register sheet's
-  register button (`register-console-footer.tsx`) and
+  sheet's second commit, the register run's finish button and the save in its entry row
+  (`register-run-table.tsx`), and in the Console look the register sheet's register button
+  (`register-console-footer.tsx`) and
   the register run's finish and register buttons (`register-run-console.tsx`); under `features/attendance/ui`, the
   month tab's save (`month-tab.tsx`, and `month-console-view.tsx` in the Console look); and the Console status bar's
   search cap (`shell/console/shell.tsx`). `register-keys.browser.test.tsx` checks the register hints on Windows and
-  on a Mac in both looks, and that the wider caps stay inside their buttons at 390 px and 1440 px. The save button
-  in the register run's entry row does not pick its text: its column has no room for the wider text, so it shows
-  `⌘↵` on every system.
+  on a Mac in both looks, and that the wider caps stay inside their buttons at 390 px and 1440 px. The entry row's
+  save column is sized for `Ctrl+↵` at the table's least width; the same file checks that every control of the row
+  stays inside its cell with either cap, at 1440 px and at 900 px.
 - There are two components with this name. `ui/record/record-section.tsx` exports another `Kbd`, which takes `k`
   instead of `keys` and has its own, smaller look in `record.module.css`. Outside tests and gallery files,
   thirteen files import each of them. This page documents the one in `ui/kbd`.

@@ -49,22 +49,64 @@ test.each(SYSTEMS)("on $platform the registration sheet shows $next to register 
   await element(sheet.getByRole("button", { name: commitLabel({ kind: "ONBOARD", mode: "apply", count: 1 }), exact: true }).locator("kbd")).toHaveText(close);
 });
 
-// The row's save column has no room for the wider cap: with it the table scrolls sideways at 1440 px. It keeps the cap it had.
-test.each(SYSTEMS)("on $platform the run's entry row keeps the ⌘↵ cap and is named with the word it shows", async ({ platform }) => {
+test.each(SYSTEMS)("on $platform the run's entry row shows $next to save and go on, and is named with the word it shows", async ({ platform, next }) => {
   await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=table&platform=${platform}`);
   const save = page.getByRole("button", { name: t("register.run.save"), exact: true });
-  await element(save.locator("kbd")).toHaveText("⌘↵");
-  // Speech input presses a control by the word on it; the test below checks the name holds this word in both catalogs.
+  await element(save.locator("kbd")).toHaveText(next);
+  // Speech input presses a control by the word on it; the test below checks the name starts with this word in both catalogs.
   await element(save).toContainText(t("register.run.submit"));
 });
 
-test("in both catalogs the row save's name holds the word it shows", async () => {
-  for (const lang of ["en", "ko"] as const) {
-    await loadCatalog(lang);
-    i18n.set(lang);
-    expect(t("register.run.save"), lang).toContain(t("register.run.submit"));
+// Speech input matches a spoken label against the start of the name (WCAG 2.5.3 advises the visible word first).
+test("in both catalogs the row save's name starts with the word it shows", async () => {
+  try {
+    for (const lang of ["en", "ko"] as const) {
+      await loadCatalog(lang);
+      i18n.set(lang);
+      expect(t("register.run.save").startsWith(t("register.run.submit")), lang).toBe(true);
+    }
+  } finally {
+    await loadCatalog("ko");
+    i18n.set("ko");
   }
 });
+
+// The Control cap is wider than the Command one. The columns are shares of the table, which never draws narrower than
+// its least width, so the tightest actions column is the one at that width: in a frame narrower than the table, as on
+// the Console page at 1440 px beside its batch panel, and here at 900 px. There and at 1440 px every control of the entry
+// row, and every cap's text, stays inside its own box with either cap, and the rows scroll no more with Ctrl than with ⌘.
+const FIT_CASES = [1440, 900].flatMap(width => ["case=run", "case=run&look=console"].map(at => ({ width, at })));
+test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with either cap ($at)", async ({ width, at }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const measure = async (platform: string) => {
+    await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?${at}&platform=${platform}`);
+    const save = page.getByRole("button", { name: t("register.run.save"), exact: true });
+    await save.locator("kbd").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    return save.evaluate(button => {
+      const row = button.closest("tr")!;
+      let frame = row.parentElement!;
+      while (getComputedStyle(frame).overflowX !== "auto") frame = frame.parentElement!;
+      const inside = (inner: Element, outer: Element) => {
+        const [a, b] = [inner.getBoundingClientRect(), outer.getBoundingClientRect()];
+        return a.left >= b.left - 0.5 && a.right <= b.right + 0.5;
+      };
+      const outside = [...row.querySelectorAll("td")].flatMap(td => [...td.querySelectorAll("input, select, button, kbd")]
+        .filter(control => !inside(control, td) || control.matches("kbd") && (!inside(control, control.closest("button")!) || control.scrollWidth > control.clientWidth))
+        .map(control => control.outerHTML.slice(0, 80)));
+      return { cap: button.querySelector("kbd")!.textContent, outside, scroll: frame.scrollWidth - frame.clientWidth };
+    });
+  };
+  const mac = await measure("MacIntel");
+  const windows = await measure("Win32");
+  expect([mac.cap, windows.cap]).toEqual(["⌘↵", "Ctrl+↵"]);
+  expect(mac.outside).toEqual([]);
+  expect(windows.outside).toEqual([]);
+  // At 900 px the frame is narrower than the table, so the columns are at their tightest.
+  if (width === 900) expect(mac.scroll).toBeGreaterThan(0);
+  expect(windows.scroll, `sideways scroll ${windows.scroll} px with Ctrl, ${mac.scroll} px with ⌘`).toBeLessThanOrEqual(mac.scroll);
+  await page.setViewportSize({ width: 1280, height: 720 });
+}, 30_000);
 
 // The finish button shows once a person is in the run.
 test.each(SYSTEMS)("on $platform the run page's finish button shows $close once a person is registered", async ({ platform, close }) => {
