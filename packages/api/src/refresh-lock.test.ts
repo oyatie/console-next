@@ -69,7 +69,7 @@ test("two tabs restored together both stay signed in: the second waits and sends
   expect(names).toEqual(["console-refresh", "console-refresh"]);
 });
 
-test("without the lock, a second refresh outside the grace window or after the successor is used signs a tab out", async () => {
+test("without the lock, against a server that applies no grace, the second tab's re-sent cookie signs it out", async () => {
   vi.stubGlobal("navigator", {});
   const server = fakeServer();
   const [a, b] = [await openTab(), await openTab()];
