@@ -71,7 +71,7 @@ function ymd(y: string, m: string, d: string): { iso: string } | null {
  */
 export function readDate(raw: string): { iso: string } | { problem: "invalid_date" | "two_digit_year" } | null {
   const invalid = { problem: "invalid_date" } as const, twoDigit = { problem: "two_digit_year" } as const;
-  let text = raw.trim().replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/　/g, " ");
+  let text = raw.trim().replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, " ");
   if (/\p{Script=Hangul}/u.test(text)) return null;
   const cut = text.search(/[ T]/);
   if (cut >= 0 && text.slice(cut + 1).includes(":")) text = text.slice(0, cut);
@@ -227,10 +227,11 @@ const numberLike = (v: string) => /\d{6}\s*-?\s*\d{7}/.test(v) || parseRrn(v) !=
 /** The draft kept in the tab: every person's cells except registration numbers. */
 export function draftText(form: Form, rows: readonly SheetRow[]) {
   const keys = form.columns.filter((c) => c.kind !== "identity").map((c) => c.key);
-  return JSON.stringify(rows.filter((r) => !isBlank(form, r)).map((r) => Object.fromEntries(keys.flatMap((k) => {
+  // A row that held nothing but a number keeps nothing, and is left out rather than kept as an empty line.
+  return JSON.stringify(rows.map((r) => Object.fromEntries(keys.flatMap((k) => {
     const v = r.cells[k];
     return v && !numberLike(v) ? [[k, v]] : [];
-  }))));
+  }))).filter((cells) => Object.keys(cells).length));
 }
 
 /** The sheet a draft brings back; an unreadable draft brings back an empty sheet. */

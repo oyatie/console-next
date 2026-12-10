@@ -159,6 +159,9 @@ test("the draft never holds a registration number, not even one typed into anoth
   expect(text).not.toContain(number.replace("-", ""));
   const back = fromDraft(form, text);
   expect(back.rows.map((r) => r.cells)).toEqual([{ name: "Lane Synthetic", hire_date: "2024-03-04" }, {}]);
+  // A row that held only a number comes back as no row at all.
+  const only = typed(s, 1, { rrn: citizen("900101223456") });
+  expect(fromDraft(form, draftText(form, only.rows)).rows).toHaveLength(2);
   expect(fromDraft(form, "{not json").rows).toHaveLength(1);
   expect(fromDraft(form, JSON.stringify([{ name: 3, rrn: number, unknown: "x" }])).rows.map((r) => r.cells)).toEqual([{}]);
 });
