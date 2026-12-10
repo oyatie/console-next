@@ -10,4 +10,4 @@ COMMENT ON COLUMN governance_findings.branch_id IS
 
 CREATE INDEX idx_governance_findings_org_branch_status
     ON governance_findings (org_id, branch_id, status, detected_at DESC)
-    WHERE branch_id IS NOT NULL;
+    WHERE (branch_id IS NOT NULL);
