@@ -16,11 +16,18 @@ import {
   verifyObjectReadback,
 } from './restore.mjs';
 
+// The error document an S3-compatible store sends, so the tests exercise the same body the drill reads.
+const s3Error = (code, resource) => `<?xml version="1.0" encoding="UTF-8"?>
+<Error><Code>${code}</Code><Message>${code}</Message><Resource>${resource}</Resource><RequestId>0000000000000000</RequestId></Error>`;
+const s3ErrorCodes = {403:'AccessDenied', 404:'NoSuchKey', 503:'ServiceUnavailable'};
+
 async function startMockObjectStore() {
   const store = new Map();
   const requests = [];
-  let mode = 'normal'; // 'normal' | 'corrupt' | 'status'
+  let mode = 'normal'; // 'normal' | 'corrupt' | 'status' | 'redirect'
   let forcedGetStatus = 200;
+  let forcedGetBody;
+  let redirectLocation;
   const server = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -31,6 +38,10 @@ async function startMockObjectStore() {
       authorization: request.headers.authorization,
       payloadHash: request.headers['x-amz-content-sha256'],
     });
+    if (mode === 'redirect') {
+      response.writeHead(302, {location:`${redirectLocation}${request.url}`}).end();
+      return;
+    }
     if (request.method === 'PUT') {
       store.set(request.url, body);
       response.writeHead(200).end();
@@ -38,7 +49,7 @@ async function startMockObjectStore() {
     }
     if (request.method === 'GET') {
       if (mode === 'status') {
-        response.writeHead(forcedGetStatus).end();
+        response.writeHead(forcedGetStatus, {'content-type':'application/xml'}).end(forcedGetBody ?? s3Error(s3ErrorCodes[forcedGetStatus], request.url));
         return;
       }
       if (store.has(request.url)) {
@@ -47,7 +58,7 @@ async function startMockObjectStore() {
         return;
       }
     }
-    response.writeHead(404).end();
+    response.writeHead(404, {'content-type':'application/xml'}).end(s3Error('NoSuchKey', request.url));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let closed = false;
@@ -56,7 +67,8 @@ async function startMockObjectStore() {
     store,
     requests,
     setCorrupt(flag) { mode = flag ? 'corrupt' : 'normal'; },
-    setGetStatus(status) { mode = 'status'; forcedGetStatus = status; },
+    setGetStatus(status, body) { mode = 'status'; forcedGetStatus = status; forcedGetBody = body; },
+    setRedirect(location) { mode = 'redirect'; redirectLocation = location; },
     setNormal() { mode = 'normal'; },
     async close() {
       if (closed) return;
@@ -197,54 +209,31 @@ test('independent object recovery withholds recovery unless the source answers t
     const probe = buildObjectProbe('44444444-4444-4444-8444-444444444444', OBJECT_CHECK_MODES.INDEPENDENT_OBJECT_RESTORE);
     await putProbeObject(sourceStore.endpoint, 'console-primary', probe, sourceCreds);
     await putProbeObject(targetStore.endpoint, 'console-restored', probe, targetCreds);
+    const recover = () => verifyIndependentObjectRecovery({
+      source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
+      target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
+      probe,
+    });
 
     // Source still answers 200: must withhold recovery.
-    await assert.rejects(
-      () => verifyIndependentObjectRecovery({
-        source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
-        target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
-        probe,
-      }),
-      /withhold recovery.*still serves probe object \(HTTP 200\)/,
-    );
+    await assert.rejects(recover, /withhold recovery.*still serves probe object \(HTTP 200\)/);
 
-    // Source returning 403 (e.g., mismatched credentials) is ambiguous and must also withhold recovery.
-    sourceStore.setGetStatus(403);
-    await assert.rejects(
-      () => verifyIndependentObjectRecovery({
-        source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
-        target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
-        probe,
-      }),
-      /withhold recovery.*HTTP 403/,
-    );
-
-    // A 5xx or an unreachable source says nothing about where the data lives (a broken forward, a wrong endpoint).
-    sourceStore.setGetStatus(503);
-    await assert.rejects(
-      () => verifyIndependentObjectRecovery({
-        source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
-        target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
-        probe,
-      }),
-      /withhold recovery.*HTTP 503/,
-    );
+    // A 403, a 5xx, a non-S3 404 or a 410 can come from credentials, a broken forward, a proxy or a wrong route;
+    // a NoSuchKey proves the object gone only as the <Code> of a 404, not at another status or as loose page text.
+    for (const [status, body] of [[403], [503], [404, ''], [404, '<html><body><h1>404 Not Found</h1></body></html>'], [410, ''],
+      [410, s3Error('NoSuchKey', '/x')], [403, s3Error('NoSuchKey', '/x')], [404, '<html><body>NoSuchKey</body></html>']]) {
+      sourceStore.setGetStatus(status, body);
+      await assert.rejects(recover, new RegExp(`withhold recovery.*HTTP ${status}`));
+    }
     await sourceStore.close();
-    await assert.rejects(
-      () => verifyIndependentObjectRecovery({
-        source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
-        target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
-        probe,
-      }),
-      /withhold recovery.*could not be reached/,
-    );
+    await assert.rejects(recover, /withhold recovery.*could not be reached/);
   } finally {
     await sourceStore.close();
     await targetStore.close();
   }
 });
 
-test('independent object recovery succeeds from a distinct target once the source answers 404 and still catches SHA-256 tampering', async () => {
+test('independent object recovery succeeds from a distinct target once the source answers NoSuchKey or NoSuchBucket and still catches SHA-256 tampering', async () => {
   const sourceStore = await startMockObjectStore();
   const targetStore = await startMockObjectStore();
   try {
@@ -253,15 +242,15 @@ test('independent object recovery succeeds from a distinct target once the sourc
     const probe = buildObjectProbe('55555555-5555-4555-8555-555555555555', OBJECT_CHECK_MODES.INDEPENDENT_OBJECT_RESTORE);
     await putProbeObject(sourceStore.endpoint, 'console-primary', probe, sourceCreds);
     await putProbeObject(targetStore.endpoint, 'console-restored', probe, targetCreds);
-
-    // Case 1: source returns 404 (probe removed / source wiped).
-    sourceStore.store.clear();
-    const via404 = await verifyIndependentObjectRecovery({
+    const recover = () => verifyIndependentObjectRecovery({
       source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
       target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
       probe,
     });
-    assert.deepEqual(via404, {
+
+    // Case 1: source answers NoSuchKey (probe removed / source wiped).
+    sourceStore.store.clear();
+    assert.deepEqual(await recover(), {
       mode: 'independent-object-restore',
       independentObjectRestoreVerified: true,
       sourceUnavailableVerified: true,
@@ -272,19 +261,39 @@ test('independent object recovery succeeds from a distinct target once the sourc
       bytes: probe.body.length,
     });
 
-    // Case 2: tampered object in independent restored target must still withhold recovery.
+    // Case 2: source answers NoSuchBucket (bucket deleted).
+    sourceStore.setGetStatus(404, s3Error('NoSuchBucket', '/console-primary'));
+    assert.equal((await recover()).sourceUnavailableVerified, true);
+
+    // Case 3: tampered object in independent restored target must still withhold recovery.
     targetStore.setCorrupt(true);
-    await assert.rejects(
-      () => verifyIndependentObjectRecovery({
-        source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
-        target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
-        probe,
-      }),
-      /withhold recovery: object-storage readback SHA-256 mismatch/,
-    );
+    await assert.rejects(recover, /withhold recovery: object-storage readback SHA-256 mismatch/);
   } finally {
     await sourceStore.close();
     await targetStore.close();
+  }
+});
+
+test('object-storage requests never follow a redirect away from the store they name', async () => {
+  const stores = await Promise.all([startMockObjectStore(), startMockObjectStore(), startMockObjectStore()]);
+  const [sourceStore, targetStore, elsewhere] = stores;
+  try {
+    const credentials = {accessKey:'fixture-access', secretKey:'fixture-secret'};
+    const probe = buildObjectProbe('66666666-6666-4666-8666-666666666666', OBJECT_CHECK_MODES.INDEPENDENT_OBJECT_RESTORE);
+    await putProbeObject(elsewhere.endpoint, 'console-restored', probe, credentials);
+    // Followed, these would write to and read from the other store, and its NoSuchKey would stand in for the source's.
+    sourceStore.setRedirect(elsewhere.endpoint);
+    targetStore.setRedirect(elsewhere.endpoint);
+    await assert.rejects(() => putProbeObject(targetStore.endpoint, 'console-restored', probe, credentials), /HTTP 302/);
+    await assert.rejects(() => getProbeObject(targetStore.endpoint, 'console-restored', probe.key, credentials), /HTTP 302/);
+    await assert.rejects(() => verifyIndependentObjectRecovery({
+      source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials},
+      target: {endpoint:elsewhere.endpoint, bucket:'console-restored', credentials},
+      probe,
+    }), /withhold recovery.*HTTP 302/);
+    assert.equal(elsewhere.requests.length, 1, 'only the seeding PUT may reach the store behind the redirects');
+  } finally {
+    await Promise.all(stores.map(store => store.close()));
   }
 });
 
