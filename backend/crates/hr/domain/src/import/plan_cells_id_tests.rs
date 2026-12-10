@@ -9,7 +9,6 @@ use super::super::numbering::Numbering;
 use super::super::plan::{Decisions, ImportRow, OnFile, PlanFacts};
 use super::super::plan_rows::plan_rows;
 use super::super::review::review_queue;
-use super::super::rrn_value::Rrn;
 
 fn day(y: i32, m: u8, d: u8) -> Date {
     Date::from_calendar_date(y, Month::try_from(m).unwrap(), d).unwrap()
@@ -42,14 +41,6 @@ fn parse_import_date_checked_distinguishes_two_digit_years() {
         parse_import_date_checked("2024-02-30"),
         Err(DateParseError::InvalidFormat)
     );
-}
-
-#[test]
-fn mod11_validates_arc_and_domestic_residence_check_digits() {
-    let valid = Rrn::parse("900101-5000014").unwrap();
-    assert!(valid.passes_mod11());
-    let invalid = Rrn::parse("900101-5000010").unwrap();
-    assert!(!invalid.passes_mod11());
 }
 
 #[test]

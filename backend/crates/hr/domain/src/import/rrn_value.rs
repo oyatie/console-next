@@ -342,6 +342,14 @@ mod tests {
     }
 
     #[test]
+    fn mod11_validates_arc_and_domestic_residence_check_digits() {
+        let valid = Rrn::parse("900101-5000014").unwrap();
+        assert!(valid.passes_mod11());
+        let invalid = Rrn::parse("900101-5000010").unwrap();
+        assert!(!invalid.passes_mod11());
+    }
+
+    #[test]
     fn anything_else_is_invalid() {
         for bad in [
             "",

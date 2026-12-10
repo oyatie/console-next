@@ -293,6 +293,9 @@ mod place;
 #[path = "plan_import2_tests.rs"]
 mod import2;
 
+#[path = "plan_identity_tests.rs"]
+mod identity;
+
 #[path = "summary_tests.rs"]
 mod summary;
 
