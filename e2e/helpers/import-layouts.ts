@@ -20,7 +20,7 @@ export function rrn(birth: string, gender: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8, serial
  * registration number, so every builder gives each person one unless the row says otherwise (`rrn: ""`).
  */
 export function rrnFor(seed: string, birth?: string) {
-  let h = 2166136261;
+  let h = 0x811c9dc5; // FNV-1a offset basis
   for (const c of seed) h = Math.imul(h ^ c.codePointAt(0)!, 16777619) >>> 0;
   const year = 1960 + (h % 40), month = 1 + ((h >>> 6) % 12), day = 1 + ((h >>> 10) % 28);
   // A row's own 생년월일 leads, so the number never disagrees with it.
