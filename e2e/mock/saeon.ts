@@ -635,27 +635,27 @@ export function saeonOrgStructure(): S["OrgStructure"] {
   };
 }
 
-const SAEON_CHOSUNG_BOUNDS: Record<string, readonly [number, number]> = {
-  "\u3131": [0xac00, 0xb097],
-  "\u3134": [0xb098, 0xb2e3],
-  "\u3137": [0xb2e4, 0xb77b],
-  "\u3139": [0xb77c, 0xb9c7],
-  "\u3141": [0xb9c8, 0xbc13],
-  "\u3142": [0xbc14, 0xc0ab],
-  "\u3145": [0xc0ac, 0xc543],
-  "\u3147": [0xc544, 0xc78f],
-  "\u3148": [0xc790, 0xcc27],
-  "\u314a": [0xcc28, 0xce73],
-  "\u314b": [0xce74, 0xd0bf],
-  "\u314c": [0xd0c0, 0xd30b],
-  "\u314d": [0xd30c, 0xd557],
-  "\u314e": [0xd558, 0xd7a3],
-  "\u3132": [0xae4c, 0xb097],
-  "\u3138": [0xb530, 0xb77b],
-  "\u3143": [0xbe60, 0xc0ab],
-  "\u3146": [0xc2f8, 0xc543],
-  "\u3149": [0xc9dc, 0xcc27],
-};
+const SAEON_CHOSUNG_BOUNDS: ReadonlyMap<number, readonly [number, number]> = new Map([
+  [0x3131, [0xac00, 0xb097]],
+  [0x3134, [0xb098, 0xb2e3]],
+  [0x3137, [0xb2e4, 0xb77b]],
+  [0x3139, [0xb77c, 0xb9c7]],
+  [0x3141, [0xb9c8, 0xbc13]],
+  [0x3142, [0xbc14, 0xc0ab]],
+  [0x3145, [0xc0ac, 0xc543]],
+  [0x3147, [0xc544, 0xc78f]],
+  [0x3148, [0xc790, 0xcc27]],
+  [0x314a, [0xcc28, 0xce73]],
+  [0x314b, [0xce74, 0xd0bf]],
+  [0x314c, [0xd0c0, 0xd30b]],
+  [0x314d, [0xd30c, 0xd557]],
+  [0x314e, [0xd558, 0xd7a3]],
+  [0x3132, [0xae4c, 0xb097]],
+  [0x3138, [0xb530, 0xb77b]],
+  [0x3143, [0xbe60, 0xc0ab]],
+  [0x3146, [0xc2f8, 0xc543]],
+  [0x3149, [0xc9dc, 0xcc27]],
+]);
 
 function parseSaeonEmploymentTypes(params?: URLSearchParams): string[] {
   if (!params) return [];
@@ -668,7 +668,8 @@ function parseSaeonEmploymentTypes(params?: URLSearchParams): string[] {
 
 function matchesSaeonChosung(name: string, chosung: string): boolean {
   if (!chosung) return true;
-  const bounds = SAEON_CHOSUNG_BOUNDS[chosung];
+  if (chosung.length !== 1) return false;
+  const bounds = SAEON_CHOSUNG_BOUNDS.get(chosung.charCodeAt(0));
   if (!bounds) return false;
   const cp = name.trim().charCodeAt(0);
   return cp >= bounds[0] && cp <= bounds[1];

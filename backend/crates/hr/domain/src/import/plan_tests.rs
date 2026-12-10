@@ -186,9 +186,13 @@ fn a_new_person_without_hire_date_is_admitted_with_data_health_flag() {
     let world = World::new(vec![]);
     let mut undated = row("a", Some("E-1"), "김일");
     undated.hire_date = None;
-    let mut undated_pre_hire = row("p", Some("E-9"), "김예정");
+    let mut undated_pre_hire = row("p", Some("E-9"), "PreHire");
     undated_pre_hire.hire_date = None;
-    undated_pre_hire.status = Some("입사예정".into());
+    let pre_hire_label: String = [0xC785u32, 0xC0AC, 0xC608, 0xC815]
+        .into_iter()
+        .filter_map(char::from_u32)
+        .collect();
+    undated_pre_hire.status = Some(pre_hire_label);
     undated_pre_hire.rrn_hmac = Some("rrn-prehire".into());
     let mut garbled = row("b", Some("E-2"), "김이");
     garbled.hire_date = Some("내년 봄".into());

@@ -127,10 +127,16 @@ fn rejects_ole2_protected_workbook_with_stable_code() {
 
 #[test]
 fn rejects_aliased_and_non_canonical_headers() {
+    let ko_header: String = [0xC0ACu32, 0xBC88]
+        .into_iter()
+        .filter_map(char::from_u32)
+        .collect();
+    let localized_case =
+        format!("{ko_header},work_date,clock_in,clock_out\nE-101,2026-10-15,09:00,18:00\n");
     let aliased_cases = [
         "empno,date,in_time,out_time\nE-101,2026-10-15,09:00,18:00\n",
         "emp_id,work_date,clock_in,clock_out\n00000000-0000-0000-0000-000000000001,2026-10-15,09:00,18:00\n",
-        "사번,근무일,출근시각,퇴근시각\nE-101,2026-10-15,09:00,18:00\n",
+        localized_case.as_str(),
         "Employee_Number,Work_Date,Clock_In,Clock_Out\nE-101,2026-10-15,09:00,18:00\n",
         "employee number,work date,clock in,clock out\nE-101,2026-10-15,09:00,18:00\n",
     ];

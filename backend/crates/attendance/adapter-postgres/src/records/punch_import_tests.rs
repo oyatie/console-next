@@ -16,7 +16,8 @@ fn build_import_evidence_note_enforces_db_char_limit() {
     let at_limit = build_import_evidence_note("p.csv", Some(&exact_note)).unwrap();
     assert_eq!(at_limit.chars().count(), MAX_EVIDENCE_NOTE_CHARS);
 
-    let too_long_note = "가".repeat(MAX_EVIDENCE_NOTE_CHARS + 1);
+    let multibyte = char::from_u32(0xAC00).unwrap().to_string();
+    let too_long_note = multibyte.repeat(MAX_EVIDENCE_NOTE_CHARS + 1);
     assert!(matches!(
         build_import_evidence_note("p.csv", Some(&too_long_note)),
         Err(ScheduleStoreError::Invalid(codes::REASON_INVALID))

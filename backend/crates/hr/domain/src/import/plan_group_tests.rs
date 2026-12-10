@@ -24,8 +24,8 @@ fn rows() -> Vec<crate::import::plan::ImportRow> {
     let mut birth = row("birth", Some("E-7"), "김칠");
     birth.birth_date = Some("모름".into());
     rows.push(birth);
-    let mut exited = row("exited", Some("E-8"), "김팔");
-    exited.status = Some("퇴직".into());
+    let mut exited = row("exited", Some("E-8"), "Exited");
+    exited.status = Some("EXITED".into());
     exited.exit_date = None;
     rows.push(exited);
     rows
