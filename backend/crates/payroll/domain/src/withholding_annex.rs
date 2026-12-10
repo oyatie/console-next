@@ -85,7 +85,8 @@ pub fn simplified_withholding_table_instruments() -> Vec<(EffectivePeriod, Instr
             },
         ),
     ];
-    // The October Annex stays in force into 2027: no amendment effective 2027-01-01 was found.
+    // The 2026-12-03 and 2027-01-01 slices carry a byte-identical Annex 2 file, so the October
+    // Annex stays in force into 2027.
     let in_force = instruments[instruments.len() - 1].1;
     instruments.push((
         EffectivePeriod::new(date!(2027 - 01 - 01), Some(date!(2028 - 01 - 01))),
