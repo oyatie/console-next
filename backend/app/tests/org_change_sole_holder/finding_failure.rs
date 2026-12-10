@@ -4,6 +4,7 @@ use super::*;
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn finding_failure_and_missing_branch_target_never_block_sole_holder_decision(pool: PgPool) {
     let mut w = world(&pool).await;
+    enroll_integrity(&pool, w.org).await;
     sqlx::query("UPDATE org_change_requests SET target_kind='BRANCH', target_ref=$2 WHERE id=$1")
         .bind(w.id)
         .bind(Uuid::new_v4().to_string())
@@ -64,6 +65,7 @@ async fn finding_failure_and_missing_branch_target_never_block_sole_holder_decis
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn finding_read_failure_never_blocks_sole_holder_decision(pool: PgPool) {
     let mut w = world(&pool).await;
+    enroll_integrity(&pool, w.org).await;
     sqlx::query("UPDATE org_change_requests SET target_kind='BRANCH', target_ref=$2 WHERE id=$1")
         .bind(w.id)
         .bind(Uuid::new_v4().to_string())
@@ -94,6 +96,54 @@ async fn finding_read_failure_never_blocks_sole_holder_decision(pool: PgPool) {
     )
     .bind(w.org.as_uuid())
     .bind(w.steps[0].to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn unenrolled_or_opted_out_tenant_writes_no_sole_holder_finding(pool: PgPool) {
+    let mut w = world(&pool).await;
+    let body = command(&pool, &mut w).await;
+    scope_org(
+        w.org,
+        w.store.decide_step_command(w.actor, w.id, w.steps[0], body),
+    )
+    .await
+    .unwrap();
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM governance_findings WHERE org_id=$1 AND entity_id=$2",
+    )
+    .bind(w.org.as_uuid())
+    .bind(w.steps[0].to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
+
+    enroll_integrity(&pool, w.org).await;
+    sqlx::query(
+        "INSERT INTO tenant_setting_overrides (org_id, key, value, set_by, reason_code) \
+         VALUES ($1, 'module.integrity.enabled', 'false'::jsonb, $2, 'TEST')",
+    )
+    .bind(w.org.as_uuid())
+    .bind(w.actor.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let body = command(&pool, &mut w).await;
+    scope_org(
+        w.org,
+        w.store.decide_step_command(w.actor, w.id, w.steps[1], body),
+    )
+    .await
+    .unwrap();
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM governance_findings WHERE org_id=$1 AND entity_id=$2",
+    )
+    .bind(w.org.as_uuid())
+    .bind(w.steps[1].to_string())
     .fetch_one(&pool)
     .await
     .unwrap();

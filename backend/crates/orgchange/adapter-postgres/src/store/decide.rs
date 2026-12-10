@@ -143,6 +143,11 @@ impl PgOrgChangeStore {
                         &entity_id,
                         |sp| {
                             Box::pin(async move {
+                                if !console_platform_db::integrity_module_enabled_in_tx(sp, org)
+                                    .await?
+                                {
+                                    return Ok(());
+                                }
                                 let branch_id = match candidate_branch_id {
                                     Some(candidate) => {
                                         let exists: bool = sqlx::query_scalar(

@@ -5,7 +5,9 @@
 //! and branch scope.
 
 use console_kernel_core::OrgId;
-use console_platform_db::{OpenFinding, run_best_effort_finding_tx, upsert_open_finding_tx};
+use console_platform_db::{
+    OpenFinding, integrity_module_enabled_in_tx, run_best_effort_finding_tx, upsert_open_finding_tx,
+};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use time::Date;
@@ -29,6 +31,9 @@ pub(crate) async fn record_if_self_prepared(
         &entity_id,
         |sp| {
             Box::pin(async move {
+                if !integrity_module_enabled_in_tx(sp, org).await? {
+                    return Ok(());
+                }
                 let entries: i64 = sqlx::query_scalar(
                     "SELECT count(*) FROM attendance_entries e \
                      JOIN attendance_batches b ON b.id = e.batch_id AND b.org_id = e.org_id \

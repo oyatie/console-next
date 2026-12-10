@@ -85,6 +85,44 @@ pub async fn upsert_open_finding_tx(
     Ok(())
 }
 
+/// Check inside an already-armed tenant transaction (or savepoint) whether the
+/// tenant is enrolled in the `integrity` release module and has not opted out
+/// via `module.integrity.enabled`. Mirrors `TenantModule::Integrity` so
+/// self-approval detectors perform zero detection queries and write zero
+/// findings for tenants that have not enabled integrity review.
+pub async fn integrity_module_enabled_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+) -> Result<bool, sqlx::Error> {
+    let enrolled: Option<bool> = sqlx::query_scalar(
+        "SELECT enabled FROM tenant_module_enrollments \
+         WHERE org_id = $1 AND module_key = 'integrity' \
+         ORDER BY revision DESC LIMIT 1",
+    )
+    .bind(*org.as_uuid())
+    .fetch_optional(tx.as_mut())
+    .await?;
+    if enrolled != Some(true) {
+        return Ok(false);
+    }
+    let settings = crate::settings_read::resolve_in_tx(
+        tx.as_mut(),
+        org,
+        &[crate::settings_read::SettingKey::ModuleIntegrityEnabled],
+        None,
+        OffsetDateTime::now_utc(),
+    )
+    .await
+    .map_err(|err| sqlx::Error::Protocol(format!("integrity module setting read failed: {err}")))?;
+    Ok(matches!(
+        settings
+            .get(&crate::settings_read::SettingKey::ModuleIntegrityEnabled)
+            .and_then(|res| res.as_ref().ok())
+            .map(|resolved| resolved.value),
+        Some(crate::settings_read::SettingValue::Bool(true))
+    ))
+}
+
 /// Run best-effort governance finding detection reads and upsert inside a
 /// PostgreSQL `SAVEPOINT` so neither detection reads nor the finding write can
 /// ever refuse, abort, or fail the enclosing decision transaction.
