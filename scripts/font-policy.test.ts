@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { build, createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { build } from "vite";
+import { expect, test } from "vitest";
 
 test("built optional subsets stay within the base font preload budget", async () => {
   const temp = mkdtempSync(resolve("apps/web/.font-test-"));
@@ -48,21 +48,4 @@ test("every face a source stylesheet declares is optional, and only app.css brin
   for (const { file, face } of faces) expect(face, file).toMatch(/font-display:\s*optional/);
   const imports = found.flatMap(({ file, css }) => [...css.matchAll(/@import\s+(?:url\()?["']([^"']+)["']/g)].filter(m => !m[1]!.startsWith(".")).map(m => `${file} ${m[1]}`));
   expect(imports.filter(line => !line.startsWith("apps/web/src/app.css "))).toEqual([]);
-});
-
-// A browser test starts its own dev server without the app's config, so the policy lives in the shared PostCSS config:
-// a face left to swap there lands late under load and moves a screen the test is measuring.
-describe("a dev server without the app's config", () => {
-  let server: ViteDevServer;
-  beforeAll(async () => {
-    server = await createServer({ configFile: false, cacheDir: ".cache/font-policy-test", logLevel: "silent", optimizeDeps: { noDiscovery: true },
-      server: { middlewareMode: true, hmr: false, watch: null } });
-  }, 30_000);
-  afterAll(() => server?.close());
-  test("serves every Pretendard face optional too", async () => {
-    const css = (await server.transformRequest("/apps/web/src/app.css?inline"))?.code ?? "";
-    const displays = [...css.matchAll(/font-display:\s*(\w+)/g)].map(m => m[1]);
-    expect(displays.length).toBeGreaterThanOrEqual(93);
-    expect(displays.filter(display => display !== "optional")).toEqual([]);
-  });
 });

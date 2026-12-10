@@ -14,16 +14,5 @@ export default {
         });
       });
     },
-  }, {
-    // Pretendard's subsets ship font-display: swap. Every server that loads app.css reads this file, a test's own dev
-    // server included, so no face anywhere can swap into a painted screen.
-    postcssPlugin: "optional-pretendard",
-    AtRule: {
-      "font-face": face => {
-        let pretendard = false;
-        face.walkDecls("font-family", d => { pretendard = d.value.includes("Pretendard Variable"); });
-        if (pretendard) face.walkDecls("font-display", d => { d.value = "optional"; });
-      },
-    },
   }],
 };
