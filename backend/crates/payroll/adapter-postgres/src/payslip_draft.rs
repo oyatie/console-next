@@ -260,7 +260,7 @@ pub async fn statutory_citations_for_assessment_in_tx(
                AND code = r.code AND effective_from = r.effective_from \
              ORDER BY revision DESC LIMIT 1 \
          ) p ON TRUE \
-         CROSS JOIN LATERAL (SELECT CASE WHEN r.code IN ('LONG_TERM_CARE_TOTAL','NATIONAL_PENSION_EMPLOYEE','PENSION_STANDARD_INCOME_BAND','HEALTH_INSURANCE_TOTAL','HEALTH_PREMIUM_BAND') THEN $2::date ELSE $1::date END AS applicable_on) dates \
+         CROSS JOIN LATERAL (SELECT CASE WHEN r.code IN ('LONG_TERM_CARE_TOTAL','NATIONAL_PENSION_EMPLOYEE','PENSION_STANDARD_INCOME_BAND','HEALTH_INSURANCE_TOTAL','HEALTH_PREMIUM_BAND','MINIMUM_WAGE') THEN $2::date ELSE $1::date END AS applicable_on) dates \
          WHERE r.effective_from <= dates.applicable_on \
            AND (r.effective_to_exclusive IS NULL OR r.effective_to_exclusive > dates.applicable_on) \
          ORDER BY r.code, r.effective_from",

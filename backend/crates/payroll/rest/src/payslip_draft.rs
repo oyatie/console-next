@@ -197,7 +197,7 @@ async fn get_payslip_draft(
                 let name = employee_display_name_in_tx(tx, employee_id)
                     .await
                     .map_err(RestError::from_store)?;
-                let wage = contract_wage_in_force_in_tx(tx, employee_id, pay_date)
+                let wage = contract_wage_in_force_in_tx(tx, employee_id, period_end)
                     .await
                     .map_err(RestError::from_store)?;
                 let attendance =

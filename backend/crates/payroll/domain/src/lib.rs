@@ -1269,7 +1269,7 @@ pub fn build_statutory_insurance_draft_for_assessment(
     let minimum_wage = check_minimum_wage(
         input.monthly_remuneration_won,
         input.monthly_standard_hours,
-        input.pay_date,
+        assessment_date,
     )?;
     if let Some(code) = minimum_wage.blocker_code() {
         blockers.push(code.to_owned());
@@ -1307,13 +1307,14 @@ pub fn build_statutory_insurance_draft_for_assessment(
     })
 }
 
-/// Minimum Wage Act Article 10 — the comparator `minimum_wage_on` never had.
+/// Minimum Wage Act Article 10 — the comparator `minimum_wage_on` never had. Wages for a
+/// period are judged by the floor in force when the period ends, whenever they are paid.
 pub fn check_minimum_wage(
     monthly_remuneration_won: i64,
     monthly_standard_hours: Option<i32>,
-    pay_date: Date,
+    period_end: Date,
 ) -> Result<MinimumWageCheck, KernelError> {
-    let rate = minimum_wage_on(pay_date)?;
+    let rate = minimum_wage_on(period_end)?;
     let effective_hourly_won =
         monthly_standard_hours.map(|hours| monthly_remuneration_won / i64::from(hours));
     Ok(MinimumWageCheck {
@@ -2834,15 +2835,37 @@ mod tests {
     }
 
     #[test]
+    fn minimum_wage_is_judged_by_the_period_end_not_the_pay_date() {
+        // December worked, paid 2027-01-05: 2,200,000 / 209 = 10,526 won an hour clears
+        // 2026's 10,320 floor though it is below 2027's 10,700.
+        let input = StatutoryInsuranceInput {
+            pay_date: date!(2027 - 01 - 05),
+            monthly_remuneration_won: 2_200_000,
+            pension_standard_monthly_income_won: None,
+            monthly_standard_hours: Some(209),
+        };
+        let draft =
+            build_statutory_insurance_draft_for_assessment(&input, date!(2026 - 12 - 31)).unwrap();
+        assert_eq!(
+            (
+                draft.minimum_wage.hourly_floor_won,
+                draft.minimum_wage.passes
+            ),
+            (10_320, Some(true))
+        );
+        assert!(
+            !draft
+                .blockers
+                .iter()
+                .any(|b| b == "MINIMUM_WAGE_BELOW_FLOOR")
+        );
+    }
+
+    #[test]
     fn half_share_truncates_to_10_won_and_employer_bears_residual() {
-        // The first wage whose health half ends in 5 won: Trunc10 and Round10
-        // differ, and Trunc10 governs.
-        let odd_half = (1_000_000..1_100_000)
-            .find(|gross| {
-                let total = (i128::from(*gross) * 719 / 10_000 / 10) * 10;
-                (total / 2) % 10 != 0
-            })
-            .expect("a 10원-boundary miss must exist in this range");
+        // 1,000,140 × 7.19% = 71,910.07, truncated to 71,910; its half, 35,955, ends in 5
+        // won, so Trunc10 (35,950) and Round10 (35,960) differ, and Trunc10 governs.
+        let odd_half = 1_000_140;
 
         let draft = build_statutory_insurance_draft(&StatutoryInsuranceInput {
             pay_date: date!(2026 - 08 - 10),
@@ -2853,6 +2876,10 @@ mod tests {
         .unwrap();
 
         let health = component(&draft, ContributionCode::HealthInsurance);
+        assert_eq!(
+            (health.total_won, health.employee_won, health.employer_won),
+            (Some(71_910), Some(35_950), Some(35_960))
+        );
         let premium = health.total_won.unwrap();
         assert_eq!(premium / 2 % 10, 5);
         assert_eq!(health.employee_won, Some(premium / 2 - 5));
