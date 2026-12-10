@@ -189,7 +189,7 @@ test("on a desktop a record tab's close and the new-tab button wait for its titl
   await element(add).toBeVisible();
 });
 
-test("on a desktop My desk is the one current link on an employee's own pages a menu link does not hold", async () => {
+test("on a desktop My desk is the one current link on an employee's own pages", async () => {
   const current = () => menu().locator('a[aria-current="page"]');
   await openPhoneShell("LINKED", { width: 1440 });
   // Each page waits for its own screen, so a check never passes on the page before it.
