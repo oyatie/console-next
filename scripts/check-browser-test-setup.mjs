@@ -4,12 +4,30 @@ import ts from "typescript";
 import { sourceFiles } from "./quality/project.mjs";
 
 // Keep cold server, browser and page startup outside Vitest's per-test budget.
+const vitest = (file, text) => /\.test\.tsx?$/.test(file) || /from\s*["']vitest["']/.test(text);
+const callee = node => ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : ts.isIdentifier(node.expression) ? node.expression.text : "";
 const files = process.argv.slice(2);
-if (!files.length) files.push(...sourceFiles(process.cwd(), ["apps/web/src", "scripts", "e2e"]).filter(file => /\.test\.tsx?$/.test(file) || /from\s*["']vitest["']/.test(readFileSync(file, "utf8"))));
+if (!files.length) files.push(...sourceFiles(process.cwd(), ["apps/web/src", "scripts", "e2e"]).filter(file => { const text = readFileSync(file, "utf8"); return vitest(file, text) || text.includes("createServer"); }));
 const problems = new Set();
 for (const file of files) {
-  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+  const text = readFileSync(file, "utf8");
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   if (source.parseDiagnostics.length) throw new Error(`browser-setup: cannot parse ${file}`);
+  // A private prebundle list missed packages and re-ran the optimizer mid-file, so every page-serving test server shares one.
+  const serves = node => {
+    const options = ts.isCallExpression(node) && callee(node) === "createServer" ? node.arguments[0] : undefined;
+    const option = name => options.properties.find(property => property.name?.text === name)?.initializer;
+    if (options && ts.isObjectLiteralExpression(options) && option("configFile")?.kind === ts.SyntaxKind.FalseKeyword) {
+      const deps = option("optimizeDeps");
+      const at = `${file}:${source.getLineAndCharacterOfPosition((deps ?? node).getStart(source)).line + 1}`;
+      const shared = deps && (ts.isIdentifier(deps) && deps.text === "browserTestOptimizeDeps" || ts.isObjectLiteralExpression(deps) && deps.properties.some(property => ts.isSpreadAssignment(property) && ts.isIdentifier(property.expression) && property.expression.text === "browserTestOptimizeDeps"));
+      if (!shared) problems.add(`${at}: a configFile: false test server must take optimizeDeps from browserTestOptimizeDeps`);
+      else if (ts.isObjectLiteralExpression(deps) && deps.properties.some(property => property.name?.text === "entries")) problems.add(`${at}: optimizeDeps.entries is never read with discovery off; list the package in browserTestOptimizeDeps.include`);
+    }
+    ts.forEachChild(node, serves);
+  };
+  serves(source);
+  if (!vitest(file, text)) continue;
   const hooks = new Set(["beforeAll"]);
   const functions = new Map();
   const collect = node => {
@@ -40,8 +58,7 @@ for (const file of files) {
         body(node.arguments[0], node.arguments.length > 1 && node.arguments[1].getText(source) !== "undefined");
         return;
       }
-      const name = ts.isPropertyAccessExpression(call) ? call.name.text : ts.isIdentifier(call) ? call.text : "";
-      if (/^(createServer|launch|launchPersistentContext|newContext|newPage)$/.test(name) && !safe) {
+      if (/^(createServer|launch|launchPersistentContext|newContext|newPage)$/.test(callee(node)) && !safe) {
         const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
         problems.add(`${file}:${line}: browser startup must run in beforeAll with an explicit hook timeout`);
       }

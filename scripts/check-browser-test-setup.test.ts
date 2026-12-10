@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 
-function check(source: string) {
+function check(source: string, name = "planted.test.ts") {
   const dir = mkdtempSync(join(tmpdir(), "browser-setup-"));
   try {
-    const file = join(dir, "planted.test.ts");
+    const file = join(dir, name);
     writeFileSync(file, source);
     return spawnSync(process.execPath, [resolve("scripts/check-browser-test-setup.mjs"), file], { encoding: "utf8" });
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -48,6 +48,27 @@ test("exported harnesses register timed setup hooks", () => {
     beforeAll(async () => { await chromium.launch(); await browser.newPage(); }, 60000);
   }`);
   expect(result.status, result.stderr).toBe(0);
+});
+
+test.each([
+  "browserTestOptimizeDeps",
+  `{ ...browserTestOptimizeDeps, include: [...browserTestOptimizeDeps.include!, "@console/i18n"] }`,
+])("a test server takes the shared prebundle list: %s", (deps) => {
+  const result = check(`import { beforeAll } from 'vitest';
+    beforeAll(async () => { await createServer({ configFile: false, optimizeDeps: ${deps} }); await createServer({ configFile: "apps/web/vite.config.ts" }); }, 60000);`);
+  expect(result.status, result.stderr).toBe(0);
+});
+
+test.each([
+  ["planted.test.ts", `import { beforeAll } from 'vitest'; beforeAll(async () => { await createServer({ configFile: false, optimizeDeps: { include: ["react"] } }); }, 60000);`, "must take optimizeDeps from browserTestOptimizeDeps"],
+  ["planted.test.ts", `import { beforeAll } from 'vitest'; beforeAll(async () => { await createServer({ configFile: false, cacheDir: ".cache/x" }); }, 60000);`, "must take optimizeDeps from browserTestOptimizeDeps"],
+  ["planted.spec.ts", `test.beforeAll(async () => { server = await createServer({ configFile: false, optimizeDeps: { include: ["react", "react/jsx-runtime"] } }); });`, "must take optimizeDeps from browserTestOptimizeDeps"],
+  ["planted.test.ts", `import { beforeAll } from 'vitest'; beforeAll(async () => { await createServer({ configFile: false, optimizeDeps: { ...browserTestOptimizeDeps, entries: ["fixture.tsx"] } }); }, 60000);`, "optimizeDeps.entries is never read with discovery off"],
+])("refuses a test server off the shared prebundle list: %s %s", (name, source, problem) => {
+  const result = check(source, name);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(problem);
+  expect(result.stderr).not.toContain("browser startup must run in beforeAll");
 });
 
 test("all browser-backed Vitest suites keep startup outside the test budget", () => {
