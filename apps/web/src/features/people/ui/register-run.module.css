@@ -15,15 +15,15 @@
   /* At 1440 px the rows fit beside the Console's batch panel (a 1000 px column, as on its board) and above Classic's side
      cards; in a narrower column they scroll inside their frame. */
   .wrap :global(.table) { table-layout: fixed; min-width: 62rem; }
-  /* #, name, birth, number, type, place, start, phone, position, pay, save, wide enough for its Ctrl+↵ cap. */
+  /* #, name, birth, number, type, place, start, phone, position, pay, save, wide enough for "Register Ctrl+↵". */
   .wrap :global(.table) th:nth-child(1) { width: 3.5%; }
   .wrap :global(.table) th:nth-child(2), .wrap :global(.table) th:nth-child(4), .wrap :global(.table) th:nth-child(10) { width: 8.5%; }
   .wrap :global(.table) th:nth-child(3), .wrap :global(.table) th:nth-child(7) { width: 9.5%; }
   .wrap :global(.table) th:nth-child(5) { width: 9%; }
-  .wrap :global(.table) th:nth-child(6) { width: 12%; }
-  .wrap :global(.table) th:nth-child(8) { width: 11%; }
+  .wrap :global(.table) th:nth-child(6) { width: 10.5%; }
+  .wrap :global(.table) th:nth-child(8) { width: 10%; }
   .wrap :global(.table) th:nth-child(9) { width: 7%; }
-  .wrap :global(.table) th:nth-child(11) { width: 13%; }
+  .wrap :global(.table) th:nth-child(11) { width: 15.5%; }
   .wrap :global(.table) td { vertical-align: middle; }
   .wrap td:last-child { --cell-px: var(--space-1); }
 }

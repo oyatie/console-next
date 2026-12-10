@@ -64,13 +64,15 @@ test("in both catalogs the row save's name starts with the word it shows", async
   }
 });
 
-// The Ctrl cap is wider than ⌘, and the actions column is tightest at the table's least width, which 900 px reaches.
-const FIT_CASES = [1440, 900].flatMap(width => ["case=run", "case=run&look=console"].map(at => ({ width, at })));
+// The Ctrl cap is wider than ⌘ and the English word than the Korean; the actions column is tightest at the table's
+// least width, which 900 px reaches.
+const FIT_CASES = [1440, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run", "case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
 test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with either cap ($at)", async ({ width, at }) => {
   await page.setViewportSize({ width, height: 900 });
   const measure = async (platform: string) => {
     await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?${at}&platform=${platform}`);
-    const save = page.getByRole("button", { name: t("register.run.save"), exact: true });
+    // The one button in a table row with a key cap is the entry row's save, in either catalog.
+    const save = page.locator("tr button:has(kbd)");
     await save.locator("kbd").waitFor();
     await page.evaluate(() => document.fonts.ready);
     return save.evaluate(button => {

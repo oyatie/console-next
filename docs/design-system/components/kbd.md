@@ -119,8 +119,8 @@ Known gaps:
   the chips gallery. The people key map is drawn with the other `Kbd`: its entries write `Mod+` and `people-jump.tsx`
   names the key through `modHint`. `register-keys.browser.test.tsx` checks the register hints on Windows and on a Mac
   in both looks, and that the wider caps stay inside their buttons at 390 px and 1440 px. The entry row's save column
-  is sized for `Ctrl+↵` at the table's least width; the same file checks that every control of the row stays inside
-  its cell with either cap, at 1440 px and at 900 px. The browser tests of `ActionGrid`, the people key map and the
+  is sized for the English word with `Ctrl+↵` at the table's least width; the same file checks that every control of
+  the row stays inside its cell with either cap and in either catalog, at 1440 px and at 900 px. The browser tests of `ActionGrid`, the people key map and the
   Console day board check their caps and chords on Windows and on a Mac.
 - There are two components with this name. `ui/record/record-section.tsx` exports another `Kbd`, which takes `k`
   instead of `keys` and has its own, smaller look in `record.module.css`. Outside tests and gallery files,
