@@ -59,6 +59,7 @@ export function StartPick({ value, onChange, today, tried }: { value: Start; onC
           onChange={(date) => onChange({ ...value, date })}
           today={today}
           min={today}
+          minReason={t("accessGrants.start.date.missing")}
           error={tried && startProblem(value, today) ? t("accessGrants.start.date.missing") : undefined}
         />
       )}

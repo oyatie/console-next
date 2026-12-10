@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Ban } from "lucide-react";
+import { modHint } from "../../lib/mod-hint";
 import { isImeKey } from "../../lib/pure/ime";
 import { singleKey } from "../../lib/pure/keys";
 import { singleKeysOn } from "../../lib/prefs";
@@ -42,8 +43,9 @@ export function ActionGrid({ label, head, groups, tail, foot, onPick, onClose }:
     const key = (e: KeyboardEvent) => {
       const { all: items, onPick: pick, onClose: close } = latest.current;
       if (e.key === "Escape" && !isImeKey(e)) return close();
-      if (e.altKey || e.ctrlKey || e.isComposing || (singleKey(e) && !singleKeysOn())) return;
-      const chord = e.metaKey ? `⌘${e.key.toUpperCase()}` : e.key.toUpperCase();
+      if (e.altKey || e.isComposing || (singleKey(e) && !singleKeysOn())) return;
+      // Command or Control, as every Mod chord takes; the item's cap names it as modHint does.
+      const chord = e.metaKey || e.ctrlKey ? modHint(e.key.toUpperCase()) : e.key.toUpperCase();
       const hit = items.find((i) => i.keys === chord && !i.disabled);
       if (!hit) return;
       e.preventDefault();

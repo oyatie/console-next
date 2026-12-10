@@ -11,8 +11,8 @@ type Shown = { page?: InboxPage; at: number };
 
 // Off the queue pages the count is a background read with a key of its own: a command there re-reads the page first
 // and the count a moment later (lib/query), so the header never adds a heavy read to the page's own.
-export const countRead = { ...cursorRead<InboxPage>("/api/v1/me/action-inbox", { filter: "turn", background: true }, cursor =>
-  unwrap(api.GET("/api/v1/me/action-inbox", { params: { query: { filter: "turn", cursor } } } as never)) as Promise<InboxPage>), meta: { background: true } };
+export const countRead = { ...cursorRead<InboxPage>("/api/v1/me/action-inbox", { filter: "turn", background: true }, (cursor, signal) =>
+  unwrap(api.GET("/api/v1/me/action-inbox", { params: { query: { filter: "turn", cursor } }, signal } as never)) as Promise<InboxPage>), meta: { background: true } };
 
 /** The answer a count shows next: a newer one replaces it; another key's older cached copy, or placeholder data, never does. */
 export const newest = (shown: Shown, read: InboxRead): Shown =>

@@ -109,9 +109,9 @@ pub(crate) async fn update_console_rollout_org_flag(
     Ok(Json(status))
 }
 
-/// The Classic kill switch is the operator's dormant emergency lever, set directly in
-/// `org_runtime_flags` (see the operations runbook) and never through the product: the
-/// operation stays in the API surface for released clients and refuses every principal.
+/// Classic is retired, so the kill switch changes no screen. The operation stays in the API
+/// surface for released clients and refuses every principal; the rollout and workspace reads
+/// still report a flag stored in `org_runtime_flags`.
 pub(crate) async fn update_console_legacy_kill_switch(
     State(state): State<IdentityRestState>,
     principal: Option<Extension<Principal>>,
@@ -120,6 +120,6 @@ pub(crate) async fn update_console_legacy_kill_switch(
 ) -> Result<Json<ConsoleRolloutResponse>, RestError> {
     resolve_request_principal(&state, principal, &headers).await?;
     Err(RestError::forbidden(
-        "the console kill switch is set by the operator, not through the product",
+        "Classic is retired; the console kill switch changes no screen",
     ))
 }

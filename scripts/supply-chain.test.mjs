@@ -192,6 +192,52 @@ test("each Rust gate propagates a tool failure", () => {
   }
 });
 
+test("npm audit gates fail on an npm failure and leave findings to the exception checker", () => {
+  const job = security();
+  const [production, full] = ["npm audit: production dependencies, no exceptions", "npm audit: all dependencies, development exceptions only"]
+    .map((name) => job.steps.find((s) => s.name === name));
+  const proof = job.steps.find((s) => s.run === "node --test scripts/check-node-audit-exceptions.test.mjs");
+  for (const step of [proof, production, full]) assert.equal(step?.if, "${{ !cancelled() }}", "npm gates report independently of the Rust gates");
+  // Command-line flags outrank .npmrc and npm_config_* settings that would audit offline, ask another registry or drop
+  // development dependencies: each of those yields a well-formed report with no findings. No flag outranks a project
+  // .npmrc that narrows the tree (workspaces, optional, omit), so every npm audit step refuses one before it runs.
+  const guard = 'test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }\n';
+  const signatures = workflow.jobs.web.steps.find((s) => s.name === "Verify npm registry signatures and provenance");
+  assert.equal(signatures?.run, `${guard}npm audit signatures\n`);
+  const pinned = "--offline=false --registry=https://registry.npmjs.org/ --audit-level=none --json > ";
+  assert.ok(production.run.startsWith(`${guard}npm audit --package-lock-only --omit=dev ${pinned}`), production.run);
+  assert.ok(full.run.startsWith(`${guard}npm audit --package-lock-only --include=dev ${pinned}`), full.run);
+  const root = mkdtempSync(path.join(tmpdir(), "npm-audit-"));
+  try {
+    for (const dir of ["bin", "scripts", "security"]) mkdirSync(path.join(root, dir));
+    writeFileSync(path.join(root, "scripts/check-node-audit-exceptions.mjs"), read("scripts/check-node-audit-exceptions.mjs"));
+    writeFileSync(path.join(root, "package-lock.json"), JSON.stringify({ packages: { "node_modules/pkg": { version: "1.0.0" } } }));
+    writeFileSync(path.join(root, "bin/npm"), '#!/bin/sh\nprintf "%s" "$NPM_REPORT"\nexit "$NPM_EXIT"\n', { mode: 0o755 });
+    const clean = { auditReportVersion: 2, vulnerabilities: {}, metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0, total: 0 } } };
+    const high = { ...clean, vulnerabilities: { pkg: { severity: "high", via: [{ url: "https://github.com/advisories/GHSA-aaaa-bbbb-cccc" }], nodes: ["node_modules/pkg"] } } };
+    const run = (step, report, entries = [], exit = 0) => {
+      writeFileSync(path.join(root, "security/node-audit-exceptions.json"), JSON.stringify({ schema_version: "node-audit-exceptions-v1", entries }));
+      return spawnSync("bash", ["-e", "-o", "pipefail", "-c", step.run], { cwd: root, encoding: "utf8", env: {
+        ...process.env, PATH: `${root}/bin:${process.env.PATH}`, RUNNER_TEMP: root, NPM_REPORT: JSON.stringify(report), NPM_EXIT: String(exit),
+      } }).status;
+    };
+    for (const step of [production, full]) {
+      assert.equal(run(step, clean), 0);
+      assert.equal(run(step, clean, [], 1), 1, "an npm audit failure fails the step even when its output parses as clean");
+      assert.equal(run(step, high), 1);
+      writeFileSync(path.join(root, ".npmrc"), "workspaces=false\n");
+      assert.equal(run(step, clean), 1, "a project .npmrc fails the step before npm audits a narrowed tree");
+      rmSync(path.join(root, ".npmrc"));
+    }
+    const exception = { advisory: "GHSA-aaaa-bbbb-cccc", package: "pkg", version: "1.0.0", path: "node_modules/pkg", scope: "dev-codegen", owner: "o",
+      tracking: "t", rationale: "r", trivy_statement: "s", expires_on: new Date(Date.now() + 864e5).toISOString().slice(0, 10) };
+    assert.equal(run(production, high, [exception]), 1, "production admits no exception");
+    assert.equal(run(full, high, [exception]), 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("affected paths uses full history, the event base and the checked-out merge commit", () => {
   const affected = workflow.jobs.affected;
   assert.ok(affected);
@@ -325,7 +371,8 @@ test("the shipped image stage builds on images.runtime, the reviewed Distroless 
   const runtime = dockerfileStages(read(file), file).at(-1);
   assert.equal(runtime?.image, "${RUNTIME_IMAGE}", "the shipped stage must build on images.runtime");
   assert.equal(runtime.platform, undefined, "the shipped stage must take the build's target platform");
-  // Image vulnerability scans run on merge_group candidates and dev pushes. Update this reviewed digest with the build pin so regressions fail before merge.
+  // Update this reviewed digest with the build pin. The merge_group image scan reports a regression early but only
+  // advises; the dev-push scan, which promotion requires to be green, is what keeps it from release.
   assert.equal(versions.images.runtime, "gcr.io/distroless/cc-debian13@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea");
 });
 
@@ -334,16 +381,12 @@ test("platform workflow separates runtime image SBOM from workspace lockfiles ac
   const publishSteps = platform.jobs.publish.steps;
   const publishRun = publishSteps.find((s) => s.id === "image")?.run ?? "";
   assert.match(publishRun, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-amd64\.json \.tmp\/sbom-arm64\.json \.tmp\/sbom\.json/);
-  assert.doesNotMatch(publishRun, /sbom\.mjs[^\n]*(?:sbom-rust|sbom-npm)[^\n]*\.tmp\/sbom\.json/);
-  assert.match(publishRun, /syft "file:backend\/Cargo\.lock" -o spdx-json=\.tmp\/sbom-rust\.json/);
-  assert.match(publishRun, /syft "file:package-lock\.json" -o spdx-json=\.tmp\/sbom-npm\.json/);
-  assert.match(publishRun, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-rust\.json \.tmp\/sbom-npm\.json \.tmp\/source-sbom\.json/);
-  assert.ok(publishSteps.some((s) => s.uses?.startsWith("actions/upload-artifact@") && s.with?.name === "source-sbom" && s.with?.path === ".tmp/source-sbom.json"));
+  assert.doesNotMatch(publishRun, /Cargo\.lock|package-lock\.json/);
   const scan = platform.jobs.scan;
   assert.ok(scan, "platform.yml must define the image vulnerability scan job");
   assert.match(scan.if, /github\.event_name == 'merge_group' && needs\.build\.result == 'success'/);
   assert.ok(scan.steps.some((s) => s.if === "github.event_name == 'merge_group'" && s.run?.includes('grype "sbom:.tmp/sbom/candidate-image.json" --only-fixed --fail-on high') && !s.run?.includes("Cargo.lock") && !s.run?.includes("package-lock.json")));
-  assert.ok(!scan.steps.some((s) => s.run?.includes('grype "sbom:.tmp/sbom/source.json"')), "source lockfiles are already covered by npm audit and cargo deny/audit");
+  assert.ok(!scan.steps.some((s) => s.run?.includes('grype "sbom:.tmp/sbom/source.json"')), "source lockfiles are audited by ci.yml's supply-chain job (npm audit, cargo deny and cargo audit), not by grype");
 });
 
 test("security workflow templates use the shared Node major", () => {

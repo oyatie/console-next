@@ -14,12 +14,12 @@ import { LongTable } from "../../../ui/long-table/long-table";
 import { Pager } from "../../../ui/pager";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { cyclesQuery } from "../api";
-import { PAGE_SIZE, stages } from "../domain/cycles";
+import { PAGE_SIZE, stages, type CycleStage } from "../domain/cycles";
 
-const route = getRouteApi("/app/evaluation");
+const route = getRouteApi("/app/evaluation" as never);
 
 export function EvaluationCycles() {
-  const { page = 0, stage } = route.useSearch();
+  const { page = 0, stage } = route.useSearch() as { page?: number; stage?: CycleStage };
   const navigate = route.useNavigate();
   const canCreate = useServedCapability("served_evaluation_cycle_create");
   const query = useQuery(cyclesQuery(stage, page));
@@ -29,14 +29,14 @@ export function EvaluationCycles() {
   const title = t("evaluation.title");
   const setPage = (page: number) => {
     select(undefined);
-    void navigate({ search: { page: page || undefined, stage }, replace: true });
+    void navigate({ search: { page: page || undefined, stage } as never, replace: true });
   };
   return <ListRecord q={query} head={{ title, titleId: "evaluation-cycles-title", actions: canCreate &&
-    <Link to="/evaluation/new" className={buttonClass("primary")}>{t("evaluation.create")}</Link> }}
+    <Link to={"/evaluation/new" as never} className={buttonClass("primary")}>{t("evaluation.create")}</Link> }}
     filters={<Field label={t("evaluation.stage")} required={null}>{p =>
       <SelectInput {...p} value={stage ?? ""} onChange={e => {
         select(undefined);
-        void navigate({ search: { stage: stages.find(value => value === e.target.value) }, replace: true });
+        void navigate({ search: { stage: stages.find(value => value === e.target.value) } as never, replace: true });
       }}>
         <option value="">{t("evaluation.active")}</option>
         {stages.map(s => <option key={s} value={s}>{t(`evaluation.stage.${s}`)}</option>)}
@@ -51,7 +51,7 @@ export function EvaluationCycles() {
         { id: "stage", header: t("evaluation.stage"), card: "status", cell: row => t(`evaluation.stage.${row.stage}`) },
       ]} />}
     record={record && { id: record.id, title: record.name, label: t("evaluation.progress"), onClose: () => select(undefined),
-      children: <><Link to="/evaluation/cycles/$cycleId" params={{ cycleId: record.id }}>{t("evaluation.details")}</Link><KeyValue items={[
+      children: <><Link to={"/evaluation/cycles/$cycleId" as never} params={{ cycleId: record.id } as never}>{t("evaluation.details")}</Link><KeyValue items={[
         { key: "subjects", label: t("evaluation.subjects"), value: record.subjects_total },
         { key: "self", label: t("evaluation.self"), value: record.self_submitted },
         { key: "manager", label: t("evaluation.manager"), value: record.manager_submitted },

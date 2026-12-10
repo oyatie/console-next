@@ -20,6 +20,8 @@ const lock = JSON.parse(readFileSync(resolve(root, lockPath), "utf8"));
 if (!Number.isInteger(report.auditReportVersion) || typeof report.vulnerabilities !== "object" || report.vulnerabilities === null || typeof report.metadata?.vulnerabilities !== "object") {
   throw new Error("npm audit report is incomplete; refusing to treat an audit execution failure as clean");
 }
+// Another report shape could carry its findings where this gate does not look, so it is refused rather than read as clean.
+if (report.auditReportVersion !== 2) throw new Error(`npm audit report version ${report.auditReportVersion} is not 2; refusing a shape this gate does not read`);
 if (registry.schema_version !== "node-audit-exceptions-v1" || !Array.isArray(registry.entries)) {
   throw new Error("node audit exception registry must be node-audit-exceptions-v1 with an entries array");
 }
@@ -47,27 +49,52 @@ for (const [index, entry] of registry.entries.entries()) {
 const vulnerabilities = report.vulnerabilities ?? {};
 const directFindings = [];
 const unmatchableFindings = [];
+const grounded = new Set();
+const dependents = [];
 for (const [name, vulnerability] of Object.entries(vulnerabilities)) {
+  if (!["info", "low", "moderate", "high", "critical"].includes(vulnerability.severity)) {
+    failures.push(`unknown severity ${JSON.stringify(vulnerability.severity)}: ${name}; refusing to read it as below high`);
+    continue;
+  }
   if (!["high", "critical"].includes(vulnerability.severity)) continue;
-  const advisories = (Array.isArray(vulnerability.via) ? vulnerability.via : [])
-    .filter((via) => typeof via === "object" && via !== null && typeof via.url === "string")
-    .map((via) => via.url.match(/GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}/i)?.[0])
-    .filter(Boolean);
+  const via = Array.isArray(vulnerability.via) ? vulnerability.via : [];
+  const advisories = via
+    .filter((cause) => typeof cause === "object" && cause !== null)
+    .map((cause) => String(cause.url ?? "").match(/GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}/i)?.[0]);
   const paths = (Array.isArray(vulnerability.nodes) ? vulnerability.nodes : [])
     .filter((path) => typeof path === "string" && path.trim());
-  if (!advisories.length || !paths.length) {
+  if (!paths.length || advisories.some((advisory) => !advisory)) {
     unmatchableFindings.push({ package: name, severity: vulnerability.severity });
     continue;
   }
+  if (!advisories.length) {
+    dependents.push({ name, via, severity: vulnerability.severity });
+    continue;
+  }
+  grounded.add(name);
   for (const advisory of advisories) {
     for (const path of paths) directFindings.push({ advisory, package: name, path, severity: vulnerability.severity });
   }
 }
+// npm repeats a dependency's severity on each dependent and names the dependency in `via`. A dependent has no
+// advisory of its own, so it passes only through a high or critical named cause that does; a cycle never does.
+for (let added = true; added;) {
+  added = false;
+  for (const { name, via } of dependents) {
+    if (grounded.has(name) || !via.some((cause) => typeof cause === "string" && grounded.has(cause))) continue;
+    grounded.add(name);
+    added = true;
+  }
+}
+for (const { name, severity } of dependents) if (!grounded.has(name)) unmatchableFindings.push({ package: name, severity });
 if (mode === "production") {
   if (directFindings.length || Object.values(vulnerabilities).some((v) => ["high", "critical"].includes(v.severity))) failures.push("production npm audit contains HIGH/CRITICAL findings; exceptions are forbidden");
+  const { high, critical } = report.metadata.vulnerabilities;
+  if (!Number.isInteger(high) || !Number.isInteger(critical)) failures.push("production npm audit metadata lacks its high and critical counts");
+  else if (high + critical > 0) failures.push(`production npm audit counts ${high + critical} HIGH/CRITICAL findings; exceptions are forbidden`);
 } else {
   for (const finding of unmatchableFindings) {
-    failures.push(`unmatchable ${finding.severity} vulnerability: ${finding.package} lacks an exact structured GHSA and lockfile path`);
+    failures.push(`unmatchable ${finding.severity} vulnerability: ${finding.package} lacks an exact structured GHSA and lockfile path, itself or through a high or critical named cause`);
   }
   for (const finding of directFindings) {
     const version = packages && Object.hasOwn(packages, finding.path)

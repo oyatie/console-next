@@ -15,9 +15,9 @@ import { rentalQuery, unitQuery } from "../api/rentals";
 import { transitions } from "../domain/transitions";
 import { RentalTransition } from "./rental-transitions";
 import { useEquipmentPermissions } from "./use-permissions";
-const route = getRouteApi("/app/equipment-3r/rental-cases/$caseId");
+const route = getRouteApi("/app/equipment-3r/rental-cases/$caseId" as never);
 export function RentalRecord() {
-  const { caseId } = route.useParams();
+  const { caseId } = route.useParams() as { caseId: string };
   return <Case key={caseId} id={caseId} />;
 }
 function Case({ id }: { id: string }) {

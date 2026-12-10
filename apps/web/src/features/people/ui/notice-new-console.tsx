@@ -7,6 +7,7 @@ import { fmtDate } from "@console/i18n/format";
 import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
 import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
+import { modHint } from "../../../lib/mod-hint";
 import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { DateField } from "../../../ui/date/date-field";
@@ -210,7 +211,7 @@ export function NoticeNewConsole({
         !gaps.events ? (
           <Button variant="primary" aria-disabled={pending || undefined} onClick={onSubmit}>
             {t("notice.new.title")}
-            <Kbd keys="⌘↵" />
+            <Kbd keys={modHint("↵")} />
           </Button>
         ) : null
       }

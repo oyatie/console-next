@@ -4,6 +4,7 @@ import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { FORMATS } from "../../../lib/pure/formats";
 import { label } from "../../../lib/labels";
+import { modHint } from "../../../lib/mod-hint";
 import { Button } from "../../../ui/button/button";
 import { DateInput } from "../../../ui/date/date-input";
 import { TextInput } from "../../../ui/field/field";
@@ -126,7 +127,7 @@ export function RunTable(p: Props) {
         l.kind === "done" ? (
           l.undone ? <span className={s.n}>{t("register.run.undone")}</span> : p.undoable ? <Button variant="ghost" aria-label={t("register.run.undoOf", { name: l.name })} onClick={() => p.onUndo(l)}>{t("register.run.undo")}</Button> : null
         ) : (
-          <Button variant="primary" aria-label={t("register.run.save")} onClick={p.onSave}>{t("register.run.submit")} <Kbd keys="⌘↵" /></Button>
+          <Button variant="primary" aria-label={t("register.run.save")} onClick={p.onSave}>{t("register.run.submit")} <Kbd keys={modHint("↵")} /></Button>
         ),
     },
   ];

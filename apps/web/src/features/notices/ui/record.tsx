@@ -19,7 +19,7 @@ import { NoticeComposer, type Action } from "./composer";
 
 import styles from "./record.module.css";
 
-const route = getRouteApi("/app/notices/$id");
+const route = getRouteApi("/app/notices/$id" as never);
 function actions(row: Notice, manage: boolean): Action[] {
   if (noticeStatus(row) === "draft") return manage ? ["edit","publish","discard"] : [];
   if (noticeStatus(row) !== "published") return [];
@@ -44,7 +44,7 @@ function Acknowledgments({ id }: { id: string }) {
   </RecordPaneSection>;
 }
 
-export function NoticeRecord() { const { id } = route.useParams(); return <Publication key={id} id={id} />; }
+export function NoticeRecord() { const { id } = route.useParams() as { id: string }; return <Publication key={id} id={id} />; }
 function Publication({ id }: { id: string }) {
   const query = useQuery(detail(id));
   const row = query.data;
@@ -54,7 +54,7 @@ function Publication({ id }: { id: string }) {
   const [receipt, received] = useState("");
   const choices = row ? actions(row,manage) : [];
   return <RecordPattern q={query} head={{ title: t("bulletin.noun"), recordTitle: row?.title, titleId: "notice-record" }}
-    back={{ to: "/notices", label: t("bulletin.title") }}
+    back={{ to: "/notices" as never, label: t("bulletin.title") }}
     sections={row && <>
       <RecordPaneSection title={t("bulletin.body")}><p className={styles.body}>{row.body}</p></RecordPaneSection>
       <RecordPaneSection title={t("bulletin.details")}><KeyValue items={[
@@ -69,8 +69,8 @@ function Publication({ id }: { id: string }) {
         ...(row.change_reason && (!row.correction_reason || noticeStatus(row) !== "published") ? [{ key: "reason", label: t("bulletin.reason"), value: row.change_reason }] : []),
       ]} />{choices.map(kind => <Button key={kind} onClick={() => setIntent({ kind, row, generation: 0 })}>{t(`bulletin.action.${kind}`)}</Button>)}</RecordPaneSection>
       {(row.predecessor_id || row.successor_id) && <RecordPaneSection title={t("bulletin.versions")}>
-        {row.predecessor_id && <Link to="/notices/$id" params={{ id: row.predecessor_id }}>{t("bulletin.previous")}</Link>}
-        {row.successor_id && <Link to="/notices/$id" params={{ id: row.successor_id }}>{t("bulletin.next")}</Link>}
+        {row.predecessor_id && <Link to={"/notices/$id" as never} params={{ id: row.predecessor_id } as never}>{t("bulletin.previous")}</Link>}
+        {row.successor_id && <Link to={"/notices/$id" as never} params={{ id: row.successor_id } as never}>{t("bulletin.next")}</Link>}
       </RecordPaneSection>}
       {manage && !!row.published_at && <Acknowledgments key={row.id} id={row.id} />}
     </>}
@@ -82,6 +82,6 @@ function Publication({ id }: { id: string }) {
       onClose={() => setIntent(undefined)} onSaved={async saved => {
         setIntent(undefined); received(t(`bulletin.applied.${intent.kind}`));
         if (intent.kind === "correct") { const successor = saved?.id ?? (await query.refetch()).data?.successor_id;
-          if (successor) void navigate({ to: "/notices/$id", params: { id: successor } }); }
+          if (successor) void navigate({ to: "/notices/$id" as never, params: { id: successor } as never }); }
       }} />} />;
 }

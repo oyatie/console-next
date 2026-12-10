@@ -40,7 +40,7 @@ export const holidaysQuery = (year: number) => get("/api/v1/attendance/holidays"
 /** OPEN exceptions use the endpoint's offset contract, not the month grid's cursor contract. */
 export const exceptionsQuery = (month: string, branch_id?: string) => ({
   ...get("/api/v1/attendance/exceptions", { params: { query: { month, branch_id, status: "OPEN" } } }),
-  queryFn: ({ pageParam }: { pageParam: number }) => get("/api/v1/attendance/exceptions", { params: { query: { month, branch_id, status: "OPEN", offset: pageParam } } }).queryFn(),
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) => get("/api/v1/attendance/exceptions", { params: { query: { month, branch_id, status: "OPEN", offset: pageParam } } }).queryFn({ signal }),
   initialPageParam: 0,
   getNextPageParam: (page: S["AttendanceExceptionPage"]) => page.items.length > 0 && page.offset + page.items.length < page.total ? page.offset + page.items.length : undefined,
 });
@@ -118,12 +118,12 @@ export const dayBoardQuery = (
     ...(legal_entity_id ? { legal_entity_id } : {}),
   };
   const board = get("/api/v1/attendance/days", { params: { query: query as DayBoardQuery } });
-  return { ...board, queryFn: async (): Promise<DayBoard> => {
-    try { return await board.queryFn(); }
+  return { ...board, queryFn: async (context?: { signal?: AbortSignal }): Promise<DayBoard> => {
+    try { return await board.queryFn(context); }
     catch (error) {
       // N-1 servers reject unknown query fields; retry once with their existing request shape.
       if (!rows || !(error instanceof ApiError) || error.status !== 400 || error.code !== "invalid_query") throw error;
-      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: undefined } as DayBoardQuery } }).queryFn();
+      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: undefined } as DayBoardQuery } }).queryFn(context);
     }
   } };
 };

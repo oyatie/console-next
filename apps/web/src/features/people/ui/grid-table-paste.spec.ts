@@ -118,7 +118,7 @@ for (const [width, locale] of [[1440, "en"], [390, "ko"]] as const) {
       await expect(banner).toHaveText("Not pasted · 1 outside the grid");
       await expect(announcer).toHaveText("Not pasted · 1 outside the grid");
     } else {
-      const pasteVerb = (await page.locator("#gallery-grid-table button").filter({ hasText: "⌘V" }).innerText()).trim().slice(0, 3);
+      const pasteVerb = (await page.locator("#gallery-grid-table button").filter({ hasText: /(⌘|Ctrl\+)V/ }).innerText()).trim().slice(0, 3);
       const notice = (await banner.innerText()).trim();
       expect(notice.startsWith(pasteVerb)).toBe(true);
       expect(notice).toContain("1");

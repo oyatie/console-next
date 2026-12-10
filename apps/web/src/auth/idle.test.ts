@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { api, interactionHeaders, lastTouch, session } from "@console/api";
 import { ACTIVITY_REPORT_MS, idleCutoff, lastActive, watchSession } from "./idle";
 import { draftKey, readDraft, syncDraftPrincipal } from "../lib/react/use-draft";
+import { readRecentDestinations, recordRecentDestination } from "../shell/recent-destinations";
 
 const MIN = 60_000;
 const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub, org: "o1", roles: ["HR_ADMIN"], platform: false, read_only: false })).replace(/=+$/, "")}.s`;
@@ -85,6 +86,27 @@ test("anonymous expiry keeps public screens, and sign-out is one principal trans
   session.expire();
   expect(signedOut).toHaveBeenCalledTimes(1);
   expect(qc.clear).toHaveBeenCalledTimes(2);
+});
+
+test("recent destinations belong to one account: a sign-out or another account in this tab forgets them, a lapse does not", () => {
+  vi.stubGlobal("document", { addEventListener: vi.fn() });
+  vi.stubGlobal("location", { assign: vi.fn() });
+  session.set(null);
+  watchSession({ clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) } as unknown as QueryClient, vi.fn());
+
+  session.set(pair("recent-1"));
+  recordRecentDestination("/people/emp-1", "Employee card");
+  session.expire();
+  session.set(pair("recent-1")); // the same person signs back in
+  expect(readRecentDestinations()).toEqual([{ path: "/people/emp-1", label: "Employee card" }]);
+
+  session.set(null); // a sign-out
+  expect(readRecentDestinations()).toEqual([]);
+
+  session.set(pair("recent-1"));
+  recordRecentDestination("/payroll", "Payroll");
+  session.set(pair("recent-2")); // another account in the same tab
+  expect(readRecentDestinations()).toEqual([]);
 });
 
 test.each(["draft-user", "another-user"])("an expired cold reload keeps drafts until %s is identified", (nextUser) => {

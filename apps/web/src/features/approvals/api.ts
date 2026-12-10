@@ -94,7 +94,6 @@ type WireApprovalDocument = components["schemas"]["ApprovalDocument"] & {
   })[];
   viewer?: ApprovalViewer | null;
 };
-
 const presentStatus = (key: string): ApprovalItem["status"] => {
   if (key === "RETURNED") {
     return { key: "RETURNED", label: t("approvals.status.returned"), tone: "warn" };
@@ -120,8 +119,8 @@ const present = (raw: WireApprovalDocument): ApprovalItem => ({
   viewer: raw.viewer ?? null,
 });
 
-const page = async (query: ApprovalQuery): Promise<ApprovalPage> => {
-  const result = await unwrap(api.GET("/api/v1/approvals", { params: { query } }));
+const page = async (query: ApprovalQuery, signal?: AbortSignal): Promise<ApprovalPage> => {
+  const result = await unwrap(api.GET("/api/v1/approvals", { params: { query }, signal }));
   const items = (result.items as WireApprovalDocument[]).map(present);
   const focused = result.focused ? present(result.focused as WireApprovalDocument) : result.focused;
   return {
@@ -135,13 +134,13 @@ const page = async (query: ApprovalQuery): Promise<ApprovalPage> => {
 /** Canonical approval projection; queue membership, facets and preview fields are server decisions. */
 export const approvalPages = (query: Omit<ApprovalQuery, "cursor">) => ({
   ...read("/api/v1/approvals", () => page(query), { query }),
-  queryFn: ({ pageParam }: { pageParam: string | undefined }) => page({ ...query, cursor: pageParam }),
+  queryFn: ({ pageParam, signal }: { pageParam: string | undefined; signal?: AbortSignal }) => page({ ...query, cursor: pageParam }, signal),
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (last: ApprovalPage) => last.next_cursor ?? undefined,
 });
 
-const fetchApprovalDocument = async (id: string): Promise<ApprovalDocument> => {
-  const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } } }));
+const fetchApprovalDocument = async (id: string, signal?: AbortSignal): Promise<ApprovalDocument> => {
+  const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } }, signal }));
   const name = (unitId?: string | null) => (unitId ? document.proposal_names?.[unitId] : undefined);
   const presented = present(document as unknown as WireApprovalDocument);
   return {
@@ -160,7 +159,7 @@ const fetchApprovalDocument = async (id: string): Promise<ApprovalDocument> => {
 };
 
 export const approvalDocumentQuery = (id: string) =>
-  read("/api/v1/approvals/{id}", () => fetchApprovalDocument(id), { id });
+  read("/api/v1/approvals/{id}", ({ signal } = {}) => fetchApprovalDocument(id, signal), { id });
 
 export const decideApproval = async (
   id: string,

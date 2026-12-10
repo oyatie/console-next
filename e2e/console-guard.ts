@@ -6,11 +6,11 @@ import { expect, type BrowserContext } from "@playwright/test";
  * cannot be a child/descendant of <Y>" and "<Y> cannot contain a nested X"; React 18 said validateDOMNesting.
  */
 export const DOM_NESTING = /In HTML, .* cannot be a (?:child|descendant) of|cannot contain a nested|validateDOMNesting/;
-/** Catches resource, script, image, connect, and frame CSP blocks; style-src drops of react-aria inline stylesheets are intentional (app.css). */
+/** Catches resource, script, eval, WebAssembly, image, connect, and frame CSP blocks; style-src drops of react-aria inline stylesheets are intentional (app.css). */
 const CSP_BLOCKED_DIRECTIVES =
   "(?:default-src|script-src(?:-elem|-attr)?|img-src|connect-src|frame-src|frame-ancestors|font-src|object-src|worker-src|child-src|media-src|manifest-src|form-action|base-uri)";
 const CSP_VIOLATION = new RegExp(
-  `Refused to (?:load|connect|execute|frame).*Content Security Policy` +
+  `Refused to (?:load|connect|execute|frame|evaluate|compile).*Content Security Policy` +
     `|violates the following Content Security Policy directive: ["“'](?!style-src)` +
     `|Content-Security-Policy:.*(?:blocked|violat).*["“']${CSP_BLOCKED_DIRECTIVES}\\b`,
   "i",

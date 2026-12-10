@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, pressEscapeIn, type Browser, type Page } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./change-next-step.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let server: ViteDevServer;
@@ -33,7 +33,7 @@ async function openAndDismiss(search: string) {
   await page.keyboard.press("Enter");
   const form = page.getByRole("dialog", { name: t("orgChange.redraft") });
   await element(form).toBeVisible();
-  await page.keyboard.press("Escape");
+  await pressEscapeIn(page, form);
   await element(form).toHaveCount(0);
 }
 

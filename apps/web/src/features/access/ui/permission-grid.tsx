@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { t } from "@console/i18n";
 import { codeText } from "../../../lib/labels";
+import { useReleasedToggles } from "../../../lib/release-toggles";
 import { Button, Check } from "../../../ui/button/button";
 import { EmptyState } from "../../../ui/empty-state";
 import { SearchField } from "../../../ui/search/search-field";
@@ -33,25 +34,29 @@ export function PermissionGrid({
   const [query, setQuery] = useState("");
   const [grantedOnly, setGrantedOnly] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<DomainGroupId>>(() => new Set());
+  const releases = useReleasedToggles();
 
-  const sellableDomains = domains.filter((d) => sellable(d, routed));
+  const sellableDomains = domains.filter((d) => sellable(d, routed, releases));
   const grantedCount = sellableDomains.filter((d) => (value[d.domain]?.length ?? 0) > 0).length;
   const groups = groupSellableDomains(domains, routed, {
     query,
     grantedOnly,
     value,
     textFor: (domain) => `${domainText(domain)} ${domainHelp(domain)}`,
+    releases,
   });
   const filtering = Boolean(query.trim()) || grantedOnly;
   const allCollapsed = groups.length > 0 && groups.every((g) => collapsed.has(g.id));
 
-  const toggleGroup = (id: DomainGroupId) =>
+  const toggleGroup = (id: DomainGroupId) => {
+    if (filtering) return;
     setCollapsed((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+  };
 
   const toggleAllGroups = () => {
     if (allCollapsed) setCollapsed(new Set());
@@ -91,7 +96,7 @@ export function PermissionGrid({
         </>
       ),
     },
-    ...liveColumns(domains, routed).map((l) => ({
+    ...liveColumns(domains, routed, releases).map((l) => ({
       header: levelText(l),
       fit: true,
       cell: (d: AccessCatalogDomain) => cell(d, l),
@@ -143,6 +148,7 @@ export function PermissionGrid({
                   size="sm"
                   variant="ghost"
                   className={s.gridGroupBtn}
+                  disabled={filtering}
                   aria-expanded={!isCollapsed}
                   onClick={() => toggleGroup(g.id)}
                 >
@@ -158,7 +164,7 @@ export function PermissionGrid({
           columns={columns}
         />
       )}
-      {!payrollReady && domains.some((d) => d.domain === "pay" && sellable(d, routed)) && (
+      {!payrollReady && domains.some((d) => d.domain === "pay" && sellable(d, routed, releases)) && (
         <small className={`${s.help} ${s.pad}`}>{t("payroll.accessInactive")}</small>
       )}
     </div>

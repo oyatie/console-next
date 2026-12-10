@@ -12,6 +12,8 @@
 //! `with_audits` write), so the finding write shares the caller's tenant GUC
 //! and commits atomically with the detection it records.
 
+use std::{future::Future, pin::Pin};
+
 use console_kernel_core::OrgId;
 use sqlx::{Acquire, Postgres, Transaction};
 use time::OffsetDateTime;
@@ -83,18 +85,65 @@ pub async fn upsert_open_finding_tx(
     Ok(())
 }
 
-/// Best-effort variant of [`upsert_open_finding_tx`] isolated inside a
-/// PostgreSQL `SAVEPOINT` so self-approval detection can never refuse or fail
-/// the enclosing decision transaction. On failure only the savepoint rolls
-/// back, a warning is logged, and `Ok(())` is returned so the decision commits.
-pub async fn upsert_open_finding_best_effort_tx(
+/// Check inside an already-armed tenant transaction (or savepoint) whether the
+/// tenant is enrolled in the `integrity` release module and has not opted out
+/// via `module.integrity.enabled`. Mirrors `TenantModule::Integrity` so
+/// self-approval detectors perform zero detection queries and write zero
+/// findings for tenants that have not enabled integrity review.
+pub async fn integrity_module_enabled_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
-    finding: OpenFinding<'_>,
-) -> Result<(), sqlx::Error> {
-    let detector_id = finding.detector_id;
-    let entity_type = finding.entity_type;
-    let entity_id = finding.entity_id;
+) -> Result<bool, sqlx::Error> {
+    let enrollment: Option<(bool, OffsetDateTime)> = sqlx::query_as(
+        "SELECT enabled, now() FROM tenant_module_enrollments \
+         WHERE org_id = $1 AND module_key = 'integrity' \
+         ORDER BY revision DESC LIMIT 1",
+    )
+    .bind(*org.as_uuid())
+    .fetch_optional(tx.as_mut())
+    .await?;
+    let Some((true, as_of)) = enrollment else {
+        return Ok(false);
+    };
+    let settings = crate::settings_read::resolve_in_tx(
+        tx.as_mut(),
+        org,
+        &[crate::settings_read::SettingKey::ModuleIntegrityEnabled],
+        None,
+        as_of,
+    )
+    .await
+    .map_err(|err| sqlx::Error::Protocol(format!("integrity module setting read failed: {err}")))?;
+    Ok(matches!(
+        settings
+            .get(&crate::settings_read::SettingKey::ModuleIntegrityEnabled)
+            .and_then(|res| res.as_ref().ok())
+            .map(|resolved| resolved.value),
+        Some(crate::settings_read::SettingValue::Bool(true))
+    ))
+}
+
+/// Run best-effort governance finding detection reads and upsert inside a
+/// PostgreSQL `SAVEPOINT` so neither detection reads nor the finding write can
+/// ever refuse, abort, or fail the enclosing decision transaction.
+///
+/// Opens a nested savepoint (`tx.begin()`) before executing `work`. On any
+/// error (opening the savepoint, running detection queries, upserting the
+/// finding, or releasing the savepoint), only the savepoint is rolled back, a
+/// warning is logged, and control returns cleanly so the enclosing decision
+/// commits.
+pub async fn run_best_effort_finding_tx<F>(
+    tx: &mut Transaction<'_, Postgres>,
+    detector_id: &'static str,
+    entity_type: &'static str,
+    entity_id: &str,
+    work: F,
+) where
+    F: for<'sp, 'tx> FnOnce(
+        &'sp mut Transaction<'tx, Postgres>,
+    )
+        -> Pin<Box<dyn Future<Output = Result<(), sqlx::Error>> + Send + 'sp>>,
+{
     let mut savepoint = match tx.begin().await {
         Ok(sp) => sp,
         Err(err) => {
@@ -105,10 +154,10 @@ pub async fn upsert_open_finding_best_effort_tx(
                 entity_id,
                 "failed to open governance_findings savepoint; decision proceeds"
             );
-            return Ok(());
+            return;
         }
     };
-    match upsert_open_finding_tx(&mut savepoint, org, finding).await {
+    match work(&mut savepoint).await {
         Ok(()) => {
             if let Err(err) = savepoint.commit().await {
                 tracing::warn!(
@@ -127,9 +176,8 @@ pub async fn upsert_open_finding_best_effort_tx(
                 detector_id,
                 entity_type,
                 entity_id,
-                "governance_findings upsert failed; rolled back savepoint so decision commits"
+                "governance_findings detection or upsert failed; rolled back savepoint so decision commits"
             );
         }
     }
-    Ok(())
 }

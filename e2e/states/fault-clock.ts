@@ -39,6 +39,17 @@ export async function installFaultClock(page: Page, isRead = apiRead) {
       if (!page.isClosed() && !(error instanceof Error && error.message.includes("Execution context was destroyed"))) throw error;
     }
   };
+  // A new document's reads start their retries over, so a fault from the previous page never counts against them;
+  // a same-document route change (pushState, hash) keeps its reads and their counts.
+  // shortcut: a main-frame navigation that never commits leaves the flag set until the next main-frame navigation; clear
+  // it on that request's end if a test ever needs it.
+  let newDocument = false;
+  page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) newDocument = true; });
+  page.on("framenavigated", frame => {
+    if (frame !== page.mainFrame() || !newDocument) return;
+    newDocument = false;
+    failures.clear();
+  });
   page.on("requestfinished", request => {
     if ((request.existingResponse()?.status() ?? 0) >= 500) return onFault(request);
     failures.delete(request.url());

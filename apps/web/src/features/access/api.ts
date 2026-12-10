@@ -61,7 +61,7 @@ export const grantsQuery = (by?: { account_id: string } | { role_id: string }) =
   const descriptor = get("/api/v1/access/grants", query ? { params: { query } } : undefined);
   return {
     ...descriptor,
-    queryFn: async () => ({ items: await descriptor.queryFn() }),
+    queryFn: async (context?: { signal?: AbortSignal }) => ({ items: await descriptor.queryFn(context) }),
     refetchOnMount: "always" as const,
   };
 };
@@ -91,7 +91,7 @@ export const accountPagesQuery = (search = "", limit = 100) => {
     ...offsetRead<UserPage>(
       "/api/v1/users",
       query,
-      (pageParam) => unwrap(api.GET("/api/v1/users", { params: { query: directoryQueryParams(trimmed, pageLimit, pageParam) } })),
+      (pageParam, signal) => unwrap(api.GET("/api/v1/users", { params: { query: directoryQueryParams(trimmed, pageLimit, pageParam) }, signal })),
     ),
     refetchOnMount: "always" as const,
   };

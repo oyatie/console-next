@@ -57,7 +57,7 @@ for (const width of [1440, 1024, 390]) test(`org: normal fonts never move painte
   await page.addInitScript(recordShifts);
   const fixture = await mockScreen(page, screens[2], "populated");
   try {
-    // Natural font requests: the late-font cases below intentionally hold them.
+    // Font requests are left to load as they come, not held.
     await page.goto("/org");
     await expect(page.getByRole("tree")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);

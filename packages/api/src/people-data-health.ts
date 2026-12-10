@@ -15,8 +15,8 @@ type PeopleDataHealthQuery = NonNullable<
 >;
 
 export const peopleDataHealthApi = (client: Client<PeopleDataHealthPaths>) => ({
-  getPeopleDataHealth: (query?: PeopleDataHealthQuery) =>
-    unwrap(client.GET("/api/v1/hr/people/data-health", { params: { query } })),
+  getPeopleDataHealth: (query?: PeopleDataHealthQuery, signal?: AbortSignal) =>
+    unwrap(client.GET("/api/v1/hr/people/data-health", { params: { query }, signal })),
   repairImportCells: (
     runId: string,
     body: components["schemas"]["ImportCellsRepairRequest"],

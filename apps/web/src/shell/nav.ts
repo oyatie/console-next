@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Building, Building2, ClipboardCheck, Clock, Home, KeyRound, ScrollText, Settings, ShieldCheck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Bell, Building, Building2, ClipboardCheck, Clock, Home, KeyRound, ScrollText, Settings, ShieldCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { StaticDataRouteOption } from "@tanstack/react-router";
 import type { MessageId } from "@console/i18n";
 import type { AllPaths } from "@console/api/pending";
@@ -11,11 +11,11 @@ import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onbo
 
 type Modules = AllPaths["/api/v1/onboarding/modules"]["get"]["responses"][200]["content"]["application/json"];
 type NavCountKey = "inbox" | "approvals";
-export type NavLink = { to: string; label: MessageId; icon: LucideIcon; countKey?: NavCountKey; module?: Modules[number]["key"]; requireReadiness?: boolean; supportApproval?: boolean; setupOnly?: boolean; views?: readonly { to: string }[] };
+export type NavLink = { to: string; label: MessageId; icon: LucideIcon; countKey?: NavCountKey; module?: Modules[number]["key"]; requireReadiness?: boolean; supportApproval?: boolean; setupOnly?: boolean; release?: string; views?: readonly { to: string }[] };
 export type NavHub = { hub: MessageId; links: readonly NavLink[] };
 type Routes = Readonly<Record<string, { options: { staticData?: StaticDataRouteOption } }>>;
 // null preserves an unanswered modules read across reloads without treating it as ready.
-type NavContext = { served?: readonly ServedCapability[]; evidenceVault?: boolean; findings?: boolean; consents?: boolean; pathname: string; phase?: string; setupTargets?: readonly string[]; modules?: Modules | null };
+type NavContext = { served?: readonly ServedCapability[]; releases?: ReadonlySet<string>; evidenceVault?: boolean; findings?: boolean; consents?: boolean; pathname: string; phase?: string; setupTargets?: readonly string[]; modules?: Modules | null };
 
 // One entry table; future destinations appear only when their route is served.
 export const TENANT_NAV: readonly NavHub[] = [
@@ -27,6 +27,7 @@ export const TENANT_NAV: readonly NavHub[] = [
     { to: "/payroll", label: "shell.link.payroll", icon: Wallet, module: PAYROLL_MODULE, requireReadiness: true },
     { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },
     { to: "/statutory", label: "shell.link.statutory", icon: ScrollText, module: "statutory" },
+    { to: "/notifications", label: "notificationCenter.title", icon: Bell, release: "notification-center" },
     { to: "/access", label: "shell.link.access", icon: KeyRound, module: "access", setupOnly: true },
     { to: "/settings", label: "shell.link.settings", icon: Settings, supportApproval: true, views: SETTINGS_NAV_VIEWS },
   ] },
@@ -35,9 +36,10 @@ export const PLATFORM_NAV: readonly NavHub[] = [{ hub: "shell.hub.platform", lin
 
 /** Served destinations use their own requirement; readiness remains a server fact. */
 export function tenantNav(access: AccessEffective | undefined, routes: Routes, supportApproval = false,
-  { phase, setupTargets, modules, evidenceVault, findings, consents, served }: NavContext = { pathname: "/" }) {
+  { phase, setupTargets, modules, evidenceVault, findings, consents, served, releases }: NavContext = { pathname: "/" }) {
   const expand = (link: NavLink): readonly NavLink[] => {
     if (link.setupOnly && phase !== "SETUP") return [];
+    if (link.release && !releases?.has(link.release)) return [];
     const hasPrimary = !!routes[link.to];
     const isSettings = link.to === "/settings";
     const auditFallback = isSettings && link.supportApproval && supportApproval && routes["/audit/support-access"];
@@ -87,11 +89,12 @@ export function rememberedRail(key: string | null): RailAnswer | undefined {
 
 /**
  * The one link to light up for `pathname`: the deepest link the path sits under.
- * Views use their entry's destination even while their URLs remain under another module.
+ * Views use their entry's destination even while their URLs remain under another module,
+ * unless the bar has an entry of its own as deep (setup's Access entry over Settings' view of it).
  */
 export function activeLink(pathname: string, links: readonly Pick<NavLink, "to" | "views">[]): string | undefined {
-  const owner = links.find(link => link.views?.some(view => pathname === view.to || pathname.startsWith(view.to + "/")));
-  if (owner) return owner.to;
-  const under = links.filter((l) => l.to !== "/" && (pathname === l.to || pathname.startsWith(l.to + "/")));
-  return under.sort((a, b) => b.to.length - a.to.length)[0]?.to;
+  const sits = (to: string) => pathname === to || pathname.startsWith(to + "/");
+  const own = links.filter(l => l.to !== "/" && sits(l.to)).sort((a, b) => b.to.length - a.to.length)[0];
+  const owner = links.find(link => link.views?.some(view => sits(view.to) && view.to.length > (own?.to.length ?? 0)));
+  return owner?.to ?? own?.to;
 }

@@ -71,7 +71,10 @@ fn an_admin_with_grant_is_permitted_for_settings_and_reason_codes() {
     };
     let domain = console_settings_domain::code_lists::ReasonDomain::OrgChangeReason;
     assert!(authorize_change(&admin, &tighten).is_ok());
-    assert!(authorize_history(&admin).is_ok());
+    assert_eq!(
+        authorize_history(&admin).unwrap_err().kind,
+        ErrorKind::Forbidden
+    );
     assert!(authorize_manage(&admin, Some(domain)).is_ok());
     assert!(authorize_manage(&admin, None).is_ok());
 }

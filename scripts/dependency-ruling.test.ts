@@ -14,6 +14,7 @@ const approved = [
 const ownerApproved = [
   "container:docker.io/chrislusf/seaweedfs", "ci-tool:cargo-deny", "ci-tool:cargo-audit", "ci-tool:fontTools/pyftsubset", "ci-tool:brotli", "npm:minimatch",
   "ci-tool:nextest", "action:actions/cache/restore", "action:actions/cache/save", "ci-tool:oasdiff", "ci-tool:grype",
+  "npm:exceljs", "npm:unzipper",
 ];
 const delegatedRuntime = "container:gcr.io/distroless/cc-debian13";
 const kinds = new Set(["npm", "cargo", "action", "container", "ci-tool"]);
@@ -46,9 +47,9 @@ describe("2026-10-26 delegated dependency ruling", () => {
 
   test("preserves the delegated ruling and includes subsequent explicit owner approvals", () => {
     const rows = register().filter((r) => kinds.has(r.kind));
-    expect(rows).toHaveLength(157);
+    expect(rows).toHaveLength(158);
     expect(rows.filter((r) => r.class === "STANDARD").map((r) => `${r.kind}:${r.name}`).sort()).toEqual([...approved, ...ownerApproved, delegatedRuntime].sort());
-    expect(rows.filter((r) => r.class === "NEEDS-OWNER")).toHaveLength(116);
+    expect(rows.filter((r) => r.class === "NEEDS-OWNER")).toHaveLength(115);
     for (const name of ["opentelemetry", "opentelemetry_sdk", "opentelemetry-otlp", "tracing-opentelemetry"]) {
       expect(rows.find((r) => r.kind === "cargo" && r.name === name)).toMatchObject({ class: "NEEDS-OWNER", approval: null, group: "Observability" });
     }
@@ -68,6 +69,18 @@ describe("2026-10-26 delegated dependency ruling", () => {
       class: "STANDARD", approved_by: "owner", approval: { by: "owner", on: "2026-10-29" },
       job: "WOFF2 compression for fontTools subsets", layer: "build/tooling", allowedLayers: ["build/tooling"],
       uses: [{ file: "apps/web/font-subsets.requirements.txt", user: "scripts/font-subsets.mjs", pin: "brotli==1.2.1", layer: "build/tooling" }],
+    });
+  });
+
+  test("ExcelJS is owner-approved where the web app ships it, and its zip reader is pinned through a scoped override", () => {
+    const rows = register();
+    expect(rows.find((r) => r.kind === "npm" && r.name === "exceljs")).toMatchObject({
+      class: "STANDARD", verdict: "remove", approval: { by: "owner", on: "2026-12-10" }, layerFindings: [],
+      approvedUses: expect.arrayContaining([{ user: "@console/web", layer: "web: UI" }, { user: "console-react", layer: "test" }]),
+    });
+    expect(rows.find((r) => r.kind === "npm" && r.name === "unzipper")).toMatchObject({
+      class: "STANDARD", approval: { by: "owner", on: "2026-12-10" }, layerFindings: [],
+      uses: [{ file: "package.json", user: "console-react", layer: "build/tooling", override: "exceljs > unzipper" }],
     });
   });
 

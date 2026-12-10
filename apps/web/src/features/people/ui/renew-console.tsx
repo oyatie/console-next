@@ -5,6 +5,7 @@ import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
+import { modHint } from "../../../lib/mod-hint";
 import type { components } from "@console/api/schema";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -119,7 +120,7 @@ export function RenewConsole({
         !done ? (
           <Button variant="primary" aria-disabled={pending || undefined} onClick={onSubmit}>
             {t("renew.commit", { renew: renewCount, convert: convertCount })}
-            <Kbd keys="⌘↵" />
+            <Kbd keys={modHint("↵")} />
           </Button>
         ) : null
       }

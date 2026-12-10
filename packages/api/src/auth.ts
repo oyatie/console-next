@@ -1,6 +1,6 @@
 import { api, unwrap } from "./client";
 import type { components } from "./schema";
-import { authPost, clearStoredRefresh, session, storedRefresh, type TokenPair } from "./session";
+import { authPost, clearStoredRefresh, serverDelay, session, storedRefresh, type TokenPair } from "./session";
 import { platform, type PasskeyGet } from "./platform";
 
 let notifyRecovery: ((next: boolean) => void) | undefined;
@@ -42,14 +42,16 @@ export const assertPasskey = async (): Promise<Assertion> => assertWith(await au
 
 /**
  * Passkey sign-in. With `identifier` (`login@domain`) the challenge names that account's passkeys; without one it is
- * usernameless (the passkey sign-in button), or the browser's autofill with `mediation: "conditional"`.
+ * usernameless (the passkey sign-in button), or the browser's autofill with `mediation: "conditional"`. `onStart` gets
+ * when to ask for a fresh challenge (milliseconds, 15 s before this one expires on the server's clock), or null when it
+ * ends sooner.
  */
-export async function loginWithPasskey(opts: { identifier?: string; onStart?: (expiresAt: string) => void; onAsserted?: () => void } & PasskeyGet = {}) {
+export async function loginWithPasskey(opts: { identifier?: string; onStart?: (renewIn: number | null) => void; onAsserted?: () => void } & PasskeyGet = {}) {
   const { identifier, onStart, onAsserted, ...how } = opts;
   const start = await authPost<Ceremony>(START, identifier ? { identifier } : {});
   // A manual sign-in can take over while either the challenge or the credential is pending.
   how.signal?.throwIfAborted();
-  onStart?.(start.expires_at);
+  onStart?.(serverDelay(Date.parse(start.expires_at) / 1000, 15_000));
   const assertion = await assertWith(start, how);
   how.signal?.throwIfAborted();
   onAsserted?.();

@@ -10,7 +10,6 @@ import { KeyValue } from "../../../ui/key-value/key-value";
 import { SelectField } from "../../../ui/select/select-field";
 import { TagGroup } from "../../../ui/tag-group/tag-group";
 import type { AccessRole, Account } from "../api";
-import { scopeKind, type OrgNode } from "../domain/scope";
 import s from "./access.module.css";
 
 export function AccessCheckSubject({
@@ -18,10 +17,8 @@ export function AccessCheckSubject({
   accountsLoading,
   selectedAccount,
   subjectLabel,
+  orgLabel,
   onPickAccount,
-  orgNodes,
-  effectiveOrg,
-  onPickOrg,
   availableRoles,
   activeRoles,
   accountRolesCount,
@@ -43,10 +40,8 @@ export function AccessCheckSubject({
   accountsLoading: boolean;
   selectedAccount: Account | undefined;
   subjectLabel: string;
+  orgLabel: string;
   onPickAccount: (account: Account) => void;
-  orgNodes: readonly { node: OrgNode; depth: number }[];
-  effectiveOrg: string;
-  onPickOrg: (id: string) => void;
   availableRoles: readonly AccessRole[];
   activeRoles: readonly string[];
   accountRolesCount: number;
@@ -79,32 +74,26 @@ export function AccessCheckSubject({
                 <bdi>{subjectLabel}</bdi>
               ),
             },
+            {
+              key: "org",
+              label: t("accessCheck.orgLabel"),
+              value: <bdi>{orgLabel}</bdi>,
+            },
           ]}
-        />
-        <SelectField
-          label={t("accessCheck.pickAccount")}
-          placeholder={accountsLoading && accounts.length === 0 ? t("common.loading") : t("accessCheck.pickAccount")}
-          required={false}
-          value={selectedAccount?.id ?? null}
-          onChange={(id) => {
-            const match = accounts.find((a) => a.id === id);
-            if (match) onPickAccount(match);
-          }}
-          options={accounts.map((a) => ({
-            id: a.id,
-            label: personLabel(a, accounts).text,
-          }))}
         />
         <div className={s.two}>
           <SelectField
-            label={t("accessCheck.orgLabel")}
-            placeholder={t("accessCheck.pickOrg")}
+            label={t("accessCheck.pickAccount")}
+            placeholder={accountsLoading && accounts.length === 0 ? t("common.loading") : t("accessCheck.pickAccount")}
             required={false}
-            value={effectiveOrg || null}
-            onChange={onPickOrg}
-            options={orgNodes.map(({ node }) => ({
-              id: node.id,
-              label: `${t(`access.scope.kind.${scopeKind(node.kind)}`)} · ${node.name}`,
+            value={selectedAccount?.id ?? null}
+            onChange={(id) => {
+              const match = accounts.find((a) => a.id === id);
+              if (match) onPickAccount(match);
+            }}
+            options={accounts.map((a) => ({
+              id: a.id,
+              label: personLabel(a, accounts).text,
             }))}
           />
           <SelectField

@@ -1,6 +1,7 @@
 //! The caller's scope and the shared input checks of every attendance command
 //! (moved out of lib.rs).
 
+use console_attendance_domain::AttendanceDateRange;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -35,5 +36,28 @@ pub struct CallerScope {
 impl CallerScope {
     pub fn permits_branch(&self, branch_id: Option<Uuid>) -> bool {
         self.org_wide || branch_id.is_some_and(|id| self.branch_ids.contains(&id))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ListSubstitutions {
+    pub range: AttendanceDateRange,
+    pub branch_id: Option<Uuid>,
+    pub limit: i64,
+    pub offset: i64,
+}
+impl ListSubstitutions {
+    pub fn new(
+        range: AttendanceDateRange,
+        branch_id: Option<Uuid>,
+        limit: Option<i64>,
+        offset: Option<i64>,
+    ) -> Self {
+        Self {
+            range,
+            branch_id,
+            limit: limit.unwrap_or(50).clamp(1, 200),
+            offset: offset.unwrap_or(0).clamp(0, 1_000_000),
+        }
     }
 }

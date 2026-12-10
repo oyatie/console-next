@@ -2,7 +2,7 @@
 import { Suspense, useLayoutEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useMatches } from "@tanstack/react-router";
-import { useReleaseToggle } from "../../../lib/release-toggles";
+import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView, type ReadState } from "../../../lib/react/query-view";
 import type { ReadBack } from "../../../lib/react/denied";
@@ -31,13 +31,21 @@ export function AccessGate({ children, layout = "form", ...need }: AccessRequire
 }
 
 function ServedAccessGate({ children, layout, feature }: { children: ReactNode; layout: ReadLayout; feature: ServedCapability }) {
+  const togglesReady = useReleaseTogglesReady();
   const integrityFindingsReleased = useReleaseToggle("integrity-findings");
   const isIntegrity = feature === "served_integrity_findings" || feature === "served_integrity_triage";
-  const enabled = authzApplies() && (!isIntegrity || integrityFindingsReleased);
+  const awaitingToggles = isIntegrity && !togglesReady;
+  const unreleased = isIntegrity && togglesReady && !integrityFindingsReleased;
+  const enabled = authzApplies() && (!isIntegrity || (togglesReady && integrityFindingsReleased));
   const access = useQuery({ ...authzQuery, enabled });
-  const denied = !enabled || (access.isSuccess && !canUseServed(feature, access.data.capabilities));
-  const q = denied ? { ...access, error: new ApiError(403, "access_denied", "", [], undefined, false) }
-    : access.isError ? { ...access, data: undefined } : access;
+  const denied = !awaitingToggles && !unreleased && (!enabled || (access.isSuccess && !canUseServed(feature, access.data.capabilities)));
+  const q = awaitingToggles
+    ? { ...access, isPending: true, data: undefined, error: null }
+    : unreleased
+      ? { ...access, error: new ApiError(404, "not_found", "", [], undefined, false) }
+      : denied
+        ? { ...access, error: new ApiError(403, "access_denied", "", [], undefined, false) }
+        : access.isError ? { ...access, data: undefined } : access;
   return <QueryState q={q} layout={layout} need={{ servedCapability: feature }}>{() => children}</QueryState>;
 }
 

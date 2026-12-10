@@ -29,6 +29,7 @@ use support::*;
 async fn each_step_persists_its_bound_exception_notices_and_configured_review(pool: PgPool) {
     for phase in ["SETUP", "OPERATING"] {
         let mut w = world(&pool).await;
+        enroll_integrity(&pool, w.org).await;
         sqlx::query("INSERT INTO tenant_phase(org_id,phase) VALUES($1,$2) ON CONFLICT(org_id) DO UPDATE SET phase=$2")
         .bind(w.org.as_uuid()).bind(phase).execute(&pool).await.unwrap();
         let recipient = seed_active_user(&pool, *w.org.as_uuid(), "EXECUTIVE", "reviewer").await;

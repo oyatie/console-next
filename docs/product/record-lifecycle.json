@@ -619,7 +619,7 @@
     },
     "history": {
      "st": "partial",
-     "via": "console rollout org-flag audit before/after (crates/identity/rest/src/rollout/routes.rs); the operator sets the legacy kill switch outside the product"
+     "via": "console rollout org-flag audit before/after (crates/identity/rest/src/rollout/routes.rs); the retired legacy kill switch has no product write and changes no screen"
     }
    },
    "bulk": {
@@ -5420,13 +5420,6 @@
      "layer": "gov",
      "title": "Legacy assignments still grant runtime access via matrix, hard-deleted, no end-date",
      "lane": "existing: ACC-4 one Cedar decision source (docs/plans/ideal-backlog.md:145)"
-    },
-    {
-     "op": "test",
-     "sev": "P3",
-     "layer": "FE",
-     "title": "Dead FE exports previewAccountRole/changeAccountRole",
-     "lane": "existing: contract-gaps (docs/plans/feature-inventory-2026-10.md:115)"
     },
     {
      "op": "create",

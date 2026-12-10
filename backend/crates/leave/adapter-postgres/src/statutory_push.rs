@@ -17,8 +17,8 @@ pub(crate) use store::PromotionRecord;
 use store::{InsertPromotionRow, PromotionInsert};
 
 use crate::statutory_push_notice::{
-    ensure_same_period, notice_body, period_tag, promotion_dedup_key, recorded_designated_dates,
-    statutory_basis_snapshot,
+    PROMOTION_PERIOD_SLOT_OCCUPIED, ensure_same_period, notice_body, period_tag,
+    promotion_dedup_key, recorded_designated_dates, statutory_basis_snapshot,
 };
 use crate::{PgLeaveError, PgLeaveStore};
 
@@ -290,8 +290,6 @@ impl PgLeaveStore {
         })
     }
 }
-
-const PROMOTION_PERIOD_SLOT_OCCUPIED: &str = "leave.promotion.period_slot_occupied";
 
 fn legacy_slot_conflict() -> PgLeaveError {
     KernelError::conflict(

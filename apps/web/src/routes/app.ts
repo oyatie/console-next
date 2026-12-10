@@ -51,7 +51,7 @@ export const app = createRoute({ getParentRoute: () => root, id: "app", staticDa
 
 const tenants = createRoute({
   getParentRoute: () => app,
-  path: "/platform", staticData: { access: "signed-in", floorplan: "P-01" },
+  path: "/platform", staticData: { access: "signed-in", floorplan: "P-01", pattern: "list-record" },
   beforeLoad: ensureSession,
   // The tenant, the search and the status view live in the URL, so a support ticket can link to them.
   validateSearch: (s: Record<string, unknown>): TenantsSearch => ({

@@ -46,7 +46,7 @@ export function ConsultingRegister() {
     record={canRead && row && { id: row.id, title: row.title, label: t("consulting.detail"), onClose: () => select(undefined),
       children: <KeyValue items={[{ key: "version", label: t("consulting.version"), value: row.version },
         { key: "state", label: t("consulting.state"), value: t(`consulting.stage.${row.status}`) }]} />,
-      expand: <Link to="/consulting/engagements/$engagementId" params={{ engagementId: row.id }}>{t("consulting.detail")}</Link> }}
+      expand: <Link to={"/consulting/engagements/$engagementId" as never} params={{ engagementId: row.id } as never}>{t("consulting.detail")}</Link> }}
     foot={canRead && query.data && <Pager offset={offset} limit={25} total={query.data.total} onPage={p => { setOffset(p); select(undefined); }} />}
     overlays={canManage && editing && <CreateEngagement canRead={canRead} onCreated={setCreated} onClose={() => edit(false)} />} />;
 }
@@ -58,7 +58,7 @@ function CreateEngagement({ canRead, onCreated, onClose }: { canRead: boolean; o
   const [document, setDocument] = useState("");
   const [ontology, setOntology] = useState("");
   const command = useCommand({ run: createEngagement, invalidates: [engagements],
-    onSuccess: row => { onClose(); onCreated(row.title); if (canRead) void navigate({ to: "/consulting/engagements/$engagementId", params: { engagementId: row.id } }); } });
+    onSuccess: row => { onClose(); onCreated(row.title); if (canRead) void navigate({ to: "/consulting/engagements/$engagementId" as never, params: { engagementId: row.id } as never }); } });
   return <Composer open title={t("consulting.create")} action={{kind: "consultingEngagement", mode: "record"}}
     onClose={onClose} pending={command.isPending} error={command.error} notice={<CommandError error={command.error} />}
     consequence={title.trim()} incomplete={!title.trim() || !customerId}

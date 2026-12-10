@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
+import { modHint } from "../../../lib/mod-hint";
 import { Button, IconButton } from "../../../ui/button/button";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { Crumbs } from "../../../ui/page-head/crumbs";
@@ -110,7 +111,7 @@ export function GridConsole({
             )}
             <Button variant="primary" aria-disabled={checkPending || !hasRowsToCheck || undefined} onClick={() => hasRowsToCheck && onCheck()}>
               {errors ? t("bulkGrid.toCheck", { n: errors }) : t("bulkGrid.toCheckClean")}
-              <Kbd keys="⌘↵" />
+              <Kbd keys={modHint("↵")} />
             </Button>
           </>
         ) : previewCounts ? (
@@ -120,7 +121,7 @@ export function GridConsole({
             </Button>
             <Button variant="primary" aria-disabled={commitPending || undefined} onClick={onCommit}>
               {t("bulkGrid.commit", { n: previewCounts.people, cells: previewCounts.cells })}
-              <Kbd keys="⌘↵" />
+              <Kbd keys={modHint("↵")} />
             </Button>
           </>
         ) : null

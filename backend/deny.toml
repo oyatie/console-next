@@ -12,9 +12,10 @@ yanked = "deny"
 ignore = [
   # rsa: retained in Cargo.lock by sqlx 0.8's optional MySQL dependency through
   # apalis-postgres. It is absent from the resolved all-target feature graph,
-  # so no RSA implementation is compiled from this crate. No fixed rsa release
-  # exists; remove this exception when the jobs stack moves to sqlx 0.9.
-  "RUSTSEC-2023-0071", # expires 2027-01-07: rsa is lockfile-only via sqlx 0.8 optional MySQL metadata and absent from the all-target build graph; no fixed release
+  # so no RSA implementation is compiled from this crate. The fixed rsa 0.10 is
+  # outside sqlx 0.8's range; remove this exception when the jobs stack moves to
+  # stable apalis on sqlx 0.9, a move whose schema change needs a planned stop.
+  "RUSTSEC-2023-0071", # expires 2027-01-07: rsa is lockfile-only via sqlx 0.8 optional MySQL metadata and absent from the all-target build graph; fixed 0.10 is outside sqlx 0.8's range
   # paste: unmaintained (not a vulnerability). Build-time proc-macro pulled
   # transitively by umya-spreadsheet (Excel export); no runtime attack surface.
   "RUSTSEC-2024-0436", # expires 2027-01-07: paste is unmaintained, not vulnerable; build-time proc-macro via umya-spreadsheet, no runtime surface

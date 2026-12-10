@@ -177,7 +177,7 @@ impl PgOrgChangeStore {
                         step_id,
                         exception_id,
                     )
-                    .await?;
+                    .await;
                 }
 
                 let next_status = match next_decision {

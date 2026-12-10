@@ -11,7 +11,7 @@ const DATA_HEALTH_LIMIT = 50;
 export const peopleDataHealthQuery = (category?: DataHealthCategory, limit = DATA_HEALTH_LIMIT) => ({
   ...read(
     "/api/v1/hr/people/data-health",
-    () => peopleDataHealthApi(api).getPeopleDataHealth({ ...(category ? { category } : {}), limit }),
+    ({ signal } = {}) => peopleDataHealthApi(api).getPeopleDataHealth({ ...(category ? { category } : {}), limit }, signal),
     { category: category ?? null, limit },
   ),
   staleTime: 60_000,

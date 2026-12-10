@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Fragment, type ReactNode, type Ref } from "react";
+import { Fragment, useState, type ReactNode, type Ref } from "react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { Field } from "../field/field";
@@ -58,7 +58,11 @@ export function DateField({ label, required, value, onChange, onInvalid, today, 
   const out = filled && !inBounds(value, min, max);
   const unavailable = filled && (out || disabled.has(value));
   const next = filled && suggestWeekday ? nextWeekday(value) : null;
-  const shown = error ?? (unavailable ? (out && below != null && min !== undefined && value < min ? below : out && maxReason != null && max !== undefined && value > max ? maxReason : out ? t("uiDate.outOfRange") : t("uiDate.disabled")) : undefined);
+  // One error per field: while the input's own line says why its text was refused, the caller's error and a held echo
+  // give it their line, and take it back the moment that line goes (typing again, bounds that now let the text in).
+  const [problemShown, setProblemShown] = useState(false);
+  const yields = problemShown && !filled;
+  const shown = yields ? undefined : error ?? (unavailable ? (out && below != null && min !== undefined && value < min ? below : out && maxReason != null && max !== undefined && value > max ? maxReason : out ? t("uiDate.outOfRange") : t("uiDate.disabled")) : undefined);
   const details = [
     filled ? echo : null,
     basis,
@@ -69,7 +73,7 @@ export function DateField({ label, required, value, onChange, onInvalid, today, 
   // A date commits on blur: an echo line appearing then grew the field under a press already on its way below it.
   // With an error shown, the echo takes the error's line on commit (held beside it, the field shrank instead).
   // shortcut: a line already showing another detail (basis, a bound's reason) takes the echo unheld; hold that too if one wraps.
-  const held = !filled && echo != null && details.length === 0 && shown == null;
+  const held = !yields && !filled && echo != null && details.length === 0 && shown == null;
   return (
     <div className={s.date}>
       <Field label={label} required={required} tag={note} hint={held ? echo : details.length > 0 ? details.map((detail, i) => <Fragment key={i}>{i > 0 && " · "}{detail}</Fragment>) : undefined} hintHeld={held} error={shown == null ? undefined : <>{shown}{remedy != null && <span className={s.remedy}>{remedy}</span>}</>}>
@@ -78,7 +82,7 @@ export function DateField({ label, required, value, onChange, onInvalid, today, 
             {presets && presets.length > 0 && (
               <div role="group" aria-label={t("uiDate.presets", { label })} className={s.presets} data-held={presetsHeld || undefined}>
                 {presets.map((pr) => {
-                  const off = Boolean(pr.disabledReason) || !inBounds(pr.date, min, max) || disabled.has(pr.date);
+                  const off = Boolean(fieldDisabled || pr.disabledReason) || !inBounds(pr.date, min, max) || disabled.has(pr.date);
                   return (
                     <button
                       key={pr.date}
@@ -102,6 +106,7 @@ export function DateField({ label, required, value, onChange, onInvalid, today, 
               value={value}
               onChange={onChange}
               onInvalid={onInvalid}
+              onProblemShown={setProblemShown}
               required={p.required}
               today={today}
               min={min}

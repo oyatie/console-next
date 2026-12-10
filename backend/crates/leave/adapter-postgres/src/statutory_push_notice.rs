@@ -21,6 +21,8 @@ pub(crate) fn promotion_dedup_key(
     format!("leave-{kind}-{target_employee_id}-r{round}-{tag}")
 }
 
+pub(crate) const PROMOTION_PERIOD_SLOT_OCCUPIED: &str = "leave.promotion.period_slot_occupied";
+
 pub(crate) fn ensure_same_period(
     record: &PromotionRecord,
     expected_source_id: &str,
@@ -30,8 +32,9 @@ pub(crate) fn ensure_same_period(
         return Ok(());
     }
     Err(KernelError::conflict(format!(
-        "{label}다른 연차 사용기간으로 이미 기록되어 있습니다."
+        "{label} 다른 연차 사용기간으로 이미 기록되어 있습니다."
     ))
+    .with_code(PROMOTION_PERIOD_SLOT_OCCUPIED)
     .into())
 }
 

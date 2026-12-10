@@ -66,6 +66,8 @@ export async function phoneShellFixture() {
             h('button', { type: 'button', onClick: () => sheet.close() }, 'close-sheet'),
             h('button', { type: 'button', onClick: () => router.history.back() }, 'go-back'),
             h('button', { type: 'button', onClick: () => void navigate({ href: '/people/p1' }) }, 'go-person'),
+            // The employee's own pages beside My profile, which the desk bar's My desk entry stands for.
+            ['/leave', '/payslips', '/me/attendance', '/account/privacy'].map(href => h('button', { key: href, type: 'button', onClick: () => void navigate({ href }) }, 'go-' + href)),
           );
         }
         // A record screen: its tab shows a stand-in title until the record's own read names it.
@@ -78,6 +80,7 @@ export async function phoneShellFixture() {
         const mk = (path, title) => createRoute({ getParentRoute: () => root, path, staticData: { access: 'signed-in' }, component: () => h(Screen, { title }) });
         const router = createRouter({
           routeTree: root.addChildren([mk('/', 'Home'), mk('/account', 'Account'), mk('/leave', 'Leave'), mk('/payslips', 'Payslips'),
+            mk('/me/attendance', 'MyAttendance'), mk('/account/privacy', 'Privacy'),
             createRoute({ getParentRoute: () => root, path: '/people/$id', staticData: { access: 'signed-in' }, component: Person })]),
           history: createMemoryHistory({ initialEntries: ['/account'] }),
         });

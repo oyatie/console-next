@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { createRoute, lazyRouteComponent, notFound } from "@tanstack/react-router";
+import { released, releaseTogglesRead } from "../lib/release-toggles";
 import { app, screen, str } from "./app";
 import { readRequirement, evidenceVaultAccess, integrityFindingsAccess, locationLedgerAccess, recordLifecycleAccess, restrictedAuditAccess } from "./route-reads";
 
@@ -13,7 +14,7 @@ const audit = createRoute({
 const accessLog = createRoute({
   getParentRoute: () => app,
   path: "/audit/access-log",
-  staticData: { access: readRequirement("/audit/access-log"), floorplan: "P-01" },
+  staticData: { access: readRequirement("/audit/access-log"), floorplan: "P-01", pattern: "list-record" },
   validateSearch: (s: Record<string, unknown>): { period?: string; view?: "all"; search?: string; actor?: string; action?: string; target_type?: string; from?: string; to?: string } => ({
     period: str(s.period),
     view: s.view === "all" ? "all" : undefined,
@@ -46,6 +47,10 @@ const findings = createRoute({
   getParentRoute: () => app,
   path: "/audit/findings",
   staticData: { access: integrityFindingsAccess, floorplan: "P-03", pattern: "worklist" },
+  beforeLoad: async () => {
+    await releaseTogglesRead;
+    if (!released("integrity-findings")) throw notFound();
+  },
   component: lazyRouteComponent(screen(() => import("../features/audit/ui/findings")), "Findings"),
 });
 

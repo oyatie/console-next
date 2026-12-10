@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { defineConfig, searchForWorkspaceRoot } from "vite";
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fontPolicy } from "./font-policy.ts";
 import { assetSecurity } from "./asset-security.ts";
@@ -9,12 +9,22 @@ import postcss from "../../postcss.config.mjs";
 // Same-origin: the backend has no CORS layer and the refresh cookie is SameSite=Strict,
 // so dev proxies /api (incl. the /api/v1/ws upgrade) and prod serves both from one host.
 const backend = process.env.CONSOLE_BACKEND ?? "http://127.0.0.1:8090";
+// Mocked browser runs preview with CONSOLE_BACKEND=none: an API request no test route answered, or a held one that still
+// reaches the server as its page closes, gets an immediate 501 here instead of a proxy error against no backend.
+const noBackend: Plugin = {
+  name: "no-backend",
+  configurePreviewServer(server) {
+    server.middlewares.use("/api", (_req, res) => {
+      res.writeHead(501, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "unmocked_request", message: "No backend in a mocked run" } }));
+    });
+  },
+};
 // A worktree may link its packages from another checkout's node_modules; serve their real files too (the fonts).
 // On a checkout with its own node_modules this is the workspace's own folder again.
 const deps = dirname(realpathSync(resolve(import.meta.dirname, "../../node_modules/pretendard")));
 
 export default defineConfig({
-  plugins: [react(), fontPolicy(), assetSecurity()],
+  plugins: [react(), fontPolicy(), assetSecurity(), ...(backend === "none" ? [noBackend] : [])],
   css: { postcss },
   // The backend CSP allows fonts/images only from 'self' (no data: URIs), so never inline assets.
   build: {

@@ -188,7 +188,7 @@ test('independent object recovery refuses targets that resolve to the same endpo
   }
 });
 
-test('independent object recovery withholds recovery while the source endpoint still serves the probe object', async () => {
+test('independent object recovery withholds recovery unless the source answers that it no longer holds the probe object', async () => {
   const sourceStore = await startMockObjectStore();
   const targetStore = await startMockObjectStore();
   try {
@@ -218,13 +218,33 @@ test('independent object recovery withholds recovery while the source endpoint s
       }),
       /withhold recovery.*HTTP 403/,
     );
+
+    // A 5xx or an unreachable source says nothing about where the data lives (a broken forward, a wrong endpoint).
+    sourceStore.setGetStatus(503);
+    await assert.rejects(
+      () => verifyIndependentObjectRecovery({
+        source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
+        target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
+        probe,
+      }),
+      /withhold recovery.*HTTP 503/,
+    );
+    await sourceStore.close();
+    await assert.rejects(
+      () => verifyIndependentObjectRecovery({
+        source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
+        target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
+        probe,
+      }),
+      /withhold recovery.*could not be reached/,
+    );
   } finally {
     await sourceStore.close();
     await targetStore.close();
   }
 });
 
-test('independent object recovery succeeds from a distinct target after source unavailability and still catches SHA-256 tampering', async () => {
+test('independent object recovery succeeds from a distinct target once the source answers 404 and still catches SHA-256 tampering', async () => {
   const sourceStore = await startMockObjectStore();
   const targetStore = await startMockObjectStore();
   try {
@@ -252,20 +272,7 @@ test('independent object recovery succeeds from a distinct target after source u
       bytes: probe.body.length,
     });
 
-    // Case 2: source server shut down / unreachable.
-    await sourceStore.close();
-    const viaUnreachable = await verifyIndependentObjectRecovery({
-      source: {endpoint:sourceStore.endpoint, bucket:'console-primary', credentials:sourceCreds},
-      target: {endpoint:targetStore.endpoint, bucket:'console-restored', credentials:targetCreds},
-      probe,
-    });
-    assert.equal(viaUnreachable.mode, 'independent-object-restore');
-    assert.equal(viaUnreachable.independentObjectRestoreVerified, true);
-    assert.equal(viaUnreachable.sourceUnavailableVerified, true);
-    assert.equal(viaUnreachable.sourceUnavailableCheck, 'unreachable');
-    assert.equal(viaUnreachable.sha256, probe.sha256);
-
-    // Case 3: tampered object in independent restored target must still withhold recovery.
+    // Case 2: tampered object in independent restored target must still withhold recovery.
     targetStore.setCorrupt(true);
     await assert.rejects(
       () => verifyIndependentObjectRecovery({

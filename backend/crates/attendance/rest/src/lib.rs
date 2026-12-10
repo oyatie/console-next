@@ -8,7 +8,7 @@ pub use openapi::OPENAPI_FRAGMENT;
 
 use axum::{
     Json, Router,
-    extract::{FromRequestParts, Query, State},
+    extract::State,
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
@@ -25,7 +25,7 @@ use console_attendance_domain::{
 use console_kernel_core::{BranchId, BranchScope, KernelError};
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::{Action, Feature, Principal, authorize, authorize_org_wide};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
@@ -48,7 +48,7 @@ mod punch_parse;
 mod records;
 mod schedule;
 use auth::{idempotency, principal};
-use error::RestError;
+use error::{AttendanceQuery, RestError};
 
 pub const ATTENDANCE_EXCEPTIONS_PATH: &str = "/api/v1/attendance/exceptions";
 pub const ATTENDANCE_EXCEPTION_DETAIL_PATH: &str = "/api/v1/attendance/exceptions/{exception_id}";
@@ -122,26 +122,6 @@ const ATTENDANCE_READ_SURFACES: [&str; 8] = [
     "me_exceptions",
     "me_week52",
 ];
-
-struct AttendanceQuery<T>(T);
-
-impl<S, T> FromRequestParts<S> for AttendanceQuery<T>
-where
-    S: Send + Sync,
-    T: DeserializeOwned + Send,
-{
-    type Rejection = RestError;
-
-    async fn from_request_parts(
-        parts: &mut axum::http::request::Parts,
-        state: &S,
-    ) -> Result<Self, Self::Rejection> {
-        Query::<T>::from_request_parts(parts, state)
-            .await
-            .map(|Query(query)| Self(query))
-            .map_err(|_| RestError::malformed_query())
-    }
-}
 
 fn record_read(surface: &'static str) {
     metrics::counter!(ATTENDANCE_REST_READS_TOTAL, "surface" => surface).increment(1);
@@ -1164,10 +1144,12 @@ async fn acknowledge_week52(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::extract::FromRequestParts;
     use console_attendance_adapter_postgres::AttendanceStoreError;
     use console_attendance_application::SubstitutionCandidateRead;
     use console_kernel_core::{OrgId, UserId};
     use console_platform_authz::Role;
+    use serde::de::DeserializeOwned;
     use serde_json::json;
     use std::{
         collections::BTreeSet,

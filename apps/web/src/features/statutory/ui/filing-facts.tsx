@@ -1,15 +1,23 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { Chip } from "../../../ui/chip";
 import { DateField } from "../../../ui/date/date-field";
 import { Field } from "../../../ui/field/field";
 import { MoneyField, NumberField } from "../../../ui/number-field/number-field";
+import { parseNumberText, validationProblem } from "../../../ui/number-field/number-format";
 import { SelectField } from "../../../ui/select/select-field";
 import { todayKst } from "../../../lib/pure/today";
 import type { FilingFacts, FilingTask } from "../../../reference/statutory/api";
 import { filingLabel } from "../present";
 
-export function FilingFactsFields({ task, facts, onChange, editAll = false, error = false }: { task: FilingTask; facts: FilingFacts; onChange: (v: FilingFacts) => void; editAll?: boolean; error?: boolean }) {
+type NumberFact = "monthly_hours" | "weekly_hours" | "continuous_months" | "work_days" | "worked_monthly_hours" | "monthly_income_won";
+
+const variantOf = (key: NumberFact) => key === "monthly_income_won" ? "money" : "integer";
+const problemOf = (key: NumberFact, text: string) => validationProblem(text, { variant: variantOf(key), min: 0 });
+
+/** `onInvalid` says whether a number fact shows text it cannot read or a value below zero: the form holds its save on it. */
+export function FilingFactsFields({ task, facts, onChange, onInvalid, editAll = false, error = false }: { task: FilingTask; facts: FilingFacts; onChange: (v: FilingFacts) => void; onInvalid?: (invalid: boolean) => void; editAll?: boolean; error?: boolean }) {
   const types = new Set(task.basis?.exclusions.map((r) => r.type));
   const pension = Boolean(task.basis?.exclusions.some((r) => r.pension_exceptions));
   const daysException = Boolean(task.basis?.exclusions.some((r) => r.days_exception != null));
@@ -17,14 +25,25 @@ export function FilingFactsFields({ task, facts, onChange, editAll = false, erro
   const showWorkDays = task.kind === "WORK_CONFIRMATION" || daysException;
   const missing = "missing" in task.applicability && Array.isArray(task.applicability.missing) ? task.applicability.missing : [];
   const mustOpen = task.applicability.status === "UNKNOWN" || missing.length > 0 || Boolean(error);
+  const [typed, setTyped] = useState<Partial<Record<NumberFact, string>>>({});
   const update = (key: keyof FilingFacts, value: FilingFacts[keyof FilingFacts]) => onChange({ ...facts, [key]: value });
-  const number = (key: "monthly_hours" | "weekly_hours" | "continuous_months" | "work_days" | "worked_monthly_hours" | "monthly_income_won") => (
-    <Field key={key} label={filingLabel(key)} required={false}>
-      {(p) => key === "monthly_income_won"
-        ? <MoneyField {...p} min={0} value={facts[key] ?? ""} onChange={(_, n) => update(key, n)} />
-        : <NumberField {...p} variant="integer" min={0} step={1} value={facts[key] ?? ""} onChange={(_, n) => update(key, n)} />}
-    </Field>
-  );
+  const number = (key: NumberFact) => {
+    const variant = variantOf(key);
+    // A fact holds only a number, so text it cannot read stays here, with its reason, while the fact stays empty.
+    const text = typed[key] !== undefined && parseNumberText(typed[key], variant).numeric === (facts[key] ?? null) ? typed[key] : String(facts[key] ?? "");
+    const problem = problemOf(key, text);
+    const change = (raw: string, n: number | null) => {
+      const next = { ...typed, [key]: raw };
+      setTyped(next);
+      update(key, n);
+      onInvalid?.(Object.entries(next).some(([k, v]) => problemOf(k as NumberFact, v ?? "") !== null));
+    };
+    return <Field key={key} label={filingLabel(key)} required={false} error={problem ? t(`uiField.${problem}`) : undefined}>
+      {(p) => variant === "money"
+        ? <MoneyField {...p} min={0} value={text} onChange={change} />
+        : <NumberField {...p} variant="integer" min={0} step={1} value={text} onChange={change} />}
+    </Field>;
+  };
   const choice = (key: "daily" | "foreign" | "director_without_worker_status" | "pension_opt_in" | "pension_lecturer_covered" | "minor_opt_out" | "multiple_jobs_covered" | "income_exception_covered") => <SelectField key={key} label={filingLabel(key)} required={false} placeholder={t("statutory.pickFact")}
     value={facts[key] == null ? null : String(facts[key])} onChange={(v) => update(key, v === "true")} options={[{ id: "true", label: t("statutory.yes") }, { id: "false", label: t("statutory.no") }]} />;
   return <section className="form" aria-label={t("statutory.facts")}>

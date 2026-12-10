@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page } from "../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page, platformFromAddress } from "../../lib/browser-test";
 import { SINGLE_KEYS_KEY } from "../../lib/prefs";
 
 const [fixture] = Object.values(import.meta.glob<string>("./action-grid.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -17,7 +17,8 @@ beforeAll(async () => {
   await server.listen();
   browser = await chromium.launch();
   page = await browser.newPage();
-  await page.route("**/action-grid-test", route => route.fulfill({ contentType: "text/html", body: `<html lang="en"><title>Action grid</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
+  await platformFromAddress(page);
+  await page.route("**/action-grid-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="en"><title>Action grid</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
 }, 120_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
@@ -25,7 +26,7 @@ test("with single keys off the grid's letters wait and show no hint while ⌘X, 
   const grid = page.getByRole("dialog", { name: "Acts" });
   const picked = page.getByRole("status", { name: "Picked" });
   const hints = grid.locator("kbd");
-  const open = () => openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}action-grid-test`, grid);
+  const open = () => openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}action-grid-test?platform=MacIntel`, grid);
   await open();
   await element(hints).toHaveText(["M", "⌘X"]);
   await page.evaluate(key => localStorage.setItem(key, "off"), SINGLE_KEYS_KEY);
@@ -49,6 +50,16 @@ test("with single keys off the grid's letters wait and show no hint while ⌘X, 
   await page.evaluate(key => localStorage.setItem(key, "off"), SINGLE_KEYS_KEY);
   await page.keyboard.press("Escape");
   await element(grid).toHaveCount(0);
+}, 60_000);
+
+// The chord takes Command or Control, as every Mod chord does; off Apple systems the cap names Ctrl and Control acts.
+test("on Windows the grid's chord cap reads Ctrl+X, and Control+X picks its act", async () => {
+  await page.evaluate(key => localStorage.removeItem(key), SINGLE_KEYS_KEY);
+  const grid = page.getByRole("dialog", { name: "Acts" });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}action-grid-test?platform=Win32`, grid);
+  await element(grid.locator("kbd")).toHaveText(["M", "Ctrl+X"]);
+  await page.keyboard.press("Control+x");
+  await element(page.getByRole("status", { name: "Picked" })).toHaveText("exit");
 }, 60_000);
 
 test("a grid drawn in a page the shell still holds takes no keys, clicks or focus until the page is shown, then focuses its first act", async () => {

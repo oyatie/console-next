@@ -67,11 +67,6 @@ pub fn can_change(principal: &Principal, resource_entities: &[uuid::Uuid]) -> bo
     authorize_settings(principal, Direction::Neutral, true, resource_entities).is_ok()
 }
 
-/// Authorizes reading tenant-wide setting history through Cedar `settings_manage`.
-pub fn authorize_history(principal: &Principal) -> Result<(), KernelError> {
-    authorize_settings(principal, Direction::Neutral, true, &[])
-}
-
 /// Authorizes a setting change through Cedar `settings_manage`.
 pub fn authorize_change(principal: &Principal, facts: &ChangeFacts) -> Result<(), KernelError> {
     authorize_settings(

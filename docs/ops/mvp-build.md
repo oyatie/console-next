@@ -84,7 +84,7 @@ through Cedar `integrity` domain/level tags (`integrity::view` and
 `integrity::approve`) scoped by branch or tenant-wide (fixed role titles no
 longer confer implicit access), and reviewers are always excluded from seeing or
 triaging findings about themselves. Self-approval detection writes idempotently and best-effort inside a savepoint
-via `upsert_open_finding_best_effort_tx` across org-change sole-holder approvals,
+via `run_best_effort_finding_tx` across org-change sole-holder approvals,
 self-prepared attendance month closes, and self-prepared or own-line payroll
 approvals so finding writes never block or fail a decision.
 

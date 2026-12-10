@@ -21,8 +21,8 @@ export type AccessLogReview = components["schemas"]["AccessLogReview"];
 const path = "/api/v1/access/access-log";
 type Query = NonNullable<paths[typeof path]["get"]["parameters"]["query"]>;
 // Require advertised filter support so older servers cannot silently return unfiltered rows.
-const page = async (query: Query) => {
-  const result = await unwrap(api.GET(path, { params: { query } }));
+const page = async (query: Query, signal?: AbortSignal) => {
+  const result = await unwrap(api.GET(path, { params: { query }, signal }));
   if ((query.actor || query.action || query.target_type || query.from || query.to) && !result.filter_options) {
     throw new Error("Structured access-log filters are unavailable");
   }
@@ -30,7 +30,7 @@ const page = async (query: Query) => {
 };
 
 export const accessLogPages = (period: string | undefined, flagged: boolean, search?: string, filters: AccessLogFilters = {}, limit = 200) =>
-  cursorRead(path, { period, flagged, search, ...filters, limit }, cursor => page({ period, flagged, search, ...filters, cursor, limit }));
+  cursorRead(path, { period, flagged, search, ...filters, limit }, (cursor, signal) => page({ period, flagged, search, ...filters, cursor, limit }, signal));
 
 export const accessLogReviewQuery = (period: string) => ({
   ...get("/api/v1/access/access-log/reviews/{period}", { params: { path: { period } } }),

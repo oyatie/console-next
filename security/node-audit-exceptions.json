@@ -1,0 +1,5 @@
+{
+  "$comment": "SPDX-License-Identifier: LicenseRef-Proprietary. High and critical npm advisories admitted in packages npm marks as development only; read by scripts/check-node-audit-exceptions.mjs. Production dependencies admit no exception, and the production audit sees only what a manifest declares for production.",
+  "schema_version": "node-audit-exceptions-v1",
+  "entries": []
+}
