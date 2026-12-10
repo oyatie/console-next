@@ -63,7 +63,5 @@ export const koAccessGrants: Record<keyof typeof enAccessGrants, string> = {
   "accessGrants.grid.group.attendance_leave": "근태·휴가",
   "accessGrants.grid.group.payroll_finance": "급여·정산",
   "accessGrants.grid.group.governance": "권한·감사·무결성",
-  "accessGrants.grid.group.work_ops": "작업 지시·점검·컨설팅",
-  "accessGrants.grid.group.equipment_rental": "장비·임대",
   "accessGrants.grid.group.other": "기타 영역",
 };

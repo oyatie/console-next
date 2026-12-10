@@ -53,6 +53,7 @@ export function AccessCheckBreakdown({
   domainOrder,
   roots,
   reasonCodes,
+  showRbacBreakdown = true,
 }: {
   accountId: string;
   subjectLabel: string;
@@ -67,6 +68,7 @@ export function AccessCheckBreakdown({
   domainOrder: readonly string[];
   roots: readonly OrgNode[];
   reasonCodes: readonly { code: string; label: string }[];
+  showRbacBreakdown?: boolean;
 }) {
   const provenanceText = (row: EffectiveGrantSummary) => {
     const grant = grants.find((g) => g.id === row.grant_id);
@@ -155,7 +157,7 @@ export function AccessCheckBreakdown({
         </Card>
       )}
 
-      {accountId && (
+      {showRbacBreakdown && accountId && (
         <Card
           title={t("accessCheck.rbacTitle")}
           tools={

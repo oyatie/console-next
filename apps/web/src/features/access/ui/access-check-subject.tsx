@@ -84,6 +84,7 @@ export function AccessCheckSubject({
         <SelectField
           label={t("accessCheck.pickAccount")}
           placeholder={accountsLoading && accounts.length === 0 ? t("common.loading") : t("accessCheck.pickAccount")}
+          required={false}
           value={selectedAccount?.id ?? null}
           onChange={(id) => {
             const match = accounts.find((a) => a.id === id);
@@ -98,6 +99,7 @@ export function AccessCheckSubject({
           <SelectField
             label={t("accessCheck.orgLabel")}
             placeholder={t("accessCheck.pickOrg")}
+            required={false}
             value={effectiveOrg || null}
             onChange={onPickOrg}
             options={orgNodes.map(({ node }) => ({

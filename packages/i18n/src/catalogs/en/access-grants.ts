@@ -61,7 +61,5 @@ export const enAccessGrants = {
   "accessGrants.grid.group.attendance_leave": "Attendance & Leave",
   "accessGrants.grid.group.payroll_finance": "Payroll & Finance",
   "accessGrants.grid.group.governance": "Access, Governance & Integrity",
-  "accessGrants.grid.group.work_ops": "Work Orders, Inspections & Consulting",
-  "accessGrants.grid.group.equipment_rental": "Equipment & Rental",
   "accessGrants.grid.group.other": "Other domains",
 } as const;

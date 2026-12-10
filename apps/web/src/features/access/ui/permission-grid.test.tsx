@@ -69,7 +69,7 @@ test("grouped matrix renders category sections including integrity, fallback dom
   expect(html).toContain('type="search"');
   expect(html).toContain('role="switch"');
   expect(html).toContain(t("accessGrants.grid.grantedOnly", { count: 1 }));
-  for (const group of ["org_hr", "attendance_leave", "payroll_finance", "governance", "work_ops", "equipment_rental", "other"] as const) {
+  for (const group of ["org_hr", "attendance_leave", "payroll_finance", "governance", "other"] as const) {
     expect(html).toContain(t(`accessGrants.grid.group.${group}`));
   }
   expect(html).toContain(t("accessCodes.domain.integrity"));

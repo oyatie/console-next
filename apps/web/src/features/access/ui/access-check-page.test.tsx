@@ -8,6 +8,11 @@ import type { AccessEffective, AccessGrant, Account } from "../api";
 import { AccessCheckBreakdown } from "./access-check-breakdown";
 import { AccessCheckPage } from "./access-check-page";
 
+const toggleState = vi.hoisted(() => ({ analyzer: false }));
+vi.mock("../../../lib/release-toggles", () => ({
+  released: (name: string) => name === "access-analyzer" && toggleState.analyzer,
+  useReleaseToggle: (name: string) => name === "access-analyzer" && toggleState.analyzer,
+}));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <span data-to={to}>{children}</span>,
 }));
@@ -119,21 +124,29 @@ vi.mock("@tanstack/react-query", () => ({
 
 beforeAll(() => loadCatalog("ko"));
 
-test("AccessCheckPage renders FormPattern with searchable account, org, role, draft pickers and live RBAC breakdown", () => {
-  const html = renderToStaticMarkup(<AccessCheckPage />);
-  expect(html).toContain('data-pattern="form"');
-  expect(html).toContain(t("accessCheck.pickAccount"));
-  expect(html).toContain("Kim Manager");
-  expect(html).toContain("HQ Corp");
-  expect(html).toContain("HR Operator");
-  expect(html).toContain(t("accessCheck.draftLive"));
-  expect(html).toContain(t("accessCheck.directToggle"));
-  expect(html).toContain(t("accessCheck.rbacTitle"));
-  expect(html).toContain(t("accessCodes.domain.hr_basic"));
-  expect(html).toContain(t("accessCodes.caveat.scope_people"));
-  expect(html).toContain(t("accessCheck.runSingle"));
-  expect(html).toContain(t("accessCheck.runBulk"));
-  expect(html).not.toContain("directAccount");
+test("AccessCheckPage hides unboarded analyzer breakdown and draft overlay by default until access-analyzer toggle is enabled", () => {
+  toggleState.analyzer = false;
+  const offHtml = renderToStaticMarkup(<AccessCheckPage />);
+  expect(offHtml).toContain('data-pattern="form"');
+  expect(offHtml).toContain(t("accessCheck.pickAccount"));
+  expect(offHtml).toContain("Kim Manager");
+  expect(offHtml).toContain("HQ Corp");
+  expect(offHtml).toContain("HR Operator");
+  expect(offHtml).toContain(t("accessCheck.directToggle"));
+  expect(offHtml).toContain(t("accessCheck.runSingle"));
+  expect(offHtml).toContain(t("accessCheck.runBulk"));
+  expect(offHtml).not.toContain(t("accessCheck.draftLive"));
+  expect(offHtml).not.toContain(t("accessCheck.rbacTitle"));
+  expect(offHtml).not.toContain("directAccount");
+
+  toggleState.analyzer = true;
+  const onHtml = renderToStaticMarkup(<AccessCheckPage />);
+  expect(onHtml).toContain('data-pattern="form"');
+  expect(onHtml).toContain(t("accessCheck.draftLive"));
+  expect(onHtml).toContain(t("accessCheck.rbacTitle"));
+  expect(onHtml).toContain(t("accessCodes.domain.hr_basic"));
+  expect(onHtml).toContain(t("accessCodes.caveat.scope_people"));
+  toggleState.analyzer = false;
 });
 
 test("AccessCheckBreakdown displays Cedar Allow/Deny verdict, resolved policy labels, matrix, and RBAC provenance", () => {

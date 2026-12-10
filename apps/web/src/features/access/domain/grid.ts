@@ -72,13 +72,11 @@ export function diffLines(before: Chosen, after: Chosen, order: readonly string[
   });
 }
 
-export const DOMAIN_GROUPS = [
+const DOMAIN_GROUPS = [
   "org_hr",
   "attendance_leave",
   "payroll_finance",
   "governance",
-  "work_ops",
-  "equipment_rental",
   "other",
 ] as const;
 export type DomainGroupId = (typeof DOMAIN_GROUPS)[number];
@@ -105,37 +103,13 @@ const DOMAIN_GROUP_MAP: Readonly<Record<string, Exclude<DomainGroupId, "other">>
   retention: "governance",
   support_access: "governance",
   tenant: "governance",
-  order_read: "work_ops",
-  order_intake: "work_ops",
-  order_assignment: "work_ops",
-  order_work: "work_ops",
-  order_target: "work_ops",
-  order_review: "work_ops",
-  plan_request: "work_ops",
-  plan_review: "work_ops",
-  inspection_scheduling: "work_ops",
-  inspection_rounds: "work_ops",
-  consulting: "work_ops",
-  consulting_actions: "work_ops",
-  equipment_register: "equipment_rental",
-  equipment_import: "equipment_rental",
-  equipment_ledger: "equipment_rental",
-  equipment_quotes: "equipment_rental",
-  rental_observation: "equipment_rental",
-  rental_registration: "equipment_rental",
-  rental_quoting: "equipment_rental",
-  rental_approval: "equipment_rental",
-  rental_delivery: "equipment_rental",
-  rental_inspection: "equipment_rental",
-  rental_assessment: "equipment_rental",
-  rental_disposition: "equipment_rental",
 };
 
 /** Resolve any catalog domain to a logical enterprise category, falling back to `other` for future domains. */
 export const domainGroup = (domain: string): DomainGroupId =>
   Object.hasOwn(DOMAIN_GROUP_MAP, domain) ? DOMAIN_GROUP_MAP[domain]! : "other";
 
-export type GroupedDomains<T extends Offered> = { id: DomainGroupId; domains: T[] };
+type GroupedDomains<T extends Offered> = { id: DomainGroupId; domains: T[] };
 
 /** Filter sellable domains by search query and granted-only mode, then bucket into ordered category sections. */
 export function groupSellableDomains<T extends Offered>(

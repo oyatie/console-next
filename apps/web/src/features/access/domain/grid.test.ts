@@ -122,36 +122,43 @@ test("a held role's edit names what each domain gains and loses", () => {
   ]);
 });
 
-const ALL_45_DOMAINS = [
+const CORE_DOMAINS = [
   "org", "hr_basic", "appointment", "exit", "attendance", "pay", "bank", "evaluation", "discipline", "sensitive",
   "documents", "notice", "access", "audit", "integrity", "settings", "exceptions", "retention", "tenant",
-  "support_access", "todo_request", "consulting", "consulting_actions", "inspection_scheduling", "inspection_rounds",
+  "support_access", "todo_request",
+] as const;
+
+const OUT_OF_SCOPE_DOMAINS = [
+  "consulting", "consulting_actions", "inspection_scheduling", "inspection_rounds",
   "equipment_register", "equipment_import", "equipment_ledger", "equipment_quotes", "rental_observation",
   "rental_registration", "rental_quoting", "rental_approval", "rental_delivery", "rental_inspection",
   "rental_assessment", "rental_disposition", "order_read", "order_intake", "order_assignment", "order_work",
   "order_target", "order_review", "plan_request", "plan_review",
 ] as const;
 
-test("every known domain including integrity maps to a named category and unknown domains fall back to other", () => {
-  expect(ALL_45_DOMAINS).toHaveLength(45);
-  for (const domain of ALL_45_DOMAINS) {
+test("in-scope domains including integrity map to named categories while out-of-scope and unknown domains fall back to other", () => {
+  expect(CORE_DOMAINS.length + OUT_OF_SCOPE_DOMAINS.length).toBe(45);
+  for (const domain of CORE_DOMAINS) {
     expect(domainGroup(domain)).not.toBe("other");
   }
   expect(domainGroup("integrity")).toBe("governance");
-  expect(domainGroup("rental_disposition")).toBe("equipment_rental");
-  expect(domainGroup("order_review")).toBe("work_ops");
+  for (const domain of OUT_OF_SCOPE_DOMAINS) {
+    expect(domainGroup(domain)).toBe("other");
+  }
   expect(domainGroup("future_module_domain")).toBe("other");
 });
 
-test("groupSellableDomains filters by search text and granted-only mode while preserving category order", () => {
-  const catalog = [...ALL_45_DOMAINS, "future_custom"].map((domain) => op(domain, ["view", "edit"]));
+test("groupSellableDomains filters by search text and granted-only mode while preserving in-scope category order", () => {
+  const catalog = [...CORE_DOMAINS, ...OUT_OF_SCOPE_DOMAINS, "future_custom"].map((domain) => op(domain, ["view", "edit"]));
   const allGroups = groupSellableDomains(catalog, undefined);
   expect(allGroups.map((g) => g.id)).toEqual([
-    "org_hr", "attendance_leave", "payroll_finance", "governance", "work_ops", "equipment_rental", "other",
+    "org_hr", "attendance_leave", "payroll_finance", "governance", "other",
   ]);
-  // Screenless domains (notice, todo_request) are excluded while future_custom stays selectable in other.
+  // Screenless domains (notice, todo_request) are excluded while out-of-scope and future_custom stay selectable in other.
   expect(allGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(44);
-  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toEqual(["future_custom"]);
+  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("future_custom");
+  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("order_review");
+  expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("rental_disposition");
 
   const byCode = groupSellableDomains(catalog, undefined, { query: "INTEGRITY" });
   expect(byCode).toHaveLength(1);

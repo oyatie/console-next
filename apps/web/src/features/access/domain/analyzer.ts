@@ -5,9 +5,9 @@ import type { Scope } from "./scope";
 export const STANDARD_ACTIONS = ["view", "edit", "read_field", "console:configure", "console:deploy"] as const;
 export type StandardAction = (typeof STANDARD_ACTIONS)[number];
 
-export type AnalyzerScope = Scope & { readonly node_name?: string | null };
+type AnalyzerScope = Scope & { readonly node_name?: string | null };
 
-export type EffectiveEntryLike = {
+type EffectiveEntryLike = {
   domain: string;
   level: string;
   grant_id: string;

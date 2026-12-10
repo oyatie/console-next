@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { get } from "../../../lib/query";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
@@ -39,13 +40,14 @@ export function AccessCheckPage() {
 }
 
 function AccessCheckWorkspace() {
+  const analyzerEnabled = useReleaseToggle("access-analyzer");
   const me = useQuery(get("/api/v1/users/me"));
   const org = useQuery(orgStructureRef);
   const accountsQ = useQuery(accountsQuery);
   const rolesQ = useQuery(rolesQuery);
-  const catalogQ = useQuery(catalogQuery);
-  const policyCatalogQ = useQuery(policyCatalogQuery);
-  const policyDraftsQ = useQuery(policyDraftsQuery);
+  const catalogQ = useQuery({ ...catalogQuery, enabled: analyzerEnabled });
+  const policyCatalogQ = useQuery({ ...policyCatalogQuery, enabled: analyzerEnabled });
+  const policyDraftsQ = useQuery({ ...policyDraftsQuery, enabled: analyzerEnabled });
   const reasons = useReasons();
 
   const [pickedAccount, setPickedAccount] = useState<Account | null>(null);
@@ -71,7 +73,7 @@ function AccessCheckWorkspace() {
 
   const effectiveUser = directAccountId.trim() || pickedAccount?.id || me.data?.id || "";
   const effectiveOrg = directOrgId.trim() || pickedOrgId || roots[0]?.id || "";
-  const effective = useQuery({ ...effectiveQuery(effectiveUser), enabled: Boolean(effectiveUser) });
+  const effective = useQuery({ ...effectiveQuery(effectiveUser), enabled: analyzerEnabled && Boolean(effectiveUser) });
   const grantsQ = useQuery({ ...grantsQuery({ account_id: effectiveUser }), enabled: Boolean(effectiveUser) });
 
   const selectedAccount = directAccountId.trim()
@@ -86,17 +88,18 @@ function AccessCheckWorkspace() {
     ? `${t(`access.scope.kind.${scopeKind(selectedOrgNode.kind)}`)} · ${selectedOrgNode.name}`
     : effectiveOrg || "—";
   const subjectLabel = selectedAccount ? personLabel(selectedAccount, accounts).text : effectiveUser || "—";
-  const selectedDraft = draftId ? policyDrafts.find((d) => d.id === draftId) : undefined;
+  const activeDraftId = analyzerEnabled ? draftId : "";
+  const selectedDraft = activeDraftId ? policyDrafts.find((d) => d.id === activeDraftId) : undefined;
   const availableRoles = roles.filter((r) => !activeRoles.includes(r.name_ko));
 
   const singleCmd = useCommand({
     run: async () => {
-      const res = draftId
+      const res = activeDraftId
         ? await simulatePolicyDecision({
             subject: { user_id: effectiveUser, org: effectiveOrg, roles: effectiveRoles },
             action,
             resource: { resource_type: resourceType.trim(), resource_id: resourceId.trim() },
-            include_draft_id: draftId,
+            include_draft_id: activeDraftId,
           })
         : await authorizePolicyPoint({
             user_id: effectiveUser,
@@ -119,14 +122,14 @@ function AccessCheckWorkspace() {
 
   const bulkCmd = useCommand({
     run: async () => {
-      if (draftId) {
+      if (activeDraftId) {
         const rows = await Promise.all(
           STANDARD_ACTIONS.map(async (act) => {
             const res = await simulatePolicyDecision({
               subject: { user_id: effectiveUser, org: effectiveOrg, roles: effectiveRoles },
               action: act,
               resource: { resource_type: resourceType.trim(), resource_id: resourceId.trim() },
-              include_draft_id: draftId,
+              include_draft_id: activeDraftId,
             });
             return { action: act, outcome: res.outcome };
           }),
@@ -209,20 +212,22 @@ function AccessCheckWorkspace() {
                 onChange={(v) => setAction(v as StandardAction)}
                 options={STANDARD_ACTIONS.map((a) => ({ id: a, label: t(`accessCheck.action.${a}`) }))}
               />
-              <SelectField
-                label={t("accessCheck.draftLabel")}
-                placeholder={t("accessCheck.draftLive")}
-                required={false}
-                value={draftId}
-                onChange={setDraftId}
-                options={[
-                  { id: "", label: t("accessCheck.draftLive") },
-                  ...policyDrafts.map((d) => ({
-                    id: d.id,
-                    label: t("accessCheck.draftOption", { title: d.title }),
-                  })),
-                ]}
-              />
+              {analyzerEnabled && (
+                <SelectField
+                  label={t("accessCheck.draftLabel")}
+                  placeholder={t("accessCheck.draftLive")}
+                  required={false}
+                  value={draftId}
+                  onChange={setDraftId}
+                  options={[
+                    { id: "", label: t("accessCheck.draftLive") },
+                    ...policyDrafts.map((d) => ({
+                      id: d.id,
+                      label: t("accessCheck.draftOption", { title: d.title }),
+                    })),
+                  ]}
+                />
+              )}
               <Field label={t("accessCheck.resourceType")} required>
                 {(p) => <TextInput {...p} value={resourceType} onChange={(e) => setResourceType(e.target.value)} />}
               </Field>
@@ -246,6 +251,7 @@ function AccessCheckWorkspace() {
             domainOrder={catalogQ.data?.domains.map((d) => d.domain) ?? []}
             roots={roots}
             reasonCodes={reasons.codes}
+            showRbacBreakdown={analyzerEnabled}
           />
         </div>
       }

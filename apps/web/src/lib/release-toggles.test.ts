@@ -33,7 +33,7 @@ test("every failure leaves every toggle off: a 404 (an older server), garbage, a
     expect((await load(fetch)).released("x")).toBe(false);
 });
 
-test.each(["entity-scope-switcher", "integrity-findings"])("%s defaults to off and turns on when listed in /api/v1/release-toggles", async name => {
+test.each(["entity-scope-switcher", "integrity-findings", "access-analyzer"])("%s defaults to off and turns on when listed in /api/v1/release-toggles", async name => {
   const off = await load(async () => Response.json({ enabled: [] }));
   expect(off.released(name)).toBe(false);
   function Probe({ useToggle }: { useToggle: (toggle: string) => boolean }) {
