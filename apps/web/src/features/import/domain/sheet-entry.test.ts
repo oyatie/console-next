@@ -65,7 +65,7 @@ test("a whole number Excel stripped the leading zero from still reads as a 2000s
 });
 
 test("a registration number reads as the importer reads it, in every form the importer's own test lists", () => {
-  for (const [typed, digits] of spellings.registration_number_forms as [string, string | null][]) expect(parseRrn(typed), JSON.stringify(typed)).toBe(digits);
+  for (const [text, digits] of spellings.registration_number_forms as [string, string | null][]) expect(parseRrn(text), JSON.stringify(text)).toBe(digits);
 });
 
 test("dates read as the importer reads them and are kept as YYYY-MM-DD", () => {
