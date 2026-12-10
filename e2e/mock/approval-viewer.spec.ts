@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
 import { screens } from "../states/registry";
+import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
 import type { ApprovalDocument } from "../../apps/web/src/features/approvals/api";
 
@@ -29,15 +30,17 @@ const document: ApprovalDocument = {
   },
 };
 const reasonCodes: Record<string, string[]> = { approval_return: ["NEEDS_SUPPLEMENT", "OTHER"], org_change_reject: ["POLICY_VIOLATION", "OTHER"] };
-const receipts = { APPROVE: "승인했습니다. 결재가 완료되었습니다.", REJECT: "반려했습니다. 결재가 끝났습니다.", RETURN: "결재를 기록했습니다." } as const;
+const receipts = { APPROVE: "승인했습니다. 결재가 완료되었습니다.", REJECT: "반려했습니다. 결재가 끝났습니다.", RETURN: "보완을 요청했습니다. 기안자에게 돌아갔습니다." } as const;
 
-async function mockViewer(page: Page, options: { actions?: boolean; route?: boolean; return?: boolean; stale?: boolean; holdSuccessRead?: boolean } = {}) {
+async function mockViewer(page: Page, options: { actions?: boolean; route?: boolean; return?: boolean; stale?: boolean; holdSuccessRead?: boolean; released?: boolean } = {}) {
   const decisions: { body: unknown; key: string | null }[] = [];
   let current = structuredClone(document);
   let reads = 0;
   let resumeRead = () => {};
   const readGate = new Promise<void>(resolveRead => { resumeRead = resolveRead; });
   let decided = false;
+  // Return is a released action, off in production until its release; the viewer offers it only once released.
+  await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: options.released === false ? [] : ["approvals-return-bulk-print"] } });
   if (options.actions === false) current.my_actions = { kind: "none" };
   if (options.route === false) current.route = [];
   if (options.return === false && current.my_actions.kind === "approve") delete current.my_actions.return;
@@ -189,6 +192,24 @@ test("request changes is absent without the server action", async ({ page }) => 
   await expect(page.getByRole("button", { name: "승인", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "보완 요청", exact: true })).toHaveCount(0);
 });
+
+for (const action of [{ label: "승인", decision: "APPROVE" }, { label: "반려", decision: "REJECT", reason: "규정 위반" }] as const) {
+  test(`before returns are released the viewer offers no return and still sends ${action.decision}`, async ({ page }) => {
+    const mock = await mockScreen(page, screens[0], "empty");
+    const { decisions } = await mockViewer(page, { released: false });
+    await page.goto("/approvals/approval-1");
+    await expect(page.getByRole("button", { name: "반려", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "보완 요청", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: action.label, exact: true }).click();
+    if (action.decision === "REJECT") {
+      await page.getByRole("radio", { name: action.reason, exact: true }).press("Space");
+      await page.getByRole("button", { name: action.label, exact: true }).click();
+    }
+    await expect(page.locator("p[role=status]", { hasText: receipts[action.decision] })).toBeVisible();
+    expect(decisions.map(d => (d.body as { decision: string }).decision)).toEqual([action.decision]);
+    expect(mock.unexpected).toEqual([]);
+  });
+}
 
 for (const action of [
   { label: "반려", decision: "REJECT", code: "POLICY_VIOLATION", reason: "규정 위반" },
