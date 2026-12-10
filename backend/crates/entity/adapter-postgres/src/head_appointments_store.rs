@@ -8,7 +8,8 @@ use console_entity_application::{
 };
 use console_entity_domain::Refusal;
 use console_entity_domain::head_appointments::{HeadTargetKind, parse_optional_date};
-use console_kernel_core::WriteClass;
+use console_kernel_core::{OrgId, WriteClass};
+use console_platform_db::approval_heads::resolve_workplace_for_org_unit_in_tx;
 use console_platform_db::{with_audits, with_org_conn, with_org_snapshot};
 use serde_json::json;
 use sqlx::Row;
@@ -24,25 +25,37 @@ use crate::org_units::OrgUnitSetupWritePort;
 use crate::{PgEntityError, PgEntityStore, admit, audit, today_kst};
 
 impl PgEntityStore {
-    /// List active and historical head appointments for an org unit or workplace.
+    /// List active and historical head appointments for an org unit or workplace within the
+    /// actor's reach. The note and its author are personal: only for `personal` callers, those
+    /// who may manage the record.
     ///
     /// # Errors
-    /// `org_unit_not_found`, `workplace_not_found`, or database faults.
+    /// `org_unit_not_found`, `workplace_not_found` (also outside the actor's reach), or
+    /// database faults.
     pub async fn list_head_appointments(
         &self,
         actor: &Actor,
         target_kind: HeadTargetKind,
         target_id: Uuid,
         as_of: Option<Date>,
+        personal: bool,
     ) -> Result<OrgUnitHeadAppointmentList, PgEntityError> {
         let org = actor.org;
-        with_org_snapshot(&self.pool, org, move |tx| {
+        let granted = actor.scope.granted().map(<[Uuid]>::to_vec);
+        let mut list = with_org_snapshot(&self.pool, org, move |tx| {
             Box::pin(async move {
-                ensure_target_exists(tx, target_kind, target_id).await?;
+                ensure_target_in_reach(tx, org, target_kind, target_id, granted.as_deref()).await?;
                 list_heads_in_tx(tx, org, target_kind, target_id, as_of).await
             })
         })
-        .await
+        .await?;
+        if !personal {
+            for item in &mut list.items {
+                item.note = None;
+                item.created_by = None;
+            }
+        }
+        Ok(list)
     }
 
     /// Resolve the `(target_kind, target_id)` of an appointment for target-specific authorization.
@@ -233,28 +246,40 @@ impl PgEntityStore {
     }
 }
 
-async fn ensure_target_exists(
+/// The target exists and is within `granted` (`None`: the whole tenant). A department is
+/// reached through the workplace it sits under, as the chart places it; one under no
+/// workplace belongs to no legal entity, so only a tenant-wide reach sees it.
+async fn ensure_target_in_reach(
     tx: &mut crate::Tx<'_>,
+    org: OrgId,
     target_kind: HeadTargetKind,
     target_id: Uuid,
+    granted: Option<&[Uuid]>,
 ) -> Result<(), PgEntityError> {
-    match target_kind {
+    let (workplace, missing) = match target_kind {
         HeadTargetKind::OrgUnit => {
             if org_tree::head(tx, target_id).await?.is_none() {
                 return Err(Refusal::not_found("org_unit_not_found").into());
             }
-        }
-        HeadTargetKind::Workplace => {
-            let exists: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM workplaces WHERE id = $1 AND voided_at IS NULL)",
-            )
-            .bind(target_id)
-            .fetch_one(tx.as_mut())
-            .await?;
-            if !exists {
-                return Err(Refusal::not_found("workplace_not_found").into());
+            if granted.is_none() {
+                return Ok(());
             }
+            let workplace =
+                resolve_workplace_for_org_unit_in_tx(tx, *org.as_uuid(), target_id).await?;
+            (workplace, "org_unit_not_found")
         }
+        HeadTargetKind::Workplace => (Some(target_id), "workplace_not_found"),
+    };
+    let reached: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM workplaces WHERE id = $1 AND voided_at IS NULL \
+           AND ($2::uuid[] IS NULL OR id = ANY($2) OR legal_entity_id = ANY($2)))",
+    )
+    .bind(workplace)
+    .bind(granted)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if !reached {
+        return Err(Refusal::not_found(missing).into());
     }
     Ok(())
 }

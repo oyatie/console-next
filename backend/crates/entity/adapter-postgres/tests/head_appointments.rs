@@ -47,7 +47,7 @@ async fn legacy_dual_write_and_dated_co_head_acting_resolution(owner: PgPool) {
         .await
         .unwrap();
     let list = store
-        .list_head_appointments(&actor, HeadTargetKind::OrgUnit, dept, None)
+        .list_head_appointments(&actor, HeadTargetKind::OrgUnit, dept, None, true)
         .await
         .unwrap();
     assert_eq!(list.items.len(), 1);
@@ -98,7 +98,13 @@ async fn legacy_dual_write_and_dated_co_head_acting_resolution(owner: PgPool) {
 
     // Acting head is active only inside [2026-07-01, 2026-07-15].
     let mid_july = store
-        .list_head_appointments(&actor, HeadTargetKind::OrgUnit, dept, Some(d(2026, 7, 10)))
+        .list_head_appointments(
+            &actor,
+            HeadTargetKind::OrgUnit,
+            dept,
+            Some(d(2026, 7, 10)),
+            true,
+        )
         .await
         .unwrap();
     let active_july: Vec<Uuid> = mid_july
@@ -111,7 +117,13 @@ async fn legacy_dual_write_and_dated_co_head_acting_resolution(owner: PgPool) {
     assert!(active_july.contains(&acting_emp));
 
     let aug = store
-        .list_head_appointments(&actor, HeadTargetKind::OrgUnit, dept, Some(d(2026, 8, 1)))
+        .list_head_appointments(
+            &actor,
+            HeadTargetKind::OrgUnit,
+            dept,
+            Some(d(2026, 8, 1)),
+            true,
+        )
         .await
         .unwrap();
     let active_aug: Vec<Uuid> = aug

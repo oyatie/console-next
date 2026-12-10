@@ -89,11 +89,11 @@ pub(crate) async fn list_org_unit_heads(
     Path(id): Path<Uuid>,
     Query(q): Query<HeadListQuery>,
 ) -> Result<Response> {
-    let (a, _) = unit_reader(&s, &h).await?;
+    let (a, personal) = unit_reader(&s, &h).await?;
     let as_of = parse_optional_date("as_of", q.as_of.as_deref())?;
     let list = s
         .store
-        .list_head_appointments(&a, HeadTargetKind::OrgUnit, id, as_of)
+        .list_head_appointments(&a, HeadTargetKind::OrgUnit, id, as_of, personal)
         .await?;
     Ok(Json(list).into_response())
 }
@@ -124,11 +124,11 @@ pub(crate) async fn list_workplace_heads(
     Path(workplace_id): Path<Uuid>,
     Query(q): Query<HeadListQuery>,
 ) -> Result<Response> {
-    let (a, _) = record_reader(&s, &h, Target::Workplace(workplace_id)).await?;
+    let (a, personal) = record_reader(&s, &h, Target::Workplace(workplace_id)).await?;
     let as_of = parse_optional_date("as_of", q.as_of.as_deref())?;
     let list = s
         .store
-        .list_head_appointments(&a, HeadTargetKind::Workplace, workplace_id, as_of)
+        .list_head_appointments(&a, HeadTargetKind::Workplace, workplace_id, as_of, personal)
         .await?;
     Ok(Json(list).into_response())
 }
