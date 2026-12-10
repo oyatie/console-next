@@ -170,9 +170,9 @@ async fn mutating_access_grants_changes_enforce_action_verdict_immediately(pool:
         .bind(org.as_uuid()).bind(le).execute(&pool).await.unwrap();
 
     let role = Uuid::new_v4();
-    sqlx::query("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,'설정관리','ACTIVE',1,$3)")
+    sqlx::query("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,'Settings Admin','ACTIVE',1,$3)")
         .bind(org.as_uuid()).bind(role).bind(maker.as_uuid()).execute(&pool).await.unwrap();
-    sqlx::query("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,'설정관리','ACTIVE','SETUP',$3)")
+    sqlx::query("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,'Settings Admin','ACTIVE','SETUP',$3)")
         .bind(org.as_uuid()).bind(role).bind(maker.as_uuid()).execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) VALUES ($1,$2,1,'settings',ARRAY['view','edit'])")
         .bind(org.as_uuid()).bind(role).execute(&pool).await.unwrap();
