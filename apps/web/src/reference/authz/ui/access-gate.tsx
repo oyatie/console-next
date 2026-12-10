@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Suspense, useLayoutEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useMatches } from "@tanstack/react-router";
+import { rootRouteId, useMatches, useRouter } from "@tanstack/react-router";
 import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView, type ReadState } from "../../../lib/react/query-view";
@@ -30,6 +30,12 @@ export function AccessGate({ children, layout = "form", ...need }: AccessRequire
   return <EffectiveAccessGate {...need} layout={layout}>{children}</EffectiveAccessGate>;
 }
 
+/** An unreleased screen is no page at all: the router's own not-found page, as an unknown path shows; nothing without a router. */
+function RouterNotFound() {
+  const Page = useRouter({ warn: false })?.options.defaultNotFoundComponent;
+  return Page ? <Page isNotFound routeId={rootRouteId} /> : null;
+}
+
 function ServedAccessGate({ children, layout, feature }: { children: ReactNode; layout: ReadLayout; feature: ServedCapability }) {
   const togglesReady = useReleaseTogglesReady();
   const integrityFindingsReleased = useReleaseToggle("integrity-findings");
@@ -39,13 +45,12 @@ function ServedAccessGate({ children, layout, feature }: { children: ReactNode; 
   const enabled = authzApplies() && (!isIntegrity || (togglesReady && integrityFindingsReleased));
   const access = useQuery({ ...authzQuery, enabled });
   const denied = !awaitingToggles && !unreleased && (!enabled || (access.isSuccess && !canUseServed(feature, access.data.capabilities)));
+  if (unreleased) return <RouterNotFound />;
   const q = awaitingToggles
     ? { ...access, isPending: true, data: undefined, error: null }
-    : unreleased
-      ? { ...access, error: new ApiError(404, "not_found", "", [], undefined, false) }
-      : denied
-        ? { ...access, error: new ApiError(403, "access_denied", "", [], undefined, false) }
-        : access.isError ? { ...access, data: undefined } : access;
+    : denied
+      ? { ...access, error: new ApiError(403, "access_denied", "", [], undefined, false) }
+      : access.isError ? { ...access, data: undefined } : access;
   return <QueryState q={q} layout={layout} need={{ servedCapability: feature }}>{() => children}</QueryState>;
 }
 
