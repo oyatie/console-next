@@ -7,6 +7,7 @@ import { chunk } from "../../../lib/chunk-guard";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { useOnline } from "../../../lib/react/use-online";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Segmented } from "../../../ui/button/segmented";
@@ -43,6 +44,7 @@ const PunchImportSheet = lazy(() => chunk(import("./punch-import-sheet")).then((
 const route = getRouteApi("/app/attendance");
 
 export function DayConsoleView() {
+  const punchImportEnabled = useReleaseToggle("attendance-punch-import");
   const grammarHintId = useId();
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -177,9 +179,11 @@ export function DayConsoleView() {
                 saveButton
               )
             ) : null}
-            <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setPunchOpen(true)}>
-              {t("attendance.punchImport.openButton")}
-            </Button>
+            {punchImportEnabled ? (
+              <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setPunchOpen(true)}>
+                {t("attendance.punchImport.openButton")}
+              </Button>
+            ) : null}
             <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setSubsOpen(true)}>
               {t("attendance.sub.openButton")}
             </Button>
@@ -200,7 +204,7 @@ export function DayConsoleView() {
           <Suspense fallback={null}>
             <SubstitutionsSheet date={date} branchId={search.wp} onClose={() => setSubsOpen(false)} />
           </Suspense>
-        ) : punchOpen ? (
+        ) : punchImportEnabled && punchOpen ? (
           <Suspense fallback={null}>
             <PunchImportSheet
               onClose={() => setPunchOpen(false)}

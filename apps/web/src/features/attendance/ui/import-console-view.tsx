@@ -6,6 +6,7 @@ import { chunk } from "../../../lib/chunk-guard";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button-base";
 import { Chip } from "../../../ui/chip";
 import { DateField } from "../../../ui/date/date-field";
@@ -38,6 +39,7 @@ const MAX_BYTES = 16 * 1024 * 1024;
 type KpiFilter = "all" | "error" | "duplicate" | "missing" | "ambiguous";
 
 export function ImportConsoleView() {
+  const punchImportEnabled = useReleaseToggle("attendance-punch-import");
   const today = todayKst();
   const summary = useQuery(attendanceImportSummaryQuery());
   const [file, setFile] = useState<File | null>(null);
@@ -140,14 +142,14 @@ export function ImportConsoleView() {
       head={{
         title: t("attendance.import.title"),
         titleId: "attendance-import-title",
-        actions: !denied ? (
+        actions: punchImportEnabled && !denied ? (
           <Button size="sm" variant="secondary" className={s.nowrap} onClick={() => setPunchOpen(true)}>
             {t("attendance.punchImport.openButton")}
           </Button>
         ) : undefined,
       }}
       overlays={
-        punchOpen ? (
+        punchImportEnabled && punchOpen ? (
           <Suspense fallback={null}>
             <PunchImportSheet onClose={() => setPunchOpen(false)} />
           </Suspense>

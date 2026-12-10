@@ -40,23 +40,13 @@ struct ColumnMap {
 fn map_headers(headers: &[String]) -> Option<ColumnMap> {
     let mut map = ColumnMap::default();
     for (idx, h) in headers.iter().enumerate() {
-        let key = h
-            .trim()
-            .trim_start_matches('\u{feff}')
-            .to_ascii_lowercase()
-            .replace([' ', '-', '_'], "");
-        match key.as_str() {
-            "employeeid" | "empid" => map.employee_id = Some(idx),
-            "employeenumber" | "empno" | "사번" | "직원번호" => {
-                map.employee_number = Some(idx)
-            }
-            "workdate" | "date" | "근무일" | "일자" => map.work_date = Some(idx),
-            "clockin" | "in" | "intime" | "출근" | "출근시각" | "출근시간" => {
-                map.clock_in = Some(idx);
-            }
-            "clockout" | "out" | "outtime" | "퇴근" | "퇴근시각" | "퇴근시간" => {
-                map.clock_out = Some(idx);
-            }
+        let key = h.trim_start_matches('\u{feff}').trim();
+        match key {
+            "employee_id" => map.employee_id = Some(idx),
+            "employee_number" => map.employee_number = Some(idx),
+            "work_date" => map.work_date = Some(idx),
+            "clock_in" => map.clock_in = Some(idx),
+            "clock_out" => map.clock_out = Some(idx),
             _ => {}
         }
     }
@@ -383,5 +373,27 @@ mod tests {
         let err = parse_punch_bytes("locked.xlsx", &ole2).unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(err.code, excel_codes::PROTECTED);
+    }
+
+    #[test]
+    fn rejects_aliased_and_non_canonical_headers() {
+        let aliased_cases = [
+            "empno,date,in_time,out_time\nE-101,2026-10-15,09:00,18:00\n",
+            "emp_id,work_date,clock_in,clock_out\n00000000-0000-0000-0000-000000000001,2026-10-15,09:00,18:00\n",
+            "사번,근무일,출근시각,퇴근시각\nE-101,2026-10-15,09:00,18:00\n",
+            "Employee_Number,Work_Date,Clock_In,Clock_Out\nE-101,2026-10-15,09:00,18:00\n",
+            "employee number,work date,clock in,clock out\nE-101,2026-10-15,09:00,18:00\n",
+        ];
+        for csv in aliased_cases {
+            let err = parse_punch_bytes("aliased.csv", csv.as_bytes()).unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(err.code, "validation");
+        }
+
+        let bom_canonical =
+            "\u{feff}employee_number,work_date,clock_in,clock_out\nE-101,2026-10-15,09:00,18:00\n";
+        let (rows, errs) = parse_punch_bytes("canonical.csv", bom_canonical.as_bytes()).unwrap();
+        assert!(errs.is_empty());
+        assert_eq!(rows.len(), 1);
     }
 }
