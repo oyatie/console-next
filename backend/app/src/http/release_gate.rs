@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Release toggles hide an unreleased screen in the SPA; this gate keeps that
-//! screen's new writes closed on the server too. A write listed in
-//! [`GATED_WRITES`] answers 403 `feature_not_released` to an authenticated
-//! caller until one of its toggles is on. An unauthenticated request passes on
-//! to the route's own authentication, so it still answers 401. Reads stay open
-//! behind their own authorization.
+//! screen's new routes closed on the server too. A route listed in
+//! [`GATED_ROUTES`], read or write, answers 403 `feature_not_released` to an
+//! authenticated caller until one of its toggles is on. An unauthenticated
+//! request passes on to the route's own authentication, so it still answers
+//! 401. Routes not listed stay open behind their own authorization.
 
 use axum::Router;
 use axum::extract::{MatchedPath, Request};
@@ -20,9 +20,21 @@ use crate::state::{AppState, DatabaseDependency};
 
 pub const RELEASE_GATE_CODE: &str = "feature_not_released";
 
-/// (method, route template as mounted, toggle). A write with several rows is
-/// open while any of its toggles is on.
-pub const GATED_WRITES: &[(&str, &str, &str)] = &[
+/// (method, route template as mounted, toggle): the reads and writes of the
+/// unreleased screens. A route with several rows is open while any of its
+/// toggles is on.
+pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
+    ("GET", "/api/v1/audit/export", "audit-export"),
+    (
+        "GET",
+        "/api/v1/employees/{id}/corrections",
+        "hr-corrections",
+    ),
+    (
+        "GET",
+        "/api/v1/employees/lifecycle-events/bulk",
+        "hr-bulk-history",
+    ),
     (
         "POST",
         "/api/v1/attendance/batches/import",
@@ -103,15 +115,15 @@ pub(crate) const GATED_DOMAINS: &[(Domain, &str)] = &[
     (Domain::Leave, "leave-approval-grants"),
 ];
 
-/// The gated writes none of whose toggles is on.
-pub(crate) fn closed_writes(released: &[String]) -> Vec<(&'static str, &'static str)> {
+/// The gated routes none of whose toggles is on.
+pub(crate) fn closed_routes(released: &[String]) -> Vec<(&'static str, &'static str)> {
     let on = |m: &str, p: &str| {
-        GATED_WRITES
+        GATED_ROUTES
             .iter()
             .any(|(m2, p2, t)| *m2 == m && *p2 == p && released.iter().any(|r| r == t))
     };
     let mut closed = Vec::new();
-    for (m, p, _) in GATED_WRITES {
+    for (m, p, _) in GATED_ROUTES {
         if !on(m, p) && !closed.contains(&(*m, *p)) {
             closed.push((*m, *p));
         }
@@ -133,7 +145,7 @@ pub(crate) fn hold_domains(service: AccessService, state: &AppState) -> AccessSe
 }
 
 pub(crate) fn with_release_gate(router: Router, state: &AppState) -> Router {
-    let closed = closed_writes(&state.config.release_toggles);
+    let closed = closed_routes(&state.config.release_toggles);
     let (DatabaseDependency::Postgres(pool), Some(verifier)) =
         (&state.database, state.jwt_verifier.clone())
     else {
@@ -186,34 +198,49 @@ fn refusal() -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{closed_writes, held_domains};
+    use super::{closed_routes, held_domains};
     use console_platform_authz::access::Domain;
 
     #[test]
     fn a_write_with_two_toggles_stays_open_while_either_is_on() {
         let read_all = ("POST", "/api/v1/me/notifications/read-all");
         let unread = ("POST", "/api/v1/me/notifications/{id}/unread");
-        assert!(closed_writes(&[]).contains(&read_all));
+        assert!(closed_routes(&[]).contains(&read_all));
         let bell = ["notifications-bell".to_owned()];
-        assert!(!closed_writes(&bell).contains(&read_all));
+        assert!(!closed_routes(&bell).contains(&read_all));
         assert!(
-            closed_writes(&bell).contains(&unread),
+            closed_routes(&bell).contains(&unread),
             "unread is the center's alone"
         );
         assert!(
-            closed_writes(&["notification-center".to_owned()])
+            closed_routes(&["notification-center".to_owned()])
                 .iter()
                 .all(|(_, p)| !p.starts_with("/api/v1/me/notification"))
         );
-        let closed = closed_writes(&[]);
+        let closed = closed_routes(&[]);
         assert_eq!(
             closed.len(),
             closed
                 .iter()
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
-            "one entry per write"
+            "one entry per route"
         );
+    }
+
+    #[test]
+    fn an_unreleased_screen_keeps_its_reads_closed_too() {
+        for (read, toggle) in [
+            ("/api/v1/audit/export", "audit-export"),
+            ("/api/v1/employees/{id}/corrections", "hr-corrections"),
+            ("/api/v1/employees/lifecycle-events/bulk", "hr-bulk-history"),
+        ] {
+            assert!(closed_routes(&[]).contains(&("GET", read)), "{read}");
+            assert!(
+                !closed_routes(&[toggle.to_owned()]).contains(&("GET", read)),
+                "{read} opens with {toggle}"
+            );
+        }
     }
 
     #[test]

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! A screen's release toggle closes its new writes on the server too: refused
-//! while off, open once on, and an anonymous caller still meets authentication.
+//! A screen's release toggle closes its new reads and writes on the server too:
+//! refused while off, open once on, and an anonymous caller still meets
+//! authentication.
 //! The role-line domains the previous release cannot read follow their toggle.
 #[path = "support/http.rs"]
 mod http;
@@ -9,7 +10,7 @@ mod http;
 use ::http::{Request, StatusCode};
 use axum::body::Body;
 use console_app::{
-    AppConfig, AppRole, AppState, DatabaseDependency, GATED_WRITES, RELEASE_GATE_CODE, build_router,
+    AppConfig, AppRole, AppState, DatabaseDependency, GATED_ROUTES, RELEASE_GATE_CODE, build_router,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -46,9 +47,14 @@ async fn signed_in(pool: &PgPool, toggles: &str) -> http::Ctx {
 }
 
 fn every_toggle() -> String {
-    let mut toggles: Vec<&str> = GATED_WRITES.iter().map(|(_, _, toggle)| *toggle).collect();
+    let mut toggles: Vec<&str> = GATED_ROUTES.iter().map(|(_, _, toggle)| *toggle).collect();
     toggles.push("leave-approval-grants");
     toggles.join(",")
+}
+
+/// A write sends an (empty) JSON body; a read sends none.
+fn body(method: &str) -> Option<Value> {
+    (method != "GET").then(|| json!({}))
 }
 
 fn uri(template: &str) -> String {
@@ -74,11 +80,11 @@ async fn written(pool: &PgPool, org: uuid::Uuid) -> Vec<i64> {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_gated_write_is_refused_while_its_toggle_is_off(pool: PgPool) {
+async fn a_gated_route_is_refused_while_its_toggle_is_off(pool: PgPool) {
     let ctx = signed_in(&pool, "approvals").await;
     let before = written(&pool, ctx.org).await;
-    for (method, template, _) in GATED_WRITES {
-        let (status, body) = ctx.call(method, &uri(template), Some(json!({}))).await;
+    for (method, template, _) in GATED_ROUTES {
+        let (status, body) = ctx.call(method, &uri(template), body(method)).await;
         assert_eq!(
             (status, body["error"]["code"].as_str()),
             (StatusCode::FORBIDDEN, Some(RELEASE_GATE_CODE)),
@@ -93,10 +99,10 @@ async fn a_gated_write_is_refused_while_its_toggle_is_off(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_gated_write_reaches_its_route_once_released(pool: PgPool) {
+async fn a_gated_route_is_reached_once_released(pool: PgPool) {
     let ctx = signed_in(&pool, &every_toggle()).await;
-    for (method, template, _) in GATED_WRITES {
-        let (status, body) = ctx.call(method, &uri(template), Some(json!({}))).await;
+    for (method, template, _) in GATED_ROUTES {
+        let (status, body) = ctx.call(method, &uri(template), body(method)).await;
         assert!(
             status != StatusCode::UNAUTHORIZED && body["error"]["code"] != RELEASE_GATE_CODE,
             "released {method} {template} must reach its route: {status} {body}"
@@ -105,9 +111,9 @@ async fn a_gated_write_reaches_its_route_once_released(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_anonymous_gated_write_still_meets_401(pool: PgPool) {
+async fn an_anonymous_gated_route_still_meets_401(pool: PgPool) {
     let ctx = signed_in(&pool, "approvals").await;
-    for (method, template, _) in GATED_WRITES {
+    for (method, template, _) in GATED_ROUTES {
         let anonymous = Request::builder()
             .method(*method)
             .uri(uri(template))
