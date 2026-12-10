@@ -149,6 +149,34 @@ test("a 401 that lands after another principal signed in renews nothing: the new
   expect(session.token).toBe(operator.access_token);
 });
 
+test("a bearer auth call renews and replays nothing for a principal who is no longer signed in: consent stays with the one who clicked", async () => {
+  const { acceptConsent } = await import("./index");
+  const documents = { version: "terms", sha256: "t", body: "Terms", privacy: { version: "privacy", sha256: "p", body: "Privacy", policy_url: "https://example.com/privacy", review_pending: false } };
+  configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => "rt", save: async () => {} } });
+  const other = signedIn(true);
+  // Another account signs in while the accept is out; the clicker's expired token then answers 401.
+  session.set(signedIn(false));
+  let server = renewingServer(true);
+  server.fetch.mockImplementationOnce(async () => {
+    server.calls.push("POST /api/v1/auth/privacy-consent/accept");
+    session.set(other);
+    return json(401, { error: { code: "unauthorized", message: "expired" } });
+  });
+  await expect(acceptConsent(documents)).rejects.toMatchObject({ status: 401 });
+  expect(server.calls).toEqual(["POST /api/v1/auth/privacy-consent/accept"]);
+  expect(session.token).toBe(other.access_token);
+  // The renewal itself answers for another account (a shared cookie): the accept is not sent again under its token.
+  session.set(signedIn(false));
+  server = renewingServer(false);
+  server.fetch.mockImplementation(async (input: Request | string, init?: RequestInit) => {
+    const path = new URL(new Request(input, init).url).pathname;
+    server.calls.push(`POST ${path}`);
+    return path === "/api/v1/auth/token/refresh" ? json(200, other) : json(401, { error: { code: "unauthorized", message: "expired" } });
+  });
+  await expect(acceptConsent(documents)).rejects.toMatchObject({ status: 401 });
+  expect(server.calls).toEqual(["POST /api/v1/auth/privacy-consent/accept", "POST /api/v1/auth/token/refresh"]);
+});
+
 test("native logout sends the stored refresh token so the server revokes its family", async () => {
   let stored: string | null = "rt-9";
   configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => stored, save: async (t) => void (stored = t) } });
