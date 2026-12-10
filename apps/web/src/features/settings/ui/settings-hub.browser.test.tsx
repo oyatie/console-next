@@ -25,11 +25,12 @@ beforeAll(async () => {
         import {loadCatalog} from '@console/i18n';
         import {SettingsHubView} from '/apps/web/src/features/settings/ui/settings-hub.tsx';
         import {SETTINGS_VIEWS} from '/apps/web/src/shell/settings-views.ts';
+        import {parseSettingsSection} from '/apps/web/src/features/settings/domain/catalog.ts';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         const section = new URLSearchParams(location.search).get("section");
         if (section) document.documentElement.dataset.experience = "console";
-        const root=createRootRoute({component:()=>React.createElement(SettingsHubView,{rows:SETTINGS_VIEWS,section:section ?? "overview",interactive:!!section})});
+        const root=createRootRoute({component:()=>React.createElement(SettingsHubView,{rows:SETTINGS_VIEWS,section:parseSettingsSection(section),interactive:!!section})});
         const router=createRouter({routeTree:root.addChildren(SETTINGS_VIEWS.map(row=>createRoute({getParentRoute:()=>root,path:row.to})))});
         await router.load();
         createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:new QueryClient({defaultOptions:{queries:{retry:false,staleTime:60000}}})},React.createElement(RouterProvider,{router})));
@@ -171,11 +172,12 @@ test("an administrator who may change settings gets no screen style choice and n
     return route.fulfill({ json });
   });
   try {
-    for (const section of ["overview", "operations"]) {
+    // A saved link to the retired rollout section opens the overview.
+    for (const section of ["overview", "rollout", "operations"]) {
       await page.goto(`${server.resolvedUrls!.local[0]}settings-test?section=${section}`);
       const main = page.getByRole("main");
       await expect(main.getByRole("heading", { level: 1, name: t("shell.link.settings"), exact: true })).toBeVisible();
-      if (section === "overview") {
+      if (section !== "operations") {
         // The settings read has drawn its cards before the absence is asked.
         await expect(main.getByRole("region", { name: t("settingsHub.approval"), exact: true })).toBeVisible();
         await expect(main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
@@ -185,7 +187,7 @@ test("an administrator who may change settings gets no screen style choice and n
       await expect(main.getByText(t("settingsHub.policy.emptySection"), { exact: true })).toBeVisible();
       await expect(main).not.toContainText(t("settingsHub.key.display.experience"));
     }
-    // Neither writes, and the retired Classic fallback status is not even read.
+    // None writes, and the retired Classic fallback status is not even read.
     expect(writes).toEqual([]);
   } finally {
     await page.unroute("**/api/v1/**");
