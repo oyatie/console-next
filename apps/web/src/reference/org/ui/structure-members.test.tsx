@@ -38,6 +38,8 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
       }
       if (options.path === "/api/v1/employees") {
         employeeReads.push(options);
+        // A read turned off with nothing cached stays pending, as TanStack Query reports it.
+        if (options.enabled === false) return { data: undefined, isPending: true, isError: false, error: null, refetch: employeeRefetch };
         // A server honours the filters: the count and rows come only from matching employees.
         const { query } = options.params as { query: { org_unit_id: string; status: string[]; sort?: string; limit: number } };
         const matching = currentEmployees?.items.filter((e) =>
@@ -104,6 +106,16 @@ test("a workplace with zero future joiners does not render 입사 예정", () =>
 });
 
 const renderMembers = () => renderToStaticMarkup(<Members unitId={UNIT} total={0} expected={0} />);
+
+test("an empty unit read at a past date says so though the joiner read is off", () => {
+  currentEmployees = { items: [], total: 0, limit: 100, offset: 0, next_cursor: null };
+  const html = renderToStaticMarkup(<Members unitId={UNIT} total={0} expected={0} as_of="2020-01-01" />);
+  expect(employeeReads[0]?.enabled).toBe(false);
+  expect(html).toContain(t("orgStructure.members.none"));
+  expect(html).not.toContain('aria-hidden="true">\u00a0');
+  // Nor is a joiner read announced as loading when it never runs.
+  expect(html).not.toContain(t("common.loading"));
+});
 
 test("member rows show the dated source and mark only this unit's head", () => {
   currentOrgUnit = { members: { headcount: 2, items: [
