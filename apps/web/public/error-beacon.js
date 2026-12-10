@@ -13,7 +13,9 @@
   var sent = 0;
   var leaving = false;
   var seen = typeof WeakSet === "function" ? new WeakSet() : null;
+  var REFUSED_CAP = 3; // of CAP: refused requests must leave room for crash reports
   var refusedPaths = {};
+  var refusedSent = 0;
   // Use the chunk guard's lifecycle: Firefox aborts imports before pagehide; bfcache restores resume reporting.
   window.addEventListener("beforeunload", function () { leaving = true; });
   window.addEventListener("pagehide", function () { leaving = true; });
@@ -67,11 +69,12 @@
         .catch(function () { return null; });
     },
     // A request the app refused unsent as its own bug: the refused API path (ids collapsed) stands in for the route,
-    // and each path is reported once per page load.
+    // each path once and at most REFUSED_CAP paths per page load.
     refused: function (name, path) {
       var at = route(path);
-      if (refusedPaths[at]) return;
+      if (refusedPaths[at] || refusedSent >= REFUSED_CAP) return;
       refusedPaths[at] = true;
+      refusedSent++;
       report("error", { name: name }, path);
     },
   };

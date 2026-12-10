@@ -68,6 +68,14 @@ test("a request the app refused unsent is reported once per API path, in the bod
   expect(p.sent[2]!.body.route).toMatch(/^\/[A-Za-z0-9_\-/:.]{0,63}$/);
 });
 
+test("refused requests send at most 3 beacons per page load, leaving the rest of the cap to crash reports", () => {
+  const p = page();
+  for (const path of ["/api/v1/a", "/api/v1/b", "/api/v1/c", "/api/v1/d", "/api/v1/e"]) p.beaconAPI!.refused("PlatformTenantRequest", path);
+  for (let i = 0; i < 10; i++) p.listeners.error!({ target: {}, error: new Error(String(i)) });
+  expect(p.sent.filter(s => s.body.name === "PlatformTenantRequest").map(s => s.body.route)).toEqual(["/api/v1/a", "/api/v1/b", "/api/v1/c"]);
+  expect(p.sent.filter(s => s.body.name === "Error")).toHaveLength(7);
+});
+
 test("kinds: rejection, preload, resource (module script, modulepreload, stylesheet); other resources are ignored", () => {
   const p = page();
   p.listeners.unhandledrejection!({ reason: new RangeError("r") });
