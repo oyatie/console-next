@@ -39,15 +39,8 @@ mod setup_batches;
 mod structure;
 mod workplace_kind;
 
-use std::sync::Arc;
-
 use axum::Router;
 use axum::routing::{get, patch, post};
-use console_entity_adapter_juso::JusoClient;
-use console_entity_adapter_postgres::{
-    GovernedCorrectionPort, OrgUnitSetupWritePort, PgEntityStore,
-};
-use console_platform_auth::JwtVerifier;
 
 pub const LEGAL_ENTITIES_PATH: &str = "/api/v1/legal-entities";
 pub const LEGAL_ENTITY_PATH: &str = "/api/v1/legal-entities/{entityId}";
@@ -110,10 +103,8 @@ pub const WORKPLACE_REGISTRATION_CHANGES_PATH: &str =
     "/api/v1/workplaces/{workplaceId}/registration-changes";
 // --- lane: ENT-REG close (MR-15) ---
 pub const LEGAL_ENTITY_CLOSE_PATH: &str = "/api/v1/legal-entities/{entityId}/close";
-// --- lane: ENT-SHEET (MR-29) ---
 pub const ENTITY_SETUP_BATCHES_PATH: &str = "/api/v1/entity-setup/batches";
 pub const ENTITY_SETUP_BATCH_UNDO_PATH: &str = "/api/v1/entity-setup/batches/{batchId}/undo";
-// --- lane: CRUD ---
 pub const ORG_STRUCTURE_UNIT_END_OPTIONS_PATH: &str =
     "/api/v1/org-structure/units/{orgUnitId}/end-options";
 pub const ORG_STRUCTURE_UNIT_ERASE_PATH: &str = "/api/v1/org-structure/units/{orgUnitId}/erase";
@@ -124,7 +115,6 @@ pub const ORG_STRUCTURE_UNIT_REACTIVATE_PATH: &str =
 pub const ORG_STRUCTURE_UNIT_DETAILS_PATH: &str = "/api/v1/org-structure/units/{orgUnitId}/details";
 pub const LEGAL_ENTITY_END_OPTIONS_PATH: &str = "/api/v1/legal-entities/{entityId}/end-options";
 pub const WORKPLACE_END_OPTIONS_PATH: &str = "/api/v1/workplaces/{workplaceId}/end-options";
-// --- lane: UX-R2 ENDS ---
 pub const WORKPLACE_CLOSURE_FILINGS_PATH: &str = "/api/v1/workplaces/{workplaceId}/closure-filings";
 pub const WORKPLACE_CLOSE_PLAN_PATH: &str = "/api/v1/workplaces/{workplaceId}/close-plan";
 pub const WORKPLACE_CLOSE_PLAN_CANCEL_PATH: &str =
@@ -133,63 +123,8 @@ pub const WORKPLACE_CLOSE_PLAN_CANCEL_PATH: &str =
 pub use head_appointments::{ORG_HEAD_END_PATH, ORG_UNIT_HEADS_PATH, WORKPLACE_HEADS_PATH};
 mod route_inventory;
 pub use route_inventory::ENTITY_ROUTE_PATHS;
-
-#[derive(Clone)]
-pub struct EntityRestState {
-    store: PgEntityStore,
-    jwt_verifier: Option<JwtVerifier>,
-    /// The canonical OrgUnit seam (composition root). `None` refuses setup
-    /// org-unit writes with 503 rather than writing outside the owner.
-    org_units: Option<Arc<dyn OrgUnitSetupWritePort>>,
-    /// The juso proxies. `None` answers `UNAVAILABLE` (manual entry).
-    juso: Option<Arc<JusoClient>>,
-    checks: Option<Arc<dyn console_entity_application::registration_check::RegistrationCheck>>,
-    /// The BW-06 consumer for post-go-live identifier corrections. `None`
-    /// refuses them (`identifier_correction_unavailable`; fail closed).
-    governed: Option<Arc<dyn GovernedCorrectionPort>>,
-}
-
-impl EntityRestState {
-    #[must_use]
-    pub fn new(
-        store: PgEntityStore,
-        jwt_verifier: Option<JwtVerifier>,
-        org_units: Option<Arc<dyn OrgUnitSetupWritePort>>,
-    ) -> Self {
-        Self {
-            store,
-            jwt_verifier,
-            org_units,
-            juso: None,
-            checks: None,
-            governed: None,
-        }
-    }
-
-    #[must_use]
-    pub fn with_registration_check(
-        mut self,
-        port: Arc<dyn console_entity_application::registration_check::RegistrationCheck>,
-    ) -> Self {
-        self.checks = Some(port);
-        self
-    }
-
-    /// Serve road-name address / detailed address search through `juso` (keys
-    /// from the server environment, `JusoConfig::from_env`).
-    #[must_use]
-    pub fn with_juso(mut self, juso: Arc<JusoClient>) -> Self {
-        self.juso = Some(juso);
-        self
-    }
-
-    /// Admit post-go-live identifier corrections through governed exceptions.
-    #[must_use]
-    pub fn with_governed_corrections(mut self, port: Arc<dyn GovernedCorrectionPort>) -> Self {
-        self.governed = Some(port);
-        self
-    }
-}
+mod state;
+pub use state::EntityRestState;
 
 pub fn router(state: EntityRestState) -> Router {
     use axum::routing::put;
