@@ -15,10 +15,10 @@ export const itemCommentsQuery = (id: string) =>
   get("/api/v1/me/action-inbox/items/{id}/comments", { params: { path: { id } } });
 
 /** Appends one comment to an inbox item the caller can access. */
-export const postItemComment = (id: string, body: string) =>
+export const postItemComment = (id: string, body: string, key?: string) =>
   unwrap(
     api.POST("/api/v1/me/action-inbox/items/{id}/comments", {
-      params: { path: { id } },
+      params: { path: { id }, ...(key ? { header: { "Idempotency-Key": key } } : {}) },
       body: { body },
     }),
   );
