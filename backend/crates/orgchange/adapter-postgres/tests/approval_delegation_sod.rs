@@ -103,13 +103,22 @@ async fn delegation_sod_refuses_drafter_and_prior_step_decider(pool: PgPool) {
     let admin = seed_org_and_super_admin(&pool, *org.as_uuid(), "delegation-sod").await;
     let drafter = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "drafter").await;
     let approver = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "approver").await;
+    let other_approver = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "other-approver").await;
     let del_drafter = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "del-drafter").await;
     let del_approver = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "del-approver").await;
-    for user in [admin, drafter, approver, del_drafter, del_approver] {
+    for user in [
+        admin,
+        drafter,
+        approver,
+        other_approver,
+        del_drafter,
+        del_approver,
+    ] {
         person_fixtures::bind_user_to_distinct_person(&pool, user).await;
     }
     org_change_fixtures::grant_org_levels(&pool, drafter, &["view", "edit", "approve"]).await;
     org_change_fixtures::grant_org_approve(&pool, approver).await;
+    org_change_fixtures::grant_org_approve(&pool, other_approver).await;
     insert_delegation(&pool, org, drafter, del_drafter).await;
     insert_delegation(&pool, org, approver, del_approver).await;
 
@@ -175,6 +184,8 @@ async fn delegator_cannot_decide_step_after_delegate_decided_prior_step(pool: Pg
         step1.approval_steps[0].acted_as_delegate_for,
         Some(*approver.as_uuid())
     );
+    // A delegate acting on temporary authority is never eligible for a sole-holder exception.
+    assert!(step1.sole_holder_decision.is_none());
 
     // Approver whose delegate decided step 1 cannot directly decide step 2 on the same document.
     let err = scope_org(

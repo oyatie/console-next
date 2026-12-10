@@ -59,7 +59,7 @@ pub(super) async fn sole_holder_facts_in_tx(
             .map(|v| v.value)
     };
     let mut facts = org_change_sole_holder::Facts {
-        holds_permission: viewer.decision.holds_permission,
+        holds_permission: viewer.decision.holds_permission && !viewer.delegated,
         identities_bound: viewer.decision.identities_bound,
         requires_exception: viewer.decision.actor_is_drafter
             || viewer.decision.actor_decided_prior_step,
@@ -89,7 +89,7 @@ pub(super) async fn sole_holder_facts_in_tx(
             return Ok(None);
         };
         let f = candidate.decision;
-        if !f.holds_permission {
+        if !f.holds_permission || candidate.delegated {
             continue;
         }
         if !f.identities_bound {
