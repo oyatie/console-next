@@ -72,7 +72,7 @@ async fn profile(
     Ok(done.rows_affected() == 1)
 }
 
-/// r3:hire-16: each new person's sex as their first worker register record,
+/// Each new person's sex as their first worker register record,
 /// with its ledger row naming the run (once: a replayed settle writes nothing
 /// new). One statement per step for the whole chunk, not per person.
 async fn first_sexes(

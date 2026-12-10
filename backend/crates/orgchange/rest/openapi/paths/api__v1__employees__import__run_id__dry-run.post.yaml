@@ -14,7 +14,7 @@ description: 'BW-10 6: one planned row per candidate row — insert, update (fie
   apply completes what an interrupted one left, never twice. Call again with decisions until unsettled_rows is
   0; each call replaces the stored plan and its dry_run_digest.
 
-  IMPORT-2 (decisions #25, #26): identity is the employee number (or an alias of an earlier employee number), then the resident or alien
+  Identity is the employee number (or an alias of an earlier employee number), then the resident or alien
   registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates
   rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are
   candidates only when their stored number does not differ; an employee number and an RRN naming two people is

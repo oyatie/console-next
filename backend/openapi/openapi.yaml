@@ -9772,6 +9772,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/employees/import/form:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "tenant"}
       tags:
         - employees
@@ -9795,6 +9796,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
   /api/v1/employees/import/form/workbook:
     get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "tenant"}
       tags:
         - employees
@@ -10129,7 +10131,7 @@ paths:
         apply completes what an interrupted one left, never twice. Call again with decisions until unsettled_rows is
         0; each call replaces the stored plan and its dry_run_digest.
 
-        IMPORT-2 (decisions #25, #26): identity is the employee number (or an alias of an earlier employee number), then the resident or alien
+        Identity is the employee number (or an alias of an earlier employee number), then the resident or alien
         registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates
         rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are
         candidates only when their stored number does not differ; an employee number and an RRN naming two people is
@@ -48022,6 +48024,7 @@ components:
           description: 'W12: rows whose mobile phone is not stored — a new person with no employment type (the phone lives on the
             employment profile), or a person on file (their phone is changed on the personnel card).'
     EmployeeImportForm:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       description: The standardized employee import form in the requester's language (Accept-Language), from one server
         description that the workbook download writes, the web spreadsheet draws and the importer reads back.
@@ -48053,6 +48056,7 @@ components:
           items:
             type: string
     EmployeeImportFormColumn:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
       description: One column of the employee import form.
       required: [key, label, header, required, kind, format]

@@ -5,7 +5,7 @@ use super::numbering::Numbering;
 use super::plan::{Decisions, PlannedRow};
 use super::plan_rows::refused;
 
-/// IMPORT-2: the employee number of every new person, previewed: the file's own
+/// The employee number of every new person, previewed: the file's own
 /// (refused if someone holds or held it), the operator's, else the tenant rule's
 /// next number — or none ("no employee number assigned") when the tenant keeps
 /// them for review.
