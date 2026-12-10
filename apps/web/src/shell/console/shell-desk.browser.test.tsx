@@ -183,3 +183,16 @@ test("on a desktop a record tab's close and the new-tab button wait for its titl
   await element(close(standIn)).toBeVisible();
   await element(add).toBeVisible();
 });
+
+test("on a desktop My desk is the one current link on an employee's own pages, and an account with no employee record lights none", async () => {
+  const current = () => menu().locator('a[aria-current="page"]');
+  await openPhoneShell("LINKED", { width: 1440 });
+  for (const href of [undefined, "/leave", "/payslips", "/me/attendance", "/account/privacy"]) {
+    if (href) await page.getByRole("button", { name: `go-${href}`, exact: true }).click();
+    await element(current(), href).toHaveCount(1);
+    await element(current(), href).toHaveAttribute("href", "/me/desk");
+  }
+  await openPhoneShell("UNLINKED", { width: 1440 });
+  await element(menu().getByRole("link").first()).toBeVisible();
+  await element(current()).toHaveCount(0);
+});
