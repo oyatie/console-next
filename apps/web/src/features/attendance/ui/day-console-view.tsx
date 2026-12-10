@@ -75,7 +75,7 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
   const filterValue = search.unscheduled ? "unscheduled" : search.issues ? "issues" : "all";
   const modeValue = search.detail ? "detail" : "simple";
 
-  const saveButton = <Button size="sm" variant="primary" className={s.nowrap} onClick={() => setSave(true)}>{t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} /></Button>;
+  const saveButton = <Button size="sm" variant="primary" className={s.nowrap} aria-keyshortcuts="Meta+S Control+S" onClick={() => setSave(true)}>{t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} /></Button>;
   // Bound only while the save is offered, so the chord does nothing the button could not.
   useKeys(!empty && drafts > 0 && !board.error && !saveWhy ? { "attendanceDay.save": () => setSave(true) } : {});
 

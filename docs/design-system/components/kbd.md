@@ -94,11 +94,13 @@ The WCAG 2.2 criteria that apply:
 Known gaps:
 
 - The component does not expose the key to assistive technology. It cannot set `aria-keyshortcuts`, because it is
-  a child of the control; the control has to. One caller does: the Console top bar's search button sets
-  `aria-keyshortcuts` and holds a `Kbd` for `/`. Both follow the device's single-key setting through
+  a child of the control; the control has to. Two callers do. The Console top bar's search button sets
+  `aria-keyshortcuts` and holds a `Kbd` for `/`. The attribute and the cap follow the device's single-key setting through
   `useSingleKeys`, so with single keys off the button neither announces nor shows `/`, and the change applies at
-  once, from the switch in this tab or from another tab. The other controls that set `aria-keyshortcuts` (the
-  Classic search button and the structure chart's help button) hold no `Kbd` from this module.
+  once, from the switch in this tab or from another tab. The Console day board's save sets `Meta+S Control+S` and
+  holds a `Kbd` for the same chord; it is drawn only while the chord is bound. The other controls that set
+  `aria-keyshortcuts` (the Classic search button and the structure chart's help button) hold no `Kbd` from this
+  module. Every other caller's chord is shown and not announced.
 - `keys` is not adapted to the platform; the caller picks the text. Every caller that shows a Command or Control
   chord takes it from `modHint` (`lib/mod-hint`), which passes the page's navigator to `modChord` (`lib/pure/keys`).
   It puts `⌘` before the rest of the chord on an Apple system and `Ctrl+` on any other, so `⇧↵` reads `⌘⇧↵` or

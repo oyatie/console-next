@@ -42,12 +42,14 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 // The save takes Command or Control, as the month grid's does; its cap names the key this system's keyboard has.
-test.each([{ platform: "Win32", cap: "Ctrl+S", chord: "Control+s" }, { platform: "MacIntel", cap: "⌘S", chord: "Meta+s" }])("on $platform the day board's save shows $cap, and the chord opens the save pane from the typed day", async ({ platform, cap, chord }) => {
+test.each([{ platform: "Win32", cap: "Ctrl+S", chord: "Control+s" }, { platform: "MacIntel", cap: "⌘S", chord: "Meta+s" }])("on $platform the day board's save shows $cap, announces its chord, and the chord opens the save pane from the typed day", async ({ platform, cap, chord }) => {
   const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=${platform}`, field);
   await field.fill("9-18");
   const save = page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true });
   await element(save.locator("kbd")).toHaveText(cap);
+  // The cap is hidden from assistive technology, so the button names its chord itself.
+  await element(save).toHaveAttribute("aria-keyshortcuts", "Meta+S Control+S");
   await page.keyboard.press(chord);
   await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toBeVisible();
 }, 60_000);
