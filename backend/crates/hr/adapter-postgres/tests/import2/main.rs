@@ -33,6 +33,7 @@ mod reconcile;
 mod restricted_remap;
 mod rollback;
 mod rollback_burst;
+mod roster_identity;
 mod rrn_audit;
 mod rrn_governed;
 mod rrn_plaintext;

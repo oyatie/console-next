@@ -31,16 +31,20 @@ fn roster() -> (Vec<u8>, Vec<console_hr_domain::import::grid::GridSheet>) {
             .map(|(c, value)| (c as u32, Cell::Text(value.clone())))
             .collect()
     };
+    // A new person needs a registration number, which this server has no vault to seal; pending
+    // hires whose number is not issued yet are the people an import takes without one.
     let mut rows = vec![GridRow {
         index: 0,
-        cells: cells(&["성명".into(), "사번".into(), "입사일".into()]),
+        cells: cells(&["성명", "사번", "입사일", "재직상태", "신분증유형"].map(String::from)),
     }];
     rows.extend((0..ROWS).map(|row| GridRow {
         index: row as u32 + 1,
         cells: cells(&[
-            format!("가져온{row}"),
+            format!("Imported {row}"),
             format!("IM-{row:03}"),
-            "2026-01-02".into(),
+            "2099-01-02".into(),
+            "PRE_HIRE".into(),
+            "NOT_ISSUED".into(),
         ]),
     }));
     let mut book = umya_spreadsheet::new_file();
