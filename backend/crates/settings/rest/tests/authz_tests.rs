@@ -71,7 +71,9 @@ fn an_admin_with_grant_is_permitted_for_settings_and_reason_codes() {
     };
     let domain = console_settings_domain::code_lists::ReasonDomain::OrgChangeReason;
     assert!(authorize_change(&admin, &tighten).is_ok());
+    assert!(authorize_history(&admin).is_ok());
     assert!(authorize_manage(&admin, Some(domain)).is_ok());
+    assert!(authorize_manage(&admin, None).is_ok());
 }
 
 #[test]
@@ -299,7 +301,9 @@ fn scoped_grant_for_reason_codes_writing_without_tenant_wide_returns_scope_tenan
     }]);
 
     let open = console_settings_domain::code_lists::ReasonDomain::OrgChangeReason;
-    let err = authorize_manage(&user, Some(open)).unwrap_err();
-    assert_eq!(err.kind, ErrorKind::Forbidden);
-    assert_eq!(err.code, Some("scope_tenant_wide_only"));
+    for domain in [Some(open), None] {
+        let err = authorize_manage(&user, domain).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Forbidden);
+        assert_eq!(err.code, Some("scope_tenant_wide_only"));
+    }
 }
