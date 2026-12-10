@@ -120,7 +120,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
   ) : null;
   const actionButtons = (
     <>
-      <Button onClick={onRestart}>{restartLabel}</Button>
+      <Button onClick={() => onRestart()}>{restartLabel}</Button>
       {reason ? (
         <DisabledReason control={(p) => <Button {...p} variant="primary">{t("import.dryRun")}</Button>} reason={reason} />
       ) : (

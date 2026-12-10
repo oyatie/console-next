@@ -21,7 +21,7 @@ import { formQuery, MAX_BYTES, preview } from "../api";
 import type { ImportPreview } from "../domain/contract";
 import { mappingJson, type Mapping } from "../domain/mapping";
 import {
-  addRow, change, isBlank, outsideCells, pasteRows, problemsOf, removeRows, shownText, undo, uploadOf,
+  addRow, change, isBlank, outsideCells, pasteRows, problemsOf, removeRows, rowOfFile, shownText, undo, uploadOf,
   type Edit, type Form, type Problem, type Sheet, type SheetRow,
 } from "../domain/sheet-entry";
 import { refusalLabel, importError } from "../present";
@@ -34,10 +34,12 @@ type Props = {
   sheet: Sheet | null;
   onSheet: Dispatch<SetStateAction<Sheet | null>>;
   onPreview: (p: ImportPreview, source: Source, mapping: Mapping) => void;
+  /** The row of the sent file the dry run was on when it came back to the sheet: the sheet opens on that person. */
+  land?: number;
 };
 type At = { r: number; c: number };
 
-const why = (p: Problem) => (p === "required" ? t("importEntry.required") : p === "choice" ? t("importEntry.notListed") : refusalLabel(p));
+const why = (p: Problem) => (p === "required" ? t("importEntry.required") : refusalLabel(p));
 const parsePaste = (text: string) => readDelimited(text, { delimiter: "\t" });
 
 /**
@@ -50,14 +52,17 @@ export function SheetEntry(props: Props) {
   return <QueryState q={form} layout="grid">{(f) => <Entry form={f} {...props} />}</QueryState>;
 }
 
-function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }) {
+function Entry({ form, sheet: kept, onSheet, onPreview, land }: Props & { form: Form }) {
   const { restored, kept: stored } = useSheetDraft(form, kept);
   const sheet = kept ?? restored;
   const update = (next: (current: Sheet) => Sheet) => onSheet((current) => next(current ?? restored));
   const problems = useMemo(() => problemsOf(form), [form]);
   // The rows that had problems when the filter was turned on: a row fixed in place stays in view until it is turned off.
   const [only, setOnly] = useState<ReadonlySet<string> | null>(null);
-  const [active, setActive] = useState<At | null>(null);
+  const [active, setActive] = useState<At | null>(() => {
+    const r = land === undefined ? -1 : rowOfFile(sheet, land);
+    return r < 0 ? null : { r, c: 0 };
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const bad = useMemo(() => sheet.rows.filter((r) => Object.keys(problems(r)).length > 0), [sheet.rows, problems]);
   const badCells = useMemo(() => bad.reduce((n, r) => n + Object.keys(problems(r)).length, 0), [bad, problems]);
@@ -123,9 +128,9 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
       const file = await pastedWorkbook(upload.text, form.filename, "\t");
       if (file.size > MAX_BYTES) throw new Error(t("setup.paste.tooLarge"));
       const mapping: Mapping = { [PASTED_SHEET]: { header_row: 1, columns: upload.columns } };
-      return { p: await preview(file, "", "", mappingJson(mapping)), file, mapping };
+      return { p: await preview(file, "", "", mappingJson(mapping)), file, mapping, sent: upload.sent };
     },
-    onSuccess: ({ p, file, mapping }) => onPreview(p, { file, start: "", end: "" }, mapping),
+    onSuccess: ({ p, file, mapping, sent }) => (update((current) => ({ ...current, sent })), onPreview(p, { file, start: "", end: "" }, mapping)),
   });
   const blocked = !people ? t("importEntry.empty") : badCells ? t("importEntry.fix", { count: badCells }) : null;
   const filter = (next: boolean) => (setOnly(next ? new Set(bad.map((r) => r.id)) : null), setActive(null));

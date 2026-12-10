@@ -84,7 +84,8 @@ function GridWorkspace() {
     header: fieldLabel(field.key),
     meta: t(`bulkGrid.tag.${field.cls}`),
     metaTone: field.cls === "second" ? "info" : "warn",
-    options: Object.values(words(field.key)),
+    // Sex and employment type take only their codes: Enter takes the first option typing narrows to.
+    options: Object.values(words(field.key)), listed: true,
     cell: (row, r) => {
       const cell = row.cells[c]!;
       const value = row.typed[c] ?? row.current[c] ?? "";
@@ -192,7 +193,7 @@ function GridWorkspace() {
                 const state = states[rows.indexOf(row)]!;
                 return state.errors ? { tone: "error", content: t("bulkGrid.status.error") } : state.changed ? { tone: "changed", content: t("bulkGrid.status.changed", { n: state.changed }) } : { tone: "same", content: t("bulkGrid.status.same") };
               } }} rowHeader={t("bulkGrid.col.row")} activeCell={activeCell} onActiveChange={setActiveCell}
-              label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv}
+              label={t("bulkGrid.title", { scope: t("bulkGrid.scopeAll") })} parsePaste={parseTsv} pasteSkipsBlanks
               onPasteResult={(next) => { const notice = pasteSkippedText(next); setPasteNotice(notice); if (notice) announce(notice); }}
               onCell={(row, ci, text) => (setTyped((x) => ({ ...x, [row.id]: { ...x[row.id], [fields[ci]!.key]: text } })), setMarks((m) => (m[row.id] ? { ...m, [row.id]: {} } : m)))} />
           </div>

@@ -141,6 +141,9 @@ test("two people entered by keyboard alone come in, and entering them again find
   expect(again.insert_candidates).toBe(0);
   expect(again.update_candidates + again.unchanged_rows).toBe(2);
   expect(again.review.items.filter((i) => /duplicate/.test(JSON.stringify(i)))).toEqual([]);
+  // Applied, the second entry adds no one: each name is still one person.
+  await admin.getByRole("button", { name: t("import.apply", { insert: 0, update: again.update_candidates }), exact: true }).click();
+  await expect(admin.getByRole("heading", { name: t("import.done.title") })).toBeVisible({ timeout: 60_000 });
   for (const r of rows) expect(await people(api, r.name)).toHaveLength(1);
 });
 
@@ -152,21 +155,23 @@ test("a pasted roster flags only the bad alien number; fixed in place, it comes 
   const col = await openSheet(admin, api);
   const badAlien = rrn("1985-03-15", 5, 23456);
   const line = (cells: Record<string, string>) => Array.from({ length: col("hire_date") + 1 }, (_, c) => Object.entries(cells).find(([k]) => col(k) === c)?.[1] ?? "").join("\t");
+  // A blank line between two people stays a blank sheet row, which the upload leaves out.
   await paste(admin, 0, 0, [
     line({ name: "Casey Sheetpaste", rrn: rrnFor("sheet-paste-c"), hire_date: "2023.07.01" }),
     line({ name: "Devon Sheetpaste", rrn: rrnFor("sheet-paste-d") }),
+    "",
     line({ name: "Emery Sheetpaste", rrn: badAlien, hire_date: "2022-01-10" }),
   ].join("\n"));
 
   // Exactly the alien number with the wrong check digit; the empty 입사일 is fine.
   await expect(admin.locator("[data-bad]")).toHaveCount(1);
-  await expect(cell(admin, 2, col("rrn"))).toHaveAttribute("data-bad", "true");
+  await expect(cell(admin, 3, col("rrn"))).toHaveAttribute("data-bad", "true");
   await admin.getByRole("button", { name: t("importEntry.problems", { count: 1 }) }).click();
   await expect(grid(admin)).toHaveAttribute("aria-rowcount", "2");
   await expectAccessible(admin, "import: the web sheet's rows with problems");
   await admin.getByRole("button", { name: t("importEntry.all", { count: 3 }) }).click();
 
-  await cell(admin, 2, col("rrn")).click();
+  await cell(admin, 3, col("rrn")).click();
   await admin.keyboard.press("Enter");
   await admin.keyboard.type(asAlien(badAlien));
   await admin.keyboard.press("Enter");
@@ -174,9 +179,12 @@ test("a pasted roster flags only the bad alien number; fixed in place, it comes 
 
   const first = await dryRun(admin);
   expect(first.insert_candidates).toBe(3);
-  // Back to the sheet: every row is still there, the numbers too, and the next send is a new run.
+  // Back to the sheet from the dry run's last person: the sheet opens on that person's row, past the blank one; every
+  // row is still there, the numbers too, and the next send is a new run.
+  await admin.getByRole("grid", { name: t("import.rows.title") }).getByRole("row", { name: /Emery Sheetpaste/ }).click();
   await admin.getByRole("button", { name: t("importEntry.back"), exact: true }).first().click();
-  await expect(grid(admin)).toHaveAttribute("aria-rowcount", "5");
+  await expect(grid(admin)).toHaveAttribute("aria-rowcount", "6");
+  await expect(cell(admin, 3, col("name"))).toHaveAttribute("aria-selected", "true");
   await expect(cell(admin, 1, col("rrn"))).toHaveText(MASKED);
   await cell(admin, 1, col("hire_date")).click();
   await admin.keyboard.type("2021-05-06");

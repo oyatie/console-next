@@ -10,21 +10,26 @@ import { maskedRrn } from "../../people/domain/card";
 export type Form = components["schemas"]["EmployeeImportForm"];
 type FormColumn = components["schemas"]["EmployeeImportFormColumn"];
 export type SheetRow = { readonly id: string; readonly cells: Readonly<Record<string, string>> };
-/** The rows, the rows before each earlier edit (undo) and the next row number. */
-export type Sheet = { readonly rows: readonly SheetRow[]; readonly past: readonly (readonly SheetRow[])[]; readonly seq: number };
+/** The rows, the rows before each earlier edit (undo), the next row number and, once sent, each file row's sheet row. */
+export type Sheet = {
+  readonly rows: readonly SheetRow[]; readonly past: readonly (readonly SheetRow[])[]; readonly seq: number; readonly sent?: Readonly<Record<number, string>>;
+};
 export type Edit = { id: string; key: string; text: string };
 export type Problem =
   | "required" | "identity_number_required" | "rrn_invalid" | "rrn_mod11_invalid" | "invalid_date" | "two_digit_year"
-  | "id_type_invalid" | "status_unmapped" | "leave_type_unmapped" | "choice";
+  | "id_type_invalid";
 
 /** What an identity cell shows whatever it holds: the same for every number, so not even its length shows. */
 export const MASK = maskedRrn();
 const UNDO_STEPS = 100;
-// The importer's code for a choice it cannot read, where it has one.
-const CHOICE_CODE: Readonly<Record<string, Problem>> = { id_type: "id_type_invalid", employment_status: "status_unmapped", leave_type: "leave_type_unmapped" };
+// The identity types the importer reads beside the form's own options: its codes and their aliases, in any ASCII case.
+const ID_TYPES = new Set(["RRN", "ARC", "DOMESTIC_RESIDENCE", "NOT_ISSUED", "FOREIGNER_REG", "FOREIGNER", "ALIEN_REG"]);
 
 const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 const digits = (s: string) => /^\d+$/.test(s);
+const halfWidth = (s: string) => s.replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, " ");
+/** A number cell as the importer reads it: full-width characters as ASCII, whitespace dropped, Unicode dashes as `-`. */
+const numberText = (s: string) => halfWidth(s).replace(/\p{White_Space}/gu, "").replace(/[\u2010-\u2015\u2212\uFE58\uFE63]/g, "-");
 
 /** A whole number Excel stripped the leading zero from: 11 or 12 digits of a 2000s birth date (the importer's rule). */
 function strippedZero(whole: string) {
@@ -35,9 +40,9 @@ function strippedZero(whole: string) {
 }
 
 /** The 13 digits of a registration number the importer would read, or null: its shape and a real birth date. */
-function parseRrn(text: string): string | null {
-  const trimmed = text.trim();
-  const whole = trimmed.endsWith(".0") ? trimmed.slice(0, -2) : trimmed;
+export function parseRrn(text: string): string | null {
+  const read = numberText(text);
+  const whole = read.endsWith(".0") ? read.slice(0, -2) : read;
   const dash = whole.indexOf("-");
   const d = strippedZero(whole) ? whole.padStart(13, "0") : dash >= 0 ? whole.slice(0, dash) + whole.slice(dash + 1) : whole.length === 13 ? whole : "";
   if (!/^\d{13}$/.test(d)) return null;
@@ -72,7 +77,7 @@ function ymd(y: string, m: string, d: string): { iso: string } | null {
  */
 export function readDate(raw: string): { iso: string } | { problem: "invalid_date" | "two_digit_year" } | null {
   const invalid = { problem: "invalid_date" } as const, twoDigit = { problem: "two_digit_year" } as const;
-  let text = raw.trim().replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, " ");
+  let text = halfWidth(raw.trim());
   if (/\p{Script=Hangul}/u.test(text)) return null;
   const cut = text.search(/[ T]/);
   if (cut >= 0 && text.slice(cut + 1).includes(":")) text = text.slice(0, cut);
@@ -97,9 +102,12 @@ const optionOf = (c: FormColumn, v: string) =>
   c.options?.find((o) => o.label === v || o.value === v) ?? c.options?.find((o) => o.label.toLowerCase() === v.toLowerCase() || o.value.toLowerCase() === v.toLowerCase());
 const isMask = (v: string) => /•/.test(v) && /^[•\-\s]+$/.test(v);
 
-/** What a typed or pasted cell keeps: a choice as its value, a date as YYYY-MM-DD; null when it changes nothing (the mask). */
+/**
+ * What a typed or pasted cell keeps: composed text (NFC, as the importer reads a workbook), a choice as its value, a date
+ * as YYYY-MM-DD; null when it changes nothing (the mask).
+ */
 function readCell(c: FormColumn, text: string): string | null {
-  const v = text.trim();
+  const v = text.normalize("NFC").trim();
   if (c.kind === "identity") return isMask(v) ? null : v;
   if (!v) return "";
   if (c.kind === "choice") return optionOf(c, v)?.value ?? v;
@@ -122,7 +130,8 @@ function cellProblem(c: FormColumn, v: string): Problem | null {
     const date = readDate(v);
     return date && "problem" in date ? date.problem : null;
   }
-  if (c.kind === "choice" && !c.options?.some((o) => o.value === v)) return CHOICE_CODE[c.key] ?? "choice";
+  // Any other choice goes as typed: the dry run's value map reads it or asks. An identity type has no map, so it is checked here.
+  if (c.key === "id_type" && !optionOf(c, v) && !ID_TYPES.has(v.replace(/[a-z]/g, (x) => x.toUpperCase()))) return "id_type_invalid";
   return null;
 }
 
@@ -219,11 +228,16 @@ export function uploadOf(form: Form, rows: readonly SheetRow[]) {
     text: lines.map((cells) => cells.map(tsvCell).join("\t")).join("\n"),
     columns: Object.fromEntries(form.columns.map((c, i) => [columnLetter(i), c.key])),
     rows: people.length,
+    // The sheet row each file row came from: the header is the file's row 1, and blank sheet rows are not sent.
+    sent: Object.fromEntries(people.map((r, i) => [i + 2, r.id])) as Readonly<Record<number, string>>,
   };
 }
 
+/** Where a dry run's row (the sent file's row number) is in the sheet; -1 when it is not one of the sheet's rows. */
+export const rowOfFile = (s: Sheet, row: number) => (s.sent?.[row] ? s.rows.findIndex((r) => r.id === s.sent![row]) : -1);
+
 // Anything that reads as a registration number stays out of the draft, whichever column it was typed into.
-const numberLike = (v: string) => /\d{6}\s*-?\s*\d{7}/.test(v) || parseRrn(v) !== null;
+const numberLike = (v: string) => /\d{6}-?\d{7}/.test(numberText(v)) || parseRrn(v) !== null;
 
 /** The draft kept in the tab: every person's cells except registration numbers. */
 export function draftText(form: Form, rows: readonly SheetRow[]) {

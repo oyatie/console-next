@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
+import catalogForm from "../../../../../../packages/i18n/src/catalogs/employee-import-form.json" with { type: "json" };
+import spellings from "../../../../../../packages/i18n/src/catalogs/import-value-spellings.json" with { type: "json" };
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import { isAllowedTargetForHeader } from "./restricted";
 import {
-  MASK, addRow, change, columnLetter, draftText, fromDraft, outsideCells, pasteRows, problemsOf, readDate, removeRows, rrnProblem,
+  MASK, addRow, change, columnLetter, draftText, fromDraft, outsideCells, parseRrn, pasteRows, problemsOf, readDate, removeRows, rowOfFile, rrnProblem,
   sheetOf, undo, uploadOf, type Form, type Sheet,
 } from "./sheet-entry";
 
@@ -62,6 +64,10 @@ test("a whole number Excel stripped the leading zero from still reads as a 2000s
   expect(rrnProblem(`${good.replace("-", "")}.0`)).toBeNull();
 });
 
+test("a registration number reads as the importer reads it, in every form the importer's own test lists", () => {
+  for (const [text, digits] of spellings.registration_number_forms as [string, string | null][]) expect(parseRrn(text), JSON.stringify(text)).toBe(digits);
+});
+
 test("dates read as the importer reads them and are kept as YYYY-MM-DD", () => {
   const fullWidth = (text: string) => text.replace(/\d/g, (d) => String.fromCharCode(0xff10 + Number(d)));
   for (const raw of ["2024-03-04", "2024.03.04", "2024/3/4", "2024. 3. 4.", "20240304", "2024-03-04 00:00:00", "45355", fullWidth("2024-03-04")])
@@ -76,6 +82,13 @@ test("a date written in Korean words is left as typed for the importer, which re
   const s = typed(sheetOf(), 0, { name: "Quinn Synthetic", rrn: citizen("900101123456"), hire_date: words });
   expect(at(s, 0).cells.hire_date).toBe(words);
   expect(problems(at(s, 0))).toEqual({});
+});
+
+test("text typed or pasted in decomposed form (as a macOS file name holds it) is kept composed", () => {
+  const decomposed = "\u1100\u1175\u11AF", composed = "\uAE38";
+  expect(decomposed).not.toBe(composed);
+  expect(typed(sheetOf(), 0, { name: decomposed }).rows[0]!.cells.name).toBe(composed);
+  expect(pasteRows(form, sheetOf(), sheetOf().rows, [[decomposed, "", "", decomposed]], 0, 0).rows[0]!.cells).toEqual({ name: composed, employee_number: composed });
 });
 
 test("a row with anything in it needs a name and a registration number; an empty hire date is fine", () => {
@@ -94,10 +107,34 @@ test("a pending hire declared NOT_ISSUED needs no registration number, as the im
   expect(problems(at(s, 0))).toEqual({});
 });
 
-test("each cell is checked by its kind, and a choice takes its label or its value but nothing else", () => {
+test("each cell is checked by its kind: a choice keeps the value its label stands for, and only an identity type the importer cannot read is refused", () => {
   const s = typed(sheetOf(), 0, { name: "Casey Synthetic", rrn: "12", hire_date: "2024-02-30", employment_status: "ACTIVE label", employment_type: "regular", id_type: "Passport", org_unit: "Somewhere new" });
   expect(at(s, 0).cells).toMatchObject({ employment_status: "ACTIVE", employment_type: "REGULAR", id_type: "Passport" });
   expect(problems(at(s, 0))).toEqual({ rrn: "rrn_invalid", hire_date: "invalid_date", id_type: "id_type_invalid" });
+});
+
+test.each(["en", "ko"] as const)("no spelling the importer reads for a choice column is refused in the %s sheet, and each is sent as typed or as its code", (locale) => {
+  const choices = catalogForm.columns.flatMap((c) => ("options" in c && c.options ? [{ key: c.key, label: c.label, values: c.options.values }] : []));
+  const sheetForm: Form = {
+    ...form,
+    locale,
+    columns: [...form.columns.filter((c) => c.kind !== "choice"), ...choices.map((c) => ({
+      key: c.key, label: c.label[locale], header: c.label[locale], required: false, kind: "choice", format: "text",
+      options: c.values.map((o) => ({ value: o.code, label: o.label[locale] })),
+    }))],
+  };
+  const check = problemsOf(sheetForm);
+  const read = spellings as unknown as Record<string, string[]>;
+  for (const c of choices) {
+    const words = [...read[c.key]!, ...c.values.flatMap((o) => [o.code, o.label[locale]])];
+    expect(words.length, c.key).toBeGreaterThan(2 * c.values.length);
+    for (const word of words) {
+      const s = change(sheetForm, sheetOf(), [{ id: "row-0", key: "name", text: "Rowan Synthetic" }, { id: "row-0", key: "rrn", text: citizen("900101123456") }, { id: "row-0", key: c.key, text: word }]);
+      expect(check(at(s, 0)), `${c.key}: ${word}`).toEqual({});
+      const sent = readDelimited(uploadOf(sheetForm, s.rows).text, { delimiter: "\t" })[1]![sheetForm.columns.findIndex((f) => f.key === c.key)];
+      expect([word, c.values.find((o) => o.label[locale] === word)?.code ?? word.toUpperCase()], `${c.key}: ${word}`).toContain(sent);
+    }
+  }
 });
 
 test("the identity cell shows only the mask, and the mask written back (a copy or a fill-down) changes nothing", () => {
@@ -125,6 +162,12 @@ test("the sheet keeps one empty row at its end, and a paste past the end grows i
   expect(kept.rows.map((r) => r.cells.name ?? "")).toEqual(["Finley Synthetic", ""]);
   expect(outsideCells(form, block, 0, 1)).toBe(4);
   expect(pasteRows(form, s, s.rows, wide, 0, 0).rows[0]!.cells.org_unit).toBe("x");
+});
+
+test("a pasted row writes every cell it covers: a blank clears the value under it", () => {
+  const s = typed(sheetOf(), 0, { name: "Avery Synthetic", employee_number: "A-1", hire_date: "2024-03-04" });
+  const pasted = pasteRows(form, s, s.rows, [["Blake Synthetic", "", "", "", ""]], 0, 0);
+  expect(pasted.rows[0]!.cells).toEqual({ name: "Blake Synthetic", employee_number: "", hire_date: "" });
 });
 
 test("2,000 pasted people land in one step, each row checked on its own", () => {
@@ -166,6 +209,17 @@ test("the draft never holds a registration number, not even one typed into anoth
   expect(fromDraft(form, JSON.stringify([{ name: 3, rrn: number, unknown: "x" }])).rows.map((r) => r.cells)).toEqual([{}]);
 });
 
+test("a number typed with full-width digits or a Unicode dash stays out of the draft too, even one with no real birth date", () => {
+  const fullWidth = (n: string) => n.replace(/\d/g, (d) => String.fromCharCode(0xff10 + Number(d)));
+  const enDash = (n: string) => n.replace("-", "\u2013");
+  for (const number of [citizen("900101123456"), "901301-1234560"]) {
+    const cells = { name: "Parker Synthetic", employee_number: fullWidth(number), org_unit: enDash(number) };
+    const s = typed(sheetOf(), 0, cells);
+    expect(JSON.parse(draftText(form, s.rows)), number).toEqual([{ name: "Parker Synthetic" }]);
+    expect(fromDraft(form, JSON.stringify([cells])).rows[0]!.cells, number).toEqual({ name: "Parker Synthetic" });
+  }
+});
+
 test("the upload is the form's header row and one line per person, mapped column by column to its field", () => {
   const s = typed(sheetOf(), 0, { name: "Morgan \"Mo\" Synthetic", rrn: citizen("900101123456"), employee_number: "N\t1", org_unit: "Ops\nNorth" });
   const { text, columns, rows } = uploadOf(form, s.rows);
@@ -176,6 +230,14 @@ test("the upload is the form's header row and one line per person, mapped column
   expect(read).toHaveLength(2);
   expect(columns).toEqual({ A: "name", B: "rrn", C: "id_type", D: "employee_number", E: "hire_date", F: "employment_status", G: "employment_type", H: "org_unit" });
   for (const c of form.columns) expect(isAllowedTargetForHeader(c.header, c.key), c.header).toBe(true);
+});
+
+test("a dry run's row number finds the sheet row it came from, past the file's header and the sheet's blank rows", () => {
+  const s = sheetOf([{ name: "Avery Synthetic" }, {}, { name: "Blake Synthetic" }, {}, {}, { name: "Casey Synthetic" }]);
+  const sent: Sheet = { ...s, sent: uploadOf(form, s.rows).sent };
+  expect([2, 3, 4].map((row) => sent.rows[rowOfFile(sent, row)]?.cells.name)).toEqual(["Avery Synthetic", "Blake Synthetic", "Casey Synthetic"]);
+  expect([1, 5].map((row) => rowOfFile(sent, row))).toEqual([-1, -1]);
+  expect(rowOfFile(s, 2)).toBe(-1);
 });
 
 test("column letters run past Z the way a spreadsheet names them", () => {

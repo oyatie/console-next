@@ -61,7 +61,8 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   onJob: (j: ApplyJob) => void;
   onExpired: () => void;
   onSheets: () => void;
-  onRestart: () => void;
+  /** Back to the start, with the row the dry run is on (the sheet the rows were typed into opens on it). */
+  onRestart: (row?: number) => void;
   /** What going back to the start says: another file, or the sheet the rows were typed into. */
   restartLabel?: string;
   consoleShell?: (parts: DryRunConsoleParts) => ReactNode;
@@ -199,7 +200,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   );
   const actionButtons = (
     <>
-      <Button onClick={onRestart}>{restartLabel}</Button>
+      <Button onClick={() => onRestart(activeRow?.row)}>{restartLabel}</Button>
       {missing > 0 ? (
         <DisabledReason control={(p) => <Button {...p}>{t("import.rerun")}</Button>} reason={t("import.block.reasons", { count: missing })} />
       ) : (
