@@ -133,44 +133,56 @@ impl PgOrgChangeStore {
                     let candidate_branch_id = (request.target.kind == TargetKind::Branch)
                         .then(|| Uuid::parse_str(&request.target.target_ref).ok())
                         .flatten();
-                    let branch_id = match candidate_branch_id {
-                        Some(candidate) => {
-                            let exists: bool = sqlx::query_scalar(
-                                "SELECT EXISTS(SELECT 1 FROM branches WHERE org_id = $1 AND id = $2)",
-                            )
-                            .bind(*org.as_uuid())
-                            .bind(candidate)
-                            .fetch_one(tx.as_mut())
-                            .await
-                            .unwrap_or(false);
-                            exists.then_some(candidate)
-                        }
-                        None => None,
-                    };
                     let entity_id = step_id.to_string();
-                    console_platform_db::upsert_open_finding_best_effort_tx(
+                    let entity_id_for_work = entity_id.clone();
+                    let drafted_by = request.drafted_by;
+                    console_platform_db::run_best_effort_finding_tx(
                         tx,
-                        org,
-                        console_platform_db::OpenFinding {
-                            detector_id: "anomaly.self_approval",
-                            entity_type: "org_change_approval_step",
-                            entity_id: &entity_id,
-                            branch_id,
-                            subject_user_id: Some(*actor.as_uuid()),
-                            score: 1.0,
-                            severity: "HIGH",
-                            evidence: serde_json::json!({
-                                "action": "org_change.step.decide",
-                                "request_id": id,
-                                "step_id": step_id,
-                                "drafted_by": request.drafted_by,
-                                "decided_by": actor,
-                                "exemption_reason": "sole_holder_step_up",
-                                "sole_holder_exception_id": exception_id,
-                            }),
+                        "anomaly.self_approval",
+                        "org_change_approval_step",
+                        &entity_id,
+                        |sp| {
+                            Box::pin(async move {
+                                let branch_id = match candidate_branch_id {
+                                    Some(candidate) => {
+                                        let exists: bool = sqlx::query_scalar(
+                                            "SELECT EXISTS(SELECT 1 FROM branches WHERE org_id = $1 AND id = $2)",
+                                        )
+                                        .bind(*org.as_uuid())
+                                        .bind(candidate)
+                                        .fetch_one(sp.as_mut())
+                                        .await?;
+                                        exists.then_some(candidate)
+                                    }
+                                    None => None,
+                                };
+                                console_platform_db::upsert_open_finding_tx(
+                                    sp,
+                                    org,
+                                    console_platform_db::OpenFinding {
+                                        detector_id: "anomaly.self_approval",
+                                        entity_type: "org_change_approval_step",
+                                        entity_id: &entity_id_for_work,
+                                        branch_id,
+                                        subject_user_id: Some(*actor.as_uuid()),
+                                        score: 1.0,
+                                        severity: "HIGH",
+                                        evidence: serde_json::json!({
+                                            "action": "org_change.step.decide",
+                                            "request_id": id,
+                                            "step_id": step_id,
+                                            "drafted_by": drafted_by,
+                                            "decided_by": actor,
+                                            "exemption_reason": "sole_holder_step_up",
+                                            "sole_holder_exception_id": exception_id,
+                                        }),
+                                    },
+                                )
+                                .await
+                            })
                         },
                     )
-                    .await?;
+                    .await;
                 }
 
                 let next_status = if approved {

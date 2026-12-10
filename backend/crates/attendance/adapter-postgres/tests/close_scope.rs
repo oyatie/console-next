@@ -107,6 +107,33 @@ async fn organization_close_prevents_a_second_close_for_any_workplace(pool: PgPo
     .await;
 }
 
+async fn seed_entry(
+    pool: &PgPool,
+    org: Uuid,
+    employee: Uuid,
+    preparer: UserId,
+    work_date: &str,
+    key: &str,
+) {
+    let batch_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO attendance_batches \
+         (org_id,source,evidence_kind,cells,created_by,idempotency_key,request_fingerprint) \
+         VALUES ($1,'MANUAL','PAPER_SHEET',1,$2,$3,repeat('a',64)) RETURNING id",
+    )
+    .bind(org)
+    .bind(preparer.as_uuid())
+    .bind(key)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO attendance_entries (org_id,batch_id,employee_id,work_date,kind,segments,created_by) \
+         VALUES ($1,$2,$3,$4::date,'ABSENT','[]'::jsonb,$5)",
+    )
+    .bind(org).bind(batch_id).bind(employee).bind(work_date).bind(preparer.as_uuid())
+    .execute(pool).await.unwrap();
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn self_prepared_attendance_close_raises_finding_while_independent_closer_does_not(
     pool: PgPool,
@@ -117,27 +144,15 @@ async fn self_prepared_attendance_close_raises_finding_while_independent_closer_
         let preparer = seed_user(&pool, "Preparer", "ADMIN", branch).await;
         let independent = seed_user(&pool, "Independent", "ADMIN", branch).await;
         let employee = seed_employee(&pool, branch, preparer, "Worker").await;
-        let batch_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO attendance_batches \
-             (org_id,source,evidence_kind,cells,created_by,idempotency_key,request_fingerprint) \
-             VALUES ($1,'MANUAL','PAPER_SHEET',1,$2,'close-scope-test-batch-0001',repeat('a',64)) RETURNING id",
+        seed_entry(
+            &pool,
+            org_uuid,
+            employee,
+            preparer,
+            "2026-08-10",
+            "close-scope-test-batch-0001",
         )
-        .bind(org_uuid)
-        .bind(preparer.as_uuid())
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO attendance_entries (org_id,batch_id,employee_id,work_date,kind,segments,created_by) \
-             VALUES ($1,$2,$3,'2026-08-10','ABSENT','[]'::jsonb,$4)",
-        )
-        .bind(org_uuid)
-        .bind(batch_id)
-        .bind(employee)
-        .bind(preparer.as_uuid())
-        .execute(&pool)
-        .await
-        .unwrap();
+        .await;
 
         let store = PgAttendanceStore::new(runtime_role_pool(&pool).await);
         // Independent closer on a separate month (no self-prepared entries) raises no finding.
@@ -215,27 +230,7 @@ async fn finding_insert_failure_never_blocks_attendance_month_close(pool: PgPool
         let branch = seed_branch(&pool, "fail-open-close", "operations").await;
         let preparer = seed_user(&pool, "Preparer", "ADMIN", branch).await;
         let employee = seed_employee(&pool, branch, preparer, "Worker").await;
-        let batch_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO attendance_batches \
-             (org_id,source,evidence_kind,cells,created_by,idempotency_key,request_fingerprint) \
-             VALUES ($1,'MANUAL','PAPER_SHEET',1,$2,'close-scope-fail-open-0001',repeat('b',64)) RETURNING id",
-        )
-        .bind(org_uuid)
-        .bind(preparer.as_uuid())
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        sqlx::query(
-            "INSERT INTO attendance_entries (org_id,batch_id,employee_id,work_date,kind,segments,created_by) \
-             VALUES ($1,$2,$3,'2026-10-10','ABSENT','[]'::jsonb,$4)",
-        )
-        .bind(org_uuid)
-        .bind(batch_id)
-        .bind(employee)
-        .bind(preparer.as_uuid())
-        .execute(&pool)
-        .await
-        .unwrap();
+        seed_entry(&pool, org_uuid, employee, preparer, "2026-10-10", "close-scope-fail-open-0001").await;
         sqlx::raw_sql(
             "CREATE FUNCTION fail_finding_insert() RETURNS trigger LANGUAGE plpgsql AS \
              $$ BEGIN RAISE EXCEPTION 'forced governance_findings failure'; END $$; \
@@ -281,6 +276,22 @@ async fn finding_insert_failure_never_blocks_attendance_month_close(pool: PgPool
         .await
         .unwrap();
         assert_eq!(finding_count, 0);
+
+        // Forced detection-read failure (revoked SELECT on attendance_exception_resolutions)
+        // must also roll back only the savepoint and let the month close commit.
+        sqlx::raw_sql("DROP TRIGGER trg_fail_finding_insert ON governance_findings; REVOKE SELECT ON attendance_exception_resolutions FROM console_rt;")
+            .execute(&pool).await.unwrap();
+        let read_fail_close = store
+            .close_month(&caller, CloseMonth { month: "2026-11".into(), branch_scope: Some(*branch.as_uuid()), attest: true })
+            .await
+            .unwrap();
+        let persisted: (bool, i64) = sqlx::query_as(
+            "SELECT EXISTS(SELECT 1 FROM attendance_month_closes WHERE id=$1), \
+             (SELECT count(*) FROM governance_findings WHERE org_id=$2 AND entity_id=$3)",
+        )
+        .bind(read_fail_close.id).bind(org_uuid).bind(read_fail_close.id.to_string())
+        .fetch_one(&pool).await.unwrap();
+        assert_eq!(persisted, (true, 0));
     })
     .await;
 }
