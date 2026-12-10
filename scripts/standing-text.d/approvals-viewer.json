@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": 29
+    "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": 28
   },
   "newScreens": {
     "apps/web/src/features/approvals/ui/approval-viewer.tsx#ApprovalViewerPage": {

@@ -10,6 +10,7 @@ import { useCommand } from "../../../lib/react/command";
 import { Dialog } from "../../../ui/dialog";
 import { Button, Form } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
+import { MoneyField } from "../../../ui/number-field/number-field";
 import { DateField } from "../../../ui/date/date-field";
 import { isDate } from "../../../ui/date/days";
 import { SelectField } from "../../../ui/select/select-field";
@@ -73,7 +74,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
         {action === "COMPLETE" && <>
         <DateField label={t("statutory.completedOn")} required value={date} onChange={setDate} today={today} min={task.opens_on ?? task.effective_date} max={today}
           presets={[{ label: t("statutory.today"), date: today }]} error={tried && !validDate ? t("statutory.requiredDate") : undefined} />
-        {task.basis?.remuneration_required && <Field label={t("statutory.remuneration")} required error={tried && !validAmount ? t("statutory.requiredRemuneration") : undefined}>{(p) => <TextInput {...p} type="number" min={0} step={1} value={remuneration} onChange={(e) => setRemuneration(e.target.value)} />}</Field>}
+        {task.basis?.remuneration_required && <Field label={t("statutory.remuneration")} required error={tried && !validAmount ? t("statutory.requiredRemuneration") : undefined}>{(p) => <MoneyField {...p} min={0} value={remuneration} onChange={setRemuneration} />}</Field>}
         <Field label={t("statutory.receiptNumber")} required={false}>{(p) => <TextInput {...p} value={number} onChange={(e) => setNumber(e.target.value)} maxLength={100} />}</Field>
         {needsCode && <SelectField label={t("statutory.lossCode")} placeholder={t("statutory.pickCode")} value={code} onChange={setCode}
           options={task.loss_options.map((o) => ({ id: o.code, label: [o.code, o.label, o.held ? t("statutory.codeHold") : null].filter(Boolean).join(" · ") }))}

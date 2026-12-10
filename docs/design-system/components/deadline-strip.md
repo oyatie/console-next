@@ -20,8 +20,8 @@
 |---|---|---|
 | Root | `<div data-deadline-strip>` | Wrapper containing `PaneHead` and the named scrollable schedule region. |
 | Scroller | `<div role="region" tabIndex={0}>` | Named (`uiWorklist.schedule`) keyboard-scrollable horizontal container when day columns exceed viewport width. |
-| Table | `<table>` | Two header rows (bucket bands + day numbers) and two body rows (`uiWorklist.statutoryLane` and `uiWorklist.operationalLane`). |
-| Entry pill | `<button type="button">` | Focusable badge (`aria-label` leading with `shortLabel · fullLabel` unless `fullLabel` already starts with `shortLabel`, `aria-pressed`) that selects the corresponding item. |
+| Table | `<table>` | Two header rows (bucket bands + day numbers, with `undated` spanning both rows via `rowSpan={2}`), sticky inline-start lane header column (`.laneHead`), `data-today="true"` column highlight cells, and two body rows (`uiWorklist.statutoryLane` and `uiWorklist.operationalLane`). |
+| Entry pill | `<button type="button">` | Focusable badge (`aria-label` leading with `shortLabel · fullLabel` unless `fullLabel` already starts with `shortLabel`, `aria-pressed`) that selects the item and surfaces its full description in `PaneHead` metadata on focus, hover, or selection without relying on `title=`. |
 
 ## Looks and sizes
 
@@ -74,6 +74,8 @@ Built-in headings and lane labels read `uiWorklist.schedule`, `uiWorklist.overdu
 
 | Token | Read by |
 | --- | --- |
+| `--accent-bg` | `background` |
+| `--border` | `border-inline-end` |
 | `--border-soft` | `border-block-end`, `border-inline-end` |
 | `--cell-px` | `padding-inline` |
 | `--control-border` | `border` |
@@ -87,16 +89,17 @@ Built-in headings and lane labels read `uiWorklist.schedule`, `uiWorklist.overdu
 | `--on-primary` | `color` |
 | `--over-bg` | `background` |
 | `--over-tx` | `border-color`, `color` |
-| `--primary` | `background`, `border-color` |
+| `--primary` | `background`, `border-color`, `outline` |
 | `--radius-sm` | `border-radius` |
 | `--space-1` | `min-width`, `padding` |
 | `--space-2` | `min-width` |
 | `--space-5` | `min-width` |
 | `--space-6` | `min-width` |
 | `--space-half` | `gap`, `padding` |
-| `--steel` | `color` |
+| `--steel` | `background`, `border-color`, `color` |
 | `--surface` | `background`, `color` |
 | `--surface-2` | `background` |
+| `--surface-hover` | `background` |
 | `--target` | `min-height` |
 | `--text-xs` | `font-size` |
 

@@ -166,7 +166,7 @@ test("a stale contract save after exit retains the entered facts and explains th
     await expect(form.getByRole("alert")).toContainText(t("payroll.refuse.employee_exited_read_only"));
     await expect(form.getByLabel(t("payroll.employee.effective"), { exact: false })).toHaveValue(fmtDate("2026-10-01"));
     await expect(form.getByRole("combobox")).toHaveValue("MONTHLY");
-    await expect(form.getByLabel(t("payroll.employee.amount"), { exact: false })).toHaveValue("3456789");
+    await expect(form.getByLabel(t("payroll.employee.amount"), { exact: false })).toHaveValue("3,456,789");
     await expect(form.getByLabel(t("payroll.employee.hours"), { exact: false })).toHaveValue("173");
     await expect(form.getByLabel(t("payroll.employee.source"), { exact: false })).toHaveValue("모의 근로계약서 제3조");
     await expect(form.getByRole("status")).toHaveCount(0);

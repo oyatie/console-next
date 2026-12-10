@@ -11,6 +11,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { FileDrop } from "../../../ui/file-drop/file-drop";
 import { Field, TextInput } from "../../../ui/field/field";
+import { NumberField } from "../../../ui/number-field/number-field";
 import { Composer } from "../../../ui/composer/composer";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
@@ -172,7 +173,7 @@ function SettingsForm({ all, maxBytes, loading, reads, onClose, picker }: { all:
     onSubmit={() => { if (ready && !save.isPending) save.mutate(undefined); }}>{all && picker ? <div className={s.form}>
     {picker(entity, pick)}
     <Field label={t("empDoc.certificate.prefix")} required>{(p) => <TextInput {...p} maxLength={40} value={prefix} onChange={(e) => setPrefix(e.target.value)} />}</Field>
-    <Field label={t("empDoc.certificate.width")} required error={width && !validWidth ? t("empDoc.certificate.widthInvalid") : undefined}>{(p) => <TextInput {...p} type="number" min={1} max={12} value={width} onChange={(e) => setWidth(e.target.value)} />}</Field>
+    <Field label={t("empDoc.certificate.width")} required error={width && !validWidth ? t("empDoc.certificate.widthInvalid") : undefined}>{(p) => <NumberField {...p} variant="integer" useGrouping={false} min={1} max={12} step={1} value={width} onChange={setWidth} />}</Field>
     <Field label={t("empDoc.certificate.seal")} required hint={t("empDoc.certificate.sealHelp")}>{(p) => <TextInput {...p} maxLength={200} value={seal} onChange={(e) => setSeal(e.target.value)} />}</Field>
     <FileDrop key={entity} label={t("empDoc.certificate.sealImage")} accept={[{ mime: "image/png", ext: "PNG" }]} maxBytes={maxBytes} error={fileError} onFiles={([file]) => {
       if (!file) return;

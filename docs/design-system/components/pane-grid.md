@@ -20,7 +20,7 @@
 | Part | Element | Purpose |
 |---|---|---|
 | Root | `<div data-pane-grid>` | Flex workspace container holding `start`, `center`, splitters, `record`, and `related`. |
-| Start pane | `<div>` | Optional inline-start column (`--pane-start-w`) separated by `1px solid var(--border-strong)`. |
+| Start pane | `<div>` | Optional inline-start column (`--pane-start-w`, default `calc(var(--panel-w) / 2)` = `220px`, overridable via `startWidth`) separated by `1px solid var(--border-strong)`. |
 | Center column | `<div>` | Holds `main` and optional `bottom` (`1px solid var(--border-strong)` top rule). |
 | Splitter | `<div role="separator">` | Focusable vertical resize handle (`aria-orientation="vertical"`) before each open side pane. |
 | Side pane | `<aside>` | Named complementary region (`aria-label`) with `PaneHead`, scrollable `tabIndex={0}` body, and optional pinned `footer`. The footer is also drawn while Escape has armed the unsaved line, holding that line above any `footer`. |
@@ -73,6 +73,7 @@ Built-in labels read `common.back`, `common.closePanel`, `common.closeRelated`, 
 | `record` | no | `"" \| SidePaneSpec \| false \| null` |  | Optional primary detail or decision pane on the inline end. |
 | `related` | no | `"" \| SidePaneSpec \| false \| null` |  | Optional secondary related-record pane beside `record`. |
 | `start` | no | `ReactNode` |  | Optional inline-start pane (filter rail, document metadata, or settings view list). |
+| `startWidth` | no | `string` |  | Optional CSS length override for the inline-start pane width (`--pane-start-w`, default `220px`). |
 
 ### PaneHead
 
@@ -107,7 +108,7 @@ Built-in labels read `common.back`, `common.closePanel`, `common.closeRelated`, 
 | `--pane-record-w` | `flex`, `width` |
 | `--pane-related-w` | `flex`, `width` |
 | `--pane-start-w` | `flex`, `width` |
-| `--panel-w` | `--pane-record-w` |
+| `--panel-w` | `--pane-record-w`, `--pane-start-w` |
 | `--primary` | `border-inline-start` |
 | `--queue-w` | `--pane-record-w`, `--pane-related-w`, `min-width` |
 | `--row-h` | `--pane-footer-max-h`, `min-height` |
@@ -115,7 +116,6 @@ Built-in labels read `common.back`, `common.closePanel`, `common.closeRelated`, 
 | `--space-1-5` | `flex`, `padding-block` |
 | `--space-2` | `gap`, `padding` |
 | `--space-3` | `padding` |
-| `--space-6` | `--pane-start-w` |
 | `--space-half` | `inset-inline-start`, `margin-inline-start`, `row-gap` |
 | `--surface` | `background` |
 | `--surface-2` | `background` |
