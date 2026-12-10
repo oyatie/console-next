@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 /**
  * The /api/v1 operations that serve a platform token ("both") and the /api/v1/auth ones that resolve a tenant principal,
  * so answer a platform token with 401 ("tenant"). Every /api/v1/auth operation is classified; any other /api/v1 route
