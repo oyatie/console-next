@@ -132,6 +132,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
 export type NextStep =
   | { kind: "submit" }
   | { kind: "draftReadOnly" }
+  | { kind: "returnedReadOnly" }
   | { kind: "decide"; step: Step; n: number; total: number; next?: Step; prev?: Step; prevByMe: boolean }
   | { kind: "awaitDecision"; step: Step; drafter: boolean }
   | { kind: "scheduled"; days: number; canTouch: boolean }
@@ -144,13 +145,20 @@ export type NextStep =
   | { kind: "cancelled" };
 
 type Feature = "org_change_draft" | "org_change_approve" | "org_change_apply";
+
+/** A draft takes edits and submits; a change returned for changes does too, but only from its drafter. */
+export const editableChange = (d: Pick<Detail, "status" | "draftedBy">, me: string | undefined) =>
+  d.status === "DRAFT" || d.status === "PRECHECKED" || (d.status === "RETURNED" && !!me && d.draftedBy === me);
+
 export function nextStep(d: Detail, ctx: { me?: string; can: (f: Feature) => boolean; today: string; routed?: boolean }): NextStep {
   const rejectedAt = d.approvalSteps.find((s) => s.decision === "REJECTED");
   switch (d.status) {
     case "DRAFT":
     case "PRECHECKED":
-    case "RETURNED":
       return ctx.can("org_change_draft") ? { kind: "submit" } : { kind: "draftReadOnly" };
+    case "RETURNED":
+      // Returned for changes: the server lets only its drafter edit and resubmit it.
+      return editableChange(d, ctx.me) && ctx.can("org_change_draft") ? { kind: "submit" } : { kind: "returnedReadOnly" };
     case "IN_APPROVAL": {
       const i = d.approvalSteps.findIndex((s) => s.decision === "PENDING");
       const step = d.approvalSteps[i]!;

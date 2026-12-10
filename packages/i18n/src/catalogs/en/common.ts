@@ -111,6 +111,8 @@ export const enCommon = {
   "common.failed.code.passkey_required": "Confirm with a passkey to continue.",
   "common.failed.code.feature_not_released": "This feature is not turned on for your organization yet. Nothing was changed.",
   "common.failed.code.approval_return_not_allowed": "This approval route does not allow requesting changes. Approve or reject the document instead.",
+  "common.failed.code.reason_code_required": "Choose a reason from the list, then try again.",
+  "common.failed.code.reason_code_invalid": "The chosen reason is not offered for this action. Choose another reason, then try again.",
   "common.failed.code.approval_step_assigned_elsewhere": "This step is now assigned to someone else. Reopen the document to see who decides it.",
   "common.failed.code.acknowledge_sole_holder": "Confirm that you are deciding as the only person who can approve, then decide again.",
   "common.failed.code.leave.promotion.period_slot_occupied": "A statutory leave notice for another leave period is already recorded for this round.",

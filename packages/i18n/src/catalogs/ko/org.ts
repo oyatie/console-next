@@ -74,7 +74,7 @@ export const koOrg: Record<keyof typeof enOrg, string> = {
   "org.heads.historyEmpty": "이전 조직장 이력이 없습니다.",
   "org.heads.superseded": "대체됨",
   "org.heads.scheduled": "시작 예정 ({count, number})",
-  "org.heads.endConfirm.title": "조직장 임명을 종료할까요?",
-  "org.heads.endConfirm.consequence": "{name}의 {role} 임명이 {date}까지로 종료되고 조직장 이력으로 옮겨집니다. 다시 열 수 없으며, 되돌리려면 새로 임명해야 합니다.",
+  "org.heads.endConfirm.title": "조직장 임명을 종료하시겠습니까?",
+  "org.heads.endConfirm.consequence": "{name}의 {role} 임명이 {date}까지로 종료되고 조직장 이력에 남습니다. 다시 열 수 없으며, 되돌리려면 새로 임명해야 합니다.",
   "org.heads.endConfirm.action": "임명 종료",
 };

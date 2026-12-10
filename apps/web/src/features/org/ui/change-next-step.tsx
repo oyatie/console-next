@@ -55,7 +55,9 @@ export function ChangeNextStep(p: {
       {d.sole_holder_exception && <SoleHolderReview exception={d.sole_holder_exception} />}
       {s.kind === "submit" && <Submit d={d} title={title} report={p.report} refetch={p.refetch} onNote={p.onNote} onEdit={p.onEdit} onPreflight={p.onPreflight} />}
       {s.kind === "submit" && p.editor}
-      {s.kind === "draftReadOnly" && <p>{t("orgChange.next.draft.readOnly")}</p>}
+      {(s.kind === "draftReadOnly" || s.kind === "returnedReadOnly") && (
+        <p>{t(s.kind === "returnedReadOnly" ? "orgChange.next.returned.readOnly" : "orgChange.next.draft.readOnly")}</p>
+      )}
       {(s.kind === "awaitDecision" || s.kind === "decide") && (
         <>
           <p>{t("orgChange.turn", { role: label(APPROVAL_ROLE, s.step.roleKey) })}</p>

@@ -2,7 +2,8 @@ import { beforeAll, expect, test } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { awaitingRedraft, changeRail, changeTitle, datePresets, eventTitle, nextStep, reasonNote, reasonText, type Names } from "./present";
+import { OPEN_CHANGE_STATUSES } from "./api";
+import { awaitingRedraft, changeRail, changeTitle, datePresets, editableChange, eventTitle, nextStep, reasonNote, reasonText, type Names } from "./present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
@@ -100,6 +101,19 @@ test("the next step follows status, rights, the drafter rule and the effective d
   expect(nextStep(change({ status: "REJECTED", approvalSteps: steps }), { me: "u-admin", can: all, today: "2026-11-02" }).kind).toBe("redraft");
   // Archiving is offered only while settling: never on an applied change (D16).
   expect(nextStep(change({ status: "APPLIED" }), { me: "u-admin", can: all, today: "2026-11-02" }).kind).toBe("applied");
+});
+
+test("a change returned for changes is open, and only its drafter edits and resubmits it", () => {
+  const all = () => true;
+  const returned = change({ status: "RETURNED", approvalSteps: [step(1, "RETURNED", "u-exec"), step(2)] });
+  expect(OPEN_CHANGE_STATUSES).toContain("RETURNED");
+  expect(editableChange(returned, returned.draftedBy)).toBe(true);
+  expect(editableChange(returned, "u-exec")).toBe(false);
+  expect(editableChange(returned, undefined)).toBe(false);
+  expect(nextStep(returned, { me: returned.draftedBy, can: all, today: "2026-10-02" })).toEqual({ kind: "submit" });
+  expect(nextStep(returned, { me: "u-exec", can: all, today: "2026-10-02" })).toEqual({ kind: "returnedReadOnly" });
+  expect(nextStep(returned, { me: returned.draftedBy, can: () => false, today: "2026-10-02" })).toEqual({ kind: "returnedReadOnly" });
+  expect(changeRail(returned).current).toBe("draft");
 });
 
 test("history drops the server's system reasons except a cancellation's (D2)", () => {

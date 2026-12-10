@@ -112,6 +112,8 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.passkey_required": "패스키로 본인 확인한 뒤 다시 실행하십시오.",
   "common.failed.code.feature_not_released": "아직 조직에서 켜지지 않은 기능입니다. 아무것도 바뀌지 않았습니다.",
   "common.failed.code.approval_return_not_allowed": "이 결재선은 보완 요청을 허용하지 않습니다. 승인하거나 반려하십시오.",
+  "common.failed.code.reason_code_required": "목록에서 사유를 선택한 뒤 다시 시도하십시오.",
+  "common.failed.code.reason_code_invalid": "선택한 사유는 이 작업에 쓸 수 없습니다. 다른 사유를 선택한 뒤 다시 시도하십시오.",
   "common.failed.code.approval_step_assigned_elsewhere": "이 단계는 이제 다른 사람에게 배정되었습니다. 문서를 다시 열어 결재자를 확인하십시오.",
   "common.failed.code.acknowledge_sole_holder": "결재할 수 있는 사람이 본인뿐임을 확인한 뒤 다시 결정하십시오.",
   "common.failed.code.leave.promotion.period_slot_occupied": "이 차수의 연차 사용 촉진 통지가 다른 사용기간으로 이미 기록되어 있습니다.",

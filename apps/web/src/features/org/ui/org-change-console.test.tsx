@@ -6,10 +6,19 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { changeQuery } from "../api";
+import { ApiError } from "../../../reference/authz/api";
+import { DecisionRefusal } from "./change-decision";
 import { OrgChange } from "./org-change-record";
 import { unitsQuery } from "../../../reference/org/api";
 
 const toggleState = vi.hoisted(() => ({ orgChrome: false }));
+// The signed-in user and their rights, as a test sets them; by default nobody is signed in and the real rights apply.
+const viewer = vi.hoisted(() => ({ me: undefined as string | undefined, canDraft: false }));
+vi.mock("../api", async original => ({ ...await original<typeof import("../api")>(), me: () => viewer.me }));
+vi.mock("../../../reference/authz/ui/use-can", async original => {
+  const real = await original<typeof import("../../../reference/authz/ui/use-can")>();
+  return { ...real, useCan: () => { const can = real.useCan(); return viewer.canDraft ? () => true : can; } };
+});
 vi.mock("../../../lib/release-toggles", () => ({
   useReleaseToggle: (name: string) => name === "org-chrome" && toggleState.orgChrome,
 }));
@@ -21,6 +30,8 @@ vi.mock("../../../experience/dom", async original => ({
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   toggleState.orgChrome = false;
+  viewer.me = undefined;
+  viewer.canDraft = false;
 });
 type Detail = components["schemas"]["OrgChangeDetail"];
 const written: Detail = {
@@ -82,6 +93,35 @@ test("until the replaced change is read, and for a change that replaces none, th
     expect(recordLinks(html)).toEqual([]);
     expect(html).toContain(t("approvals.related.title"));
   }
+});
+
+// Returned for changes, the change is back with its drafter: anyone else reads that, never that it was taken further.
+test("a returned change's record says only its drafter edits and resubmits it", async () => {
+  const returned: Detail = { ...routed, id: "returned-change", status: "RETURNED", approvalSteps: [{ ...routed.approvalSteps[0]!, decision: "RETURNED", decidedByName: "Synthetic approver" }] };
+  viewer.canDraft = true;
+  viewer.me = "another-admin";
+  const other = await render(returned);
+  expect(other).toContain(t("orgChange.next.returned.readOnly"));
+  expect(other).not.toContain(t("orgChange.edit"));
+  viewer.me = returned.draftedBy;
+  const drafter = await render(returned);
+  expect(drafter).not.toContain(t("orgChange.next.returned.readOnly"));
+  expect(drafter).toContain(`>${t("orgChange.edit")}<`);
+});
+
+test("an org decision the tenant guards with a passkey points to the same document in Approvals", async () => {
+  const root = createRootRoute();
+  const view = (error: unknown) => createRoute({ getParentRoute: () => root, path: "/", component: () => <DecisionRefusal error={error} changeId="change-1" /> });
+  const html = async (error: unknown) => {
+    const router = createRouter({ routeTree: root.addChildren([view(error)]), history: createMemoryHistory({ initialEntries: ["/"] }) });
+    await router.load();
+    return renderToStaticMarkup(<RouterProvider router={router} />);
+  };
+  const guarded = await html(new ApiError(428, "passkey_step_up_required", "step up"));
+  expect(guarded).toContain(t("orgChange.decide.passkeyInInbox"));
+  expect(guarded).toContain(`href="/approvals/${encodeURIComponent("org_change:change-1")}"`);
+  const other = await html(new ApiError(409, "conflict", "taken"));
+  expect(other).not.toContain(t("orgChange.decide.openInInbox"));
 });
 
 test("org-chrome toggle gates document kind label and state eyebrow", async () => {

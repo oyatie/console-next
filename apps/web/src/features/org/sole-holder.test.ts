@@ -18,7 +18,7 @@ test("the solo decision signs the server fingerprint and preserves its version a
   expect(await decideSoleHolder("change", offer, "intent")).toEqual(receipt);
   expect(passkey).toHaveBeenCalledWith("EXCEPTION_DECIDE", "change", offer.payload_hash);
   expect(post).toHaveBeenCalledWith("/api/v1/org-changes/{id}/approval-steps/{stepId}/decision", {
-    headers: { "Idempotency-Key": "intent" }, params: { path: { id: "change", stepId: "step" } }, body: { decision: "APPROVED", expected_version: "17", step_up: envelope },
+    headers: { "Idempotency-Key": "intent" }, params: { path: { id: "change", stepId: "step" } }, body: { decision: "APPROVED", expected_version: "17", step_up: envelope, sole_holder_acknowledged: true },
   });
 });
 

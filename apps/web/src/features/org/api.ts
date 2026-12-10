@@ -14,7 +14,7 @@ export const changesByStatusQuery = (status: readonly ChangeStatus[], opts: { dr
 /** The signed-in user's id, as changes record their drafter. */
 export const me = () => session.claims?.sub;
 /** Statuses that still need someone to act. */
-export const OPEN_CHANGE_STATUSES = ["DRAFT", "PRECHECKED", "IN_APPROVAL", "APPROVED", "SETTLING"] as const satisfies readonly ChangeStatus[];
+export const OPEN_CHANGE_STATUSES = ["DRAFT", "PRECHECKED", "RETURNED", "IN_APPROVAL", "APPROVED", "SETTLING"] as const satisfies readonly ChangeStatus[];
 
 // Commands the proposal card sends. Drafting carries an Idempotency-Key (a retry replays the same draft);
 // the PATCH and the submit carry none, so the card probes the record after a lost response (lib/react/landed).
