@@ -106,8 +106,11 @@ Known gaps:
 - `keys` is not adapted to the platform; the caller picks the text. Every caller that shows a Command or Control
   chord takes it from `modHint` (`lib/mod-hint`), which passes the page's navigator to `modChord` (`lib/pure/keys`).
   It puts `⌘` before the rest of the chord on an Apple system and `Ctrl+` on any other, so `⇧↵` reads `⌘⇧↵` or
-  `Ctrl+⇧↵`. `apps/web/src/lib/mod-hint.test.ts` fails on any string, template or JSX text under `apps/web/src` or
-  `packages/i18n/src`, tests aside, that writes `⌘` itself, outside `modChord`. The callers: the commit of
+  `Ctrl+⇧↵`. `apps/web/src/lib/mod-hint.test.ts` fails when a source under `apps/web/src` or `packages/i18n/src`, tests
+  aside, writes `⌘` outside the body of `modChord`: as the character or an escape in a string, template or JSX text,
+  as `&#x2318;` or `&#8984;` in JSX, as `String.fromCharCode(0x2318)` or `fromCodePoint`, in a JSON value such as a
+  catalog message, or in a CSS rule as the character or `\2318`. Comments do not count, and a code point built any
+  other way (from a variable or arithmetic) is not caught. The callers: the commit of
   `Composer`; under `features/people/ui`, the register sheet's second commit, the register run's finish button and
   the save in its entry row (`register-run-table.tsx`), the renew, grid and notice pages' commits in both looks
   (`renew-page.tsx`, `renew-console.tsx`, `grid-page.tsx` with its paste, `grid-console.tsx`, `notice-new-page.tsx`,
