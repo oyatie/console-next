@@ -248,7 +248,11 @@ pub fn statutory_contribution_rates() -> Vec<StatutoryRate> {
         },
         StatutoryRate {
             period,
-            instrument: Instrument { retrieved_on: date!(2026 - 12 - 11), ..rates[3].instrument },
+            instrument: Instrument {
+                article_ko: "제9조제1항(건강보험료율 대비 장기요양보험료율의 비율) 및 제2항 → 같은 법 시행령 제4조(장기요양보험료율 100만분의 9,448)",
+                retrieved_on: date!(2026 - 12 - 11),
+                ..rates[3].instrument
+            },
             provenance: LONG_TERM_CARE_2027_PROVENANCE,
             provisional: true,
             ..rates[3]
