@@ -4,9 +4,8 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io::Cursor;
 
-use calamine::{DataRef, ExcelDateTime, Reader, Xlsx};
+use calamine::{DataRef, ExcelDateTime, Reader};
 
 pub use crate::guard::WorkbookCaps;
 use crate::guard::{CellBudget, check_workbook_signature, codes, zip};
@@ -119,9 +118,7 @@ pub fn read_first_sheet_bounded(
         return Err(err_from_code(codes::FILE_TOO_LARGE));
     }
     check_workbook_signature(bytes).map_err(err_from_code)?;
-    zip::check_dimensions(bytes, &caps).map_err(err_from_code)?;
-
-    let mut book = Xlsx::new(Cursor::new(bytes)).map_err(|_| err_from_code(codes::CORRUPT))?;
+    let mut book = zip::open_xlsx_guarded(bytes, &caps).map_err(err_from_code)?;
     let first_sheet = book
         .sheet_names()
         .first()

@@ -13,17 +13,17 @@ use std::io::{Read, Seek};
 use std::str::FromStr;
 
 use log::warn;
-use quick_xml::events::attributes::{AttrError, Attribute, Attributes};
-use quick_xml::events::BytesStart;
-use quick_xml::events::Event;
-use quick_xml::name::QName;
 use quick_xml::Decoder;
 use quick_xml::Reader as XmlReader;
+use quick_xml::events::BytesStart;
+use quick_xml::events::Event;
+use quick_xml::events::attributes::{AttrError, Attribute, Attributes};
+use quick_xml::name::QName;
 use zip::read::{ZipArchive, ZipFile};
 use zip::result::ZipError;
 
 use crate::datatype::DataRef;
-use crate::formats::{builtin_format_by_id, detect_custom_number_format, CellFormat};
+use crate::formats::{CellFormat, builtin_format_by_id, detect_custom_number_format};
 use crate::utils::{
     build_zip_path_cache, cached_zip_path, unescape_entity_to_buffer, unescape_xml,
 };
@@ -439,7 +439,7 @@ impl<RS: Read + Seek> Xlsx<RS> {
                                         return Err(XlsxError::Unrecognized {
                                             typ: "sheet:state",
                                             val: v.to_string(),
-                                        })
+                                        });
                                     }
                                 }
                             }
@@ -469,7 +469,7 @@ impl<RS: Read + Seek> Xlsx<RS> {
                             return Err(XlsxError::Unrecognized {
                                 typ: "sheet:type",
                                 val: path.to_string(),
-                            })
+                            });
                         }
                     };
                     self.metadata.sheets.push(Sheet {
@@ -1613,16 +1613,35 @@ impl<RS: Read + Seek> Xlsx<RS> {
         let formats = &self.formats;
         XlsxCellReader::new(xml, strings, formats, is_1904)
     }
-}
+    /// Opens `reader` as a ZIP archive and returns `(raw_name, uncompressed_size)`
+    /// for every entry without decompressing any payload.
+    pub fn zip_archive_manifest(reader: RS) -> Result<Vec<(Vec<u8>, u64)>, XlsxError> {
+        let mut zip = ZipArchive::new(reader)?;
+        let mut manifest = Vec::with_capacity(zip.len());
+        for idx in 0..zip.len() {
+            let file = zip.by_index_raw(idx)?;
+            manifest.push((file.name_raw().to_vec(), file.size()));
+        }
+        Ok(manifest)
+    }
 
-impl<RS: Read + Seek> Reader<RS> for Xlsx<RS> {
-    type Error = XlsxError;
-
-    fn new(mut reader: RS) -> Result<Self, XlsxError> {
+    /// Opens an XLSX workbook after running `check` against the exact entry
+    /// names and uncompressed sizes opened by `ZipArchive`, before reading
+    /// `sharedStrings.xml` or any other XML part.
+    pub fn open_with_zip_check<F>(mut reader: RS, check: F) -> Result<Self, XlsxError>
+    where
+        F: FnOnce(&[(Vec<u8>, u64)]) -> Result<(), XlsxError>,
+    {
         check_for_password_protected(&mut reader)?;
 
         let mut zip = ZipArchive::new(reader)?;
         zip.validate_header_consistency()?;
+        let mut manifest = Vec::with_capacity(zip.len());
+        for idx in 0..zip.len() {
+            let file = zip.by_index_raw(idx)?;
+            manifest.push((file.name_raw().to_vec(), file.size()));
+        }
+        check(&manifest)?;
         let zip_path_cache = build_zip_path_cache(&zip)?;
         let mut xlsx = Xlsx {
             zip,
@@ -1646,6 +1665,14 @@ impl<RS: Read + Seek> Reader<RS> for Xlsx<RS> {
         xlsx.read_pictures()?;
 
         Ok(xlsx)
+    }
+}
+
+impl<RS: Read + Seek> Reader<RS> for Xlsx<RS> {
+    type Error = XlsxError;
+
+    fn new(reader: RS) -> Result<Self, XlsxError> {
+        Self::open_with_zip_check(reader, |_| Ok(()))
     }
 
     fn with_header_row(&mut self, header_row: HeaderRow) -> &mut Self {
@@ -2442,9 +2469,11 @@ where
                             definitions_path.replace(target);
                         }
                     }
-                    (true, true) => return Err(XlsxError::Unexpected(
-                        "multiple pivot cache definition relationships found for one pivot table",
-                    )),
+                    (true, true) => {
+                        return Err(XlsxError::Unexpected(
+                            "multiple pivot cache definition relationships found for one pivot table",
+                        ));
+                    }
                     _ => {}
                 }
             }
@@ -2509,7 +2538,7 @@ where
                     (true, true) => {
                         return Err(XlsxError::Unexpected(
                             "multiple pivot cache record relationships found for one pivot table",
-                        ))
+                        ));
                     }
                     _ => {}
                 }
@@ -2869,7 +2898,7 @@ fn get_pivot_cache_iter<'a, RS: Read + Seek + 'a>(
                 return Err(XlsxError::FileNotFound(format!(
                     "File not found: {}",
                     definitions
-                )))
+                )));
             }
             Some(x) => x?,
         };
@@ -3009,7 +3038,7 @@ impl<'a, RS: Read + Seek + 'a> Iterator for PivotCacheIter<'a, RS> {
                         .field_names
                         .iter()
                         .map(|fields| Data::String(fields.to_string()))
-                        .collect()))
+                        .collect()));
                 }
                 Ok(Event::Eof) => return None,
                 Err(e) => return Some(Err(XlsxError::Xml(e))),
@@ -3034,8 +3063,8 @@ impl<'a, RS: Read + Seek + 'a> Iterator for PivotCacheIter<'a, RS> {
 mod tests {
     use super::*;
     use std::io::Write;
-    use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
 
     #[test]
     fn test_dimensions() {
@@ -3504,7 +3533,9 @@ mod tests {
         zip_writer
             .start_file("xl/sharedStrings.xml", options)
             .unwrap();
-        zip_writer.write_all(shared_strings_data.as_bytes()).unwrap();
+        zip_writer
+            .write_all(shared_strings_data.as_bytes())
+            .unwrap();
         let zip_size = zip_writer.finish().unwrap().position() as usize;
 
         let zip = ZipArchive::new(std::io::Cursor::new(&buf[..zip_size])).unwrap();

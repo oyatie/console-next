@@ -9,7 +9,7 @@ use std::io::Cursor;
 use calamine::{DataRef, DataType, Reader, Xlsx};
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
 use console_hr_domain::import::guard::WorkbookCaps;
-use console_platform_excel::guard::zip::check_dimensions;
+use console_platform_excel::guard::zip::{check_dimensions, open_xlsx_checked};
 use console_platform_excel::guard::{
     CellBudget, WorkbookCaps as ExcelWorkbookCaps, check_workbook_signature, codes,
 };
@@ -135,7 +135,7 @@ pub fn read_workbook(bytes: &[u8], caps: &WorkbookCaps) -> Result<Vec<GridSheet>
         };
         refused(code, message)
     })?;
-    let mut book = Xlsx::new(Cursor::new(bytes))
+    let mut book = open_xlsx_checked(bytes, &excel_caps)
         .map_err(|_| refused("workbook", "the workbook could not be read"))?;
     let mut budget = CellBudget::new(excel_caps);
     let names = book.sheet_names().clone();

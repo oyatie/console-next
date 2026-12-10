@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! Stdlib-only ZIP container preflight for untrusted `.xlsx` uploads.
+//! ZIP container preflight for uploaded `.xlsx` workbooks.
 //!
-//! Walks EOCD and Central Directory Headers, rejects ZIP64, encryption, and
-//! unsupported compression methods, counts real inflated output with constant
-//! memory, enforces expanded byte and compression-ratio caps, and screens XML
-//! worksheet `<dimension>` headers.
+//! Strictly validates EOCD and Central Directory boundaries, rejects ZIP64,
+//! multi-disk archives, encryption, and unsupported compression methods, counts
+//! real inflated output with constant memory, confirms the opened `ZipArchive`
+//! exposes the exact same entry names and sizes, and screens XML `<dimension>`
+//! headers before parsing worksheets.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::io::Cursor;
+
+use calamine::{Xlsx, XlsxError};
 
 use super::inflate::{InflateError, inflated_bytes, inflated_len};
 use super::{WorkbookCaps, codes};
@@ -51,17 +55,39 @@ struct Entry<'a> {
 
 fn entries<'a>(bytes: &'a [u8], caps: &WorkbookCaps) -> Result<Vec<Entry<'a>>, &'static str> {
     let end = eocd(bytes).ok_or(codes::CORRUPT)?;
+    let disk_num = u16_at(bytes, end + 4).ok_or(codes::CORRUPT)?;
+    let cd_start_disk = u16_at(bytes, end + 6).ok_or(codes::CORRUPT)?;
+    let entries_on_disk = u16_at(bytes, end + 8).ok_or(codes::CORRUPT)?;
     let total = u16_at(bytes, end + 10).ok_or(codes::CORRUPT)?;
-    let mut at = u32_at(bytes, end + 16).ok_or(codes::CORRUPT)? as usize;
-    if total == u16::MAX || at == u32::MAX as usize {
+    let cd_size = u32_at(bytes, end + 12).ok_or(codes::CORRUPT)?;
+    let cd_offset = u32_at(bytes, end + 16).ok_or(codes::CORRUPT)?;
+    let comment_len = usize::from(u16_at(bytes, end + 20).ok_or(codes::CORRUPT)?);
+    if [disk_num, cd_start_disk, entries_on_disk, total].contains(&u16::MAX)
+        || [cd_size, cd_offset].contains(&u32::MAX)
+    {
         return Err(codes::EXPANDS_TOO_FAR);
+    }
+    if disk_num != 0 || cd_start_disk != 0 || entries_on_disk != total {
+        return Err(codes::CORRUPT);
+    }
+    let eof = end
+        .checked_add(22)
+        .and_then(|n| n.checked_add(comment_len))
+        .ok_or(codes::CORRUPT)?;
+    if eof != bytes.len() {
+        return Err(codes::CORRUPT);
+    }
+    let mut at = cd_offset as usize;
+    let cd_end = at.checked_add(cd_size as usize).ok_or(codes::CORRUPT)?;
+    if cd_end != end {
+        return Err(codes::CORRUPT);
     }
     if usize::from(total) > caps.max_entries {
         return Err(codes::TOO_MANY_ENTRIES);
     }
     let mut out = Vec::with_capacity(usize::from(total));
     for _ in 0..total {
-        if u32_at(bytes, at) != Some(CDH_SIG) {
+        if at >= end || u32_at(bytes, at) != Some(CDH_SIG) {
             return Err(codes::CORRUPT);
         }
         let field = |off: usize| u16_at(bytes, at + off).ok_or(codes::CORRUPT);
@@ -75,6 +101,9 @@ fn entries<'a>(bytes: &'a [u8], caps: &WorkbookCaps) -> Result<Vec<Entry<'a>>, &
             .checked_add(46)
             .and_then(|n| n.checked_add(name_len))
             .ok_or(codes::CORRUPT)?;
+        if name_end > end {
+            return Err(codes::CORRUPT);
+        }
         out.push(Entry {
             name: bytes.get(at + 46..name_end).ok_or(codes::CORRUPT)?,
             flags: field(8)?,
@@ -89,6 +118,12 @@ fn entries<'a>(bytes: &'a [u8], caps: &WorkbookCaps) -> Result<Vec<Entry<'a>>, &
             .checked_add(extra_len)
             .and_then(|n| n.checked_add(comment_len))
             .ok_or(codes::CORRUPT)?;
+        if at > end {
+            return Err(codes::CORRUPT);
+        }
+    }
+    if at != end {
+        return Err(codes::CORRUPT);
     }
     Ok(out)
 }
@@ -110,18 +145,16 @@ fn data<'a>(bytes: &'a [u8], entry: &Entry<'_>) -> Result<&'a [u8], &'static str
     bytes.get(start..end).ok_or(codes::CORRUPT)
 }
 
-/// Walk every ZIP entry and count its real inflated size under `caps`.
-///
-/// # Errors
-/// Returns a refusal code from [`codes`] on entry-count, expanded-size,
-/// compression-ratio, encryption, ZIP64, or corruption violations.
-pub fn scan_zip(bytes: &[u8], caps: &WorkbookCaps) -> Result<ZipStats, &'static str> {
-    let list = entries(bytes, caps)?;
+fn scan_entries(
+    bytes: &[u8],
+    list: &[Entry<'_>],
+    caps: &WorkbookCaps,
+) -> Result<ZipStats, &'static str> {
     let mut stats = ZipStats {
         entries: list.len(),
         expanded_bytes: 0,
     };
-    for entry in &list {
+    for entry in list {
         if entry.flags & 1 != 0 {
             return Err(codes::CORRUPT);
         }
@@ -149,13 +182,46 @@ pub fn scan_zip(bytes: &[u8], caps: &WorkbookCaps) -> Result<ZipStats, &'static 
     Ok(stats)
 }
 
-/// Run [`scan_zip`] and preflight XML relationships, workbook, and worksheet `<dimension>` tags.
+/// Compare the guarded central-directory manifest against the `(raw_name, size)`
+/// list opened by `ZipArchive`.
 ///
 /// # Errors
-/// Returns a refusal code from [`codes`] on ZIP container or XML preflight failure.
-pub fn check_dimensions(bytes: &[u8], caps: &WorkbookCaps) -> Result<ZipStats, &'static str> {
-    let stats = scan_zip(bytes, caps)?;
+/// Returns [`codes::CORRUPT`] if entry count, entry names, or uncompressed sizes differ.
+pub fn verify_archive_manifest(
+    guarded: &[(&[u8], u64)],
+    opened: &[(Vec<u8>, u64)],
+) -> Result<(), &'static str> {
+    if guarded.len() != opened.len() {
+        return Err(codes::CORRUPT);
+    }
+    for ((exp_name, exp_size), (act_name, act_size)) in guarded.iter().zip(opened.iter()) {
+        if *exp_name != act_name.as_slice() || exp_size != act_size {
+            return Err(codes::CORRUPT);
+        }
+    }
+    Ok(())
+}
+
+/// Walk every ZIP entry and count its real inflated size under `caps`.
+///
+/// # Errors
+/// Returns a refusal code from [`codes`] on entry-count, expanded-size,
+/// compression-ratio, encryption, ZIP64, or corruption violations.
+pub fn scan_zip(bytes: &[u8], caps: &WorkbookCaps) -> Result<ZipStats, &'static str> {
     let list = entries(bytes, caps)?;
+    scan_entries(bytes, &list, caps)
+}
+
+fn check_dimensions_with_entries<'a>(
+    bytes: &'a [u8],
+    caps: &WorkbookCaps,
+) -> Result<(ZipStats, Vec<Entry<'a>>), &'static str> {
+    let list = entries(bytes, caps)?;
+    let stats = scan_entries(bytes, &list, caps)?;
+    let expected: Vec<(&[u8], u64)> = list.iter().map(|e| (e.name, e.declared)).collect();
+    let opened = Xlsx::zip_archive_manifest(Cursor::new(bytes)).map_err(|_| codes::CORRUPT)?;
+    verify_archive_manifest(&expected, &opened)?;
+
     let parts: HashMap<_, _> = list
         .iter()
         .map(|entry| {
@@ -228,5 +294,56 @@ pub fn check_dimensions(bytes: &[u8], caps: &WorkbookCaps) -> Result<ZipStats, &
         }
         Ok(true)
     })?;
-    Ok(stats)
+    Ok((stats, list))
 }
+
+/// Run [`scan_zip`], verify `ZipArchive` entry parity, and preflight XML
+/// relationships, workbook metadata, and worksheet `<dimension>` tags.
+///
+/// # Errors
+/// Returns a refusal code from [`codes`] on ZIP container, archive mismatch, or XML failure.
+pub fn check_dimensions(bytes: &[u8], caps: &WorkbookCaps) -> Result<ZipStats, &'static str> {
+    check_dimensions_with_entries(bytes, caps).map(|(stats, _)| stats)
+}
+
+/// Open `calamine::Xlsx` while confirming the opened `ZipArchive` exposes the
+/// exact guarded central-directory entry names and sizes before XML parts are read.
+///
+/// # Errors
+/// Returns an [`XlsxError`] when `ZipArchive` opening, header consistency,
+/// manifest parity, or workbook XML loading fails.
+pub fn open_xlsx_checked<'a>(
+    bytes: &'a [u8],
+    caps: &WorkbookCaps,
+) -> Result<Xlsx<Cursor<&'a [u8]>>, XlsxError> {
+    let list = entries(bytes, caps)
+        .map_err(|_| XlsxError::Unexpected("zip central directory preflight failed"))?;
+    let expected: Vec<(&[u8], u64)> = list.iter().map(|e| (e.name, e.declared)).collect();
+    Xlsx::open_with_zip_check(Cursor::new(bytes), |opened| {
+        verify_archive_manifest(&expected, opened)
+            .map_err(|_| XlsxError::Unexpected("zip archive manifest mismatch"))
+    })
+}
+
+/// Run full ZIP and XML preflight, then open `calamine::Xlsx` while confirming
+/// the opened `ZipArchive` exposes the exact guarded entry names and sizes
+/// before XML parts are read.
+///
+/// # Errors
+/// Returns a refusal code from [`codes`] on preflight, archive mismatch, or open failure.
+pub fn open_xlsx_guarded<'a>(
+    bytes: &'a [u8],
+    caps: &WorkbookCaps,
+) -> Result<Xlsx<Cursor<&'a [u8]>>, &'static str> {
+    let (_, list) = check_dimensions_with_entries(bytes, caps)?;
+    let expected: Vec<(&[u8], u64)> = list.iter().map(|e| (e.name, e.declared)).collect();
+    Xlsx::open_with_zip_check(Cursor::new(bytes), |opened| {
+        verify_archive_manifest(&expected, opened)
+            .map_err(|_| XlsxError::Unexpected("zip archive manifest mismatch"))
+    })
+    .map_err(|_| codes::CORRUPT)
+}
+
+#[cfg(test)]
+#[path = "zip_tests.rs"]
+mod zip_tests;
