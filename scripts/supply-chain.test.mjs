@@ -380,16 +380,12 @@ test("platform workflow separates runtime image SBOM from workspace lockfiles ac
   const publishSteps = platform.jobs.publish.steps;
   const publishRun = publishSteps.find((s) => s.id === "image")?.run ?? "";
   assert.match(publishRun, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-amd64\.json \.tmp\/sbom-arm64\.json \.tmp\/sbom\.json/);
-  assert.doesNotMatch(publishRun, /sbom\.mjs[^\n]*(?:sbom-rust|sbom-npm)[^\n]*\.tmp\/sbom\.json/);
-  assert.match(publishRun, /syft "file:backend\/Cargo\.lock" -o spdx-json=\.tmp\/sbom-rust\.json/);
-  assert.match(publishRun, /syft "file:package-lock\.json" -o spdx-json=\.tmp\/sbom-npm\.json/);
-  assert.match(publishRun, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-rust\.json \.tmp\/sbom-npm\.json \.tmp\/source-sbom\.json/);
-  assert.ok(publishSteps.some((s) => s.uses?.startsWith("actions/upload-artifact@") && s.with?.name === "source-sbom" && s.with?.path === ".tmp/source-sbom.json"));
+  assert.doesNotMatch(publishRun, /Cargo\.lock|package-lock\.json/);
   const scan = platform.jobs.scan;
   assert.ok(scan, "platform.yml must define the image vulnerability scan job");
   assert.match(scan.if, /github\.event_name == 'merge_group' && needs\.build\.result == 'success'/);
   assert.ok(scan.steps.some((s) => s.if === "github.event_name == 'merge_group'" && s.run?.includes('grype "sbom:.tmp/sbom/candidate-image.json" --only-fixed --fail-on high') && !s.run?.includes("Cargo.lock") && !s.run?.includes("package-lock.json")));
-  assert.ok(!scan.steps.some((s) => s.run?.includes('grype "sbom:.tmp/sbom/source.json"')), "source lockfiles are already covered by npm audit and cargo deny/audit");
+  assert.ok(!scan.steps.some((s) => s.run?.includes('grype "sbom:.tmp/sbom/source.json"')), "source lockfiles are audited by ci.yml's supply-chain job (npm audit, cargo deny and cargo audit), not by grype");
 });
 
 test("security workflow templates use the shared Node major", () => {
