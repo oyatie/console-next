@@ -4,8 +4,10 @@
 
 mod settings_support;
 
-use console_kernel_core::{OrgId, UserId};
-use console_platform_test_support::{runtime_role_pool, seed_org_and_super_admin};
+use console_kernel_core::OrgId;
+use console_platform_test_support::{
+    runtime_role_pool, seed_active_user, seed_org_and_super_admin,
+};
 use console_settings_adapter_postgres::{
     create_delegation, list_active_policies, revoke_delegation, save_policy_version,
 };
@@ -18,28 +20,12 @@ use sqlx::PgPool;
 use time::{Date, Duration};
 use uuid::Uuid;
 
-async fn seed_user(pool: &PgPool, org: OrgId, email: &str) -> UserId {
-    let id = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO users (id, org_id, email, password_hash, is_active, display_name)
-         VALUES ($1, $2, $3, 'test-hash', true, $3)",
-    )
-    .bind(id)
-    .bind(org.as_uuid())
-    .bind(email)
-    // rls-arming: ok test fixture seeds users as owner
-    .execute(pool)
-    .await
-    .unwrap();
-    UserId::from_uuid(id)
-}
-
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn approval_policy_versions_and_delegation_safety(pool: PgPool) {
     let org = OrgId::new();
     let admin = seed_org_and_super_admin(&pool, *org.as_uuid(), "approval-policies").await;
-    let delegator = seed_user(&pool, org, "delegator@example.test").await;
-    let delegate = seed_user(&pool, org, "delegate@example.test").await;
+    let delegator = seed_active_user(&pool, *org.as_uuid(), "ADMIN", "delegator").await;
+    let delegate = seed_active_user(&pool, *org.as_uuid(), "ADMIN", "delegate").await;
     let rt = runtime_role_pool(&pool).await;
     let today: Date = sqlx::query_scalar("SELECT (now() AT TIME ZONE 'Asia/Seoul')::date")
         .fetch_one(&pool)
