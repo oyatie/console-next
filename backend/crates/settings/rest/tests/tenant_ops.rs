@@ -51,7 +51,10 @@ fn ops_policy_overrides_scope_grants_but_keeps_step_up_and_closed_domains() {
         facts.step_up = true;
         assert!(authorize_change(&principal, &facts).is_ok());
     }
-    assert!(authorize_history(&principal).is_ok());
+    assert_eq!(
+        authorize_history(&principal).unwrap_err().kind,
+        ErrorKind::Forbidden
+    );
     assert!(authorize_manage(&principal, Some(ReasonDomain::OrgChangeReason)).is_ok());
     assert!(authorize_manage(&principal, None).is_ok());
     assert_eq!(
@@ -63,7 +66,7 @@ fn ops_policy_overrides_scope_grants_but_keeps_step_up_and_closed_domains() {
 }
 
 #[test]
-fn legacy_super_admin_and_scoped_settings_grants_cannot_read_tenant_wide_history_or_stats() {
+fn legacy_super_admin_cannot_read_history_or_stats_and_history_stays_closed() {
     let legacy_admin = Principal::new(
         UserId::new(),
         OrgId::one(),
@@ -92,5 +95,5 @@ fn legacy_super_admin_and_scoped_settings_grants_cannot_read_tenant_wide_history
     }]);
     let history_err = authorize_history(&settings_scoped).unwrap_err();
     assert_eq!(history_err.kind, ErrorKind::Forbidden);
-    assert_eq!(history_err.code, Some("scope_tenant_wide_only"));
+    assert_eq!(history_err.code, None);
 }
