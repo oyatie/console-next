@@ -63,6 +63,9 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
       await expect(main.getByText(t("bulk.page.empty.title"), { exact: true })).toBeVisible();
       await expect(main.getByRole("heading", { name: t("notice.title"), exact: true })).toBeVisible();
       await expect(page).toHaveURL(/\/people\/appointments/);
+      // An activation inside main owns focus, so the tab keeps it and the route heading does not take it.
+      await expect(links.nth(2)).toBeFocused();
+      await expect(main.getByRole("heading", { level: 1 })).not.toBeFocused();
       expect(new URL(page.url()).searchParams.get("review")).toBe("identity");
       expect(await page.evaluate(() => window.history.length)).toBe(history);
       await fits(page, `appointments ${width} ${theme}`);
