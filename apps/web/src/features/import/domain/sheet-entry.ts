@@ -27,6 +27,8 @@ const UNDO_STEPS = 100;
 const matchKey = (s: string) => s.replace(/[\s()[\]{}_\-/\\.·:]/g, "").toLowerCase();
 // The identity types the importer reads: its codes, their aliases and the form's own words in either language.
 const ID_TYPES = new Set(spellings.id_type.map(matchKey));
+// The identity types that declare a pending hire whose number is not issued yet, in either language.
+const NOT_ISSUED = new Set(spellings.not_issued.map(matchKey));
 
 const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 const digits = (s: string) => /^\d+$/.test(s);
@@ -152,7 +154,7 @@ export function problemsOf(form: Form) {
     const found: Record<string, Problem> = {};
     if (!isBlank(form, row)) for (const c of form.columns) {
       const v = row.cells[c.key] ?? "";
-      const problem = v ? cellProblem(c, v) : !c.required ? null : c.kind !== "identity" ? "required" : row.cells.id_type === "NOT_ISSUED" ? null : "identity_number_required";
+      const problem = v ? cellProblem(c, v) : !c.required ? null : c.kind !== "identity" ? "required" : NOT_ISSUED.has(matchKey(row.cells.id_type ?? "")) ? null : "identity_number_required";
       if (problem) found[c.key] = problem;
     }
     out = Object.keys(found).length ? found : none;

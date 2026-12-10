@@ -89,6 +89,12 @@
     "아직 발급되지 않음",
     "Not issued yet"
   ],
+  "_not_issued": "The identity-type words that declare a pending hire whose number is not issued yet: such a row needs no number.",
+  "not_issued": [
+    "NOT_ISSUED",
+    "아직 발급되지 않음",
+    "Not issued yet"
+  ],
   "_registration_number_forms": "How a registration-number cell is read before its digits are checked: [as typed, the 13 digits or null]. The server and the web sheet both read every form here.",
   "registration_number_forms": [
     [

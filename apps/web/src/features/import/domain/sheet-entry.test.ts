@@ -107,6 +107,16 @@ test("a pending hire declared NOT_ISSUED needs no registration number, as the im
   expect(problems(at(s, 0))).toEqual({});
 });
 
+test("a pending hire declared not issued in either language's form words needs no registration number either", () => {
+  const notIssued = catalogForm.columns.find((c) => c.key === "id_type")!.options!.values.find((o) => o.code === "NOT_ISSUED")!;
+  // The Korean sheet's list writes the Korean word, which the importer reads as NOT_ISSUED; so does the English label.
+  const korean: Form = { ...form, locale: "ko", columns: form.columns.map((c) => c.key === "id_type" ? { ...c, options: [{ value: notIssued.label.ko, label: notIssued.label.ko }] } : c) };
+  for (const word of [notIssued.label.ko, notIssued.label.en, "not_issued"]) {
+    const s = change(korean, sheetOf(), [{ id: "row-0", key: "name", text: "Blake Synthetic" }, { id: "row-0", key: "id_type", text: word }]);
+    expect(problemsOf(korean)(at(s, 0)), word).toEqual({});
+  }
+});
+
 test("each cell is checked by its kind: a choice keeps the value its label stands for, and only an identity type the importer cannot read is refused", () => {
   const s = typed(sheetOf(), 0, { name: "Casey Synthetic", rrn: "12", hire_date: "2024-02-30", employment_status: "ACTIVE label", employment_type: "regular", id_type: "Passport", org_unit: "Somewhere new" });
   expect(at(s, 0).cells).toMatchObject({ employment_status: "ACTIVE", employment_type: "REGULAR", id_type: "Passport" });

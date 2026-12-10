@@ -229,6 +229,25 @@ mod tests {
                 assert!(id_types.contains(word), "{word}");
             }
         }
+        // The words that declare a pending hire without a number: every one the reader takes as
+        // NOT_ISSUED, the form's own included.
+        let not_issued = list("not_issued");
+        for word in &not_issued {
+            assert_eq!(
+                crate::profile::identity::parse_id_type_import(word),
+                Some(crate::profile::enums::IdType::NotIssued),
+                "{word}"
+            );
+        }
+        let option = column
+            .iter()
+            .flat_map(|c| &c.options)
+            .flat_map(|o| &o.values)
+            .find(|o| o.code == "NOT_ISSUED")
+            .unwrap();
+        for word in [&option.code, &option.label.ko, &option.label.en] {
+            assert!(not_issued.contains(word), "{word}");
+        }
     }
 
     #[test]
