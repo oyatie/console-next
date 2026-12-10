@@ -24,6 +24,7 @@ test.each(["pull_request", "merge_group"])("%s audits a changed or unclassified 
   expect(web.needs).toContain("affected");
   const install = web.steps.findIndex(s => s.run === "npm ci --no-audit --no-fund");
   const verify = web.steps.findIndex(s => s.name === "Verify npm registry signatures and provenance");
+  expect(web.steps[verify]?.run).toBe('test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }\nnpm audit signatures\n');
   const checks = web.steps.findIndex(s => s.run === "npm run check");
   expect(install).toBeGreaterThanOrEqual(0);
   expect(verify).toBeGreaterThan(install);

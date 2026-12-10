@@ -203,7 +203,7 @@ test("npm audit gates fail on an npm failure and leave findings to the exception
   // .npmrc that narrows the tree (workspaces, optional, omit), so every npm audit step refuses one before it runs.
   const guard = 'test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }\n';
   const signatures = workflow.jobs.web.steps.find((s) => s.name === "Verify npm registry signatures and provenance");
-  assert.ok(signatures?.run.startsWith(`${guard}npm audit signatures`), signatures?.run);
+  assert.equal(signatures?.run, `${guard}npm audit signatures\n`);
   const pinned = "--offline=false --registry=https://registry.npmjs.org/ --audit-level=none --json > ";
   assert.ok(production.run.startsWith(`${guard}npm audit --package-lock-only --omit=dev ${pinned}`), production.run);
   assert.ok(full.run.startsWith(`${guard}npm audit --package-lock-only --include=dev ${pinned}`), full.run);
