@@ -11,6 +11,11 @@ vi.mock("react", async original => ({
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
 }));
 
+vi.mock("@tanstack/react-router", async original => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  Link: ({ children, to }: { children?: unknown; to?: string }) => createElement("a", { href: to ?? "/" }, children as never),
+}));
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -87,4 +92,44 @@ test("integrity-findings toggle keeps /audit/findings and served_integrity_triag
   expect(renderToStaticMarkup(createElement(QueryClientProvider, { client: clientOn }, createElement(on.record.FindingRecord, { row: finding }))))
     .toContain(on.i18n.t("audit.findings.triage"));
   clientOn.clear();
+});
+
+test("AccessGate keeps integrity findings in loading while toggles are unread and returns not-found once unreleased", async () => {
+  vi.resetModules();
+  let resolveFetch!: (res: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve; })));
+  const i18n = await import("@console/i18n");
+  await i18n.loadCatalog("en");
+  const toggles = await import("../../../lib/release-toggles");
+  const { AccessGate } = await import("../../../reference/authz/ui/access-gate");
+
+  // Unread toggle list must stay loading so a released tenant never flashes a denial or 404.
+  const pendingClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const pendingHtml = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: pendingClient },
+      createElement(AccessGate, { servedCapability: "served_integrity_findings", layout: "list" }, createElement("span", null, "secret")),
+    ),
+  );
+  expect(pendingHtml).not.toContain("secret");
+  expect(pendingHtml).not.toContain(i18n.t("common.read.notFound.title"));
+  expect(pendingHtml).not.toContain("Request access");
+  pendingClient.clear();
+
+  // Once settled without integrity-findings, the gate renders not-found rather than 403 Denied.
+  resolveFetch(Response.json({ enabled: [] }));
+  await toggles.releaseTogglesRead;
+  const closedClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const closedHtml = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: closedClient },
+      createElement(AccessGate, { servedCapability: "served_integrity_findings", layout: "list" }, createElement("span", null, "secret")),
+    ),
+  );
+  expect(closedHtml).not.toContain("secret");
+  expect(closedHtml).toContain(i18n.t("common.read.notFound.title"));
+  expect(closedHtml).not.toContain("Request access");
+  closedClient.clear();
 });
