@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Download } from "lucide-react";
 import { t } from "@console/i18n";
+import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
-import type { AuditExportFormat } from "../api";
+import type { AuditAttestation, AuditExportFormat } from "../api";
 import s from "./audit.module.css";
+
+export function AuditAttestationBanner({ attestation }: { attestation: AuditAttestation }) {
+  return attestation.ok ? (
+    <Banner
+      tone={attestation.unsealed_tail ? "warn" : "ok"}
+      title={t(attestation.unsealed_tail ? "audit.attestation.unsealed" : "audit.attestation.ok")}
+    />
+  ) : (
+    <Banner tone="danger" title={t("audit.attestation.tampered", { kind: attestation.kind })}>
+      {attestation.first_bad_seq != null ? t("audit.attestation.seq", { seq: attestation.first_bad_seq }) : undefined}
+    </Banner>
+  );
+}
 
 export function AuditExportActions({
   pending,

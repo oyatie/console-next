@@ -987,7 +987,7 @@ const PATHS: &[PathItem] = &[
         operations: &[Operation {
             method: "delete",
             body: include_str!(
-                "../openapi/paths/api__v1__me__action-inbox__items__id__comments__commentId.delete.yaml"
+                "../openapi/paths/api__v1__me__action-inbox__items__id__comments__comment_id.delete.yaml"
             ),
         }],
     },

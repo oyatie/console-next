@@ -1,4 +1,5 @@
 export const enOrgUnit = {
+  "orgUnit.kind": "Department",
   "orgUnit.tab.members": "Employees {count, number}",
   "orgUnit.stat.total": "With sub-units",
   "orgUnit.stat.direct": "Direct",

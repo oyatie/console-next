@@ -224,4 +224,6 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.comments.placeholder": "확인 내용이나 공유할 메모를 남기십시오…",
   "home.inbox.comments.submit": "코멘트 등록",
   "home.inbox.comments.posted": "코멘트를 등록했습니다",
+  "home.inbox.comments.redact": "가림 처리",
+  "home.inbox.comments.redacted": "코멘트를 가림 처리했습니다",
 };

@@ -188,9 +188,9 @@ export function LeaveConsoleView() {
             columns={[
               { header: t("attendance.leave.colName"), card: "title", cell: (r) => r.name },
               { header: t("attendance.leave.colTeam"), card: "fact", cell: (r) => r.team ?? "—" },
-              { header: t("attendance.leave.colGrant"), cell: (r) => <span className="num">{t("attendance.leave.days", { days: r.grant })}</span> },
-              { header: t("attendance.leave.colUsed"), cell: (r) => <span className="num">{t("attendance.leave.days", { days: r.used })}</span> },
-              { header: t("attendance.leave.colLeft"), cell: (r) => <span className="num">{t("attendance.leave.days", { days: r.left })}</span> },
+              { header: t("attendance.leave.colGrant"), type: "num", cell: (r) => t("attendance.leave.days", { days: r.grant }) },
+              { header: t("attendance.leave.colUsed"), type: "num", cell: (r) => t("attendance.leave.days", { days: r.used }) },
+              { header: t("attendance.leave.colLeft"), type: "num", cell: (r) => t("attendance.leave.days", { days: r.left }) },
               {
                 header: t("attendance.leave.colStatus"),
                 fit: true,
@@ -283,7 +283,7 @@ export function LeaveConsoleView() {
                           </div>
                         </>
                       )}
-                      {canManage && !canSend && <p className="muted">{t("attendance.leave.selectAccountHint")}</p>}
+                      {canManage && !canSend && <div className="muted">{t("attendance.leave.selectAccountHint")}</div>}
                     </div>
                   </WorklistPadded>
                 </Card>

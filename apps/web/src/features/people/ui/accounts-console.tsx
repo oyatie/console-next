@@ -12,7 +12,7 @@ import { focusSoon } from "../../../lib/react/announce";
 import { get } from "../../../lib/query";
 import { sheetOf, type AccountsSearch } from "../domain/accounts";
 import { AccountPanel } from "./account-panel";
-import { accountColumns } from "./accounts-list";
+import { accountColumns } from "./account-columns";
 import { InviteSheet } from "./account-invite-sheet";
 import { IssuedCode } from "./account-issued-code";
 import type { Issued } from "./use-issue-code";
@@ -91,7 +91,6 @@ export function AccountsConsole({ sel, tabs, switcher, admin }: { sel?: string; 
     <ListRecord
       q={list}
       tabs={tabs}
-      queryLayout="list"
       head={{
         title: t("accounts.title"),
         titleId: "accounts-title",
@@ -111,7 +110,6 @@ export function AccountsConsole({ sel, tabs, switcher, admin }: { sel?: string; 
       list={
         <LongTable
           label={t("accounts.table")}
-          caption={total === undefined ? undefined : t("accounts.count", { count: total })}
           columns={accountColumns(rows, sel)}
           rows={rows}
           rowId={(p) => p.id}

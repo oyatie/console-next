@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
@@ -9,31 +9,20 @@ import { todayKst } from "../../../lib/pure/today";
 import { useOnline } from "../../../lib/react/use-online";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button";
-import { buttonClass } from "../../../ui/button/button-class";
 import { Segmented } from "../../../ui/button/segmented";
 import { addDays } from "../../../ui/date/days";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
-import { EmptyState } from "../../../ui/empty-state";
 import { Kbd } from "../../../ui/kbd/kbd";
-import { PaneGrid } from "../../../ui/pane-grid/pane-grid";
 import { PatternShell } from "../../../ui/patterns/pattern-shell";
-import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { dayBoardQuery, treeQuery } from "../api";
-import { baseOf, ledgerParts } from "../domain/grid";
-import { pageState } from "../domain/month-state";
-import { dateText, dayPaneHead, monthText, refusalText, type DayDockMode } from "../present";
+import { dateText, refusalText, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
-import { useAttendancePhaseLine } from "./use-attendance-phase-line";
-import { DayBars } from "./day-bar";
-import { DayConsoleRail, DayGroupSections, DayLedgerStats, DayOpenPaneBody, DaySavePaneBody } from "./day-console-rail";
-import { DayDetail } from "./day-detail";
-import { EntitySummaryStrip } from "./entity-summary-strip";
-import { IssueGroups } from "./issue-groups";
-import { MonthStateBanner } from "./month-state-banner";
+import { DayConsoleBody } from "./day-console-body";
 import { PeriodStepper } from "./period-stepper";
 import { PersonScheduleSheet } from "./person-schedule-sheet";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
+import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { useDrafts } from "./use-drafts";
 import { usePlanKinds } from "./use-plan-kinds";
 import s from "./attendance-console.module.css";
@@ -222,165 +211,34 @@ export function DayConsoleView() {
           : undefined
       }
     >
-      {() => {
-        const b = board.data!;
-        const ledger = ledgerParts(b.ledger);
-        const openCount = b.marks.blocking + b.marks.decision;
-        const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
-        return (
-          <div className={s.dayMain} data-day-board="">
-            <div className={s.entitySummaryStack}>
-              <EntitySummaryStrip
-                entities={entityNodes}
-                activeEntityId={entityId}
-                hasWorkplaceFilter={Boolean(search.wp)}
-                onSelect={selectScope}
-              />
-              <DayLedgerStats
-                ledger={b.ledger}
-                scopeLabel={selectedEntity?.name}
-                scopeMeta={
-                  entityNodes.length > 1 && !selectedEntity
-                    ? t("attendance.scope.entityCount", { count: entityNodes.length })
-                    : undefined
-                }
-              />
-            </div>
-
-            <PaneGrid
-              main={
-                <div className={s.dayGroups} role="region" aria-label={t("attendance.tab.day")}>
-                  {feedback ? <div role="status" aria-live="polite" className="muted t-sm">{feedback}</div> : null}
-                  <MonthStateBanner state={pageState(b.groups.flatMap(g => g.rows.map(r => r.month_state)))} month={date.slice(0, 7)} />
-                  {!b.judged && <RecordBannerBand tone="neutral">{t("attendanceRecords.board.notJudged")}</RecordBannerBand>}
-                  {!ledger.adds && <RecordBannerBand tone="warn">{t("attendanceRecords.board.ledgerGap")}</RecordBannerBand>}
-                  {b.issue_groups && b.issue_groups.some(g => g.count > 0) ? (
-                    <IssueGroups
-                      groups={b.issue_groups}
-                      selected={mark}
-                      onSelect={selectedMark => go({ mark: selectedMark, issues: true, unscheduled: undefined })}
-                    />
-                  ) : null}
-                  {b.groups.length > 0 ? (
-                    <div className="muted t-xs">
-                      <strong>{t("attendanceRecords.grammar.label")}</strong> · <bdi id={grammarHintId}>{t("attendanceRecords.grammar.hint")}</bdi>
-                    </div>
-                  ) : null}
-                  {!b.groups.length ? (
-                    search.issues || search.unscheduled || Boolean(entityId) || Boolean(search.wp) ? (
-                      <EmptyState
-                        title={t("attendanceRecords.empty.filteredTitle")}
-                        reason={t("attendanceRecords.board.noIssues")}
-                        actions={
-                          <Button
-                            onClick={() =>
-                              go({
-                                issues: undefined,
-                                mark: undefined,
-                                unscheduled: undefined,
-                                wp: undefined,
-                                unit: undefined,
-                                ...(entityId ? { kind: undefined, id: undefined } : {}),
-                              })
-                            }
-                          >
-                            {t("attendanceRecords.empty.clear")}
-                          </Button>
-                        }
-                      />
-                    ) : (
-                      <EmptyState
-                        title={t("attendanceRecords.empty.title")}
-                        reason={t("attendanceRecords.empty.reason")}
-                        actions={
-                          <Link to="/attendance" search={{ tab: "schedule" }} className={buttonClass("primary")}>
-                            {t("attendanceRecords.empty.toSchedule")}
-                          </Link>
-                        }
-                      />
-                    )
-                  ) : search.detail ? (
-                    <DayDetail
-                      board={b}
-                      store={store}
-                      grammarHintId={grammarHintId}
-                      onNote={setNote}
-                      onAssign={r => setAssign({ kind: "PERSON", id: r.employee_id, name: r.name })}
-                    />
-                  ) : (
-                    <DayBars days={rows.map(r => r.day)} labels={rows.map(r => `${r.name} ${r.employee_number ?? ""}`)}>
-                      <DayGroupSections
-                        groups={b.groups}
-                        date={date}
-                        grammarHintId={grammarHintId}
-                        drafts={store.drafts}
-                        onPutDraft={(key, value, entryId) =>
-                          store.put(key, value ? { value, base: baseOf(store.drafts, key, entryId) } : null)
-                        }
-                        onExpandUnit={unit => go({ unit })}
-                        onOpenRow={r => setOpen({ id: r.employee_id, own: r.own, mode: "view" })}
-                        onAssignRow={r => setAssign({ kind: "PERSON", id: r.employee_id, name: r.name })}
-                      />
-                    </DayBars>
-                  )}
-                  <DayConsoleRail
-                    peopleCount={b.ledger.people}
-                    openCount={openCount}
-                    blockingGroups={blockingGroups}
-                    date={date}
-                    drafts={store.drafts}
-                    onSetDrafts={store.set}
-                    onSetNote={setNote}
-                    onGoIssues={() => go({ issues: true, detail: undefined })}
-                  />
-                </div>
-              }
-              record={
-                save
-                  ? {
-                      id: "day-save",
-                      label: t("attendanceRecords.save.title", { count: drafts }),
-                      title: t("attendanceRecords.save.title", { count: drafts }),
-                      meta: monthText(date.slice(0, 7)),
-                      onClose: () => setSave(false),
-                      children: (
-                        <DaySavePaneBody
-                          drafts={store.drafts}
-                          rows={rows}
-                          kindOf={kindOf}
-                          month={date.slice(0, 7)}
-                          onClose={() => setSave(false)}
-                          onSaved={(r, keys) => {
-                            store.saved(keys);
-                            setSave(false);
-                            setNote(t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }));
-                          }}
-                        />
-                      ),
-                    }
-                  : open
-                    ? {
-                        id: open.id,
-                        ...dayPaneHead(open.mode, date, rows.find(r => r.employee_id === open.id)),
-                        onClose: () => setOpen(null),
-                        children: (
-                          <DayOpenPaneBody
-                            employeeId={open.id}
-                            date={date}
-                            own={open.own}
-                            mode={open.mode}
-                            onModeChange={mode => setOpen(o => o && { ...o, mode })}
-                            onClose={() => setOpen(null)}
-                            onSetNote={setNote}
-                          />
-                        ),
-                      }
-                    : null
-              }
-            />
-          </div>
-        );
-      }}
+      {() => (
+        <DayConsoleBody
+          board={board.data!}
+          date={date}
+          entityId={entityId}
+          wp={search.wp}
+          issues={search.issues}
+          unscheduled={search.unscheduled}
+          detail={search.detail}
+          mark={mark}
+          entityNodes={entityNodes}
+          selectedEntity={selectedEntity}
+          rows={rows}
+          store={store}
+          kindOf={kindOf}
+          drafts={drafts}
+          feedback={feedback}
+          grammarHintId={grammarHintId}
+          save={save}
+          open={open}
+          onSelectScope={selectScope}
+          onGo={go}
+          onSetNote={setNote}
+          onSetAssign={setAssign}
+          onSetSave={setSave}
+          onSetOpen={setOpen}
+        />
+      )}
     </PatternShell>
   );
 }

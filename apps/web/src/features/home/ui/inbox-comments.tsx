@@ -8,10 +8,11 @@ import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
 import { TextArea } from "../../../ui/field/text-area";
-import { itemCommentsQuery, postItemComment } from "../api";
+import { itemCommentsQuery, meQuery, postItemComment, redactItemComment } from "../api";
 
 /** Append-only record comments and composer for one action inbox item. */
 export function InboxComments({ id }: { id: string }) {
+  const me = useQuery(meQuery);
   const comments = useQuery({ ...itemCommentsQuery(id), retry: false });
   const [draft, setDraft] = useState("");
   const post = useCommand({
@@ -19,6 +20,11 @@ export function InboxComments({ id }: { id: string }) {
     invalidates: ["/api/v1/me/action-inbox"],
     announce: () => t("home.inbox.comments.posted"),
     onSuccess: () => setDraft(""),
+  });
+  const redact = useCommand({
+    run: (commentId: string) => redactItemComment(id, commentId),
+    invalidates: ["/api/v1/me/action-inbox"],
+    announce: () => t("home.inbox.comments.redacted"),
   });
 
   const submit = () => {
@@ -40,6 +46,16 @@ export function InboxComments({ id }: { id: string }) {
                   <time className="muted num t-xs" dateTime={row.created_at}>
                     {fmtDateTime(row.created_at)}
                   </time>
+                  {!row.redacted_at && me.data?.id && row.author_id === me.data.id ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={redact.isPending}
+                      onClick={() => redact.mutate(row.id)}
+                    >
+                      {t("home.inbox.comments.redact")}
+                    </Button>
+                  ) : null}
                 </div>
                 <bdi>{row.body}</bdi>
               </li>
@@ -74,7 +90,7 @@ export function InboxComments({ id }: { id: string }) {
             {t("home.inbox.comments.submit")}
           </Button>
         </div>
-        <CommandError error={post.error} />
+        <CommandError error={post.error ?? redact.error} />
       </div>
     </section>
   );

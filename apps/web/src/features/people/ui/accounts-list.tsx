@@ -4,31 +4,25 @@ import { useEffect, useState, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
-import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
-import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
-import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
+import { LongTable } from "../../../ui/long-table/long-table";
 import { focusSoon } from "../../../lib/react/announce";
 import { get } from "../../../lib/query";
-import { ACCOUNT_STATUS, labeled } from "../../../lib/labels";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { sheetOf, type AccountsSearch } from "../domain/accounts";
+import { accountColumns } from "./account-columns";
 import { AccountPanel } from "./account-panel";
 import { InviteSheet } from "./account-invite-sheet";
 import { IssuedCode } from "./account-issued-code";
 import type { Issued } from "./use-issue-code";
-import { PersonLabel, PersonRef } from "../../../reference/person/ui/person-label";
 import { personOption } from "../../../reference/person/ui/person-option";
 import { ServerPicker } from "../../../ui/server-picker/server-picker";
 import { readFailureText } from "../../../lib/refusal";
-import { Muted } from "../../../ui/muted/muted";
 import { settingsQuery } from "../../../reference/settings/api";
 import { SEARCH_DEBOUNCE_MS } from "../../../lib/freshness";
 
-type Person = components["schemas"]["DirectoryPerson"];
 const route = getRouteApi("/app/people");
 const PAGE = 100;
 const PATH = "/api/v1/directory/people";
@@ -163,32 +157,3 @@ export function Accounts({ sel, head }: { sel?: string; head?: (available: boole
     </div></PageReadGate>
   );
 }
-
-/** Built per render: headers read the catalog, which loads after this module; `open` is the account in the panel. */
-export const accountColumns = (peers: readonly Person[], open?: string): LongColumn<Person>[] => [
-  // The open account's row is marked, so the panel beside the list says whose it is.
-  {
-    id: "name",
-    header: t("accounts.col.name"),
-    // The ops account is the one preset: named as such, never by a role title (company-17).
-    cell: (p) => <>{p.id === open ? <strong aria-current="true"><PersonLabel person={p} peers={peers} linked={false} /></strong> : <PersonLabel person={p} peers={peers} linked={false} />}{p.is_tenant_ops && <> <Chip tone="info">{t("accounts.ops")}</Chip></>}</>,
-    rowHeader: true,
-    width: "40%",
-  },
-  {
-    id: "employee",
-    header: t("accounts.col.employee"),
-    cell: (p) => (p.employee_id ? <PersonRef account={p} details={false} /> : <Muted>{t("accounts.unlinked")}</Muted>),
-    width: "2fr",
-  },
-  {
-    id: "status",
-    header: t("accounts.col.status"),
-    cell: (p) => {
-      const st = labeled(ACCOUNT_STATUS, p.account_status);
-      return <>{<Chip tone={st.tone}>{st.label}</Chip>} {!p.is_active && <Chip>{t("accounts.inactive")}</Chip>}</>;
-    },
-  },
-  { id: "passkey", header: t("accounts.col.passkey"), cell: (p) => t(p.has_passkey ? "accounts.passkey.yes" : "accounts.passkey.no"), width: 96 },
-  { id: "created", header: t("accounts.col.created"), cell: (p) => <span className="num">{fmtDateTime(p.created_at)}</span>, width: 128 },
-];

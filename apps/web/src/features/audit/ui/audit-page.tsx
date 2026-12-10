@@ -10,7 +10,6 @@ import { useCommand } from "../../../lib/react/command";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { AuditTabs } from "../../../reference/audit/ui/audit-tabs";
-import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
@@ -26,7 +25,7 @@ import {
   type AuditRecord,
 } from "../api";
 import { AuditDetailPane } from "./audit-detail-pane";
-import { AuditExportActions } from "./audit-export-actions";
+import { AuditAttestationBanner, AuditExportActions } from "./audit-export-actions";
 import s from "./audit.module.css";
 
 const PAGE_LIMIT = 50;
@@ -113,20 +112,7 @@ export function AuditPage() {
     setApplied({});
   };
 
-  const attestationBanner = attestation.data ? (
-    attestation.data.ok ? (
-      <Banner
-        tone={attestation.data.unsealed_tail ? "warn" : "ok"}
-        title={t(attestation.data.unsealed_tail ? "audit.attestation.unsealed" : "audit.attestation.ok")}
-      />
-    ) : (
-      <Banner tone="danger" title={t("audit.attestation.tampered", { kind: attestation.data.kind })}>
-        {attestation.data.first_bad_seq != null
-          ? t("audit.attestation.seq", { seq: attestation.data.first_bad_seq })
-          : undefined}
-      </Banner>
-    )
-  ) : undefined;
+  const attestationBanner = attestation.data ? <AuditAttestationBanner attestation={attestation.data} /> : undefined;
 
   return (
     <ListRecord

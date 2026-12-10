@@ -69,45 +69,31 @@ export function RegisterExport({ onClose, initialAsOf }: { onClose: () => void; 
         <Card label={t("empDoc.reg.options")}>
           <SiteRail groups={groups} value={site} onChange={setSite} />
           <div>
-            {asOfEnabled ? (
-              <>
-                <ChipChoice
-                  label={t("empDoc.reg.asOf")}
-                  value={asOfMode}
-                  onChange={(v) => setAsOfMode(v as "today" | "monthEnd" | "typed")}
-                  options={[
-                    { value: "today", label: t("empDoc.reg.asOf.today", { date: fmtDate(today) }) },
-                    { value: "monthEnd", label: t("empDoc.reg.asOf.monthEnd") },
-                    { value: "typed", label: t("empDoc.reg.asOf.typed") },
-                  ]}
+            <ChipChoice
+              label={t("empDoc.reg.asOf")}
+              value={asOfEnabled ? asOfMode : "today"}
+              onChange={(v) => {
+                if (asOfEnabled) setAsOfMode(v as "today" | "monthEnd" | "typed");
+              }}
+              options={[
+                { value: "today", label: t("empDoc.reg.asOf.today", { date: fmtDate(today) }) },
+                { value: "monthEnd", label: t("empDoc.reg.asOf.monthEnd"), ...(!asOfEnabled ? { disabled: true } : {}) },
+                { value: "typed", label: t("empDoc.reg.asOf.typed"), ...(!asOfEnabled ? { disabled: true } : {}) },
+              ]}
+            />
+            {asOfEnabled && asOfMode === "typed" ? (
+              <div>
+                <DateInput
+                  label={t("empDoc.reg.asOf.typed")}
+                  today={today}
+                  value={typedDate}
+                  onChange={setTypedDate}
                 />
-                {asOfMode === "typed" ? (
-                  <div>
-                    <DateInput
-                      label={t("empDoc.reg.asOf.typed")}
-                      today={today}
-                      value={typedDate}
-                      onChange={setTypedDate}
-                    />
-                  </div>
-                ) : null}
-                <p className={s.s12}>{t("empDoc.reg.paperAsOf", { date: day(asOfDate) })}</p>
-              </>
-            ) : (
-              <>
-                <ChipChoice
-                  label={t("empDoc.reg.asOf")}
-                  value="today"
-                  onChange={() => undefined}
-                  options={[
-                    { value: "today", label: t("empDoc.reg.asOf.today", { date: fmtDate(today) }) },
-                    { value: "monthEnd", label: t("empDoc.reg.asOf.monthEnd"), disabled: true },
-                    { value: "typed", label: t("empDoc.reg.asOf.typed"), disabled: true },
-                  ]}
-                />
-                <p className={s.s12}><Lock size={11} aria-hidden /> {t("empDoc.reg.asOfLocked")}</p>
-              </>
-            )}
+              </div>
+            ) : null}
+            <p className={s.s12}>
+              {asOfEnabled ? t("empDoc.reg.paperAsOf", { date: day(asOfDate) }) : <><Lock size={11} aria-hidden /> {t("empDoc.reg.asOfLocked")}</>}
+            </p>
           </div>
           <Card look="outline">
             <b>{t("empDoc.reg.people")}</b>

@@ -22,6 +22,13 @@ export const postItemComment = (id: string, body: string) =>
       body: { body },
     }),
   );
+/** Redacts one of the caller's own comments on an inbox item. */
+export const redactItemComment = (id: string, commentId: string) =>
+  unwrap(
+    api.DELETE("/api/v1/me/action-inbox/items/{id}/comments/{comment_id}", {
+      params: { path: { id, comment_id: commentId } },
+    }),
+  );
 /** Postpones one of my inbox items to a day; postponing it again moves the day. */
 export const snoozeItem = (id: string, until: string) => unwrap(api.POST("/api/v1/me/action-inbox/items/{id}/snooze", { params: { path: { id } }, body: { until } }));
 /** Brings a postponed item back to my list now. */

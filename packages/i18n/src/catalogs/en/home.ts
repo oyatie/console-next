@@ -221,4 +221,6 @@ export const enHome = {
   "home.inbox.comments.placeholder": "Add a note for reviewers and teammates…",
   "home.inbox.comments.submit": "Post comment",
   "home.inbox.comments.posted": "Comment posted",
+  "home.inbox.comments.redact": "Redact",
+  "home.inbox.comments.redacted": "Comment redacted",
 } as const;

@@ -8,7 +8,7 @@ export { ApiError };
 type AuditLogQuery = NonNullable<paths["/api/audit"]["get"]["parameters"]["query"]>;
 type AuditLogResponse = paths["/api/audit"]["get"]["responses"][200]["content"]["application/json"];
 export type AuditRecord = AuditLogResponse["items"][number];
-type _AuditAttestation = paths["/api/v1/audit/attestation"]["get"]["responses"][200]["content"]["application/json"];
+export type AuditAttestation = paths["/api/v1/audit/attestation"]["get"]["responses"][200]["content"]["application/json"];
 
 export const auditLogQuery = (params: AuditLogQuery) => ({
   ...get("/api/audit", { params: { query: params } }),
