@@ -55,8 +55,16 @@ pub(super) fn existing(
     {
         return refused(base, "identity_mismatch", "birth_date");
     }
+    // A hire date after someone left, on a row that does not say they left, is their rehire.
+    let rehire = hire.filter(|hire| {
+        person.status == "EXITED"
+            && row.exit_date.is_none()
+            && person.exit_date.is_some_and(|exit| *hire > exit)
+    });
     if hire.is_some_and(|hire| {
-        !person.period_starts.is_empty() && !person.period_starts.contains(&hire)
+        rehire.is_none()
+            && !person.period_starts.is_empty()
+            && !person.period_starts.contains(&hire)
     }) {
         return refused(base, "identity_mismatch", "hire_date");
     }
@@ -159,7 +167,7 @@ pub(super) fn existing(
         ("EXITED", None) => deferred.push(Deferred {
             field: "employment_status",
             from: Some(person.status.clone()),
-            to: None,
+            to: rehire.map(|hire| hire.to_string()),
             route: "rehire",
         }),
         ("EXITED", Some(_)) => {}

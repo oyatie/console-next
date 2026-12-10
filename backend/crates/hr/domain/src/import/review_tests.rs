@@ -146,3 +146,33 @@ fn every_item_names_its_reason_cell_and_resolution_and_values_are_grouped() {
     let ids: std::collections::BTreeSet<_> = queue.items.iter().map(|i| &i.id).collect();
     assert_eq!(ids.len(), queue.count, "ids are unique");
 }
+
+#[test]
+fn a_mismatch_is_excluded_or_corrected_on_the_card_never_picked() {
+    // Picking the person a mismatch names plans the same mismatch again: the row is excluded
+    // (or the card corrected and the file run again). A conflict is settled by a pick.
+    let plans = [
+        plan("a", "refused", Some("identity_mismatch"), Some("name")),
+        plan("b", "refused", Some("identity_conflict"), Some("rrn")),
+    ];
+    let rows: Vec<ImportRow> = plans
+        .iter()
+        .map(|p| ImportRow {
+            source_key: p.source_key.clone(),
+            ..ImportRow::default()
+        })
+        .collect();
+    let queue = review_queue(&rows, &plans, &[], &|_, _| None);
+    let decisions: Vec<_> = queue
+        .items
+        .iter()
+        .map(|i| (i.reason, i.resolution.as_ref().unwrap().decision))
+        .collect();
+    assert_eq!(
+        decisions,
+        [
+            ("identity_mismatch", "exclusions"),
+            ("identity_conflict", "identity")
+        ]
+    );
+}

@@ -253,3 +253,32 @@ fn a_pick_never_overrides_a_registration_number_on_file() {
     let same = picked(Some(world.people[0].id));
     assert_eq!(same.employee_id, Some(world.people[0].id));
 }
+
+#[test]
+fn a_later_hire_date_on_someone_who_left_is_a_rehire_not_a_mismatch() {
+    let mut left = person("E-1", "Kim Il", "EXITED");
+    left.exit_date = Some(time::macros::date!(2024 - 12 - 31));
+    let world = World::new(vec![left]);
+    let mut back = row("a", Some("E-1"), "Kim Il");
+    back.hire_date = Some("2025-06-01".into());
+    let planned = world
+        .plan(std::slice::from_ref(&back), &Decisions::default())
+        .remove(0);
+    assert_eq!(planned.refusal_code, None, "{planned:?}");
+    assert!(
+        planned
+            .deferred
+            .iter()
+            .any(|d| (d.field, d.route, d.to.as_deref())
+                == ("employment_status", "rehire", Some("2025-06-01"))),
+        "{:?}",
+        planned.deferred
+    );
+    // A date inside the time they worked is still a mismatch for the operator.
+    back.hire_date = Some("2024-06-01".into());
+    let planned = world.plan(&[back], &Decisions::default()).remove(0);
+    assert_eq!(
+        (planned.refusal_code, planned.refusal_field),
+        (Some("identity_mismatch"), Some("hire_date"))
+    );
+}

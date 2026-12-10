@@ -225,10 +225,12 @@ pub fn review_queue(
                 let text = row.leave_type.clone().unwrap_or_default();
                 b.value(plan, &LEAVE, &text);
             }
-            ("refused", Some(code @ ("identity_conflict" | "identity_mismatch"))) => {
+            // A conflict is settled by picking who the row is. A mismatch is not: picking the
+            // person it names plans the same mismatch, so it is excluded (falls to the arm below).
+            ("refused", Some("identity_conflict")) => {
                 b.row(
                     plan,
-                    code,
+                    "identity_conflict",
                     true,
                     plan.refusal_field,
                     resolution("identity", &plan.source_key, ids()),
