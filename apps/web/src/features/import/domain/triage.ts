@@ -62,7 +62,6 @@ const KNOWN_HINT_CODES = new Set([
   "identity_number_required",
   "workplace_conflict",
   "status_conflict",
-  "identity_mismatch",
   "identity_conflict",
   "employee_number_taken",
   "duplicate_in_file",
@@ -76,14 +75,20 @@ const KNOWN_HINT_CODES = new Set([
 
 export function rowRemediationHintKey(row: ImportRow): string | null {
   if (row.outcome === "unresolved_identity") return "importReview.hint.unresolved_identity";
+  if (row.outcome === "refused" && row.refusal_code === "identity_mismatch") {
+    // Worded by how the person on file was found; the hint names the differing field.
+    const basis = row.matched_by === "rrn" || row.matched_by === "pick" ? row.matched_by : "employee_number";
+    return `importReview.hint.identity_mismatch.${basis}`;
+  }
   if (row.outcome === "refused" && row.refusal_code && KNOWN_HINT_CODES.has(row.refusal_code)) {
     return `importReview.hint.${row.refusal_code}`;
   }
   return null;
 }
 
-export function itemRemediationHintKey(reason: string): string | null {
+export function itemRemediationHintKey(reason: string, row?: ImportRow): string | null {
   if (reason === "unresolved_identity") return "importReview.hint.unresolved_identity";
+  if (reason === "identity_mismatch" && row) return rowRemediationHintKey(row);
   return KNOWN_HINT_CODES.has(reason) ? `importReview.hint.${reason}` : null;
 }
 
