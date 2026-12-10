@@ -147,6 +147,8 @@ function AddTitle({ manage, consoleMode = false }: { manage: boolean; consoleMod
   const run = useCommand({
     run: () => addJobTitle({ kind: kind!, label: label.trim(), grade_rank: n }),
     invalidates: ["/api/v1/job-titles"],
+    // The added row and the status land together, so the list never shifts under the next click.
+    settle: true,
     onSuccess: () => (setLabel(""), setRank(""), setTried(false)),
   });
   const form = manage ? (
@@ -210,7 +212,7 @@ function AddTitle({ manage, consoleMode = false }: { manage: boolean; consoleMod
 /** Stops or resumes offering a title to new promotions; history and scheduled promotions keep resolving it. */
 function Toggle({ x, onEdit }: { x: JobTitle; onEdit?: (x: JobTitle) => void }) {
   const [edit, setEdit] = useState(false);
-  const run = useCommand({ run: () => updateJobTitle(x.id, { active: !x.active }), invalidates: ["/api/v1/job-titles"] });
+  const run = useCommand({ run: () => updateJobTitle(x.id, { active: !x.active }), invalidates: ["/api/v1/job-titles"], settle: true });
   const toggleKey = x.active ? "deactivate" : "activate";
   return (
     <>
