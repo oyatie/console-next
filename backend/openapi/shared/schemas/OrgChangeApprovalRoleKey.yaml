@@ -1,3 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: string
-enum: [hr, finance, legal, executive]
+maxLength: 100
+description: Approval role or head-resolver key; clients must tolerate tenant-configured keys beyond the built-in defaults.
+x-extensible-enum: [hr, finance, legal, executive, org_unit_head, parent_unit_head, workplace_head, named_user]

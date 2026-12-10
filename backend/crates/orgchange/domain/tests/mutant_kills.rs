@@ -25,8 +25,8 @@ macro_rules! round_trip {
 fn stored_spellings_round_trip_and_unknown_ones_are_refused() {
     round_trip!(OrgChangeKind: New, Reorg, Dissolve);
     round_trip!(TargetKind: Entity, Region, Branch, Site, OrgUnit);
-    round_trip!(StepDecision: Pending, Approved, Rejected);
-    round_trip!(OrgChangeStatus: Draft, Prechecked, InApproval, Approved, Applied, Settling, Archived, Rejected, Cancelled);
+    round_trip!(StepDecision: Pending, Approved, Rejected, Returned);
+    round_trip!(OrgChangeStatus: Draft, Prechecked, InApproval, Returned, Approved, Applied, Settling, Archived, Rejected, Cancelled);
     for v in ApprovalRoleKey::ORDER {
         assert_eq!(ApprovalRoleKey::from_db(v.as_db()).ok(), Some(v));
     }
@@ -55,9 +55,9 @@ fn settlement_labels_are_distinct_korean_text() {
 }
 
 #[test]
-fn only_draft_and_prechecked_are_editable() {
+fn only_draft_prechecked_and_returned_are_editable() {
     use OrgChangeStatus as S;
-    for s in [S::Draft, S::Prechecked] {
+    for s in [S::Draft, S::Prechecked, S::Returned] {
         assert!(s.is_draft_editable(), "{s:?}");
     }
     for s in [

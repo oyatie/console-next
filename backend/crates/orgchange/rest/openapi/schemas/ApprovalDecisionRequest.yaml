@@ -6,5 +6,8 @@ properties:
   decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
   seen_fingerprint: {type: string, description: The fingerprint of the document the decision was made on.}
   opinion: {type: string, description: Optional; at most the document's opinion_max characters.}
-  reason_code: {type: string, description: Required to reject; a code of my_actions.reject.reason_domain.}
+  reason_code: {type: string, description: Required to reject or return; a code of the action's reason_domain.}
   note: {type: string, description: The reason's note; required where the code requires one.}
+  step_up:
+    $ref: '#/components/schemas/PasskeyStepUpAssertion'
+    description: Fresh passkey step-up assertion; required on APPROVE when step_up_required is true.

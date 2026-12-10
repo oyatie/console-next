@@ -45,6 +45,7 @@ pub(super) async fn admit(
     }
     if command.step_up.is_some()
         && command.approved
+        && !command.returned
         && command.through_step.is_none()
         && super::sole_holder_eligibility_in_tx(tx, org, actor, id)
             .await?

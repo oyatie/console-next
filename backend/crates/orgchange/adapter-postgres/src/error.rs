@@ -51,7 +51,10 @@ impl PgOrgChangeError {
             Self::Domain(e) | Self::Frozen(e) => e.message.clone(),
             Self::PreflightBlocked(_) | Self::StaleVersion(_) => self.to_string(),
             Self::Db(DbError::Sqlx(sqlx::Error::Database(e))) => match e.code().as_deref() {
-                Some("23514") => "기안자는 자신의 조직 개편을 승인할 수 없습니다.".to_owned(),
+                Some("23514") if e.constraint() == Some("gov_approvals_check") => {
+                    "drafter cannot approve their own org change".to_owned()
+                }
+                Some("23514") => "record violates a database integrity constraint".to_owned(),
                 Some("23505") => "a conflicting record already exists".to_owned(),
                 Some("23503") => "a referenced record does not exist".to_owned(),
                 _ => "internal server error".to_owned(),

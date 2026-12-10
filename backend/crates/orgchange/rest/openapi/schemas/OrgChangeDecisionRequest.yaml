@@ -14,7 +14,7 @@ properties:
     description: Merging stored steps is refused with 409 lifecycle.refuse.merge_not_allowed. Each step requires a distinct natural person.
   decision:
     type: string
-    enum: [APPROVED, REJECTED]
+    enum: [APPROVED, REJECTED, RETURNED]
   memo:
     type: string
     minLength: 1

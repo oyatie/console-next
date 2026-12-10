@@ -64,7 +64,7 @@ impl PgOrgChangeStore {
                 }
                 if !request.status.is_draft_editable() {
                     return Err(KernelError::conflict(
-                        "only a DRAFT or PRECHECKED request can be edited",
+                        "only a DRAFT, PRECHECKED, or RETURNED request can be edited",
                     )
                     .into());
                 }
