@@ -141,6 +141,9 @@ test("two people entered by keyboard alone come in, and entering them again find
   expect(again.insert_candidates).toBe(0);
   expect(again.update_candidates + again.unchanged_rows).toBe(2);
   expect(again.review.items.filter((i) => /duplicate/.test(JSON.stringify(i)))).toEqual([]);
+  // Applied, the second entry adds no one: each name is still one person.
+  await admin.getByRole("button", { name: t("import.apply", { insert: 0, update: again.update_candidates }), exact: true }).click();
+  await expect(admin.getByRole("heading", { name: t("import.done.title") })).toBeVisible({ timeout: 60_000 });
   for (const r of rows) expect(await people(api, r.name)).toHaveLength(1);
 });
 
