@@ -435,6 +435,7 @@ impl RefreshTokenStore {
             None
         };
 
+        // A spent token that expired inside the grace ends here too, its successor withheld.
         if expires_at <= now {
             sqlx::query("UPDATE auth_refresh_tokens SET revoked_at = $1 WHERE id = $2")
                 .bind(now)
