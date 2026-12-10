@@ -133,8 +133,8 @@ test("group toggle buttons are disabled while filtering and never silently colla
   expect(initialGroupBtns.length).toBe(2);
   expect(initialGroupBtns.every((b) => !b.props.disabled && b.props["aria-expanded"] === true)).toBe(true);
 
-  // Apply search filter ("급여"): group toggle button must be disabled, expanded, and clicking it must not collapse.
-  (searchField.props.onChange as (v: string) => void)("급여");
+  // Apply search filter for the payroll domain: group toggle button must be disabled, expanded, and clicking it must not collapse.
+  (searchField.props.onChange as (v: string) => void)(i18nMod.t("accessCodes.domain.pay"));
   const filteredTree = renderOnce();
   const filteredGroupBtns = findElements(filteredTree, (el) => "aria-expanded" in el.props);
   expect(filteredGroupBtns.length).toBe(1);

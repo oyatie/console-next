@@ -145,7 +145,8 @@ beforeEach(() => {
 test("when access-analyzer toggle is off, /access/check renders only the base form without analyzer UI or grants queries", () => {
   const koOff = renderToStaticMarkup(<AccessCheckPage />);
   expect(koOff).toContain('data-pattern="form"');
-  expect(koOff).toContain("권한 확인");
+  expect(koOff).toContain(t("accessCheck.title"));
+  expect(koOff).not.toContain(t("accessCheck.analyzerTitle"));
   expect(koOff).toContain(t("accessCheck.base.subjectLabel"));
   expect(koOff).toContain(t("accessCheck.base.orgLabel"));
   expect(koOff).toContain(t("accessCheck.base.rolesLabel"));
