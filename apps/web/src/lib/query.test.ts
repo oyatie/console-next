@@ -166,17 +166,18 @@ test("a re-read of a read already answered finishes after its reader leaves, so 
     return new Promise<Response>((resolve) => (answer = resolve));
   });
   const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
-  const checklist = get("/api/v1/onboarding/checklist");
+  const reader = new QueryObserver(client, get("/api/v1/onboarding/checklist"));
   try {
-    const unsubscribe = new QueryObserver(client, checklist).subscribe(() => undefined);
-    await vi.waitFor(() => expect(client.getQueryData(checklist.queryKey)).toEqual({ steps: [] }));
+    const unsubscribe = reader.subscribe(() => undefined);
+    await vi.waitFor(() => expect(reader.getCurrentResult().data).toEqual({ steps: [] }));
     // A write's re-read is in flight when the screen is left.
-    void client.invalidateQueries({ queryKey: checklist.queryKey });
+    void invalidatePaths(client, ["/api/v1/onboarding"]);
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     unsubscribe();
     expect(sent[1]!.signal.aborted, "the re-read keeps going").toBe(false);
     answer(Response.json({ steps: [{ key: "written" }] }));
-    await vi.waitFor(() => expect(client.getQueryState(checklist.queryKey)).toMatchObject({ data: { steps: [{ key: "written" }] }, isInvalidated: false, fetchStatus: "idle" }));
+    const [cached] = client.getQueryCache().getAll();
+    await vi.waitFor(() => expect(cached!.state).toMatchObject({ data: { steps: [{ key: "written" }] }, isInvalidated: false, fetchStatus: "idle" }));
   } finally { vi.unstubAllGlobals(); client.clear(); }
 });
 
