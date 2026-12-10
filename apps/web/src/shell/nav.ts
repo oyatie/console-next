@@ -88,11 +88,12 @@ export function rememberedRail(key: string | null): RailAnswer | undefined {
 
 /**
  * The one link to light up for `pathname`: the deepest link the path sits under.
- * Views use their entry's destination even while their URLs remain under another module.
+ * Views use their entry's destination even while their URLs remain under another module,
+ * unless the bar has an entry of its own as deep (setup's Access entry over Settings' view of it).
  */
 export function activeLink(pathname: string, links: readonly Pick<NavLink, "to" | "views">[]): string | undefined {
-  const owner = links.find(link => link.views?.some(view => pathname === view.to || pathname.startsWith(view.to + "/")));
-  if (owner) return owner.to;
-  const under = links.filter((l) => l.to !== "/" && (pathname === l.to || pathname.startsWith(l.to + "/")));
-  return under.sort((a, b) => b.to.length - a.to.length)[0]?.to;
+  const sits = (to: string) => pathname === to || pathname.startsWith(to + "/");
+  const own = links.filter(l => l.to !== "/" && sits(l.to)).sort((a, b) => b.to.length - a.to.length)[0];
+  const owner = links.find(link => link.views?.some(view => sits(view.to) && view.to.length > (own?.to.length ?? 0)));
+  return owner?.to ?? own?.to;
 }

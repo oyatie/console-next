@@ -156,6 +156,20 @@ test.each([
   expect(top(menu(pathname))).toEqual(top(menu()));
 });
 
+test.each([
+  ["/access", "/access"],
+  ["/access/roles", "/access"],
+  ["/access/roles/new", "/access"],
+  ["/people/requests", "/"],
+  ["/people/period-locks", "/settings"],
+  ["/settings/company-domain", "/settings"],
+  ["/org/entities/new", "/org"],
+])("in SETUP, %s lights %s while Access and Settings share the bar", (pathname, current) => {
+  const entries = menu(pathname, "SETUP", ["/org", "/people", "/access", "/settings/company-domain"]).flatMap(g => g.links);
+  expect(entries.map(l => l.to)).toEqual(["/", "/people", "/org", "/access", "/settings"]);
+  expect(activeLink(pathname, entries)).toBe(current);
+});
+
 test("a no-grant requester reaches requests under home without a standalone requests bar entry", () => {
   const held = { is_ops: false, entries: [] } as unknown as AccessEffective;
   const entries = menu("/", "OPERATING", undefined, held).flatMap(g => g.links);
