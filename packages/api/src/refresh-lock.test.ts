@@ -69,7 +69,7 @@ test("two tabs restored together both stay signed in: the second waits and sends
   expect(names).toEqual(["console-refresh", "console-refresh"]);
 });
 
-test("without the lock the same restore trips reuse detection and signs a tab out (the bug)", async () => {
+test("without the lock, a second refresh outside the grace window or after the successor is used signs a tab out", async () => {
   vi.stubGlobal("navigator", {});
   const server = fakeServer();
   const [a, b] = [await openTab(), await openTab()];
