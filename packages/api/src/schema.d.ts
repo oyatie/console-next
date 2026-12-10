@@ -4769,6 +4769,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/import/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The standardized employee import form's columns, lists and file name
+         * @description The one description of the form, in the requester's language (Accept-Language ko, else English) — the workbook download writes it and the web spreadsheet draws its columns from it. Only name and the registration number are required. 403 without org-wide employee_directory_manage.
+         */
+        get: operations["getEmployeeImportForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/import/form/workbook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The standardized employee import form as an .xlsx workbook
+         * @description The form in the requester's language: a roster sheet with one header row (required columns marked *, header frozen, registration number, phone and employee number formatted as text, dates as dates with input help, a list for every fixed-value column and, when the tenant has any, for departments and workplaces), an instructions sheet, and hidden list and marker sheets. An upload that still carries the marker and the header row as written maps every column by field key (source form), confirmed once by a person; a changed header row is detected like any other sheet. No people are written into it. 403 without org-wide employee_directory_manage.
+         */
+        get: operations["downloadEmployeeImportForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/import/preview": {
         parameters: {
             query?: never;
@@ -22225,6 +22265,41 @@ export interface components {
             /** @description W12: rows whose mobile phone is not stored — a new person with no employment type (the phone lives on the employment profile), or a person on file (their phone is changed on the personnel card). */
             phone_unstored_rows: number;
         };
+        /** @description The standardized employee import form in the requester's language (Accept-Language), from one server description that the workbook download writes, the web spreadsheet draws and the importer reads back. */
+        EmployeeImportForm: {
+            /** @description The form's version, written into the workbook's marker sheet. */
+            version: number;
+            locale: string;
+            /** @description The workbook's file name in the requester's language. */
+            filename: string;
+            /** @description The roster columns in order. */
+            columns: components["schemas"]["EmployeeImportFormColumn"][];
+            /** @description The tenant's current department names (site, department and team units), for the department list. */
+            units: string[];
+            /** @description The tenant's open workplace names, for the workplace list. */
+            workplaces: string[];
+        };
+        /** @description One column of the employee import form. */
+        EmployeeImportFormColumn: {
+            /** @description The import field the column fills. */
+            key: string;
+            /** @description The field's name in the requester's language. */
+            label: string;
+            /** @description The header cell as the workbook writes it; a required column ends with " *". */
+            header: string;
+            /** @description Only the name and the registration number are required. */
+            required: boolean;
+            /** @description identity — a resident or alien registration number; choice — one of options; unit and workplace — one of the form's units or workplaces when the tenant has any, else free text. */
+            kind: string;
+            format: string;
+            /** @description choice only — the values a cell takes, each read by the importer as its code without a question. */
+            options?: {
+                /** @description What the cell holds. */
+                value: string;
+                /** @description The value's words in the requester's language. */
+                label: string;
+            }[];
+        };
         EmployeeImportNameCandidate: {
             id: components["schemas"]["Uuid"];
             name: string;
@@ -22645,7 +22720,7 @@ export interface components {
                 column: string;
                 label: string;
                 target?: string | null;
-                /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; confirmed like any other suggestion. */
+                /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; form — our own form's marker, whose header row reads exactly as written; both are confirmed like any other suggestion. */
                 source: string;
             }[];
             /** @description needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like cells only. */
@@ -43676,6 +43751,50 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    getEmployeeImportForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeImportForm"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    downloadEmployeeImportForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workbook; Content-Disposition names it in the requester's language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     previewEmployeeImport: {

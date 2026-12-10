@@ -54,6 +54,8 @@ pub enum MappingSource {
     Operator,
     /// Suggested from the shape of the column's values.
     Values,
+    /// Read from our own form's marker: the header row is exactly as written.
+    Form,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

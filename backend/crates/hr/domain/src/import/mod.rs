@@ -22,6 +22,7 @@ pub mod workbook;
 pub mod detect;
 mod detect_candidates;
 pub mod detect_values;
+pub mod form;
 pub mod grid;
 pub mod guard;
 pub mod normalize;

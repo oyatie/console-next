@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use console_hr_domain::import::detect::{
     MappingSource, SheetDetection, WorkbookMappingRequest, detect, memory_key,
 };
+use console_hr_domain::import::form::{is_reserved_sheet, read_marker};
 use console_hr_domain::import::grid::{GridSheet, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::sheet_memory_key;
@@ -68,11 +69,18 @@ pub fn parse_workbook(
     }
     let mut parsed = ParsedEmployeeImportWorkbook::default();
     let mut columns = BTreeMap::new();
+    let form = read_marker(sheets);
     for sheet in sheets {
         reject_rrn_label(
             &sheet.name,
             "workbook sheet names must not contain a resident registration number",
         )?;
+        // The sheets our form adds around its roster are never rosters.
+        if is_reserved_sheet(&sheet.name)
+            || form.as_ref().is_some_and(|f| f.is_form_sheet(&sheet.name))
+        {
+            continue;
+        }
         // W12: a sheet skipped once is skipped again (by name) until the
         // operator sends `skip: false` or maps it (header row or columns):
         // a remembered skip never hides a sheet someone is mapping. An
@@ -93,8 +101,14 @@ pub fn parse_workbook(
             _ => {}
         }
         let remembered_skip = chosen.is_none() && was_skipped;
+        let by_form = form
+            .as_ref()
+            .filter(|_| !mapped)
+            .and_then(|f| f.detect(sheet));
         let detection = if remembered_skip {
             SheetDetection::Skipped
+        } else if let Some(found) = by_form {
+            found
         } else {
             detect(sheet, memory, operator).map_err(|error| {
                 unprocessable(error.code(), format!("sheet {}: {error:?}", sheet.name))

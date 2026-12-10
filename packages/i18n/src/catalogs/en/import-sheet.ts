@@ -22,6 +22,7 @@ export const enImportSheet = {
   "importSheet.source.remembered": "Remembered header",
   "importSheet.source.operator": "Mapped by you",
   "importSheet.source.values": "Suggested from the values",
+  "importSheet.source.form": "Import form column",
   "importSheet.confirmSaved": "Confirm {count, plural, one {# sheet} other {# sheets}} as the saved mapping reads them",
   "importSheet.confirmSaved.list": "Sheets this confirms",
   "importSheet.confirmSaved.item": "{name} · {count, plural, one {# column} other {# columns}} imported, the rest left out as saved",
