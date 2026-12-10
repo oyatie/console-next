@@ -120,19 +120,23 @@ test.each(["en", "ko"] as const)("no spelling the importer reads for a choice co
     locale,
     columns: [...form.columns.filter((c) => c.kind !== "choice"), ...choices.map((c) => ({
       key: c.key, label: c.label[locale], header: c.label[locale], required: false, kind: "choice", format: "text",
-      options: c.values.map((o) => ({ value: o.code, label: o.label[locale] })),
+      // As the server words them: the Korean form writes its Korean word, the English one the code.
+      options: c.values.map((o) => ({ value: locale === "ko" ? ("ko" in o && o.ko ? o.ko : o.label.ko) : o.code, label: o.label[locale] })),
     }))],
   };
   const check = problemsOf(sheetForm);
   const read = spellings as unknown as Record<string, string[]>;
   for (const c of choices) {
-    const words = [...read[c.key]!, ...c.values.flatMap((o) => [o.code, o.label[locale]])];
+    // The importer also reads the form's own words in either language, whichever sheet typed them.
+    const words = [...read[c.key]!, ...c.values.flatMap((o) => [o.code, o.label.en, o.label.ko, ...("ko" in o && o.ko ? [o.ko] : [])])];
     expect(words.length, c.key).toBeGreaterThan(2 * c.values.length);
+    const column = sheetForm.columns.find((f) => f.key === c.key)!;
     for (const word of words) {
       const s = change(sheetForm, sheetOf(), [{ id: "row-0", key: "name", text: "Rowan Synthetic" }, { id: "row-0", key: "rrn", text: citizen("900101123456") }, { id: "row-0", key: c.key, text: word }]);
       expect(check(at(s, 0)), `${c.key}: ${word}`).toEqual({});
       const sent = readDelimited(uploadOf(sheetForm, s.rows).text, { delimiter: "\t" })[1]![sheetForm.columns.findIndex((f) => f.key === c.key)];
-      expect([word, c.values.find((o) => o.label[locale] === word)?.code ?? word.toUpperCase()], `${c.key}: ${word}`).toContain(sent);
+      const listed = column.options?.find((o) => o.label === word || o.value === word)?.value;
+      expect([word, listed ?? word.toUpperCase()], `${c.key}: ${word}`).toContain(sent);
     }
   }
 });

@@ -6,6 +6,7 @@ import type { components } from "@console/api/schema";
 import { tsvCell } from "../../../lib/pure/sheet-text";
 import { pasteBlock } from "../../../ui/sheet-grid/paste";
 import { maskedRrn } from "../../people/domain/card";
+import spellings from "../../../../../../packages/i18n/src/catalogs/import-value-spellings.json" with { type: "json" };
 
 export type Form = components["schemas"]["EmployeeImportForm"];
 type FormColumn = components["schemas"]["EmployeeImportFormColumn"];
@@ -22,8 +23,10 @@ export type Problem =
 /** What an identity cell shows whatever it holds: the same for every number, so not even its length shows. */
 export const MASK = maskedRrn();
 const UNDO_STEPS = 100;
-// The identity types the importer reads beside the form's own options: its codes and their aliases, in any ASCII case.
-const ID_TYPES = new Set(["RRN", "ARC", "DOMESTIC_RESIDENCE", "NOT_ISSUED", "FOREIGNER_REG", "FOREIGNER", "ALIEN_REG"]);
+// The importer's match key: no spaces, brackets or separators, any case (never stricter than the server's).
+const matchKey = (s: string) => s.replace(/[\s()[\]{}_\-/\\.·:]/g, "").toLowerCase();
+// The identity types the importer reads: its codes, their aliases and the form's own words in either language.
+const ID_TYPES = new Set(spellings.id_type.map(matchKey));
 
 const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 const digits = (s: string) => /^\d+$/.test(s);
@@ -131,7 +134,7 @@ function cellProblem(c: FormColumn, v: string): Problem | null {
     return date && "problem" in date ? date.problem : null;
   }
   // Any other choice goes as typed: the dry run's value map reads it or asks. An identity type has no map, so it is checked here.
-  if (c.key === "id_type" && !optionOf(c, v) && !ID_TYPES.has(v.replace(/[a-z]/g, (x) => x.toUpperCase()))) return "id_type_invalid";
+  if (c.key === "id_type" && !optionOf(c, v) && !ID_TYPES.has(matchKey(v))) return "id_type_invalid";
   return null;
 }
 

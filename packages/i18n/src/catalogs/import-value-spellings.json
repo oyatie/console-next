@@ -79,7 +79,15 @@
     "NOT_ISSUED",
     "FOREIGNER_REG",
     "FOREIGNER",
-    "ALIEN_REG"
+    "ALIEN_REG",
+    "주민등록번호",
+    "Resident registration number",
+    "외국인등록번호",
+    "Alien registration number",
+    "국내거소신고번호",
+    "Domestic residence report number",
+    "아직 발급되지 않음",
+    "Not issued yet"
   ],
   "_registration_number_forms": "How a registration-number cell is read before its digits are checked: [as typed, the 13 digits or null]. The server and the web sheet both read every form here.",
   "registration_number_forms": [
@@ -139,5 +147,6 @@
       "",
       null
     ]
-  ]
+  ],
+  "_id_type": "The identity type has no value map, so the web sheet checks it itself: this list also holds the form's own words for it in both languages."
 }

@@ -207,6 +207,28 @@ mod tests {
         for code in crate::profile::enums::IdType::ALL {
             assert!(id_types.iter().any(|t| t == code.as_str()), "{code:?}");
         }
+        // The identity type has no value map: the web sheet checks it against this list, so the
+        // list holds the form's own words for it in both languages too.
+        let column = super::super::form::form_spec()
+            .columns
+            .iter()
+            .find(|c| c.key == "id_type");
+        for option in column
+            .iter()
+            .flat_map(|c| &c.options)
+            .flat_map(|o| &o.values)
+        {
+            for word in [
+                Some(&option.label.ko),
+                Some(&option.label.en),
+                option.ko.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                assert!(id_types.contains(word), "{word}");
+            }
+        }
     }
 
     #[test]
