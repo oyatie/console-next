@@ -159,8 +159,8 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const releases = useReleasedToggles();
   const menu: readonly NavHub[] = platform ? PLATFORM_NAV : displayed ? tenantNav(displayed.access, router.routesByPath,
     displayed.supportApproval, { ...displayed.context, ...destinations, releases }) : [];
-  // Served destinations sit among the others: the menu draws once, with them, never again with entries pushed in.
-  const menuShown = platform || (!!displayed && !destinationsPending);
+  // Served and released entries sit among the others: the menu draws once, with them, never again with entries pushed in.
+  const menuShown = platform || (!!displayed && !destinationsPending && !!releases);
   // ⌘K / Ctrl+K opens the jump palette anywhere in the tenant app (a modifier chord, so not a single-key shortcut).
   const [jump, setJump] = useState(false);
   useEffect(() => {
