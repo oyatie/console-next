@@ -21,6 +21,7 @@ pub mod workbook;
 // --- lane: IMPORT-2 ---
 pub mod detect;
 mod detect_candidates;
+pub mod detect_values;
 pub mod grid;
 pub mod guard;
 pub mod normalize;

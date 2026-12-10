@@ -1,7 +1,7 @@
 //! IMPORT-2 (decisions #25): which row of a sheet is its header and which
 //! column is which target, for any layout. In order: the operator's mapping
-//! for the sheet, then remembered exclusions, exact column keys, remembered mappings, then the
-//! catalog aliases. A sheet with content but no row naming a name column is
+//! for the sheet, then remembered exclusions, exact column keys, remembered mappings, the
+//! catalog aliases, then the shape of the values ([`super::detect_values`]). A sheet with content but no row naming a name column is
 //! not guessed at: it comes back `NeedsMapping` with its likeliest header
 //! rows, and its cells are not kept.
 
@@ -52,6 +52,8 @@ pub enum MappingSource {
     Catalog,
     Remembered,
     Operator,
+    /// Suggested from the shape of the column's values.
+    Values,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -292,7 +294,8 @@ pub fn detect(
             score(&a.1).cmp(&score(&b.1)).then(b.0.cmp(&a.0))
         });
     Ok(match best {
-        Some((header_row, columns)) => {
+        Some((header_row, mut columns)) => {
+            super::detect_values::suggest_from_values(sheet, header_row, &mut columns);
             reject_restricted_remapping(&columns)?;
             SheetDetection::Mapped {
                 header_row,
@@ -308,4 +311,4 @@ pub fn detect(
 
 #[cfg(test)]
 #[path = "detect_tests.rs"]
-mod tests;
+pub(crate) mod tests;

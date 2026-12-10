@@ -48887,7 +48887,10 @@ components:
                 type: [string, 'null']
               source:
                 type: string
-                enum: [catalog, remembered, operator]
+                x-extensible-enum: [catalog, remembered, operator, values]
+                description: Where the target came from. values — suggested from the shape of the column's values (a
+                  registration number with its check digit, a mobile number), never from its header; confirmed like any
+                  other suggestion.
         header_candidates:
           type: array
           description: needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like
