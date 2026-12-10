@@ -168,16 +168,31 @@ pub fn import_rows_event(
     import_event(principal, action, run_id.to_string(), &[], after)
 }
 
-/// [`import_rows_event`] for a step that shows people on file (the dry run's
-/// matches and candidates): they are its subjects.
-pub fn import_subjects_event(
+/// The dry run's access record: the plan shows who each row is, so every
+/// person on file it matched or offered as a candidate is a subject.
+pub fn import_dry_run_event(
     principal: &Principal,
-    action: &'static str,
     run_id: Uuid,
-    subject_ids: &[Uuid],
-    after: Value,
+    rows: &[console_hr_domain::import::plan::PlannedRow],
 ) -> Result<AuditEvent, HrError> {
-    import_event(principal, action, run_id.to_string(), subject_ids, after)
+    let mut subjects: Vec<Uuid> = rows
+        .iter()
+        .flat_map(|r| {
+            r.employee_id
+                .into_iter()
+                .chain(r.candidates.iter().map(|c| c.employee_id))
+        })
+        .collect();
+    subjects.sort_unstable();
+    subjects.dedup();
+    let after = json!({ "run_id": run_id, "entity_type": "employee_hr" });
+    import_event(
+        principal,
+        "data_import.dry_run",
+        run_id.to_string(),
+        &subjects,
+        after,
+    )
 }
 
 fn import_event(

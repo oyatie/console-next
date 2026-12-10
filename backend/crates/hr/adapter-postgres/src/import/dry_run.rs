@@ -4,7 +4,7 @@
 //! operator's decisions on the run. Nothing is written to `employees`.
 use crate::clock::today_kst;
 use crate::digest::sha256_hex;
-use crate::directory::access_log::import_subjects_event;
+use crate::directory::access_log::import_dry_run_event;
 use crate::directory::create::require_assignable_org_unit;
 use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
@@ -297,26 +297,7 @@ impl HrService {
                 .bind(json!(&summary.decisions))
                 .execute(tx.as_mut())
                 .await?;
-                // The plan shows who each row is: the people matched and offered are its subjects.
-                let mut subjects: Vec<Uuid> = summary
-                    .rows
-                    .iter()
-                    .flat_map(|r| {
-                        r.employee_id
-                            .into_iter()
-                            .chain(r.candidates.iter().map(|c| c.employee_id))
-                    })
-                    .collect();
-                subjects.sort_unstable();
-                subjects.dedup();
-                let after = json!({ "run_id": run_id, "entity_type": "employee_hr" });
-                let event = import_subjects_event(
-                    &principal,
-                    "data_import.dry_run",
-                    run_id,
-                    &subjects,
-                    after,
-                )?;
+                let event = import_dry_run_event(&principal, run_id, &summary.rows)?;
                 Ok((summary, vec![event]))
             })
         })
