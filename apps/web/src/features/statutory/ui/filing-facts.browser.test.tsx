@@ -119,14 +119,26 @@ test("a held preview opens the additional facts that fold the field it cannot re
     await openCompletion();
     const more = page.getByText(t("statutory.additionalFacts"), { exact: true });
     const days = page.getByRole("spinbutton", { name: filingLabel("work_days") });
+    const preview = page.getByRole("button", { name: t("statutory.preview"), exact: true });
     await more.click();
     await days.fill("8x");
     await more.click();
     await expect(days).toBeHidden();
-    await page.getByRole("button", { name: t("statutory.preview"), exact: true }).click();
+    await preview.click();
     await expect(days).toBeVisible();
     await expect(days).toHaveValue("8x");
     await expect(page.getByRole("button", { name: t("statutory.complete"), exact: true })).toHaveCount(0);
+    // Folded again after a held preview, the next press opens it again.
+    await more.click();
+    await expect(days).toBeHidden();
+    await preview.click();
+    await expect(days).toBeVisible();
+    // Once the field reads, the section stays open under the caret.
+    await days.click();
+    await days.press("End");
+    await days.press("Backspace");
+    await expect(days).toHaveValue("8");
+    await expect(days).toBeVisible();
   } finally {
     await page.unroute(filings);
   }

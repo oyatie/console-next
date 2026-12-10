@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
@@ -33,6 +33,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
   const [preview, setPreview] = useState(false);
   const [tried, setTried] = useState(false);
   const [factsInvalid, setFactsInvalid] = useState(false);
+  const moreFacts = useRef<HTMLDetailsElement>(null);
   const latest = freshOnOpen(useQuery({ ...filingsQuery({ event_id: task.event_id, kind: task.kind, insurer: task.insurer }), refetchOnMount: "always" }));
   const current = latest.data?.items[0];
   const changed = latest.isSuccess && (!current || current.version !== task.version);
@@ -49,7 +50,8 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
     invalidates: FILING_READS, settle: true, onSuccess: onDone,
   });
   const variables = { name: task.name, insurer: filingLabel(task.insurer), kind: filingLabel(task.kind), date: date ? fmtDate(date) : "" };
-  const submit = () => { setTried(true); if (valid) setPreview(true); };
+  // The open state is the user's after a fold, so each held press opens the section again where it folds a field it cannot read.
+  const submit = () => { setTried(true); if (valid) setPreview(true); else if (moreFacts.current?.querySelector('[aria-invalid="true"]')) moreFacts.current.open = true; };
   return <Dialog open read title={t("statutory.completeTitle", variables)} onClose={onClose} dismissable={!run.isPending}>
     <QueryState q={latest}>{() => task.state === "LEGAL_REVIEW" || current?.state === "LEGAL_REVIEW" ? <Chip>{t("lifecycle.trail.unverified")}</Chip> : <Form className="form" noValidate onSubmit={submit}>
       {preview ? <>
@@ -67,7 +69,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
           options={[{id: "COMPLETE", label: t("statutory.complete")}, {id: "NOT_APPLICABLE", label: t("statutory.notApplicable")}, {id: "ASSESS", label: t("statutory.assess")}]}
           error={tried && !action ? t("statutory.requiredResolution") : undefined} />
         {/* A resolution shows its own set of facts, so their text starts afresh with it, as the other fields do. */}
-        {action && <FilingFactsFields key={action} task={task} facts={facts} onChange={setFacts} onInvalid={setFactsInvalid} error={tried && factsInvalid} editAll={action !== "COMPLETE"} />}
+        {action && <FilingFactsFields key={action} task={task} facts={facts} onChange={setFacts} onInvalid={setFactsInvalid} detailsRef={moreFacts} editAll={action !== "COMPLETE"} />}
         {action === "NOT_APPLICABLE" && <>
           <SelectField label={t("statutory.reason")} placeholder={t("statutory.pickReason")} value={reason} onChange={(v) => setReason(v as FilingReason)}
             options={task.not_applicable_options.map((id) => ({id, label: filingLabel(id)}))} error={tried && !reason ? t("statutory.requiredReason") : undefined} />
