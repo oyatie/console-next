@@ -2,7 +2,7 @@
 # Shrink-only: regenerate with `cargo run -p console-gate-file-size -- --write-baseline`.
 app/src/cedar_parity.rs	313
 app/src/collaboration.rs	1269
-app/src/hr.rs	2891
+app/src/hr.rs	2890
 app/src/hr/attendance_import_resolve.rs	328
 app/src/objects.rs	2007
 app/src/office.rs	885
@@ -32,7 +32,7 @@ app/tests/logistics_pilot_story.rs	593
 app/tests/m2_real_engine_drive.rs	479
 app/tests/maintenance_chain_api.rs	983
 app/tests/mobile_api.rs	357
-app/tests/notif_routing_api.rs	362
+app/tests/notif_routing_api.rs	360
 app/tests/object_graph_api.rs	740
 app/tests/object_links_api.rs	593
 app/tests/object_ontology_api.rs	537
@@ -149,7 +149,7 @@ crates/notices/rest/tests/api.rs	500
 crates/notifications/adapter-postgres/src/lib.rs	826
 crates/notifications/adapter-postgres/tests/notifications_rls_surfaces_as_runtime_role.rs	1005
 crates/notifications/rest/src/lib.rs	370
-crates/notifications/rest/tests/api.rs	545
+crates/notifications/rest/tests/api.rs	543
 crates/ontology/adapter-postgres/src/instances.rs	1590
 crates/ontology/adapter-postgres/src/lib.rs	1072
 crates/ontology/adapter-postgres/src/seed.rs	1134
@@ -222,7 +222,6 @@ crates/platform/db/tests/personal_data_classification.rs	4411
 crates/platform/db/tests/rls_isolation.rs	441
 crates/platform/db/tests/rls_rollout_isolation.rs	351
 crates/platform/erasure-ledger/tests/erasure_ledger_as_runtime_role.rs	858
-crates/platform/excel/src/lib.rs	497
 crates/platform/jobs/src/lib.rs	1468
 crates/platform/jobs/src/soak.rs	742
 crates/platform/jobs/tests/apalis_schema_contract.rs	957
