@@ -3,7 +3,7 @@
   "timeoutSeconds": 1500,
   "runLimitSeconds": 2400,
   "setupAllowanceSeconds": 720,
-  "maxShards": 6,
+  "maxShards": 5,
   "headroomRuns": 5,
   "startupSeconds": 40,
   "workers": 2,

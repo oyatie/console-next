@@ -157,14 +157,14 @@ test("committed timings contain settings and a floor, never per-spec measurement
   assert.ok(timings.defaultTestSeconds > 0);
 });
 
-test("the configured runner cap adds a sixth shard before measured headroom is exhausted", async () => {
+test("the configured runner cap adds a fifth shard before measured headroom is exhausted", async () => {
   const { planStates, filesForShard } = await load();
   const timings = JSON.parse(readFileSync(new URL("../e2e/mock/timings.json", import.meta.url), "utf8"));
   const specs = Object.fromEntries(Array.from({ length: 126 }, (_, i) => [`mock/${i}.spec.ts`, { seconds: 30, tests: 10 }]));
   const input = report(Object.fromEntries(Object.keys(specs).map(file => [file, 10])));
   const measured = { workers: timings.workers, specs };
   const planned = planStates(input, timings, measured);
-  assert.equal(planned.shards.length, 6);
+  assert.equal(planned.shards.length, 5);
   assert.ok(planned.shards.every(s => s.seconds <= Math.floor(timings.runLimitSeconds / RUN_HEADROOM) * 0.85));
   assert.deepEqual(planned.shards.flatMap(s => filesForShard(planned, s.id)).sort(), Object.keys(specs).map(f => `e2e/${f}`).sort());
 });
@@ -1019,15 +1019,25 @@ test("CI gives state and web checks their full run budget after measured setup",
     "python3 scripts/pull_measured_evidence_test.py",
   ]);
   const gridTests = web.steps.find(s => s.name === "Grid table browser tests");
-  assert.ok(gridTests && !gridTests.if && !gridTests["continue-on-error"]);
+  assert.ok(gridTests && gridTests.if === "matrix.shard == 2" && !gridTests["continue-on-error"]);
   assert.equal(gridTests["timeout-minutes"], 10);
   assert.equal(
     gridTests.run.trim(),
     "CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts",
   );
   const opsTests = web.steps.find(s => s.name === "Ops cockpit browser tests");
-  assert.ok(opsTests);
+  assert.ok(opsTests && opsTests.if === "matrix.shard == 2");
   assert.equal(opsTests["timeout-minutes"], 5);
+  // Shard 2 runs the other half of the unit tests on the same step budget, then the browser specs.
+  const shardTests = web.steps.find(s => s.name === "Web unit tests");
+  assert.equal(shardTests?.if, "matrix.shard == 2");
+  assert.equal(shardTests["timeout-minutes"], check["timeout-minutes"]);
+  assert.equal(shardTests.run.trim(), "npm test");
+  assert.equal(check.if, "matrix.shard == 1");
+  assert.equal(scriptTests.if, "matrix.shard == 1");
+  assert.deepEqual(web.strategy, { "fail-fast": false, matrix: { shard: [1, 2] } });
+  assert.equal(web.env.VITEST_SHARD, "${{ matrix.shard }}/2");
+  assert.ok(web.steps.indexOf(shardTests) < web.steps.indexOf(gridTests));
   assert.equal(opsTests.run.trim(), "E2E_WORKERS=2 npx playwright test --config playwright.ops.config.ts");
   assert.ok(
     web.steps.indexOf(check) < web.steps.indexOf(scriptTests)
