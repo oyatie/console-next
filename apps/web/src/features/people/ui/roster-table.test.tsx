@@ -72,7 +72,7 @@ test("a roster without a sort handler offers no sortable columns", () => {
 });
 
 test.each([false, true])("hr-custom-fields toggle gates roster-fields query and custom columns (consoleMode: %s)", (consoleMode) => {
-  const employee = { id: "person", name: "Alice", custom_fields: { "cf-1": "B-101" } } as Employee;
+  const employee = { id: "person", name: "Alice", legal_entity_id: null, workplace_id: null, org_unit: null, org_unit_id: null, custom_fields: { "cf-1": "B-101" } } as unknown as Employee;
 
   toggleState.customFields = false;
   renderToStaticMarkup(<RosterTable rows={[employee]} today="2026-10-25" shown={["unit"]} density="regular" label="people" hasMore={false} onLoadMore={() => undefined} empty={null} consoleMode={consoleMode} />);
