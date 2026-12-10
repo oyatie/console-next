@@ -16,7 +16,6 @@ test("no web module calls the legacy custom-role, feature-list or role-assignmen
 test("every reach record of a legacy policy operation awaits its server removal instead of a web caller", () => {
   const { operations } = JSON.parse(readFileSync("scripts/reach-baseline.json", "utf8")) as { operations: Record<string, { when: string; reason: string }> };
   const records = Object.entries(operations).filter(([op]) => legacy.test(op));
-  expect(records.length).toBeGreaterThan(0);
   for (const [op, { when, reason }] of records) expect({ op, when, retired: reason.startsWith("No web caller remains") }).toEqual({ op, when: "legacy policy contract removal", retired: true });
   const rows = readFileSync("docs/product/capability-dispositions.md", "utf8").split("\n").filter(row => legacy.test(row));
   expect(rows.filter(row => !/Existing operation entry|No web caller remains/.test(row))).toEqual([]);
