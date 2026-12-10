@@ -32,8 +32,8 @@ const entity = createRoute({
   component: lazyRouteComponent(screen(() => import("../features/entity/ui/entity-record")), "EntityScreen"),
   pendingComponent: () => createElement(ReadSkeleton, { layout: "record" }),
 });
-const newWorkplace = createRoute({ getParentRoute: () => app, path: "/org/entities/$id/workplaces/new", staticData: { access: readRequirement("/org/entities/$id/workplaces/new"), floorplan: "canvas" }, component: lazyRouteComponent(screen(load), "NewWorkplaceScreen") });
+const newWorkplace = createRoute({ getParentRoute: () => app, path: "/org/entities/$id/workplaces/new", staticData: { access: readRequirement("/org/entities/$id/workplaces/new"), floorplan: "canvas", pattern: "canvas" }, component: lazyRouteComponent(screen(load), "NewWorkplaceScreen") });
 
-const entityBulk = createRoute({ getParentRoute: () => app, path: "/org/entities/bulk", staticData: { access: readRequirement("/org/entities/bulk"), floorplan: "canvas" }, validateSearch: (s: Record<string, unknown>): { mode: "paste" | "import" } => ({ mode: s.mode === "paste" ? "paste" : "import" }), component: lazyRouteComponent(screen(load), "EntityBulkScreen") });
+const entityBulk = createRoute({ getParentRoute: () => app, path: "/org/entities/bulk", staticData: { access: readRequirement("/org/entities/bulk"), floorplan: "canvas", pattern: "canvas" }, validateSearch: (s: Record<string, unknown>): { mode: "paste" | "import" } => ({ mode: s.mode === "paste" ? "paste" : "import" }), component: lazyRouteComponent(screen(load), "EntityBulkScreen") });
 
 export const entityRoutes = [entityBulk, entities, newEntity, entity, newWorkplace];
