@@ -68,7 +68,7 @@ export function useQuick(c: Card) {
   ) : stale ? null : run.isError ? (
     <Toast state="error" actions={<Button variant="ghost" onClick={() => run.reset()}>{t("empCard.quick.dismiss")}</Button>}>{t("empCard.quick.failed", { field: pending?.field ?? "" })} · {failureText(run.error)}</Toast>
   ) : last ? (
-    <Toast state="done" actions={undoable && <Button variant="ghost" onClick={undo}>{t("empCard.quick.undo")} <Kbd keys={modHint("Z")} /></Button>}>{t("empCard.quick.done", { field: last.edit.field })}</Toast>
+    <Toast state="done" actions={undoable && <Button variant="ghost" aria-keyshortcuts="Meta+Z Control+Z" onClick={undo}>{t("empCard.quick.undo")} <Kbd keys={modHint("Z")} /></Button>}>{t("empCard.quick.done", { field: last.edit.field })}</Toast>
   ) : null;
   return { save, pending: run.isPending ? pending : null, toast, dismiss, conflictFor };
 }
