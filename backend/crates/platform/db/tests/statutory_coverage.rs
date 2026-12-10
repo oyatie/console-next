@@ -250,3 +250,47 @@ async fn deleting_each_covered_row_names_its_code_and_first_missing_day(pool: Pg
         tx.rollback().await.unwrap();
     }
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn runtime_role_reads_but_never_writes_the_rate_register(pool: PgPool) {
+    const TABLES: [&str; 2] = [
+        "payroll_statutory_rates",
+        "payroll_statutory_rate_provenance",
+    ];
+    // A superuser creates the test database, so the owner's default privileges never grant
+    // the runtime role DML here. Grant it as they do in production, then replay the
+    // migration's own privilege statements: only they can take the DML away.
+    sqlx::query(
+        "GRANT SELECT, INSERT, UPDATE, DELETE \
+         ON payroll_statutory_rates, payroll_statutory_rate_provenance TO console_rt",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let migration =
+        include_str!("../migrations/20261208000000000_payroll_statutory_2027_provisional.sql");
+    for statement in migration.lines().filter(|line| {
+        (line.starts_with("REVOKE ") || line.starts_with("GRANT "))
+            && TABLES.iter().any(|t| line.contains(&format!(" {t} ")))
+    }) {
+        sqlx::query(statement).execute(&pool).await.unwrap();
+    }
+    for table in TABLES {
+        for (privilege, expected) in [
+            ("SELECT", true),
+            ("INSERT", false),
+            ("UPDATE", false),
+            ("DELETE", false),
+            ("TRUNCATE", false),
+        ] {
+            let granted: bool =
+                sqlx::query_scalar("SELECT has_table_privilege('console_rt', $1, $2)")
+                    .bind(table)
+                    .bind(privilege)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(granted, expected, "console_rt {privilege} on {table}");
+        }
+    }
+}
