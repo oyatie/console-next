@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { i18n, loadCatalog } from "@console/i18n";
+import { i18n, loadCatalog, t } from "@console/i18n";
 import { get } from "../../../lib/query";
 import { Members } from "./structure-members";
 import { Sec } from "./panel-shell";
@@ -284,7 +284,7 @@ test("a workplace the structure counts empty holds the empty note's line while i
   orgPending = false;
   currentEmployees = { items: [], total: 0, limit: 8, offset: 0, next_cursor: null };
   const settled = renderToStaticMarkup(<Members unitId={UNIT} total={0} expected={0} />);
-  expect(settled).toContain("바로 배치된 사람이 없습니다");
+  expect(settled).toContain(t("orgStructure.members.none"));
   expect(settled).not.toMatch(reserved);
   // Known members hold their rows instead.
   orgPending = true;

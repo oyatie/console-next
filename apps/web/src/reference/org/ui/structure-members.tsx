@@ -76,12 +76,12 @@ export function Members({
           </Chip>
         </div>
       )}
-      {noteHeld && !joinerNote && <p className={`${css.note} ${css.held}`} aria-hidden="true">{"\u00a0"}</p>}
-      {(empty || joinerNote) && (
-        <p className={css.note} role={joinerNote ? "status" : undefined}>
+      {(empty || joinerNote || noteHeld) && (
+        <p className={empty || joinerNote ? css.note : `${css.note} ${css.held}`} role={joinerNote ? "status" : undefined} aria-hidden={empty || joinerNote ? undefined : true}>
           {empty && t("orgStructure.members.none")}
           {empty && joinerNote && " · "}
           {joinerNote}
+          {!empty && !joinerNote && "\u00a0"}
         </p>
       )}
       {/* Announced, not drawn: a line that went away when no joiner came would pull a panel scrolled to its end. */}
