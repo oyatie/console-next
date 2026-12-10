@@ -87,7 +87,8 @@ export default defineConfig({
     baseURL: origin,
     locale: "ko-KR",
     timezoneId: "Asia/Seoul",
-    trace: process.env.E2E_PERF === "1" ? "off" : process.env.CI ? "on-first-retry" : { mode: "retain-on-failure", screenshots: false },
+    // CI keeps the first failing run's trace: a test that passes on its retry leaves the only record of the failure.
+    trace: process.env.E2E_PERF === "1" ? "off" : process.env.CI ? "retain-on-first-failure" : { mode: "retain-on-failure", screenshots: false },
   },
   webServer: [
     {
