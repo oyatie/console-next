@@ -37,7 +37,7 @@ type Props = {
 };
 type At = { r: number; c: number };
 
-const why = (p: Problem) => (p === "required" ? t("import.sheet.required") : p === "choice" ? t("import.sheet.notListed") : refusalLabel(p));
+const why = (p: Problem) => (p === "required" ? t("importEntry.required") : p === "choice" ? t("importEntry.notListed") : refusalLabel(p));
 const parsePaste = (text: string) => readDelimited(text, { delimiter: "\t" });
 
 /**
@@ -108,8 +108,8 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
       const problem = problems(row)[col.key];
       return {
         // The cell's name carries what it shows (a screen reader reads the name, not the text), the number excepted.
-        label: !v ? t("import.sheet.cell", { field: col.label, row: r + 1 }) : col.kind === "identity" ? t("import.sheet.hidden", { field: col.label, row: r + 1 })
-          : t("import.sheet.filled", { field: col.label, row: r + 1, value: shownText(col, v) }),
+        label: !v ? t("importEntry.cell", { field: col.label, row: r + 1 }) : col.kind === "identity" ? t("importEntry.hidden", { field: col.label, row: r + 1 })
+          : t("importEntry.filled", { field: col.label, row: r + 1, value: shownText(col, v) }),
         value: shownText(col, v),
         invalid: problem !== undefined,
         error: problem && t("import.rows.refused", { field: col.label, why: why(problem) }),
@@ -128,30 +128,30 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
     },
     onSuccess: ({ p, file, mapping }) => onPreview(p, { file, start: "", end: "" }, mapping),
   });
-  const blocked = !people ? t("import.sheet.empty") : badCells ? t("import.sheet.fix", { count: badCells }) : null;
+  const blocked = !people ? t("importEntry.empty") : badCells ? t("importEntry.fix", { count: badCells }) : null;
   const filter = (next: boolean) => (setOnly(next ? new Set(bad.map((r) => r.id)) : null), setActive(null));
 
   return (
-    <Card title={t("import.sheet.title")} tools={<>
-      <Button onClick={add}><Plus size={16} aria-hidden />{t("import.sheet.add")}</Button>
-      <Button disabled={!activeRow} onClick={() => activeRow && update((current) => removeRows(current, [activeRow.id]))}><Trash2 size={16} aria-hidden />{t("import.sheet.remove")}</Button>
-      <Button disabled={!sheet.past.length} onClick={() => update(undo)}><Undo2 size={16} aria-hidden />{t("import.sheet.undo")}<Kbd keys={modHint("Z")} /></Button>
+    <Card title={t("importEntry.title")} tools={<>
+      <Button onClick={add}><Plus size={16} aria-hidden />{t("importEntry.add")}</Button>
+      <Button disabled={!activeRow} onClick={() => activeRow && update((current) => removeRows(current, [activeRow.id]))}><Trash2 size={16} aria-hidden />{t("importEntry.remove")}</Button>
+      <Button disabled={!sheet.past.length} onClick={() => update(undo)}><Undo2 size={16} aria-hidden />{t("importEntry.undo")}<Kbd keys={modHint("Z")} /></Button>
     </>}>
       <div className="form">
-        <div role="group" aria-label={t("import.sheet.filter")} className={s.filters}>
-          <ToggleButton pressed={only === null} onClick={() => filter(false)}>{t("import.sheet.all", { count: people })}</ToggleButton>
-          <ToggleButton pressed={only !== null} onClick={() => filter(true)}>{t("import.sheet.problems", { count: bad.length })}</ToggleButton>
+        <div role="group" aria-label={t("importEntry.filter")} className={s.filters}>
+          <ToggleButton pressed={only === null} onClick={() => filter(false)}>{t("importEntry.all", { count: people })}</ToggleButton>
+          <ToggleButton pressed={only !== null} onClick={() => filter(true)}>{t("importEntry.problems", { count: bad.length })}</ToggleButton>
         </div>
-        <p className="muted">{t("import.sheet.draft")}</p>
+        <p className="muted">{t("importEntry.draft")}</p>
         {notice && <Banner tone="warn" title={notice} />}
         {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Hears Ctrl/Cmd+Z from the grid inside it; the grid is the tab stop. */}
         <div className={s.wrap} onKeyDown={onKeyDown}>
           <SheetGrid rows={shown} rowKey={(row) => row.id} columns={columns} leading={[]}
-            tail={{ header: t("import.sheet.status"), cell: (row) => {
+            tail={{ header: t("importEntry.status"), cell: (row) => {
               const count = Object.keys(problems(row)).length;
-              return count ? { tone: "error", content: t("import.sheet.bad", { count }) } : { tone: "same", content: isBlank(form, row) ? "" : t("import.sheet.ok") };
+              return count ? { tone: "error", content: t("importEntry.bad", { count }) } : { tone: "same", content: isBlank(form, row) ? "" : t("importEntry.ok") };
             } }}
-            rowHeader={t("import.sheet.row")} label={t("import.sheet.title")} activeCell={active} onActiveChange={setActive}
+            rowHeader={t("importEntry.row")} label={t("importEntry.title")} activeCell={active} onActiveChange={setActive}
             onCell={onCell} parsePaste={parsePaste} onPasteBlock={onPasteBlock} />
         </div>
         <CommandError error={submit.error} own={importError} />

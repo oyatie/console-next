@@ -70,7 +70,7 @@ test("BL-013: solo rail, equal paths, J/K, 2,000 applied people and a prepared r
   await rail.locator('[aria-current="step"]').getByRole("button", { name: "패스키 등록", exact: true }).click();
   const employees = steps.filter({ hasText: "직원 등록" });
   await expect(employees).toHaveAttribute("aria-current", "step");
-  await expect(employees.getByRole("link", { name: ko["import.sheet.open"], exact: true })).toHaveAttribute("href", "/people/import?mode=sheet");
+  await expect(employees.getByRole("link", { name: ko["importEntry.open"], exact: true })).toHaveAttribute("href", "/people/import?mode=sheet");
   await expect(employees.getByRole("button", { name: ko["import.form.download"], exact: true })).toBeVisible();
   await expect(employees.getByRole("link", { name: "명부 가져오기", exact: true })).toBeVisible();
   const rows = many("FR", 2000, ["인사팀"]).map((r, i) => ({ ...r, name: `직원${String(i + 1).padStart(4, "0")}`, hired: kstDate(-30), unit: i < 1982 ? "인사팀" : "" }));

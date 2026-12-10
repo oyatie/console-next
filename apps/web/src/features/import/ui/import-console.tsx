@@ -38,7 +38,7 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 export function ImportConsole() {
   const ws = useImportWorkspace();
   const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, report, jobRun, setJobRun, expired, setExpired, step, at, reread, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, setMode, closeWorkspace } = ws;
-  const backLabel = mode === "sheet" ? t("import.sheet.back") : undefined;
+  const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
     body: ReactNode; aside?: ReactNode; asideLabel?: string; consequence?: ReactNode; notice?: ReactNode; actions: ReactNode; stickyActions?: boolean;
@@ -171,8 +171,8 @@ export function ImportConsole() {
               {/* Three ways in, side by side: the form to fill in, any file, or the sheet right here. */}
               <div role="group" aria-label={t("setup.paste.source")} className="row wrap">
                 <FormDownload />
-                <Button aria-pressed={mode !== "sheet"} onClick={() => mode === "sheet" && setMode()}>{t("import.sheet.upload")}</Button>
-                <Button aria-pressed={mode === "sheet"} onClick={() => setMode("sheet")}>{t("import.sheet.open")}</Button>
+                <Button aria-pressed={mode !== "sheet"} onClick={() => mode === "sheet" && setMode()}>{t("importEntry.upload")}</Button>
+                <Button aria-pressed={mode === "sheet"} onClick={() => setMode("sheet")}>{t("importEntry.open")}</Button>
               </div>
               {mode === "sheet" ? (
                 <Suspense fallback={<ReadSkeleton layout="grid" />}>

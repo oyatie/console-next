@@ -25,7 +25,7 @@ const asAlien = (n: string) => {
   return `${n.slice(0, 13)}${((11 - (sum % 11)) % 10 + 2) % 10}`;
 };
 
-const grid = (page: Page) => page.getByRole("grid", { name: t("import.sheet.title") });
+const grid = (page: Page) => page.getByRole("grid", { name: t("importEntry.title") });
 const cell = (page: Page, r: number, c: number) => grid(page).locator(`#grid-${r}-${c}`);
 /** A paste as a person makes one: the cell chosen, the shortcut held, the clipboard's text handed to the grid. */
 async function paste(page: Page, r: number, c: number, text: string) {
@@ -46,7 +46,7 @@ const drafts = (page: Page) => page.evaluate(() => Object.entries(sessionStorage
 
 /** The import screen's sheet, opened from the keyboard, and where each of the form's columns sits. */
 async function openSheet(page: Page, api: ReturnType<typeof apiOf>) {
-  const open = page.getByRole("button", { name: t("import.sheet.open"), exact: true });
+  const open = page.getByRole("button", { name: t("importEntry.open"), exact: true });
   await open.focus();
   await page.keyboard.press("Enter");
   await expect(open).toHaveAttribute("aria-pressed", "true");
@@ -101,7 +101,7 @@ test("two people entered by keyboard alone come in, and entering them again find
   expect(stored).not.toMatch(/\d{6}\s*-?\s*\d{7}/);
   await admin.reload();
   await expect(grid(admin)).toBeVisible();
-  await expect(admin.getByText(t("import.sheet.draft"))).toBeVisible();
+  await expect(admin.getByText(t("importEntry.draft"))).toBeVisible();
   await expect(cell(admin, 1, 0)).toHaveText(rows[1]!.name);
   await expect(cell(admin, 0, col("hire_date"))).toHaveText(rows[0]!.hired);
   for (const r of [0, 1]) {
@@ -161,10 +161,10 @@ test("a pasted roster flags only the bad alien number; fixed in place, it comes 
   // Exactly the alien number with the wrong check digit; the empty 입사일 is fine.
   await expect(admin.locator("[data-bad]")).toHaveCount(1);
   await expect(cell(admin, 2, col("rrn"))).toHaveAttribute("data-bad", "true");
-  await admin.getByRole("button", { name: t("import.sheet.problems", { count: 1 }) }).click();
+  await admin.getByRole("button", { name: t("importEntry.problems", { count: 1 }) }).click();
   await expect(grid(admin)).toHaveAttribute("aria-rowcount", "2");
   await expectAccessible(admin, "import: the web sheet's rows with problems");
-  await admin.getByRole("button", { name: t("import.sheet.all", { count: 3 }) }).click();
+  await admin.getByRole("button", { name: t("importEntry.all", { count: 3 }) }).click();
 
   await cell(admin, 2, col("rrn")).click();
   await admin.keyboard.press("Enter");
@@ -175,7 +175,7 @@ test("a pasted roster flags only the bad alien number; fixed in place, it comes 
   const first = await dryRun(admin);
   expect(first.insert_candidates).toBe(3);
   // Back to the sheet: every row is still there, the numbers too, and the next send is a new run.
-  await admin.getByRole("button", { name: t("import.sheet.back"), exact: true }).first().click();
+  await admin.getByRole("button", { name: t("importEntry.back"), exact: true }).first().click();
   await expect(grid(admin)).toHaveAttribute("aria-rowcount", "5");
   await expect(cell(admin, 1, col("rrn"))).toHaveText(MASKED);
   await cell(admin, 1, col("hire_date")).click();

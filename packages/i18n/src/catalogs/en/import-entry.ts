@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+// English for `importEntry.` ids (features/import/ui/sheet-entry.tsx): people typed or pasted into the import's web sheet.
+export const enImportEntry = {
+  "importEntry.upload": "Upload a file",
+  "importEntry.open": "Enter in the sheet",
+  "importEntry.title": "Employee sheet",
+  "importEntry.row": "Row",
+  "importEntry.status": "Check",
+  "importEntry.cell": "{field}, row {row, number}",
+  "importEntry.filled": "{field}, row {row, number}: {value}",
+  "importEntry.back": "Back to the sheet",
+  "importEntry.hidden": "{field}, row {row, number}: entered, hidden",
+  "importEntry.ok": "Ready",
+  "importEntry.bad": "{count, plural, one {# problem} other {# problems}}",
+  "importEntry.required": "Required, but empty",
+  "importEntry.notListed": "Not one of the list's values",
+  "importEntry.filter": "Rows shown",
+  "importEntry.all": "All {count, number}",
+  "importEntry.problems": "With problems {count, number}",
+  "importEntry.add": "Add row",
+  "importEntry.remove": "Delete row",
+  "importEntry.undo": "Undo",
+  "importEntry.draft": "Registration numbers are not kept in this tab's draft: after a reload, type them again.",
+  "importEntry.empty": "Enter at least one person",
+  "importEntry.fix": "Fix the {count, plural, one {# cell} other {# cells}} marked as problems",
+};

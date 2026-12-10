@@ -68,7 +68,7 @@ const paste = (selector: string, text: string) => mounted.page.locator(selector)
 
 test("a pasted roster grows the sheet and flags exactly the bad cell: an empty hire date is fine, a bad alien check digit is not", async () => {
   const { page } = mounted;
-  const grid = page.getByRole("grid", { name: t("import.sheet.title") });
+  const grid = page.getByRole("grid", { name: t("importEntry.title") });
   await expect(grid).toHaveAttribute("aria-rowcount", "2");
   await paste("#grid-0-0", `Avery Synthetic\t${citizen}\t\tS-1\t\tREGULAR label\nBlake Synthetic\t${badAlien}\t\tS-2\t2024.03.04\t\n`);
   await expect(grid).toHaveAttribute("aria-rowcount", "4");
@@ -76,7 +76,7 @@ test("a pasted roster grows the sheet and flags exactly the bad cell: an empty h
   await expect(page.locator("#grid-1-1")).toHaveAttribute("data-bad", "true");
   await expect(page.locator("#grid-1-4")).toHaveText("2024-03-04");
   await expect(page.locator("#grid-0-5")).toHaveText("REGULAR label");
-  await expect(page.getByRole("button", { name: t("import.sheet.problems", { count: 1 }) })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: t("importEntry.problems", { count: 1 }) })).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("button", { name: t("import.preview") })).toHaveAttribute("aria-disabled", "true");
 });
 
@@ -115,17 +115,17 @@ test("the identity cell shows only the mask, starts empty when edited, and copie
 
 test("the problems filter shows only the rows the importer would refuse, and counts them", async () => {
   const { page } = mounted;
-  const grid = page.getByRole("grid", { name: t("import.sheet.title") });
-  await page.getByRole("button", { name: t("import.sheet.problems", { count: 1 }) }).click();
+  const grid = page.getByRole("grid", { name: t("importEntry.title") });
+  await page.getByRole("button", { name: t("importEntry.problems", { count: 1 }) }).click();
   await expect(grid).toHaveAttribute("aria-rowcount", "2");
-  await expect(grid.getByRole("row").nth(1)).toContainText(t("import.sheet.bad", { count: 1 }));
+  await expect(grid.getByRole("row").nth(1)).toContainText(t("importEntry.bad", { count: 1 }));
   const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`)).toEqual([]);
 });
 
 test("a row fixed in place under the filter stays in view until the filter is turned off; undo takes the fix back", async () => {
   const { page } = mounted;
-  const grid = page.getByRole("grid", { name: t("import.sheet.title") });
+  const grid = page.getByRole("grid", { name: t("importEntry.title") });
   await page.locator("#grid-0-1").click();
   await page.keyboard.press("Enter");
   await page.keyboard.type(citizen);
@@ -133,24 +133,24 @@ test("a row fixed in place under the filter stays in view until the filter is tu
   await expect(page.locator("[data-bad]")).toHaveCount(0);
   await expect(grid).toHaveAttribute("aria-rowcount", "2");
   await expect(page.locator("#grid-0-0")).toHaveText("Blake Synthetic");
-  await expect(page.getByRole("button", { name: t("import.sheet.problems", { count: 0 }) })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: t("import.sheet.all", { count: 2 }) }).click();
+  await expect(page.getByRole("button", { name: t("importEntry.problems", { count: 0 }) })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: t("importEntry.all", { count: 2 }) }).click();
   await expect(grid).toHaveAttribute("aria-rowcount", "4");
   await expect(page.getByRole("button", { name: t("import.preview") })).not.toHaveAttribute("aria-disabled", "true");
   await page.locator("#grid-0-0").click();
   await page.keyboard.press("Control+z");
   await expect(page.locator("#grid-1-1")).toHaveAttribute("data-bad", "true");
-  await page.getByRole("button", { name: t("import.sheet.undo") }).click();
-  await expect(page.getByRole("grid", { name: t("import.sheet.title") })).toHaveAttribute("aria-rowcount", "2");
+  await page.getByRole("button", { name: t("importEntry.undo") }).click();
+  await expect(page.getByRole("grid", { name: t("importEntry.title") })).toHaveAttribute("aria-rowcount", "2");
 });
 
 test("2,000 pasted people take one step and the grid draws only the rows in view", async () => {
   const { page } = mounted;
-  const grid = page.getByRole("grid", { name: t("import.sheet.title") });
+  const grid = page.getByRole("grid", { name: t("importEntry.title") });
   const lines = Array.from({ length: 2000 }, (_, i) => `Person ${i} Synthetic\t${withCheck(`8801011${String(i).padStart(5, "0")}`)}`);
   await paste("#grid-0-0", lines.join("\n"));
   await expect(grid).toHaveAttribute("aria-rowcount", "2002");
-  await expect(page.getByRole("button", { name: t("import.sheet.problems", { count: 0 }) })).toBeVisible();
+  await expect(page.getByRole("button", { name: t("importEntry.problems", { count: 0 }) })).toBeVisible();
   expect(await grid.getByRole("row").count()).toBeLessThan(80);
   await page.locator("#grid-0-0").click();
   await page.keyboard.press("ControlOrMeta+End");

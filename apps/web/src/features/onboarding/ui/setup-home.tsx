@@ -141,7 +141,7 @@ export function SetupHome({ c }: { c: Checklist }) {
           <>
             <FormDownload />
             <Link to="/people/import" className={buttonClass()}>{t("setup.action.import")}</Link>
-            <Link to="/people/import" search={{ mode: "sheet" }} className={buttonClass()}>{t("import.sheet.open")}</Link>
+            <Link to="/people/import" search={{ mode: "sheet" }} className={buttonClass()}>{t("importEntry.open")}</Link>
             {s.skippable && s.state !== "attention" && <Button variant="ghost" onClick={() => skip.mutate("employees")}>{t("setup.skip.employees")}</Button>}
           </>
         ) : s.key === "org" ? (
