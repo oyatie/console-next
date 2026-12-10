@@ -10079,9 +10079,16 @@ paths:
         apply completes what an interrupted one left, never twice. Call again with decisions until unsettled_rows is
         0; each call replaces the stored plan and its dry_run_digest.
 
-        IMPORT-2 (decisions #25, #26): identity is the employee number (or an alias of an earlier employee number), then the resident registration number
-        keyed hash, then namesakes as candidates only (matched_by); an employee number and an RRN naming two people is
-        identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A stated employment status is a
+        IMPORT-2 (decisions #25, #26): identity is the employee number (or an alias of an earlier employee number), then the resident or alien
+        registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates
+        rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are
+        candidates only when their stored number does not differ; an employee number and an RRN naming two people is
+        identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a
+        registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a
+        declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file
+        (field rrn). The hire date is optional: a new person without one comes in flagged (new_person.data_health_flags
+        missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file''s
+        hire date is deferred to a correction. A stated employment status is a
         setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date);
         unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule''s next
         number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned,
@@ -10129,6 +10136,9 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '503':
+          description: import_rrn_unavailable — the upload could not encrypt the file's registration numbers, so none were kept;
+            read the file again once encryption is available.
   /api/v1/employees/import/{run_id}/reconcile:
     get:
       tags:
@@ -48020,7 +48030,7 @@ components:
             properties:
               field:
                 type: string
-                x-extensible-enum: [org_unit, exit_date, employment_status, employment_type, employee_number, company]
+                x-extensible-enum: [org_unit, exit_date, employment_status, employment_type, employee_number, company, hire_date]
                 description: 'company (r3:worst-case-22): the file names a legal entity other than the person''s; routed entity_transfer.'
               from:
                 type: [string, 'null']
@@ -48061,8 +48071,9 @@ components:
                   type: string
                   format: date
             hire_date:
-              type: string
+              type: [string, 'null']
               format: date
+              description: 'null: the file gave none; the person comes in flagged missing_hire_date (data_health_flags).'
             exit_date:
               type: [string, 'null']
               format: date
@@ -48113,13 +48124,19 @@ components:
               type: string
               enum: [RRN, ARC, DOMESTIC_RESIDENCE, NOT_ISSUED]
               description: Resolved legal identity document type for the created employee.
+            data_health_flags:
+              type: array
+              items:
+                type: string
+                x-extensible-enum: [missing_hire_date]
+              description: Non-blocking gaps the person comes in with, to fill in later.
         refusal_code:
           type: string
           x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
             workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
             exit_date_required, leave_start_required, leave_type_unmapped, leave_return_required,
             not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
-            id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid]
+            id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
         refusal_field:
           type: string
           x-extensible-enum: [employee_number, name, hire_date, exit_date, birth_date, worksite_name, rrn, id_type, employment_status,

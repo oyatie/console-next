@@ -35,13 +35,17 @@ pub(super) fn status_of(
         .ok_or(UNMAPPED)
 }
 
-fn leave(row: &ImportRow, hire: time::Date, decisions: &Decisions) -> Result<SetupLeave, Refusal> {
+fn leave(
+    row: &ImportRow,
+    hire: Option<time::Date>,
+    decisions: &Decisions,
+) -> Result<SetupLeave, Refusal> {
     let raw = row
         .leave_start_date
         .as_deref()
         .ok_or(("leave_start_required", "leave_start_date"))?;
     let start = match parse_import_date_checked(raw) {
-        Ok(start) if start >= hire => start,
+        Ok(start) if hire.is_none_or(|hire| start >= hire) => start,
         Err(DateParseError::TwoDigitYear) => return Err(("two_digit_year", "leave_start_date")),
         _ => return Err(("invalid_date", "leave_start_date")),
     };
@@ -84,22 +88,29 @@ fn leave(row: &ImportRow, hire: time::Date, decisions: &Decisions) -> Result<Set
 /// payroll.
 pub(super) fn new_status(
     row: &ImportRow,
-    (hire, exit): (time::Date, Option<time::Date>),
+    (hire, exit): (Option<time::Date>, Option<time::Date>),
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> Result<(&'static str, Option<SetupLeave>), Refusal> {
     const CONFLICT: Refusal = ("status_conflict", "employment_status");
-    if exit.is_some_and(|exit| exit < hire) {
+    if let (Some(hire), Some(exit)) = (hire, exit)
+        && exit < hire
+    {
         return Err(("invalid_date", "exit_date"));
     }
-    let future = hire > facts.today;
+    let future = hire.is_some_and(|hire| hire > facts.today);
     let status = match (status_of(row, decisions)?, exit) {
+        // A former employee is a closed period: it cannot end without a start.
+        (None | Some("EXITED"), Some(_)) if hire.is_none() => {
+            return Err(("hire_date_required", "hire_date"));
+        }
         (None | Some("EXITED"), Some(_)) => "EXITED",
         (Some("EXITED"), None) => return Err(("exit_date_required", "exit_date")),
         (Some(_), Some(_)) => return Err(CONFLICT),
         (None, None) if future => "PRE_HIRE",
         (None, None) => "ACTIVE",
-        (Some("PRE_HIRE"), None) if future => "PRE_HIRE",
+        // A pending hire whose first day is not known yet stays pending.
+        (Some("PRE_HIRE"), None) if future || hire.is_none() => "PRE_HIRE",
         (Some(status @ ("ACTIVE" | "ON_LEAVE")), None) if !future => status,
         // r3:hire-19: employed with a future hire date, answered "as a pending hire".
         (Some("ACTIVE"), None)

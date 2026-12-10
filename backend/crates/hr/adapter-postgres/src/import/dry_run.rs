@@ -87,6 +87,41 @@ pub async fn plan_run(
     let planned = plan_rows(&rows, &facts, decisions);
     Ok((stored, rows, planned))
 }
+/// A run whose registration number column could not be sealed at upload kept
+/// none of those numbers: planning it would match and create people without
+/// them, so it is refused until the file is read again with the vault up.
+///
+/// # Errors
+/// 503 `import_rrn_unavailable`; a database fault.
+pub async fn refuse_unsealed_identities(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+    run_id: Uuid,
+) -> Result<(), HrError> {
+    let dropped: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM data_import_runs r \
+           CROSS JOIN LATERAL jsonb_array_elements(COALESCE(r.mapping_profile->'notes', '[]')) n \
+         WHERE r.org_id = $1 AND r.id = $2 AND n->>'reason' = 'rrn_unavailable')",
+    )
+    .bind(org_uuid)
+    .bind(run_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if dropped {
+        return Err(HrError {
+            errors: None,
+            status: http::StatusCode::SERVICE_UNAVAILABLE,
+            code: "import_rrn_unavailable",
+            message:
+                "the registration numbers of this file could not be encrypted, so none were kept; \
+                      read the file again once encryption is available"
+                    .to_owned(),
+            refusals: None,
+        });
+    }
+    Ok(())
+}
+
 /// sha-256 of the planned rows as the dry run returned them.
 pub fn plan_digest(rows: &[PlannedRow]) -> Result<String, HrError> {
     let bytes = serde_json::to_vec(rows)
@@ -253,6 +288,7 @@ impl HrService {
                 refuse_while_running(tx, org_uuid, run_id).await?;
                 require_row_limit(tx, org_uuid, run_id).await?;
                 crate::import::header::validate_run_mapping_profile(tx, org_uuid, run_id).await?;
+                refuse_unsealed_identities(tx, org_uuid, run_id).await?;
                 let mut operator = request.decisions;
                 if operator.cells.is_empty() {
                     operator.cells =

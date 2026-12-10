@@ -145,6 +145,16 @@ pub(super) fn existing(
         });
     }
     deferred.extend(status_and_number(row, person, decisions));
+    // A person who came in without a hire date gets it through a correction, which
+    // re-dates the employment; the import only names it.
+    if let Some(hire) = hire.filter(|_| person.period_starts.is_empty()) {
+        deferred.push(Deferred {
+            field: "hire_date",
+            from: None,
+            to: Some(hire.to_string()),
+            route: "correction",
+        });
+    }
     match (person.status.as_str(), &row.exit_date) {
         ("EXITED", None) => deferred.push(Deferred {
             field: "employment_status",

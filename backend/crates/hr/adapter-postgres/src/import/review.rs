@@ -154,14 +154,15 @@ pub async fn review_of(
         let Some(person) = &plan.new_person else {
             continue;
         };
-        let Some(workplace) = person.workplace_id else {
+        let (Some(workplace), Some(raw_hire)) = (person.workplace_id, person.hire_date.as_deref())
+        else {
             continue;
         };
         let opened: Option<time::Date> = sqlx::query_scalar("SELECT entity_workplace_opens_on($1)")
             .bind(workplace)
             .fetch_one(tx.as_mut())
             .await?;
-        let hire = console_hr_domain::text::parse_yyyy_mm_dd(&person.hire_date)?;
+        let hire = console_hr_domain::text::parse_yyyy_mm_dd(raw_hire)?;
         if let Some(opened) = opened.filter(|opened| hire < *opened) {
             queue
                 .items

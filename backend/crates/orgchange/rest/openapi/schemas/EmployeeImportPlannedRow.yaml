@@ -44,7 +44,7 @@ properties:
       properties:
         field:
           type: string
-          x-extensible-enum: [org_unit, exit_date, employment_status, employment_type, employee_number, company]
+          x-extensible-enum: [org_unit, exit_date, employment_status, employment_type, employee_number, company, hire_date]
           description: 'company (r3:worst-case-22): the file names a legal entity other than the person''s; routed entity_transfer.'
         from:
           type: [string, 'null']
@@ -85,8 +85,9 @@ properties:
             type: string
             format: date
       hire_date:
-        type: string
+        type: [string, 'null']
         format: date
+        description: 'null: the file gave none; the person comes in flagged missing_hire_date (data_health_flags).'
       exit_date:
         type: [string, 'null']
         format: date
@@ -137,13 +138,19 @@ properties:
         type: string
         enum: [RRN, ARC, DOMESTIC_RESIDENCE, NOT_ISSUED]
         description: Resolved legal identity document type for the created employee.
+      data_health_flags:
+        type: array
+        items:
+          type: string
+          x-extensible-enum: [missing_hire_date]
+        description: Non-blocking gaps the person comes in with, to fill in later.
   refusal_code:
     type: string
     x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
       workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
       exit_date_required, leave_start_required, leave_type_unmapped, leave_return_required,
       not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
-      id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid]
+      id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
   refusal_field:
     type: string
     x-extensible-enum: [employee_number, name, hire_date, exit_date, birth_date, worksite_name, rrn, id_type, employment_status,

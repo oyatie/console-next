@@ -140,7 +140,8 @@ pub struct NewPerson {
     /// `None`: the next tenant number is assigned at apply.
     pub employee_number: Option<String>,
     pub status: &'static str,
-    pub hire_date: String,
+    /// `None`: the file gave no hire date; the person comes in flagged `missing_hire_date`.
+    pub hire_date: Option<String>,
     pub exit_date: Option<String>,
     pub birth_date: Option<String>,
     pub org_unit: Option<String>,
@@ -179,6 +180,9 @@ pub struct NewPerson {
     pub probation_end_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id_type: Option<String>,
+    /// Non-blocking data-health flags of the planned person (`missing_hire_date`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub data_health_flags: Vec<&'static str>,
 }
 
 /// The per-row result of the dry run. `outcome` is one of `insert`, `update`,

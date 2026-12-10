@@ -18,6 +18,8 @@ pub(super) fn row(key: &str, number: Option<&str>, name: &str) -> ImportRow {
         hire_date: Some("2024-03-04".into()),
         org_unit: Some("인사팀".into()),
         position: Some("사원".into()),
+        // Every new person needs a registration number: a distinct one per row key.
+        rrn_hmac_v2: Some(format!("rrn:{key}").into_bytes()),
         ..ImportRow::default()
     }
 }
@@ -182,27 +184,54 @@ fn a_row_without_a_number_waits_for_the_operator_when_a_namesake_exists() {
 }
 
 #[test]
-fn a_new_person_needs_a_date_and_one_unit() {
-    let world = World::new(vec![]);
+fn a_new_person_without_a_hire_date_comes_in_flagged_and_still_bound_to_its_unit() {
+    let mut world = World::new(vec![]);
+    let unit = world.units["인사팀"][0];
+    let workplace = Uuid::new_v4();
+    world.unit_workplaces.insert(unit, workplace);
     let mut undated = row("a", Some("E-1"), "김일");
     undated.hire_date = None;
+    let mut undated_pre_hire = row("p", Some("E-9"), "김예정");
+    undated_pre_hire.hire_date = None;
+    undated_pre_hire.status = Some("입사예정".into());
     let mut garbled = row("b", Some("E-2"), "김이");
     garbled.hire_date = Some("내년 봄".into());
     let mut elsewhere = row("c", Some("E-3"), "김삼");
     elsewhere.org_unit = Some("없는팀".into());
     let plan = world.plan(
-        &[undated, garbled, elsewhere.clone()],
+        &[undated, undated_pre_hire, garbled, elsewhere.clone()],
         &Decisions::default(),
     );
-    assert_eq!(plan[0].refusal_code, Some("hire_date_required"));
+    assert_eq!(plan[0].outcome, "insert");
+    let admitted = plan[0].new_person.as_ref().unwrap();
+    assert_eq!(admitted.hire_date, None);
+    assert_eq!(admitted.status, "ACTIVE");
+    assert_eq!(admitted.data_health_flags, vec!["missing_hire_date"]);
+    // Still bound to its department and placed at the department's workplace.
     assert_eq!(
-        (plan[1].refusal_code, plan[1].refusal_field),
+        (admitted.org_unit_id, admitted.workplace_id),
+        (Some(unit), Some(workplace))
+    );
+    assert_eq!(admitted.unplaced_reason, None);
+    let mut undated_former = row("f", Some("E-8"), "김전");
+    undated_former.hire_date = None;
+    undated_former.exit_date = Some("2025-12-31".into());
+    let former = &world.plan(&[undated_former], &Decisions::default())[0];
+    assert_eq!(
+        (former.refusal_code, former.refusal_field),
+        (Some("hire_date_required"), Some("hire_date"))
+    );
+    let pre_hire = plan[1].new_person.as_ref().unwrap();
+    assert_eq!((plan[1].outcome, pre_hire.status), ("insert", "PRE_HIRE"));
+    assert_eq!(pre_hire.data_health_flags, vec!["missing_hire_date"]);
+    assert_eq!(
+        (plan[2].refusal_code, plan[2].refusal_field),
         (Some("invalid_date"), Some("hire_date"))
     );
     // An unknown unit is no question that blocks apply: unplaced, name kept.
-    let unplaced = plan[2].new_person.as_ref().unwrap();
+    let unplaced = plan[3].new_person.as_ref().unwrap();
     assert_eq!(
-        (plan[2].outcome, plan[2].unit_name.as_deref()),
+        (plan[3].outcome, plan[3].unit_name.as_deref()),
         ("insert", Some("없는팀"))
     );
     assert_eq!(

@@ -20,6 +20,7 @@ use sqlx::Postgres;
 use uuid::Uuid;
 
 use crate::HrError;
+use crate::clock::today_kst;
 use crate::digest::sha256_hex;
 use crate::lifecycle::title_reason::coded;
 
@@ -159,7 +160,12 @@ async fn place(
     for (employee, person) in people {
         let workplace = Uuid::parse_str(person["workplace_id"].as_str().unwrap_or_default())
             .map_err(|_| HrError::internal("stored import plan has a malformed workplace id"))?;
-        let hire = parse_yyyy_mm_dd(person["hire_date"].as_str().unwrap_or_default())?;
+        // Without a hire date the placement starts on the day of the apply, as the
+        // employment the settle opens does; the date stays flagged until filled in.
+        let hire = match person["hire_date"].as_str() {
+            Some(day) => parse_yyyy_mm_dd(day)?,
+            None => today_kst(),
+        };
         hires.push((*employee, workplace, hire));
     }
     let assigned = hire_all_in_tx(tx.as_mut(), org, actor, &hires)

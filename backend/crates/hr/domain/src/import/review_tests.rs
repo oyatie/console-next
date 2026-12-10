@@ -38,7 +38,7 @@ fn new_person(number: Option<&str>) -> NewPerson {
     NewPerson {
         employee_number: number.map(Into::into),
         status: "ACTIVE",
-        hire_date: "2024-01-01".into(),
+        hire_date: Some("2024-01-01".into()),
         exit_date: None,
         birth_date: None,
         org_unit: None,
@@ -54,6 +54,7 @@ fn new_person(number: Option<&str>) -> NewPerson {
         contract_end_date: None,
         probation_end_date: None,
         id_type: None,
+        data_health_flags: Vec::new(),
     }
 }
 

@@ -146,6 +146,7 @@ fn two_digit_year_surfaces_inline_cell_repair_and_resolves() {
     };
 
     let mut row = empty_row("r1");
+    row.has_rrn = true;
     row.birth_date = Some("90-01-01".into());
     let planned = plan_rows(&[row.clone()], &facts, &Decisions::default());
     assert_eq!(planned[0].outcome, "refused");
@@ -197,6 +198,7 @@ fn domestic_residence_and_foreigner_reg_pairs_validate_cleanly() {
     };
 
     let mut ok_row = empty_row("r1");
+    ok_row.has_rrn = true;
     ok_row.hire_date = Some("2025-01-01".into());
     ok_row.id_type = Some("DOMESTIC_RESIDENCE".into());
     ok_row.inferred_id_type = Some("ARC".into());
@@ -211,6 +213,7 @@ fn domestic_residence_and_foreigner_reg_pairs_validate_cleanly() {
     );
 
     let mut alias_row = empty_row("r2");
+    alias_row.has_rrn = true;
     alias_row.hire_date = Some("2025-01-01".into());
     alias_row.id_type = Some("FOREIGNER_REG".into());
     alias_row.inferred_id_type = Some("ARC".into());
