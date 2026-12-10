@@ -136,6 +136,7 @@ async fn send_language(
             ("CONSOLE_JWT_AUDIENCE", super::AUDIENCE.to_owned()),
             ("CONSOLE_JWT_PUBLIC_KEY_PEM", keys.public_pem.clone()),
             ("CONSOLE_JWT_PRIVATE_KEY_PEM", keys.private_pem.clone()),
+            ("CONSOLE_RELEASE_TOGGLES", "notification-center".to_owned()),
             ("CONSOLE_WEBAUTHN_RP_ID", "example.com".to_owned()),
             (
                 "CONSOLE_WEBAUTHN_RP_ORIGIN",

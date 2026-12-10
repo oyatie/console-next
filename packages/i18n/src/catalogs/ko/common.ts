@@ -116,6 +116,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.audit.export.identity_mismatch": "권한 정보가 현재 로그인한 계정과 일치하지 않습니다. 화면을 새로 고친 뒤 다시 시도하십시오.",
   "common.failed.code.audit.export.scope_empty": "감사 로그를 내보낼 수 있는 활성 접근 범위가 없습니다. 관리자에게 권한을 요청하십시오.",
   "common.failed.code.audit.export.forbidden": "감사 로그를 내보낼 권한이 없습니다. 관리자에게 전사 감사 로그 내보내기 권한을 요청하십시오.",
+  "common.failed.code.feature_not_released": "이 기능은 아직 이 서비스에서 제공되지 않습니다.",
   "common.inviteLink": "초대 링크",
   "common.copyInviteLink": "링크 복사",
   "common.inviteLinkCopied": "초대 링크를 복사했습니다",

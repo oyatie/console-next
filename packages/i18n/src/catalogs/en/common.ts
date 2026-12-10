@@ -115,6 +115,7 @@ export const enCommon = {
   "common.failed.code.audit.export.identity_mismatch": "Your authorization snapshot did not match the signed-in account. Reload the page and try again.",
   "common.failed.code.audit.export.scope_empty": "Your account holds no active scope for audit export. Ask an administrator for access.",
   "common.failed.code.audit.export.forbidden": "You do not have permission to export audit logs. Ask an administrator for whole-company audit export access.",
+  "common.failed.code.feature_not_released": "This feature is not available on this service yet.",
   "common.inviteLink": "Invite link",
   "common.copyInviteLink": "Copy link",
   "common.inviteLinkCopied": "Invite link copied",

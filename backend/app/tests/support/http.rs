@@ -307,6 +307,8 @@ pub fn app_state(runtime: PgPool, leave_command: PgPool, keys: &(String, String)
         ("CONSOLE_JWT_AUDIENCE", AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", keys.1.clone()),
         ("CONSOLE_JWT_PRIVATE_KEY_PEM", keys.0.clone()),
+        // The integrity screen's triage write stays closed until it is released.
+        ("CONSOLE_RELEASE_TOGGLES", "integrity-findings".to_owned()),
         ("CONSOLE_WEBAUTHN_RP_ID", "example.com".to_owned()),
         (
             "CONSOLE_WEBAUTHN_RP_ORIGIN",

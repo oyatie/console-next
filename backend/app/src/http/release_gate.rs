@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Release toggles hide an unreleased screen in the SPA; this gate keeps that
+//! screen's new writes closed on the server too. A write listed in
+//! [`GATED_WRITES`] answers 403 `feature_not_released` to an authenticated
+//! caller until one of its toggles is on. An unauthenticated request passes on
+//! to the route's own authentication, so it still answers 401. Reads stay open
+//! behind their own authorization.
+
+use axum::Router;
+use axum::extract::{MatchedPath, Request};
+use axum::http::StatusCode;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use console_platform_access::AccessService;
+use console_platform_authz::access::Domain;
+use serde_json::json;
+
+use crate::state::{AppState, DatabaseDependency};
+
+pub const RELEASE_GATE_CODE: &str = "feature_not_released";
+
+/// (method, route template as mounted, toggle). A write with several rows is
+/// open while any of its toggles is on.
+pub const GATED_WRITES: &[(&str, &str, &str)] = &[
+    (
+        "POST",
+        "/api/v1/attendance/batches/import",
+        "attendance-punch-import",
+    ),
+    (
+        "PUT",
+        "/api/v1/employees/{id}/roster-fields",
+        "hr-custom-fields",
+    ),
+    (
+        "POST",
+        "/api/v1/integrity/findings/{id}/triage",
+        "integrity-findings",
+    ),
+    (
+        "POST",
+        "/api/v1/me/action-inbox/items/{id}/comments",
+        "inbox-comments",
+    ),
+    (
+        "DELETE",
+        "/api/v1/me/action-inbox/items/{id}/comments/{comment_id}",
+        "inbox-comments",
+    ),
+    (
+        "PUT",
+        "/api/v1/me/notification-policies",
+        "notification-center",
+    ),
+    (
+        "DELETE",
+        "/api/v1/me/notification-policies/{id}",
+        "notification-center",
+    ),
+    (
+        "POST",
+        "/api/v1/me/notifications/read-all",
+        "notification-center",
+    ),
+    (
+        "POST",
+        "/api/v1/me/notifications/read-all",
+        "notifications-bell",
+    ),
+    (
+        "POST",
+        "/api/v1/me/notifications/{id}/read",
+        "notification-center",
+    ),
+    (
+        "POST",
+        "/api/v1/me/notifications/{id}/read",
+        "notifications-bell",
+    ),
+    (
+        "POST",
+        "/api/v1/me/notifications/{id}/unread",
+        "notification-center",
+    ),
+    (
+        "PUT",
+        "/api/v1/onboarding/steps/{key}/owner",
+        "setup-step-owners",
+    ),
+    (
+        "POST",
+        "/api/v1/org-structure/units/{orgUnitId}/reactivate",
+        "org-unit-reactivate",
+    ),
+];
+
+/// (role-line domain, toggle). The release before these domains fails to list
+/// roles holding a line it cannot parse, so no role takes one until its screen
+/// is released.
+pub(crate) const GATED_DOMAINS: &[(Domain, &str)] = &[
+    (Domain::Integrity, "integrity-findings"),
+    (Domain::Leave, "leave-approval-grants"),
+];
+
+/// The gated writes none of whose toggles is on.
+pub(crate) fn closed_writes(released: &[String]) -> Vec<(&'static str, &'static str)> {
+    let on = |m: &str, p: &str| {
+        GATED_WRITES
+            .iter()
+            .any(|(m2, p2, t)| *m2 == m && *p2 == p && released.iter().any(|r| r == t))
+    };
+    let mut closed = Vec::new();
+    for (m, p, _) in GATED_WRITES {
+        if !on(m, p) && !closed.contains(&(*m, *p)) {
+            closed.push((*m, *p));
+        }
+    }
+    closed
+}
+
+/// The role-line domains whose toggle is off.
+pub(crate) fn held_domains(released: &[String]) -> Vec<Domain> {
+    GATED_DOMAINS
+        .iter()
+        .filter(|(_, t)| !released.iter().any(|r| r == t))
+        .map(|(d, _)| *d)
+        .collect()
+}
+
+pub(crate) fn hold_domains(service: AccessService, state: &AppState) -> AccessService {
+    service.with_held_domains(held_domains(&state.config.release_toggles))
+}
+
+pub(crate) fn with_release_gate(router: Router, state: &AppState) -> Router {
+    let closed = closed_writes(&state.config.release_toggles);
+    let (DatabaseDependency::Postgres(pool), Some(verifier)) =
+        (&state.database, state.jwt_verifier.clone())
+    else {
+        return router;
+    };
+    if closed.is_empty() {
+        return router;
+    }
+    let pool = pool.clone();
+    router.layer(axum::middleware::from_fn(
+        move |request: Request, next: Next| {
+            let (closed, pool, verifier) = (closed.clone(), pool.clone(), verifier.clone());
+            async move {
+                let gated = request
+                    .extensions()
+                    .get::<MatchedPath>()
+                    .is_some_and(|path| {
+                        closed.contains(&(request.method().as_str(), path.as_str()))
+                    });
+                // The route's own authentication answers a caller this cannot resolve.
+                if !gated
+                    || console_platform_request_context::resolve_principal(
+                        &verifier,
+                        &pool,
+                        request.headers(),
+                    )
+                    .await
+                    .is_err()
+                {
+                    return next.run(request).await;
+                }
+                refusal()
+            }
+        },
+    ))
+}
+
+fn refusal() -> Response {
+    let body = json!({ "error": { "code": RELEASE_GATE_CODE, "message": "this feature is not released on this deployment" } });
+    (StatusCode::FORBIDDEN, axum::Json(body)).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{closed_writes, held_domains};
+    use console_platform_authz::access::Domain;
+
+    #[test]
+    fn a_write_with_two_toggles_stays_open_while_either_is_on() {
+        let read_all = ("POST", "/api/v1/me/notifications/read-all");
+        let unread = ("POST", "/api/v1/me/notifications/{id}/unread");
+        assert!(closed_writes(&[]).contains(&read_all));
+        let bell = ["notifications-bell".to_owned()];
+        assert!(!closed_writes(&bell).contains(&read_all));
+        assert!(
+            closed_writes(&bell).contains(&unread),
+            "unread is the center's alone"
+        );
+        assert!(
+            closed_writes(&["notification-center".to_owned()])
+                .iter()
+                .all(|(_, p)| !p.starts_with("/api/v1/me/notification"))
+        );
+        let closed = closed_writes(&[]);
+        assert_eq!(
+            closed.len(),
+            closed
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            "one entry per write"
+        );
+    }
+
+    #[test]
+    fn a_domain_is_held_until_its_toggle_is_on() {
+        assert_eq!(held_domains(&[]), [Domain::Integrity, Domain::Leave]);
+        assert_eq!(
+            held_domains(&["leave-approval-grants".to_owned()]),
+            [Domain::Integrity]
+        );
+    }
+}

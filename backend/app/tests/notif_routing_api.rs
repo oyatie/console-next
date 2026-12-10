@@ -354,6 +354,7 @@ fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_a
         ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
         ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_key_pem),
+        ("CONSOLE_RELEASE_TOGGLES", "notification-center".to_owned()),
     ])?;
     AppState::new(config, DatabaseDependency::Postgres(pool))
 }
