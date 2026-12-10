@@ -8,7 +8,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
-const RECEIPT = "3명을 2026-12-11자로 전보했습니다";
+const RECEIPT = "3 people transferred as of 2026-12-11";
 type ReceiptStore = { bulkReceipt: { peek: () => unknown; clear: () => void } };
 beforeAll(async () => {
   await loadCatalog("ko");
