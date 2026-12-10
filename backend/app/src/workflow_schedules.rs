@@ -19,7 +19,9 @@
 //! an UPDATE guarded on `next_run_at = F`, so exactly one advance applies and
 //! a slot is never skipped or double-fired. A crash between start and advance
 //! re-runs the same fire next tick: the key collides (`SKIPPED`) and the
-//! advance still lands.
+//! advance still lands. Each fire is also claimed (a per-schedule try-lock)
+//! for its start and advance, so two pollers never drive the same run at once;
+//! a poller that cannot claim a fire leaves it to the holder.
 //!
 //! ## Catch-up policy
 //! `next_run_at` advances to the next occurrence AFTER `max(now, fire)`: a

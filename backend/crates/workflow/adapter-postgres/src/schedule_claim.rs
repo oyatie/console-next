@@ -6,13 +6,21 @@ use crate::{PgWorkflowRuntimeError, PgWorkflowRuntimeStore};
 
 /// A held schedule-fire claim: the lock ends with its transaction, on
 /// release, on drop, or when the connection closes.
+///
+/// shortcut: the claim's transaction is idle while the fire runs, so the
+/// runtime role's 30 s idle-in-transaction timeout ends a longer fire's claim
+/// early (the run key still keeps it to one run); move to a session lock on a
+/// dedicated connection if fires ever run that long.
 #[derive(Debug)]
 pub struct ScheduleFireClaim(sqlx::Transaction<'static, sqlx::Postgres>);
 
 impl ScheduleFireClaim {
     pub async fn release(self) {
-        // A failed rollback closes the connection, which ends the lock too.
-        let _ = self.0.rollback().await;
+        // A failed rollback closes the connection, which ends the lock too; it
+        // also means the server already ended the claim, so say so.
+        if let Err(err) = self.0.rollback().await {
+            tracing::warn!(error = %err, "workflow schedules: fire claim had already ended before release");
+        }
     }
 }
 
