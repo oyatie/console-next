@@ -9,7 +9,7 @@ import { ApprovalDecisionPanel } from "./approval-decision-panel";
 import { ApiError } from "../../../reference/authz/api";
 import { MAX_BULK_APPROVALS } from "../present";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
-import { BulkOutcome } from "./approvals-page";
+import { BulkOutcome } from "./bulk-outcome";
 
 beforeAll(async () => {
   await loadCatalog("ko");

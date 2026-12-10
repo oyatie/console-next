@@ -10,7 +10,6 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { announce } from "../../../lib/react/announce";
 import { useMarkActiveCachedQuery } from "../../../lib/react/cached-pages";
 import { useCommand } from "../../../lib/react/command";
-import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";
 import { modulesQuery } from "../../../reference/onboarding/api";
@@ -29,10 +28,11 @@ import {
   type BulkApprovalDecisionResult,
 } from "../api";
 import type { ApprovalBox } from "../domain/inbox";
-import { bulkEligible, bulkSelectAll, bulkToggle, decisionRefusalText } from "../present";
+import { bulkEligible, bulkSelectAll, bulkToggle } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
+import { BulkOutcome } from "./bulk-outcome";
 import { useDecisionOffered } from "./use-approval-decision";
 import { useApprovalsDesktop } from "./use-approvals-desktop";
 import s from "./approvals-page.module.css";
@@ -242,27 +242,6 @@ export function ApprovalsPage() {
         ...(selected ? [{ id: "selected", tone: "strong" as const, content: t("approvals.console.statusSelected", { doc: selected.document_no ?? selected.title }) }] : []),
       ] : null}
     />
-  );
-}
-
-/**
- * A bulk approval's failure (kept apart from the selection, so an uncertain outcome's check survives clearing it) and
- * what the server decided per item, naming refused items as the list showed them.
- */
-export function BulkOutcome({ error, receipt }: { error: unknown; receipt: { results: readonly BulkApprovalDecisionResult[]; names: Readonly<Record<string, string>> } | null }) {
-  const refused = receipt?.results.filter(r => r.status === "REFUSED") ?? [];
-  return (
-    <>
-      {error ? <CommandError error={error} /> : null}
-      {receipt ? (
-        <div role="status" className={s.bulkReceipt}>
-          <bdi>{t("approvals.bulk.receipt", { decided: receipt.results.length - refused.length, refused: refused.length })}</bdi>
-          {refused.map(r => (
-            <bdi key={r.id}>{t("approvals.bulk.refusedItem", { name: receipt.names[r.id] ?? t("approvals.document.title"), reason: r.error_code ? decisionRefusalText(r.error_code) : r.message ?? t("approvals.viewer.unavailable") })}</bdi>
-          ))}
-        </div>
-      ) : null}
-    </>
   );
 }
 
