@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { openTenant } from "./helpers/tenant";
-import { go } from "./flows";
+import { go, unique } from "./flows";
 import { expectAxe, fits } from "./a11y";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -20,13 +20,12 @@ test("a first-run tenant operator reaches the served settings pages from one hub
   ] as const;
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    const identity = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/users/me" && response.ok());
     await go(page, "/settings");
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { name: t("shell.link.settings"), exact: true })).toBeVisible();
     await expect(main.getByRole("link")).toHaveCount(rows.length);
-    const { sign_in_id } = await (await identity).json();
-    await expect(main.getByRole("region", { name: t("shell.settings.domain"), exact: true })).toContainText(sign_in_id.split("@")[1]);
+    // The default sign-in domain is the tenant's slug; the hub reads identity once, so no response is waited on.
+    await expect(main.getByRole("region", { name: t("shell.settings.domain"), exact: true })).toContainText(unique("settingshub"));
     await expect(main.getByRole("region", { name: t("identifiers.numbering.title"), exact: true })).toContainText(t("settingsHub.numbering.empty"));
     await expect(main.getByRole("region", { name: t("rosterFields.title"), exact: true })).toContainText(t("settingsHub.rosterFields.empty"));
     const approval = main.getByRole("region", { name: t("settingsHub.approval"), exact: true });
