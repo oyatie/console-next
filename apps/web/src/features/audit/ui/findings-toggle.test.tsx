@@ -13,7 +13,7 @@ vi.mock("react", async original => ({
 
 vi.mock("@tanstack/react-router", async original => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
-  Link: ({ children, to }: { children?: unknown; to?: string }) => createElement("a", { href: to ?? "/" }, children as never),
+  Link: ({ children, to }: { children?: unknown; to?: string }) => createElement("span", { "data-to": to ?? "/" }, children as never),
 }));
 
 afterEach(() => {
@@ -103,16 +103,17 @@ test("AccessGate keeps integrity findings in loading while toggles are unread an
   const toggles = await import("../../../lib/release-toggles");
   const { AccessGate } = await import("../../../reference/authz/ui/access-gate");
 
+  const secret = "secret";
   // Unread toggle list must stay loading so a released tenant never flashes a denial or 404.
   const pendingClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   const pendingHtml = renderToStaticMarkup(
-    createElement(
-      QueryClientProvider,
-      { client: pendingClient },
-      createElement(AccessGate, { servedCapability: "served_integrity_findings", layout: "list" }, createElement("span", null, "secret")),
-    ),
+    <QueryClientProvider client={pendingClient}>
+      <AccessGate servedCapability="served_integrity_findings" layout="list">
+        <span>{secret}</span>
+      </AccessGate>
+    </QueryClientProvider>,
   );
-  expect(pendingHtml).not.toContain("secret");
+  expect(pendingHtml).not.toContain(secret);
   expect(pendingHtml).not.toContain(i18n.t("common.read.notFound.title"));
   expect(pendingHtml).not.toContain("Request access");
   pendingClient.clear();
@@ -122,13 +123,13 @@ test("AccessGate keeps integrity findings in loading while toggles are unread an
   await toggles.releaseTogglesRead;
   const closedClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   const closedHtml = renderToStaticMarkup(
-    createElement(
-      QueryClientProvider,
-      { client: closedClient },
-      createElement(AccessGate, { servedCapability: "served_integrity_findings", layout: "list" }, createElement("span", null, "secret")),
-    ),
+    <QueryClientProvider client={closedClient}>
+      <AccessGate servedCapability="served_integrity_findings" layout="list">
+        <span>{secret}</span>
+      </AccessGate>
+    </QueryClientProvider>,
   );
-  expect(closedHtml).not.toContain("secret");
+  expect(closedHtml).not.toContain(secret);
   expect(closedHtml).toContain(i18n.t("common.read.notFound.title"));
   expect(closedHtml).not.toContain("Request access");
   closedClient.clear();
