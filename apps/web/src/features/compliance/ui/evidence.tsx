@@ -40,7 +40,7 @@ export function EvidenceWorklist() {
   const inspect = (id: string) => { select(id); setConfirm(false); setReceipt(false); command.reset(); };
   const resetFilter = () => { setPage(0); inspect(""); };
   return <Worklist q={q} head={{ title: t("compliance.evidence"), titleId: "evidence-bindings", actions: propose &&
-    <Link to="/compliance/evidence/new" className={buttonClass("primary")}>{t("compliance.propose")}</Link> }}
+    <Link to={"/compliance/evidence/new" as never} className={buttonClass("primary")}>{t("compliance.propose")}</Link> }}
     filters={<><Field label={t("compliance.status")} required={null}>{p => <SelectInput {...p} value={status ?? ""} onChange={e => {
       resetFilter(); setStatus(evidenceStates.find(s => s === e.target.value));
     }}><option value="">{t("compliance.allStates")}</option>{evidenceStates.map(s => <option key={s} value={s}>{evLabel(s)}</option>)}</SelectInput>}</Field>

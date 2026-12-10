@@ -63,7 +63,7 @@ test("the E2E route walk equals the router's static paths", () => {
   expect(router.routesByPath).toHaveProperty("/audit/access-log");
 });
 
-test("retired non-core verticals are absent from the default router tree", () => {
+test("modules outside the product scope are absent from the router tree", () => {
   for (const path of [
     "/support",
     "/work-orders",
