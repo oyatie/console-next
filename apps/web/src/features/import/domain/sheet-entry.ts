@@ -7,7 +7,7 @@ import { tsvCell } from "../../../lib/pure/sheet-text";
 import { pasteBlock } from "../../../ui/sheet-grid/paste";
 
 export type Form = components["schemas"]["EmployeeImportForm"];
-export type FormColumn = components["schemas"]["EmployeeImportFormColumn"];
+type FormColumn = components["schemas"]["EmployeeImportFormColumn"];
 export type SheetRow = { readonly id: string; readonly cells: Readonly<Record<string, string>> };
 /** The rows, the rows before each earlier edit (undo) and the next row number. */
 export type Sheet = { readonly rows: readonly SheetRow[]; readonly past: readonly (readonly SheetRow[])[]; readonly seq: number };
@@ -34,7 +34,7 @@ function strippedZero(whole: string) {
 }
 
 /** The 13 digits of a registration number the importer would read, or null: its shape and a real birth date. */
-export function parseRrn(text: string): string | null {
+function parseRrn(text: string): string | null {
   const trimmed = text.trim();
   const whole = trimmed.endsWith(".0") ? trimmed.slice(0, -2) : trimmed;
   const dash = whole.indexOf("-");
@@ -97,7 +97,7 @@ const optionOf = (c: FormColumn, v: string) =>
 const isMask = (v: string) => /•/.test(v) && /^[•\-\s]+$/.test(v);
 
 /** What a typed or pasted cell keeps: a choice as its value, a date as YYYY-MM-DD; null when it changes nothing (the mask). */
-export function readCell(c: FormColumn, text: string): string | null {
+function readCell(c: FormColumn, text: string): string | null {
   const v = text.trim();
   if (c.kind === "identity") return isMask(v) ? null : v;
   if (!v) return "";

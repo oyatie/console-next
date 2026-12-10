@@ -14,7 +14,7 @@ import { keptJob } from "../domain/job";
 import { mappingJson, type Mapping } from "../domain/mapping";
 import type { Sheet } from "../domain/sheet-entry";
 import { initialPicks, type Picks } from "../domain/steps";
-import { sheetDraft } from "./sheet-draft";
+import { clearSheetDraft } from "./use-sheet-draft";
 import type { Source } from "./upload-step";
 
 const route = getRouteApi("/app/people/import");
@@ -60,7 +60,7 @@ export function useImportWorkspace() {
     setReport(r);
     // The people typed into the sheet are in: the sheet is done with, its draft too. A file's apply leaves both.
     if (mode === "sheet") {
-      sheetDraft.write(null);
+      clearSheetDraft();
       setSheet(null);
     }
     void navigate({ to: "/people/import", search: { run: jobRun ?? preview!.run_id }, replace: true });

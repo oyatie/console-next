@@ -25,8 +25,8 @@ beforeAll(async () => {
       import { createElement as h, useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+      import { configure } from '@console/api';
       import { loadCatalog } from '@console/i18n';
-      import { formQuery } from '/apps/web/src/features/import/api.ts';
       import { SheetEntry } from '/apps/web/src/features/import/ui/sheet-entry.tsx';
       import '/apps/web/src/app.css';
       await loadCatalog('ko');
@@ -43,8 +43,11 @@ beforeAll(async () => {
           { key: 'employment_type', label: 'Employment type', header: 'Employment type', required: false, kind: 'choice', format: 'text', options: choice('REGULAR', 'CONTRACT') },
         ],
       };
+      window.fetch = async (input) => new URL(typeof input === 'string' ? input : input.url).pathname === '/api/v1/employees/import/form'
+        ? new Response(JSON.stringify(form), { status: 200, headers: { 'content-type': 'application/json' } })
+        : new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } });
+      configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
       const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-      client.setQueryData(formQuery.queryKey, form);
       function Harness() {
         const [sheet, setSheet] = useState(null);
         return h('main', null, h(SheetEntry, { sheet, onSheet: setSheet, onPreview: () => {} }));

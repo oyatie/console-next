@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
+import { useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2, Undo2 } from "lucide-react";
 import { t } from "@console/i18n";
@@ -21,11 +21,11 @@ import { formQuery, MAX_BYTES, preview } from "../api";
 import type { ImportPreview } from "../domain/contract";
 import { mappingJson, type Mapping } from "../domain/mapping";
 import {
-  addRow, change, draftText, fromDraft, isBlank, outsideCells, pasteRows, problemsOf, removeRows, shownText, undo, uploadOf,
+  addRow, change, isBlank, outsideCells, pasteRows, problemsOf, removeRows, shownText, undo, uploadOf,
   type Edit, type Form, type Problem, type Sheet, type SheetRow,
 } from "../domain/sheet-entry";
 import { refusalLabel, importError } from "../present";
-import { sheetDraft } from "./sheet-draft";
+import { useSheetDraft } from "./use-sheet-draft";
 import type { Source } from "./upload-step";
 import s from "./sheet-entry.module.css";
 
@@ -51,7 +51,7 @@ export function SheetEntry(props: Props) {
 }
 
 function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }) {
-  const restored = useMemo(() => fromDraft(form, sheetDraft.read()), [form]);
+  const { restored, kept: stored } = useSheetDraft(form, kept);
   const sheet = kept ?? restored;
   const update = (next: (current: Sheet) => Sheet) => onSheet((current) => next(current ?? restored));
   const problems = useMemo(() => problemsOf(form), [form]);
@@ -63,7 +63,6 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
   const badCells = useMemo(() => bad.reduce((n, r) => n + Object.keys(problems(r)).length, 0), [bad, problems]);
   const people = useMemo(() => sheet.rows.filter((r) => !isBlank(form, r)).length, [sheet.rows, form]);
   const shown = useMemo(() => (only ? sheet.rows.filter((r) => only.has(r.id)) : sheet.rows), [only, sheet.rows]);
-  useEffect(() => sheetDraft.write(draftText(form, sheet.rows)), [form, sheet.rows]);
 
   // The grid writes a gesture (a typed cell, a fill-down, a cleared range) one cell at a time: those writes land as one
   // change, so a 2,000-row fill is one render and one undo step.
@@ -142,7 +141,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
           <ToggleButton pressed={only === null} onClick={() => filter(false)}>{t("importEntry.all", { count: people })}</ToggleButton>
           <ToggleButton pressed={only !== null} onClick={() => filter(true)}>{t("importEntry.problems", { count: bad.length })}</ToggleButton>
         </div>
-        <p className="muted">{t("importEntry.draft")}</p>
+        <p className="muted">{t(stored ? "importEntry.draft" : "draft.unavailable")}</p>
         {notice && <Banner tone="warn" title={notice} />}
         {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Hears Ctrl/Cmd+Z from the grid inside it; the grid is the tab stop. */}
         <div className={s.wrap} onKeyDown={onKeyDown}>
