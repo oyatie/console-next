@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 /**
  * Which /api/v1 operations authFetch may send for a platform token. Under /api/v1/auth every operation serves both tiers
- * except TENANT_AUTH, whose handlers resolve a tenant principal and so answer a platform token with 401. Outside it only
- * PLATFORM_V1 serves one; any other /api/v1 route is a tenant route. The lists hold only what the guard reads, because
- * the client is in the first page every reader loads. tier-routes.test.ts pins them to the contract and to the handlers.
+ * except TENANT_AUTH, whose handlers resolve a tenant principal and so answer a platform token with 401. Outside it the
+ * guard sends only PLATFORM_V1 and refuses every other /api/v1 request; the FETCHED_DIRECTLY routes also serve a platform
+ * token, but never reach authFetch. The guard's lists hold only what it reads, because the client is in the first page
+ * every reader loads. tier-routes.test.ts pins them to the contract and to the handlers.
  */
 export const TENANT_AUTH = ["POST /api/v1/auth/admin/otp/issue", "POST /api/v1/auth/admin/credential-reset"];
 /** Published legal documents, readable by either tier. */
