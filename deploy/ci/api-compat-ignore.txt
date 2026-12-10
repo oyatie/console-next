@@ -52,3 +52,11 @@ POST /api/v1/location-consent/grant the response property `branch_id` became opt
 POST /api/v1/location-consent/suspend the response property `branch_id` became optional for the status `200`
 POST /api/v1/location-consent/resume the response property `branch_id` became optional for the status `200`
 POST /api/v1/location-consent/withdraw the response property `branch_id` became optional for the status `200`
+
+# Reviewed response widening: a planned new person's hire date is null when the
+# file gave none; the person comes in flagged missing_hire_date. Released web
+# clients never read new_person.hire_date (they show the row's cells and its
+# review items). backend/crates/hr/domain/src/import/plan_tests.rs covers it.
+# Keep this exact line; other properties and endpoints remain errors. Remove
+# when no supported released baseline declares the property non-nullable.
+POST /api/v1/employees/import/{run_id}/dry-run the response property `rows/items/new_person/hire_date` became nullable for the status `200`
