@@ -15,8 +15,7 @@
   /* At 1440 px the rows fit beside the Console's batch panel (a 1000 px column, as on its board) and above Classic's side
      cards; in a narrower column they scroll inside their frame. */
   .wrap :global(.table) { table-layout: fixed; min-width: 62rem; }
-  /* #, name, birth, number, type, place, start, phone, position, pay, save. The save holds its word and a Ctrl+↵ cap
-     at the table's least width. */
+  /* #, name, birth, number, type, place, start, phone, position, pay, save, wide enough for its Ctrl+↵ cap. */
   .wrap :global(.table) th:nth-child(1) { width: 3.5%; }
   .wrap :global(.table) th:nth-child(2), .wrap :global(.table) th:nth-child(4), .wrap :global(.table) th:nth-child(10) { width: 8.5%; }
   .wrap :global(.table) th:nth-child(3), .wrap :global(.table) th:nth-child(7) { width: 9.5%; }

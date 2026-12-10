@@ -64,10 +64,7 @@ test("in both catalogs the row save's name starts with the word it shows", async
   }
 });
 
-// The Control cap is wider than the Command one. The columns are shares of the table, which never draws narrower than
-// its least width, so the tightest actions column is the one at that width: in a frame narrower than the table, as on
-// the Console page at 1440 px beside its batch panel, and here at 900 px. There and at 1440 px every control of the entry
-// row, and every cap's text, stays inside its own box with either cap, and the rows scroll no more with Ctrl than with ⌘.
+// The Ctrl cap is wider than ⌘, and the actions column is tightest at the table's least width, which 900 px reaches.
 const FIT_CASES = [1440, 900].flatMap(width => ["case=run", "case=run&look=console"].map(at => ({ width, at })));
 test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with either cap ($at)", async ({ width, at }) => {
   await page.setViewportSize({ width, height: 900 });
