@@ -1,4 +1,5 @@
-//! Who a row is, in order: the operator's pick, the employee number (current,
+//! Who a row is, in order: the operator's pick (unless the row's registration
+//! number names someone else on file), the employee number (current,
 //! then an alias of an earlier employee number), then the resident or alien
 //! registration number: one person on file with that number is that person, so
 //! a re-import updates rather than asks (the name must still agree, else
@@ -43,7 +44,19 @@ pub(super) fn identify<'a>(
     pick: Option<Option<uuid::Uuid>>,
 ) -> Identity<'a> {
     let people = facts.people;
+    let by_rrn: Vec<&OnFile> = people
+        .iter()
+        .filter(|p| row.matches_person_rrn(p) == Some(true))
+        .collect();
     if let Some(pick) = pick {
+        // A pick never overrides a registration number on file: picking anyone else (or someone
+        // new) for a number that names a person is a conflict, not a second holder of the number.
+        if by_rrn.iter().any(|p| pick != Some(p.id)) {
+            return Identity::Settled(Box::new(PlannedRow {
+                candidates: by_rrn.iter().map(|p| candidate(p, "rrn")).collect(),
+                ..refused(base, "identity_conflict", "rrn")
+            }));
+        }
         return match pick {
             Some(id) => match people.iter().find(|p| p.id == id) {
                 Some(person) => Identity::Known(person, "pick"),
@@ -69,10 +82,6 @@ pub(super) fn identify<'a>(
                     .map(|p| (p, "alias"))
             })
     });
-    let by_rrn: Vec<&OnFile> = people
-        .iter()
-        .filter(|p| row.matches_person_rrn(p) == Some(true))
-        .collect();
     match (by_number, by_rrn.as_slice()) {
         (Some((person, how)), others) if others.iter().all(|o| o.id == person.id) => {
             Identity::Known(person, how)

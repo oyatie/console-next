@@ -3,7 +3,7 @@
 //! registration number; a mismatch is the operator's; a re-import of the same file asks nothing.
 
 use super::{World, person, row};
-use crate::import::plan::Decisions;
+use crate::import::plan::{Decisions, IdentityPick};
 
 fn hashed(n: u8) -> Option<Vec<u8>> {
     Some(vec![n; 32])
@@ -52,14 +52,16 @@ fn a_registration_number_under_another_name_is_a_mismatch_for_the_operator() {
     let mut other = person("E-3", "Park Sam", "ACTIVE");
     other.rrn_hmac = hashed(3);
     let world = World::new(vec![sealed, other]);
-    // A typo in the name, and two rows whose numbers were swapped.
+    // A typo in the name (one file), and two rows whose numbers were swapped (another file): a
+    // file never holds one number twice, the sealer refuses that as a duplicate.
     let mut renamed = row("a", None, "Lee Yisam");
     renamed.rrn_hmac = hashed(2);
     let mut swapped = row("b", None, "Park Sam");
     swapped.rrn_hmac = hashed(2);
     let mut swapped_back = row("c", None, "Lee Yi");
     swapped_back.rrn_hmac = hashed(3);
-    let plan = world.plan(&[renamed, swapped, swapped_back], &Decisions::default());
+    let mut plan = world.plan(&[renamed], &Decisions::default());
+    plan.extend(world.plan(&[swapped, swapped_back], &Decisions::default()));
     for (planned, person) in plan.iter().zip([0, 0, 1]) {
         assert_eq!(
             (planned.outcome, planned.refusal_code, planned.refusal_field),
@@ -214,4 +216,40 @@ fn a_hire_date_for_someone_on_file_without_one_is_a_correction_not_a_write() {
             .collect::<Vec<_>>(),
         [("hire_date", Some("2024-03-04"), "correction")]
     );
+}
+
+#[test]
+fn a_pick_never_overrides_a_registration_number_on_file() {
+    let mut sealed = person("E-2", "Lee Yi", "ACTIVE");
+    sealed.rrn_hmac = hashed(2);
+    let world = World::new(vec![sealed, person("E-3", "Park Sam", "ACTIVE")]);
+    let mut numbered = row("a", None, "Lee Yi");
+    numbered.rrn_hmac = hashed(2);
+    let picked = |employee_id| {
+        let mut decisions = Decisions::default();
+        decisions
+            .identity
+            .insert("a".into(), IdentityPick { employee_id });
+        world
+            .plan(std::slice::from_ref(&numbered), &decisions)
+            .remove(0)
+    };
+    // Picked as new, or as someone else, after typing a number that belongs to a person on file.
+    for planned in [picked(None), picked(Some(world.people[1].id))] {
+        assert_eq!(
+            (planned.outcome, planned.refusal_code, planned.refusal_field),
+            ("refused", Some("identity_conflict"), Some("rrn"))
+        );
+        assert_eq!(
+            planned
+                .candidates
+                .iter()
+                .map(|c| c.employee_id)
+                .collect::<Vec<_>>(),
+            [world.people[0].id]
+        );
+    }
+    // Picking the person the number names stands.
+    let same = picked(Some(world.people[0].id));
+    assert_eq!(same.employee_id, Some(world.people[0].id));
 }
