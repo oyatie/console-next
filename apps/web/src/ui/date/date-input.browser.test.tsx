@@ -195,8 +195,8 @@ test("a refused date shows one error, why it was refused, while that line is on 
 });
 
 // The field passes through the form's date for one render before its effects run, so these read the settled state once.
-const settled = async (page: Page) => {
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const settled = async () => {
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   return { shown: await page.getByRole("textbox", { name: /^Hire date/ }).inputValue(), form: await page.locator("[data-form-value]").getAttribute("data-form-value") };
 };
 
@@ -207,7 +207,7 @@ test("a form that clears a date as it moves the field's bounds gets nothing hand
   await input.blur();
   await expectElement(page.locator("[data-form-value]")).toHaveAttribute("data-form-value", "2026-11-12");
   await page.getByRole("button", { name: "Cleared with earlier dates" }).click();
-  expect(await settled(page)).toEqual({ shown: "", form: "" });
+  expect(await settled()).toEqual({ shown: "", form: "" });
 });
 
 test("a date the form sets as it moves the field's bounds wins over a refused date the field showed", async () => {
@@ -217,7 +217,7 @@ test("a date the form sets as it moves the field's bounds wins over a refused da
   await input.blur();
   await expectElement(page.getByRole("alert")).toHaveText(t("uiDate.outOfRange"));
   await page.getByRole("button", { name: "Set with earlier dates" }).click();
-  expect(await settled(page)).toEqual({ shown: fmtDateInput("2026-11-12"), form: "2026-11-12" });
+  expect(await settled()).toEqual({ shown: fmtDateInput("2026-11-12"), form: "2026-11-12" });
 });
 
 test("short-weekday DateInput reverts to formatted weekday on blur without editing", async () => {
