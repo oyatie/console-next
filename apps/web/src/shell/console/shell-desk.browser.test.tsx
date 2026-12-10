@@ -70,6 +70,7 @@ test("on a desktop an operator's chrome draws without the tenant reader's read",
   await openPhoneShell("LINKED", { width: 1440, operator: true });
   await page.locator("[data-workspace-tab]").first().waitFor();
   await expect.poll(() => page.locator("[data-console-shell] footer").count()).toBe(1);
+  expect(await page.evaluate(() => (window as { refusedTenantReads?: string[] }).refusedTenantReads ?? [])).toEqual([]);
 });
 
 const menu = () => page.getByRole("navigation", { name: t("shell.nav"), exact: true });
