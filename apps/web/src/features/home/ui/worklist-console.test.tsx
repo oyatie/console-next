@@ -227,8 +227,11 @@ test("Console /inbox does not link to itself", () => {
   expect(renderNode("/inbox", <InboxPage canOrgStructure={false} />)).not.toContain(t("home.inbox.viewInbox"));
 });
 
-test("the console home page is headed by the inbox title, not a greeting", () => {
-  expect(renderNode("/", <Home canOrgStructure={false} />).match(/<h1\b[^>]*>([^<]*)<\/h1>/)?.[1]).toBe(t("home.inbox.title"));
+test("the console home page is headed by the inbox title and links to change requests", () => {
+  const markup = renderNode("/", <Home canOrgStructure={false} />);
+  expect(markup.match(/<h1\b[^>]*>([^<]*)<\/h1>/)?.[1]).toBe(t("home.inbox.title"));
+  expect(markup).toContain(`href="/people/requests"`);
+  expect(markup).toContain(t("shell.link.requests"));
 });
 
 test("Console Worklist gates lower band reads for unpermitted users", () => {

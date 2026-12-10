@@ -48,7 +48,7 @@ export async function navFixture(engine = chromium, style: "console" = "console"
           const complete=useCommand({run:()=>skipStep('org'),invalidates:SETUP_READS});
           return React.createElement(React.Fragment,null,React.createElement(PageHead,{title:'Setup'}),React.createElement(Link,{to:'/setup/go-live'},'Start operations'),React.createElement(Link,{to:'/people/period-locks'},'Period locks'),React.createElement('button',{onClick:()=>complete.mutate()},'Complete setup'));
         }
-        const routes=paths.map(path=>createRoute({getParentRoute:()=>root,path,staticData:{access:'signed-in'},component:Fixture}));
+        const routes=paths.map(path=>createRoute({getParentRoute:()=>root,path,staticData:{access:path==='/settings'?{domain:'settings',level:'view'}:'signed-in'},component:Fixture}));
         const router=createRouter({routeTree:root.addChildren([...routes,createRoute({getParentRoute:()=>root,path:'/setup/go-live',staticData:{access:'signed-in'},component:GoLive})])});
         const client=new QueryClient({defaultOptions:{queries:{retry:false,retryOnMount:false,staleTime:Infinity}}});
         window.switchNavPrincipal=()=>{
@@ -70,7 +70,7 @@ export async function navFixture(engine = chromium, style: "console" = "console"
   await page.route(url => url.pathname.startsWith("/api/"), route => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/v1/onboarding/modules") return route.fulfill({ json: navModules(user.tenant!.phase) });
-    const json = path.endsWith("/token/refresh") ? token() : path === "/api/v1/users/me" ? user :
+    const json = path.endsWith("/token/refresh") ? token() : path === "/api/v1/release-toggles" ? { enabled: [] } : path === "/api/v1/users/me" ? user :
       path === "/api/v1/onboarding/checklist" ? operatingChecklist :
       path === "/api/v1/access/me" ? { account_id: user.id, is_ops: true, phase: user.tenant!.phase, as_of: user.created_at, entries: [] } :
       path === "/api/v1/me/authz" ? { capabilities: [] } :

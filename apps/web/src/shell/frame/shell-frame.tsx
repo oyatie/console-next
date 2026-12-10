@@ -217,7 +217,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     <a className="skip" href="#main">{t("shell.skip")}</a>
     {/* The bar's tenant is the remembered one until the reader's own read names it: a stored phase only badges the brand. */}
     <Layout platform={platform} restoring={restoring} pending={pending} tenantName={identity.data?.tenant?.name ?? savedRail.answer?.tenantName}
-      tenantPhase={identity.data?.tenant?.phase ?? phase ?? savedRail.answer?.context.phase} userProfile={profile} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
+      tenantPhase={displayed?.context.phase ?? identity.data?.tenant?.phase ?? phase ?? savedRail.answer?.context.phase} userProfile={profile} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
       navigationState={menuShown ? "ready" : !displayed && (supportOwnsFailure || railError) ? "failed" : "loading"} onSearch={() => setJump(true)}
       navigationNotice={!platform && !displayed ? (supportOwnsFailure
         ? <p role="status" className="muted">{t("shell.nav.failed")}</p>
@@ -241,7 +241,22 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
       </PageMain>
       {jump && (
         <Suspense fallback={null}>
-          <JumpPalette onClose={() => setJump(false)} />
+          <JumpPalette
+            onClose={() => setJump(false)}
+            canOpen={(to, host) => {
+              const route = router.routesByPath[to as keyof typeof router.routesByPath];
+              if (!route) return false;
+              const topLinks = menu.flatMap(g => g.links.map(l => l.to));
+              const allowedByMenu =
+                topLinks.includes(to) ||
+                (host !== undefined && topLinks.includes(host)) ||
+                (to.startsWith("/access/") && topLinks.includes("/access"));
+              if (menuShown && !allowedByMenu) return false;
+              const need = route.options.staticData?.access;
+              if (displayed && need && need !== "signed-in") return accessRefusal(displayed.access, need, destinations.served) === null;
+              return true;
+            }}
+          />
         </Suspense>
       )}
     </Layout>

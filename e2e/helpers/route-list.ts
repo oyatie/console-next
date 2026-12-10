@@ -58,6 +58,7 @@ const paths = [
   "/people",
   "/people/$id",
   "/people/$id/identifiers",
+  "/people/appointments",
   "/people/bulk",
   "/people/certificates",
   "/people/certificates/$certificateId",

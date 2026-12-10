@@ -297,7 +297,7 @@ test("Console /payroll distinguishes 403 refusal from 503 retry recovery", async
     await expect(retry).toBeVisible({ timeout: 15_000 });
     failState.fail = false;
     await retry.click();
-    await expect(page2.getByText(saeonUniverse.entities[0]!.name, { exact: true })).toBeVisible();
+    await expect(page2.locator("#payroll-group-rules").getByText(saeonUniverse.entities[0]!.name, { exact: true })).toBeVisible();
     expect(failed.fixture.unexpected).toEqual([]);
   } finally {
     await page2.close();

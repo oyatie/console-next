@@ -112,12 +112,12 @@ test("a late task count keeps the next primary navigation links under the pointe
     await page.goto("/account");
     await requested.promise;
     const nav = page.getByRole("navigation", { name: t("shell.nav"), exact: true });
-    const requests = nav.locator('a[href="/people/requests"]');
-    await expect(requests).toBeVisible();
+    const nextLink = nav.locator('a[href="/approvals"]');
+    await expect(nextLink).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    const before = await requests.boundingBox();
+    const before = await nextLink.boundingBox();
     held.resolve();
     await expect(nav.locator('a[href="/"] data[data-count]')).toBeVisible();
-    expect(await requests.boundingBox()).toEqual(before);
+    expect(await nextLink.boundingBox()).toEqual(before);
   } finally { held.resolve(); fixture.release(); }
 });

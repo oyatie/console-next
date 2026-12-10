@@ -70,6 +70,7 @@
   display: inline-flex;
   align-items: center;
   align-self: center;
+  gap: var(--space-1);
   flex-shrink: 0;
   height: var(--control-h);
   padding: 0 var(--space-2);

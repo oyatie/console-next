@@ -42,6 +42,7 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
     await route.fulfill({ status: 501, json: failure("unmocked_request") });
   });
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: token() });
+  await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: [] } });
   await page.route("**/api/v1/client-errors", route => route.fulfill({ status: 204 }));
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: user });
   await mockRoute(page, "post", "/api/v1/users/me/employee-link/prepare", { status: 403, json: failure("account_link.refuse.solo_ineligible") });

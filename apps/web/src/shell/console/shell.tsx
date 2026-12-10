@@ -16,6 +16,7 @@ import { openWorkspaceTab, resolveAppHref } from "../../ui/workspace-tabs/open-t
 import { WorkspaceTabs } from "../../ui/workspace-tabs/workspace-tabs";
 import { ShellFrame, type ShellLayoutProps } from "../frame/shell-frame";
 import { activeLink, PLATFORM_NAV, TENANT_NAV, type NavLink } from "../nav";
+import { recordRecentDestination } from "../recent-destinations";
 import { ConsoleStatusBar } from "./console-status-bar";
 import { ConsoleTopBar } from "./console-top-bar";
 import { tabIconForHref } from "./tab-icon";
@@ -107,12 +108,17 @@ function ConsoleLayout({
     return showMyDesk ? [...base, { id: "/me/desk", href: "/me/desk", label: t("shell.link.meDesk") }] : base;
   }, [allLinks, inboxCount, inboxExact, inboxName, inboxDescription, approvalsCount, showMyDesk]);
 
-  const { title: currentTitle, isFallback, tabTarget } = useResolvedTabTitle({
+  const { title: currentTitle, genericTitle, isFallback, tabTarget } = useResolvedTabTitle({
     pathname,
     searchStr,
     allLinks,
     platform,
   });
+
+  useEffect(() => {
+    if (platform || restoring || !session.token) return;
+    recordRecentDestination(pathname, genericTitle);
+  }, [platform, restoring, pathname, genericTitle]);
 
   const defaultHref = platform ? "/platform" : "/";
   const defaultLabel = platform ? t("shell.link.tenants") : t("shell.link.todo");

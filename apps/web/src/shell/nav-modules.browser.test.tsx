@@ -108,7 +108,7 @@ for (const engine of [browserEngine()]) test.each(["503", "network"])(`a cold mo
     await page.goto(server.resolvedUrls!.local[0]!);
     const banner = page.getByRole("banner");
     const rail = page.getByRole("navigation", { name: "주 메뉴" });
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.requests"), t("shell.link.settings")]);
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.settings")]);
     await element(banner.getByRole("alert")).toHaveCount(1);
     await element(banner.getByRole("alert").getByRole("heading")).toHaveText(t("shell.nav.failed"));
     await page.reload();

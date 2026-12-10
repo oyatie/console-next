@@ -51,7 +51,7 @@ for (const fault of ["503", "network"] as const) test(`cold modules ${fault}: in
     // The menu's notice: in Classic's rail, beside Console's bar.
     const alert = page.getByRole("alert");
     await expect(alert).toHaveCount(1);
-    await expect.poll(async () => hrefs(await openNav(page))).toEqual(["/", "/people/requests"]);
+    await expect.poll(async () => hrefs(await openNav(page))).toEqual(["/"]);
     await expect(alert.getByRole("heading")).toHaveText(t("shell.nav.failed"));
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     await expectAxe(page, `cold-modules/${fault}`);
@@ -99,7 +99,7 @@ for (const fault of ["503", "network"] as const) for (const reference of [false,
     const clockLead = await page.evaluate(() => Date.now()) - Date.now();
     expect(clockLead).toBeLessThan(REALTIME.heartbeatInterval * REALTIME.deadAfterHeartbeats);
     await expect(page.getByRole("alert", { includeHidden: true })).toHaveCount(1);
-    await expect.poll(async () => hrefs(await openNav(page))).toEqual(["/", "/people/requests"]);
+    await expect.poll(async () => hrefs(await openNav(page))).toEqual(["/"]);
     // The menu's notice: in Classic's rail, beside Console's bar.
     const navFailed = page.getByRole("status", { includeHidden: true }).filter({ hasText: t("shell.nav.failed") });
     await expect(navFailed).toHaveText(t("shell.nav.failed"));
@@ -218,7 +218,7 @@ for (const [path, read] of [
     try {
       await page.goto(path);
       const main = page.getByRole("main");
-      const failed = main.locator(".page").getByRole("alert");
+      const failed = main.locator(".page, [data-pattern]").getByRole("alert");
       // The shell can fail before the page; its card alone does not mean the page has settled.
       const supportAlert = page.getByRole("region", { name: t("supportAccess.title"), exact: true }).getByRole("alert");
       await expect(supportAlert).toHaveCount(1);

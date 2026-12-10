@@ -135,7 +135,7 @@ test("the menu waits for the served destinations' first answer and draws once, w
     expect(seen.at(-1)).toEqual({ state: "loading", links: [] });
     await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "served_notification_center", permission: "full" }] }) });
     render();
-    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/people/requests", "/notifications", "/approvals", "/people"] });
+    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/notifications", "/approvals", "/people"] });
   } finally {
     locationState.pathname = "/account";
     session.set(null);

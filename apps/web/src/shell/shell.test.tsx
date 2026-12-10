@@ -73,7 +73,7 @@ test.each(["neither", "access", "support", "both"])("navigation waits for both d
   if (ready === "support" || ready === "both") await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: true }) });
   try {
     const html = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>);
-    expect(navLinks(html)).toEqual(ready === "both" ? ["/", "/people/requests", "/people", "/audit/support-access"] : []);
+    expect(navLinks(html)).toEqual(ready === "both" ? ["/", "/people", "/audit/support-access"] : []);
   } finally { client.clear(); }
 });
 
@@ -202,7 +202,7 @@ test.each([new ApiError(503, "unavailable", "", []), new TypeError("Failed to fe
     await client.fetchQuery({ ...navigationRead(meQuery), queryFn: async () => ({ tenant: { phase: "OPERATING" } }) });
     await expect(client.fetchQuery({ ...modulesQuery, queryFn: async () => { throw fault; } })).rejects.toBe(fault);
     const header = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).match(/<header[\s\S]*?<\/header>/)![0];
-    expect(navLinks(header)).toEqual(["/", "/people/requests"]);
+    expect(navLinks(header)).toEqual(["/"]);
     expect(header.match(/role="alert"/g)).toHaveLength(1);
     expect(header).toContain(t("common.retry"));
     expect(header).not.toContain('aria-busy="true"');

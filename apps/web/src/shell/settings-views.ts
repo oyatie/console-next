@@ -3,7 +3,7 @@ import type { AccessEffective } from "../reference/authz/api";
 import { accessRefusal } from "../reference/authz/domain/access";
 import type { MessageId } from "@console/i18n";
 import { get } from "../lib/query";
-import { destinationRequirement, settingsDestinations, type SettingsRoute } from "./settings-destinations";
+import { destinationRequirement, settingsDestinations, settingsHostedDestinations, type SettingsRoute } from "./settings-destinations";
 export { settingsRequirement } from "./settings-destinations";
 
 export const SETTINGS_VIEWS = [
@@ -14,6 +14,11 @@ export const SETTINGS_VIEWS = [
   { to: settingsDestinations.periods, label: "periodLocks.title", summary: { ...get("/api/v1/period-locks", { params: { query: { limit: 200 } } }), format: "periods" } },
 ] as const satisfies readonly { to: string; label: MessageId; summary: object }[];
 export type SettingsView = (typeof SETTINGS_VIEWS)[number];
+
+export const SETTINGS_NAV_VIEWS: readonly { to: string }[] = [
+  ...SETTINGS_VIEWS,
+  ...settingsHostedDestinations.map(to => ({ to })),
+];
 
 export function canOpenOvertimeSettings(routes: readonly SettingsRoute[], access: AccessEffective | undefined) {
   const need = destinationRequirement(routes, "/settings/overtime");

@@ -14,6 +14,7 @@ import type { ExitFilter } from "./api";
 import { useTabSearch } from "../../lib/react/use-tab-search";
 import { Page } from "../../ui/page/page";
 import { PageTabs } from "../../ui/tabs/page-tabs";
+import { PeoplePageTabs } from "./ui/people-page-tabs";
 import { ReadSkeleton } from "../../ui/skeleton/skeleton";
 import { AccessGate } from "../../reference/authz/ui/access-gate";
 import { accessRefusal, type AccessRequirement } from "../../reference/authz/domain/access";
@@ -51,13 +52,7 @@ export function People() {
     </Page>
   );
   const currentTab: PeopleTab = tabs.selected === "appointments" || tabs.selected === "exits" ? tabs.selected : "roster";
-  const pageTabs = (
-    <PageTabs
-      {...tabs}
-      label={t("roster.head.title")}
-      items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}
-    />
-  );
+  const pageTabs = <PeoplePageTabs current={currentTab} onRoute="/people" />;
 
   return currentTab === "roster" && view === "accounts" ? (
     accountsPage
@@ -69,7 +64,7 @@ export function People() {
             <PeopleDirectory tabs={pageTabs} />
           </ConsoleTabGate>
         )}
-        {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
+        {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} routePath="/people" />}
         {currentTab === "exits" && (
           <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
             <ExitCaseListContent

@@ -18,7 +18,7 @@ for (const width of [1440, 390]) test(`shell helpers reach every control at ${wi
 
   const nav = await openNav(page);
   const links = nav.getByRole("link");
-  expect(await links.count()).toBeGreaterThan(5);
+  expect(await links.count()).toBeGreaterThanOrEqual(5);
   for (const link of await links.all()) await expect(link).toBeVisible();
   await page.keyboard.press("Escape");
 
