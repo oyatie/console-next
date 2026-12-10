@@ -186,12 +186,16 @@ fn a_new_person_without_hire_date_is_admitted_with_data_health_flag() {
     let world = World::new(vec![]);
     let mut undated = row("a", Some("E-1"), "김일");
     undated.hire_date = None;
+    let mut undated_pre_hire = row("p", Some("E-9"), "김예정");
+    undated_pre_hire.hire_date = None;
+    undated_pre_hire.status = Some("입사예정".into());
+    undated_pre_hire.rrn_hmac = Some("rrn-prehire".into());
     let mut garbled = row("b", Some("E-2"), "김이");
     garbled.hire_date = Some("내년 봄".into());
     let mut elsewhere = row("c", Some("E-3"), "김삼");
     elsewhere.org_unit = Some("없는팀".into());
     let plan = world.plan(
-        &[undated, garbled, elsewhere.clone()],
+        &[undated, undated_pre_hire, garbled, elsewhere.clone()],
         &Decisions::default(),
     );
     assert_eq!(plan[0].outcome, "insert");
@@ -199,14 +203,19 @@ fn a_new_person_without_hire_date_is_admitted_with_data_health_flag() {
     assert_eq!(admitted.hire_date, None);
     assert_eq!(admitted.status, "ACTIVE");
     assert_eq!(admitted.data_health_flags, vec!["missing_hire_date"]);
+    assert_eq!(plan[1].outcome, "insert");
+    let pre_hire = plan[1].new_person.as_ref().unwrap();
+    assert_eq!(pre_hire.hire_date, None);
+    assert_eq!(pre_hire.status, "PRE_HIRE");
+    assert_eq!(pre_hire.data_health_flags, vec!["missing_hire_date"]);
     assert_eq!(
-        (plan[1].refusal_code, plan[1].refusal_field),
+        (plan[2].refusal_code, plan[2].refusal_field),
         (Some("invalid_date"), Some("hire_date"))
     );
     // An unknown unit is no question that blocks apply: unplaced, name kept.
-    let unplaced = plan[2].new_person.as_ref().unwrap();
+    let unplaced = plan[3].new_person.as_ref().unwrap();
     assert_eq!(
-        (plan[2].outcome, plan[2].unit_name.as_deref()),
+        (plan[3].outcome, plan[3].unit_name.as_deref()),
         ("insert", Some("없는팀"))
     );
     assert_eq!(

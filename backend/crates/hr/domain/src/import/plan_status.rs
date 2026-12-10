@@ -105,10 +105,7 @@ pub(super) fn new_status(
         (Some(_), Some(_)) => return Err(CONFLICT),
         (None, None) if future => "PRE_HIRE",
         (None, None) => "ACTIVE",
-        (Some("PRE_HIRE"), None) if hire.is_none() => {
-            return Err(("hire_date_required", "hire_date"));
-        }
-        (Some("PRE_HIRE"), None) if future => "PRE_HIRE",
+        (Some("PRE_HIRE"), None) if hire.is_none() || future => "PRE_HIRE",
         (Some(status @ ("ACTIVE" | "ON_LEAVE")), None) if !future => status,
         // r3:hire-19: employed with a future hire date, answered "as a pending hire".
         (Some("ACTIVE"), None)
