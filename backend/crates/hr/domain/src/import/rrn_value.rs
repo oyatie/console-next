@@ -27,6 +27,21 @@ impl std::fmt::Debug for Rrn {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RrnInvalid;
 
+/// A number cell as the importer reads it: whitespace dropped, full-width
+/// characters and Unicode dashes as their ASCII forms. Sealing, the value-shape
+/// suggestion and the web sheet read a registration number through this alone.
+#[must_use]
+pub fn number_text(text: &str) -> String {
+    super::cells::half_width(text)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| match c {
+            '\u{2010}'..='\u{2015}' | '\u{2212}' | '\u{fe58}' | '\u{fe63}' => '-',
+            c => c,
+        })
+        .collect()
+}
+
 impl Rrn {
     /// `900101-1234567`, `9001011234567`, or a whole number Excel stripped
     /// the leading zero from (a 2000s birth year).
@@ -34,8 +49,8 @@ impl Rrn {
     /// # Errors
     /// [`RrnInvalid`] for anything else, including an impossible birth date.
     pub fn parse(text: &str) -> Result<Self, RrnInvalid> {
-        let trimmed = text.trim();
-        let whole = trimmed.strip_suffix(".0").unwrap_or(trimmed);
+        let read = number_text(text);
+        let whole = read.strip_suffix(".0").unwrap_or(&read);
         let digits: String = if is_stripped_zero_rrn(whole) {
             format!("{whole:0>13}")
         } else {
@@ -328,6 +343,21 @@ pub type TargetRrnKekFuture<'a> = std::pin::Pin<
 mod tests {
     use super::*;
 
+    /// One reading for sealing, suggestion and the web sheet: every shared form reads as listed.
+    #[test]
+    fn every_shared_form_of_a_number_reads_as_listed() {
+        let shared: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../../packages/i18n/src/catalogs/import-value-spellings.json"
+        ))
+        .unwrap();
+        let forms: Vec<(String, Option<String>)> =
+            serde_json::from_value(shared["registration_number_forms"].clone()).unwrap();
+        for (typed, digits) in forms {
+            let read = Rrn::parse(&typed).ok().map(|rrn| rrn.digits().to_owned());
+            assert_eq!(read, digits, "{typed:?}");
+        }
+    }
+
     #[test]
     fn spellings_of_one_number_parse_to_one_value() {
         let a = Rrn::parse("900101-1234567").unwrap();
@@ -359,7 +389,6 @@ mod tests {
             "900230-2234567",
             "90010112345678",
             "abcdef-1234567",
-            "900101 1234567",
         ] {
             assert_eq!(Rrn::parse(bad), Err(RrnInvalid), "{bad}");
         }

@@ -23,8 +23,7 @@ pub fn shape_target(values: &[String]) -> Option<&'static str> {
     if values.is_empty() {
         return None;
     }
-    let registration =
-        |v: &String| Rrn::parse(&v.replace(' ', "")).is_ok_and(|rrn| rrn.passes_mod11());
+    let registration = |v: &String| Rrn::parse(v).is_ok_and(|rrn| rrn.passes_mod11());
     let mobile = |v: &String| import_phone(v).is_some_and(|e164| e164.starts_with("+8210"));
     if values.iter().all(registration) {
         Some("rrn")
