@@ -12,6 +12,7 @@ use console_hr_domain::import::guard::zip::check_dimensions;
 use console_hr_domain::import::guard::{CellBudget, WorkbookCaps, codes};
 use console_hr_domain::import::workbook::check_workbook_signature;
 use http::StatusCode;
+use unicode_normalization::UnicodeNormalization;
 
 use super::HrError;
 
@@ -26,7 +27,8 @@ fn refused(code: &'static str, message: &str) -> HrError {
 }
 
 fn cell(value: &DataRef<'_>) -> Option<Cell> {
-    let text = |s: &str| (!s.trim().is_empty()).then(|| Cell::Text(s.to_owned()));
+    // Composed (NFC): a name a file wrote decomposed matches the one a person typed.
+    let text = |s: &str| (!s.trim().is_empty()).then(|| Cell::Text(s.nfc().collect()));
     match value {
         DataRef::Empty => None,
         DataRef::Int(v) => Some(Cell::Int(*v)),
