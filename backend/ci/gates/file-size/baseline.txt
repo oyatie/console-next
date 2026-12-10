@@ -200,7 +200,7 @@ crates/platform/audit-chain/src/lib.rs	631
 crates/platform/audit-chain/tests/audit_chain_rls.rs	1153
 crates/platform/auth-rest/tests/dev_auth_session.rs	335
 crates/platform/auth/src/jwt.rs	483
-crates/platform/auth/src/refresh.rs	612
+crates/platform/auth/src/refresh.rs	583
 crates/platform/auth/src/webauthn.rs	607
 crates/platform/auth/tests/credential_identity.rs	425
 crates/platform/auth/tests/jwt_es256.rs	485

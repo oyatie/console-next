@@ -253,6 +253,26 @@ async fn otp_first_signin_then_passkey_enrollment_then_usernameless_login(pool: 
     .await;
     assert_ne!(rotated.refresh_token, first_tokens.refresh_token);
 
+    // A replay right after the rotation (a lost response) gets the same successor back.
+    let replayed: TokenPairResponse = post_json(
+        service.clone(),
+        "/api/v1/auth/token/refresh",
+        None,
+        json!({ "refresh_token": first_refresh }),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(replayed.refresh_token, rotated.refresh_token);
+
+    // Once that successor is spent, the first token is reuse and ends the family.
+    let _: TokenPairResponse = post_json(
+        service.clone(),
+        "/api/v1/auth/token/refresh",
+        None,
+        json!({ "refresh_token": rotated.refresh_token }),
+        StatusCode::OK,
+    )
+    .await;
     let reuse = post_raw(
         service.clone(),
         "/api/v1/auth/token/refresh",
