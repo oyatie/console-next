@@ -140,7 +140,7 @@ async fn a_held_domain_is_not_grantable_until_its_toggle_is_on(pool: PgPool) {
             .unwrap()["grantable"]
             .clone()
     };
-    let role = |domain: &str, level: &str| json!({ "name_ko": format!("{domain} 역할"), "lines": [{ "domain": domain, "levels": [level] }] });
+    let role = |domain: &str, level: &str| json!({ "name_ko": format!("{domain} role"), "lines": [{ "domain": domain, "levels": [level] }] });
     let held = signed_in(&pool, "approvals").await;
     let (_, catalog) = held.call("GET", "/api/v1/access/catalog", None).await;
     assert_eq!(

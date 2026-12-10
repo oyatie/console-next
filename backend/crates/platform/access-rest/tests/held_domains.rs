@@ -69,7 +69,7 @@ async fn held_domains_are_not_grantable_until_released(pool: PgPool) {
         json!({ "domain": "integrity", "levels": ["view"] }),
         json!({ "domain": "leave", "levels": ["approve"] }),
     ] {
-        let create = json!({ "name_ko": "보류 역할", "lines": [org, line] });
+        let create = json!({ "name_ko": "Held domain role", "lines": [org, line] });
         let (status, body) = call(
             &w,
             &held,
@@ -92,7 +92,7 @@ async fn held_domains_are_not_grantable_until_released(pool: PgPool) {
         &held,
         Method::POST,
         "/api/v1/access/roles",
-        Some(json!({ "name_ko": "조직 열람", "lines": [org] })),
+        Some(json!({ "name_ko": "Org reader", "lines": [org] })),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{role}");
