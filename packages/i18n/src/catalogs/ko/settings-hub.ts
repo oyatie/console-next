@@ -222,7 +222,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.error.approval_policy_grant_required": "권한 보유자 단계에는 권한 키를 입력해야 합니다.",
   "settingsHub.error.approval_policy_user_required": "지정 계정 단계에는 계정 UUID를 입력해야 합니다.",
   "settingsHub.error.approval_delegation_self": "본인에게 대결을 위임할 수 없습니다.",
-  "settingsHub.error.approval_delegation_self_grant": "다른 사용자의 대결 권한을 본인에게 위임할 수 없습니다.",
+  "settingsHub.error.approval_delegation_self_grant": "다른 계정의 대결 권한을 본인에게 위임할 수 없습니다.",
   "settingsHub.error.approval_delegation_backdated": "대결 시작일은 과거 날짜일 수 없습니다.",
   "settingsHub.error.approval_delegation_disabled": "선택한 문서 유형의 정책에서 대결이 허용되지 않습니다.",
   "settingsHub.error.approval_delegation_user_not_found": "선택한 계정이 현재 조직에 속하지 않습니다.",
