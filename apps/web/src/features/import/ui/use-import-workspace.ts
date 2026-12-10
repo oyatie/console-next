@@ -58,11 +58,13 @@ export function useImportWorkspace() {
   const navigate = useNavigate();
   const onApplied = useCallback((r: ImportReport) => {
     setReport(r);
-    // The people are in: the sheet they were typed into is done with, its draft too.
-    sheetDraft.write(null);
-    setSheet(null);
+    // The people typed into the sheet are in: the sheet is done with, its draft too. A file's apply leaves both.
+    if (mode === "sheet") {
+      sheetDraft.write(null);
+      setSheet(null);
+    }
     void navigate({ to: "/people/import", search: { run: jobRun ?? preview!.run_id }, replace: true });
-  }, [navigate, jobRun, preview]);
+  }, [navigate, jobRun, preview, mode]);
   const onJobFailed = useCallback(() => setJobRun(null), []);
   // A sheet's upload comes with the mapping it was read by, so reading the same file again binds the same columns.
   const startPreview = (p: ImportPreview, file: Source, m: Mapping = {}) => (setSource(file), setMapping(m), setPreview(p), setPicks(initialPicks()));

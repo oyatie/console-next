@@ -319,7 +319,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.sheet.add": "행 추가",
   "import.sheet.remove": "행 삭제",
   "import.sheet.undo": "되돌리기",
-  "import.sheet.draft": "이 탭의 임시 저장에는 주민등록번호를 남기지 않습니다. 새로고침한 뒤에는 다시 입력하십시오.",
+  "import.sheet.draft": "이 탭의 임시 저장에는 주민등록번호·외국인등록번호를 남기지 않습니다. 새로고침한 뒤에는 다시 입력하십시오.",
   "import.sheet.empty": "직원을 한 명 이상 입력하십시오",
   "import.sheet.fix": "문제로 표시된 칸 {count, number}개를 먼저 고치십시오",
   "import.form.download": "가져오기 양식 내려받기",
