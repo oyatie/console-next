@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
-import { loadCatalog } from "@console/i18n";
-import { payDateRule, periodRule, rateValue, referenceStatus } from "./present";
+import { loadCatalog, t } from "@console/i18n";
+import { ApiError } from "@console/api";
+import { failureText } from "../../lib/refusal";
+import { payDateRule, payrollLifecycleError, periodRule, rateValue, referenceStatus } from "./present";
 import { rate } from "../../../../../e2e/mock/payroll";
 beforeAll(() => loadCatalog("ko"));
 test("typed pay rules render every explicit choice without inferred dates", () => {
@@ -25,4 +27,11 @@ test("held rates hide the figure even with a complete citation", () => {
 });
 test("unknown quantities remain held even with a complete active citation", () => {
   expect(rateValue({ ...rate, value: null })).toBe("근거 확인 필요");
+});
+test("a year-split refusal is worded from its code, not the server's English", () => {
+  const refusal = new ApiError(422, "assessment_year_split", "ASSESSMENT_YEAR_SPLIT: the base period ends 2026-12-31 but the attribution month is 2027-01.");
+  const text = failureText(refusal, payrollLifecycleError);
+  expect(text).toBe(t("payrollRun.error.assessment_year_split"));
+  expect(text).toMatch(/\p{Script=Hangul}/u);
+  expect(text).not.toContain("ASSESSMENT_YEAR_SPLIT");
 });

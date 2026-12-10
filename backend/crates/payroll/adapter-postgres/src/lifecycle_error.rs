@@ -29,6 +29,20 @@ pub enum LifecycleError {
     LegalGate(String),
     #[error("{0}")]
     Validation(String),
+    /// The base period ends in another year than the attribution month: employee premiums
+    /// (period end) and employer premiums (attribution month) would read two years' rates.
+    #[error(
+        "ASSESSMENT_YEAR_SPLIT: the base period ends {period_end} but the attribution month is \
+         {attribution_month}. Employee premiums are assessed on the period end and employer \
+         premiums on the attribution month, so this run would mix two years' rates. Set the pay \
+         group's base_period to end in the attribution month: start_day FIRST with month_offset 0, \
+         or a numbered start_day with month_offset -1. The setting applies to runs created after \
+         the change; this run keeps its period."
+    )]
+    AssessmentYearSplit {
+        period_end: time::Date,
+        attribution_month: String,
+    },
     #[error(transparent)]
     Db(#[from] DbError),
 }
@@ -64,6 +78,9 @@ impl LifecycleError {
             }
             Self::NotFound => KernelError::not_found("run not found"),
             Self::Validation(_) => KernelError::validation(message),
+            Self::AssessmentYearSplit { .. } => {
+                KernelError::validation(message).with_code("assessment_year_split")
+            }
             Self::InvalidTransition(_) => KernelError::invalid_transition(message),
             Self::InvalidState(_)
             | Self::PreflightBlocked(_)

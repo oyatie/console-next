@@ -257,15 +257,15 @@ async fn a_run_whose_period_ends_in_another_year_than_its_attribution_month_is_r
                 date!(2026 - 12 - 01),
             ),
             (date!(2026 - 12 - 16), date!(2027 - 01 - 15)),
-            "the base period ends 2027-01-15 but the attribution month is 2026-12",
+            ("2027-01-15", "2026-12"),
         ),
         (
             (first_of_month(-1), date!(2027 - 01 - 01)),
             (date!(2026 - 12 - 01), date!(2026 - 12 - 31)),
-            "the base period ends 2026-12-31 but the attribution month is 2027-01",
+            ("2026-12-31", "2027-01"),
         ),
     ];
-    for (group, period, mismatch) in cases {
+    for (group, period, (period_end, month)) in cases {
         let paid = calculate(
             &pool,
             &keys,
@@ -282,10 +282,17 @@ async fn a_run_whose_period_ends_in_another_year_than_its_attribution_month_is_r
             "{}",
             paid.detail
         );
+        // The screen words the refusal from its code; API clients keep the English sentence.
+        assert_eq!(paid.detail["error"]["code"], "assessment_year_split");
+        assert_eq!(
+            paid.detail["error"]["details"],
+            json!({"period_end": period_end, "attribution_month": month})
+        );
         assert_eq!(
             paid.detail["error"]["message"],
             format!(
-                "ASSESSMENT_YEAR_SPLIT: {mismatch}. Employee premiums are assessed on the period \
+                "ASSESSMENT_YEAR_SPLIT: the base period ends {period_end} but the attribution \
+                 month is {month}. Employee premiums are assessed on the period \
                  end and employer premiums on the attribution month, so this run would mix two \
                  years' rates. Set the pay group's base_period to end in the attribution month: \
                  start_day FIRST with month_offset 0, or a numbered start_day with month_offset -1. \

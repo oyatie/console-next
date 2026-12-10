@@ -12212,7 +12212,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated */
+        /**
+         * Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
+         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month).
+         */
         post: operations["calculatePayrollRun"];
         delete?: never;
         options?: never;
@@ -12421,7 +12424,10 @@ export interface paths {
         /** Read an employee’s current itemized overtime settlement for this run. */
         get: operations["listPayrollOvertimeReceipts"];
         put?: never;
-        /** Verify run members’ wage sources and calculate draft payroll in one transaction. */
+        /**
+         * Verify run members’ wage sources and calculate draft payroll in one transaction.
+         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month).
+         */
         post: operations["verifyPayrollWageSources"];
         delete?: never;
         options?: never;
@@ -60557,6 +60563,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     closePayrollRunAttendance: {

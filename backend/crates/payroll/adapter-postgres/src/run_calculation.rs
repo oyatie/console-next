@@ -16,15 +16,10 @@ pub async fn calculate_run_in_tx(
     if let Some(month) = run.attribution_month.as_deref()
         && !month.starts_with(&format!("{}-", run.period_end.year()))
     {
-        return Err(LifecycleError::Validation(format!(
-            "ASSESSMENT_YEAR_SPLIT: the base period ends {} but the attribution month is {month}. \
-             Employee premiums are assessed on the period end and employer premiums on the \
-             attribution month, so this run would mix two years' rates. Set the pay group's \
-             base_period to end in the attribution month: start_day FIRST with month_offset 0, \
-             or a numbered start_day with month_offset -1. The setting applies to runs created \
-             after the change; this run keeps its period.",
-            run.period_end
-        )));
+        return Err(LifecycleError::AssessmentYearSplit {
+            period_end: run.period_end,
+            attribution_month: month.to_owned(),
+        });
     }
     // The transient state is real: any concurrent reader inside this
     // transaction window sees CALCULATING.
