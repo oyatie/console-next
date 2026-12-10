@@ -31,17 +31,17 @@
     "check:request-body-contract": "node --test scripts/check-request-body-contract.test.mjs scripts/check-openapi-refs.test.mjs scripts/check-prototype-chain-lookups.test.mjs && node scripts/check-request-body-contract.mjs && node scripts/check-openapi-refs.mjs && node scripts/check-prototype-chain-lookups.mjs"
   },
   "devDependencies": {
-    "@axe-core/playwright": "~4.14.0",
+    "@axe-core/playwright": "~4.14.1",
     "@playwright/test": "^1.63.0",
     "@stryker-mutator/core": "^10.0.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "exceljs": "^4.4.0",
     "openapi-typescript": "^7.13.0",
-    "oxlint": "^1.93.0",
+    "oxlint": "^1.96.0",
     "stylelint": "^17.15.0",
     "stylelint-declaration-strict-value": "^1.13.0",
     "typescript": "~5.9",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "@stryker-mutator/core": {
