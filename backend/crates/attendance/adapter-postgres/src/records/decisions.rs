@@ -11,7 +11,6 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::entries;
-use super::unified;
 use crate::schedule::ScheduleStoreError;
 
 #[derive(Default)]
@@ -27,22 +26,10 @@ pub(crate) struct DayDecisions {
 
 pub(crate) struct DayRecords {
     pub entries: HashMap<(Uuid, Date), EntryRead>,
-    pub self_service_entries: HashMap<(Uuid, Date), EntryRead>,
     pub decisions: HashMap<(Uuid, Date), DayDecisions>,
 }
 
 impl DayRecords {
-    pub(crate) fn take_effective_entry(
-        &mut self,
-        employee_id: Uuid,
-        date: Date,
-    ) -> Option<EntryRead> {
-        let key = (employee_id, date);
-        let hr = self.entries.remove(&key);
-        let self_service = self.self_service_entries.remove(&key);
-        hr.or(self_service)
-    }
-
     pub async fn load(
         tx: &mut Transaction<'_, Postgres>,
         org: Uuid,
@@ -62,11 +49,6 @@ impl DayRecords {
         as_of: Option<OffsetDateTime>,
     ) -> Result<Self, ScheduleStoreError> {
         let entries = entries::current(tx, first, last, Some(people)).await?;
-        let self_service_entries = if as_of.is_none() {
-            unified::load_self_service_entries(tx, first, last, people).await?
-        } else {
-            HashMap::new()
-        };
         // A legacy hours total only identifies the exception's interval when it
         // covers that entire window. Its stored precision is hundredths of an hour.
         let rows = sqlx::query_as::<_, (Uuid, Date, i32, i32, String, Uuid, bool, Option<String>, Option<Uuid>)>(
@@ -136,10 +118,6 @@ impl DayRecords {
                 _ => return Err(ScheduleStoreError::Corrupt("overtime decision")),
             }
         }
-        Ok(Self {
-            entries,
-            self_service_entries,
-            decisions,
-        })
+        Ok(Self { entries, decisions })
     }
 }

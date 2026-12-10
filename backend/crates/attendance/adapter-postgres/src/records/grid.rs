@@ -147,7 +147,7 @@ impl PgAttendanceStore {
                                 .iter()
                                 .filter_map(|d| {
                                     let p = m.on(*d)?;
-                                    let entry = records.take_effective_entry(m.id, *d);
+                                    let entry = records.entries.remove(&(m.id, *d));
                                     Some(settings.for_entity(p.legal_entity_id).map(|thresholds| {
                                         let e = evaluate_day(
                                             &u,
@@ -237,7 +237,7 @@ impl PgAttendanceStore {
                                 return Err(ScheduleStoreError::Forbidden);
                             }
                             branches.push(branch_of(&u, &p));
-                            let entry = records.take_effective_entry(employee, d);
+                            let entry = records.entries.remove(&(employee, d));
                             let e = evaluate_day(
                                 &u,
                                 &p,
