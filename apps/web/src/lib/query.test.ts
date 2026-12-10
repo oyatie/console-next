@@ -135,7 +135,7 @@ test("live invalidateWhere marks deep cursor queries (>10 pages) stale without r
   } finally { off.forEach(unsubscribe => unsubscribe()); client.clear(); }
 });
 
-test("a read nobody waits for any more is aborted at the network, and a direct call still reads", async () => {
+test("a first read nobody waits for any more is aborted at the network, and a direct call still reads", async () => {
   configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
   const sent: Request[] = [];
   vi.stubGlobal("fetch", (request: Request) => {
@@ -150,6 +150,33 @@ test("a read nobody waits for any more is aborted at the network, and a direct c
     unsubscribe();
     expect(sent[0]!.signal.aborted).toBe(true);
     await expect(get("/api/v1/onboarding/checklist").queryFn()).resolves.toEqual({ steps: [] });
+    // A caller that hands over its own signal (a wrapper that already took the query's) still ends the request with it.
+    await get("/api/v1/onboarding/checklist").queryFn({ signal: AbortSignal.abort() }).catch(() => undefined);
+    expect(sent.at(-1)!.signal.aborted).toBe(true);
+  } finally { vi.unstubAllGlobals(); client.clear(); }
+});
+
+test("a re-read of a read already answered finishes after its reader leaves, so a return shows what it read", async () => {
+  configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
+  const sent: Request[] = [];
+  let answer!: (response: Response) => void;
+  vi.stubGlobal("fetch", (request: Request) => {
+    sent.push(request);
+    if (sent.length === 1) return Promise.resolve(Response.json({ steps: [] }));
+    return new Promise<Response>((resolve) => (answer = resolve));
+  });
+  const client = new QueryClient({ defaultOptions: { queries: queryDefaults } });
+  const checklist = get("/api/v1/onboarding/checklist");
+  try {
+    const unsubscribe = new QueryObserver(client, checklist).subscribe(() => undefined);
+    await vi.waitFor(() => expect(client.getQueryData(checklist.queryKey)).toEqual({ steps: [] }));
+    // A write's re-read is in flight when the screen is left.
+    void client.invalidateQueries({ queryKey: checklist.queryKey });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    unsubscribe();
+    expect(sent[1]!.signal.aborted, "the re-read keeps going").toBe(false);
+    answer(Response.json({ steps: [{ key: "written" }] }));
+    await vi.waitFor(() => expect(client.getQueryState(checklist.queryKey)).toMatchObject({ data: { steps: [{ key: "written" }] }, isInvalidated: false, fetchStatus: "idle" }));
   } finally { vi.unstubAllGlobals(); client.clear(); }
 });
 
