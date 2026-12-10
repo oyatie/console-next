@@ -10,7 +10,7 @@ const CONSOLE_FULL_PAGE = 1000;
 const MAX_FULL_PAGES = 20;
 
 /** Walks keyset/cursor pages of `GET /api/v1/employees` for client-side Console filters across the full roster. */
-export async function fetchAllConsoleRows(query: object): Promise<Employee[]> {
+export async function fetchAllConsoleRows(query: object, signal?: AbortSignal): Promise<Employee[]> {
   const items: Employee[] = [];
   const seenIds = new Set<string>();
   const seenCursors = new Set<string>();
@@ -19,6 +19,7 @@ export async function fetchAllConsoleRows(query: object): Promise<Employee[]> {
     const page = (await unwrap(
       api.GET("/api/v1/employees", {
         params: { query: { ...query, limit: CONSOLE_FULL_PAGE, cursor } },
+        signal,
       } as never),
     )) as EmployeePage;
     for (const row of page.items) {

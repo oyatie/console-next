@@ -91,7 +91,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const support = useQuery({ ...activeSupportQuery, enabled: !platform && active });
   // Keep the rail snapshot separate, but share the identity request with the shell and page.
   // Allow fresh cache reuse on remount so an experience-pack swap on the same route does not duplicate /api/v1/users/me.
-  const me = useQuery({ ...navigationRead(meQuery), refetchOnMount: true, queryFn: ({ client }) => fetchSharedRead(client, meQuery), enabled: !platform && active && !pending });
+  const me = useQuery({ ...navigationRead(meQuery), refetchOnMount: true, queryFn: ({ client, signal }) => fetchSharedRead(client, meQuery, signal), enabled: !platform && active && !pending });
   const phase = me.isSuccess ? me.data?.tenant?.phase : undefined;
   const checklistEnabled = !platform && active && phase === "SETUP" && canReadSetupChecklist(access.data);
   // Attach after the grants arrive. An already answered page refusal should wait for an explicit read.
