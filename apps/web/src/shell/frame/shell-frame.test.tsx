@@ -35,6 +35,7 @@ vi.mock("@tanstack/react-router", () => ({
         ["/people", { domain: "hr_basic", level: "view" }],
         ["/people/exits", { domain: "hr_basic", level: "view" }],
         ["/org", { domain: "org", level: "view" }],
+        ["/audit/evidence", { servedCapability: "documents" }],
         ["/audit/findings", { servedCapability: "served_integrity_findings" }],
       ].map(([path, access]) => [path, { options: { staticData: { access } } }]),
     ),
@@ -133,9 +134,14 @@ test("the menu waits for the served destinations' first answer and draws once, w
     // Operating, so the shell asks which served destinations this build mounts; that answer is out.
     render();
     expect(seen.at(-1)).toEqual({ state: "loading", links: [] });
-    await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "served_integrity_findings", permission: "full" }] }) });
+    // Unboarded /audit/findings stays dark by default even when the server reports served_integrity_findings.
+    await client.fetchQuery({ ...authzQuery, staleTime: 0, queryFn: async () => ({ capabilities: [{ feature: "served_integrity_findings", permission: "full" }] }) });
     render();
-    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/people", "/approvals", "/audit/findings"] });
+    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/people", "/approvals"] });
+    // Active served destinations (such as org-wide documents / evidence vault) appear once answered.
+    await client.fetchQuery({ ...authzQuery, staleTime: 0, queryFn: async () => ({ capabilities: [{ feature: "documents", org_wide: true, permission: "full" }] }) });
+    render();
+    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/people", "/approvals", "/audit/evidence"] });
   } finally {
     locationState.pathname = "/account";
     session.set(null);

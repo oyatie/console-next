@@ -5,6 +5,7 @@ import type { MessageId } from "@console/i18n";
 import type { AllPaths } from "@console/api/pending";
 import type { AccessEffective } from "../reference/authz/api";
 import { accessRefusal, type ServedCapability } from "../reference/authz/domain/access";
+import { released } from "../lib/release-toggles";
 import { SETTINGS_NAV_VIEWS } from "./settings-views";
 import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onboarding/domain/modules";
 
@@ -41,7 +42,7 @@ export function tenantNav(access: AccessEffective | undefined, routes: Routes, s
     const isSettings = link.to === "/settings";
     const auditFallback = isSettings && link.supportApproval && supportApproval && routes["/audit/support-access"];
     const vaultFallback = isSettings && evidenceVault && routes["/audit/evidence"];
-    const findingsFallback = isSettings && findings && routes["/audit/findings"];
+    const findingsFallback = isSettings && findings && released("integrity-findings") && routes["/audit/findings"];
     const consentsFallback = isSettings && consents && routes["/audit/location-consents"];
     if (!hasPrimary && !auditFallback && !vaultFallback && !findingsFallback && !consentsFallback) return [];
     if (link.to === "/") return [link];

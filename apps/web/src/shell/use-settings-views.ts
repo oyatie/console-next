@@ -4,6 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import type { AllPaths } from "@console/api/pending";
 import type { MessageId } from "@console/i18n";
 import { modulesQuery } from "../features/onboarding/api";
+import { released } from "../lib/release-toggles";
 import { myAccessQuery, type AccessEffective } from "../reference/authz/api";
 import { accessRefusal, type ServedCapability } from "../reference/authz/domain/access";
 import { useServedDestinations } from "../reference/authz/ui/use-documents-served";
@@ -46,7 +47,7 @@ export function settingsHostedLinks(
   } else {
     if (supportApproval && hasRoute("/audit/support-access")) links.push({ to: "/audit/support-access", label: "shellRoutes.auditSupport" });
     if (evidenceVault && hasRoute("/audit/evidence")) links.push({ to: "/audit/evidence", label: "audit.vault.title" });
-    if (findings && hasRoute("/audit/findings")) links.push({ to: "/audit/findings", label: "audit.findings.title" });
+    if (findings && released("integrity-findings") && hasRoute("/audit/findings")) links.push({ to: "/audit/findings", label: "audit.findings.title" });
     if (consents && hasRoute("/audit/location-consents")) links.push({ to: "/audit/location-consents", label: "audit.consents.title" });
   }
   return links;
