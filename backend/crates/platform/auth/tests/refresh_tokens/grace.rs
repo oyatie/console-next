@@ -114,6 +114,24 @@ async fn replay_after_the_window_revokes_the_family(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
+async fn a_replay_after_logout_stays_signed_out(pool: PgPool) {
+    let (first, second) = rotated_once(&pool).await;
+    RefreshTokenStore
+        .revoke_family_for_logout(&pool, second.token.as_str(), OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    // Still inside the grace, but the session has ended: no successor comes back.
+    assert_eq!(
+        rotate(&pool, &first).await.unwrap_err(),
+        RefreshTokenUseError::SignedOutElsewhere
+    );
+    assert_eq!(
+        family(&pool, first.family_id).await,
+        (Some("logout".to_owned()), 2, vec![])
+    );
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn a_token_two_rotations_back_revokes_the_family(pool: PgPool) {
     let (first, second) = rotated_once(&pool).await;
     let third = rotate(&pool, &second).await.unwrap();
