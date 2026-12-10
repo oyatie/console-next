@@ -107,6 +107,18 @@ async fn a_token_two_rotations_back_revokes_the_family(pool: PgPool) {
     let third = rotate(&pool, &second, used_at + Duration::seconds(1))
         .await
         .unwrap();
+    // Only the latest spent token keeps a seed, so no older token derives its successor.
+    let seeds: (bool, Vec<Uuid>) = sqlx::query_as(
+        "SELECT (SELECT successor_seed IS NULL FROM auth_refresh_tokens WHERE id = $1), \
+                ARRAY(SELECT id FROM auth_refresh_tokens \
+                      WHERE family_id = $2 AND successor_seed IS NOT NULL)",
+    )
+    .bind(first.token_id)
+    .bind(first.family_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(seeds, (true, vec![second.token_id]));
     assert_eq!(
         rotate(&pool, &first, used_at + Duration::seconds(2))
             .await
