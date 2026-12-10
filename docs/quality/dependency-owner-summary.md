@@ -4,7 +4,7 @@
 
 **Superseded 2026-10-26:** the owner ruled on these groups after this summary was generated (full ESLint replaces oxlint; aws-lc-rs everywhere; mail stack removed; spreadsheets on calamine + rust_xlsxwriter; the remaining groups as recorded in the dependency ruling). The rows below are the pre-ruling research; applying the rulings is tracked as DEP-RULINGS-APPLY.
 
-116 unresolved direct dependency rows. Recommendations are proposals, not approvals or instructions to change packages. [Evidence and individual reasons](dependency-register.md); [ruling](dependency-ruling-2026-10-26.md).
+115 unresolved direct dependency rows. Recommendations are proposals, not approvals or instructions to change packages. [Evidence and individual reasons](dependency-register.md); [ruling](dependency-ruling-2026-10-26.md).
 
 | Group (rows) | Dependencies needing a ruling | One recommendation for the group |
 | --- | --- | --- |
@@ -17,5 +17,5 @@
 | React ecosystem (11) | `npm:@internationalized/date`, `npm:@tanstack/react-query`, `npm:@tanstack/react-router`, `npm:@vitejs/plugin-react`, `npm:intl-messageformat`, `npm:lucide-react`, `npm:openapi-fetch`, `npm:pretendard`, `npm:react-aria-components`, `npm:vite`, `npm:zod` | Approve the existing stack as a group, with a separate OFL font exception and follow-up pin review; retain current behavior pending the ruling. |
 | Rust HTTP/DB (8) | `cargo:apalis`, `cargo:apalis-postgres`, `cargo:apalis-sql`, `cargo:axum`, `cargo:reqwest`, `cargo:sqlx`, `cargo:tower`, `cargo:tower-http` | Approve the existing HTTP/DB stack conditionally on one SQLx line and a stable job-runner/licence review before any separate migration. |
 | Rust core/product libraries (9) | `cargo:chrono`, `cargo:chrono-tz`, `cargo:croner`, `cargo:hex`, `cargo:infer`, `cargo:ipnet`, `cargo:thiserror`, `cargo:time`, `cargo:unicode-normalization` | Approve one date/time direction and scoped product helpers, with a separate stale-crate replacement plan and Unicode licence ruling before implementation. |
-| Spreadsheets/import (4) | `cargo:calamine`, `cargo:umya-spreadsheet`, `npm:exceljs`, `npm:uuid` | Approve the pure-Rust spreadsheet boundary and plan a separately proved replacement of stale ExcelJS fixtures and its UUID override. |
+| Spreadsheets/import (3) | `cargo:calamine`, `cargo:umya-spreadsheet`, `npm:uuid` | Approve the pure-Rust spreadsheet boundary and plan a separately proved replacement of stale ExcelJS fixtures and its UUID override. |
 | Test/lint tooling (13) | `cargo:libfuzzer-sys`, `cargo:proptest`, `cargo:sqlparser`, `cargo:syn`, `cargo:tempfile`, `npm:@axe-core/playwright`, `npm:@stryker-mutator/core`, `npm:openapi-typescript`, `npm:oxlint`, `npm:qs`, `npm:stylelint`, `npm:stylelint-declaration-strict-value`, `npm:vitest` | Approve the current test/lint stack conditionally on MPL/NCSA exceptions and the linter ADR; defer replacements until rule parity and PR timing are proved. |

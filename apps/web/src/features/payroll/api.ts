@@ -18,8 +18,8 @@ export const payrollRunsPages = (
   pageSize = 50,
 ) => ({
   ...payrollRunsQuery({ ...params, limit: params?.limit ?? pageSize }),
-  queryFn: ({ pageParam }: { pageParam: number }) =>
-    payrollRunsQuery({ ...params, limit: params?.limit ?? pageSize, offset: pageParam }).queryFn(),
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) =>
+    payrollRunsQuery({ ...params, limit: params?.limit ?? pageSize, offset: pageParam }).queryFn({ signal }),
   initialPageParam: 0,
   getNextPageParam: (page: components["schemas"]["PayrollRunPage"]) =>
     page.items.length > 0 && page.offset + page.items.length < page.total

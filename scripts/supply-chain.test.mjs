@@ -192,6 +192,52 @@ test("each Rust gate propagates a tool failure", () => {
   }
 });
 
+test("npm audit gates fail on an npm failure and leave findings to the exception checker", () => {
+  const job = security();
+  const [production, full] = ["npm audit: production dependencies, no exceptions", "npm audit: all dependencies, development exceptions only"]
+    .map((name) => job.steps.find((s) => s.name === name));
+  const proof = job.steps.find((s) => s.run === "node --test scripts/check-node-audit-exceptions.test.mjs");
+  for (const step of [proof, production, full]) assert.equal(step?.if, "${{ !cancelled() }}", "npm gates report independently of the Rust gates");
+  // Command-line flags outrank .npmrc and npm_config_* settings that would audit offline, ask another registry or drop
+  // development dependencies: each of those yields a well-formed report with no findings. No flag outranks a project
+  // .npmrc that narrows the tree (workspaces, optional, omit), so every npm audit step refuses one before it runs.
+  const guard = 'test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }\n';
+  const signatures = workflow.jobs.web.steps.find((s) => s.name === "Verify npm registry signatures and provenance");
+  assert.equal(signatures?.run, `${guard}npm audit signatures\n`);
+  const pinned = "--offline=false --registry=https://registry.npmjs.org/ --audit-level=none --json > ";
+  assert.ok(production.run.startsWith(`${guard}npm audit --package-lock-only --omit=dev ${pinned}`), production.run);
+  assert.ok(full.run.startsWith(`${guard}npm audit --package-lock-only --include=dev ${pinned}`), full.run);
+  const root = mkdtempSync(path.join(tmpdir(), "npm-audit-"));
+  try {
+    for (const dir of ["bin", "scripts", "security"]) mkdirSync(path.join(root, dir));
+    writeFileSync(path.join(root, "scripts/check-node-audit-exceptions.mjs"), read("scripts/check-node-audit-exceptions.mjs"));
+    writeFileSync(path.join(root, "package-lock.json"), JSON.stringify({ packages: { "node_modules/pkg": { version: "1.0.0" } } }));
+    writeFileSync(path.join(root, "bin/npm"), '#!/bin/sh\nprintf "%s" "$NPM_REPORT"\nexit "$NPM_EXIT"\n', { mode: 0o755 });
+    const clean = { auditReportVersion: 2, vulnerabilities: {}, metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0, total: 0 } } };
+    const high = { ...clean, vulnerabilities: { pkg: { severity: "high", via: [{ url: "https://github.com/advisories/GHSA-aaaa-bbbb-cccc" }], nodes: ["node_modules/pkg"] } } };
+    const run = (step, report, entries = [], exit = 0) => {
+      writeFileSync(path.join(root, "security/node-audit-exceptions.json"), JSON.stringify({ schema_version: "node-audit-exceptions-v1", entries }));
+      return spawnSync("bash", ["-e", "-o", "pipefail", "-c", step.run], { cwd: root, encoding: "utf8", env: {
+        ...process.env, PATH: `${root}/bin:${process.env.PATH}`, RUNNER_TEMP: root, NPM_REPORT: JSON.stringify(report), NPM_EXIT: String(exit),
+      } }).status;
+    };
+    for (const step of [production, full]) {
+      assert.equal(run(step, clean), 0);
+      assert.equal(run(step, clean, [], 1), 1, "an npm audit failure fails the step even when its output parses as clean");
+      assert.equal(run(step, high), 1);
+      writeFileSync(path.join(root, ".npmrc"), "workspaces=false\n");
+      assert.equal(run(step, clean), 1, "a project .npmrc fails the step before npm audits a narrowed tree");
+      rmSync(path.join(root, ".npmrc"));
+    }
+    const exception = { advisory: "GHSA-aaaa-bbbb-cccc", package: "pkg", version: "1.0.0", path: "node_modules/pkg", scope: "dev-codegen", owner: "o",
+      tracking: "t", rationale: "r", trivy_statement: "s", expires_on: new Date(Date.now() + 864e5).toISOString().slice(0, 10) };
+    assert.equal(run(production, high, [exception]), 1, "production admits no exception");
+    assert.equal(run(full, high, [exception]), 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("affected paths uses full history, the event base and the checked-out merge commit", () => {
   const affected = workflow.jobs.affected;
   assert.ok(affected);

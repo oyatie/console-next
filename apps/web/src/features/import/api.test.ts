@@ -15,7 +15,7 @@ test("history reads use the published list and parameterized record path", async
   const get = vi.spyOn(api, "GET").mockImplementation((async () => ({ data: { items: [], next_cursor: null }, response: new Response(null, { status: 200 }) })) as never);
   try {
     await runsQuery.queryFn();
-    expect(get).toHaveBeenLastCalledWith("/api/v1/employee-import-runs", undefined);
+    expect(get).toHaveBeenLastCalledWith("/api/v1/employee-import-runs", { signal: undefined });
     await runQuery("run-1").queryFn();
     expect(get).toHaveBeenLastCalledWith("/api/v1/employee-import-runs/{run_id}", { params: { path: { run_id: "run-1" } } });
     expect(readIdentity(runQuery("run-1"))).not.toEqual(readIdentity(runQuery("run-2")));
