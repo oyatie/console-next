@@ -14942,6 +14942,10 @@ paths:
           description: too_many_requests — the caller already holds realtime.max_streams_per_user open
             streams, or this server process already holds its process-wide maximum of open streams across
             all callers. Reconnect with backoff.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '503':
           description: Realtime is unavailable.
   /api/v1/evidence/objects:
