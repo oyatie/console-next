@@ -160,3 +160,15 @@ fn employer_classes_and_fractional_assessments_keep_their_evidence() -> Result<(
     );
     Ok(())
 }
+
+/// The carried-forward 2027 tariffs have no register row, so the statutory coverage watches
+/// cannot see them; this holds them to the same deadline as the employee employment insurance watch.
+#[test]
+fn the_carried_forward_2027_employer_tariffs_are_reverified_by_the_watch_deadline() {
+    let today = time::OffsetDateTime::now_utc().date();
+    assert!(
+        today < date!(2027 - 01 - 29),
+        "EXPIRED: re-read the 2027 employment and accident insurance tariff notices, then settle \
+         the carried-forward rates in employer_insurance.rs or extend this watch"
+    );
+}
