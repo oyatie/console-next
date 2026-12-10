@@ -32,8 +32,8 @@ const finding: Finding = {
 };
 
 const caps = [
-  { feature: "served_integrity_findings", permission: "allow", branch_scope: { kind: "all" as const }, org_wide: true, scoped: false },
-  { feature: "served_integrity_triage", permission: "allow", branch_scope: { kind: "all" as const }, org_wide: true, scoped: false },
+  { feature: "served_integrity_findings", permission: "allow" as const, branch_scope: { kind: "all" as const }, org_wide: true, scoped: false },
+  { feature: "served_integrity_triage", permission: "allow" as const, branch_scope: { kind: "all" as const }, org_wide: true, scoped: false },
 ];
 
 const routes = {
