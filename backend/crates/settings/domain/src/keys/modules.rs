@@ -15,5 +15,6 @@ macro_rules! modules { ([$($acc:tt)*] $($rest:tt)*) => { roster! { [$($acc)*
     ModuleComplianceEnabled => "module.compliance.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModuleEvaluationEnabled => "module.evaluation.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModuleIntegrityEnabled => "module.integrity.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
+    ModuleNotificationsEnabled => "module.notifications.enabled" = D::bool(true, Neutral).scope_ceiling(crate::definition::ScopeCeiling::Tenant);
     ModulePayrollEnabled => "module.payroll.enabled" = D::bool(true, Neutral);
 ] $($rest)* } }; }
