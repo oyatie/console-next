@@ -18,8 +18,7 @@ function commandGlyphs(file: string) {
   return found;
 }
 
-// Every Command chord also takes Control, and Windows and Linux keyboards have no Command key: a cap or a copy that
-// writes the glyph shows a key the person does not have. Caps take their text from modHint, which writes Ctrl there.
+// Windows and Linux keyboards have no Command key, so a cap that writes the glyph names a key the person does not have.
 test("no key cap, key map entry or message writes the Command glyph; only modChord picks it", () => {
   const files = [...sources("apps/web/src"), ...sources("packages/i18n/src")].filter(file => file !== "apps/web/src/lib/pure/keys.ts");
   expect(files.flatMap(commandGlyphs)).toEqual([]);

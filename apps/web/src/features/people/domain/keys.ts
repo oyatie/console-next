@@ -1,7 +1,7 @@
 // The one key registry of the people screens (spec §3, R27): the key map overlay is generated from it, and it lists
-// only keys that work today. Copy ids: peopleJump.keys.<id>; groups: peopleJump.keys.group.<id>. "Mod+" is ⌘ or Ctrl,
-// named for the system when the map is drawn.
+// only keys that work today. Copy ids: peopleJump.keys.<id>; groups: peopleJump.keys.group.<id>.
 
+// "Mod+" is ⌘ or Ctrl, named for the system when the map is drawn, since every such chord takes either.
 export type KeyEntry = { id: string; keys: string[] };
 export const KEY_GROUPS: { id: string; keys: KeyEntry[] }[] = [
   {
