@@ -32,22 +32,6 @@ function RollbackStatus({ status, run }: { status: ImportRun["status"]; run?: Im
   </p>;
 }
 
-type RollbackInput = { plan: RollbackPreview; acknowledged: boolean; reason: Reason };
-const useRollback = (run: ImportRun, onChanged: () => void) => useCommand({
-  run: async ({ plan, acknowledged, reason }: RollbackInput, key: string) => {
-    const step_up = plan.basis === "STEP_UP" ? await assertBoundPasskey("EXCEPTION_DECIDE", run.id, plan.preview_digest) : undefined;
-    return requestRollback(run.id, {
-      preview_digest: plan.preview_digest,
-      acknowledged,
-      ...(plan.mode !== "SETUP" ? { reason_code: reason.code!, note: reason.memo.trim() || null } : {}),
-      step_up,
-    }, key);
-  },
-  invalidates: ["/api/v1/employee-import-runs"],
-  announce: (out) => t(out.status === "ROLLED_BACK" ? "importRollback.done" : out.status === "ROLLBACK_RUNNING" ? "importRollback.running" : "importRollback.wait"),
-  onSuccess: onChanged,
-});
-
 /** The server's inverse plan is acknowledged before its digest is submitted. */
 export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; onChanged: () => void; children?: ReactNode }) {
   const canPreview = run.allowed.includes("preview_rollback");
@@ -55,10 +39,10 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
     ...rollbackPreviewQuery(run.id), enabled: canPreview, retry: false,
     staleTime: 0, refetchOnMount: "always",
   });
-  // Held here, not in the form: the answer re-reads the plan, and a refused or changed plan would drop the form, and
-  // its answer, while the run still reads as applied.
-  const send = useRollback(run, onChanged);
-  const answered = run.status === "APPLIED" && !run.rollback.pending_request ? send.data?.status : undefined;
+  // The answer stands until the run reads again: a plan re-read that is refused or changed would otherwise drop the
+  // form, and the answer with it, while the run still reads applied.
+  const [answer, setAnswer] = useState<{ status: ImportRun["status"]; run: ImportRun } | null>(null);
+  const answered = answer?.run === run ? answer.status : undefined;
   const pending = Boolean(answered) || run.status === "ROLLBACK_REQUESTED" || run.status === "ROLLBACK_RUNNING" || Boolean(run.rollback.pending_request);
   const closed = run.rollback.refusal_code === "import_rollback_window_closed" || (preview.error instanceof ApiError && preview.error.code === "import_rollback_window_closed");
   return <>
@@ -73,7 +57,7 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
         {closed ? <>
           <Link to="/people" search={{}}>{t("importRollback.openPeople")}</Link>
         </> : run.rollback.refusal_code ? <CommandError error={new ApiError(409, run.rollback.refusal_code, run.rollback.refusal_code)} own={importError} /> : canPreview ? <QueryState q={preview} own={importError}>
-          {(plan) => <Execute key={plan.preview_digest} plan={plan} command={send} />}
+          {(plan) => <Execute key={plan.preview_digest} run={run} plan={plan} onChanged={onChanged} onAnswered={(status) => setAnswer({ status, run })} />}
         </QueryState> : preview.error ? <QueryState q={{ ...preview, data: undefined }} own={importError}>{() => null}</QueryState> : null}
       </>}
       {run.rollback.job?.error && <CommandError error={new ApiError(run.rollback.job.error.status, run.rollback.job.error.code, run.rollback.job.error.message)} own={importError} />}
@@ -83,12 +67,27 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
   </>;
 }
 
-function Execute({ plan, command }: { plan: RollbackPreview; command: ReturnType<typeof useRollback> }) {
+function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: RollbackPreview; onChanged: () => void; onAnswered: (status: ImportRun["status"]) => void }) {
   const reasons = useQuery({ ...rollbackReasonsQuery, enabled: plan.mode !== "SETUP" });
   const [reason, setReason] = useState<Reason>({ code: null, memo: "" });
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
-  // The panel's command, sent with this form's plan and answers.
-  const send = { ...command, mutate: (options?: Parameters<typeof command.mutate>[1]) => command.mutate({ plan, acknowledged: acknowledged.includes("acknowledged"), reason }, options) };
+  const send = useCommand({
+    run: async (_: void, key: string) => {
+      const step_up = plan.basis === "STEP_UP" ? await assertBoundPasskey("EXCEPTION_DECIDE", run.id, plan.preview_digest) : undefined;
+      return requestRollback(run.id, {
+        preview_digest: plan.preview_digest,
+        acknowledged: acknowledged.includes("acknowledged"),
+        ...(plan.mode !== "SETUP" ? { reason_code: reason.code!, note: reason.memo.trim() || null } : {}),
+        step_up,
+      }, key);
+    },
+    invalidates: ["/api/v1/employee-import-runs"],
+    announce: (out) => t(out.status === "ROLLED_BACK" ? "importRollback.done" : out.status === "ROLLBACK_RUNNING" ? "importRollback.running" : "importRollback.wait"),
+    onSuccess: (out) => {
+      onAnswered(out.status);
+      onChanged();
+    },
+  });
   if (send.error instanceof ApiError && send.error.status === 403) return <Denied error={send.error} />;
   const blocked = plan.blockers.length > 0;
   const reasonMissing = plan.mode !== "SETUP" && Boolean(reasonProblem(reason, OTHER));
