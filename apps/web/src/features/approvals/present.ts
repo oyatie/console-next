@@ -4,7 +4,7 @@ import { codeText } from "../../lib/labels";
 import { shortMonthDay } from "../../lib/pure/kst-day";
 import { catalogRefusal } from "../../lib/refusal";
 import { describeOp } from "../../reference/org/present";
-import type { ApprovalDocument, ApprovalPage, ApprovalViewer } from "./api";
+import type { ApprovalDocument, ApprovalItem, ApprovalPage, ApprovalViewer } from "./api";
 
 export const decisionRefusalText = (code: string) =>
   code === "approval_decision_unavailable"
@@ -20,6 +20,21 @@ export const decisionRefusalText = (code: string) =>
             : code === "bulk_decision_disabled"
               ? t("approvals.bulk.disabled")
               : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, t("approvals.viewer.blockedHint"));
+
+/** The server decides at most this many items in one bulk request and refuses a larger batch whole. */
+export const MAX_BULK_APPROVALS = 50;
+
+/** A row joins a bulk approval only when the server can decide it as listed: pending, unblocked, no passkey, a known revision. */
+export const bulkEligible = (item: ApprovalItem) =>
+  item.box === "pending" && !item.decision_refusal && !item.step_up_required && item.revision != null;
+
+/** Select all: the first eligible rows, up to the batch limit, so the count shown is the count sent. */
+export const bulkSelectAll = (items: readonly ApprovalItem[]) =>
+  items.filter(bulkEligible).slice(0, MAX_BULK_APPROVALS).map(item => item.id);
+
+/** One row on or off; a row past the batch limit stays off. */
+export const bulkToggle = (checked: readonly string[], id: string, on: boolean): string[] =>
+  !on ? checked.filter(item => item !== id) : checked.includes(id) || checked.length >= MAX_BULK_APPROVALS ? [...checked] : [...checked, id];
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;

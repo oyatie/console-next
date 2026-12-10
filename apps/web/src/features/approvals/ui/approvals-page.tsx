@@ -10,6 +10,7 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { announce } from "../../../lib/react/announce";
 import { useMarkActiveCachedQuery } from "../../../lib/react/cached-pages";
 import { useCommand } from "../../../lib/react/command";
+import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";
 import { modulesQuery } from "../../../reference/onboarding/api";
@@ -28,7 +29,7 @@ import {
   type BulkApprovalDecisionResult,
 } from "../api";
 import type { ApprovalBox } from "../domain/inbox";
-import { decisionRefusalText } from "../present";
+import { bulkEligible, bulkSelectAll, bulkToggle, decisionRefusalText } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
 import { ApprovalDecisionPanel } from "./approval-viewer";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
@@ -87,23 +88,25 @@ export function ApprovalsPage() {
   const [blockedKey, setBlockedKey] = useState<string | null>(null);
   const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
-  const [bulkResults, setBulkResults] = useState<BulkApprovalDecisionResult[] | null>(null);
+  const [bulkReceipt, setBulkReceipt] = useState<{ view: string; results: BulkApprovalDecisionResult[]; names: Record<string, string> } | null>(null);
   const rows = useRef<HTMLDivElement>(null);
   const findBox = useRef<HTMLDivElement>(null);
   const baseFilterKey = `${box}|${urlQuery}|${source ?? ""}`;
   const blockedOnly = blockedKey === baseFilterKey;
+  // A receipt belongs to the box and filters it was sent from; a late answer for another view is dropped too.
+  if (bulkReceipt && bulkReceipt.view !== baseFilterKey) setBulkReceipt(null);
   const visibleItems = blockedOnly ? items.filter(item => Boolean(item.decision_refusal)) : items;
   const filterKey = `${baseFilterKey}|${blockedOnly ? "1" : "0"}`;
   const effectiveSel = sel ?? (isDesktop && dismissedKey !== filterKey ? visibleItems[0]?.id : undefined);
   const activeCheckedIds = allowReturnBulkPrint && box === "pending"
-    ? checkedIds.filter(id => visibleItems.some(item => item.id === id && !item.decision_refusal && !item.step_up_required))
+    ? checkedIds.filter(id => visibleItems.some(item => item.id === id && bulkEligible(item)))
     : [];
 
   const bulkApproveCmd = useCommand({
-    run: (batch: BulkApprovalDecisionItem[], key: string) => bulkDecideApprovals(batch, key),
+    run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string }, key: string) => bulkDecideApprovals(batch.items, key),
     invalidates: ["/api/v1/approvals"],
-    onSuccess: response => {
-      setBulkResults(response.results);
+    onSuccess: (response, batch) => {
+      setBulkReceipt({ view: batch.view, results: response.results, names: batch.names });
       const decided = response.results.filter(r => r.status === "DECIDED").length;
       const refused = response.results.length - decided;
       announce(t("approvals.bulk.receipt", { decided, refused }));
@@ -111,18 +114,16 @@ export function ApprovalsPage() {
     },
   });
 
-  const handleToggleCheck = (id: string, checked: boolean) => {
-    setCheckedIds(prev => (checked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter(item => item !== id)));
-  };
-  const handleToggleAll = (checked: boolean) => {
-    const eligible = visibleItems.filter(item => item.box === "pending" && !item.decision_refusal && !item.step_up_required).map(item => item.id);
-    setCheckedIds(checked ? eligible : []);
-  };
+  const handleToggleCheck = (id: string, checked: boolean) => setCheckedIds(bulkToggle(activeCheckedIds, id, checked));
+  const handleToggleAll = (checked: boolean) => setCheckedIds(checked ? bulkSelectAll(visibleItems) : []);
   const handleBulkApprove = () => {
-    const batch = visibleItems
-      .filter(item => activeCheckedIds.includes(item.id))
-      .map(item => ({ id: item.id, revision: item.revision ?? 1, decision: "APPROVE" as const }));
-    if (batch.length > 0) bulkApproveCmd.mutate(batch);
+    const chosen = visibleItems.filter(item => activeCheckedIds.includes(item.id) && item.revision != null);
+    if (chosen.length === 0) return;
+    bulkApproveCmd.mutate({
+      items: chosen.map(item => ({ id: item.id, revision: item.revision!, decision: "APPROVE" as const })),
+      names: Object.fromEntries(chosen.map(item => [item.id, item.document_no || item.title])),
+      view: baseFilterKey,
+    });
   };
 
   const opened = useQuery({ ...approvalDocumentQuery(effectiveSel ?? ""), enabled: Boolean(effectiveSel), refetchOnMount: "always" });
@@ -188,14 +189,7 @@ export function ApprovalsPage() {
       stats={statItems.length > 0 ? <StatRow items={statItems} label={t("approvals.console.kpiLabel")} phoneCols={statItems.length >= 6 ? 3 : undefined} /> : undefined}
       list={() => (
         <div className={s.consoleListWrap}>
-          {allowReturnBulkPrint && bulkResults ? (
-            <div role="status" className={s.bulkReceipt}>
-              <bdi>{t("approvals.bulk.receipt", { decided: bulkResults.filter(r => r.status === "DECIDED").length, refused: bulkResults.filter(r => r.status === "REFUSED").length })}</bdi>
-              {bulkResults.filter(r => r.status === "REFUSED").map(r => (
-                <bdi key={r.id}>{t("approvals.bulk.refusedItem", { id: r.id, reason: r.error_code ? decisionRefusalText(r.error_code) : r.message ?? t("approvals.viewer.unavailable") })}</bdi>
-              ))}
-            </div>
-          ) : null}
+          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} /> : null}
           <ConsoleApprovalsTable
             ref={rows}
             items={visibleItems}
@@ -248,6 +242,27 @@ export function ApprovalsPage() {
         ...(selected ? [{ id: "selected", tone: "strong" as const, content: t("approvals.console.statusSelected", { doc: selected.document_no ?? selected.title }) }] : []),
       ] : null}
     />
+  );
+}
+
+/**
+ * A bulk approval's failure (kept apart from the selection, so an uncertain outcome's check survives clearing it) and
+ * what the server decided per item, naming refused items as the list showed them.
+ */
+export function BulkOutcome({ error, receipt }: { error: unknown; receipt: { results: readonly BulkApprovalDecisionResult[]; names: Readonly<Record<string, string>> } | null }) {
+  const refused = receipt?.results.filter(r => r.status === "REFUSED") ?? [];
+  return (
+    <>
+      {error ? <CommandError error={error} /> : null}
+      {receipt ? (
+        <div role="status" className={s.bulkReceipt}>
+          <bdi>{t("approvals.bulk.receipt", { decided: receipt.results.length - refused.length, refused: refused.length })}</bdi>
+          {refused.map(r => (
+            <bdi key={r.id}>{t("approvals.bulk.refusedItem", { name: receipt.names[r.id] ?? t("approvals.document.title"), reason: r.error_code ? decisionRefusalText(r.error_code) : r.message ?? t("approvals.viewer.unavailable") })}</bdi>
+          ))}
+        </div>
+      ) : null}
+    </>
   );
 }
 

@@ -6,7 +6,10 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import type { ApprovalDocument, ApprovalItem } from "../api";
 import { ApprovalDecisionPanel } from "./approval-decision-panel";
+import { ApiError } from "../../../reference/authz/api";
+import { MAX_BULK_APPROVALS } from "../present";
 import { ConsoleApprovalSideView, ConsoleApprovalsTable } from "./approvals-console";
+import { BulkOutcome } from "./approvals-page";
 
 beforeAll(async () => {
   await loadCatalog("ko");
@@ -103,7 +106,9 @@ test("ConsoleApprovalsTable renders due dates, delegate badge, bulk bar when sel
   expect(html).not.toContain(t("approvals.select.row", { title: stepUpItem.title }));
   // Blind inline quick approve is removed; rows only link to the document view.
   expect(html).toContain(t("home.inbox.open"));
-  expect(html).not.toContain(">Approve<");
+  // The only buttons are the bulk bar's: no row carries a decision of its own.
+  const buttons = [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map(m => m[1]!.replace(/<[^>]+>/g, ""));
+  expect(buttons).toEqual([t("approvals.bulk.clear"), t("approvals.bulk.approve")]);
 
   // When selectable is false (default-off toggle), bulk checkboxes and bar stay hidden.
   const gatedOffHtml = await renderInRouter(
@@ -176,4 +181,53 @@ test("ApprovalDecisionPanel hides return action when approvals-return-bulk-print
   const html = await renderInRouter(<ApprovalDecisionPanel document={doc} />);
   expect(html).toContain(t("uiApprovalCard.reject"));
   expect(html).not.toContain(t("uiApprovalCard.return"));
+});
+
+test("the bulk bar says the batch limit once the selection reaches it, and a row without a revision has no box", async () => {
+  i18n.set("en");
+  const rows = Array.from({ length: MAX_BULK_APPROVALS + 1 }, (_, i) => ({ ...eligibleItem, id: `org_change:cap-${i}`, title: `Change ${i}`, delegated_from: null }));
+  const noRevision = { ...eligibleItem, id: "org_change:no-revision", title: "Unversioned change", revision: undefined, delegated_from: null };
+  const table = (checkedIds: string[]) => renderInRouter(
+    <ConsoleApprovalsTable
+      items={[...rows, noRevision]}
+      onSelect={() => {}}
+      emptyTitle="Empty"
+      selectable
+      checkedIds={checkedIds}
+      onToggleCheck={() => {}}
+      onToggleAll={() => {}}
+      onBulkApprove={() => {}}
+    />,
+  );
+  const cap = t("approvals.bulk.cap", { max: MAX_BULK_APPROVALS });
+  const full = await table(rows.slice(0, MAX_BULK_APPROVALS).map(row => row.id));
+  expect(full).toContain(cap);
+  expect(full).toContain(t("approvals.bulk.selected", { count: MAX_BULK_APPROVALS }));
+  // Select all reads as done at the limit, so the header box can clear the selection again.
+  expect(full).toContain(`<input type="checkbox" aria-label="${t("approvals.select.all")}" checked=""/>`);
+  expect(full).not.toContain(t("approvals.select.row", { title: noRevision.title }));
+  const partial = await table([rows[0]!.id]);
+  expect(partial).not.toContain(cap);
+  expect(partial).not.toContain(`<input type="checkbox" aria-label="${t("approvals.select.all")}" checked=""/>`);
+});
+
+test("a bulk approval names refused items as the list showed them and shows its failure apart from the selection", async () => {
+  i18n.set("en");
+  const receipt = {
+    results: [
+      { id: "org_change:oc-1", status: "DECIDED" as const },
+      { id: "org_change:oc-2", status: "REFUSED" as const, error_code: "approval_head_unresolved" },
+      { id: "org_change:oc-3", status: "REFUSED" as const, error_code: "approval_head_unresolved" },
+    ],
+    names: { "org_change:oc-1": "OC-1", "org_change:oc-2": "OC-2026-09" },
+  };
+  const html = await renderInRouter(<BulkOutcome error={null} receipt={receipt} />);
+  expect(html).toContain(t("approvals.bulk.receipt", { decided: 1, refused: 2 }));
+  expect(html).toContain(t("approvals.bulk.refusedItem", { name: "OC-2026-09", reason: t("approvals.viewer.headUnresolved") }));
+  expect(html).toContain(t("approvals.bulk.refusedItem", { name: t("approvals.document.title"), reason: t("approvals.viewer.headUnresolved") }));
+  expect(html).not.toContain("org_change:oc-");
+
+  const failed = await renderInRouter(<BulkOutcome error={new ApiError(403, "forbidden", "")} receipt={null} />);
+  expect(failed).toContain('role="alert"');
+  expect(failed).not.toContain(t("approvals.bulk.receipt", { decided: 0, refused: 0 }));
 });

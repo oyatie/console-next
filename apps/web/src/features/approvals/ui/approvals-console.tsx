@@ -13,7 +13,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { WorklistMoreBar } from "../../../ui/patterns/worklist-parts";
 import { Table, type Column } from "../../../ui/table";
 import type { ApprovalItem } from "../api";
-import { dueDaysRemaining } from "../present";
+import { bulkEligible, dueDaysRemaining, MAX_BULK_APPROVALS } from "../present";
 import s from "./approvals-page.module.css";
 
 export { ConsoleApprovalSideView } from "./approvals-side-view";
@@ -56,11 +56,11 @@ export function ConsoleApprovalsTable({
     return <EmptyState title={emptyTitle} reason={t("approvals.empty.reason")} />;
   }
 
-  const eligibleIds = items
-    .filter(item => item.box === "pending" && !item.decision_refusal && !item.step_up_required)
-    .map(item => item.id);
+  const eligibleCount = items.filter(bulkEligible).length;
   const checkedSet = new Set(checkedIds);
-  const allChecked = eligibleIds.length > 0 && eligibleIds.every(id => checkedSet.has(id));
+  // Select all stops at the batch limit, so "all" is every eligible row up to that limit.
+  const allChecked = eligibleCount > 0 && checkedSet.size >= Math.min(eligibleCount, MAX_BULK_APPROVALS);
+  const atCap = checkedSet.size >= MAX_BULK_APPROVALS;
 
   const columns: Column<ApprovalItem>[] = [
     ...(selectable && onToggleCheck && onToggleAll
@@ -77,7 +77,7 @@ export function ConsoleApprovalsTable({
             fit: true,
             wide: true,
             cell: (item: ApprovalItem) =>
-              item.box === "pending" && !item.decision_refusal && !item.step_up_required ? (
+              bulkEligible(item) ? (
                 <div role="presentation" onClick={e => e.stopPropagation()}>
                   <Check
                     aria-label={t("approvals.select.row", { title: item.title })}
@@ -226,7 +226,10 @@ export function ConsoleApprovalsTable({
     <div ref={ref} className={s.consoleTable} data-selectable={selectable && onToggleCheck && onToggleAll ? "true" : undefined}>
       {selectable && checkedIds.length > 0 && onBulkApprove ? (
         <ActionBar
-          consequence={<bdi>{t("approvals.bulk.selected", { count: checkedIds.length })}</bdi>}
+          consequence={<>
+            <bdi>{t("approvals.bulk.selected", { count: checkedIds.length })}</bdi>
+            {atCap ? <bdi data-bulk-cap="">{t("approvals.bulk.cap", { max: MAX_BULK_APPROVALS })}</bdi> : null}
+          </>}
           actions={
             <>
               {onClearSelection ? (

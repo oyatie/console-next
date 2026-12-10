@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText, dueDaysRemaining, proposalDiffs, relatedApprovalLinks } from "./present";
+import { approvalQueueContextFromPages, approvalRouteSteps, bulkEligible, bulkSelectAll, bulkToggle, decisionRefusalText, dueDaysRemaining, MAX_BULK_APPROVALS, proposalDiffs, relatedApprovalLinks } from "./present";
 import type { ApprovalDocument, ApprovalItem, ApprovalPage } from "./api";
 
 afterEach(() => i18n.set("ko"));
@@ -225,4 +225,34 @@ test("decisionRefusalText, approvalRouteSteps, and relatedApprovalLinks cover bu
       params: { id: "oc-99" },
     },
   ]);
+});
+
+const bulkRow = (n: number, patch: Partial<ApprovalItem> = {}): ApprovalItem => ({
+  id: `org_change:bulk-${n}`, box: "pending", title: `Change ${n}`, summary: "", document_no: `OC-${n}`,
+  source: { key: "org_change", label: "Organization change" }, status: { key: "IN_APPROVAL", label: "In approval", tone: "info" },
+  requester: { id: "u-req", name: "Requester" }, requested_at: "2026-12-01T01:00:00Z", revision: 1, facts: [], route: [], ...patch,
+});
+
+test("bulk select all stops at the server's batch limit and skips rows it cannot send as listed", () => {
+  const rows = [
+    bulkRow(0, { revision: undefined }),
+    bulkRow(1, { step_up_required: true }),
+    bulkRow(2, { decision_refusal: "approval_head_unresolved" }),
+    ...Array.from({ length: MAX_BULK_APPROVALS + 5 }, (_, i) => bulkRow(i + 3)),
+  ];
+  expect(MAX_BULK_APPROVALS).toBe(50);
+  expect(rows.slice(0, 3).some(bulkEligible)).toBe(false);
+  const all = bulkSelectAll(rows);
+  expect(all).toHaveLength(MAX_BULK_APPROVALS);
+  expect(all[0]).toBe("org_change:bulk-3");
+  expect(all).not.toContain("org_change:bulk-0");
+});
+
+test("a row past the batch limit stays unchecked and unchecking frees a place", () => {
+  const full = Array.from({ length: MAX_BULK_APPROVALS }, (_, i) => `id-${i}`);
+  expect(bulkToggle(full, "id-extra", true)).toEqual(full);
+  const freed = bulkToggle(full, "id-0", false);
+  expect(freed).toHaveLength(MAX_BULK_APPROVALS - 1);
+  expect(bulkToggle(freed, "id-extra", true)).toContain("id-extra");
+  expect(bulkToggle(["id-1"], "id-1", true)).toEqual(["id-1"]);
 });
