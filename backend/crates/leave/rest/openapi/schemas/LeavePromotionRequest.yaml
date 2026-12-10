@@ -6,6 +6,8 @@ required:
 - target_employee_id
 - target_name
 - round
+- track
+- leave_period_end
 properties:
   branch_id:
     $ref: '#/components/schemas/Uuid'
@@ -19,7 +21,17 @@ properties:
     type: integer
     format: int32
     description: §61 round — 1 (urge use) or 2 (timing designation).
-  unused_days:
-    type: number
-    format: double
-    description: Unused annual-leave days motivating the push.
+  track:
+    type: string
+    enum: [annual, first_year_early, first_year_late]
+    description: Statutory §61 promotion track governing the legal notice window.
+  leave_period_end:
+    type: string
+    format: date
+    description: Last day of the annual-leave use period under §60(7) (ISO 8601 date).
+  designated_dates:
+    type: array
+    items:
+      type: string
+      format: date
+    description: Leave dates designated by a round-2 notice (ISO 8601 dates). Omitted or empty for round 1.

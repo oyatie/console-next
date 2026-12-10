@@ -21,35 +21,32 @@ mod queue_visibility;
 mod self_service;
 #[path = "self_service_errors.rs"]
 mod self_service_errors;
+mod statutory_push;
+mod statutory_push_notice;
 use command_tx::map_leave_command_sqlx;
 
-use console_inbox_application::{EmitInboxDocCommand, InboxDocSink};
-use console_inbox_domain::{InboxDocKind, NewInboxDoc};
+use console_inbox_application::InboxDocSink;
 use console_kernel_core::{
-    BranchScope, Date, ErrorKind, KernelError, LeavePromotionId, LeaveRequestId, OrgId, UserId,
+    BranchScope, Date, ErrorKind, KernelError, LeaveRequestId, OrgId, UserId,
 };
 use console_leave_application::{
-    ApSubmission, CreateLeaveRequestCommand, DecideLeaveRequestCommand,
-    ImportEmployeeLeaveBalanceCommand, ImportEmployeeLeaveBalanceResult, LeaveBalancePage,
-    LeaveBalanceTone, LeaveBalanceView, LeaveChargeResolutionView, LeaveRequestPage,
-    LeaveRequestView, ListLeaveRequestsQuery, ListSelfLeaveRequestsQuery,
-    ProposeAlternateDatesCommand, ResolveLeaveChargeCommand, SelfLeaveBalanceView,
-    SelfLeaveFilingState, StatutoryPushCommand, StatutoryPushView, leave_promotion_audit_event,
+    CreateLeaveRequestCommand, DecideLeaveRequestCommand, ImportEmployeeLeaveBalanceCommand,
+    ImportEmployeeLeaveBalanceResult, LeaveBalancePage, LeaveBalanceTone, LeaveBalanceView,
+    LeaveChargeResolutionView, LeaveRequestPage, LeaveRequestView, ListLeaveRequestsQuery,
+    ListSelfLeaveRequestsQuery, ProposeAlternateDatesCommand, ResolveLeaveChargeCommand,
+    SelfLeaveBalanceView, SelfLeaveFilingState,
 };
 pub use console_leave_application::{LeaveChargeFuture, ResolveLeaveChargeQuery, WorkCalendarPort};
 use console_leave_domain::{
     LeaveBalanceAmount, LeaveChargeAssessment, LeaveChargeResolutionOrigin,
     LeaveChargeReviewReason, LeaveChargeState, LeaveDateCharge, LeaveStatus, LeaveType, LeaveUnits,
-    NewLeaveRequest, PartialDayPeriod, PromotionContext, PromotionKind, PromotionTrack,
-    RecordedLeaveChargeSnapshot, SourceRevisionRef, TimeChangeGroundsCode, WorkObligation,
-    alternate_leave_request, first_round_window, second_round_deadline, validate_alternate_dates,
-    validate_designated_dates, validate_push,
+    NewLeaveRequest, PartialDayPeriod, RecordedLeaveChargeSnapshot, SourceRevisionRef,
+    TimeChangeGroundsCode, WorkObligation, alternate_leave_request, validate_alternate_dates,
 };
-use console_platform_db::{DbError, with_audit, with_org_conn};
+use console_platform_db::{DbError, with_org_conn};
 use console_platform_request_context::current_org;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Postgres, QueryBuilder, Row};
-use time::macros::offset;
 
 const REQUEST_COLUMNS: &str = "id, branch_id, requester_user_id, subject_employee_id, leave_type, \
      COALESCE(charge_units, legacy_days)::float8 AS days, \
@@ -65,28 +62,6 @@ const REQUEST_COLUMNS: &str = "id, branch_id, requester_user_id, subject_employe
      time_change_grounds, time_change_evidence, \
      alternate_start_date, alternate_end_date, alternate_partial_day_period, alternate_proposed_at, \
      ap_run_id, created_at";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PromotionInsert {
-    Inserted,
-    Duplicate,
-}
-
-#[derive(Debug, Clone)]
-struct PromotionRecord {
-    id: LeavePromotionId,
-    inbox_doc_id: uuid::Uuid,
-    /// The KST date the notice was served — the anchor for the §61 reply window
-    /// and ordering checks.
-    served_on: Date,
-    /// The delivered notice's `source_id`, which encodes the annual leave use period the
-    /// push belongs to. Used to tell a genuine re-push apart from a *different*
-    /// leave period colliding on the current per-employee unique key.
-    source_id: Option<String>,
-    /// The delivered notice's payload — the round-2 designation is read back
-    /// from here rather than restated by the refusal's caller.
-    payload: serde_json::Value,
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum PgLeaveError {
@@ -928,15 +903,32 @@ impl PgLeaveStore {
         let rows = with_org_conn::<_, _, PgLeaveError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let mut builder = QueryBuilder::<Postgres>::new(
-                    "SELECT id, name, org_unit, \
-                            COALESCE(leave_accrued, 0)::float8 AS grant_days, \
-                            COALESCE(leave_used, 0)::float8 AS used_days, \
-                            COALESCE(leave_remaining, 0)::float8 AS left_days \
-                     FROM employees WHERE (leave_accrued IS NOT NULL \
-                        OR leave_used IS NOT NULL OR leave_remaining IS NOT NULL) AND ",
+                    "SELECT pe.id, pe.name, pe.org_unit, \
+                            COALESCE(pe.leave_accrued, 0)::float8 AS grant_days, \
+                            COALESCE(pe.leave_used, 0)::float8 AS used_days, \
+                            COALESCE(pe.leave_remaining, 0)::float8 AS left_days, \
+                            linked.user_id AS target_user_id, \
+                            COALESCE(linked.branch_id, pe.home_branch_id) AS branch_id \
+                     FROM person_employees_current pe \
+                     LEFT JOIN LATERAL ( \
+                         SELECT u.id AS user_id, \
+                                COALESCE( \
+                                    (SELECT ub.branch_id FROM user_branches ub \
+                                      WHERE ub.user_id = u.id AND ub.org_id = u.org_id \
+                                        AND ub.branch_id = pe.home_branch_id LIMIT 1), \
+                                    (SELECT ub.branch_id FROM user_branches ub \
+                                      WHERE ub.user_id = u.id AND ub.org_id = u.org_id \
+                                      ORDER BY ub.branch_id ASC LIMIT 1) \
+                                ) AS branch_id \
+                           FROM users u \
+                          WHERE u.employee_id = pe.id AND u.org_id = pe.org_id AND u.is_active \
+                          ORDER BY u.created_at ASC, u.id ASC LIMIT 1 \
+                     ) linked ON TRUE \
+                     WHERE (pe.leave_accrued IS NOT NULL \
+                        OR pe.leave_used IS NOT NULL OR pe.leave_remaining IS NOT NULL) AND ",
                 );
                 push_employee_branch_scope(&mut builder, &branch_scope);
-                builder.push(" ORDER BY name ASC, id ASC");
+                builder.push(" ORDER BY pe.name ASC, pe.id ASC");
                 Ok(builder.build().fetch_all(tx.as_mut()).await?)
             })
         })
@@ -946,403 +938,6 @@ impl PgLeaveStore {
             .map(balance_from_row)
             .collect::<Result<Vec<_>, _>>()?;
         Ok(LeaveBalancePage { items })
-    }
-
-    // -----------------------------------------------------------------------
-    // §61 statutory push
-    // -----------------------------------------------------------------------
-
-    /// Verify the statutory-push target is the employee linked to the target
-    /// user and that the user is assigned to the branch being managed.
-    pub async fn verify_statutory_push_target(
-        &self,
-        branch_id: uuid::Uuid,
-        target_user_id: UserId,
-        target_employee_id: uuid::Uuid,
-    ) -> Result<(), PgLeaveError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let user_id = *target_user_id.as_uuid();
-        let matches_target = with_org_conn::<_, _, PgLeaveError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(sqlx::query_scalar::<_, bool>(
-                    "SELECT EXISTS(
-                         SELECT 1
-                         FROM users u
-                         JOIN user_branches ub
-                           ON ub.user_id = u.id
-                          AND ub.org_id = u.org_id
-                         JOIN employees e
-                           ON e.id = u.employee_id
-                          AND e.org_id = u.org_id
-                         WHERE u.id = $1
-                           AND u.employee_id = $2
-                           AND ub.branch_id = $3
-                           AND e.id = $2
-                     )",
-                )
-                .bind(user_id)
-                .bind(target_employee_id)
-                .bind(branch_id)
-                .fetch_one(tx.as_mut())
-                .await?)
-            })
-        })
-        .await?;
-
-        if matches_target {
-            Ok(())
-        } else {
-            Err(KernelError::forbidden(
-                "statutory-push target user/employee must match and belong to the target branch",
-            )
-            .into())
-        }
-    }
-
-    /// Serve a §61 promotion (round 1/round 2) or a refusal-to-accept-labor
-    /// notice: deliver the receipt-gated document into the target's personal
-    /// inbox and record the push.
-    ///
-    /// Every step is judged against Labor Standards Act §61 by
-    /// [`console_leave_domain::promotion`] before anything is delivered: round 1
-    /// must fall inside its statutory window, round 2 must follow a recorded
-    /// round 1 by more than the worker's 10-day reply period and land on or
-    /// before the round-2 notice deadline, and a refusal to accept labor must
-    /// follow a recorded round-2
-    /// designation. A push that misses its window is refused rather than
-    /// delivered as a legally void notice.
-    ///
-    /// Idempotent per `(org, target, kind, round)` **within one annual leave use period** —
-    /// a push for a different period collides on the current unique key and is
-    /// refused (fail closed) until `leave_promotions` carries the period; see
-    /// `docs/evidence/console/hotfix/leave-promotion/manifests/`.
-    pub async fn statutory_push(
-        &self,
-        command: StatutoryPushCommand,
-    ) -> Result<StatutoryPushView, PgLeaveError> {
-        let org = current_org().map_err(KernelError::from)?;
-        let notice_type = command.kind.notice_type();
-        let legal_basis = command.kind.legal_basis();
-        let kind = command.kind.as_str();
-        // §61 deadlines are org-local. Korea has observed a fixed +09:00 since
-        // 1988, so the business date is the UTC instant at that offset.
-        let served_on = command.occurred_at.to_offset(offset!(+9)).date();
-        let tag = period_tag(command.track, command.leave_period_end);
-
-        // §61①1 requires the notice to state the employee's own number of unused
-        // leave days. It is read from the authoritative roster, never from the caller.
-        let unused_days = self
-            .unused_leave_days(org, command.target_employee_id)
-            .await?;
-
-        // The slot this push occupies: a refusal is stored against the round it
-        // follows.
-        let slot_round = if command.kind == PromotionKind::Refusal {
-            2
-        } else {
-            command.round
-        };
-        let dedup_key = promotion_dedup_key(kind, command.target_employee_id, slot_round, &tag);
-
-        if let Some(existing) = self
-            .find_promotion(org, command.target_employee_id, kind, slot_round)
-            .await?
-        {
-            ensure_same_period(&existing, &dedup_key, "이 단계의 §61 통지가")?;
-            return Ok(StatutoryPushView {
-                id: existing.id,
-                kind: command.kind,
-                round: slot_round,
-                target_user_id: command.target_user_id,
-                inbox_doc_id: existing.inbox_doc_id,
-                ap_run_id: None,
-                ap_submission: ApSubmission::PendingEngineDefinition,
-            });
-        }
-
-        // Only the predecessor this step actually depends on is read, and it
-        // must belong to the same annual leave use period.
-        let predecessor = match (command.kind, command.round) {
-            (PromotionKind::Promotion, 2) => {
-                let record = self
-                    .find_promotion(org, command.target_employee_id, "promotion", 1)
-                    .await?;
-                if let Some(record) = record.as_ref() {
-                    let expected =
-                        promotion_dedup_key("promotion", command.target_employee_id, 1, &tag);
-                    ensure_same_period(record, &expected, "1차 촉구가")?;
-                }
-                record
-            }
-            (PromotionKind::Refusal, _) => {
-                let record = self
-                    .find_promotion(org, command.target_employee_id, "promotion", 2)
-                    .await?;
-                if let Some(record) = record.as_ref() {
-                    let expected =
-                        promotion_dedup_key("promotion", command.target_employee_id, 2, &tag);
-                    ensure_same_period(record, &expected, "2차 통보가")?;
-                }
-                record
-            }
-            _ => None,
-        };
-
-        let context = PromotionContext {
-            track: command.track,
-            period_end: command.leave_period_end,
-            served_on,
-            first_round_served_on: match (command.kind, command.round) {
-                (PromotionKind::Promotion, 2) => predecessor.as_ref().map(|r| r.served_on),
-                _ => None,
-            },
-            second_round_served_on: match command.kind {
-                PromotionKind::Refusal => predecessor.as_ref().map(|r| r.served_on),
-                PromotionKind::Promotion => None,
-            },
-        };
-        let round =
-            validate_push(command.kind, command.round, &context).map_err(PgLeaveError::Domain)?;
-
-        // §61①2 / §61②2 require the round-2 notice to *designate the dates*. A refusal
-        // refuses labour on exactly the dates that designation named, read back
-        // from the recorded notice rather than restated by the caller.
-        let designated_dates = match (command.kind, round) {
-            (PromotionKind::Promotion, 2) => {
-                validate_designated_dates(
-                    &command.designated_dates,
-                    served_on,
-                    command.leave_period_end,
-                )
-                .map_err(PgLeaveError::Domain)?;
-                command.designated_dates.clone()
-            }
-            (PromotionKind::Refusal, _) => {
-                if !command.designated_dates.is_empty() {
-                    return Err(KernelError::validation(
-                        "노무수령거부 통지는 2차 통보에 기록된 지정 사용 시기를 그대로 \
-                         인용합니다 — 별도의 지정 날짜를 받지 않습니다",
-                    )
-                    .into());
-                }
-                let recorded = predecessor
-                    .as_ref()
-                    .map(|record| recorded_designated_dates(&record.payload))
-                    .transpose()?
-                    .unwrap_or_default();
-                if recorded.is_empty() {
-                    return Err(KernelError::conflict(
-                        "기록된 2차 통보에 지정된 사용 시기가 없어 노무수령거부를 \
-                         특정할 수 없습니다 (근로기준법 제61조제1항제2호)",
-                    )
-                    .into());
-                }
-                recorded
-            }
-            _ => {
-                if !command.designated_dates.is_empty() {
-                    return Err(KernelError::validation(
-                        "1차 촉구는 사용 시기를 지정하지 않습니다 — 근로자가 정하여 \
-                         회신합니다 (근로기준법 제61조제1항제1호)",
-                    )
-                    .into());
-                }
-                Vec::new()
-            }
-        };
-
-        let statutory_basis =
-            statutory_basis_snapshot(&command, round, served_on, &designated_dates)?;
-        let (title, body) = notice_body(&command, round, &unused_days, &designated_dates);
-        let doc = NewInboxDoc::new(
-            InboxDocKind::LegalNotice,
-            &title,
-            Some(notice_type),
-            Some(legal_basis),
-            Some("leave_promotion"),
-            // Deterministic source id ties the notice back to the push row and
-            // pins it to one annual leave use period.
-            Some(&dedup_key),
-            body,
-        )
-        .map_err(PgLeaveError::Domain)?;
-
-        // 1. Deliver the receipt-gated notice (own audited, idempotent tx).
-        let emitted = self
-            .inbox
-            .emit(EmitInboxDocCommand {
-                actor: Some(command.actor),
-                recipient: command.target_user_id,
-                doc,
-                dedup_key: Some(dedup_key),
-                trace: command.trace.clone(),
-                occurred_at: command.occurred_at,
-            })
-            .await
-            .map_err(PgLeaveError::Domain)?;
-
-        // 2. Record the push, referencing the delivered notice. The engine AP-
-        //    run stays NULL until the annual-leave use promotion submittable definition exists
-        //    (gap #1); we never fabricate a run.
-        let id = LeavePromotionId::new();
-        let inbox_doc_id = *emitted.id.as_uuid();
-        let target_user = *command.target_user_id.as_uuid();
-        let actor = *command.actor.as_uuid();
-        let event = leave_promotion_audit_event(
-            "leave_promotion.push",
-            Some(command.actor),
-            id,
-            command.trace,
-            command.occurred_at,
-        )?
-        .with_branch(console_kernel_core::BranchId::from_uuid(command.branch_id))
-        .with_org(org)
-        .with_snapshots(
-            None,
-            Some(serde_json::json!({
-                "kind": command.kind.as_str(),
-                "round": round,
-                "target_user_id": target_user,
-                "inbox_doc_id": inbox_doc_id,
-                "legal_basis": legal_basis,
-                "unused_days": unused_days,
-                "statutory_basis": statutory_basis,
-                "ap_submission": "pending_engine_definition",
-            })),
-        );
-
-        let branch_id = command.branch_id;
-        let target_employee_id = command.target_employee_id;
-        let existing_id =
-            with_audit::<_, PromotionInsert, PgLeaveError>(&self.pool, event, move |tx| {
-                Box::pin(async move {
-                    let inserted = sqlx::query(
-                        "INSERT INTO leave_promotions \
-                         (id, org_id, branch_id, target_user_id, target_employee_id, kind, round, \
-                          inbox_doc_id, legal_basis, created_by) \
-                         VALUES ($1, NULLIF(current_setting('app.current_org', true), '')::uuid, \
-                                 $2, $3, $4, $5, $6, $7, $8, $9) \
-                         ON CONFLICT (org_id, target_employee_id, kind, round) DO NOTHING \
-                         RETURNING id",
-                    )
-                    .bind(id.as_uuid())
-                    .bind(branch_id)
-                    .bind(target_user)
-                    .bind(target_employee_id)
-                    .bind(kind)
-                    .bind(round)
-                    .bind(inbox_doc_id)
-                    .bind(legal_basis)
-                    .bind(actor)
-                    .fetch_optional(tx.as_mut())
-                    .await?;
-                    Ok(match inserted {
-                        Some(_) => PromotionInsert::Inserted,
-                        None => PromotionInsert::Duplicate,
-                    })
-                })
-            })
-            .await;
-
-        let push = match existing_id {
-            Ok(PromotionInsert::Inserted) => (id, inbox_doc_id),
-            // Duplicate push: return the already-recorded row idempotently.
-            Ok(PromotionInsert::Duplicate) => self
-                .find_promotion(org, target_employee_id, kind, round)
-                .await?
-                .map(|record| (record.id, record.inbox_doc_id))
-                .ok_or_else(|| {
-                    KernelError::internal("duplicate push but no existing promotion row")
-                })?,
-            Err(other) => return Err(other),
-        };
-
-        Ok(StatutoryPushView {
-            id: push.0,
-            kind: command.kind,
-            round,
-            target_user_id: command.target_user_id,
-            inbox_doc_id: push.1,
-            ap_run_id: None,
-            ap_submission: ApSubmission::PendingEngineDefinition,
-        })
-    }
-
-    /// The employee's unused annual leave days, exactly as the roster records it
-    /// (`employees.leave_remaining NUMERIC(16,6)` since migration 0166, rendered
-    /// as text — never a float on a legal notice). `trim_scale` drops the storage
-    /// scale's trailing zeros without changing the value, so the notice served to
-    /// a worker reads 13 / 13.5 days, not 13.000000 days (each with the Korean
-    /// day suffix).
-    /// Doubles as the target-exists check: a missing employee is `not_found`,
-    /// an employee whose roster figure was never established is a conflict, and
-    /// neither ever becomes a fabricated zero.
-    async fn unused_leave_days(
-        &self,
-        org: OrgId,
-        target_employee_id: uuid::Uuid,
-    ) -> Result<String, PgLeaveError> {
-        let row = with_org_conn::<_, _, PgLeaveError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(sqlx::query_scalar::<_, Option<String>>(
-                    "SELECT trim_scale(leave_remaining)::text FROM employees WHERE id = $1",
-                )
-                .bind(target_employee_id)
-                .fetch_optional(tx.as_mut())
-                .await?)
-            })
-        })
-        .await?;
-        match row {
-            None => {
-                Err(KernelError::not_found("target employee not found for leave promotion").into())
-            }
-            Some(None) => Err(KernelError::conflict(
-                "대상 근로자의 미사용 연차 일수가 확정되지 않아 §61 통지를 발송할 수 \
-                 없습니다 (근로기준법 제61조제1항제1호는 미사용 휴가 일수의 고지를 \
-                 요구합니다)",
-            )
-            .into()),
-            Some(Some(days)) => Ok(days),
-        }
-    }
-
-    async fn find_promotion(
-        &self,
-        org: OrgId,
-        target_employee_id: uuid::Uuid,
-        kind: &str,
-        round: i16,
-    ) -> Result<Option<PromotionRecord>, PgLeaveError> {
-        let kind = kind.to_owned();
-        let row = with_org_conn::<_, _, PgLeaveError>(&self.pool, org, move |tx| {
-            Box::pin(async move {
-                Ok(sqlx::query(
-                    "SELECT p.id, p.inbox_doc_id, \
-                            (p.created_at AT TIME ZONE 'Asia/Seoul')::date AS served_on, \
-                            d.source_id, d.payload \
-                       FROM leave_promotions p \
-                       JOIN inbox_docs d ON d.id = p.inbox_doc_id AND d.org_id = p.org_id \
-                      WHERE p.target_employee_id = $1 AND p.kind = $2 AND p.round = $3",
-                )
-                .bind(target_employee_id)
-                .bind(kind)
-                .bind(round)
-                .fetch_optional(tx.as_mut())
-                .await?)
-            })
-        })
-        .await?;
-        row.map(|row| {
-            Ok(PromotionRecord {
-                id: LeavePromotionId::from_uuid(row.try_get("id")?),
-                inbox_doc_id: row.try_get("inbox_doc_id")?,
-                served_on: row.try_get("served_on")?,
-                source_id: row.try_get("source_id")?,
-                payload: row.try_get("payload")?,
-            })
-        })
-        .transpose()
     }
 }
 
@@ -1363,7 +958,7 @@ fn push_employee_branch_scope(builder: &mut QueryBuilder<Postgres>, scope: &Bran
                 .iter()
                 .map(|branch| *branch.as_uuid())
                 .collect::<Vec<_>>();
-            builder.push("home_branch_id = ANY(");
+            builder.push("pe.home_branch_id = ANY(");
             builder.push_bind(ids);
             builder.push(")");
         }
@@ -1565,9 +1160,11 @@ fn optional_units(
 }
 
 fn balance_from_row(row: &sqlx::postgres::PgRow) -> Result<LeaveBalanceView, PgLeaveError> {
-    let grant: f64 = row.try_get("grant_days")?;
-    let used: f64 = row.try_get("used_days")?;
-    let left: f64 = row.try_get("left_days")?;
+    let (grant, used, left): (f64, f64, f64) = (
+        row.try_get("grant_days")?,
+        row.try_get("used_days")?,
+        row.try_get("left_days")?,
+    );
     Ok(LeaveBalanceView {
         employee_id: row.try_get("id")?,
         name: row.try_get("name")?,
@@ -1576,6 +1173,8 @@ fn balance_from_row(row: &sqlx::postgres::PgRow) -> Result<LeaveBalanceView, PgL
         used,
         left,
         tone: balance_tone(grant, used, left),
+        target_user_id: row.try_get("target_user_id")?,
+        branch_id: row.try_get("branch_id")?,
     })
 }
 
@@ -1590,215 +1189,6 @@ fn balance_tone(grant: f64, used: f64, left: f64) -> LeaveBalanceTone {
         LeaveBalanceTone::Low
     } else {
         LeaveBalanceTone::Ok
-    }
-}
-
-/// Render the statutory notice title + JSONB body delivered into the inbox.
-/// The tag that binds a push to one annual leave use period. Until `leave_promotions`
-/// carries the period itself, this is the only thing separating this year's
-/// promotion from last year's on the per-employee unique key.
-fn period_tag(track: PromotionTrack, period_end: Date) -> String {
-    format!("{}-{period_end}", track.as_str())
-}
-
-fn promotion_dedup_key(
-    kind: &str,
-    target_employee_id: uuid::Uuid,
-    round: i16,
-    tag: &str,
-) -> String {
-    format!("leave-{kind}-{target_employee_id}-r{round}-{tag}")
-}
-
-/// Fail closed when a recorded push belongs to a *different* annual leave use period than
-/// the one being pushed. The `leave_promotions` unique key is per employee, not
-/// per period, so without this check a second year's promotion would silently return
-/// last year's row — a wrong answer wearing a success status.
-fn ensure_same_period(
-    record: &PromotionRecord,
-    expected_source_id: &str,
-    label: &str,
-) -> Result<(), PgLeaveError> {
-    if record.source_id.as_deref() == Some(expected_source_id) {
-        return Ok(());
-    }
-    Err(KernelError::conflict(format!(
-        "{label}다른 연차 사용기간으로 이미 기록되어 있습니다. 현재 스키마는 근로자당 \
-         하나의 사용기간만 보관할 수 있어 이 통지를 발송할 수 없습니다 \
-         (docs/evidence/console/hotfix/leave-promotion/manifests/)"
-    ))
-    .into())
-}
-
-/// Read the leave timing a recorded round-2 notice designated. The refusal notice must
-/// refuse labour on exactly those days, so they are read back from the notice
-/// rather than restated.
-fn recorded_designated_dates(payload: &serde_json::Value) -> Result<Vec<Date>, PgLeaveError> {
-    let Some(values) = payload.get("designated_dates").and_then(|v| v.as_array()) else {
-        return Ok(Vec::new());
-    };
-    values
-        .iter()
-        .map(|value| {
-            value
-                .as_str()
-                .and_then(|text| {
-                    Date::parse(text, &time::format_description::well_known::Iso8601::DATE).ok()
-                })
-                .ok_or_else(|| {
-                    PgLeaveError::from(KernelError::internal(
-                        "기록된 2차 통보의 지정 사용 시기를 해석할 수 없습니다",
-                    ))
-                })
-        })
-        .collect()
-}
-
-/// The §61 arithmetic this push was judged against, recorded in the audit
-/// snapshot so the window can be re-derived from the trail alone.
-fn statutory_basis_snapshot(
-    command: &StatutoryPushCommand,
-    round: i16,
-    served_on: Date,
-    designated_dates: &[Date],
-) -> Result<serde_json::Value, PgLeaveError> {
-    let mut basis = serde_json::json!({
-        "statute": command.track.statute_paragraph(),
-        "track": command.track.as_str(),
-        "leave_period_end": command.leave_period_end.to_string(),
-        "served_on": served_on.to_string(),
-        "designated_dates": iso_dates(designated_dates),
-    });
-    match (command.kind, round) {
-        (PromotionKind::Promotion, 1) => {
-            let window = first_round_window(command.track, command.leave_period_end)
-                .map_err(PgLeaveError::Domain)?;
-            basis["first_round_window"] = serde_json::json!({
-                "opens_on": window.opens_on.to_string(),
-                "closes_on": window.closes_on.to_string(),
-            });
-        }
-        (PromotionKind::Promotion, _) => {
-            let deadline = second_round_deadline(command.track, command.leave_period_end)
-                .map_err(PgLeaveError::Domain)?;
-            basis["second_round_deadline"] = serde_json::json!(deadline.to_string());
-        }
-        (PromotionKind::Refusal, _) => {
-            basis["refusal_authority"] = serde_json::json!(
-                "대법원 2019다279283 (2020. 2. 27. 선고) — 노무수령 거부의사의 명확한 표시"
-            );
-        }
-    }
-    Ok(basis)
-}
-
-fn iso_dates(dates: &[Date]) -> Vec<String> {
-    dates.iter().map(ToString::to_string).collect()
-}
-
-/// The body of a §61 notice.
-///
-/// Each round states only what the statute requires it to state, and the
-/// refusal states only what the employer is *doing*. The previous refusal body
-/// asserted "by this notice, the employer's monetary compensation obligation for
-/// the annual leave concerned is extinguished" — a legal
-/// conclusion this system cannot reach: §61 relief additionally requires that
-/// the worker did not in fact work the designated day and that the employer
-/// maintained the refusal (Supreme Court 2019Da279283). That conclusion is now stated as
-/// the condition it is, not as an accomplished fact.
-fn notice_body(
-    command: &StatutoryPushCommand,
-    round: i16,
-    unused_days: &str,
-    designated_dates: &[Date],
-) -> (String, serde_json::Value) {
-    let legal_basis = command.kind.legal_basis();
-    let statute = command.track.statute_paragraph();
-    let period_end = command.leave_period_end;
-    match (command.kind, round) {
-        (PromotionKind::Promotion, 1) => (
-            "연차 사용 촉진 통지 (1차 촉구)".to_owned(),
-            serde_json::json!({
-                "kind": "promotion",
-                "round": 1,
-                "target": command.target_name,
-                "unused_days": unused_days,
-                "leave_period_end": period_end.to_string(),
-                "legal_basis": format!("{statute}제1호"),
-                "paragraphs": [
-                    format!(
-                        "{}. 기준일 현재 귀하의 미사용 연차 유급휴가는 {unused_days}일입니다.",
-                        command.target_name
-                    ),
-                    format!(
-                        "위 휴가는 {period_end}까지 사용하지 아니하면 소멸됩니다 \
-                         (근로기준법 제60조제7항)."
-                    ),
-                    format!(
-                        "{statute}제1호에 따라, 본 촉구를 받은 날부터 10일 이내에 \
-                         미사용 휴가의 사용 시기를 정하여 서면으로 회신하여 주시기 바랍니다."
-                    ),
-                    "회신이 없으면 사용자가 사용 시기를 지정하여 다시 서면으로 통보합니다."
-                        .to_owned(),
-                ],
-            }),
-        ),
-        (PromotionKind::Promotion, _) => (
-            "연차 사용 촉진 통지 (2차 사용 시기 지정)".to_owned(),
-            serde_json::json!({
-                "kind": "promotion",
-                "round": 2,
-                "target": command.target_name,
-                "unused_days": unused_days,
-                "leave_period_end": period_end.to_string(),
-                "designated_dates": iso_dates(designated_dates),
-                "legal_basis": format!("{statute}제2호"),
-                "paragraphs": [
-                    // The notice designates the days it lists — no more. Saying
-                    // it designates "the use timing of {unused_days} days of
-                    // unused annual leave"
-                    // while listing two dates would be a claim the payload
-                    // itself contradicts.
-                    format!(
-                        "{}. 1차 촉구에 대한 회신이 없어, {statute}제2호에 따라 사용자가 \
-                         미사용 연차 {unused_days}일 중 아래 날짜에 대하여 사용 시기를 \
-                         지정하여 통보합니다.",
-                        command.target_name
-                    ),
-                    format!("지정 사용 시기: {}", iso_dates(designated_dates).join(", ")),
-                    "지정된 날에는 근로 제공 의무가 없으므로 출근하지 마시기 바랍니다."
-                        .to_owned(),
-                ],
-            }),
-        ),
-        (PromotionKind::Refusal, _) => (
-            "노무수령거부 통지".to_owned(),
-            serde_json::json!({
-                "kind": "refusal",
-                "round": 2,
-                "target": command.target_name,
-                "unused_days": unused_days,
-                "leave_period_end": period_end.to_string(),
-                "designated_dates": iso_dates(designated_dates),
-                "legal_basis": legal_basis,
-                "paragraphs": [
-                    format!(
-                        "{}. 2차 통보로 지정된 아래 휴가일에 대하여 사용자는 노무의 수령을 \
-                         거부합니다.",
-                        command.target_name
-                    ),
-                    format!("노무수령 거부일: {}", iso_dates(designated_dates).join(", ")),
-                    "해당 일에 출근하시더라도 업무 지시를 하지 않으며, 제공하시는 노무를 \
-                     수령하지 않습니다."
-                        .to_owned(),
-                    format!(
-                        "{legal_basis}에 따른 미사용수당 보상 의무의 면제 여부는 촉진 절차의 \
-                         적법성과 실제 휴가 미사용 사실에 따라 결정되며, 본 통지가 그 효과를 \
-                         확정하지 않습니다 (대법원 2019다279283)."
-                    ),
-                ],
-            }),
-        ),
     }
 }
 
@@ -1862,148 +1252,6 @@ mod exact_charge_tests {
         )
         .unwrap_err();
         assert_eq!(error.kind(), ErrorKind::Validation);
-    }
-}
-
-#[cfg(test)]
-mod statutory_notice_tests {
-    use super::*;
-    use console_kernel_core::{TraceContext, UserId};
-    use time::macros::{date, datetime};
-
-    fn command(kind: PromotionKind, round: i16, designated: Vec<Date>) -> StatutoryPushCommand {
-        StatutoryPushCommand {
-            actor: UserId::new(),
-            branch_id: uuid::Uuid::new_v4(),
-            target_user_id: UserId::new(),
-            target_employee_id: uuid::Uuid::new_v4(),
-            target_name: "홍길동".to_owned(),
-            kind,
-            round,
-            track: PromotionTrack::Annual,
-            leave_period_end: date!(2026 - 12 - 31),
-            designated_dates: designated,
-            trace: TraceContext::generate(),
-            occurred_at: datetime!(2026-10-31 10:00:00 +9),
-        }
-    }
-
-    /// The fabrication this hotfix removes: the refusal notice used to tell the
-    /// worker "by this notice, the employer's monetary compensation obligation
-    /// for the annual leave concerned is extinguished". §61
-    /// relief also requires that the worker did not in fact work the designated
-    /// day and that the employer maintained the refusal (Supreme Court 2019Da279283), so
-    /// no notice can announce that outcome.
-    #[test]
-    fn the_refusal_notice_never_announces_that_the_pay_obligation_is_extinguished() {
-        let designated = vec![date!(2026 - 12 - 23)];
-        let (title, body) = notice_body(
-            &command(PromotionKind::Refusal, 2, Vec::new()),
-            2,
-            "13.5",
-            &designated,
-        );
-        assert_eq!(title, "노무수령거부 통지");
-        let text = body["paragraphs"].to_string();
-        assert!(!text.contains("소멸함"), "{text}");
-        assert!(!text.contains("의무가 소멸"), "{text}");
-        assert!(text.contains("2019다279283"), "{text}");
-        assert_eq!(
-            body["designated_dates"],
-            serde_json::json!(["2026-12-23"]),
-            "the refusal names the days it refuses labour on"
-        );
-    }
-
-    #[test]
-    fn a_round_two_notice_states_the_designated_dates_it_claims_to_designate() {
-        let designated = vec![date!(2026 - 12 - 23), date!(2026 - 12 - 24)];
-        let (title, body) = notice_body(
-            &command(PromotionKind::Promotion, 2, designated.clone()),
-            2,
-            "13.5",
-            &designated,
-        );
-        assert_eq!(title, "연차 사용 촉진 통지 (2차 사용 시기 지정)");
-        let text = body["paragraphs"].to_string();
-        assert!(text.contains("2026-12-23, 2026-12-24"), "{text}");
-        assert_eq!(body["unused_days"], serde_json::json!("13.5"));
-        // Two designated dates against a 13.5-day balance: the notice must say
-        // it designated part of the balance, not all of it. The payload would
-        // otherwise contradict its own prose.
-        assert!(text.contains("13.5일 중"), "{text}");
-        assert!(!text.contains("13.5일의 사용 시기"), "{text}");
-        assert_eq!(
-            body["legal_basis"],
-            serde_json::json!("근로기준법 제61조제1항제2호")
-        );
-    }
-
-    #[test]
-    fn a_round_one_notice_states_the_unused_day_count_and_the_ten_day_reply_duty() {
-        let (title, body) = notice_body(
-            &command(PromotionKind::Promotion, 1, Vec::new()),
-            1,
-            "13.5",
-            &[],
-        );
-        assert_eq!(title, "연차 사용 촉진 통지 (1차 촉구)");
-        let text = body["paragraphs"].to_string();
-        assert!(text.contains("13.5일"), "{text}");
-        assert!(text.contains("10일 이내"), "{text}");
-        assert!(text.contains("2026-12-31"), "{text}");
-    }
-
-    /// The refusal reads its designated days back out of the recorded round-2 notice,
-    /// so the two serialisations have to agree.
-    #[test]
-    fn designated_dates_survive_the_notice_payload_round_trip() {
-        let designated = vec![date!(2026 - 12 - 23), date!(2026 - 12 - 24)];
-        let (_, body) = notice_body(
-            &command(PromotionKind::Promotion, 2, designated.clone()),
-            2,
-            "13.5",
-            &designated,
-        );
-        assert_eq!(recorded_designated_dates(&body).unwrap(), designated);
-        // A notice with no designation reads back empty, never as a fabricated
-        // date.
-        assert!(
-            recorded_designated_dates(&serde_json::json!({}))
-                .unwrap()
-                .is_empty()
-        );
-        assert!(
-            recorded_designated_dates(&serde_json::json!({"designated_dates": ["not-a-date"]}))
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn the_period_tag_separates_two_leave_years_on_the_same_employee() {
-        let employee = uuid::Uuid::new_v4();
-        let this_year = promotion_dedup_key(
-            "promotion",
-            employee,
-            1,
-            &period_tag(PromotionTrack::Annual, date!(2026 - 12 - 31)),
-        );
-        let next_year = promotion_dedup_key(
-            "promotion",
-            employee,
-            1,
-            &period_tag(PromotionTrack::Annual, date!(2027 - 12 - 31)),
-        );
-        assert_ne!(this_year, next_year);
-        let record = PromotionRecord {
-            id: LeavePromotionId::new(),
-            inbox_doc_id: uuid::Uuid::new_v4(),
-            served_on: date!(2026 - 07 - 01),
-            source_id: Some(this_year.clone()),
-            payload: serde_json::json!({}),
-        };
-        assert!(ensure_same_period(&record, &this_year, "1차 촉구가").is_ok());
-        assert!(ensure_same_period(&record, &next_year, "1차 촉구가").is_err());
     }
 }
 
