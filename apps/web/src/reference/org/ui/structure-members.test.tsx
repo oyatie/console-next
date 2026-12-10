@@ -273,3 +273,21 @@ test("members display their employment title alongside position and employee num
   expect(html).toContain("품질팀장 · 과장");
   expect(html).toContain("Q-01");
 });
+
+test("a workplace the structure counts empty holds the empty note's line while its members load", () => {
+  currentOrgUnit = undefined;
+  orgPending = true;
+  const reserved = /<p class="[^"]*" aria-hidden="true">( |&nbsp;)<\/p>/;
+  // The note lands when the read answers empty; its line is already there, so what follows it does not move.
+  expect(renderToStaticMarkup(<Members unitId={UNIT} total={0} expected={0} />)).toMatch(reserved);
+  currentOrgUnit = { members: { headcount: 0, items: [] } };
+  orgPending = false;
+  currentEmployees = { items: [], total: 0, limit: 8, offset: 0, next_cursor: null };
+  const settled = renderToStaticMarkup(<Members unitId={UNIT} total={0} expected={0} />);
+  expect(settled).toContain("바로 배치된 사람이 없습니다");
+  expect(settled).not.toMatch(reserved);
+  // Known members hold their rows instead.
+  orgPending = true;
+  currentOrgUnit = undefined;
+  expect(renderToStaticMarkup(<Members unitId={UNIT} total={2} expected={2} />)).not.toMatch(reserved);
+});

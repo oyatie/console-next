@@ -57,6 +57,8 @@ export function Members({
   // The count is known from the structure before the names arrive: their rows are held, so nothing below moves.
   const held = queryView(q) === "loading" && unitId ? Math.min(expected, SHOWN) : 0;
   const empty = queryView(q) === "ready" && items.length === 0 && (!directory || queryView(preHireQ) === "ready");
+  // A workplace the structure counts empty will say so: its line is held while the reads run, so nothing below moves.
+  const noteHeld = !empty && expected === 0 && items.length === 0 && (queryView(q) === "loading" || (directory && !historic && queryView(preHireQ) === "loading"));
   let joinerNote: string | undefined;
   if (unitId && !historic) {
     if (!directory && preHireCount === undefined) joinerNote = t("orgStructure.members.joinersRestricted");
@@ -74,6 +76,7 @@ export function Members({
           </Chip>
         </div>
       )}
+      {noteHeld && !joinerNote && <p className={`${css.note} ${css.held}`} aria-hidden="true">{"\u00a0"}</p>}
       {(empty || joinerNote) && (
         <p className={css.note} role={joinerNote ? "status" : undefined}>
           {empty && t("orgStructure.members.none")}
