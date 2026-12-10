@@ -37,7 +37,7 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 
 export function ImportConsole() {
   const ws = useImportWorkspace();
-  const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, report, jobRun, setJobRun, expired, setExpired, step, at, reread, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, setMode, closeWorkspace } = ws;
+  const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, report, jobRun, setJobRun, expired, setExpired, step, at, reread, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
   const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
@@ -176,7 +176,7 @@ export function ImportConsole() {
               </div>
               {mode === "sheet" ? (
                 <Suspense fallback={<ReadSkeleton layout="grid" />}>
-                  <SheetEntry sheet={sheet} onSheet={setSheet} onPreview={startPreview} />
+                  <SheetEntry sheet={sheet} onSheet={setSheet} onPreview={startPreview} land={land} />
                 </Suspense>
               ) : <UploadStep paste={mode === "paste"} onPreview={startPreview} />}
               <RecentRuns />

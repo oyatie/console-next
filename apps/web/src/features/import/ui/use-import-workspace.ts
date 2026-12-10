@@ -42,6 +42,8 @@ export function useImportWorkspace() {
   // The web sheet's rows live here, not in the sheet: the preview and dry run replace it on screen, and going back
   // must find every row as typed, registration numbers included (those are never written to the draft).
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  // The sent file's row the dry run was on when it went back: the sheet opens on that person.
+  const [land, setLand] = useState<number>();
   const step = report || run ? "done" : jobRun ? "job" : dry ? "dryrun" : preview ? "preview" : "upload";
   const first = useRef(true);
   useEffect(() => {
@@ -53,7 +55,7 @@ export function useImportWorkspace() {
     run: (m: Mapping) => upload(source!.file, source!.start, source!.end, mappingJson(m)),
     onSuccess: (p: ImportPreview, m) => (setMapping(m), setPreview(p), setDry(null), setExpired(false)),
   });
-  const restart = () => (setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset());
+  const restart = (row?: number) => (setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset());
   const toSheets = () => setDry(null);
   const navigate = useNavigate();
   const onApplied = useCallback((r: ImportReport) => {
@@ -97,6 +99,7 @@ export function useImportWorkspace() {
     startPreview,
     sheet,
     setSheet,
+    land,
     setMode,
     closeWorkspace: () => void navigate({ to: "/people", search: {} }),
   };

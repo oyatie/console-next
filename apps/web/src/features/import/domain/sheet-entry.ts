@@ -10,8 +10,10 @@ import { maskedRrn } from "../../people/domain/card";
 export type Form = components["schemas"]["EmployeeImportForm"];
 type FormColumn = components["schemas"]["EmployeeImportFormColumn"];
 export type SheetRow = { readonly id: string; readonly cells: Readonly<Record<string, string>> };
-/** The rows, the rows before each earlier edit (undo) and the next row number. */
-export type Sheet = { readonly rows: readonly SheetRow[]; readonly past: readonly (readonly SheetRow[])[]; readonly seq: number };
+/** The rows, the rows before each earlier edit (undo), the next row number and, once sent, each file row's sheet row. */
+export type Sheet = {
+  readonly rows: readonly SheetRow[]; readonly past: readonly (readonly SheetRow[])[]; readonly seq: number; readonly sent?: Readonly<Record<number, string>>;
+};
 export type Edit = { id: string; key: string; text: string };
 export type Problem =
   | "required" | "identity_number_required" | "rrn_invalid" | "rrn_mod11_invalid" | "invalid_date" | "two_digit_year"
@@ -223,8 +225,13 @@ export function uploadOf(form: Form, rows: readonly SheetRow[]) {
     text: lines.map((cells) => cells.map(tsvCell).join("\t")).join("\n"),
     columns: Object.fromEntries(form.columns.map((c, i) => [columnLetter(i), c.key])),
     rows: people.length,
+    // The sheet row each file row came from: the header is the file's row 1, and blank sheet rows are not sent.
+    sent: Object.fromEntries(people.map((r, i) => [i + 2, r.id])) as Readonly<Record<number, string>>,
   };
 }
+
+/** Where a dry run's row (the sent file's row number) is in the sheet; -1 when it is not one of the sheet's rows. */
+export const rowOfFile = (s: Sheet, row: number) => (s.sent?.[row] ? s.rows.findIndex((r) => r.id === s.sent![row]) : -1);
 
 // Anything that reads as a registration number stays out of the draft, whichever column it was typed into.
 const numberLike = (v: string) => /\d{6}-?\d{7}/.test(numberText(v)) || parseRrn(v) !== null;

@@ -5,7 +5,7 @@ import spellings from "../../../../../../packages/i18n/src/catalogs/import-value
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import { isAllowedTargetForHeader } from "./restricted";
 import {
-  MASK, addRow, change, columnLetter, draftText, fromDraft, outsideCells, parseRrn, pasteRows, problemsOf, readDate, removeRows, rrnProblem,
+  MASK, addRow, change, columnLetter, draftText, fromDraft, outsideCells, parseRrn, pasteRows, problemsOf, readDate, removeRows, rowOfFile, rrnProblem,
   sheetOf, undo, uploadOf, type Form, type Sheet,
 } from "./sheet-entry";
 
@@ -223,6 +223,14 @@ test("the upload is the form's header row and one line per person, mapped column
   expect(read).toHaveLength(2);
   expect(columns).toEqual({ A: "name", B: "rrn", C: "id_type", D: "employee_number", E: "hire_date", F: "employment_status", G: "employment_type", H: "org_unit" });
   for (const c of form.columns) expect(isAllowedTargetForHeader(c.header, c.key), c.header).toBe(true);
+});
+
+test("a dry run's row number finds the sheet row it came from, past the file's header and the sheet's blank rows", () => {
+  const s = sheetOf([{ name: "Avery Synthetic" }, {}, { name: "Blake Synthetic" }, {}, {}, { name: "Casey Synthetic" }]);
+  const sent: Sheet = { ...s, sent: uploadOf(form, s.rows).sent };
+  expect([2, 3, 4].map((row) => sent.rows[rowOfFile(sent, row)]?.cells.name)).toEqual(["Avery Synthetic", "Blake Synthetic", "Casey Synthetic"]);
+  expect([1, 5].map((row) => rowOfFile(sent, row))).toEqual([-1, -1]);
+  expect(rowOfFile(s, 2)).toBe(-1);
 });
 
 test("column letters run past Z the way a spreadsheet names them", () => {
