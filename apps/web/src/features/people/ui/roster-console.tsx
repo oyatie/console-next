@@ -96,7 +96,7 @@ export function RosterConsole({
   if (search.export === "register") {
     return (
       <Suspense fallback={<ReadSkeleton layout="form" />}>
-        <RegisterExport initialAsOf={asOfEnabled ? asOf : undefined} onClose={() => void navigate({ search: prev => ({ ...prev, export: undefined }), replace: true })} />
+        <RegisterExport onClose={() => void navigate({ search: prev => ({ ...prev, export: undefined }), replace: true })} />
       </Suspense>
     );
   }

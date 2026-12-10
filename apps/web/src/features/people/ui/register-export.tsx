@@ -5,12 +5,10 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
-import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
-import { DateInput } from "../../../ui/date/date-input";
 import { SiteRail } from "./register-sites";
 import { usePreviewFacts, useSites } from "./use-register-sites";
 import { ChipChoice } from "../../../ui/choice/chip-choice";
@@ -18,7 +16,6 @@ import { RecordRows } from "../../../ui/record/rows";
 import { Card } from "../../../ui/card/card";
 import { EXPORT_PURPOSES, exportRoster, type ExportPurpose } from "../api";
 import { registerPreviewQuery } from "../api/record";
-import { prevMonthEnd } from "../domain/roster";
 import { Band } from "../../../ui/band/band";
 import { Paper, PaperFoot, PaperHead, PaperWell } from "../../../ui/paper/paper";
 import s from "./card.module.css";
@@ -28,32 +25,27 @@ const ITEMS = ["name", "sex", "birth", "address", "history", "job", "contract", 
 const day = (v: unknown) => fmtDate(v, { style: "locale" });
 
 /**
- * employee register export (E10-register): one workplace's register (Labor Standards Act §41: per workplace), the nine items of Decree §20 always,
+ * Employee register export: one workplace's register (Labor Standards Act §41: per workplace), the nine items of Decree §20 always,
  * the people it holds counted by the server, a purpose and a privacy mode (no defaults), and the paper as a preview
  * that stays masked. The server writes the file (export.csv, layout register) and logs it with its purpose.
+ * Historical `as_of` dates are refused for the statutory register layout, so this screen always exports today's register.
  */
-export function RegisterExport({ onClose, initialAsOf }: { onClose: () => void; initialAsOf?: string }) {
-  const asOfEnabled = useReleaseToggle("hr-as-of-roster");
+export function RegisterExport({ onClose }: { onClose: () => void }) {
   const today = todayKst();
-  const [asOfMode, setAsOfMode] = useState<"today" | "monthEnd" | "typed">(() => (initialAsOf && initialAsOf !== today ? "typed" : "today"));
-  const [typedDate, setTypedDate] = useState<string>(() => initialAsOf || today);
-  const monthEnd = prevMonthEnd(today);
-  const asOfDate = !asOfEnabled || asOfMode === "today" ? today : asOfMode === "monthEnd" ? monthEnd : typedDate || today;
-  const asOfParam = asOfEnabled && asOfDate !== today ? asOfDate : undefined;
-  const groups = useSites(asOfParam);
+  const groups = useSites();
   const sites = groups.flatMap((g) => g.sites);
   const [site, setSite] = useState<string | null>(null);
   const [purpose, setPurpose] = useState<ExportPurpose | null>(null);
   const [privacy, setPrivacy] = useState<string | null>(null);
-  const preview = useQuery({ ...registerPreviewQuery(site ?? "", asOfParam), enabled: Boolean(site) }).data?.items ?? [];
+  const preview = useQuery({ ...registerPreviewQuery(site ?? ""), enabled: Boolean(site) }).data?.items ?? [];
   const facts = usePreviewFacts(preview.map((e) => e.id));
   const chosen = sites.find((x) => x.id === site);
   const counted = chosen?.workers !== undefined && chosen.exited !== undefined;
   const workers = chosen?.workers ?? 0;
   const exited = chosen?.exited ?? 0;
   const run = useCommand({
-    run: () => exportRoster({ workplace_id: site, status: ["ACTIVE", "ON_LEAVE", "EXITED"], layout: "register", ...(asOfParam ? { as_of: asOfParam } : {}) }, purpose!),
-    onSuccess: (blob) => saveFile(blob, t("empDoc.reg.file", { site: chosen?.name ?? "", date: asOfDate })),
+    run: () => exportRoster({ workplace_id: site, status: ["ACTIVE", "ON_LEAVE", "EXITED"], layout: "register" }, purpose!),
+    onSuccess: (blob) => saveFile(blob, t("empDoc.reg.file", { site: chosen?.name ?? "", date: today })),
     announce: () => t("empDoc.reg.done", { count: workers + exited }),
   });
   const missing = !site ? "reg-site" : !purpose ? "reg-purpose" : !privacy ? "reg-privacy" : null;
@@ -71,28 +63,16 @@ export function RegisterExport({ onClose, initialAsOf }: { onClose: () => void; 
           <div>
             <ChipChoice
               label={t("empDoc.reg.asOf")}
-              value={asOfEnabled ? asOfMode : "today"}
-              onChange={(v) => {
-                if (asOfEnabled) setAsOfMode(v as "today" | "monthEnd" | "typed");
-              }}
+              value="today"
+              onChange={() => undefined}
               options={[
                 { value: "today", label: t("empDoc.reg.asOf.today", { date: fmtDate(today) }) },
-                { value: "monthEnd", label: t("empDoc.reg.asOf.monthEnd"), ...(!asOfEnabled ? { disabled: true } : {}) },
-                { value: "typed", label: t("empDoc.reg.asOf.typed"), ...(!asOfEnabled ? { disabled: true } : {}) },
+                { value: "monthEnd", label: t("empDoc.reg.asOf.monthEnd"), disabled: true },
+                { value: "typed", label: t("empDoc.reg.asOf.typed"), disabled: true },
               ]}
             />
-            {asOfEnabled && asOfMode === "typed" ? (
-              <div>
-                <DateInput
-                  label={t("empDoc.reg.asOf.typed")}
-                  today={today}
-                  value={typedDate}
-                  onChange={setTypedDate}
-                />
-              </div>
-            ) : null}
             <p className={s.s12}>
-              {asOfEnabled ? t("empDoc.reg.paperAsOf", { date: day(asOfDate) }) : <><Lock size={11} aria-hidden /> {t("empDoc.reg.asOfLocked")}</>}
+              <Lock size={11} aria-hidden /> {t("empDoc.reg.asOfLocked")}
             </p>
           </div>
           <Card look="outline">
@@ -106,7 +86,7 @@ export function RegisterExport({ onClose, initialAsOf }: { onClose: () => void; 
         </Card>
         <PaperWell>
           <Paper size="wide" label={t("empDoc.reg.preview")}>
-            <PaperHead title={t("empDoc.reg.paperTitle")}><span>{chosen ? `${chosen.entity} · ${chosen.name}` : ""}</span><span className="grow" /><span>{t("empDoc.reg.paperAsOf", { date: day(asOfDate) })}</span></PaperHead>
+            <PaperHead title={t("empDoc.reg.paperTitle")}><span>{chosen ? `${chosen.entity} · ${chosen.name}` : ""}</span><span className="grow" /><span>{t("empDoc.reg.paperAsOf", { date: day(today) })}</span></PaperHead>
             <RecordRows
               label={t("empDoc.reg.preview")}
               rows={preview}
