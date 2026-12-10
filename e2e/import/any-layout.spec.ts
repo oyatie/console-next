@@ -11,8 +11,9 @@ import { apiOf, bearerOf, codeOf, headcount } from "../helpers/api";
 
 // IMPORT-2 (decisions #25, #26) from an empty database, through the UI only: a workbook as an HR team keeps it (a
 // titled sheet with synonym labels and 재직/휴직 columns, a site crew sheet no catalog can read, a notes sheet and an
-// empty one), the operator's column mapping, the counted 확인 필요 queue settled item by item, then a second file
-// that the company's memory and the 주민등록번호 match, and a 동명이인 told apart by 사번·소속·masked 생년월일.
+// empty one), the operator's column mapping, the counted 확인 필요 queue settled item by item (the crew's missing
+// 주민등록번호 typed in place), then a second file that the company's memory and the 주민등록번호 match, and a 동명이인
+// told apart by 사번·소속·masked 생년월일.
 // identifiers.spec.ts covers what follows: 사번 변경, the masked number revealed with a reason, SETUP renumbering.
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
@@ -27,6 +28,8 @@ const HQ: Row[] = [
   { number: "HJ-0106", name: "정하준", unit: "품질팀", position: "사원", hired: "2022-02-14", birth: "1996-12-25", status: "재직", rrn: rrn("1996-12-25", 1, 106) },
 ];
 const CREW: Row[] = [{ name: "강시우", hired: "2026-09-01" }, { name: "윤하은", hired: "2026-09-15" }];
+// The crew sheet has no number column: a new person is a name and a number, so each is typed in place.
+const CREW_RRN = [rrn("1994-03-03", 1, 201), rrn("1996-07-07", 2, 202)] as const;
 
 // Setup: each 부서 typed on the chart under its 사업장 applies at once (the setup 부서 list now redirects there).
 async function units(admin: Page) {
@@ -115,6 +118,21 @@ test("any layout from an empty company: map the sheet no catalog reads, skip the
   await openItem(admin, "품질팀");
   await panel(admin).getByRole("radiogroup", { name: /품질팀에 연결할 부서/ }).getByText(/생산팀$/).click();
   await settled(admin);
+  // Each crew row is refused for its missing number until the number is recorded (a passkey step) in place.
+  for (const [i, name] of CREW.map((r) => r.name).entries()) {
+    // The crew's header is on row 2: its people are on rows 3 and 4 (the item names the row, there is no number cell).
+    await openItem(admin, new RegExp(`현장인력 시트 [A-Z]*${i + 3}(?!\\d)`));
+    await expect(panel(admin)).toContainText(ko["import.refusal.identity_number_required"]);
+    await expect(panel(admin)).toContainText(name);
+    await panel(admin).getByLabel(ko["importReview.identifier.rrn"]).fill(CREW_RRN[i]!);
+    // The record and the dry run it runs again are one command: wait for both before the next row.
+    const recorded = admin.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname.endsWith("/identifier"));
+    const rerun = admin.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/dry-run"));
+    await panel(admin).getByRole("button", { name: ko["importReview.identifier.save"] }).click();
+    expect((await recorded).status()).toBe(200);
+    expect((await rerun).status()).toBe(200);
+    await settled(admin);
+  }
   await expect(button(admin, "명부 반영: 신규 8명 · 갱신 0명")).toBeEnabled();
 
   // The rows: 휴직 people with their leave (each row's status column names it), crew numbered by the rule.
@@ -130,7 +148,8 @@ test("any layout from an empty company: map the sheet no catalog reads, skip the
   // 3. A second file in the plain layout: 품질팀 is remembered, 이서연 is found by her 주민등록번호 alone, and the
   //    김민준 without a 사번 is one of two people on file of that name: told apart, never guessed.
   const second: Row[] = [
-    { name: "김민준", unit: "생산팀", position: "사원", hired: "2019-07-01" },
+    // No number: the namesake question is the point.
+    { name: "김민준", unit: "생산팀", position: "사원", hired: "2019-07-01", rrn: "" },
     { name: "이서연", unit: "인사팀", position: "대리", hired: "2018-01-15", birth: "1990-02-03", rrn: HQ[2]!.rrn },
     { number: "HJ-0201", name: "한지민", unit: "품질팀", position: "사원", hired: "2024-01-02", birth: "1998-05-05" },
   ];
@@ -141,17 +160,13 @@ test("any layout from an empty company: map the sheet no catalog reads, skip the
   await expect(step(admin)).toHaveText("모의 반영", { timeout: 30_000 });
   // 품질팀 is answered from the company's memory: listed among the value links, tagged so.
   await expect(await gridRow(queue(admin), "품질팀")).toContainText("전에 선택한 값");
-  await expect(await gridRow(rowsGrid(admin), "이서연")).toContainText(ko["import.outcome.unresolved_identity"]);
+  // 이서연's 주민등록번호 and name match one person on file: found, with no question.
+  await expect(await gridRow(rowsGrid(admin), "이서연")).not.toContainText(ko["import.outcome.unresolved_identity"]);
   await openItem(admin, "본사 시트 B2");
   // r3:hire-01 (regression): a person's 법인 is the registered one, never the sheet's name (this sheet is 「본사」).
   for (const t of ["HJ-0101", "HJ-0102", "주식회사 한결 · 인사팀", "주식회사 한결 · 생산팀", "생년월일 1985-04-**", "생년월일 1992-11-**"]) await expect(panel(admin)).toContainText(t);
   await expectAccessible(admin, "import: a namesake to tell apart");
   await panel(admin).getByRole("button", { name: "이 사람입니다 (HJ-0102)" }).click();
-  await settled(admin);
-  // A matching protected identifier proposes a candidate for the operator to confirm.
-  await openItem(admin, "본사 시트 B3");
-  await expect(panel(admin)).toContainText(ko["import.decide.basis.rrn"]);
-  await panel(admin).getByRole("button", { name: /HJ-0103/ }).click();
   await settled(admin);
   const apply = admin.getByRole("button", { name: /^명부 반영: 신규 1명 · 갱신 \d+명$/ });
   await expect(apply).toBeEnabled();
