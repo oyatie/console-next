@@ -141,7 +141,7 @@ const sampleDetail = {
   },
 };
 
-test("PayslipPage renders Console PhoneStatement with earnings, deductions, work summary, and baseline fallback", () => {
+test("PayslipPage renders Console PhoneStatement with earnings, deductions, and work summary", () => {
   const consoleHtml = renderPage({ listData: { items: [sampleDoc], next_cursor: null }, detailData: sampleDetail });
   expect(consoleHtml).toContain('data-pattern="phone-statement"');
   expect(consoleHtml).toContain("3,141,755");
@@ -151,11 +151,6 @@ test("PayslipPage renders Console PhoneStatement with earnings, deductions, work
   expect(consoleHtml).toContain(t("payslip.action.savePdf"));
   expect(consoleHtml).toContain(t("payslip.action.past"));
   expect(consoleHtml).toContain("11-25");
-
-  const baselineHtml = renderPage({ experience: "baseline", listData: { items: [sampleDoc], next_cursor: null }, detailData: sampleDetail });
-  expect(baselineHtml).not.toContain('data-pattern="phone-statement"');
-  expect(baselineHtml).toContain('data-floorplan="P-02"');
-  expect(baselineHtml).toContain("3,141,755");
 });
 
 test("PayslipPage renders empty, monthEmpty, 403 refusal, and 404 detail failure states cleanly", () => {
@@ -173,7 +168,7 @@ test("PayslipPage renders empty, monthEmpty, 403 refusal, and 404 detail failure
   expect(detailNotFoundHtml).toContain(t("payslip.action.past"));
 });
 
-test("PayslipPage rejects mismatched or placeholder detail payloads and PayslipBaseline renders detail loading/403/503 states", () => {
+test("PayslipPage rejects mismatched or placeholder detail payloads", () => {
   const septemberDoc = {
     ...sampleDoc,
     id: "00000000-0000-4000-8950-000000002009",
@@ -195,30 +190,6 @@ test("PayslipPage rejects mismatched or placeholder detail payloads and PayslipB
   expect(mismatchedIdHtml).toContain("10-23");
   expect(mismatchedIdHtml).not.toContain("3,141,755");
   expect(mismatchedIdHtml).toContain(t("payslip.detail.unavailable"));
-
-  const baselineLoadingHtml = renderPage({ experience: "baseline", listData: { items: [sampleDoc], next_cursor: null }, detailPending: true });
-  expect(baselineLoadingHtml).toContain('aria-busy="true"');
-  expect(baselineLoadingHtml).toContain('data-bone="short"');
-  expect(baselineLoadingHtml).toContain('data-bone="title"');
-  expect(baselineLoadingHtml).not.toContain('data-read-layout="record"');
-  expect(baselineLoadingHtml).not.toContain(t("payslip.detail.unavailable"));
-
-  const baselineDeniedHtml = renderPage({ experience: "baseline", listData: { items: [sampleDoc], next_cursor: null }, detailError: new ApiError(403, "forbidden", "") });
-  expect(baselineDeniedHtml).toContain(t("common.denied.panel"));
-  expect(baselineDeniedHtml).not.toContain('data-read-layout="record"');
-  expect(baselineDeniedHtml).toMatch(/<section[^>]*class="[^"]*card[^"]*"[^>]*>[\s\S]*common\.denied|class="[^"]*card[^"]*"[\s\S]*?<h2[^>]*>.*<\/h2>/);
-  expect(baselineDeniedHtml).not.toContain(t("payslip.detail.unavailable"));
-
-  const baselineFailedHtml = renderPage({ experience: "baseline", listData: { items: [sampleDoc], next_cursor: null }, detailError: new ApiError(503, "service_unavailable", "") });
-  expect(baselineFailedHtml).toContain(t("common.loadFailed.title"));
-  expect(baselineFailedHtml).toContain(t("common.retry"));
-  expect(baselineFailedHtml).not.toContain('data-read-layout="record"');
-  expect(baselineFailedHtml).not.toContain(t("payslip.detail.unavailable"));
-
-  const baselineNotFoundHtml = renderPage({ experience: "baseline", listData: { items: [sampleDoc], next_cursor: null }, detailError: new ApiError(404, "not_found", "") });
-  expect(baselineNotFoundHtml).toContain(t("common.read.notFound.title"));
-  expect(baselineNotFoundHtml).not.toContain('data-read-layout="record"');
-  expect(baselineNotFoundHtml.match(/<section[^>]*class="[^"]*card[^"]*"/g)?.length).toBe(2);
 });
 
 test("PayslipPage Console detail loading and 503 states use compact hero layout without record ReadSkeleton", () => {
@@ -233,46 +204,38 @@ test("PayslipPage Console detail loading and 503 states use compact hero layout 
   expect(consoleFailedHtml).not.toContain('data-read-layout="record"');
 });
 
-test("PayslipPage preserves cached statement in stale 503 state while suppressing cached payload on 403/404 in Console and Baseline", () => {
+test("PayslipPage preserves cached statement in stale 503 state while suppressing cached payload on 403/404", () => {
   const savePdfButtonDisabled = (html: string) => {
     const buttonHtml = html.match(/<button\b[\s\S]*?<\/button>/g)?.find(tag => tag.includes(t("payslip.action.savePdf")));
     expect(buttonHtml).toBeDefined();
     return /\bdisabled\b/.test(buttonHtml!);
   };
 
-  for (const experience of ["console", "baseline"] as const) {
-    const staleHtml = renderPage({
-      experience,
-      listData: { items: [sampleDoc], next_cursor: null },
-      detailData: sampleDetail,
-      detailError: new ApiError(503, "service_unavailable", ""),
-    });
-    expect(staleHtml).toContain(t("common.read.stale"));
-    expect(staleHtml).toContain("3,141,755");
-    expect(staleHtml).toContain("3,567,000");
-    expect(staleHtml).toContain("3,100,000");
-    expect(staleHtml).toContain("425,245");
-    expect(staleHtml).toContain("151,515");
-    expect(staleHtml).not.toContain(t("payslip.detail.unavailable"));
-    expect(savePdfButtonDisabled(staleHtml)).toBe(false);
-    if (experience === "baseline") {
-      const cardCount = staleHtml.match(/<section[^>]*class="[^"]*card[^"]*"/g)?.length ?? 0;
-      expect(cardCount).toBeGreaterThanOrEqual(4);
-      expect(cardCount).toBeLessThanOrEqual(5);
-    }
+  const staleHtml = renderPage({
+    listData: { items: [sampleDoc], next_cursor: null },
+    detailData: sampleDetail,
+    detailError: new ApiError(503, "service_unavailable", ""),
+  });
+  expect(staleHtml).toContain(t("common.read.stale"));
+  expect(staleHtml).toContain("3,141,755");
+  expect(staleHtml).toContain("3,567,000");
+  expect(staleHtml).toContain("3,100,000");
+  expect(staleHtml).toContain("425,245");
+  expect(staleHtml).toContain("151,515");
+  expect(staleHtml).not.toContain(t("payslip.detail.unavailable"));
+  expect(savePdfButtonDisabled(staleHtml)).toBe(false);
 
-    const deniedWithDataHtml = renderPage({ experience, listData: { items: [sampleDoc], next_cursor: null }, detailData: sampleDetail, detailError: new ApiError(403, "forbidden", "") });
-    expect(deniedWithDataHtml).toContain(t("common.denied.panel"));
-    expect(deniedWithDataHtml).not.toContain("3,141,755");
-    expect(deniedWithDataHtml).not.toContain("3,567,000");
-    expect(deniedWithDataHtml).not.toContain("3,100,000");
-    expect(savePdfButtonDisabled(deniedWithDataHtml)).toBe(true);
+  const deniedWithDataHtml = renderPage({ listData: { items: [sampleDoc], next_cursor: null }, detailData: sampleDetail, detailError: new ApiError(403, "forbidden", "") });
+  expect(deniedWithDataHtml).toContain(t("common.denied.panel"));
+  expect(deniedWithDataHtml).not.toContain("3,141,755");
+  expect(deniedWithDataHtml).not.toContain("3,567,000");
+  expect(deniedWithDataHtml).not.toContain("3,100,000");
+  expect(savePdfButtonDisabled(deniedWithDataHtml)).toBe(true);
 
-    const notFoundWithDataHtml = renderPage({ experience, listData: { items: [sampleDoc], next_cursor: null }, detailData: sampleDetail, detailError: new ApiError(404, "not_found", "") });
-    expect(notFoundWithDataHtml).toContain(t("common.read.notFound.title"));
-    expect(notFoundWithDataHtml).not.toContain("3,141,755");
-    expect(notFoundWithDataHtml).not.toContain("3,567,000");
-    expect(notFoundWithDataHtml).not.toContain("3,100,000");
-    expect(savePdfButtonDisabled(notFoundWithDataHtml)).toBe(true);
-  }
+  const notFoundWithDataHtml = renderPage({ listData: { items: [sampleDoc], next_cursor: null }, detailData: sampleDetail, detailError: new ApiError(404, "not_found", "") });
+  expect(notFoundWithDataHtml).toContain(t("common.read.notFound.title"));
+  expect(notFoundWithDataHtml).not.toContain("3,141,755");
+  expect(notFoundWithDataHtml).not.toContain("3,567,000");
+  expect(notFoundWithDataHtml).not.toContain("3,100,000");
+  expect(savePdfButtonDisabled(notFoundWithDataHtml)).toBe(true);
 });

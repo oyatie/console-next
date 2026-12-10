@@ -42,7 +42,7 @@ const SubstitutionsSheet = lazy(() => chunk(import("./substitutions-sheet")).the
 
 const route = getRouteApi("/app/attendance");
 
-export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }) {
+export function DayConsoleView() {
   const grammarHintId = useId();
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -118,6 +118,7 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
                 { id: "unscheduled", label: t("attendanceRecords.unscheduled.only") },
               ]}
             />
+            {search.mark && <Button size="sm" variant="ghost" onClick={() => go({ mark: undefined })}>{t("attendanceOverview.issues.clear")}</Button>}
             <Segmented
               label={t("attendance.dayConsole.mode.label")}
               size="sm"
@@ -169,7 +170,6 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
             ]
           : undefined
       }
-      baseline={baseline}
     >
       {() => {
         const b = board.data!;

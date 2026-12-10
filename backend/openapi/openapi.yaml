@@ -8104,12 +8104,12 @@ paths:
       tags:
         - console
       operationId: updateConsoleLegacyKillSwitch
-      summary: Force or release org-wide legacy-console routing
+      summary: Retired Classic kill switch; refuses every caller
       description: >-
-        Refuses every caller with 403. The Classic kill switch is the operator's
-        emergency lever, set directly outside the product; the console rollout and
-        workspace reads still report it. The 200 response stays documented for
-        released clients.
+        Refuses every caller with 403. Classic is retired, so the kill switch changes
+        no screen and no screen offers or reads it. The console rollout and workspace
+        reads still report the stored flag for released clients. The 200 response
+        stays documented for released clients.
       security:
       - bearerAuth: []
       requestBody:
@@ -8129,7 +8129,7 @@ paths:
                   type: string
       responses:
         '200':
-          description: Updated console rollout status after applying the kill switch.
+          description: Console rollout status, documented for released clients; the operation no longer answers it.
           content:
             application/json:
               schema:
@@ -8149,6 +8149,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/console/rollout:
     get:
+      deprecated: true
       tags:
         - console
       operationId: getConsoleRollout
@@ -14938,7 +14939,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '429':
-          description: The caller already holds realtime.max_streams_per_user open streams.
+          description: too_many_requests — the caller already holds realtime.max_streams_per_user open
+            streams, or this server process already holds its process-wide maximum of open streams across
+            all callers. Reconnect with backoff.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '503':
           description: Realtime is unavailable.
   /api/v1/evidence/objects:
@@ -31851,6 +31858,16 @@ paths:
                 properties:
                   schema: {type: integer, const: 1}
                   worker_age_seconds: {type: [integer, 'null']}
+        '429':
+          description: Rate limit exceeded for this client IP or device; retry after the indicated delay
+          headers:
+            Retry-After:
+              description: Seconds until the current fixed rate-limit window resets
+              schema: {type: integer}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '503':
           description: Evidence unavailable; no internal names or database errors
   /api/v1/statutory/insurance-filings:
@@ -73700,7 +73717,10 @@ components:
       properties:
         legacy_kill_switch_enabled:
           type: boolean
-          description: On reads, whether the tenant currently requires Classic regardless of personal preferences.
+          description: >-
+            Deprecated. On reads, whether the tenant's retired Classic kill switch
+            flag is stored as set. Still reported for released clients; Classic is
+            retired and no screen acts on it.
         layout:
           type: object
           additionalProperties: true

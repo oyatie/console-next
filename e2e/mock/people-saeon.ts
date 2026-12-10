@@ -55,7 +55,7 @@ type S = components["schemas"];
 interface SetupSaeonPeopleOptions {
   theme?: "light" | "dark";
   locale?: "ko" | "en";
-  experience?: "console" | "baseline";
+  experience?: "console";
   canManage?: boolean;
   modulesState?: "ready" | "not-ready" | "refused";
   passkeyStepUpMode?: "ok" | "step_up_required" | "refused";

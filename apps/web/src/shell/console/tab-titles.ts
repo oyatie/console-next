@@ -66,6 +66,7 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/people/data-health": "shellRoutes.peopleDataHealth",
   "/people/grid": "shellRoutes.peopleGrid",
   "/people/bulk": "shellRoutes.peopleBulk",
+  "/people/appointments": "shellRoutes.peopleAppointments",
   "/people/run": "shellRoutes.peopleRun",
   "/people/renew": "shellRoutes.peopleRenew",
   "/people/notices": "shellRoutes.peopleNotices",
@@ -80,7 +81,6 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/payroll": "shell.link.payroll",
   "/payroll/runs/new": "shellRoutes.payrollRunNew",
   "/payroll/setup": "shellRoutes.payrollSetup",
-  "/payroll/outlook": "payrollOutlook.title",
   "/payroll/reference": "shellRoutes.payrollReference",
   "/access": "shellRoutes.accessRoles",
   "/access/roles": "shellRoutes.accessRoles",
@@ -89,6 +89,7 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/access/grants/bulk": "shellRoutes.accessGrantsBulk",
   "/access/ready": "shellRoutes.accessReady",
   "/access/review": "accessReview.title",
+  "/access/check": "accessCheck.title",
   "/audit/restricted": "audit.restricted.title",
   "/audit/location-consents": "audit.consents.title",
   "/calendar": "internalCalendar.title",
@@ -223,7 +224,7 @@ export function useResolvedTabTitle({
   searchStr?: string;
   allLinks: readonly NavLink[];
   platform: boolean;
-}): { title: string; isFallback: boolean; tabTarget: string } {
+}): { title: string; genericTitle: string; isFallback: boolean; tabTarget: string } {
   const locale = useSyncExternalStore(i18n.subscribe, () => i18n.locale, () => i18n.locale);
   const tabTarget = useMemo(() => canonicalTabTarget(pathname, searchStr), [pathname, searchStr]);
   const meta = useMemo(
@@ -234,6 +235,7 @@ export function useResolvedTabTitle({
   const title = namedTab(meta, cached, locale);
   return {
     title: title ?? meta.title,
+    genericTitle: meta.title,
     isFallback: !title && cached !== unavailableRecord && meta.isFallback,
     tabTarget,
   };

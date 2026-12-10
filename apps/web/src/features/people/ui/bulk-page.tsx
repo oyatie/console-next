@@ -17,7 +17,6 @@ import { withinEntity } from "../../../reference/entity/domain/placement";
 import { ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import { groupRows, whenOf, type Kind } from "../domain/bulk";
 import { activeTitles, DEMOTION_REASON } from "../domain/titles";
@@ -32,7 +31,6 @@ import { bulkSelection, useBulkSelection } from "./use-bulk-selection";
 import s from "./bulk-page.module.css";
 import { entityName } from "../../../reference/entity/domain/names";
 
-const BulkBaseline = lazy(() => chunk(import("./bulk-baseline")).then((m) => ({ default: m.BulkBaseline })));
 const BulkConsole = lazy(() => chunk(import("./bulk-console")).then((m) => ({ default: m.BulkConsole })));
 const BulkRescind = lazy(() => chunk(import("./bulk-rescind")).then((m) => ({ default: m.BulkRescind })));
 
@@ -166,65 +164,31 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   const rescindModal = rescinding && batch ? <Suspense fallback={null}><BulkRescind batchId={batch.id} count={batch.count} onClose={() => setRescinding(false)} onDone={(n) => (setRescinding(false), setBatch(null), setDone(t("bulk.rescind.done", { count: n })))} /></Suspense> : null;
 
   return (
-    <ExperienceSwitch
-      baseline={() => (
-        <Suspense fallback={<ReadSkeleton layout="form" />}>
-          <BulkBaseline
-            state={state}
-            titleText={titleText}
-            setup={setup}
-            steps={steps}
-            action={action}
-            busy={cmd.busy}
-            lost={cmd.lost}
-            done={done}
-            batch={batch}
-            refusedCount={refusedIds.length}
-            retryCount={ok.length - refusedIds.length}
-            cmdError={cmd.error}
-            consequenceNode={consequenceNode}
-            kindsBar={kindsBar}
-            whereNode={whereNode}
-            peopleNode={peopleNode}
-            whenNode={whenNode}
-            rescindModal={rescindModal}
-            onClose={close}
-            onSubmit={submit}
-            onRetryWithout={retryWithout}
-            onLostCheck={() => void cmd.send(batches(ok))}
-            onRescind={() => setRescinding(true)}
-          />
-        </Suspense>
-      )}
-    >
-      {() => (
-        <Suspense fallback={<ReadSkeleton layout="form" />}>
-          <BulkConsole
-            q={state}
-            title={titleText}
-            setup={setup}
-            steps={steps}
-            kindsBar={kindsBar}
-            body={<div className={s.consoleCols}>{whereNode}{peopleNode}</div>}
-            aside={whenNode}
-            consequence={consequenceNode}
-            done={done}
-            batch={batch}
-            lost={cmd.lost}
-            busy={cmd.busy}
-            cmdError={cmd.error}
-            refusedCount={refusedIds.length}
-            action={action}
-            retryCount={ok.length - refusedIds.length}
-            onRetryWithout={retryWithout}
-            onLostCheck={() => void cmd.send(batches(ok))}
-            onRescind={() => setRescinding(true)}
-            onClose={close}
-            onSubmit={submit}
-            overlays={rescindModal}
-          />
-        </Suspense>
-      )}
-    </ExperienceSwitch>
+    <Suspense fallback={<ReadSkeleton layout="form" />}>
+      <BulkConsole
+        q={state}
+        title={titleText}
+        setup={setup}
+        steps={steps}
+        kindsBar={kindsBar}
+        body={<div className={s.consoleCols}>{whereNode}{peopleNode}</div>}
+        aside={whenNode}
+        consequence={consequenceNode}
+        done={done}
+        batch={batch}
+        lost={cmd.lost}
+        busy={cmd.busy}
+        cmdError={cmd.error}
+        refusedCount={refusedIds.length}
+        action={action}
+        retryCount={ok.length - refusedIds.length}
+        onRetryWithout={retryWithout}
+        onLostCheck={() => void cmd.send(batches(ok))}
+        onRescind={() => setRescinding(true)}
+        onClose={close}
+        onSubmit={submit}
+        overlays={rescindModal}
+      />
+    </Suspense>
   );
 }

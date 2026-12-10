@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDate, fmtDateInput } from "@console/i18n/format";
 import { expectAxe, fits } from "../a11y";
 import { authz, id, screenAccess, structure } from "../mock/fixtures";
 import { orgPanelReads } from "../mock/org-work";
@@ -9,7 +9,7 @@ import { orgChange } from "../mock/org-changes";
 import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
 import { box, findBox, revealUnit } from "../structure-flows";
-import { go } from "../flows";
+import { go, routeReady } from "../flows";
 import { screens } from "./registry";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -130,6 +130,8 @@ for (const width of [1440, 390]) for (const phase of ["SETUP", "OPERATING"] as c
 
 async function edit(page: Page, view: string, workplace: string, dept: string, rename = false) {
   await page.goto(`/org?view=${view === "panel" ? "chart" : view}`);
+  // A click while the structure's reads still land can hit a row that is about to be replaced and open nothing.
+  await routeReady(page);
   if (view === "chart" || view === "panel") {
     await revealUnit(page, rename || view === "panel" ? dept : workplace);
     if (view === "panel") await page.getByRole("complementary", { name: dept, exact: true }).getByRole("button", { name: rename ? t("uiRecordActions.of", { field: t("orgUnit.fact.name"), verb: t("uiRecordActions.edit") }) : t("orgUnit.add.child"), exact: true }).click();
@@ -454,7 +456,7 @@ test("org: post-go-live inline + add and rename in place carry 적용일 (defaul
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await panel.getByRole("button", { name: `${t("orgUnit.gov.date")} · ${t("asof.today")}`, exact: true }).click();
     const panelDate = page.getByRole("dialog", { name: t("orgUnit.gov.date"), exact: true }).getByRole("textbox", { name: new RegExp(`^${t("orgUnit.gov.date")}`) });
-    await expect(panelDate).toHaveValue(fmtDate("2026-11-04"));
+    await expect(panelDate).toHaveValue(fmtDateInput("2026-11-04"));
     await panelDate.fill("20261215");
     await panelDate.press("Enter");
     const panelName = panel.getByRole("textbox", { name: new RegExp(`^${t("orgUnit.rename.label", { name: "플랫폼팀" })}`) });

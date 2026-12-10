@@ -4126,9 +4126,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Force or release org-wide legacy-console routing
+         * Retired Classic kill switch; refuses every caller
          * @deprecated
-         * @description Refuses every caller with 403. The Classic kill switch is the operator's emergency lever, set directly outside the product; the console rollout and workspace reads still report it. The 200 response stays documented for released clients.
+         * @description Refuses every caller with 403. Classic is retired, so the kill switch changes no screen and no screen offers or reads it. The console rollout and workspace reads still report the stored flag for released clients. The 200 response stays documented for released clients.
          */
         post: operations["updateConsoleLegacyKillSwitch"];
         delete?: never;
@@ -4144,7 +4144,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the current user's new-console rollout state */
+        /**
+         * Read the current user's new-console rollout state
+         * @deprecated
+         */
         get: operations["getConsoleRollout"];
         put?: never;
         post?: never;
@@ -34364,7 +34367,7 @@ export interface components {
             change_mode: components["schemas"]["EntityChangeMode"];
         };
         WorkspaceResponse: {
-            /** @description On reads, whether the tenant currently requires Classic regardless of personal preferences. */
+            /** @description Deprecated. On reads, whether the tenant's retired Classic kill switch flag is stored as set. Still reported for released clients; Classic is retired and no screen acts on it. */
             legacy_kill_switch_enabled?: boolean;
             /** @description Opaque, frontend-owned console layout object. Stored and returned verbatim; empty default is `{}`. */
             layout: {
@@ -42190,7 +42193,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Updated console rollout status after applying the kill switch. */
+            /** @description Console rollout status, documented for released clients; the operation no longer answers it. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -48519,12 +48522,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The caller already holds realtime.max_streams_per_user open streams. */
+            /** @description too_many_requests — the caller already holds realtime.max_streams_per_user open streams, or this server process already holds its process-wide maximum of open streams across all callers. Reconnect with backoff. */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description Realtime is unavailable. */
             503: {
@@ -64803,6 +64808,17 @@ export interface operations {
                         schema: 1;
                         worker_age_seconds: number | null;
                     };
+                };
+            };
+            /** @description Rate limit exceeded for this client IP or device; retry after the indicated delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the current fixed rate-limit window resets */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Evidence unavailable; no internal names or database errors */

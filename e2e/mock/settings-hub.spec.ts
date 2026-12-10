@@ -31,7 +31,7 @@ const policy = (state: State, key = policyKeys[0]): components["schemas"]["Setti
   scheduled: state === "scheduled" && key === policyKeys[0] ? [{ id: id(91), scope_entity_id: null, value: "none", effective_from: "2026-12-01T00:00:00Z" }] : [],
 });
 const displayStyle = (state: State): components["schemas"]["SettingEntry"] => ({
-  key: "display.experience", kind: { type: "code", allowed: ["baseline", "console", "warm-clear"] }, default: "baseline",
+  key: "display.experience", kind: { type: "code", allowed: ["baseline", "console"] }, default: "baseline",
   looser_when: "neutral", governance: state === "fixed" ? "fixed" : "tenant", legal_basis: null,
   value: state === "populated" || state === "scheduled" ? "console" : "baseline", version: "code_default", effective_from: null,
   source: { layer: state === "fixed" ? "platform" : state === "fresh" ? "code_default" : "tenant", scope_entity_id: null }, chain: [],
@@ -173,28 +173,22 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`se
   await expectAxe(page, `settings gallery/${width}/${theme}`, { include: "[data-settings-gallery]" });
 });
 
-for (const width of [1440, 390]) for (const active of [true, false]) test(`the rollout card reports the operator's kill switch ${active ? "on" : "off"} and offers no control for it at ${width}px`, async ({ page }) => {
+for (const width of [1440, 390]) test(`a saved link to the retired rollout section opens the overview with no kill switch status at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   const fixture = await mockScreen(page, screens[0], "empty");
   const access = screenAccess("/"); access.is_ops = true;
   await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: access });
   await mockRoute(page, "get", "/api/v1/settings", { status: 200, json: { can_change: true, items: [policy("populated"), displayStyle("direct")] } });
-  await mockRoute(page, "get", "/api/v1/console/rollout", { status: 200, json: {
-    flag_key: "console_carbon_copy", org_enabled: true, org_rollout_enabled: true, user_opted_in: true, legacy_kill_switch_enabled: active, kill_switch_active: active,
-    effective_new_console: !active, effective_route: active ? "legacy" : "new_console", effective_route_for_opted_in_user: active ? "legacy" : "new_console",
-    effective_route_for_opted_out_user: "legacy", overrides_individual_toggles: active,
-  } });
+  for (const read of ["/api/v1/tenant/company-domain/request", "/api/v1/employee-number-rules", "/api/v1/job-titles", "/api/v1/roster-fields", "/api/v1/period-locks"] as const)
+    await mockRoute(page, "get", read, { status: 403, json: failure("forbidden") });
   try {
     await page.goto("/settings?section=rollout");
-    const rollout = page.getByRole("main").getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
-    await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchTitle"));
-    await expect(rollout).toContainText(t(active ? "settingsHub.rollout.killSwitchActive" : "settingsHub.rollout.killSwitchInactive"));
-    // The card only reports: the kill switch is set by the operator, and the rollout toggles that changed no screen are gone.
-    await expect(rollout.getByRole("button")).toHaveCount(0);
-    await expect(rollout.getByRole("textbox")).toHaveCount(0);
-    await expect(page.getByRole("main").getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
-    await fits(page, `settings/rollout/${active}/${width}`);
-    await expectAxe(page, `settings/rollout/${active}/${width}`);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("region", { name: t("settingsHub.approval"), exact: true })).toBeVisible();
+    await expect(main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
+    await fits(page, `settings/retired-rollout/${width}`);
+    await expectAxe(page, `settings/retired-rollout/${width}`);
+    // The rollout read is no longer made: an unmocked /api/v1/console/rollout would be listed here.
     expect(fixture.unexpected).toEqual([]);
   } finally { await page.close(); fixture.release(); }
 });

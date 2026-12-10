@@ -18,9 +18,9 @@ import { RecordPattern } from "../../../ui/patterns/record";
 import { changeCycle, cycleQuery, cycleReads, preflightQuery, type CycleAction, type CycleDetail } from "../api";
 import { CycleEnrollment, CycleSubject } from "./cycle-subject";
 
-const route = getRouteApi("/app/evaluation/cycles/$cycleId");
+const route = getRouteApi("/app/evaluation/cycles/$cycleId" as never);
 export function EvaluationCycle() {
-  const { cycleId } = route.useParams();
+  const { cycleId } = route.useParams() as { cycleId: string };
   return <CycleRecord key={cycleId} cycleId={cycleId} />;
 }
 
@@ -49,7 +49,7 @@ function CycleRecord({ cycleId }: { cycleId: string }) {
   const editable = cycle?.stage === "DRAFT" || cycle?.stage === "OPEN";
   const actionable = !!action && !report?.blockers.length && canManage && !transition.isPending && !flight.isFetching && !detail.isFetching && !flight.error && !detail.error;
   return <RecordPattern q={readGroup([detail, flight, auth])}
-    back={{ to: "/evaluation", label: t("evaluation.title") }}
+    back={{ to: "/evaluation" as never, label: t("evaluation.title") }}
     head={{ title: t("evaluation.details"), recordTitle: cycle?.name, titleId: "evaluation-cycle-title" }}
     sections={cycle && report && <>
       <KeyValue items={[

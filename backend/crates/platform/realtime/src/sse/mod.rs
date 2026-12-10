@@ -42,12 +42,21 @@ const X_ACCEL_BUFFERING: HeaderName = HeaderName::from_static("x-accel-buffering
 pub struct SseConfig {
     /// `realtime.max_streams_per_user`: one more stream gets 429.
     pub max_streams_per_user: usize,
+    /// Process-wide cap across all users; one more stream gets 429.
+    ///
+    /// The count is per process and in memory, so each API replica keeps its own. 1024 matches
+    /// `RealtimeHubConfig::max_ws_total`, the WebSocket total production already runs, and sits
+    /// above the open-tab counts observed on one process. It bounds memory and file descriptors,
+    /// not any caller's share, and never closes an open stream. No setting reads it: rollback is
+    /// reverting the `max_streams_total` check in `Lease::acquire`.
+    pub max_streams_total: usize,
 }
 
 impl Default for SseConfig {
     fn default() -> Self {
         Self {
             max_streams_per_user: 10,
+            max_streams_total: 1024,
         }
     }
 }

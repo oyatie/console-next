@@ -141,7 +141,7 @@ for (const width of [1440, 390] as const) {
   }
 }
 
-test("Console import inline repair & step-up PII_RECORD, data-health drilldown, view-only gating, error states, and baseline preservation", async ({ page }) => {
+test("Console import inline repair & step-up PII_RECORD, data-health drilldown, view-only gating, and error states", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // 1. Inline cell repair + PII_RECORD step-up on /people/import
@@ -273,22 +273,8 @@ test("Console import inline repair & step-up PII_RECORD, data-health drilldown, 
     await page.goto("/people/data-health");
     await expect(page.getByRole("main").getByRole("heading", { name: t("common.denied.title.plain"), exact: true })).toBeVisible();
   } finally {
-    refusedFix.release();
-  }
-
-  // 5. Baseline fallback preservation for /people/import, /people/unplaced, /people/data-health
-  await page.goto("about:blank");
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  const baseline = await setupConsoleSaeonPeople(page, { experience: "baseline", canManage: true, unplacedPopulated: true });
-  try {
-    for (const url of ["/people/import", "/people/unplaced", "/people/data-health"]) {
-      await page.goto(url);
-      await expect(page.locator("[data-pattern]")).toHaveCount(0);
-    }
-    expect(baseline.unexpected).toEqual([]);
-  } finally {
     await page.close();
-    baseline.release();
+    refusedFix.release();
   }
 });
 

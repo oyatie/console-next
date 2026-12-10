@@ -38,40 +38,40 @@
   border-block-end: 1px solid var(--border);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .column {
+.column {
   flex: 0 0 auto;
   border-inline: 1px solid var(--border);
   border-block-end: 1px solid var(--border);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .form {
+.form {
   flex: none;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .column :is(select, input, textarea) {
+.column :is(select, input, textarea) {
   min-width: 0;
   max-width: 100%;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .form [data-sticky] {
+.form [data-sticky] {
   margin-top: 0;
   padding: 0;
   gap: 0;
   border-top: 1px solid var(--border-strong);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .form [data-sticky] > :not([data-consequence]):not(:last-child) {
+.form [data-sticky] > :not([data-consequence]):not(:last-child) {
   flex-basis: 100%;
   padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .form [data-sticky] > [data-consequence] {
+.form [data-sticky] > [data-consequence] {
   flex-basis: 100%;
   border-bottom: 1px solid var(--border);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .form [data-sticky] > :last-child {
+.form [data-sticky] > :last-child {
   flex-basis: 100%;
   padding: var(--space-3) var(--space-4);
 }
@@ -126,18 +126,18 @@
 }
 
 @media (--phone) {
-  :where([data-experience]:not([data-experience="baseline"])) .column {
+  .column {
     flex: 1;
     max-width: 100%;
     border-inline: 0;
     border-block-end: 0;
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .form {
+  .form {
     flex: 1;
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .column .form [data-sticky] {
+  .column .form [data-sticky] {
     position: static;
     margin-top: auto;
   }

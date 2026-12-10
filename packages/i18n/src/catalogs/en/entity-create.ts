@@ -1,7 +1,6 @@
 // English for `entityCreate.` ids (features/entity/ui/create: the add-entity wizard, spec S4).
 export const enEntityCreate = {
   "entityCreate.title": "Register legal entity",
-  "entityCreate.crumb": "Location",
   "entityCreate.crumbRoot": "Organization structure",
   "entityCreate.steps": "Steps to add a legal entity",
   "entityCreate.context": "Entity no. {n, number}",

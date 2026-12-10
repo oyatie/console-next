@@ -10,6 +10,7 @@ import { useCommand } from "../../../lib/react/command";
 import { Dialog } from "../../../ui/dialog";
 import { Button, Form } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
+import { MoneyField } from "../../../ui/number-field/number-field";
 import { DateField } from "../../../ui/date/date-field";
 import { isDate } from "../../../ui/date/days";
 import { SelectField } from "../../../ui/select/select-field";
@@ -31,6 +32,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
   const [detail, setDetail] = useState("");
   const [preview, setPreview] = useState(false);
   const [tried, setTried] = useState(false);
+  const [factsInvalid, setFactsInvalid] = useState(false);
   const latest = freshOnOpen(useQuery({ ...filingsQuery({ event_id: task.event_id, kind: task.kind, insurer: task.insurer }), refetchOnMount: "always" }));
   const current = latest.data?.items[0];
   const changed = latest.isSuccess && (!current || current.version !== task.version);
@@ -39,7 +41,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
   const loss = task.loss_options.find((o) => o.code === code);
   const needsCode = ["LOSE", "AGE60"].includes(task.kind) && task.loss_options.length > 0;
   const validAmount = !task.basis?.remuneration_required || (remuneration !== "" && Number.isSafeInteger(Number(remuneration)) && Number(remuneration) >= 0);
-  const valid = action === "ASSESS" || action === "NOT_APPLICABLE" ? (action === "ASSESS" || (reason !== null && detail.trim() !== "")) : action === "COMPLETE" && validDate && validAmount && (!needsCode || loss) && (!loss?.requires_detail || detail.trim());
+  const valid = !factsInvalid && (action === "ASSESS" || action === "NOT_APPLICABLE" ? (action === "ASSESS" || (reason !== null && detail.trim() !== "")) : action === "COMPLETE" && validDate && validAmount && (!needsCode || loss) && (!loss?.requires_detail || detail.trim()));
   const run = useCommand({
     run: (_: void, key) => recordFiling(task, { expected_version: task.version, action: action as "COMPLETE" | "NOT_APPLICABLE" | "ASSESS", applicability_facts: facts,
       ...(action === "COMPLETE" ? {completed_on: date, receipt_number: number.trim() || undefined, loss_code: code ?? undefined, detail: detail.trim() || undefined,
@@ -61,10 +63,11 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
         </dl>
       </> : <>
         <FilingWindow task={task} />
-        <SelectField label={t("statutory.resolution")} placeholder={t("statutory.pickResolution")} value={action} onChange={(v) => { setAction(v); setDetail(""); setDate(""); setNumber(""); setCode(null); setRemuneration(""); setPreview(false); }}
+        <SelectField label={t("statutory.resolution")} placeholder={t("statutory.pickResolution")} value={action} onChange={(v) => { setAction(v); setDetail(""); setDate(""); setNumber(""); setCode(null); setRemuneration(""); setFactsInvalid(false); setPreview(false); }}
           options={[{id: "COMPLETE", label: t("statutory.complete")}, {id: "NOT_APPLICABLE", label: t("statutory.notApplicable")}, {id: "ASSESS", label: t("statutory.assess")}]}
           error={tried && !action ? t("statutory.requiredResolution") : undefined} />
-        {action && <FilingFactsFields task={task} facts={facts} onChange={setFacts} editAll={action !== "COMPLETE"} />}
+        {/* A resolution shows its own set of facts, so their text starts afresh with it, as the other fields do. */}
+        {action && <FilingFactsFields key={action} task={task} facts={facts} onChange={setFacts} onInvalid={setFactsInvalid} error={tried && factsInvalid} editAll={action !== "COMPLETE"} />}
         {action === "NOT_APPLICABLE" && <>
           <SelectField label={t("statutory.reason")} placeholder={t("statutory.pickReason")} value={reason} onChange={(v) => setReason(v as FilingReason)}
             options={task.not_applicable_options.map((id) => ({id, label: filingLabel(id)}))} error={tried && !reason ? t("statutory.requiredReason") : undefined} />
@@ -73,7 +76,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
         {action === "COMPLETE" && <>
         <DateField label={t("statutory.completedOn")} required value={date} onChange={setDate} today={today} min={task.opens_on ?? task.effective_date} max={today}
           minReason={t("statutory.requiredDate")} maxReason={t("statutory.requiredDate")} presets={[{ label: t("statutory.today"), date: today }]} error={tried && !validDate ? t("statutory.requiredDate") : undefined} />
-        {task.basis?.remuneration_required && <Field label={t("statutory.remuneration")} required error={tried && !validAmount ? t("statutory.requiredRemuneration") : undefined}>{(p) => <TextInput {...p} type="number" min={0} step={1} value={remuneration} onChange={(e) => setRemuneration(e.target.value)} />}</Field>}
+        {task.basis?.remuneration_required && <Field label={t("statutory.remuneration")} required error={tried && !validAmount ? t("statutory.requiredRemuneration") : undefined}>{(p) => <MoneyField {...p} min={0} value={remuneration} onChange={setRemuneration} />}</Field>}
         <Field label={t("statutory.receiptNumber")} required={false}>{(p) => <TextInput {...p} value={number} onChange={(e) => setNumber(e.target.value)} maxLength={100} />}</Field>
         {needsCode && <SelectField label={t("statutory.lossCode")} placeholder={t("statutory.pickCode")} value={code} onChange={setCode}
           options={task.loss_options.map((o) => ({ id: o.code, label: [o.code, o.label, o.held ? t("statutory.codeHold") : null].filter(Boolean).join(" · ") }))}

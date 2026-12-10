@@ -54,6 +54,7 @@ export function PaneHead({
  */
 export function PaneGrid({
   start,
+  startWidth,
   main,
   bottom,
   record,
@@ -65,6 +66,8 @@ export function PaneGrid({
 }: {
   /** Optional inline-start pane (filter rail, document metadata, or settings view list). */
   start?: ReactNode;
+  /** Optional CSS length override for the inline-start pane width (`--pane-start-w`, default `220px`). */
+  startWidth?: string;
   /** Primary center region (table, grid, or document body). */
   main: ReactNode;
   /** Optional lower pane directly beneath `main` inside the center column. */
@@ -101,6 +104,13 @@ export function PaneGrid({
   useLayoutEffect(() => {
     liveRef.current = { openRecord, openRelated, full, onFull, onSelect, onOpen, depth, closingKey, armedFor };
   });
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (startWidth) root.style.setProperty("--pane-start-w", startWidth);
+    else root.style.removeProperty("--pane-start-w");
+  }, [startWidth]);
 
   const closePane = useCallback((pane: SidePaneSpec) => {
     clearTimeout(settleRef.current);

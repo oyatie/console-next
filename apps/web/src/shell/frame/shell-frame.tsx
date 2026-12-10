@@ -14,6 +14,7 @@ import { isAnswer } from "../../lib/react/query-defaults";
 import { QueryState } from "../../lib/react/query-state";
 import { ReadFailureContext } from "../../lib/react/read-failure-context";
 import { chunk } from "../../lib/chunk-guard";
+import { useReleasedToggles } from "../../lib/release-toggles";
 import { myAccessQuery } from "../../reference/authz/api";
 import { accessRefusal } from "../../reference/authz/domain/access";
 import { useServedDestinations } from "../../reference/authz/ui/use-documents-served";
@@ -30,7 +31,6 @@ import { checklistQuery, modulesQuery } from "../../features/onboarding/api";
 import { canReadSetupChecklist } from "../../features/onboarding/domain/phase";
 import { fixFor } from "../../features/onboarding/domain/rail";
 import { useExperienceSync } from "../../experience/store";
-import { useActiveExperienceId } from "../../experience/dom";
 import { InviteWithRolesSlot, type InviteWithRolesSlotProps } from "../../reference/authz/ui/use-invite-roles-slot";
 import type { NavHub } from "../nav";
 
@@ -154,13 +154,11 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const auditNeed = router.routesByPath["/audit"]?.options.staticData?.access;
   const checkAuditFallback = !platform && active && !pending && !!displayed && !displayed.supportApproval &&
     !!auditNeed && auditNeed !== "signed-in" && accessRefusal(displayed.access, auditNeed) !== null;
-  const payNeed = router.routesByPath["/payroll"]?.options.staticData?.access;
-  const checkPayroll = !platform && active && !pending && !!displayed &&
-    !!payNeed && payNeed !== "signed-in" && accessRefusal(displayed.access, payNeed) !== null;
-  const checkEvaluation = !platform && active && !pending && !!displayed && displayed.context.phase !== "SETUP";
-  const { pending: destinationsPending, ...destinations } = useServedDestinations(checkAuditFallback || checkEvaluation || checkPayroll);
+  const checkServedDestinations = !platform && active && !pending && !!displayed && displayed.context.phase !== "SETUP";
+  const { pending: destinationsPending, ...destinations } = useServedDestinations(checkAuditFallback || checkServedDestinations);
+  const releases = useReleasedToggles();
   const menu: readonly NavHub[] = platform ? PLATFORM_NAV : displayed ? tenantNav(displayed.access, router.routesByPath,
-    displayed.supportApproval, { ...displayed.context, ...destinations }) : [];
+    displayed.supportApproval, { ...displayed.context, ...destinations, releases }) : [];
   // Served destinations sit among the others: the menu draws once, with them, never again with entries pushed in.
   const menuShown = platform || (!!displayed && !destinationsPending);
   // ⌘K / Ctrl+K opens the jump palette anywhere in the tenant app (a modifier chord, so not a single-key shortcut).
@@ -176,7 +174,6 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [platform]);
-  const experience = useActiveExperienceId();
   const scope = platform ? t("shell.hub.platform") : identity.data?.tenant?.name ?? (identity.isPending ? "" : undefined);
   const employeeName = identity.data?.employee_name?.trim() || identity.data?.display_name?.trim();
   const employeeUnit = identity.data?.employee_org_unit?.trim();
@@ -202,8 +199,8 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     !hasDeskLinks;
   const phoneHeader = pathname === "/account" || pathname.startsWith("/account/")
     ? {
-        title: pathname === "/account" ? t(experience === "baseline" ? "shell.account" : "shell.profile") : undefined,
-        context: pathname === "/account" && experience !== "baseline" && !platform ? identity.data?.employee_company ?? undefined : undefined,
+        title: pathname === "/account" ? t("shell.profile") : undefined,
+        context: pathname === "/account" && !platform ? identity.data?.employee_company ?? undefined : undefined,
         shellOwnsH1: pathname === "/account" || pathname === "/account/privacy",
         ...(isSelfService ? { phoneNav: "self-service" as const } : {}),
       }
@@ -222,7 +219,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     <a className="skip" href="#main">{t("shell.skip")}</a>
     {/* The bar's tenant is the remembered one until the reader's own read names it: a stored phase only badges the brand. */}
     <Layout platform={platform} restoring={restoring} pending={pending} tenantName={identity.data?.tenant?.name ?? savedRail.answer?.tenantName}
-      tenantPhase={identity.data?.tenant?.phase ?? phase ?? savedRail.answer?.context.phase} userProfile={profile} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
+      tenantPhase={displayed?.context.phase ?? identity.data?.tenant?.phase ?? phase ?? savedRail.answer?.context.phase} userProfile={profile} phoneHeader={phoneHeader} menu={menuShown ? menu : undefined}
       navigationState={menuShown ? "ready" : !displayed && (supportOwnsFailure || railError) ? "failed" : "loading"} onSearch={() => setJump(true)}
       navigationNotice={!platform && !displayed ? (supportOwnsFailure
         ? <p role="status" className="muted">{t("shell.nav.failed")}</p>
@@ -246,7 +243,22 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
       </PageMain>
       {jump && (
         <Suspense fallback={null}>
-          <JumpPalette onClose={() => setJump(false)} />
+          <JumpPalette
+            onClose={() => setJump(false)}
+            canOpen={(to, host) => {
+              const route = router.routesByPath[to as keyof typeof router.routesByPath];
+              if (!route) return false;
+              const topLinks = menu.flatMap(g => g.links.map(l => l.to));
+              const allowedByMenu =
+                topLinks.includes(to) ||
+                (host !== undefined && topLinks.includes(host)) ||
+                (to.startsWith("/access/") && topLinks.includes("/access"));
+              if (menuShown && !allowedByMenu) return false;
+              const need = route.options.staticData?.access;
+              if (displayed && need && need !== "signed-in") return accessRefusal(displayed.access, need, destinations.served) === null;
+              return true;
+            }}
+          />
         </Suspense>
       )}
     </Layout>

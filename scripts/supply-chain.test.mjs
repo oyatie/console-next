@@ -371,8 +371,22 @@ test("the shipped image stage builds on images.runtime, the reviewed Distroless 
   const runtime = dockerfileStages(read(file), file).at(-1);
   assert.equal(runtime?.image, "${RUNTIME_IMAGE}", "the shipped stage must build on images.runtime");
   assert.equal(runtime.platform, undefined, "the shipped stage must take the build's target platform");
-  // The image scan runs on dev pushes. Update this reviewed digest with the build pin so regressions fail before merge.
-  assert.equal(versions.images.runtime, "gcr.io/distroless/cc-debian13@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea");
+  // Update this reviewed digest with the build pin. The merge_group image scan reports a regression early but only
+  // advises; the dev-push scan, which promotion requires to be green, is what keeps it from release.
+  assert.equal(versions.images.runtime, "gcr.io/distroless/cc-debian13@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd");
+});
+
+test("platform workflow separates runtime image SBOM from workspace lockfiles across publish and merge_group scans", () => {
+  const platform = yaml.load(read(".github/workflows/platform.yml"));
+  const publishSteps = platform.jobs.publish.steps;
+  const publishRun = publishSteps.find((s) => s.id === "image")?.run ?? "";
+  assert.match(publishRun, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-amd64\.json \.tmp\/sbom-arm64\.json \.tmp\/sbom\.json/);
+  assert.doesNotMatch(publishRun, /Cargo\.lock|package-lock\.json/);
+  const scan = platform.jobs.scan;
+  assert.ok(scan, "platform.yml must define the image vulnerability scan job");
+  assert.match(scan.if, /github\.event_name == 'merge_group' && needs\.build\.result == 'success'/);
+  assert.ok(scan.steps.some((s) => s.if === "github.event_name == 'merge_group'" && s.run?.includes('grype "sbom:.tmp/sbom/candidate-image.json" --only-fixed --fail-on high') && !s.run?.includes("Cargo.lock") && !s.run?.includes("package-lock.json")));
+  assert.ok(!scan.steps.some((s) => s.run?.includes('grype "sbom:.tmp/sbom/source.json"')), "source lockfiles are audited by ci.yml's supply-chain job (npm audit, cargo deny and cargo audit), not by grype");
 });
 
 test("security workflow templates use the shared Node major", () => {

@@ -5,8 +5,6 @@ import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { todayKst } from "../../../lib/pure/today";
 import { readGroup } from "../../../lib/react/query-view";
-import { QueryState } from "../../../lib/react/query-state";
-import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { Button } from "../../../ui/button/button";
@@ -15,7 +13,6 @@ import { EmptyState } from "../../../ui/empty-state";
 import { SelectInput } from "../../../ui/field/select-input";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { LongTable } from "../../../ui/long-table/long-table";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
@@ -226,24 +223,6 @@ export function TeamPage() {
     </div>
   );
 
-  const baseline = () => (
-    <main className="page" data-floorplan="P-01">
-      <PageHead title={t("team.title")} filters={viewsBar} />
-      <PageReadGate q={primaryRead}>
-        <QueryState q={primaryRead} layout="list">
-          {() => (
-            <div className={s.baselineWrap}>
-              {filtersBar}
-              {findBar}
-              {moreLeaves}
-              {tableNode}
-            </div>
-          )}
-        </QueryState>
-      </PageReadGate>
-    </main>
-  );
-
   const noteText =
     partial && leaveAvailable ? t("team.leave.partial", { count: visibleLeaves.length }) :
     visibleLeaves.length > 0 && (contractEndingCount ?? 0) > 0
@@ -309,7 +288,6 @@ export function TeamPage() {
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

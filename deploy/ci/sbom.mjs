@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-export function combine(documents) {
-  assert.equal(documents.length, 2);
+
+export function combine(documents, {suffix = 'multiarch'} = {}) {
+  assert.ok(Array.isArray(documents) && documents.length >= 2, 'combine requires at least two SPDX documents');
+  assert.match(suffix, /^[a-z0-9-]+$/, 'combine suffix must be lowercase alphanumeric/hyphen');
   const result = structuredClone(documents[0]);
-  result.name += '-multiarch';
-  result.documentNamespace += '-multiarch';
+  result.name += `-${suffix}`;
+  result.documentNamespace += `-${suffix}`;
   result.packages = []; result.files = []; result.relationships = []; result.documentDescribes = [];
   for (const [index, doc] of documents.entries()) {
     assert.match(doc.spdxVersion, /^SPDX-2\./);
@@ -20,7 +22,11 @@ export function combine(documents) {
   }
   return result;
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [amd64, arm64, output] = process.argv.slice(2);
-  writeFileSync(output, JSON.stringify(combine([amd64, arm64].map(p=>JSON.parse(readFileSync(p))))));
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  assert.ok(args.length >= 3, 'usage: sbom.mjs <sbom1> <sbom2> [...more] <output>');
+  const output = args.at(-1);
+  const inputs = args.slice(0, -1);
+  writeFileSync(output, JSON.stringify(combine(inputs.map(p => JSON.parse(readFileSync(p, 'utf8'))))));
 }

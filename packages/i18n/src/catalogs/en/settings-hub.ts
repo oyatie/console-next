@@ -132,7 +132,7 @@ export const enSettingsHub = {
   "settingsHub.error.step_up_required": "Fresh passkey verification is required to loosen this policy.",
   "settingsHub.error.reason_domain_closed": "Custom reason codes cannot be added to this domain.",
   "settingsHub.layer.department": "Set by the department", "settingsHub.layer.person": "Set for the individual",
-  "settingsHub.code.recorded": "Recorded basis", "settingsHub.section.rollout": "Screen rollout",
+  "settingsHub.code.recorded": "Recorded basis",
   "settingsHub.summary.total": "Viewing", "settingsHub.summary.tenantSet": "Set across tenant",
   "settingsHub.summary.scopedSet": "Scoped overrides", "settingsHub.summary.scheduled": "Scheduled changes",
   "settingsHub.summary.undeclared": "To set", "settingsHub.undeclaredBanner": "{count, number} required policy values have not been set yet.",
@@ -145,6 +145,4 @@ export const enSettingsHub = {
   "settingsHub.error.setting_scope_not_allowed": "This policy cannot be overridden at the selected scope.",
   "settingsHub.error.setting_tenant_root_disallowed": "Overtime recognition at the tenant root must use the approval basis.",
   "settingsHub.error.setting_person_disfavorable": "An individual override cannot be less favorable to the worker than the inherited rule.",
-  "settingsHub.rollout.title": "Screen style rollout and emergency switch", "settingsHub.rollout.killSwitchTitle": "Emergency fallback to Classic",
-  "settingsHub.rollout.killSwitchActive": "Emergency fallback active", "settingsHub.rollout.killSwitchInactive": "Normal operation",
 } as const;

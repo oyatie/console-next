@@ -23,7 +23,6 @@ export function PhoneHub({
   facts: _facts,
   overlays,
   statusSegments,
-  baseline,
 }: PhoneHubProps) {
   const renderLinkItem = (item: PhoneHubLinkItem) => {
     const content = (
@@ -72,7 +71,6 @@ export function PhoneHub({
       queryLayout="record"
       phoneHeadAware
       statusSegments={statusSegments}
-      baseline={baseline}
     >
       {() => (
         <div className={s.column}>

@@ -13,7 +13,7 @@ export function tabIconForHref(href: string, allLinks: readonly NavLink[]): Reac
   if (path === "/me/attendance") return <Clock size={14} aria-hidden="true" />;
   if (path === "/me/desk") return <Briefcase size={14} aria-hidden="true" />;
   if (path === "/account" || path.startsWith("/account/")) return <Settings size={14} aria-hidden="true" />;
-  if (path === "/requests" || path.startsWith("/requests/")) return <ListChecks size={14} aria-hidden="true" />;
+  if (path === "/requests" || path.startsWith("/requests/") || path === "/people/requests") return <ListChecks size={14} aria-hidden="true" />;
   if (path === "/audit" || path.startsWith("/audit/")) return <FileText size={14} aria-hidden="true" />;
   if (path === "/setup" || path.startsWith("/setup/")) return <Settings size={14} aria-hidden="true" />;
   const matchedHref = path === "/" || path === "/inbox" ? "/" : activeLink(path, allLinks);

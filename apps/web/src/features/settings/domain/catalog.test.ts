@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { parseSettingInput } from "./catalog";
+import { parseSettingInput, parseSettingsSection } from "./catalog";
 
 function codeEntry(allowed?: string[]): components["schemas"]["SettingEntry"] {
   return {
@@ -30,4 +30,9 @@ test("parseSettingInput rejects empty and disallowed values for code entries", (
   const openCode = codeEntry();
   expect(parseSettingInput(openCode, "")).toEqual({ ok: false, problem: "invalidValue" });
   expect(parseSettingInput(openCode, "custom")).toEqual({ ok: true, value: "custom" });
+});
+
+test("a saved link to the retired rollout section opens the overview", () => {
+  expect(parseSettingsSection("rollout")).toBe("overview");
+  expect(parseSettingsSection("reasons")).toBe("reasons");
 });

@@ -33,6 +33,26 @@ test("a committed value changed by a press elsewhere in its form is unsaved inpu
   expect(await unsaved()).toBe(true);
 });
 
+test("a committed value changed without focusin or pointerdown inside its form is unsaved input", async () => {
+  await load();
+  await page.getByRole("button", { name: "External move" }).click();
+  await element(page.locator("[data-form-value]").first()).toHaveAttribute("data-form-value", "move");
+  expect(await unsaved()).toBe(true);
+  await page.getByRole("button", { name: "External restore" }).click();
+  await element(page.locator("[data-form-value]").first()).toHaveAttribute("data-form-value", "keep");
+  expect(await unsaved()).toBe(false);
+});
+
+test("a form mounted after page load records its starting value from first render", async () => {
+  await load();
+  await page.getByRole("button", { name: "Mount late form" }).click();
+  await element(page.locator("#late-plan")).toHaveAttribute("data-form-value", "parent");
+  expect(await unsaved()).toBe(false);
+  await page.getByRole("button", { name: "External late change" }).click();
+  await element(page.locator("#late-plan")).toHaveAttribute("data-form-value", "other");
+  expect(await unsaved()).toBe(true);
+});
+
 test("a press that leaves every control in the form unchanged is not unsaved input", async () => {
   await load();
   await page.getByRole("button", { name: "Preview" }).click();
