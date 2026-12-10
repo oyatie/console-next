@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { routeReady } from "../flows";
 import { mockNavigate } from "./navigation";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -82,6 +83,8 @@ test("module links replace history and preserve copyable URLs, filters and Back"
   await expect(page).toHaveURL(/tab=outline.*scope=workplace#record$/);
   expect(await page.evaluate(() => history.length)).toBe(length);
   await page.reload();
+  // A cold gallery load can outlast one expect; wait for the route's ready mark, as mockNavigate does.
+  await routeReady(page);
   await expect(selected).toHaveAccessibleName("아웃라인");
   await demo.getByRole("link", { name: "조직도", exact: true }).click();
   await expect(page).toHaveURL(/scope=workplace#record$/);
