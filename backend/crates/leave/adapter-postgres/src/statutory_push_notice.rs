@@ -32,7 +32,7 @@ pub(crate) fn ensure_same_period(
         return Ok(());
     }
     Err(KernelError::conflict(format!(
-        "{label} 다른 연차 사용기간으로 이미 기록되어 있습니다."
+        "{label} is already recorded for a different leave period."
     ))
     .with_code(PROMOTION_PERIOD_SLOT_OCCUPIED)
     .into())
@@ -54,7 +54,7 @@ pub(crate) fn recorded_designated_dates(
                 })
                 .ok_or_else(|| {
                     PgLeaveError::from(KernelError::internal(
-                        "기록된 2차 통보의 지정 사용 시기를 해석할 수 없습니다",
+                        "unable to parse designated dates on the recorded round 2 notice",
                     ))
                 })
         })

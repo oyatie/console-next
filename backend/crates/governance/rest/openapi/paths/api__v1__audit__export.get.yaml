@@ -87,7 +87,11 @@ responses:
   '401':
     $ref: '#/components/responses/Unauthorized'
   '403':
-    $ref: '#/components/responses/Forbidden'
+    description: Forbidden (`scope_tenant_wide_only`, `audit.export.support_forbidden`, `audit.export.identity_mismatch`, `audit.export.scope_empty`, or `audit.export.forbidden`).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
   '422':
     description: Invalid format, limit, cursor, or timestamp range.
     content:

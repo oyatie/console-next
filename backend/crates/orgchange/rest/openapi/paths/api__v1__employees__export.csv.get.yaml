@@ -151,4 +151,8 @@ responses:
   '403':
     $ref: '#/components/responses/Forbidden'
   '422':
-    $ref: '#/components/responses/ValidationError'
+    description: Validation error (`validation`, `export_purpose_required`, or `hr.export.register_as_of_unsupported` when `layout=register` is combined with `as_of`).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
