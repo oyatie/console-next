@@ -21,7 +21,9 @@ mod project_tests;
 #[cfg(test)]
 mod tests;
 
-pub use catalog::{CatalogError, Domain, Level, action_group, normalize_levels};
+pub use catalog::{
+    CatalogError, Domain, Level, action_group, normalize_levels, parse_action_group,
+};
 pub use cedar::{AccessEngineError, AccessSlice};
 pub use exit::{CredentialSweep, ExitRevocation, revoke_privileged_access, sweep_credentials_tx};
 pub use load::{

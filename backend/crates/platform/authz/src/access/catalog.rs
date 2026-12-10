@@ -308,6 +308,15 @@ pub fn action_group(domain: Domain, level: Level) -> String {
     format!("{}::{}", domain.as_str(), level.as_str())
 }
 
+/// The (domain, level) a `domain::level` action group names, when the catalog offers
+/// that level; `None` for anything else.
+#[must_use]
+pub fn parse_action_group(raw: &str) -> Option<(Domain, Level)> {
+    let (domain, level) = raw.split_once("::")?;
+    let (domain, level) = (Domain::parse(domain).ok()?, Level::parse(level).ok()?);
+    domain.offered().contains(&level).then_some((domain, level))
+}
+
 /// Normalize one line: every level offered by the domain, `view` added when an
 /// edit/approve/export level implies it and the domain offers it, sorted and
 /// de-duplicated.
