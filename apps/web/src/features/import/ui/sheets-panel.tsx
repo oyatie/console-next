@@ -5,7 +5,7 @@ import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
 import type { ImportPreview, ImportSheet } from "../domain/contract";
-import { sheetMapping, sheetsToMap, type Draft, type Mapping } from "../domain/mapping";
+import { confirmingSaved, savedMappingSheets, sheetMapping, sheetsToMap, type Draft, type Mapping } from "../domain/mapping";
 import { fieldLabel, importError, sourceLabel } from "../present";
 import { IMPORT_SHEET_STATUS, labeled } from "../../../lib/labels";
 import { EnumValue } from "../../../ui/enum-value";
@@ -24,12 +24,23 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap }: { p
   const unskip = (name: string) => onRemap({ ...mapping, [name]: { skip: false } });
   const needsMapping = preview.sheets.filter((s) => s.status === "needs_mapping" && !s.needs_confirmation).length;
   const needsConfirmation = preview.sheets.filter((s) => s.needs_confirmation).length;
+  const saved = savedMappingSheets(preview.sheets);
   return (
     <section className="card" aria-labelledby="import-sheets">
       <div className="section-head">
         <h2 id="import-sheets" className="toolbar__title" tabIndex={-1}>{t("importSheet.title", { count: preview.sheets.length })}</h2>
       </div>
       {(needsMapping > 0 || needsConfirmation > 0) && <p className={`muted ${css.inset}`}>{t(needsMapping > 0 ? "importSheet.needs" : "importSheet.confirmation", { count: needsMapping || needsConfirmation })}</p>}
+      {saved.length > 0 && (
+        <div className={`toolbar ${css.inset}`}>
+          <Button variant="primary" disabled={busy} aria-describedby="import-sheets-saved" onClick={() => onRemap(confirmingSaved(mapping, saved))}>
+            {t("importSheet.confirmSaved", { count: saved.length })}
+          </Button>
+          <ul id="import-sheets-saved" aria-label={t("importSheet.confirmSaved.list")}>
+            {saved.map((s) => <li key={s.name}>{t("importSheet.confirmSaved.item", { name: s.name, count: (s.columns ?? []).filter((c) => c.target).length })}</li>)}
+          </ul>
+        </div>
+      )}
       <CommandError error={remapError} own={importError} />
       {preview.sheets.map((s) => (
         <SheetRow key={s.name} s={s} open={open === s.name} busy={busy} targets={preview.available_targets} onOpen={() => setOpen(open === s.name ? null : s.name)} onSave={(d) => save(s.name, d)} onUnskip={() => unskip(s.name)} />

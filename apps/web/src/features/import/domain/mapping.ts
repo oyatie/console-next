@@ -63,5 +63,20 @@ export const sheetMapping = (d: Draft): SheetMapping =>
 /** A sheet skipped (by the operator or remembered from an earlier import) whose header was never read: un-skipping reads it. */
 export const rereadsSkipped = (s: ImportSheet, d: Draft) => !d.skip && s.status === "skipped" && d.header_row == null;
 
+/** Column sources a person already chose: the tenant's saved mapping, or the columns of our own form. */
+const SAVED_SOURCES = new Set(["remembered", "form"]);
+
+/**
+ * Sheets waiting for a confirmation whose every column is as the tenant's saved mapping (or our form) reads it, so one
+ * action of a person can confirm them together. A column suggested from a header or from its values is not covered.
+ */
+export const savedMappingSheets = (sheets: readonly ImportSheet[]) =>
+  sheets.filter((s) => s.needs_confirmation && s.header_row != null && (s.columns?.length ?? 0) > 0
+    && s.columns!.every((c) => SAVED_SOURCES.has(c.source)) && draftProblem(draftOf(s)) === null);
+
+/** The mapping that confirms those sheets exactly as they were read. */
+export const confirmingSaved = (mapping: Mapping, sheets: readonly ImportSheet[]): Mapping =>
+  ({ ...mapping, ...Object.fromEntries(sheets.map((s) => [s.name, sheetMapping(draftOf(s))])) });
+
 /** Sheets that keep the dry run closed until the operator confirms their bindings. */
 export const sheetsToMap = (sheets: readonly ImportSheet[]) => sheets.filter((s) => s.status === "needs_mapping");

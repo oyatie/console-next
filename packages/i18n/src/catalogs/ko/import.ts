@@ -150,6 +150,10 @@ export const koImport: Record<keyof typeof enImport, string> = {
 
   // Done
   "import.done.title": "명부를 반영했습니다",
+  "import.done.held": "반영하지 않음: 가져오기가 쓰지 않는 변경 {count, number}건",
+  "import.done.held.field": "항목",
+  "import.done.held.change": "파일 내용",
+  "import.done.held.route": "처리 방법",
   "import.done.announce": "명부를 반영했습니다. 신규 {inserted, number}명, 갱신 {updated, number}명",
   "import.summary": "신규 {inserted, number}명 · 갱신 {updated, number}명 · 건너뜀 {skipped, number}명",
   "import.again": "다른 명부 가져오기",

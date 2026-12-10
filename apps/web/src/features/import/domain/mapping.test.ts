@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 import type { ImportSheet } from "./contract";
-import { draftOf, draftProblem, mappingJson, rereadsSkipped, sheetMapping, sheetsToMap, withHeaderRow, withTarget } from "./mapping";
+import { confirmingSaved, draftOf, draftProblem, mappingJson, rereadsSkipped, savedMappingSheets, sheetMapping, sheetsToMap, withHeaderRow, withTarget } from "./mapping";
 import type { ReviewItem } from "./contract";
 import { filterQueue, heldAnswer, placeOf, resolveKind } from "./review";
 import { initialPicks, withChoice } from "./steps";
@@ -105,4 +105,34 @@ test("draftOf normalizes legacy disallowed restricted targets to null while keep
     { column: "G", label: "BaseSalary", target: null },
   ]);
   expect(draftProblem(d)).toBeNull();
+});
+
+describe("one confirmation for sheets the saved mapping covers", () => {
+  const waiting = (name: string, sources: string[]): ImportSheet => ({
+    name, status: "needs_mapping", needs_confirmation: true, rows: 3, header_row: 1,
+    columns: [
+      { column: "A", label: "성명", target: "name", source: sources[0]! },
+      { column: "B", label: "부서명", target: "org_unit", source: sources[1]! },
+      { column: "C", label: "메모", target: null, source: sources[2]! },
+    ],
+  });
+  const saved = waiting("본사", ["remembered", "remembered", "remembered"]);
+  const form = waiting("명부", ["form", "form", "form"]);
+  const guessed = waiting("지점", ["remembered", "catalog", "remembered"]);
+  const byValues = waiting("신규", ["remembered", "values", "remembered"]);
+
+  it("offers only sheets every column of which a person already chose", () => {
+    expect(savedMappingSheets([saved, form, guessed, byValues, read, unread]).map((s) => s.name)).toEqual(["본사", "명부"]);
+    // A saved mapping without a name column is no confirmation to give.
+    const nameless = { ...saved, columns: saved.columns!.map((c) => ({ ...c, target: c.target === "name" ? null : c.target })) };
+    expect(savedMappingSheets([nameless])).toEqual([]);
+  });
+
+  it("confirms exactly what was read, every column with its target or left out, and keeps other answers", () => {
+    const before = { 기타: { skip: true } };
+    expect(confirmingSaved(before, [saved])).toEqual({
+      기타: { skip: true },
+      본사: { header_row: 1, columns: { A: "name", B: "org_unit", C: null } },
+    });
+  });
 });

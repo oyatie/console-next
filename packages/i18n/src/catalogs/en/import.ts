@@ -140,6 +140,10 @@ export const enImport = {
   "import.changed": "{count, number} row(s) changed after the dry run, so it was run again. Check the new result, then apply.",
 
   "import.done.title": "Roster applied",
+  "import.done.held": "Not applied: {count, plural, one {# change} other {# changes}} an import never writes",
+  "import.done.held.field": "Field",
+  "import.done.held.change": "File says",
+  "import.done.held.route": "How it is made",
   "import.done.announce": "Roster applied: {inserted, number} new, {updated, number} updated",
   "import.summary": "{inserted, number} new · {updated, number} updated · {skipped, number} skipped",
   "import.again": "Import another roster",
