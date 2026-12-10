@@ -104,6 +104,25 @@ fn map_parse_error(err: PunchParseError) -> RestError {
     RestError::new(err.status, err.code, err.message)
 }
 
+const MAX_EVIDENCE_NOTE_CHARS: usize = 500;
+
+fn validate_evidence_note(filename: &str, note: Option<&str>) -> Result<(), RestError> {
+    let Some(trimmed) = note.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+    let combined_len = filename.chars().count() + 3 + trimmed.chars().count();
+    if combined_len > MAX_EVIDENCE_NOTE_CHARS {
+        return Err(RestError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation",
+            format!(
+                "evidence_note combined with filename must not exceed {MAX_EVIDENCE_NOTE_CHARS} characters"
+            ),
+        ));
+    }
+    Ok(())
+}
+
 async fn import_punch_batch(
     State(state): State<AttendanceRestState>,
     headers: HeaderMap,
@@ -119,6 +138,7 @@ async fn import_punch_batch(
             "filename must be between 1 and 200 characters",
         ));
     }
+    validate_evidence_note(&filename, body.evidence_note.as_deref())?;
     if body.confirmed_long_spans.len() > MAX_IMPORT_ROWS {
         return Err(RestError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -237,5 +257,18 @@ mod tests {
                 work_date: date!(2026 - 10 - 15),
             }]
         );
+    }
+
+    #[test]
+    fn evidence_note_validator_rejects_overlong_combined_notes_with_422() {
+        assert!(validate_evidence_note("punches.csv", None).is_ok());
+        assert!(validate_evidence_note("punches.csv", Some("   ")).is_ok());
+        let max_note = "a".repeat(MAX_EVIDENCE_NOTE_CHARS - "punches.csv".len() - 3);
+        assert!(validate_evidence_note("punches.csv", Some(&max_note)).is_ok());
+
+        let too_long = format!("{max_note}x");
+        let err = validate_evidence_note("punches.csv", Some(&too_long)).unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.code, "validation");
     }
 }

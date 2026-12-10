@@ -109,6 +109,10 @@ pub(crate) async fn get_me_authz(
         (TenantModule::Benefits, read_benefits || manage_benefits),
         (TenantModule::Calendar, (state.calendar_access)(&principal)),
         (TenantModule::Integrity, read_integrity || triage_integrity),
+        (
+            TenantModule::Notifications,
+            state.notification_center_served,
+        ),
     ]
     .into_iter()
     .filter_map(|(module, allowed)| allowed.then_some(module))
@@ -142,7 +146,7 @@ pub(crate) async fn get_me_authz(
                 enabled.contains(&TenantModule::Equipment) && rentals,
             ),
             mail: state.mail_served,
-            notification_center: state.notification_center_served,
+            notification_center: enabled.contains(&TenantModule::Notifications),
             documents: state.documents_served,
             sales: enabled.contains(&TenantModule::Sales),
             analytics_projection: (state.projection_available)(&principal),

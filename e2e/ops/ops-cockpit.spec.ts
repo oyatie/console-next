@@ -383,10 +383,14 @@ test.describe("Stage-0 Ops Cockpit", () => {
     await expect(page.locator("s").first()).toBeVisible();
     await expect(page.getByText(/Unknown: stale/).first()).toBeVisible();
 
-    await page.evaluate(() => {
+    // The client's own full-jitter retry can reconnect at once after the server recovers and remove the button, so
+    // recover the server and press Reconnect in one task: no retry can run between them.
+    const reconnect = page.getByRole("button", { name: "Reconnect" });
+    await expect(reconnect).toBeVisible();
+    await reconnect.evaluate((button) => {
       (window as unknown as { __setSseStatus: (s: number) => void }).__setSseStatus(200);
+      (button as HTMLButtonElement).click();
     });
-    await page.getByRole("button", { name: "Reconnect" }).click();
     await expect(page.getByText("Live").first()).toBeVisible();
     await expect.poll(() => mock.getLastEventIds()).toContain("6");
 

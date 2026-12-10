@@ -193,6 +193,46 @@ fn export_requires_audit_export_level_and_denies_view_only_and_support() {
         authorize_audit_export_with_access(&support, &scope, &ops, &ops_slice).is_err(),
         "support session must never export audit logs"
     );
+
+    // Narrow workplace-scoped audit:export (even paired with tenant-wide hr_basic:view)
+    // must be refused with scope_tenant_wide_only.
+    let le_id = Uuid::new_v4();
+    let wp_id = Uuid::new_v4();
+    let narrow_subject = AccessSubject {
+        org,
+        account: *user.as_uuid(),
+        phase: TenantPhase::Operating,
+        is_ops: false,
+        grants: vec![
+            HeldGrant {
+                grant_id: Uuid::new_v4(),
+                role_id: Uuid::new_v4(),
+                role_version: 1,
+                scope: scope_path(org, NodeKind::Workplace, Some(wp_id), Some(le_id)),
+                branches: BranchScope::single(BranchId::new()),
+                lines: vec![RoleLine {
+                    domain: Domain::Audit,
+                    levels: vec![Level::Export],
+                }],
+            },
+            HeldGrant {
+                grant_id: Uuid::new_v4(),
+                role_id: Uuid::new_v4(),
+                role_version: 1,
+                scope: scope_path(org, NodeKind::Tenant, None, None),
+                branches: BranchScope::All,
+                lines: vec![RoleLine {
+                    domain: Domain::HrBasic,
+                    levels: vec![Level::View],
+                }],
+            },
+        ],
+    };
+    let narrow_slice = AccessSlice::compile(&narrow_subject).unwrap();
+    let err =
+        authorize_audit_export_with_access(&principal, &scope, &narrow_subject, &narrow_slice)
+            .unwrap_err();
+    assert_eq!(err.code(), "scope_tenant_wide_only");
 }
 
 #[test]

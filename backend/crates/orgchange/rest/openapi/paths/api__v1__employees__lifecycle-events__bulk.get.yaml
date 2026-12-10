@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "hr"}
+x-console-authz: {"action": "bulk_appointment", "scope": "tenant"}
 tags:
   - employees
 operationId: listBulkLifecycleBatches
 summary: List bulk employee lifecycle appointment batches
-description: Keyset-paginated list of bulk lifecycle event batches with per-status counts and void eligibility.
+description: Keyset-paginated list of bulk lifecycle event batches with per-status counts and void eligibility. Requires tenant-wide bulk_appointment authority.
 security:
 - bearerAuth: []
 parameters:

@@ -42,7 +42,11 @@ pub(super) async fn preview_employee_import(
 ) -> Result<Json<EmployeeImportPreviewResponse>, HrApiError> {
     authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
     let caps = state.hr.workbook_caps(principal.org_id).await?;
-    let mut upload = read_xlsx_upload(multipart, caps.max_upload_bytes).await?;
+    let mut upload = read_xlsx_upload(
+        multipart,
+        u64::try_from(caps.max_upload_bytes).unwrap_or(u64::MAX),
+    )
+    .await?;
     let source_sha256 = sha256_hex(&upload.bytes);
     // IMPORT-2: bounded read on a blocking thread, then any-layout detection.
     let bytes = std::mem::take(&mut upload.bytes);

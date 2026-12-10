@@ -8,7 +8,7 @@ description: >-
   notice into the target's personal inbox and records the push. The engine AP-
   run binds once the annual-leave-promotion submittable definition exists; until then the
   push carries `ap_submission: pending_engine_definition`. Idempotent per
-  (target, round).
+  (target, round, track, leave_period_end).
 security:
 - bearerAuth: []
 requestBody:
@@ -28,6 +28,12 @@ responses:
     $ref: '#/components/responses/Unauthorized'
   '403':
     $ref: '#/components/responses/Forbidden'
+  '409':
+    description: Conflict (`leave.promotion.period_slot_occupied`) when this round slot is already recorded for a different leave period.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
   '422':
     description: Invalid round (§61 allows 1 or 2).
     content:

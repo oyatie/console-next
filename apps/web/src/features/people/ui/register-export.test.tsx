@@ -4,6 +4,9 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { RegisterExport } from "./register-export";
 
+vi.mock("../../../lib/release-toggles", () => ({
+  useReleaseToggle: (name: string) => name === "hr-as-of-roster",
+}));
 vi.mock("@tanstack/react-query", async original => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQuery: () => ({ data: { items: [{ id: "e-1", name: "Test Person", job: "Lead", hire_date: "2020-01-02", exit_date: "2026-10-31" }] } }),
@@ -32,4 +35,14 @@ test("the register paper keeps the locale date form whatever day style the scree
   } finally {
     i18n.dateStyle = screenStyle;
   }
+});
+
+test("register export keeps historical as-of choices disabled even when hr-as-of-roster is enabled", () => {
+  const html = renderToStaticMarkup(<RegisterExport onClose={() => undefined} />);
+  expect(html).toContain(t("empDoc.reg.asOfLocked"));
+  const monthEndInput = html.match(/<input[^>]*value="monthEnd"[^>]*>/)?.[0] ?? "";
+  const typedInput = html.match(/<input[^>]*value="typed"[^>]*>/)?.[0] ?? "";
+  expect(monthEndInput).toContain("disabled");
+  expect(typedInput).toContain("disabled");
+  expect(html).not.toContain('type="date"');
 });

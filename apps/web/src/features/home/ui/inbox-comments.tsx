@@ -16,7 +16,7 @@ export function InboxComments({ id }: { id: string }) {
   const comments = useQuery({ ...itemCommentsQuery(id), retry: false });
   const [draft, setDraft] = useState("");
   const post = useCommand({
-    run: (body: string) => postItemComment(id, body),
+    run: (body: string, key: string) => postItemComment(id, body, key),
     invalidates: ["/api/v1/me/action-inbox"],
     announce: () => t("home.inbox.comments.posted"),
     onSuccess: () => setDraft(""),

@@ -255,7 +255,7 @@ fn markup_bypasses_return_the_catalogued_refusal_without_panicking() {
     ] {
         let error = read_workbook(book, &default_caps().unwrap()).unwrap_err();
         assert_eq!(error.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(error.code, console_hr_domain::import::guard::codes::CORRUPT);
+        assert_eq!(error.code, console_platform_excel::guard::codes::CORRUPT);
     }
 }
 

@@ -153,6 +153,7 @@ dependencies = [
  "console-entity-domain",
  "console-hr-domain",
  "console-kernel-core",
+ "console-platform-excel",
  "console-platform-preconditions",
  "libfuzzer-sys",
  "serde_json",
@@ -180,6 +181,13 @@ dependencies = [
  "thiserror",
  "time",
  "uuid",
+]
+
+[[package]]
+name = "console-platform-excel"
+version = "0.1.0"
+dependencies = [
+ "calamine",
 ]
 
 [[package]]

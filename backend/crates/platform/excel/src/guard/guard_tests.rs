@@ -1,6 +1,7 @@
-//! The container walk against the Excel-made report templates (shape only:
-//! no cell is read or printed) and hand-built ZIPs: honest and forged bombs,
-//! entry floods, ZIP64 markers, encryption, and random corruption.
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Container walk against the repository's reference Excel templates and
+//! hand-built ZIPs: honest and forged bombs, entry floods, ZIP64 markers,
+//! encryption, and random corruption.
 #![allow(clippy::unwrap_used)]
 
 use super::inflate::tests::{Rng, bomb};
@@ -12,6 +13,8 @@ pub(super) const CAPS: WorkbookCaps = WorkbookCaps {
     max_entries: 1_000,
     max_expanded_bytes: 128 << 20,
     max_ratio: 200,
+    max_rows: 5_000_000,
+    max_cols: 5_000_000,
     max_grid_cells: 5_000_000,
     max_cells: 2_000_000,
 };
@@ -58,11 +61,7 @@ pub(super) fn zip(entries: &[(&str, u16, Vec<u8>, u32)]) -> Vec<u8> {
 }
 
 fn reference_workbooks() -> Vec<Vec<u8>> {
-    // The report templates (platform/excel/templates): Excel-made packages kept in the repository.
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../platform/excel/templates"
-    );
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/templates");
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -82,7 +81,6 @@ fn both_reference_workbooks_pass_and_inflate_to_their_declared_sizes() {
             stats.entries > 8,
             "reference workbooks contain normal XLSX parts"
         );
-        // Content types, two rels, workbook, sheet, styles, theme, strings, two document properties.
         assert!(stats.entries >= 10, "an Excel-made workbook package");
         assert!(stats.expanded_bytes > book.len() as u64);
     }
@@ -135,7 +133,6 @@ fn entry_floods_zip64_encryption_and_other_methods_are_refused() {
 #[test]
 fn the_whole_sheet_box_and_the_cell_count_are_capped() {
     let budget = CellBudget::new(CAPS);
-    // A1 + XFD1048576: two cells, a 1,048,576 × 16,384 box.
     assert_eq!(
         budget.check_box(1_048_576, 16_384),
         Err(codes::GRID_TOO_LARGE)

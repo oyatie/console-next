@@ -97,7 +97,6 @@ fn source_provenance(entry: Option<&EntryRead>) -> String {
     match entry {
         None => "NONE".to_owned(),
         Some(e) if e.kind == EntryKind::Void => "NONE".to_owned(),
-        Some(e) if e.source == "SELF_SERVICE" => "SELF_SERVICE".to_owned(),
         Some(e) => format!("{}:{}", e.source, e.evidence_kind),
     }
 }

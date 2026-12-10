@@ -85,7 +85,7 @@ properties:
             type: string
             format: date
       hire_date:
-        type: string
+        type: [string, 'null']
         format: date
       exit_date:
         type: [string, 'null']
@@ -119,8 +119,14 @@ properties:
         description: 'MR-7: the unit name that bound no unit, kept on the person (source_metadata).'
       unplaced_reason:
         type: string
-        enum: [unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place]
-        description: 'W03: why a current person comes in as unplaced (absent: placed, or a former employee).'
+        enum: [unit_unknown, unit_ambiguous, unit_left_unplaced, workplace_unknown, no_place, missing_hire_date]
+        description: 'Why a current person comes in as unplaced (absent: placed, or a former employee).'
+      data_health_flags:
+        type: array
+        items:
+          type: string
+          x-extensible-enum: [missing_hire_date]
+        description: Non-blocking data-health flags recorded for this planned row.
       sex:
         type: string
         enum: [MALE, FEMALE]

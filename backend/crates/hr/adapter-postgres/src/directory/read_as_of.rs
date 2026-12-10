@@ -2,8 +2,9 @@
 //! As-of date SQL projections and joins for `GET /employees`, facets, and exports.
 //!
 //! When `as_of` is `None`, queries keep the fast `entity_today()` views unchanged.
-//! When `as_of` is `Some(date)`, employment status, legal entity/workplace placement,
-//! department, position, probation, and review predicates evaluate as of `date`.
+//! When `as_of` is `Some(date)`, employment periods are resolved from `employment_heads`
+//! (falling back to `employees` when no period row exists), so rehires and transfers
+//! evaluate their historical status, dates, and placement accurately as of `date`.
 
 use sqlx::{Postgres, QueryBuilder};
 use time::Date;
@@ -63,11 +64,9 @@ pub(crate) fn push_department_missing(builder: &mut QueryBuilder<Postgres>, as_o
         None => {
             builder.push(crate::directory::read_filters::DEPARTMENT_MISSING);
         }
-        Some(date) => {
-            builder.push("(e.merged_into_employee_id IS NULL AND entity_employed_on(");
-            builder.push_bind(date);
+        Some(_) => {
             builder.push(
-                "::date, e.hire_on, e.exit_on, e.employment_status) \
+                "(e.merged_into_employee_id IS NULL AND ao.employed \
                  AND (ao.org_unit_id IS NULL OR ao.org_unit_id NOT IN (SELECT department_unit_ids())) \
                  AND e.id NOT IN (SELECT supervised_without_department_employee_ids()))",
             );
@@ -92,9 +91,38 @@ pub(crate) fn push_in_probation(builder: &mut QueryBuilder<Postgres>, as_of: Opt
     }
 }
 
-/// Joins `ao`: historical/future org unit, position, and status as of `date`.
+/// Joins `ep` (the `employment_heads` period applicable on `date`, falling back to `e`
+/// when no period row exists) and `ao` (status, dates, org unit, and position on `date`).
 pub(crate) fn push_as_of_lifecycle_join(builder: &mut QueryBuilder<Postgres>, date: Date) {
-    builder.push(" LEFT JOIN LATERAL (SELECT ");
+    builder.push(
+        " LEFT JOIN LATERAL (SELECT \
+         COALESCE(h.hire_date, e.hire_on) AS hire_on, \
+         CASE WHEN h.id IS NOT NULL THEN h.exit_date ELSE e.exit_on END AS exit_on, \
+         CASE WHEN h.id IS NOT NULL AND EXISTS ( \
+             SELECT 1 FROM employment_heads later \
+             WHERE later.org_id = e.org_id AND later.employee_id = e.id \
+               AND later.hire_date IS NOT NULL AND later.hire_date > h.hire_date \
+         ) THEN 'ACTIVE' ELSE e.employment_status END AS period_status \
+         FROM (SELECT 1) _as_of_period \
+         LEFT JOIN LATERAL ( \
+             SELECT h.id, h.hire_date, h.exit_date \
+             FROM employment_heads h \
+             WHERE h.org_id = e.org_id AND h.employee_id = e.id AND h.hire_date IS NOT NULL \
+             ORDER BY (h.hire_date <= ",
+    );
+    builder.push_bind(date);
+    builder.push("::date AND (h.exit_date IS NULL OR h.exit_date >= ");
+    builder.push_bind(date);
+    builder.push("::date)) DESC, (h.hire_date <= ");
+    builder.push_bind(date);
+    builder.push("::date) DESC, CASE WHEN h.hire_date <= ");
+    builder.push_bind(date);
+    builder
+        .push("::date THEN h.hire_date END DESC, h.hire_date ASC LIMIT 1) h ON TRUE) ep ON TRUE ");
+
+    builder.push(" LEFT JOIN LATERAL (SELECT ep.hire_on, ep.exit_on, (e.employment_status <> 'VOIDED' AND entity_employed_on(");
+    builder.push_bind(date);
+    builder.push("::date, ep.hire_on, ep.exit_on, ep.period_status)) AS employed, ");
     push_event_field(
         builder,
         date,
@@ -122,15 +150,17 @@ pub(crate) fn push_as_of_lifecycle_join(builder: &mut QueryBuilder<Postgres>, da
         None,
     );
     builder.push(
-        " AS position, CASE WHEN e.employment_status = 'VOIDED' THEN 'VOIDED' WHEN e.hire_on > ",
+        " AS position, CASE WHEN e.employment_status = 'VOIDED' THEN 'VOIDED' WHEN ep.hire_on > ",
     );
     builder.push_bind(date);
     builder.push("::date THEN 'PRE_HIRE' WHEN entity_employed_on(");
     builder.push_bind(date);
-    builder.push("::date, e.hire_on, e.exit_on, e.employment_status) THEN ");
+    builder.push("::date, ep.hire_on, ep.exit_on, ep.period_status) THEN ");
     builder.push(format!(
         "COALESCE((SELECT l.to_status FROM employee_lifecycle_events l \
          WHERE {LIVE_EVENT} AND l.to_status IN ('ACTIVE', 'ON_LEAVE') \
+           AND (ep.hire_on IS NULL OR entity_try_iso_date(l.effective_date) >= ep.hire_on) \
+           AND (ep.exit_on IS NULL OR entity_try_iso_date(l.effective_date) <= ep.exit_on) \
            AND entity_try_iso_date(l.effective_date) <= "
     ));
     builder.push_bind(date);
@@ -138,6 +168,8 @@ pub(crate) fn push_as_of_lifecycle_join(builder: &mut QueryBuilder<Postgres>, da
         "::date AND {NOT_VOIDED} ORDER BY l.effective_date DESC, l.created_at DESC, l.id DESC LIMIT 1), \
          (SELECT l.from_status FROM employee_lifecycle_events l \
           WHERE {LIVE_EVENT} AND l.from_status IN ('ACTIVE', 'ON_LEAVE') \
+            AND (ep.hire_on IS NULL OR entity_try_iso_date(l.effective_date) >= ep.hire_on) \
+            AND (ep.exit_on IS NULL OR entity_try_iso_date(l.effective_date) <= ep.exit_on) \
             AND entity_try_iso_date(l.effective_date) > "
     ));
     builder.push_bind(date);
@@ -147,13 +179,13 @@ pub(crate) fn push_as_of_lifecycle_join(builder: &mut QueryBuilder<Postgres>, da
     ));
     builder.push_bind(date);
     builder.push(
-        "::date, e.hire_on, e.exit_on, e.employment_status)) ELSE entity_employment_status_on(",
+        "::date, ep.hire_on, ep.exit_on, ep.period_status)) ELSE entity_employment_status_on(",
     );
     builder.push_bind(date);
-    builder.push("::date, e.hire_on, e.exit_on, e.employment_status) END AS status) ao ON TRUE ");
+    builder.push("::date, ep.hire_on, ep.exit_on, ep.period_status) END AS status) ao ON TRUE ");
 }
 
-/// Joins `ea`: legal entity and workplace assignment resolved as of `date`.
+/// Joins `ea`: legal entity and workplace assignment resolved as of `date` (requires `ao`).
 pub(crate) fn push_as_of_assignment_join(builder: &mut QueryBuilder<Postgres>, date: Date) {
     builder.push(
         " LEFT JOIN LATERAL (SELECT a.org_id, a.id, a.employee_id, a.legal_entity_id, \
@@ -164,16 +196,9 @@ pub(crate) fn push_as_of_assignment_join(builder: &mut QueryBuilder<Postgres>, d
     builder.push_bind(date);
     builder.push("::date AND (a.valid_to IS NULL OR a.valid_to > ");
     builder.push_bind(date);
-    builder.push("::date)) OR (entity_employment_status_on(");
+    builder.push("::date)) OR (ao.status = 'EXITED' AND a.valid_from <= ");
     builder.push_bind(date);
-    builder
-        .push("::date, e.hire_on, e.exit_on, e.employment_status) = 'EXITED' AND a.valid_from <= ");
-    builder.push_bind(date);
-    builder.push("::date) OR (entity_employment_status_on(");
-    builder.push_bind(date);
-    builder.push(
-        "::date, e.hire_on, e.exit_on, e.employment_status) = 'PRE_HIRE' AND a.valid_from > ",
-    );
+    builder.push("::date) OR (ao.status = 'PRE_HIRE' AND a.valid_from > ");
     builder.push_bind(date);
     builder.push("::date)) ORDER BY a.valid_from <= ");
     builder.push_bind(date);
@@ -182,27 +207,30 @@ pub(crate) fn push_as_of_assignment_join(builder: &mut QueryBuilder<Postgres>, d
     builder.push("::date THEN a.valid_from END DESC, a.valid_from LIMIT 1) ea ON TRUE ");
 }
 
-/// Joins `cp`: active placement as of `date` (requires `ea` to be joined first).
-pub(crate) fn push_as_of_placement_join(builder: &mut QueryBuilder<Postgres>, date: Date) {
+/// Joins `cp`: active placement as of `date` (requires `ao` and `ea` to be joined first).
+pub(crate) fn push_as_of_placement_join(builder: &mut QueryBuilder<Postgres>, _date: Date) {
     builder.push(
         " LEFT JOIN LATERAL (SELECT ea.employee_id WHERE ea.workplace_id IS NOT NULL \
-         AND entity_employment_status_on(",
+         AND ao.status <> 'EXITED') cp ON TRUE ",
     );
-    builder.push_bind(date);
-    builder.push("::date, e.hire_on, e.exit_on, e.employment_status) <> 'EXITED') cp ON TRUE ");
 }
 
 /// Pushes the `SELECT ...` projection for [`crate::directory::read_list`].
 pub(crate) fn push_employee_row_select(builder: &mut QueryBuilder<Postgres>, as_of: Option<Date>) {
-    if as_of.is_none() {
+    let Some(date) = as_of else {
         builder.push(crate::directory::read_list::EMPLOYEE_ROW_SELECT);
         return;
-    }
-    builder.push(concat!(
+    };
+    builder.push(
         "SELECT e.id, e.company, e.name, console_employee_person(e.org_id,e.id) AS person_id, \
          e.employee_number, ao.org_unit, ao.org_unit_id, e.job, ao.position, e.worksite_name, \
-         e.worksite_address, to_char(e.hire_on, 'YYYY-MM-DD') AS hire_date, \
-         to_char(e.exit_on, 'YYYY-MM-DD') AS exit_date, ao.status AS employment_status, \
+         e.worksite_address, to_char(ao.hire_on, 'YYYY-MM-DD') AS hire_date, \
+         CASE WHEN ao.exit_on <= ",
+    );
+    builder.push_bind(date);
+    builder.push(concat!(
+        "::date THEN to_char(ao.exit_on, 'YYYY-MM-DD') ELSE NULL END AS exit_date, \
+         ao.status AS employment_status, \
          e.leave_accrued::TEXT AS leave_accrued, e.leave_used::TEXT AS leave_used, \
          e.leave_remaining::TEXT AS leave_remaining, b.id AS home_branch_id, \
          b.name AS home_branch_name, e.identity_resolution_strategy, \
@@ -256,12 +284,12 @@ pub(crate) fn push_export_select(
         ExportLayout::Standard => {
             builder.push(
                 "SELECT e.company, e.name, e.employee_number, ao.org_unit, e.worksite_name, \
-                 e.job, ao.position, to_char(e.hire_on, 'YYYY-MM-DD') AS hire_date, \
-                 CASE WHEN e.exit_on <= ",
+                 e.job, ao.position, to_char(ao.hire_on, 'YYYY-MM-DD') AS hire_date, \
+                 CASE WHEN ao.exit_on <= ",
             );
             builder.push_bind(date);
             builder.push(
-                "::date THEN to_char(e.exit_on, 'YYYY-MM-DD') ELSE NULL END AS exit_date, \
+                "::date THEN to_char(ao.exit_on, 'YYYY-MM-DD') ELSE NULL END AS exit_date, \
                  ao.status AS employment_status, \
                  e.leave_remaining::TEXT AS leave_remaining",
             );
@@ -272,99 +300,5 @@ pub(crate) fn push_export_select(
 }
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-    use super::*;
-    use crate::directory::read_filters::{
-        EmployeeListFilters, EmployeeListQuery, counted_employees,
-    };
-    use crate::directory::read_from::push_filtered_from;
-    use console_kernel_core::BranchScope;
-    use http::StatusCode;
-    use time::macros::date;
-
-    #[test]
-    fn register_export_refuses_as_of_with_422_and_directory_export_date_bounds_exit_on() {
-        let as_of = date!(2025 - 06 - 30);
-
-        let mut register_as_of = QueryBuilder::<Postgres>::new("");
-        let err = push_export_select(&mut register_as_of, ExportLayout::Register, Some(as_of))
-            .unwrap_err();
-        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(err.code, REGISTER_AS_OF_UNSUPPORTED);
-
-        let mut directory_as_of = QueryBuilder::<Postgres>::new("");
-        push_export_select(&mut directory_as_of, ExportLayout::Standard, Some(as_of)).unwrap();
-        let dir_sql = directory_as_of.into_sql().as_str().to_owned();
-        assert!(
-            dir_sql.contains(
-                "CASE WHEN e.exit_on <= $1::date THEN to_char(e.exit_on, 'YYYY-MM-DD') ELSE NULL END AS exit_date"
-            ),
-            "directory as_of export must date-bound exit_on <= as_of: {dir_sql}"
-        );
-
-        let mut register_current = QueryBuilder::<Postgres>::new("");
-        push_export_select(&mut register_current, ExportLayout::Register, None).unwrap();
-        assert_eq!(
-            register_current.into_sql().as_str(),
-            ExportLayout::Register.select()
-        );
-
-        let mut directory_current = QueryBuilder::<Postgres>::new("");
-        push_export_select(&mut directory_current, ExportLayout::Standard, None).unwrap();
-        assert_eq!(
-            directory_current.into_sql().as_str(),
-            ExportLayout::Standard.select()
-        );
-    }
-
-    #[test]
-    fn as_of_roundtrips_and_evaluates_historical_joins() {
-        let absent = serde_json::to_value(EmployeeListQuery::default()).unwrap();
-        assert!(absent.get("as_of").is_none());
-
-        let bad: EmployeeListQuery = serde_json::from_value(serde_json::json!({
-            "as_of": "not-a-date"
-        }))
-        .unwrap();
-        assert!(EmployeeListFilters::from_query(&bad, &BranchScope::All).is_err());
-
-        let query: EmployeeListQuery = serde_json::from_value(serde_json::json!({
-            "as_of": "2025-06-30",
-            "status": "ACTIVE",
-            "in_probation": true,
-            "department_missing": false,
-            "home_branch_review_required": false
-        }))
-        .unwrap();
-        let filters = EmployeeListFilters::from_query(&query, &BranchScope::All).unwrap();
-        assert_eq!(
-            filters.as_of.map(|d| d.to_string()).as_deref(),
-            Some("2025-06-30")
-        );
-
-        let count_sql = counted_employees("SELECT count(*)", &filters)
-            .into_sql()
-            .as_str()
-            .to_owned();
-        assert!(count_sql.contains(") ao ON TRUE"), "{count_sql}");
-        assert!(count_sql.contains(") ea ON TRUE"), "{count_sql}");
-        assert!(count_sql.contains(") cp ON TRUE"), "{count_sql}");
-        assert!(count_sql.contains("ao.status = ANY("), "{count_sql}");
-        assert!(
-            !count_sql.contains("employment_resolved_assignments"),
-            "{count_sql}"
-        );
-        assert!(!count_sql.contains("entity_today()"), "{count_sql}");
-
-        let mut list = QueryBuilder::<Postgres>::new("");
-        push_employee_row_select(&mut list, filters.as_of);
-        push_filtered_from(&mut list, &filters);
-        let list_sql = list.into_sql().as_str().to_owned();
-        assert!(list_sql.contains("ao.org_unit"), "{list_sql}");
-        assert!(
-            list_sql.contains("ao.status AS employment_status"),
-            "{list_sql}"
-        );
-    }
-}
+#[path = "read_as_of_tests.rs"]
+mod tests;

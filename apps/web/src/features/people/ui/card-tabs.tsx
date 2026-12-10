@@ -25,7 +25,7 @@ import s from "./card.module.css";
 type Kind = "rev" | "plan" | "fix" | "first";
 type Row = { id: string; at: string; from?: string; kind: Kind; what: string; change: string; how: string; who: string; why: string; event?: LifecycleEvent };
 
-/** The tabs beside the personnel card: action history, documents, change history (the person's ledger, E2-history), access. */
+/** The tabs beside the personnel card: action history, documents, change history (the person's ledger), access. */
 export function CardTabs({ c, tab, verbs, today, done, onAct, onDismiss }: { c: Card; tab: Exclude<CardTab, "card">; verbs: VerbState[]; today: string; done: Done | null; onAct: (act: string) => void; onDismiss: () => void }) {
   return (
     <div className={s.pad}>
@@ -42,7 +42,7 @@ export function CardTabs({ c, tab, verbs, today, done, onAct, onDismiss }: { c: 
 }
 
 /**
- * change history (E2-history): recorded date (when it was written) apart from effective date (when it holds), newest written first.
+ * Change history: recorded date (when it was written) apart from effective date (when it holds), newest written first.
  */
 function Ledger({ c, onAct }: { c: Card; onAct: (act: string) => void }) {
   const [only, setOnly] = useState<Kind | "all">("all");

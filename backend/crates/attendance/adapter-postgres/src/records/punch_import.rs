@@ -26,6 +26,26 @@ use super::save::{tally, write_batch};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, claim_key, codes, fingerprint};
 
+const MAX_EVIDENCE_NOTE_CHARS: usize = 500;
+
+fn build_import_evidence_note(
+    filename: &str,
+    evidence_note: Option<&str>,
+) -> Result<String, ScheduleStoreError> {
+    let file = filename.trim();
+    if file.is_empty() {
+        return Err(ScheduleStoreError::Invalid(codes::REASON_INVALID));
+    }
+    let combined = evidence_note
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| file.to_owned(), |note| format!("{file} — {note}"));
+    if combined.chars().count() > MAX_EVIDENCE_NOTE_CHARS {
+        return Err(ScheduleStoreError::Invalid(codes::REASON_INVALID));
+    }
+    Ok(combined)
+}
+
 fn sort_errors(errors: &mut [PunchImportRowError]) {
     errors.sort_by(|a, b| {
         a.row_number
@@ -90,13 +110,10 @@ impl PgAttendanceStore {
 
         let evidence = Evidence {
             kind: EvidenceKind::DeviceFile,
-            note: Some(
-                evidence_note
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map_or_else(|| filename.clone(), |note| format!("{filename} — {note}")),
-            ),
+            note: Some(build_import_evidence_note(
+                &filename,
+                evidence_note.as_deref(),
+            )?),
             confirmer_employee_id: None,
         };
 
@@ -278,3 +295,7 @@ impl PgAttendanceStore {
         .await
     }
 }
+
+#[cfg(test)]
+#[path = "punch_import_tests.rs"]
+mod tests;

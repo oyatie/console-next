@@ -1,6 +1,6 @@
 //! A worksheet as the import reads it: only the non-empty cells, typed, in
 //! row then column order. The shell fills it from the workbook reader under
-//! the [`super::guard`] caps; everything after (header detection, mapping,
+//! the platform workbook guard caps; everything after (header detection, mapping,
 //! rows) works on this, so it is testable without a workbook.
 
 /// One non-empty cell. A date cell arrives as `YYYY-MM-DD` text.

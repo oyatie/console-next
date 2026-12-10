@@ -102,8 +102,9 @@ pub(crate) fn normalize_export_query(
     })
 }
 
-/// Require Cedar `Audit Export` authority (`audit:export`); deny support sessions,
-/// identity mismatches, empty scopes, and `Audit View`-only callers.
+/// Require tenant-wide Cedar `Audit Export` authority (`audit:export`); deny
+/// support sessions, identity mismatches, narrower grants
+/// (`scope_tenant_wide_only`), empty scopes, and `Audit View`-only callers.
 pub(crate) fn authorize_audit_export_with_access(
     principal: &Principal,
     row_scope: &AuditRowScope,
@@ -122,23 +123,28 @@ pub(crate) fn authorize_audit_export_with_access(
                 .with_code("audit.export.identity_mismatch"),
         ));
     }
+    let export_action = action_group(Domain::Audit, Level::Export);
+    let tenant = scope_path(principal.org_id, NodeKind::Tenant, None, None);
+    if !slice.allows(&export_action, &tenant).unwrap_or(false) {
+        let holds_narrow = subject
+            .grants
+            .iter()
+            .any(|grant| slice.allows(&export_action, &grant.scope).unwrap_or(false));
+        if holds_narrow {
+            return Err(ApiError::from_kernel(
+                KernelError::forbidden("audit export requires a tenant-wide audit:export grant")
+                    .with_code("scope_tenant_wide_only"),
+            ));
+        }
+        return Err(ApiError::from_kernel(
+            KernelError::forbidden("audit export requires audit:export access")
+                .with_code("audit.export.forbidden"),
+        ));
+    }
     if row_scope.is_empty() {
         return Err(ApiError::from_kernel(
             KernelError::forbidden("caller holds no active branch scope for audit export")
                 .with_code("audit.export.scope_empty"),
-        ));
-    }
-    let export_action = action_group(Domain::Audit, Level::Export);
-    let tenant = scope_path(principal.org_id, NodeKind::Tenant, None, None);
-    let allowed = slice.allows(&export_action, &tenant).unwrap_or(false)
-        || subject
-            .grants
-            .iter()
-            .any(|grant| slice.allows(&export_action, &grant.scope).unwrap_or(false));
-    if !allowed {
-        return Err(ApiError::from_kernel(
-            KernelError::forbidden("audit export requires audit:export access")
-                .with_code("audit.export.forbidden"),
         ));
     }
     Ok(())

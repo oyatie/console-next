@@ -6,6 +6,7 @@ import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button, IconButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import {
@@ -17,6 +18,7 @@ import {
 import m from "./bell-drawer.module.css";
 
 export function BellDrawer({ onClose }: { onClose: () => void }) {
+  const centerEnabled = useReleaseToggle("notification-center");
   const unreadList = useQuery(notificationsQuery(true));
 
   const notifyCmd = useCommand({
@@ -83,11 +85,13 @@ export function BellDrawer({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div className={m.foot}>
-        <Link to="/notifications" className={m.centerLink} onClick={onClose}>
-          {t("notificationCenter.openCenter")}
-        </Link>
-      </div>
+      {centerEnabled ? (
+        <div className={m.foot}>
+          <Link to="/notifications" className={m.centerLink} onClick={onClose}>
+            {t("notificationCenter.openCenter")}
+          </Link>
+        </div>
+      ) : null}
     </div>
   );
 }

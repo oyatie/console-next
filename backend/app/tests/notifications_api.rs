@@ -45,6 +45,14 @@ async fn notifications_are_recipient_scoped_over_http_as_runtime_role(pool: PgPo
     let user_b = UserId::new();
     seed_user(&pool, user_a, "ADMIN", branch).await;
     seed_user(&pool, user_b, "ADMIN", branch).await;
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \
+         VALUES ($1, 'notifications', true, 'test-notifications') ON CONFLICT DO NOTHING",
+    )
+    .bind(OrgId::one().as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
     let notif_a = seed_notification(&pool, user_a).await;
     let notif_b = seed_notification(&pool, user_b).await;
 

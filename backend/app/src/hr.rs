@@ -192,9 +192,7 @@ use attendance_rules::{
 /// value is checked while the file streams.
 fn max_import_body() -> usize {
     console_hr_adapter_postgres::import::caps::default_caps()
-        .map_or(0, |caps| {
-            usize::try_from(caps.max_upload_bytes).unwrap_or(usize::MAX)
-        })
+        .map_or(0, |caps| caps.max_upload_bytes)
         .saturating_add(1 << 20)
 }
 #[derive(Clone)]
@@ -1185,7 +1183,11 @@ async fn preview_attendance_import(
     })
     .await?;
     let caps = state.hr.workbook_caps(principal.org_id).await?;
-    let upload = read_attendance_upload(multipart, caps.max_upload_bytes).await?;
+    let upload = read_attendance_upload(
+        multipart,
+        u64::try_from(caps.max_upload_bytes).unwrap_or(u64::MAX),
+    )
+    .await?;
     let source_sha256 = sha256_hex(&upload.bytes);
     let sheets = if upload.filename.to_ascii_lowercase().ends_with(".xlsx") {
         workbook_read::read_workbook_blocking(upload.bytes.clone(), caps).await?

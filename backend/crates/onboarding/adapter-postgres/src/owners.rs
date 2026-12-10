@@ -146,12 +146,12 @@ impl PgOnboardingStore {
                         ));
                     };
                     sqlx::query(
-                        "INSERT INTO tenant_setup_step_owners (org_id, step_key, owner_user_id, assigned_by, updated_at) \
+                        "INSERT INTO tenant_setup_step_owners (org_id, step_key, owner_user_id, assigned_by, assigned_at) \
                          VALUES ($1, $2, $3, $4, now()) \
                          ON CONFLICT (org_id, step_key) DO UPDATE \
                          SET owner_user_id = EXCLUDED.owner_user_id, \
                              assigned_by = EXCLUDED.assigned_by, \
-                             updated_at = now()",
+                             assigned_at = now()",
                     )
                     .bind(actor.org.as_uuid())
                     .bind(&key)

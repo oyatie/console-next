@@ -65,7 +65,7 @@ impl PgLeaveStore {
             )
             .await?
         {
-            ensure_same_period(&existing, &dedup_key, "이 단계의 §61 통지가")?;
+            ensure_same_period(&existing, &dedup_key, "this statutory leave notice")?;
             return Ok(StatutoryPushView {
                 id: existing.id,
                 kind: command.kind,
@@ -99,7 +99,7 @@ impl PgLeaveStore {
                 if let Some(record) = record.as_ref() {
                     let expected =
                         promotion_dedup_key("promotion", command.target_employee_id, 1, &tag);
-                    ensure_same_period(record, &expected, "1차 촉구가")?;
+                    ensure_same_period(record, &expected, "round 1 promotion")?;
                 }
                 record
             }
@@ -117,7 +117,7 @@ impl PgLeaveStore {
                 if let Some(record) = record.as_ref() {
                     let expected =
                         promotion_dedup_key("promotion", command.target_employee_id, 2, &tag);
-                    ensure_same_period(record, &expected, "2차 통보가")?;
+                    ensure_same_period(record, &expected, "round 2 notice")?;
                 }
                 record
             }
@@ -271,7 +271,7 @@ impl PgLeaveStore {
                 .await?
             {
                 Some(record) => {
-                    ensure_same_period(&record, &dedup_key, "이 단계의 §61 통지가")?;
+                    ensure_same_period(&record, &dedup_key, "this statutory leave notice")?;
                     (record.id, record.inbox_doc_id)
                 }
                 None => return Err(legacy_slot_conflict()),

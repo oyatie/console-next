@@ -1,7 +1,7 @@
-//! The counting inflater against hand-built streams: stored blocks, a
-//! fixed-Huffman encoder (literals and matches of every length and distance
-//! code) and random bytes. Property tests use a seeded xorshift generator
-//! (no proptest in this workspace's lock; adding it is a lockfile change).
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Counting inflater tests against hand-built streams: stored blocks,
+//! fixed-Huffman streams covering every length and distance code, and
+//! deterministic random inputs.
 #![allow(clippy::unwrap_used)]
 
 use super::*;

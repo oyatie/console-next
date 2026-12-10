@@ -99,7 +99,7 @@ export function Check({ checked, onChange, children, count, switch: asSwitch, "a
     <label className="check">
       <input type="checkbox" role={asSwitch ? "switch" : undefined} checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} aria-describedby={describedBy} />
       {children != null && <span>{children}</span>}
-      {count !== undefined && <data className="btn__count" value={typeof count === "number" || typeof count === "string" ? String(count) : undefined}>{count}</data>}
+      {count !== undefined && <data className="btn__count" aria-hidden="true" value={typeof count === "number" || typeof count === "string" ? String(count) : undefined}>{count}</data>}
     </label>
   );
 }

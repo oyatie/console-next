@@ -2,13 +2,22 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { ConsoleNotificationsBell } from "../../../shell/console/console-notifications-bell";
 import { notificationsQuery, unreadCountQuery } from "../api";
 import { BellDrawer } from "./bell-drawer";
 
+const toggleState = vi.hoisted(() => ({ notificationCenter: false }));
+
+vi.mock("../../../lib/release-toggles", () => ({
+  useReleaseToggle: (name: string) => (name === "notification-center" ? toggleState.notificationCenter : false),
+}));
+
 beforeAll(() => loadCatalog("en"));
+beforeEach(() => {
+  toggleState.notificationCenter = false;
+});
 
 async function renderInRouter(client: QueryClient, render: () => ReturnType<typeof BellDrawer>) {
   const root = createRootRoute();
@@ -38,7 +47,7 @@ test("ConsoleNotificationsBell renders unread count badge from notification quer
   expect(html).toContain(t("notificationCenter.bellUnread", { count: 4 }));
 });
 
-test("BellDrawer renders unread notifications and links to the notification center", async () => {
+test("BellDrawer hides notification center link when only notifications-bell is released", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await client.fetchQuery({
     ...notificationsQuery(true),
@@ -58,9 +67,14 @@ test("BellDrawer renders unread notifications and links to the notification cent
       muted_unread: 0,
     }),
   });
-  const html = await renderInRouter(client, () => <BellDrawer onClose={() => undefined} />);
-  expect(html).toContain("Leave request approved");
-  expect(html).toContain(t("notificationCenter.readAll"));
-  expect(html).toContain(t("notificationCenter.openCenter"));
-  expect(html).toContain('href="/notifications"');
+  const withoutCenter = await renderInRouter(client, () => <BellDrawer onClose={() => undefined} />);
+  expect(withoutCenter).toContain("Leave request approved");
+  expect(withoutCenter).toContain(t("notificationCenter.readAll"));
+  expect(withoutCenter).not.toContain(t("notificationCenter.openCenter"));
+  expect(withoutCenter).not.toContain('href="/notifications"');
+
+  toggleState.notificationCenter = true;
+  const withCenter = await renderInRouter(client, () => <BellDrawer onClose={() => undefined} />);
+  expect(withCenter).toContain(t("notificationCenter.openCenter"));
+  expect(withCenter).toContain('href="/notifications"');
 });

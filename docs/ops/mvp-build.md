@@ -1,7 +1,7 @@
 # Backend build profiles
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
-the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar, consulting, inspections, integrity, notices and the compliance catalog.
+the always-on organisation and HR core plus attendance, leave, payroll, inbox, notifications, benefits, internal sales, evaluation, calendar, consulting, inspections, integrity, notices and the compliance catalog.
 The `equipment-console` feature mounts the equipment register, imports, cost and quote endpoints and 3R rental operations. Provision the tenant’s equipment release module, then assign scoped access roles. The tenant setting can disable the module. Purchasing retains its separate build and permission requirements.
 The default work-order profile serves enrolled tenants at `/work-orders` and `/work-plans`. Scoped grants distinguish branch-wide reads, assigned work, intake, assignment, review and planning. P1 alert delivery and employee responses run with the dispatch worker. The dispatcher queue, candidate search and forced assignment require the separate `dispatch` profile.
 Inspection scheduling and mechanic rounds require tenant enrollment. Branch grants control who can manage schedules, and only the assigned active prevention mechanic can complete a round.
@@ -87,6 +87,21 @@ triaging findings about themselves. Self-approval detection writes idempotently 
 via `run_best_effort_finding_tx` across org-change sole-holder approvals,
 self-prepared attendance month closes, and self-prepared or own-line payroll
 approvals so finding writes never block or fail a decision.
+
+Notifications promotion review (2026-12-10): `notifications` enables only the
+existing `console-notifications-rest` dependency (`console-notifications-adapter-postgres`,
+`console-notifications-application`, and `console-notifications-domain` were
+already non-optional for HR and workflow sinks), mounting the nine
+`/api/v1/me/notification*` endpoints under `cfg(feature = "notifications")` with
+no periodic worker loops. Admission requires tenant enrollment in
+`release_modules` (`notifications`) and an enabled `module.notifications.enabled`
+tenant opt-out setting (`TenantModule::Notifications`): unenrolled or opted-out
+tenants receive `403 module_disabled` on `/api/v1/me/notification*` and
+`/api/v1/me/authz` omits `served_notification_center`. Every route binds the
+recipient strictly from the authenticated principal so users only list, read,
+mark, or configure mute policies for their own notifications. `mvp_build_surface`
+verifies unenrolled `403 module_disabled`, enrolled `200`, and `--no-default-features`
+compiled-out `404` isolation.
 
 ## Optional module enrollment
 

@@ -12,6 +12,7 @@ pub(super) struct World {
     pub(super) key: SoftKey,
 }
 
+#[allow(dead_code)]
 pub(super) async fn enroll_integrity(pool: &PgPool, org: OrgId) {
     sqlx::query(
         "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \

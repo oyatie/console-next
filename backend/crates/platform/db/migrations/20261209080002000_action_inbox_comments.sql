@@ -5,7 +5,7 @@ SET LOCAL lock_timeout = '2s';
 
 CREATE TABLE action_inbox_comments (
     id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id          UUID        NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
+    org_id          UUID        NOT NULL REFERENCES organizations (id) ON DELETE RESTRICT,
     item_id         TEXT        NOT NULL
         CONSTRAINT action_inbox_comments_item_id_shape CHECK (char_length(item_id) BETWEEN 3 AND 200),
     author_id       UUID        NOT NULL,
