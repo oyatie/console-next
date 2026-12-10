@@ -543,7 +543,7 @@ test("Wave 3 access review cycle, Cedar policy studio, and access check render c
     await mockRoute(page, "get", "/api/v1/policy/drafts/{draft_id}", { status: 200, json: draft });
     await mockRoute(page, "post", "/api/v1/policy/simulate", {
       status: 200,
-      json: { outcome: { effect: "allow", determining_policies: ["draft:hr.self_read"], errors: [], reason: "matched" } },
+      json: { outcome: { effect: "allow", determining_policies: [`draft:${draftId}`], errors: [], reason: "matched" } },
     });
     await mockRoute(page, "post", "/api/v1/policy/authorize", {
       status: 200,

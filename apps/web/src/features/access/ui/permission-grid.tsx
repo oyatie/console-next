@@ -45,13 +45,15 @@ export function PermissionGrid({
   const filtering = Boolean(query.trim()) || grantedOnly;
   const allCollapsed = groups.length > 0 && groups.every((g) => collapsed.has(g.id));
 
-  const toggleGroup = (id: DomainGroupId) =>
+  const toggleGroup = (id: DomainGroupId) => {
+    if (filtering) return;
     setCollapsed((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+  };
 
   const toggleAllGroups = () => {
     if (allCollapsed) setCollapsed(new Set());
@@ -143,6 +145,7 @@ export function PermissionGrid({
                   size="sm"
                   variant="ghost"
                   className={s.gridGroupBtn}
+                  disabled={filtering}
                   aria-expanded={!isCollapsed}
                   onClick={() => toggleGroup(g.id)}
                 >

@@ -147,11 +147,13 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
               )}
               {draft && draft.validation_errors.length > 0 && (
                 <Card title={t("accessPolicies.draft.validationErrors")} level={3} look="outline">
-                  <ul role="alert">
-                    {draft.validation_errors.map((message, idx) => (
-                      <li key={idx}>{message}</li>
-                    ))}
-                  </ul>
+                  <div role="alert">
+                    <ul>
+                      {draft.validation_errors.map((message, idx) => (
+                        <li key={idx}>{message}</li>
+                      ))}
+                    </ul>
+                  </div>
                 </Card>
               )}
               <Field label={t("accessPolicies.form.title")} required>

@@ -57,7 +57,13 @@ export function resolvePolicyLabel(
 ): string {
   const hit = catalog.find((c) => c.id === policyId || c.stable_key === policyId);
   if (hit?.title && hit.title !== policyId) return `${hit.title} (${policyId})`;
-  const draft = drafts.find((d) => d.id === policyId || d.draft_key === policyId || `draft:${d.draft_key}` === policyId);
+  const draft = drafts.find(
+    (d) =>
+      d.id === policyId ||
+      `draft:${d.id}` === policyId ||
+      d.draft_key === policyId ||
+      `draft:${d.draft_key}` === policyId,
+  );
   if (draft?.title && draft.title !== policyId) return `${draft.title} (${policyId})`;
   return policyId;
 }
