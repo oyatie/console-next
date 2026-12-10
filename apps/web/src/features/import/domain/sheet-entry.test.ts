@@ -157,6 +157,12 @@ test("the sheet keeps one empty row at its end, and a paste past the end grows i
   expect(pasteRows(form, s, s.rows, wide, 0, 0).rows[0]!.cells.org_unit).toBe("x");
 });
 
+test("a pasted row writes every cell it covers: a blank clears the value under it", () => {
+  const s = typed(sheetOf(), 0, { name: "Avery Synthetic", employee_number: "A-1", hire_date: "2024-03-04" });
+  const pasted = pasteRows(form, s, s.rows, [["Blake Synthetic", "", "", "", ""]], 0, 0);
+  expect(pasted.rows[0]!.cells).toEqual({ name: "Blake Synthetic", employee_number: "", hire_date: "" });
+});
+
 test("2,000 pasted people land in one step, each row checked on its own", () => {
   const block = Array.from({ length: 2000 }, (_, i) => [`Person ${i}`, i === 7 ? "" : citizen(`9001011${String(i).padStart(5, "0")}`)]);
   const sheet = pasteRows(form, sheetOf(), sheetOf().rows, block, 0, 0);

@@ -50,7 +50,7 @@ const pickable = <R,>(f: SheetGridColumn<R>, text: string) => narrow(choiceWords
  * so a printable key or an IME composition cannot lose its first character.
  */
 export function SheetGrid<R>({
-  rows, rowKey, columns, leading, tail, rowHeader, label, onCell, parsePaste, onPasteResult, onPasteBlock, activeCell, onActiveChange,
+  rows, rowKey, columns, leading, tail, rowHeader, label, onCell, parsePaste, onPasteResult, onPasteBlock, pasteSkipsBlanks, activeCell, onActiveChange,
   visibleRows = DEFAULT_VISIBLE, overscan = DEFAULT_OVERSCAN,
 }: {
   rows: readonly R[];
@@ -65,6 +65,8 @@ export function SheetGrid<R>({
   onPasteResult?: (result: SheetGridPasteResult) => void;
   /** Takes a pasted block at (r, c) instead of writing it cell by cell, e.g. to add the rows it runs past. */
   onPasteBlock?: (block: readonly (readonly string[])[], r: number, c: number) => void;
+  /** A blank pasted cell leaves the cell under it as it is, where a blank means "keep" rather than "clear". */
+  pasteSkipsBlanks?: boolean;
   activeCell?: At | null;
   onActiveChange?: (at: At | null) => void;
   visibleRows?: number;
@@ -211,7 +213,7 @@ export function SheetGrid<R>({
     if (!block.length) return;
     e.preventDefault();
     if (onPasteBlock) return onPasteBlock(block, r, c);
-    const result = pasteBlock(block, r, c, rows, (row, rr, cc) => columns[cc]?.cell(row, rr), onCell);
+    const result = pasteBlock(block, r, c, rows, (row, rr, cc) => columns[cc]?.cell(row, rr), onCell, pasteSkipsBlanks);
     onPasteResult?.(result);
   };
   const copy = (e: ClipboardEvent) => {
