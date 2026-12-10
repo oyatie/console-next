@@ -275,7 +275,7 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
 // The lone administrator links their own account through the governed self-binding, then decides each step of a
 // routed org change through the sole-holder fallback: an acknowledgement, a passkey, a recorded exception and notices.
 test("a solo administrator decides a governed change through the sole-holder fallback", { tag: ["@first-run"] }, async ({ browser }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(60_000);
   await soleHolderJourney(browser);
 });
 
