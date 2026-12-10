@@ -128,25 +128,28 @@ for (const width of [1440, 390]) for (const phase of ["SETUP", "OPERATING"] as c
   });
 }
 
-// The history lands below the add opener: landing shorter than its placeholder scrolled a pane at its end back, moving the opener.
-for (const width of [1440, 390]) {
-  test(`org: a workplace's history lands without moving its panel's add opener at ${width}px @ui-state`, async ({ page }) => {
+// The history lands below the add opener: landing shorter than its placeholder moved the opener, by scrolling a pane at its end back or by ending a pane's overflow, which grew its squeezed head.
+for (const width of [1440, 390]) for (const unit of ["workplace", "department"] as const) {
+  test(`org: a ${unit}'s history lands without moving its panel's add opener at ${width}px @ui-state`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
-    const { fixture, workplace } = await operating(page);
+    const { fixture, workplace, dept } = await operating(page);
+    const [parent, section, read, ended] = unit === "workplace"
+      ? [workplace, "wp-history", "**/api/v1/workplaces/*/revisions", "#act-wp-close"]
+      : [dept, "dept-history", `**/api/v1/org-units/${dept.id}`, "#act-dept-delete:not([aria-disabled])"];
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
-    await page.route("**/api/v1/workplaces/*/revisions", async route => { await held; await route.fallback(); });
+    await page.route(read, async route => { await held; await route.fallback(); });
     try {
       // Not go(): the screen is not ready while the history it holds is loading.
-      await page.goto(`/org?sel=${workplace.id}`);
-      const panel = page.getByRole("complementary", { name: workplace.name, exact: true });
-      const loading = panel.locator('#wp-history [aria-busy="true"]');
+      await page.goto(`/org?sel=${parent.id}`);
+      const panel = page.getByRole("complementary", { name: parent.name, exact: true });
+      const loading = panel.locator(`#${section} [aria-busy="true"]`);
       await expect(loading).toHaveCount(1);
       // Every other read has landed: the held history is the screen's one loading region, and the end options are in.
       await expect(page.getByRole("main").locator('[aria-busy="true"]')).toHaveCount(1);
-      await expect(panel.locator("#act-wp-close")).toBeVisible();
+      await expect(panel.locator(ended)).toBeVisible();
       const add = panel.locator("#act-dept-add");
-      // As a click does; here that leaves the scroller at its end.
+      // As a click does; for the workplace that leaves the scroller at its end.
       await add.scrollIntoViewIfNeeded();
       await add.evaluate(el => { el.dataset.held = ""; });
       const before = await add.boundingBox();
