@@ -46,7 +46,8 @@ beforeAll(async () => {
           const [started, start] = useState(false);
           window.startRead = () => start(true);
           const q = useQuery({ ...read("/read", () => fetch("/read").then(r => r.text())), enabled: started || guard === "reading" || guard === "paused" });
-          return <main><h1>Content</h1><p>{q.data}</p></main>;
+          // "held": drawn but held from the reader (the phase band's hold), above content taller than the window.
+          return <main data-phase-pending={guard === "held" ? "" : undefined}><h1>Content</h1><p>{q.data}</p>{guard === "held" && <div style={{ height: "4000px" }} />}</main>;
         }
       ` : id === "/__ready.tsx" ? `
         import { createRoot } from "react-dom/client";
@@ -146,4 +147,21 @@ test(`${engine.name()}: an obsolete deferred observer cannot publish during a ne
     await dom(page.locator("[data-route-ready]")).toHaveAttribute("data-route-ready", "/?guard=late-reading");
     await dom(page.getByText("Read settled")).toBeVisible();
   } finally { module.resolve(); read.resolve(); await page.unrouteAll({ behavior: "wait" }); }
+});
+
+test(`${engine.name()}: the arrival focus on a held page's heading leaves the window where the reader scrolled it`, async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}?guard=held`);
+  const heading = page.getByRole("heading", { name: "Content" });
+  await dom(heading).toBeAttached();
+  // The route is ready; the heading waits for the hold to lift.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+  await dom(heading).not.toBeFocused();
+  // The page is revealed and the reader scrolls before the heading takes focus a few frames later.
+  expect(await page.evaluate(() => {
+    document.querySelector("main")!.removeAttribute("data-phase-pending");
+    scrollTo(0, 1000);
+    return scrollY;
+  })).toBe(1000);
+  await dom(heading).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(1000);
 });
