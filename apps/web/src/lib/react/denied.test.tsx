@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
-import { ApiError } from "@console/api";
+import { ApiError, session } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Denied } from "./denied";
@@ -59,4 +59,23 @@ test("the way back can carry the page's selection, so a refused record returns t
     </QueryClientProvider>,
   );
   expect(markup).toContain('<a href="/people?sel=person-1">person card</a>');
+});
+
+test("a platform session's refusal asks no tenant read: no held grants, no granters, no access request", () => {
+  const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><Denied error={new ApiError(403, "forbidden", "")} /></QueryClientProvider>);
+  const tenantView = render();
+  expect(tenantView).toContain(t("common.denied.mine"));
+  expect(tenantView).toContain(t("common.denied.request"));
+  const jwt = `h.${btoa(JSON.stringify({ sub: "v1", org: "o1", roles: [], platform: true, read_only: false })).replace(/=+$/, "")}.s`;
+  session.set({ access_token: jwt, token_type: "Bearer", refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false });
+  try {
+    // The tenant routes answer a platform token 401, and a 401 rotates the refresh token under the page.
+    const platformView = render();
+    expect(platformView).not.toContain(t("common.denied.mine"));
+    expect(platformView).not.toContain(t("common.denied.request"));
+    expect(platformView).not.toContain(t("common.denied.granters.unavailable"));
+    expect(platformView).toContain(t("common.denied.why"));
+  } finally {
+    session.set(null);
+  }
 });
