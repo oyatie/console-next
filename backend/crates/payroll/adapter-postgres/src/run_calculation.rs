@@ -11,6 +11,20 @@ pub async fn calculate_run_in_tx(
     if run.status != "ATTENDANCE_CLOSED" && run.status != "CALCULATED" {
         return Err(invalid_state("calculate", &run.status));
     }
+    // Employee premiums are assessed on the period end and employer premiums on the attribution
+    // month; a run whose two fall in different years would mix two years' rates.
+    if let Some(month) = run.attribution_month.as_deref()
+        && !month.starts_with(&format!("{}-", run.period_end.year()))
+    {
+        return Err(LifecycleError::Validation(format!(
+            "ASSESSMENT_YEAR_SPLIT: the base period ends {} but the attribution month is {month}. \
+             Employee premiums are assessed on the period end and employer premiums on the \
+             attribution month, so this run would mix two years' rates. Set the pay group's \
+             base_period to end in the attribution month: start_day FIRST with month_offset 0, \
+             or a numbered start_day with month_offset -1.",
+            run.period_end
+        )));
+    }
     // The transient state is real: any concurrent reader inside this
     // transaction window sees CALCULATING.
     sqlx::query(
@@ -42,12 +56,6 @@ pub async fn calculate_run_in_tx(
     .fetch_all(tx.as_mut())
     .await?;
 
-    // Employee premiums are assessed on the period end and employer premiums on the attribution
-    // month; a run whose two fall in different years would mix two years' rates.
-    let year_split = run
-        .attribution_month
-        .as_deref()
-        .is_some_and(|month| !month.starts_with(&format!("{}-", run.period_end.year())));
     let mut calculated: i64 = 0;
     let mut blocked: i64 = 0;
     let mut exceptions_created: i64 = 0;
@@ -62,9 +70,6 @@ pub async fn calculate_run_in_tx(
         let import_row_ids: Vec<Uuid> = row.try_get("source_data_import_row_ids")?;
 
         let mut blockers: Vec<String> = Vec::new();
-        if year_split {
-            blockers.push("ASSESSMENT_YEAR_SPLIT".to_owned());
-        }
         if !gross_present {
             blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
         }
