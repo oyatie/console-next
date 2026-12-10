@@ -17,21 +17,24 @@ type Data<P extends Gettable> = paths[P]["get"] extends { responses: { 200: { co
  */
 export const get = <P extends Gettable>(path: P, init?: { params: Params<P> }) => ({
   queryKey: [path, init?.params ?? null] as const,
-  queryFn: () => unwrap(api.GET(path, init as never)) as Promise<Data<P>>,
+  // The query's signal ends a read nobody waits for any more (a date since replaced, a screen left) at the network.
+  queryFn: (context?: { signal?: AbortSignal }) => unwrap(api.GET(path, { ...init, signal: context?.signal } as never)) as Promise<Data<P>>,
 });
 
 /** A read the API client wraps (not a plain GET), keyed by its path all the same. */
-export const read = <T>(path: string, queryFn: () => Promise<T>, params?: unknown) => ({ queryKey: [path, params ?? null] as const, queryFn });
+export const read = <T>(path: string, queryFn: (context?: { signal?: AbortSignal }) => Promise<T>, params?: unknown) => ({ queryKey: [path, params ?? null] as const, queryFn });
 
-export async function fetchSharedRead<T>(client: QueryClient, descriptor: { queryKey: readonly unknown[]; queryFn: () => Promise<T> }) {
+export async function fetchSharedRead<T>(client: QueryClient, descriptor: { queryKey: readonly unknown[]; queryFn: () => Promise<T> }, signal?: AbortSignal) {
   for (;;) {
     try {
       return await client.fetchQuery({ ...descriptor, staleTime: 0, retry: false });
     } catch (error) {
-      if (!isCancelledError(error) || !error.silent) throw error;
-      // A live invalidation replaced the shared request. Join its replacement or use its settled answer.
+      // The caller's own query was cancelled (its readers left): nobody waits for the answer, so nothing reads again.
+      if (!isCancelledError(error) || signal?.aborted) throw error;
+      // A live invalidation replaced the shared request (silent), or its last reader left and it was aborted while the
+      // caller still waits (a remount in one commit): join its replacement or read again, else use its settled answer.
       const latest = client.getQueryState<T>(descriptor.queryKey);
-      if (latest && latest.fetchStatus !== "idle") continue;
+      if (!error.silent || (latest && latest.fetchStatus !== "idle")) continue;
       if (latest?.status === "success") return latest.data;
       throw latest?.error ?? new Error("Shared read cancelled", { cause: error });
     }
@@ -123,15 +126,16 @@ export const freshOnOpen = <R extends { isFetchedAfterMount: boolean; isError: b
  * Keyset pages of a list GET (`cursor` in, `next_cursor` out) as an infinite query: rows stay put while new ones
  * arrive (the attendance month grid). Keyed apart from the plain GET ("cursor").
  */
-export const cursorRead = <T>(path: string, query: object, queryFn: (cursor: string | undefined) => Promise<T>) => ({
+export const cursorRead = <T>(path: string, query: object, queryFn: (cursor: string | undefined, signal?: AbortSignal) => Promise<T>) => ({
   queryKey: [path, { query }, "cursor"] as const,
-  queryFn: ({ pageParam }: { pageParam: string | undefined }) => queryFn(pageParam),
+  // Taking the signal makes a cancelled query abort, so every callback passes it to its request.
+  queryFn: ({ pageParam, signal }: { pageParam: string | undefined; signal?: AbortSignal }) => queryFn(pageParam, signal),
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (last: T) => (last as { next_cursor?: string | null }).next_cursor ?? undefined,
 });
 
-export const cursorPages = <P extends Gettable>(path: P, query: object) => cursorRead<Data<P>>(path, query, cursor =>
-  unwrap(api.GET(path, { params: { query: { ...query, cursor } } } as never)) as Promise<Data<P>>);
+export const cursorPages = <P extends Gettable>(path: P, query: object) => cursorRead<Data<P>>(path, query, (cursor, signal) =>
+  unwrap(api.GET(path, { params: { query: { ...query, cursor } }, signal } as never)) as Promise<Data<P>>);
 
 /**
  * Offset-paginated list GET (`offset` + `limit` in, `{ items, offset, total }` out) as an infinite query.
@@ -140,10 +144,11 @@ export const cursorPages = <P extends Gettable>(path: P, query: object) => curso
 export const offsetRead = <T extends { offset: number; items: readonly unknown[]; total: number }>(
   path: string,
   query: object,
-  queryFn: (offset: number) => Promise<T>,
+  queryFn: (offset: number, signal?: AbortSignal) => Promise<T>,
 ) => ({
   queryKey: [path, { query }, "offset"] as const,
-  queryFn: ({ pageParam }: { pageParam: number }) => queryFn(pageParam),
+  // As in cursorRead: the callback passes the signal to its request.
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) => queryFn(pageParam, signal),
   initialPageParam: 0,
   getNextPageParam: (last: T) =>
     last.items.length > 0 && last.offset + last.items.length < last.total

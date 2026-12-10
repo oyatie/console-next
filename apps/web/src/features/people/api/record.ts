@@ -24,7 +24,7 @@ export const restrictedQuery = (id: string, section: "discipline" | "disability"
   get("/api/v1/employees/{id}/records", { params: { path: { id }, query: { section, purpose } } });
 /** Server-computed position of one employee inside their org unit, for "n / m" and J/K walk. */
 export const unitPositionQuery = (id: string) =>
-  read("/api/v1/employees/{id}/unit-position", () => hrWaterfallApi(api).getEmployeeUnitPosition(id), { path: { id } });
+  read("/api/v1/employees/{id}/unit-position", ({ signal } = {}) => hrWaterfallApi(api).getEmployeeUnitPosition(id, signal), { path: { id } });
 
 type Fields = components["schemas"]["PersonRecordFields"];
 /** A new entry in a section (version 1). */

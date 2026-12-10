@@ -40,7 +40,7 @@ export const exitCaseCountsQuery = (search?: string) => {
   const trimmed = search?.trim() || undefined;
   return read(
     "/api/v1/hr/exit-cases/counts",
-    () => hrWaterfallApi(api).getExitCaseCounts(trimmed ? { search: trimmed } : undefined),
+    ({ signal } = {}) => hrWaterfallApi(api).getExitCaseCounts(trimmed ? { search: trimmed } : undefined, signal),
     { query: { search: trimmed } },
   );
 };
@@ -52,8 +52,8 @@ type CasePage = components["schemas"]["EmployeeExitCasePage"];
  */
 export const exitCasesPagesQuery = (status: ExitFilter | undefined, limit: number, search?: string) => ({
   ...get("/api/v1/hr/exit-cases", { params: { query: { status: statusParam(status), search: search || undefined, limit } } }),
-  queryFn: ({ pageParam }: { pageParam: number }) =>
-    unwrap(api.GET("/api/v1/hr/exit-cases", { params: { query: { status: statusParam(status), search: search || undefined, limit, offset: pageParam } } })),
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) =>
+    unwrap(api.GET("/api/v1/hr/exit-cases", { params: { query: { status: statusParam(status), search: search || undefined, limit, offset: pageParam } }, signal })),
   initialPageParam: 0,
   getNextPageParam: (p: CasePage) => (p.offset + p.items.length < p.total ? p.offset + p.items.length : undefined),
 });

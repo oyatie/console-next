@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Component, lazy, Suspense, useEffect, useId, useRef, useState, type FocusEventHandler, type KeyboardEventHandler, type Ref, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEventHandler, type Ref, type ReactNode } from "react";
 import { i18n, t } from "@console/i18n";
 import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { CalendarDays } from "lucide-react";
@@ -25,7 +25,7 @@ class CalendarBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 /** The one keyboard-and-calendar date input used by DateField and fields that already own their label. */
-export function DateInput({ id, value, onChange, onDraftChange, onInvalid, required = false, today = todayKst(), min, minReason, max, maxReason, disabledDates = [], label, className, disabled, showErrors = true, displayFormat = "default", "aria-describedby": describedBy, "aria-invalid": ariaInvalid, inputRef, onBlur, onKeyDown }: {
+export function DateInput({ id, value, onChange, onDraftChange, onInvalid, onProblemShown, required = false, today = todayKst(), min, minReason, max, maxReason, disabledDates = [], label, className, disabled, showErrors = true, displayFormat = "default", "aria-describedby": describedBy, "aria-invalid": ariaInvalid, inputRef, onBlur, onKeyDown }: {
   id?: string;
   value: string;
   onChange: (value: string) => void;
@@ -34,6 +34,8 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, requi
   onDraftChange?: (text: string) => void;
   /** Whether the last committed text was refused (unreadable, outside the bounds, blocked): an optional field's form holds its save on it. */
   onInvalid?: (invalid: boolean) => void;
+  /** Whether the problem line is on screen, told before paint so a field's own error can give up its line in the same frame. */
+  onProblemShown?: (shown: boolean) => void;
   required?: boolean;
   min?: string;
   minReason?: ReactNode;
@@ -68,9 +70,12 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, requi
   const problem = showErrors && !editing
     ? ("bad" in parsed ? typedProblem(parsed) : unavailable ? (blocked.has(typedDate) ? t("uiDate.disabled") : minimum && typedDate < minimum ? minReason ?? t("uiDate.outOfRange") : maximum && typedDate > maximum ? maxReason ?? t("uiDate.outOfRange") : t("uiDate.outOfRange")) : undefined)
     : undefined;
+  const problemShown = Boolean(problem);
+  useLayoutEffect(() => onProblemShown?.(problemShown), [onProblemShown, problemShown]);
   const described = [describedBy, problem && errorId].filter(Boolean).join(" ") || undefined;
   const initial = minimum && today < minimum ? minimum : maximum && today > maximum ? maximum : today;
   const selected = isDate(value) && inBounds(value, minimum, maximum) && !blocked.has(value) ? value : undefined;
+  const valueTaken = value === "" || selected === value;
 
   useEffect(() => {
     if (value === previousValue.current) return;
@@ -82,17 +87,35 @@ export function DateInput({ id, value, onChange, onDraftChange, onInvalid, requi
     dirty.current = false;
     setEditing(false);
     setText(isDate(value) ? fmtDateInput(value) : value);
-  }, [value]);
+    // A date the field takes (a quick pick or the form set it) ends a refusal, and with it the reason to hold the form.
+    if (valueTaken) onInvalid?.(false);
+  }, [value, onInvalid, valueTaken]);
 
+  // Marks a change this input sends, so its return does not reset the text. An unchanged value never returns, and its
+  // mark would swallow the next equal value from outside (a form clearing the field after a refused date).
+  const mark = (next: string) => {
+    if (next !== value) emittedValue.current = next;
+  };
   const emitDraft = (draft: string) => {
     if (!onDraftChange) return;
-    emittedValue.current = draft;
+    mark(draft);
     onDraftChange(draft);
   };
   const emitValue = (next: string) => {
-    emittedValue.current = next;
+    mark(next);
     onChange(next);
   };
+
+  // Bounds that now let a refused date in (the form moved a limit) hand it to the form, so the form never misses, or holds
+  // its save on, a date the field shows as fine. Unmarked, it returns as a value from outside: written in the locale's
+  // form, the refusal ended. A caller with drafts validates its own text.
+  const bounds = `${minimum ?? ""}|${maximum ?? ""}|${[...blocked].sort().join()}`;
+  const seenBounds = useRef(bounds);
+  useEffect(() => {
+    if (seenBounds.current === bounds) return;
+    seenBounds.current = bounds;
+    if (!onDraftChange && !editing && typedDate && !unavailable && typedDate !== value) onChange(typedDate);
+  }, [bounds, onDraftChange, editing, typedDate, unavailable, value, onChange]);
   const pick = (next: string) => {
     if (!isDate(next) || !inBounds(next, minimum, maximum) || blocked.has(next)) return;
     dirty.current = false;

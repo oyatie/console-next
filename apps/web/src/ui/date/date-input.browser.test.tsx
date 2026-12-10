@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { chromium, expect as expectElement, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { afterAll, beforeAll, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { settleFonts } from "../../lib/browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -16,7 +18,7 @@ beforeAll(async () => {
     configFile: false, cacheDir: ".cache/date-test", logLevel: "error",
     optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "react-aria-components", "intl-messageformat", "lucide-react", "@internationalized/date"] },
     resolve: { dedupe: ["react", "react-dom"] },
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve(".")] } },
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [{
       name: "date-test",
       resolveId: id => id === "/date-test.js" ? "\0date-test" : undefined,
@@ -25,8 +27,12 @@ beforeAll(async () => {
         import { createRoot } from 'react-dom/client';
         import { loadCatalog, t } from '@console/i18n';
         import { DateInput } from '/apps/web/src/ui/date/date-input.tsx';
+        import { DateField } from '/apps/web/src/ui/date/date-field.tsx';
         import { AsOfControl } from '/apps/web/src/ui/asof-control/asof-control.tsx';
+        import '/apps/web/src/app.css';
         await loadCatalog('ko');
+        // The app's styles and experience, so a line that keeps its height is measured as drawn.
+        document.documentElement.dataset.experience = 'console';
         function App() {
           const [value, setValue] = useState('2026-11-15');
           return h(DateInput, { value, onChange: setValue, label: '시행일', today: '2026-11-15',
@@ -44,7 +50,25 @@ beforeAll(async () => {
             h('button', { type: 'button' }, 'outside'),
           );
         }
-        createRoot(document.getElementById('root')).render(h(StrictMode, null, h(location.search === '?asof' ? AsOf : location.search === '?short' ? ShortWeekday : App)));
+        function Field() {
+          const [value, setValue] = useState('');
+          const [min, setMin] = useState('2026-11-10');
+          const [held, setHeld] = useState(false);
+          return h('div', { 'data-save-held': held ? 'true' : undefined },
+            h(DateField, { value, onChange: setValue, onInvalid: setHeld, label: 'Hire date', required: true, today: '2026-11-15', min,
+              presets: [{ label: 'Today', date: '2026-11-15' }], echo: 'Registered as employed', error: value ? undefined : 'Pick a hire date' }),
+            h('button', { type: 'button', onClick: () => setValue('2026-11-15') }, 'Set by the form'),
+            h('button', { type: 'button', onClick: () => setValue('') }, 'Cleared by the form'),
+            h('button', { type: 'button', onClick: () => setMin('2026-11-01') }, 'Allow earlier dates'),
+          );
+        }
+        function Disabled() {
+          const [value, setValue] = useState('');
+          return h(DateField, { value, onChange: setValue, label: 'End date', today: '2026-11-15', disabled: true,
+            presets: [{ label: 'Today', date: '2026-11-15' }] });
+        }
+        const cases = { '?asof': AsOf, '?short': ShortWeekday, '?field': Field, '?disabled': Disabled };
+        createRoot(document.getElementById('root')).render(h(StrictMode, null, h(cases[location.search] ?? App)));
       ` : undefined,
       configureServer: vite => {
         vite.middlewares.use((req, res, next) => {
@@ -102,6 +126,70 @@ test("the compact as-of picker keeps exact knowledge links and rejects invalid d
   await control.getByRole("button", { name: "오늘로", exact: true }).click();
   await expectElement(trigger).toContainText("2026. 11. 15.");
   await expectElement(control).not.toContainText("알려진 대로");
+});
+
+test("a refused date shows one error, why it was refused, while that line is on screen", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}date-test?field`);
+  const input = page.getByRole("textbox", { name: /^Hire date/ });
+  const gap = page.getByText("Pick a hire date", { exact: true });
+  const height = async () => (await page.locator("#root > *").boundingBox())!.height;
+  await expectElement(gap).toBeVisible();
+  await settleFonts(page);
+  const withGap = await height();
+  await input.fill("2026-13-01");
+  await input.blur();
+  await expectElement(page.getByRole("alert")).toHaveText(t("uiDate.bad.month", { month: 13 }));
+  await expectElement(gap).toHaveCount(0);
+  await expectElement(input).toHaveAttribute("aria-invalid", "true");
+  expect(await height(), "the refusal takes the gap's line").toBe(withGap);
+  // Typing again hides the refusal until the next commit: the gap takes its line back, so leaving moves nothing.
+  await input.fill("2026-11-1");
+  await expectElement(page.getByRole("alert")).toHaveCount(0);
+  await expectElement(gap).toBeVisible();
+  expect(await height(), "the gap keeps the line while the text is retyped").toBe(withGap);
+  // Bounds that now let the refused text in take it: the form holds the date the field shows, and nothing holds its save.
+  await input.fill("2026-11-05");
+  await input.blur();
+  await expectElement(page.getByRole("alert")).toHaveText(t("uiDate.outOfRange"));
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(1);
+  await page.getByRole("button", { name: "Allow earlier dates" }).click();
+  await expectElement(page.getByRole("alert")).toHaveCount(0);
+  await expectElement(gap).toHaveCount(0);
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(0);
+  await expectElement(input).toHaveValue(fmtDateInput("2026-11-05"));
+  await expectElement(input).not.toHaveAttribute("aria-invalid", "true");
+  await input.fill("");
+  await input.blur();
+  await page.getByRole("button", { name: /^Today/ }).click();
+  await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
+  await expectElement(page.getByText("Registered as employed")).toBeVisible();
+  await expectElement(page.getByRole("alert")).toHaveCount(0);
+  const withEcho = await height();
+  await input.fill("2026-13-01");
+  await input.blur();
+  await expectElement(page.getByRole("alert")).toBeVisible();
+  expect(await height(), "the refusal takes the echo's line").toBe(withEcho);
+  await input.fill("");
+  await input.blur();
+  await expectElement(page.getByRole("alert")).toHaveCount(0);
+  await expectElement(gap).toBeVisible();
+  // A date set from outside ends the refusal and its hold, so the form clearing it afterwards shows its error again.
+  await input.fill("2026-13-01");
+  await input.blur();
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(1);
+  await page.getByRole("button", { name: "Set by the form" }).click();
+  await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Cleared by the form" }).click();
+  await expectElement(input).toHaveValue("");
+  await expectElement(gap).toBeVisible();
+  // So does a quick pick.
+  await input.fill("2026-13-01");
+  await input.blur();
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Today/ }).click();
+  await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
+  await expectElement(page.locator("[data-save-held]")).toHaveCount(0);
 });
 
 test("short-weekday DateInput reverts to formatted weekday on blur without editing", async () => {
@@ -166,4 +254,15 @@ test("short-weekday DateInput surfaces alert immediately on Enter for invalid dr
   await input.press("Enter");
   await expectElement(input).toHaveAttribute("aria-invalid", "true");
   await expectElement(alert).toBeVisible();
+});
+
+test("a disabled date field's quick picks are off too: pressing one leaves the date unset", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}date-test?disabled`);
+  const input = page.getByRole("textbox", { name: /^End date/ });
+  const today = page.getByRole("button", { name: /^Today/ });
+  await expectElement(input).toBeDisabled();
+  await expectElement(today).toHaveAttribute("aria-disabled", "true");
+  // aria-disabled keeps it focusable and pressable, so press it as a person can.
+  await today.click({ force: true });
+  await expectElement(input).toHaveValue("");
 });

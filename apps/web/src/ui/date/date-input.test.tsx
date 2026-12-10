@@ -12,6 +12,7 @@ vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useId: () => "date-error",
   useEffect: () => undefined,
+  useLayoutEffect: () => undefined,
   useState: (initial: unknown) => {
     const index = hooks.cursor++;
     if (!(index in hooks.values)) hooks.values[index] = typeof initial === "function" ? initial() : initial;
