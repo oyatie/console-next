@@ -1,9 +1,9 @@
 import { lazy, Suspense, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { ApiError, session } from "@console/api";
+import { ApiError } from "@console/api";
 import { t } from "@console/i18n";
-import { grantersQuery, myAccessQuery } from "../../reference/authz/api";
+import { authzApplies, grantersQuery, myAccessQuery } from "../../reference/authz/api";
 import { grantLines, requirementText } from "../../reference/authz/present";
 import { orgStructureRef } from "../../reference/entity/api";
 import { chunk } from "../chunk-guard";
@@ -63,7 +63,7 @@ export function Denied({ screen, error, title, reason, back, need }: { screen?: 
   const mineId = useId();
   // Grants, granters and access requests are tenant reads: a platform token gets 401 there, and each 401 rotates the
   // refresh token under the page.
-  const tenant = !session.claims?.platform;
+  const tenant = authzApplies();
   const granters = useQuery({ ...grantersQuery, enabled: tenant });
   const code = error instanceof ApiError ? error.code : undefined;
   const why = code === "out_of_scope" ? "common.denied.scope" : code === "scope_tenant_wide_only" ? "common.denied.tenantWide" : "common.denied.reason";
