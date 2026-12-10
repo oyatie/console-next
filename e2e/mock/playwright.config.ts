@@ -32,5 +32,5 @@ export default defineConfig({
     { name: "default", grepInvert: BASELINE },
     { name: "baseline", grep: BASELINE, use: { storageState: experienceState("baseline") } },
   ],
-  webServer: { command: `VITE_REVIEW_STATE_ROUTES=1 npm run build -w @console/web -- --mode test --outDir ${dist} --emptyOutDir && npm run preview -w @console/web -- --outDir ${dist} --port ${PORTS.web} --strictPort`, url: `http://localhost:${PORTS.web}`, reuseExistingServer: false },
+  webServer: { command: `VITE_REVIEW_STATE_ROUTES=1 npm run build -w @console/web -- --mode test --outDir ${dist} --emptyOutDir && CONSOLE_BACKEND=none npm run preview -w @console/web -- --outDir ${dist} --port ${PORTS.web} --strictPort`, url: `http://localhost:${PORTS.web}`, reuseExistingServer: false },
 });

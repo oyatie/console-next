@@ -90,10 +90,11 @@ function ConsoleLayout({
   const showMyDesk = !platform && effectiveTenantPhase !== "SETUP" && effectiveProfile?.employee_link_status === "LINKED";
   const currentModuleTo = useMemo(
     () =>
-      (showMyDesk && (pathname === "/me/desk" || pathname.startsWith("/me/"))
+      activeLink(pathname, allLinks) ??
+      // My desk stands for the employee's own pages, the ones the phone's self-service bar holds, that no menu link holds.
+      (showMyDesk && (pathname.startsWith("/me/") || pathname === "/leave" || pathname === "/payslips" || pathname === "/account" || pathname.startsWith("/account/"))
         ? "/me/desk"
         : undefined) ??
-      activeLink(pathname, allLinks) ??
       (pathname === "/" && allLinks.some(l => l.to === "/") ? "/" : undefined),
     [pathname, allLinks, showMyDesk],
   );

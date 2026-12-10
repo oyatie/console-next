@@ -461,24 +461,24 @@
    "when": "2026-11-18"
   },
   "GET /api/v1/policy/assignments": {
-   "lane": "K2",
-   "reason": "K2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
+   "lane": "Access management",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal"
   },
   "GET /api/v1/policy/features": {
-   "lane": "K2",
-   "reason": "K2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
+   "lane": "Access management",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal"
   },
   "GET /api/v1/policy/role-templates": {
-   "lane": "K2",
-   "reason": "K2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
+   "lane": "Access management",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal"
   },
   "GET /api/v1/policy/roles": {
-   "lane": "K2",
-   "reason": "K2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
+   "lane": "Access management",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal"
   },
   "GET /api/v1/reason-codes/stats": {
    "lane": "K5",
@@ -541,14 +541,14 @@
    "when": "mvp"
   },
   "PATCH /api/v1/policy/roles/{id}": {
-   "lane": "K2",
-   "reason": "K2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
+   "lane": "Access management",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal"
   },
   "PATCH /api/v1/policy/roles/{id}/status": {
-   "lane": "K2",
-   "reason": "K2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
+   "lane": "Access management",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal"
   },
   "POST /api/v1/auth/device-login/approve": {
    "lane": "K3",
@@ -671,14 +671,14 @@
    "when": "mvp"
   },
   "POST /api/v1/policy/roles": {
-   "lane": "K2",
-   "reason": "K2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
+   "lane": "Access management",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal"
   },
   "POST /api/v1/policy/roles/{id}/status-preview": {
-   "lane": "K2",
-   "reason": "K2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
+   "lane": "Access management",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal"
   },
   "POST /api/v1/workflow-tasks/{task_id}/claim": {
    "lane": "H1",
@@ -711,9 +711,9 @@
    "when": "mvp"
   },
   "PUT /api/v1/policy/users/{id}/assignments": {
-   "lane": "K2",
-   "reason": "K2 owns delivery of this hidden operation; units/maturity/plan.md §2–3.",
-   "when": "mvp"
+   "lane": "Access management",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal"
   },
   "GET /api/platform/support-sessions": {
    "lane": "Platform administration",
@@ -765,8 +765,8 @@
   },
   "POST /api/v1/policy/users/{id}/assignment-preview": {
    "lane": "Access management",
-   "reason": "Policy preview has no rendered caller. Deliver assignment impact review on the person access screen before MVP release.",
-   "when": "mvp",
+   "reason": "No web caller remains: access is granted through access roles and grants. The server keeps the operation for web builds still served and removes it in its contract step.",
+   "when": "legacy policy contract removal",
    "scope": "route"
   },
   "POST /api/v1/regions": {

@@ -10,6 +10,7 @@ import { announce } from "../../../lib/react/announce";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { useCommand } from "../../../lib/react/command";
+import { modHint } from "../../../lib/mod-hint";
 import { Banner } from "../../../ui/banner/banner";
 import { Button, IconButton, ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -188,7 +189,7 @@ function GridWorkspace() {
             )}
             <span className={s.grow} />
             <Button aria-expanded={pick} onClick={() => setPick((x) => !x)}><Columns3 size={16} aria-hidden />{t("bulkGrid.columns", { n: cols.length })}</Button>
-            <Button onClick={() => setActiveCell({ r: 0, c: 0 })}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys="⌘V" /></Button>
+            <Button onClick={() => setActiveCell({ r: 0, c: 0 })}><ClipboardPaste size={16} aria-hidden />{t("bulkGrid.paste")}<Kbd keys={modHint("V")} /></Button>
             <Button onClick={() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true }))}>{t("bulkGrid.fill")}<Kbd keys="Ctrl+D" /></Button>
           </div>
           {!consoleMode && (
@@ -235,9 +236,9 @@ function GridWorkspace() {
             <CommandError error={check.error ?? commit.error} own={(code) => (code === "rows_changed_since_preview" ? t("bulkGrid.changedMeanwhile") : undefined)} />
           </div>
           {step === "edit" && errors > 0 && <Button onClick={firstError}>{t("bulkGrid.firstError")}<Kbd keys="F8" /></Button>}
-          {step === "edit" && <Button variant="primary" aria-disabled={check.isPending || body().rows.length === 0 || undefined} onClick={() => body().rows.length > 0 && check.mutate()}>{errors ? t("bulkGrid.toCheck", { n: errors }) : t("bulkGrid.toCheckClean")}<Kbd keys="⌘↵" /></Button>}
+          {step === "edit" && <Button variant="primary" aria-disabled={check.isPending || body().rows.length === 0 || undefined} onClick={() => body().rows.length > 0 && check.mutate()}>{errors ? t("bulkGrid.toCheck", { n: errors }) : t("bulkGrid.toCheckClean")}<Kbd keys={modHint("↵")} /></Button>}
           {step === "check" && <Button variant="ghost" onClick={() => (preview && setMarks(refusedCells(preview)), setStep("edit"))}>{t("bulkGrid.back")}</Button>}
-          {step === "check" && c && <Button variant="primary" aria-disabled={commit.isPending || undefined} onClick={() => (setTried(true), reason && commit.mutate())}>{t("bulkGrid.commit", { n: c.people, cells: c.cells })}<Kbd keys="⌘↵" /></Button>}
+          {step === "check" && c && <Button variant="primary" aria-disabled={commit.isPending || undefined} onClick={() => (setTried(true), reason && commit.mutate())}>{t("bulkGrid.commit", { n: c.people, cells: c.cells })}<Kbd keys={modHint("↵")} /></Button>}
         </footer>}
       </>}</QueryState>
     </div>

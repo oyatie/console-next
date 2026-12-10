@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { modHint } from "../../lib/mod-hint";
 import { PagePhase } from "../page/page-scope";
 import { ActionGrid } from "./action-grid";
 
@@ -23,7 +24,7 @@ export function Fixture() {
         {open && <ActionGrid label="Acts" head={null} onPick={id => setPicked(all => [...all, id])} onClose={() => setOpen(false)}
           groups={[{ title: "Place", items: [
             { id: "move", icon: null, title: "Move", desc: "Move the person", keys: "M" },
-            { id: "exit", icon: null, title: "Exit", desc: "Report an exit", keys: "⌘X" },
+            { id: "exit", icon: null, title: "Exit", desc: "Report an exit", keys: modHint("X") },
           ] }]} />}
       </div>
     </PagePhase>

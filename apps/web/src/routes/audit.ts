@@ -13,7 +13,7 @@ const audit = createRoute({
 const accessLog = createRoute({
   getParentRoute: () => app,
   path: "/audit/access-log",
-  staticData: { access: readRequirement("/audit/access-log"), floorplan: "P-01" },
+  staticData: { access: readRequirement("/audit/access-log"), floorplan: "P-01", pattern: "list-record" },
   validateSearch: (s: Record<string, unknown>): { period?: string; view?: "all"; search?: string; actor?: string; action?: string; target_type?: string; from?: string; to?: string } => ({
     period: str(s.period),
     view: s.view === "all" ? "all" : undefined,
