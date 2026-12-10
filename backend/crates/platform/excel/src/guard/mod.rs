@@ -97,3 +97,10 @@ impl CellBudget {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "guard_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+mod dimension_tests;

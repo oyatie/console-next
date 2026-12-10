@@ -8,28 +8,11 @@ use std::io::Cursor;
 
 use calamine::{DataRef, DataType, Reader, Xlsx};
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
-use console_hr_domain::import::guard::WorkbookCaps;
 use console_platform_excel::guard::zip::{check_dimensions, open_xlsx_checked};
-use console_platform_excel::guard::{
-    CellBudget, WorkbookCaps as ExcelWorkbookCaps, check_workbook_signature, codes,
-};
+use console_platform_excel::guard::{CellBudget, WorkbookCaps, check_workbook_signature, codes};
 use http::StatusCode;
 
 use super::HrError;
-
-fn to_excel_caps(caps: &WorkbookCaps) -> ExcelWorkbookCaps {
-    let max_dim = usize::try_from(caps.max_grid_cells).unwrap_or(usize::MAX);
-    ExcelWorkbookCaps {
-        max_upload_bytes: usize::try_from(caps.max_upload_bytes).unwrap_or(usize::MAX),
-        max_entries: caps.max_entries,
-        max_expanded_bytes: caps.max_expanded_bytes,
-        max_ratio: caps.max_ratio,
-        max_rows: max_dim,
-        max_cols: max_dim,
-        max_grid_cells: caps.max_grid_cells,
-        max_cells: caps.max_cells,
-    }
-}
 
 fn refused(code: &'static str, message: &str) -> HrError {
     HrError {
@@ -126,8 +109,7 @@ pub fn read_workbook(bytes: &[u8], caps: &WorkbookCaps) -> Result<Vec<GridSheet>
         };
         refused(code, message)
     })?;
-    let excel_caps = to_excel_caps(caps);
-    check_dimensions(bytes, &excel_caps).map_err(|code| {
+    check_dimensions(bytes, caps).map_err(|code| {
         let message = if code == codes::CORRUPT {
             "the workbook is damaged"
         } else {
@@ -135,9 +117,9 @@ pub fn read_workbook(bytes: &[u8], caps: &WorkbookCaps) -> Result<Vec<GridSheet>
         };
         refused(code, message)
     })?;
-    let mut book = open_xlsx_checked(bytes, &excel_caps)
+    let mut book = open_xlsx_checked(bytes, caps)
         .map_err(|_| refused("workbook", "the workbook could not be read"))?;
-    let mut budget = CellBudget::new(excel_caps);
+    let mut budget = CellBudget::new(*caps);
     let names = book.sheet_names().clone();
     names
         .iter()

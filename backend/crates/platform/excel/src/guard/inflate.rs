@@ -280,3 +280,7 @@ fn inflate(data: &[u8], limit: u64, decoded: &mut Option<Vec<u8>>) -> Result<u64
         }
     }
 }
+
+#[cfg(test)]
+#[path = "inflate_tests.rs"]
+pub(super) mod tests;

@@ -68,6 +68,11 @@ pub(super) fn attributes(mut attributes: &[u8]) -> Option<HashMap<&[u8], &[u8]>>
     }
 }
 
+#[cfg(test)]
+std::thread_local! {
+    pub(super) static CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Inspect worksheet markup prior to `<sheetData>`, rejecting DTDs, non-UTF-8
 /// encodings, NUL bytes, and malformed or reversed `<dimension>` references.
 ///
@@ -75,6 +80,8 @@ pub(super) fn attributes(mut attributes: &[u8]) -> Option<HashMap<&[u8], &[u8]>>
 /// Returns [`codes::CORRUPT`] for invalid UTF-8, NUL bytes, `<!DOCTYPE>`,
 /// non-UTF-8 XML declarations, or invalid `<dimension ref="...">` tokens.
 pub(super) fn check(xml: &[u8]) -> Result<(), &'static str> {
+    #[cfg(test)]
+    CHECKS.update(|count| count + 1);
     tags(xml, |name, attrs| {
         if name == b"sheetData" {
             return Ok(false);

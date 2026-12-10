@@ -33,7 +33,7 @@ fn invalid_dimensions_are_corrupt_before_the_library_reads_them() {
         let book = worksheet_zip("worksheets/sheet1.xml", "xl/worksheets/sheet1.xml", &xml);
         assert!(scan_zip(&book, &CAPS).is_ok());
         assert_eq!(
-            check_dimensions(&book, &CAPS),
+            check_dimensions(&book, &CAPS).map(|_| ()),
             Err(codes::CORRUPT),
             "{dimension}"
         );
@@ -84,13 +84,19 @@ fn namespace_attributes_and_markup_do_not_bypass_dimension_validation() {
 
 #[test]
 fn compressed_regression_is_refused_and_container_caps_still_apply() {
-    let book = include_bytes!("../../../../../../fuzz/regressions/fz5-reversed-dimension.xlsx");
-    assert_eq!(check_dimensions(book, &CAPS), Err(codes::CORRUPT));
+    let book = include_bytes!("../../../../../fuzz/regressions/fz5-reversed-dimension.xlsx");
+    assert_eq!(
+        check_dimensions(book, &CAPS).map(|_| ()),
+        Err(codes::CORRUPT)
+    );
     let caps = WorkbookCaps {
         max_expanded_bytes: 1,
         ..CAPS
     };
-    assert_eq!(check_dimensions(book, &caps), Err(codes::EXPANDS_TOO_FAR));
+    assert_eq!(
+        check_dimensions(book, &caps).map(|_| ()),
+        Err(codes::EXPANDS_TOO_FAR)
+    );
 }
 
 #[test]
@@ -153,7 +159,11 @@ fn declared_sheet_targets_are_checked_with_the_readers_path_rules() {
                 ),
             ] {
                 let book = worksheet_zip(target, name, xml);
-                assert_eq!(check_dimensions(&book, &CAPS), expected, "{target}: {name}");
+                assert_eq!(
+                    check_dimensions(&book, &CAPS).map(|_| ()),
+                    expected,
+                    "{target}: {name}"
+                );
             }
         }
     }
@@ -162,11 +172,11 @@ fn declared_sheet_targets_are_checked_with_the_readers_path_rules() {
 #[test]
 fn unrelated_xml_parts_do_not_trigger_dimension_refusals() {
     for book in [
-        include_bytes!("../../../../../../app/src/hr/fixtures/dimension-svg.xlsx").as_slice(),
-        include_bytes!("../../../../../../app/src/hr/fixtures/dimension-pivot.xlsx").as_slice(),
-        include_bytes!("../../../../../../app/src/hr/fixtures/dimension-custom.xlsx").as_slice(),
+        include_bytes!("../../../../../app/src/hr/fixtures/dimension-svg.xlsx").as_slice(),
+        include_bytes!("../../../../../app/src/hr/fixtures/dimension-pivot.xlsx").as_slice(),
+        include_bytes!("../../../../../app/src/hr/fixtures/dimension-custom.xlsx").as_slice(),
     ] {
-        assert_eq!(check_dimensions(book, &CAPS), Ok(()));
+        assert_eq!(check_dimensions(book, &CAPS).map(|_| ()), Ok(()));
     }
 }
 
@@ -185,7 +195,7 @@ fn unreferenced_relationships_and_orphan_sheets_are_not_screened() {
     .into_iter()
     .map(|(name, xml)| (name, 0, xml.as_bytes().to_vec(), xml.len() as u32))
     .collect();
-    assert_eq!(check_dimensions(&zip(&parts), &CAPS), Ok(()));
+    assert_eq!(check_dimensions(&zip(&parts), &CAPS).map(|_| ()), Ok(()));
 }
 
 #[test]
@@ -231,7 +241,10 @@ fn duplicate_relationship_ids_are_corrupt_even_after_the_root_closes() {
         .into_iter()
         .map(|(name, xml)| (name, 0, xml.as_bytes().to_vec(), xml.len() as u32))
         .collect();
-        assert_eq!(check_dimensions(&zip(&parts), &CAPS), Err(codes::CORRUPT));
+        assert_eq!(
+            check_dimensions(&zip(&parts), &CAPS).map(|_| ()),
+            Err(codes::CORRUPT)
+        );
     }
 }
 
@@ -261,7 +274,11 @@ fn sheet_declarations_share_the_configured_entry_budget() {
         } else {
             Ok(())
         };
-        assert_eq!(check_dimensions(&zip(&parts), &caps), expected, "{count}");
+        assert_eq!(
+            check_dimensions(&zip(&parts), &caps).map(|_| ()),
+            expected,
+            "{count}"
+        );
     }
 }
 

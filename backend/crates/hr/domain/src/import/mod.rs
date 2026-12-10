@@ -22,7 +22,6 @@ pub mod workbook;
 pub mod detect;
 mod detect_candidates;
 pub mod grid;
-pub mod guard;
 pub mod normalize;
 pub mod numbering;
 mod plan_identity;
