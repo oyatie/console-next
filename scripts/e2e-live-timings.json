@@ -426,6 +426,12 @@
   "import/csv.spec.ts": {
    "SgXh1g28UNYd": 30.3
   },
+  "import/form.spec.ts": {
+   "I1C65JEEco84": 21.9
+  },
+  "import/hire-date-optional.spec.ts": {
+   "cdjznBhi1xdY": 21
+  },
   "import/identifiers.spec.ts": {
    "itGcB1ino2-h": 35.9
   },
@@ -447,6 +453,10 @@
    "IeZtEUX4QpSp": 48.6,
    "Q7yeyRxtgOs4": 54.6,
    "ar8WbCCIRhZU": 41.5
+  },
+  "import/sheet-entry.spec.ts": {
+   "DHQWGlzLeIcL": 29.2,
+   "dHoFTQl2F7f5": 23.5
   },
   "import/two-entities.spec.ts": {
    "iFB-LnI08eFM": 35.4,
@@ -2204,6 +2214,12 @@
   "import/csv.spec.ts": {
    "SgXh1g28UNYd": 33.6
   },
+  "import/form.spec.ts": {
+   "I1C65JEEco84": 19.6
+  },
+  "import/hire-date-optional.spec.ts": {
+   "cdjznBhi1xdY": 20.9
+  },
   "import/identifiers.spec.ts": {
    "itGcB1ino2-h": 39.8
   },
@@ -2225,6 +2241,10 @@
    "IeZtEUX4QpSp": 54.7,
    "Q7yeyRxtgOs4": 59.9,
    "ar8WbCCIRhZU": 46.3
+  },
+  "import/sheet-entry.spec.ts": {
+   "DHQWGlzLeIcL": 22.4,
+   "dHoFTQl2F7f5": 18.4
   },
   "import/two-entities.spec.ts": {
    "iFB-LnI08eFM": 39.4,
