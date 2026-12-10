@@ -256,8 +256,8 @@ async fn configured_head_and_grant_holder_resolvers_have_no_executive_fallback(p
     .unwrap();
     sqlx::query(
         "INSERT INTO org_unit_head_appointments \
-         (org_id, target_kind, target_id, employee_id, head_role, acting_for_appointment_id, valid_from, created_by) \
-         VALUES ($1, 'ORG_UNIT', $2, $3, 'ACTING', $4, CURRENT_DATE, $5)",
+         (org_id, target_kind, target_id, employee_id, head_role, acting_for_appointment_id, valid_from, valid_to, created_by) \
+         VALUES ($1, 'ORG_UNIT', $2, $3, 'ACTING', $4, CURRENT_DATE, CURRENT_DATE + 7, $5)",
     )
     .bind(*org.as_uuid())
     .bind(unit_id)

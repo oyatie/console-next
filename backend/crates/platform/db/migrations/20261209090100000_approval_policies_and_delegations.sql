@@ -5,7 +5,7 @@ SET LOCAL lock_timeout = '2s';
 -- console-gate: audited-table approval_policies
 CREATE TABLE approval_policies (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
     doc_class TEXT NOT NULL CHECK (doc_class IN ('org_structure','payroll_run','leave','attendance_close','people_correction','exit','appointment','general')),
     version INT NOT NULL CHECK (version >= 1),
     due_mode TEXT NOT NULL DEFAULT 'BUSINESS_DAYS' CHECK (due_mode IN ('LEGAL_DEADLINE','BUSINESS_DAYS')),
@@ -48,7 +48,7 @@ COMMENT ON COLUMN approval_policies.created_at IS 'pd:none — timestamp when th
 -- console-gate: audited-table approval_policy_steps
 CREATE TABLE approval_policy_steps (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
     policy_id UUID NOT NULL,
     step_order INT NOT NULL CHECK (step_order BETWEEN 1 AND 20),
     step_kind TEXT NOT NULL DEFAULT 'APPROVE' CHECK (step_kind IN ('APPROVE','AGREE','REFERENCE')),
@@ -91,7 +91,7 @@ COMMENT ON COLUMN approval_policy_steps.co_head_rule IS 'pd:none — co-head con
 -- console-gate: audited-table approval_delegations
 CREATE TABLE approval_delegations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
     delegator_user_id UUID NOT NULL,
     delegate_user_id UUID NOT NULL,
     doc_classes TEXT[] NULL,

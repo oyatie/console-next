@@ -210,4 +210,43 @@ async fn approval_policy_versions_and_delegation_safety(pool: PgPool) {
         .await
         .unwrap();
     assert!(revoked.revoked_at.is_some());
+
+    // Tenant erase succeeds with populated head appointments, policies, steps, and delegations.
+    // rls-arming: ok owner-pool fixture seed
+    let emp_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO employees \
+         (org_id, company, name, source_filename, source_sheet, source_row, source_key) \
+         VALUES ($1, 'ACME', 'Head', 'erase-fixture.xlsx', 'People', 1, 'erase-head-1') RETURNING id",
+    )
+    .bind(org.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // rls-arming: ok owner-pool fixture seed
+    sqlx::query(
+        "INSERT INTO org_unit_head_appointments \
+         (org_id, target_kind, target_id, employee_id, head_role, valid_from, created_by) \
+         VALUES ($1, 'ORG_UNIT', $2, $3, 'PRIMARY', $4, $5)",
+    )
+    .bind(org.as_uuid())
+    .bind(Uuid::new_v4())
+    .bind(emp_id)
+    .bind(today)
+    .bind(admin.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    // rls-arming: ok owner-pool platform maintenance
+    sqlx::query("UPDATE organizations SET status = 'ARCHIVED' WHERE id = $1")
+        .bind(org.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    // rls-arming: ok owner-pool platform maintenance
+    let outcome: String = sqlx::query_scalar("SELECT platform_force_remove_organization($1)")
+        .bind(org.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(outcome, "removed");
 }

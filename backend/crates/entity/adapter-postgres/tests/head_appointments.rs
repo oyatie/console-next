@@ -183,7 +183,7 @@ async fn workplace_dual_write_and_known_at_omits_non_bitemporal_heads(owner: PgP
     assert_eq!(wp_node.heads.len(), 1);
     assert_eq!(wp_node.heads[0].employee_id, wp_head);
 
-    // Bitemporal known_at read omits non-bitemporal head appointments instead of leaking in-place updates.
+    // Bitemporal known_at read omits non-bitemporal head appointments instead of exposing in-place updates.
     let snapshot = store
         .org_structure_at(
             &actor,

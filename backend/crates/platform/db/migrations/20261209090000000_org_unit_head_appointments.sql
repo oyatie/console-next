@@ -4,7 +4,7 @@ SET LOCAL lock_timeout = '2s';
 
 CREATE TABLE org_unit_head_appointments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
     target_kind TEXT NOT NULL CHECK (target_kind IN ('ORG_UNIT', 'WORKPLACE')),
     target_id UUID NOT NULL,
     employee_id UUID NOT NULL,
