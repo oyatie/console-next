@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! A return and every head appointment change refresh open screens: each audit action
 //! these writers emit has a realtime topic.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
