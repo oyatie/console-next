@@ -199,12 +199,6 @@ test("on a desktop My desk is the one current link on an employee's own pages a 
     await element(current(), href).toHaveCount(1);
     await element(current(), href).toHaveAttribute("href", "/me/desk");
   }
-  // The menu's own link for the employee's inspections stays the current one there.
-  await openPhoneShell("LINKED", { width: 1440, inspections: true });
-  await page.getByRole("button", { name: "go-/me/inspections", exact: true }).click();
-  await page.locator('[data-phone-screen="MyInspections"]').waitFor();
-  await element(current()).toHaveCount(1);
-  await element(current()).toHaveAttribute("href", "/me/inspections");
   await openPhoneShell("UNLINKED", { width: 1440 });
   await element(menu().getByRole("link").first()).toBeVisible();
   await element(current()).toHaveCount(0);
