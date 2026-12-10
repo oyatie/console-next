@@ -15,6 +15,7 @@ import { canOpenOvertimeSettings, settingsViews, type SettingsView } from "../..
 import { useSettingsHostedLinks, type SettingsHostedLink } from "../../../shell/use-settings-views";
 import { QueryState } from "../../../lib/react/query-state";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
@@ -42,6 +43,8 @@ const ReasonCodesPanel = lazy(() => chunk(import("./policy-reasons-panel")).then
 const PolicySavedReceipt = lazy(() => chunk(import("./policy-reasons-panel")).then(m => ({ default: m.PolicySavedReceipt })));
 const RolloutPanel = lazy(() => chunk(import("./rollout-panel")).then(m => ({ default: m.RolloutPanel })));
 const SettingsSummaryStrip = lazy(() => chunk(import("./settings-summary-strip")).then(m => ({ default: m.SettingsSummaryStrip })));
+const ApprovalPoliciesPanel = lazy(() => chunk(import("./approval-policies-panel")).then(m => ({ default: m.ApprovalPoliciesPanel })));
+const ApprovalDelegationsPanel = lazy(() => chunk(import("./approval-delegations-panel")).then(m => ({ default: m.ApprovalDelegationsPanel })));
 
 export function SettingsHub() {
   const access = useQuery(myAccessQuery);
@@ -88,6 +91,7 @@ export function SettingsHubView({
   onSelectSection?: (section: SettingSectionId) => void;
 }) {
   const isDesktop = useIsDesktop();
+  const approvalPoliciesUi = useReleaseToggle("approval-policies-ui");
   const settings = useQuery({ ...settingsQuery, enabled: interactive && section !== "overview" });
   const [inspecting, setInspecting] = useState<InspectState | null>(null);
   const [dismissedSection, setDismissedSection] = useState<SettingSectionId | null>(null);
@@ -156,23 +160,31 @@ export function SettingsHubView({
       );
     }
     return (
-      <QueryState q={settings} inline own={() => t("settingsHub.unknown")}>
-        {(data) => (
+      <div className={s.stack}>
+        <QueryState q={settings} inline own={() => t("settingsHub.unknown")}>
+          {(data) => (
+            <Suspense fallback={null}>
+              <PolicyCategoryPanel
+                category={section}
+                entries={data.items}
+                canChange={data.can_change}
+                selectedKey={activeInspect?.entry.key}
+                onInspect={(entry) => {
+                  setDismissedSection(null);
+                  setInspecting({ entry, scopeEntityId: null });
+                }}
+                onEdit={(entry) => setEditing({ entry, scopeEntityId: null })}
+              />
+            </Suspense>
+          )}
+        </QueryState>
+        {section === "approvals" && approvalPoliciesUi && (
           <Suspense fallback={null}>
-            <PolicyCategoryPanel
-              category={section}
-              entries={data.items}
-              canChange={data.can_change}
-              selectedKey={activeInspect?.entry.key}
-              onInspect={(entry) => {
-                setDismissedSection(null);
-                setInspecting({ entry, scopeEntityId: null });
-              }}
-              onEdit={(entry) => setEditing({ entry, scopeEntityId: null })}
-            />
+            <ApprovalPoliciesPanel />
+            <ApprovalDelegationsPanel />
           </Suspense>
         )}
-      </QueryState>
+      </div>
     );
   };
 
