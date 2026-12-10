@@ -2,19 +2,26 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { beforeAll, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { changeQuery } from "../api";
 import { OrgChange } from "./org-change-record";
 import { unitsQuery } from "../../../reference/org/api";
 
+const toggleState = vi.hoisted(() => ({ orgChrome: false }));
+vi.mock("../../../lib/release-toggles", () => ({
+  useReleaseToggle: (name: string) => name === "org-chrome" && toggleState.orgChrome,
+}));
 vi.mock("../../../experience/dom", async original => ({
   ...await original<typeof import("../../../experience/dom")>(),
   useActiveExperienceId: () => "console",
 }));
 
 beforeAll(() => loadCatalog("ko"));
+beforeEach(() => {
+  toggleState.orgChrome = false;
+});
 type Detail = components["schemas"]["OrgChangeDetail"];
 const written: Detail = {
   id: "applied-change", code: "OC-2026-0001", kind: "REORG", status: "APPLIED",
@@ -75,4 +82,15 @@ test("until the replaced change is read, and for a change that replaces none, th
     expect(recordLinks(html)).toEqual([]);
     expect(html).toContain(t("approvals.related.title"));
   }
+});
+
+test("org-chrome toggle gates document kind label and state eyebrow", async () => {
+  const offHtml = await render(routed);
+  expect(offHtml).not.toContain(t("orgChange.docType", { kind: t("enum.orgChangeKind.REORG") }));
+  expect(offHtml).not.toContain(t("orgChange.docState", { status: t("enum.orgChangeStatus.IN_APPROVAL") }));
+
+  toggleState.orgChrome = true;
+  const onHtml = await render(routed);
+  expect(onHtml).toContain(t("orgChange.docType", { kind: t("enum.orgChangeKind.REORG") }));
+  expect(onHtml).toContain(t("orgChange.docState", { status: t("enum.orgChangeStatus.IN_APPROVAL") }));
 });

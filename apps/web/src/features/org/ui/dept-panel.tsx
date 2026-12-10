@@ -11,6 +11,7 @@ import { scheduledUnitChangesQuery } from "../api";
 import { get } from "../../../lib/query";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { UnitHistory } from "./unit-history";
 import { historyLines } from "../domain/tree";
 import { unitsQuery } from "../../../reference/org/api";
@@ -34,6 +35,7 @@ const route = getRouteApi("/app/org");
  */
 export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = false }: { place: Place; setup: boolean; onClose: () => void; as_of?: string; known_at?: string; readOnly?: boolean }) {
   const navigate = route.useNavigate();
+  const orgChrome = useReleaseToggle("org-chrome");
   const canEdit = useUnitEdit(setup, readOnly);
   const n = place.node;
   const detail = useQuery(get("/api/v1/org-units/{id}", { params: { path: { id: n.id } } }));
@@ -58,7 +60,7 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
       crumb={[...place.path, n.name]}
       icon={<Network size={18} aria-hidden />}
       title={n.name}
-      chips={<><Chip>{t("orgUnit.kind")}</Chip>{n.code && <span className={css.code}>{n.code}</span>}{as_of && <Chip>{t("orgStructure.asOf", { date: fmtDate(as_of) })}</Chip>}</>}
+      chips={<>{!orgChrome && <Chip>{t("orgUnit.kind")}</Chip>}{n.code && <span className={css.code}>{n.code}</span>}{as_of && <Chip>{t("orgStructure.asOf", { date: fmtDate(as_of) })}</Chip>}</>}
       anchors={[
         { id: "dept-basic", label: t("orgStructure.tab.basic") },
         ...(!readOnly ? [{ id: "dept-actions", label: t("orgStructure.tab.actions") }] : []),
