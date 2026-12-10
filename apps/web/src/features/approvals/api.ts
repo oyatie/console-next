@@ -140,7 +140,7 @@ export const approvalPages = (query: Omit<ApprovalQuery, "cursor">) => ({
   getNextPageParam: (last: ApprovalPage) => last.next_cursor ?? undefined,
 });
 
-export const fetchApprovalDocument = async (id: string): Promise<ApprovalDocument> => {
+const fetchApprovalDocument = async (id: string): Promise<ApprovalDocument> => {
   const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } } }));
   const name = (unitId?: string | null) => (unitId ? document.proposal_names?.[unitId] : undefined);
   const presented = present(document as unknown as WireApprovalDocument);
