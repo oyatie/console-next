@@ -5,7 +5,9 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
+import { modHint } from "../../../lib/mod-hint";
 import { todayKst } from "../../../lib/pure/today";
+import { useKeys } from "../../../lib/react/use-keys";
 import { useOnline } from "../../../lib/react/use-online";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -65,19 +67,18 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
     drafts > 0 && t("attendanceRecords.toolbar.unsaved", { count: drafts, refused: 0 }),
     note,
     store.problem && t(`attendanceRecords.drafts.${store.problem}`),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  ].filter(Boolean).join(" · ");
   const saveWhy = !online ? t("attendanceRecords.save.offline") : null;
+  const saveOffered = drafts > 0 && !board.error;
   const empty = board.data?.ledger.people === 0;
   const filterValue = search.unscheduled ? "unscheduled" : search.issues ? "issues" : "all";
   const modeValue = search.detail ? "detail" : "simple";
 
-  const saveButton = (
-    <Button size="sm" variant="primary" className={s.nowrap} onClick={() => setSave(true)}>
-      {t("attendanceRecords.toolbar.save")} <Kbd keys="⌘S" />
-    </Button>
-  );
+  const saveButton = <Button size="sm" variant="primary" className={s.nowrap} aria-keyshortcuts="Meta+S Control+S" onClick={() => setSave(true)}>{t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} /></Button>;
+  // Held while the button and its cap show, so the browser's Save never opens; it saves only from the board with no correction open.
+  useKeys(!empty && saveOffered && !saveWhy ? {
+    "attendanceDay.save": e => { if ((!open || open.mode === "view") && !(e.target instanceof Element && e.target.closest('[data-pane="record"]'))) setSave(true); },
+  } : {});
 
   const phaseLine = useAttendancePhaseLine();
   return (
@@ -131,7 +132,7 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
         ) : undefined,
         actions: !empty ? (
           <div className={s.scheduleTools}>
-            {drafts > 0 && !board.error ? (
+            {saveOffered ? (
               saveWhy ? (
                 <DisabledReason reason={saveWhy} control={p => <Button {...p} size="sm" variant="primary" className={s.nowrap}>{t("attendanceRecords.toolbar.save")}</Button>} />
               ) : (

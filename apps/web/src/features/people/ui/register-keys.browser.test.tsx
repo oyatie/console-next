@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, type Browser, type Page, platformFromAddress } from "../../../lib/browser-test";
 import { commitLabel } from "../../../ui/composer/actions";
 
 const [fixture] = Object.values(import.meta.glob<string>("./register-keys.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -21,14 +21,7 @@ beforeAll(async () => {
   await server.listen();
   browser = await chromium.launch();
   page = await browser.newPage();
-  // A test names a system in the address, and the page then reports it as a browser on that system would.
-  await page.addInitScript(() => {
-    const platform = new URLSearchParams(location.search).get("platform");
-    if (!platform) return;
-    Object.defineProperty(navigator, "platform", { value: platform });
-    // Chromium reports its own system here first, so the named one has to be the only one.
-    Object.defineProperty(navigator, "userAgentData", { value: undefined });
-  });
+  await platformFromAddress(page);
   await page.route("**/register-keys-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Register keys</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   // The hints are drawn before any read lands; every read answers with nothing registered.
   await page.route("**/api/v1/**", route => route.fulfill({ json: { items: [], entities: [], total: 0, limit: 100, offset: 0, next_cursor: null } }));
@@ -49,22 +42,65 @@ test.each(SYSTEMS)("on $platform the registration sheet shows $next to register 
   await element(sheet.getByRole("button", { name: commitLabel({ kind: "ONBOARD", mode: "apply", count: 1 }), exact: true }).locator("kbd")).toHaveText(close);
 });
 
-// The row's save column has no room for the wider cap: with it the table scrolls sideways at 1440 px. It keeps the cap it had.
-test.each(SYSTEMS)("on $platform the run's entry row keeps the ⌘↵ cap and is named with the word it shows", async ({ platform }) => {
+test.each(SYSTEMS)("on $platform the run's entry row shows $next to save and go on, and is named with the word it shows", async ({ platform, next }) => {
   await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=table&platform=${platform}`);
   const save = page.getByRole("button", { name: t("register.run.save"), exact: true });
-  await element(save.locator("kbd")).toHaveText("⌘↵");
-  // Speech input presses a control by the word on it; the test below checks the name holds this word in both catalogs.
+  await element(save.locator("kbd")).toHaveText(next);
+  // Speech input presses a control by the word on it; the test below checks the name starts with this word in both catalogs.
   await element(save).toContainText(t("register.run.submit"));
 });
 
-test("in both catalogs the row save's name holds the word it shows", async () => {
-  for (const lang of ["en", "ko"] as const) {
-    await loadCatalog(lang);
-    i18n.set(lang);
-    expect(t("register.run.save"), lang).toContain(t("register.run.submit"));
+// Speech input matches a spoken label against the start of the name (WCAG 2.5.3 advises the visible word first).
+test("in both catalogs the row save's name starts with the word it shows", async () => {
+  try {
+    for (const lang of ["en", "ko"] as const) {
+      await loadCatalog(lang);
+      i18n.set(lang);
+      expect(t("register.run.save").startsWith(t("register.run.submit")), lang).toBe(true);
+    }
+  } finally {
+    await loadCatalog("ko");
+    i18n.set("ko");
   }
 });
+
+// The Ctrl cap and the English word are the widest; the actions column is tightest at the table's least width, which 900 px reaches.
+const FIT_CASES = [1440, 992, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run", "case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
+test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with either cap ($at)", async ({ width, at }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const measure = async (platform: string) => {
+    await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?${at}&platform=${platform}`);
+    // The one button in a table row with a key cap is the entry row's save, in either catalog.
+    const save = page.locator("tr button:has(kbd)");
+    await save.locator("kbd").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    return save.evaluate(button => {
+      const row = button.closest("tr")!;
+      let frame = row.parentElement!;
+      while (getComputedStyle(frame).overflowX !== "auto") frame = frame.parentElement!;
+      const inside = (inner: Element, outer: Element) => {
+        const [a, b] = [inner.getBoundingClientRect(), outer.getBoundingClientRect()];
+        return a.left >= b.left - 0.5 && a.right <= b.right + 0.5;
+      };
+      const outside = [...row.querySelectorAll("td")].flatMap(td => [...td.querySelectorAll("input, select, button, kbd")]
+        .filter(control => !inside(control, td) || control.matches("kbd") && (!inside(control, control.closest("button")!) || control.scrollWidth > control.clientWidth))
+        .map(control => control.outerHTML.slice(0, 80)));
+      // 24 px is the least target size (WCAG 2.5.8); a field squeezed under it shows no text at all.
+      const narrow = [...row.querySelectorAll<HTMLElement>("input, select, button")].filter(control => control.offsetParent && control.getBoundingClientRect().width < 24).map(control => control.outerHTML.slice(0, 80));
+      return { cap: button.querySelector("kbd")!.textContent, outside, narrow, scroll: frame.scrollWidth - frame.clientWidth };
+    });
+  };
+  const mac = await measure("MacIntel");
+  const windows = await measure("Win32");
+  expect([mac.cap, windows.cap]).toEqual(["⌘↵", "Ctrl+↵"]);
+  expect(mac.outside).toEqual([]);
+  expect(windows.outside).toEqual([]);
+  expect([...mac.narrow, ...windows.narrow]).toEqual([]);
+  // At 900 px the frame is narrower than the table, so the columns are at their tightest.
+  if (width === 900) expect(mac.scroll).toBeGreaterThan(0);
+  expect(windows.scroll, `sideways scroll ${windows.scroll} px with Ctrl, ${mac.scroll} px with ⌘`).toBeLessThanOrEqual(mac.scroll);
+  await page.setViewportSize({ width: 1280, height: 720 });
+}, 30_000);
 
 // The finish button shows once a person is in the run.
 test.each(SYSTEMS)("on $platform the run page's finish button shows $close once a person is registered", async ({ platform, close }) => {

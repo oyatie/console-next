@@ -11,6 +11,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { todayKst } from "../../../lib/pure/today";
+import { modHint } from "../../../lib/mod-hint";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Button, Check } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
@@ -101,7 +102,7 @@ export function NoticeNewPage() {
           {(p) => <TextArea {...p} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />}
         </Field>
         <div className={s.actions}>{!gaps.events && <>
-          <Button variant="primary" aria-disabled={issue.isPending || undefined} onClick={submit}>{t("notice.new.title")}<Kbd keys="⌘↵" /></Button>
+          <Button variant="primary" aria-disabled={issue.isPending || undefined} onClick={submit}>{t("notice.new.title")}<Kbd keys={modHint("↵")} /></Button>
         </>}</div>
         </div>
       </Card>}

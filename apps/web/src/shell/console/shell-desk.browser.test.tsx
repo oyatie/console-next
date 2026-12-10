@@ -183,3 +183,24 @@ test("on a desktop a record tab's close and the new-tab button wait for its titl
   await element(close(standIn)).toBeVisible();
   await element(add).toBeVisible();
 });
+
+test("on a desktop My desk is the one current link on an employee's own pages a menu link does not hold, and an account with no employee record lights none", async () => {
+  const current = () => menu().locator('a[aria-current="page"]');
+  await openPhoneShell("LINKED", { width: 1440 });
+  // Each page waits for its own screen, so a check never passes on the page before it.
+  for (const [href, screen] of [[undefined, "Account"], ["/leave", "Leave"], ["/payslips", "Payslips"], ["/me/attendance", "MyAttendance"], ["/account/privacy", "Privacy"]] as const) {
+    if (href) await page.getByRole("button", { name: `go-${href}`, exact: true }).click();
+    await page.locator(`[data-phone-screen="${screen}"]`).waitFor();
+    await element(current(), href).toHaveCount(1);
+    await element(current(), href).toHaveAttribute("href", "/me/desk");
+  }
+  // The menu's own link for the employee's inspections stays the current one there.
+  await openPhoneShell("LINKED", { width: 1440, inspections: true });
+  await page.getByRole("button", { name: "go-/me/inspections", exact: true }).click();
+  await page.locator('[data-phone-screen="MyInspections"]').waitFor();
+  await element(current()).toHaveCount(1);
+  await element(current()).toHaveAttribute("href", "/me/inspections");
+  await openPhoneShell("UNLINKED", { width: 1440 });
+  await element(menu().getByRole("link").first()).toBeVisible();
+  await element(current()).toHaveCount(0);
+});
