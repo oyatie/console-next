@@ -200,10 +200,11 @@ async fn admit(
                     "reason_code: a rejection names its reason",
                 )
             };
-            let code = body
-                .reason_code
-                .as_deref()
-                .ok_or_else(|| KernelError::validation(missing_msg))?;
+            let code = body.reason_code.as_deref().ok_or_else(|| {
+                KernelError::validation(missing_msg)
+                    .with_code("reason_code_required")
+                    .with_field("reason_code")
+            })?;
             Some(
                 validate_reason_in_tx(
                     tx.as_mut(),

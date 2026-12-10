@@ -15,6 +15,9 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+/// Returns are a released action.
+const RETURNS: &str = "approvals,approvals-return-bulk-print";
+
 /// The first step's stored decision: (decision, reason_code, memo).
 async fn first_step(pool: &PgPool, id: Uuid) -> (String, Option<String>, Option<String>) {
     sqlx::query_as(
@@ -43,7 +46,7 @@ fn decision(document: &Value, decision: &str, extra: Value) -> Value {
 async fn an_offered_approval_is_decided_once_and_the_route_moves_on(pool: PgPool) {
     let (org, maker, checker) = fixtures::setup(&pool).await;
     let id = fixtures::document(&pool, org, maker, "OC-2026-0001").await;
-    let ctx = fixtures::ctx(&pool, org, checker, &["EXECUTIVE"], None).await;
+    let ctx = fixtures::released(&pool, org, checker, &["EXECUTIVE"], None, RETURNS).await;
     let uri = format!("/api/v1/approvals/org_change:{id}");
     let (status, first) = ctx.call("GET", &uri, None).await;
     assert_eq!(status, StatusCode::OK, "{first}");
@@ -260,11 +263,12 @@ async fn where_the_read_offers_nothing_the_decision_is_refused(pool: PgPool) {
     }
 
     // Return for supplement requires a reason code; without one it is refused.
-    let ctx = fixtures::ctx(&pool, org, checker, &["EXECUTIVE"], None).await;
+    let ctx = fixtures::released(&pool, org, checker, &["EXECUTIVE"], None, RETURNS).await;
     let (_, seen) = ctx.call("GET", &uri, None).await;
     let returned = decision(&seen, "RETURN", json!({}));
     let (status, body) = ctx.call("POST", &decide, Some(returned)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "reason_code_required", "{body}");
     assert_eq!(first_step(&pool, id).await.0, "PENDING");
 
     // A document that is no longer in approval offers nothing either.
