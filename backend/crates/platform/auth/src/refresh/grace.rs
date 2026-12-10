@@ -36,6 +36,9 @@ const SEED_BYTES: usize = 32;
 pub struct RefreshSuccessorKey(hmac::Key);
 
 impl RefreshSuccessorKey {
+    /// The message its master is keyed over; every other use of that master must not share a prefix with it.
+    pub const MASTER_MESSAGE: &'static [u8] = SUCCESSOR_KEY_INFO;
+
     /// HKDF-Expand (RFC 5869) of a uniformly random server master secret, which
     /// needs no extract step: one block, HMAC(master, info || 0x01).
     #[must_use]
