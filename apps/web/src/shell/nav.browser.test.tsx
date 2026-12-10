@@ -47,7 +47,7 @@ test("a pending tenant phase never flashes the operating rail", async () => {
     await element(banner).toHaveAttribute("aria-busy", "true");
     await element(banner.getByRole("link")).toHaveCount(0);
     release();
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.org"), t("shell.link.people"), t("shell.link.access")]);
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.people"), t("shell.link.org"), t("shell.link.access")]);
   } finally {
     release();
     await page.unroute("**/api/v1/users/me");
@@ -170,7 +170,7 @@ test("a setup save with a 1.5 s checklist read reveals its entry only on the nex
     expect(await page.evaluate(() => window.__shifts ?? [])).toEqual([]);
     await element(rail.getByRole("link")).toHaveText(entries);
     await rail.getByRole("link", { name: t("shell.link.org"), exact: true }).click();
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.org"), t("shell.link.people"), t("shell.link.access")]);
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.people"), t("shell.link.org"), t("shell.link.access")]);
   } finally {
     await page.unroute("**/api/v1/users/me");
     await page.unroute("**/api/v1/onboarding/checklist");
@@ -227,7 +227,7 @@ test("a pending SETUP checklist waits before showing current entries", async () 
     expect(bone!.width).toBeGreaterThan(0);
     await element(rail.getByRole("link")).toHaveCount(0);
     release();
-    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.org"), t("shell.link.people"), t("shell.link.access")]);
+    await element(rail.getByRole("link")).toHaveText([t("shell.link.todo"), t("shell.link.people"), t("shell.link.org"), t("shell.link.access")]);
   } finally {
     release();
     await page.unroute("**/api/v1/users/me");

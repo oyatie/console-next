@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRouter } from "@tanstack/react-router";
+import { ShieldCheck, Wallet } from "lucide-react";
 import { expect, test } from "vitest";
 import type { AccessEffective } from "../reference/authz/api";
 import { accessRefusal } from "../reference/authz/domain/access";
@@ -60,11 +61,11 @@ test("an evidence-only reader can enter Audit through the served vault", () => {
 
 test.each([
   { viewer: "a full admin", held: admin, at: live(),
-    bar: ["/", "/approvals", "/org", "/people", "/attendance", "/payroll", "/statutory", "/settings"] },
+    bar: ["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/settings"] },
   { viewer: "an HR reader at DEPARTMENT", held: access("hr_basic", "view", "DEPARTMENT"), at: live(),
-    bar: ["/", "/approvals", "/people", "/settings"] },
+    bar: ["/", "/people", "/approvals", "/settings"] },
   { viewer: "a tenant-wide pay reader", held: access("pay", "view"), at: live(),
-    bar: ["/", "/approvals", "/payroll"] },
+    bar: ["/", "/payroll", "/approvals"] },
   { viewer: "an approver, employee or unlinked account with no grants", held: noGrants, at: live(),
     bar: ["/", "/approvals"] },
   { viewer: "a support approver with no grants", held: noGrants, support: true, at: live(),
@@ -72,11 +73,11 @@ test.each([
   { viewer: "an admin in SETUP with checklist targets", held: admin, at: live("SETUP", ["/org/entities/new", "/access/roles/new"]),
     bar: ["/", "/org", "/access"] },
   { viewer: "an admin in SETUP with the default targets", held: admin, at: live("SETUP"),
-    bar: ["/", "/org", "/people", "/access"] },
+    bar: ["/", "/people", "/org", "/access"] },
   { viewer: "an admin in SETUP with no targets", held: admin, at: live("SETUP", []),
     bar: ["/"] },
   { viewer: "a full admin whose modules read is refused", held: admin, at: context(),
-    bar: ["/", "/org", "/people", "/attendance", "/statutory", "/settings"] },
+    bar: ["/", "/people", "/org", "/attendance", "/statutory", "/settings"] },
   { viewer: "a full admin whose modules read faulted", held: admin, at: { ...context(), modules: null },
     bar: ["/", "/settings"] },
 ])("navigation entries per viewer: $viewer", ({ held, support = false, at, bar }) => {
@@ -97,20 +98,24 @@ test("an unavailable modules read retains setup and operating behavior", () => {
 });
 
 test("SETUP follows non-blocked checklist targets, with safe destinations on a refused read", () => {
-  expect(top(menu("/", "SETUP", ["/org", "/people", "/access"]))).toEqual(["/", "/org", "/people", "/access"]);
+  expect(top(menu("/", "SETUP", ["/org", "/people", "/access"]))).toEqual(["/", "/people", "/org", "/access"]);
   expect(top(menu("/", "SETUP", ["/org/entities/new", "/access/roles/new"]))).toEqual(["/", "/org", "/access"]);
   expect(top(menu("/", "SETUP", undefined, access("org", "view")))).toEqual(["/", "/org"]);
-  expect(top(menu("/", "SETUP", undefined))).toEqual(["/", "/org", "/people", "/access"]);
+  expect(top(menu("/", "SETUP", undefined))).toEqual(["/", "/people", "/org", "/access"]);
   expect(top(menu("/", "SETUP", []))).toEqual(["/"]);
 });
 
-test("OPERATING has at most ten entries, distinct icons and no standalone subviews", () => {
-  const groups = menu();
-  expect(top(groups)).toEqual(["/", "/org", "/people", "/attendance", "/statutory", "/settings"]);
+test("OPERATING uses one group in board order with distinct icons and no standalone subviews", () => {
+  const groups = tenantNav(admin, routes, false, live());
+  expect(top(groups)).toEqual(["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/settings"]);
   expect(top(groups).length).toBeLessThanOrEqual(10);
-  expect(groups.length).toBeLessThanOrEqual(3);
-  const icons = groups.flatMap(g => g.links.map(l => l.icon));
+  expect(groups).toHaveLength(1);
+  const entries = groups[0]!.links;
+  const icons = entries.map(l => l.icon);
   expect(new Set(icons).size).toBe(icons.length);
+  expect(entries.find(l => l.to === "/payroll")?.icon).toBe(Wallet);
+  const auditFallback = tenantNav(noGrants, routes, true, live()).flatMap(g => g.links).find(l => l.to === "/audit/support-access");
+  expect(auditFallback?.icon).toBe(ShieldCheck);
   expect(top(tenantNav(admin, routes, true, context()))).toHaveLength(6);
 });
 

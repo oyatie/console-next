@@ -135,7 +135,7 @@ test("the menu waits for the served destinations' first answer and draws once, w
     expect(seen.at(-1)).toEqual({ state: "loading", links: [] });
     await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "served_integrity_findings", permission: "full" }] }) });
     render();
-    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/approvals", "/people", "/audit/findings"] });
+    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/people", "/approvals", "/audit/findings"] });
   } finally {
     locationState.pathname = "/account";
     session.set(null);

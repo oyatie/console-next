@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Building, Building2, ClipboardCheck, Clock, FileText, Home, KeyRound, ScrollText, Settings, Users, type LucideIcon } from "lucide-react";
+import { Building, Building2, ClipboardCheck, Clock, Home, KeyRound, ScrollText, Settings, ShieldCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { StaticDataRouteOption } from "@tanstack/react-router";
 import type { MessageId } from "@console/i18n";
 import type { AllPaths } from "@console/api/pending";
@@ -20,18 +20,12 @@ type NavContext = { served?: readonly ServedCapability[]; evidenceVault?: boolea
 export const TENANT_NAV: readonly NavHub[] = [
   { hub: "shell.hub.work", links: [
     { to: "/", label: "shell.link.todo", icon: Home, countKey: "inbox", views: [{ to: "/inbox" }, { to: "/people/requests" }] },
-  ] },
-  { hub: "shell.hub.approvals", links: [
-    { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },
-  ] },
-  { hub: "shell.hub.people", links: [
-    { to: "/org", label: "shell.link.org", icon: Building2, module: "org" },
     { to: "/people", label: "shell.link.people", icon: Users, module: "people", views: [{ to: "/team" }, { to: "/people/appointments" }] },
+    { to: "/org", label: "shell.link.org", icon: Building2, module: "org" },
     { to: "/attendance", label: "shell.link.attendance", icon: Clock, module: "attendance" },
-    { to: "/payroll", label: "shell.link.payroll", icon: FileText, module: PAYROLL_MODULE, requireReadiness: true },
+    { to: "/payroll", label: "shell.link.payroll", icon: Wallet, module: PAYROLL_MODULE, requireReadiness: true },
+    { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },
     { to: "/statutory", label: "shell.link.statutory", icon: ScrollText, module: "statutory" },
-  ] },
-  { hub: "shell.hub.admin", links: [
     { to: "/access", label: "shell.link.access", icon: KeyRound, module: "access", setupOnly: true },
     { to: "/settings", label: "shell.link.settings", icon: Settings, supportApproval: true, views: SETTINGS_NAV_VIEWS },
   ] },
@@ -62,10 +56,10 @@ export function tenantNav(access: AccessEffective | undefined, routes: Routes, s
     const need = routes[link.to]?.options.staticData?.access;
     const allowedPrimary = hasPrimary && (need === "signed-in" || !!need && accessRefusal(access, need, served) === null);
     if (allowedPrimary) return [link];
-    if (auditFallback) return [{ ...link, to: "/audit/support-access", label: "shell.link.audit", views: undefined }];
-    if (vaultFallback) return [{ ...link, to: "/audit/evidence", label: "shell.link.audit", views: undefined }];
-    if (findingsFallback) return [{ ...link, to: "/audit/findings", label: "shell.link.audit", views: undefined }];
-    if (consentsFallback) return [{ ...link, to: "/audit/location-consents", label: "shell.link.audit", views: undefined }];
+    if (auditFallback) return [{ ...link, to: "/audit/support-access", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
+    if (vaultFallback) return [{ ...link, to: "/audit/evidence", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
+    if (findingsFallback) return [{ ...link, to: "/audit/findings", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
+    if (consentsFallback) return [{ ...link, to: "/audit/location-consents", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
     return [];
   };
   return TENANT_NAV.map(g => ({ ...g, links: g.links.flatMap(expand) })).filter(g => g.links.length);
