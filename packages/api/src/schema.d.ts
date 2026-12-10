@@ -4869,7 +4869,7 @@ export interface paths {
         /**
          * Plan every candidate row against the live roster without writing employees
          * @description BW-10 6: one planned row per candidate row — insert, update (field diff), unchanged, excluded (BW-07 import_exclude reason), refused (refusal_code, refusal_field) or unresolved_identity (candidates). Identity is the employee number only; a row without one that resembles people on file waits for an identity pick. MR-7: a unit name that binds no unit is never a question that blocks apply: the person comes in as unplaced (unit_name keeps the name); a new current person is placed at the workplace of their unit, else of the workplace text (workplace_name when it names none; a unit and a text that disagree are refused workplace_conflict); the employment type creates the employment profile (a code as is, a label through employment_type_map; unmapped is deferred value_map) and fills an empty one of a person on file (a different one is deferred correction). Apply records every change to a person on file in the BW-18 correction ledger (reason_code IMPORT_APPLY, import_run_id), and a replayed apply completes what an interrupted one left, never twice. Call again with decisions until unsettled_rows is 0; each call replaces the stored plan and its dry_run_digest.
-         *     IMPORT-2 (decisions #25, #26): identity is the employee number (or an alias of an earlier employee number), then the resident registration number keyed hash, then namesakes as candidates only (matched_by); an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
+         *     IMPORT-2 (decisions #25, #26): identity is the employee number (or an alias of an earlier employee number), then the resident or alien registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are candidates only when their stored number does not differ; an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file (field rrn). The hire date is optional: a new person without one comes in flagged (new_person.data_health_flags missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file's hire date is deferred to a correction. A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
          *     BE-MIG (walkthrough W02, W03, W05) — employment type labels with one meaning map without asking (정규/정규직/상용 → REGULAR, 계약/계약직/기간제 → CONTRACT, 일용 → DAILY …; listed in auto_mapped, overridable); any other label is a blocking employment_type_unmapped item (choices — the likely code first, then every code; null leaves it empty, counted in employment_type_empty_rows). A unit or workplace text that binds nothing exactly gets candidates (whitespace, width, separators, 공장/지점 (factory/branch)-style suffixes, the last segment of a path) — offered, never bound; the people come in as unplaced, counted in unplaced. Dates also read 2011년 4월 10일. A group_exclusions answer leaves out every row with that refusal (review.groups lists them). 409 apply_in_progress while the run's apply job runs; 422 import_row_limit over import.apply.max_rows.
          */
         post: operations["dryRunEmployeeImport"];
@@ -22277,8 +22277,11 @@ export interface components {
                     /** Format: date */
                     expected_return_date?: string;
                 };
-                /** Format: date */
-                hire_date: string;
+                /**
+                 * Format: date
+                 * @description null: the file gave none; the person comes in flagged missing_hire_date (data_health_flags).
+                 */
+                hire_date: string | null;
                 /** Format: date */
                 exit_date?: string | null;
                 /** Format: date */
@@ -22321,6 +22324,8 @@ export interface components {
                  * @enum {string}
                  */
                 id_type?: "RRN" | "ARC" | "DOMESTIC_RESIDENCE" | "NOT_ISSUED";
+                /** @description Non-blocking gaps the person comes in with, to fill in later. */
+                data_health_flags?: string[];
             };
             refusal_code?: string;
             refusal_field?: string;
@@ -43902,6 +43907,13 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            /** @description import_rrn_unavailable — the upload could not encrypt the file's registration numbers, so none were kept; read the file again once encryption is available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getEmployeeImportReconcile: {

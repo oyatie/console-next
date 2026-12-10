@@ -62,3 +62,18 @@ test("canRecordRowIdentifier matches RRN refusals and PRE_HIRE NOT_ISSUED rows",
   const mod11Item = { id: "m11", reason: "rrn_mod11_invalid", blocking: true, sheet: "S1", rows: 1 } as ReviewItem;
   expect(canRecordRowIdentifier(mod11Item, activeRrn)).toBe(true);
 });
+
+test("a refusal fixed by one mapped cell is repaired in place, and a missing registration number is recorded", () => {
+  const base: Omit<ReviewItem, "reason"> = { id: "x", blocking: true, sheet: "S1", row: 3, rows: 1, resolution: { decision: "exclusions", key: "S1:3", choices: [] } };
+  const fields = (["exit_date_required", "leave_start_required", "leave_return_required", "status_conflict"] as const).map((reason) =>
+    repairableCellField({ ...base, reason, field: { exit_date_required: "exit_date", leave_start_required: "leave_start_date", leave_return_required: "leave_return_date", status_conflict: "employment_status" }[reason] }));
+  expect(fields).toEqual(["exit_date", "leave_start_date", "leave_return_date", "employment_status"]);
+  // A refusal that a cell cannot settle keeps only its exclusion.
+  expect(repairableCellField({ ...base, reason: "duplicate_in_file", field: "rrn" })).toBeNull();
+  expect(repairableCellField({ ...base, reason: "identity_mismatch", field: "name" })).toBeNull();
+  const missingHire = { ...base, reason: "missing_hire_date", blocking: false, field: "hire_date", resolution: { decision: "cells", key: "S1:3", choices: [] } } as ReviewItem;
+  expect(repairableCellField(missingHire)).toBe("hire_date");
+  const row = { source_key: "S1:3", sheet: "S1", row: 3, name: "Synthetic", outcome: "refused", refusal_code: "identity_number_required", refusal_field: "rrn" } as unknown as ImportRow;
+  expect(canRecordRowIdentifier({ ...base, reason: "identity_number_required", field: "rrn" }, row)).toBe(true);
+  expect(canRecordRowIdentifier(undefined, row)).toBe(true);
+});
