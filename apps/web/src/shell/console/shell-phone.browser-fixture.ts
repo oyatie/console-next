@@ -50,8 +50,12 @@ export async function phoneShellFixture() {
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         // ?cold opens with no session, as a reload does, so the shell restores it through the refresh the test answers.
-        // ?operator opens as a platform operator.
-        if (location.search.includes('cold')) configure(webPlatform); else session.set(location.search.includes('operator') ? ${JSON.stringify(OPERATOR)} : ${JSON.stringify(TOKEN)});
+        // ?operator opens as a platform operator, through the web adapter as the app does: a tenant request the client
+        // refuses unsent goes to the page's error beacon, which records it in refusedTenantReads.
+        const operator = location.search.includes('operator');
+        if (operator) window.consoleErrorBeacon = { refused: (name, path) => (window.refusedTenantReads ??= []).push(path) };
+        if (operator || location.search.includes('cold')) configure(webPlatform);
+        if (!location.search.includes('cold')) session.set(operator ? ${JSON.stringify(OPERATOR)} : ${JSON.stringify(TOKEN)});
         const h = React.createElement;
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         function Screen({ title }) {

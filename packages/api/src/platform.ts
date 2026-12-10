@@ -28,6 +28,8 @@ export type Platform = {
    * the token (React Native): refresh() then runs `fn` directly.
    */
   withRefreshLock?<T>(fn: () => Promise<T>): Promise<T>;
+  /** Reports a tenant route request a platform session made, which the client refused unsent (a client bug). */
+  refused?(path: string): void;
 };
 
 /** How a `get` runs: `conditional` waits for the person to pick a passkey from the field's autofill (decisions #33). */

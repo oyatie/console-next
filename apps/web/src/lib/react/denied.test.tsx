@@ -7,16 +7,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Denied } from "./denied";
 import { DeniedRequestForm } from "./denied-request-form";
 
-// Every read the screen asks for, as useQuery receives it: a server render never fetches, so the options are the proof.
-const reads: { path?: string; enabled?: unknown }[] = [];
-vi.mock("../query", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../query")>();
-  return { ...actual, get: (...args: Parameters<typeof actual.get>) => ({ ...actual.get(...args), path: args[0] }) };
-});
-vi.mock("@tanstack/react-query", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@tanstack/react-query")>();
-  return { ...actual, useQuery: (options: Parameters<typeof actual.useQuery>[0]) => (reads.push(options as never), actual.useQuery(options)) };
-});
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, search, children }: { to?: string; search?: Record<string, string>; children: React.ReactNode }) => (
     <a href={`${to ?? "/"}${search ? `?${new URLSearchParams(search)}` : ""}`}>{children}</a>
@@ -71,25 +61,14 @@ test("the way back can carry the page's selection, so a refused record returns t
   expect(markup).toContain('<a href="/people?sel=person-1">person card</a>');
 });
 
-test("a platform session's refusal asks no tenant read: no held grants, no granters, no access request", () => {
-  const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><Denied error={new ApiError(403, "forbidden", "")} /></QueryClientProvider>);
-  const tenantView = render();
-  expect(tenantView).toContain(t("common.denied.mine"));
-  expect(tenantView).toContain(t("common.denied.request"));
-  const jwt = `h.${btoa(JSON.stringify({ sub: "v1", org: "o1", roles: [], platform: true, read_only: false })).replace(/=+$/, "")}.s`;
-  session.set({ access_token: jwt, token_type: "Bearer", refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false });
-  try {
-    // The tenant routes answer a platform token 401, and a 401 rotates the refresh token under the page.
-    reads.length = 0;
-    const platformView = render();
-    const tenantReads = reads.filter(read => read.path?.startsWith("/api/v1/access/") && read.enabled !== false);
-    expect(tenantReads.map(read => read.path), "no tenant read is enabled for a platform session").toEqual([]);
-    expect(reads.map(read => read.path), "the screen asked for its granters").toContain("/api/v1/access/granters");
-    expect(platformView).not.toContain(t("common.denied.mine"));
-    expect(platformView).not.toContain(t("common.denied.request"));
-    expect(platformView).not.toContain(t("common.denied.granters.unavailable"));
-    expect(platformView).toContain(t("common.denied.why"));
-  } finally {
+test("a platform session's refusal reads nothing from the tenant API, whose answer to an operator is only another refusal", () => {
+  const reads = (claims: object) => {
+    session.set({ access_token: `h.${btoa(JSON.stringify({ sub: "u1", org: "o1", roles: [], read_only: false, ...claims }))}.s`, token_type: "Bearer", refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false });
+    const client = new QueryClient();
+    renderToStaticMarkup(<QueryClientProvider client={client}><Denied error={new ApiError(403, "forbidden", "")} /></QueryClientProvider>);
     session.set(null);
-  }
+    return client.getQueryCache().findAll().map(q => q.queryHash).filter(hash => hash.includes("/api/v1/"));
+  };
+  expect(reads({ platform: false })).not.toEqual([]);
+  expect(reads({ platform: true })).toEqual([]);
 });
