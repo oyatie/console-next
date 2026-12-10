@@ -35,6 +35,8 @@ export const koAccessPolicies: Record<keyof typeof enAccessPolicies, string> = {
   "accessPolicies.draft.validated": "정책 초안 검증을 완료했습니다.",
   "accessPolicies.draft.submitted": "정책 초안 검토를 요청했습니다.",
   "accessPolicies.draft.reviewed": "정책 초안 검토 결정을 기록했습니다.",
+  "accessPolicies.draft.generatedPolicy": "생성된 Cedar 정책",
+  "accessPolicies.draft.validationErrors": "검증 오류",
   "accessPolicies.sim.subjectUser": "대상 계정 ID",
   "accessPolicies.sim.resourceId": "대상 자원 ID",
   "accessPolicies.sim.result": "판정 결과: {effect}",
