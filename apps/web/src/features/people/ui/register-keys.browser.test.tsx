@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, type Browser, type Page, platformFromAddress } from "../../../lib/browser-test";
 import { commitLabel } from "../../../ui/composer/actions";
 
 const [fixture] = Object.values(import.meta.glob<string>("./register-keys.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -21,14 +21,7 @@ beforeAll(async () => {
   await server.listen();
   browser = await chromium.launch();
   page = await browser.newPage();
-  // A test names a system in the address, and the page then reports it as a browser on that system would.
-  await page.addInitScript(() => {
-    const platform = new URLSearchParams(location.search).get("platform");
-    if (!platform) return;
-    Object.defineProperty(navigator, "platform", { value: platform });
-    // Chromium reports its own system here first, so the named one has to be the only one.
-    Object.defineProperty(navigator, "userAgentData", { value: undefined });
-  });
+  await platformFromAddress(page);
   await page.route("**/register-keys-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Register keys</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   // The hints are drawn before any read lands; every read answers with nothing registered.
   await page.route("**/api/v1/**", route => route.fulfill({ json: { items: [], entities: [], total: 0, limit: 100, offset: 0, next_cursor: null } }));

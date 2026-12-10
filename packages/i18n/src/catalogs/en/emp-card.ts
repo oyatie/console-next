@@ -258,7 +258,7 @@ export const enEmpCard = {
   "empCard.quick.sending": "Saving {field} · shown with the new value meanwhile",
   "empCard.quick.done": "Saved {field} · kept in history",
   "empCard.quick.failed": "Could not save {field} · the value is unchanged",
-  "empCard.quick.undo": "Undo ⌘Z",
+  "empCard.quick.undo": "Undo",
   "empCard.quick.dismiss": "Close",
   "empCard.quick.tick": "Saving",
   "empCard.denied.crumb": "Record",

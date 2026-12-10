@@ -99,19 +99,26 @@ Known gaps:
   `useSingleKeys`, so with single keys off the button neither announces nor shows `/`, and the change applies at
   once, from the switch in this tab or from another tab. The other controls that set `aria-keyshortcuts` (the
   Classic search button and the structure chart's help button) hold no `Kbd` from this module.
-- `keys` is not adapted to the platform. A caller that passes the Command glyph shows it on every system.
-  A caller can pick the text first with `modHint` (`lib/mod-hint`), which passes the page's navigator to `modChord`
-  (`lib/pure/keys`). It puts `⌘` before the rest of the chord on an Apple system and `Ctrl+` on any other, so `⇧↵`
-  reads `⌘⇧↵` or `Ctrl+⇧↵`. These callers do: the commit of `Composer`; under `features/people/ui`, the register
-  sheet's second commit, the register run's finish button and the save in its entry row
-  (`register-run-table.tsx`), and in the Console look the register sheet's register button
-  (`register-console-footer.tsx`) and
-  the register run's finish and register buttons (`register-run-console.tsx`); under `features/attendance/ui`, the
-  month tab's save (`month-tab.tsx`, and `month-console-view.tsx` in the Console look); and the Console status bar's
-  search cap (`shell/console/shell.tsx`). `register-keys.browser.test.tsx` checks the register hints on Windows and
-  on a Mac in both looks, and that the wider caps stay inside their buttons at 390 px and 1440 px. The entry row's
-  save column is sized for `Ctrl+↵` at the table's least width; the same file checks that every control of the row
-  stays inside its cell with either cap, at 1440 px and at 900 px.
+- `keys` is not adapted to the platform; the caller picks the text. Every caller that shows a Command or Control
+  chord takes it from `modHint` (`lib/mod-hint`), which passes the page's navigator to `modChord` (`lib/pure/keys`).
+  It puts `⌘` before the rest of the chord on an Apple system and `Ctrl+` on any other, so `⇧↵` reads `⌘⇧↵` or
+  `Ctrl+⇧↵`. `apps/web/src/lib/mod-hint.test.ts` fails on any string, template or JSX text under `apps/web/src` or
+  `packages/i18n/src`, tests aside, that writes `⌘` itself, outside `modChord`. The callers: the commit of
+  `Composer`; under `features/people/ui`, the register sheet's second commit, the register run's finish button and
+  the save in its entry row (`register-run-table.tsx`), the renew, grid and notice pages' commits in both looks
+  (`renew-page.tsx`, `renew-console.tsx`, `grid-page.tsx` with its paste, `grid-console.tsx`, `notice-new-page.tsx`,
+  `notice-new-console.tsx`), the exit tile of the personnel-act menu (`lifecycle-menu.tsx`, through `ActionGrid`,
+  whose chords take Command or Control), the quick edit's undo (`use-quick.tsx`), and in the Console look the
+  register sheet's register button (`register-console-footer.tsx`) and the register run's finish and register buttons
+  (`register-run-console.tsx`); under `features/attendance/ui`, the month tab's save (`month-tab.tsx`, and
+  `month-console-view.tsx` in the Console look) and the Console day board's save (`day-console-view.tsx`, bound to
+  Command or Control+S while the save is offered); the Console status bar's search cap (`shell/console/shell.tsx`); and
+  the chips gallery. The people key map is drawn with the other `Kbd`: its entries write `Mod+` and `people-jump.tsx`
+  names the key through `modHint`. `register-keys.browser.test.tsx` checks the register hints on Windows and on a Mac
+  in both looks, and that the wider caps stay inside their buttons at 390 px and 1440 px. The entry row's save column
+  is sized for `Ctrl+↵` at the table's least width; the same file checks that every control of the row stays inside
+  its cell with either cap, at 1440 px and at 900 px. The browser tests of `ActionGrid`, the people key map and the
+  Console day board check their caps and chords on Windows and on a Mac.
 - There are two components with this name. `ui/record/record-section.tsx` exports another `Kbd`, which takes `k`
   instead of `keys` and has its own, smaller look in `record.module.css`. Outside tests and gallery files,
   thirteen files import each of them. This page documents the one in `ui/kbd`.

@@ -5,7 +5,9 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
+import { modHint } from "../../../lib/mod-hint";
 import { todayKst } from "../../../lib/pure/today";
+import { useKeys } from "../../../lib/react/use-keys";
 import { useOnline } from "../../../lib/react/use-online";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -73,11 +75,9 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
   const filterValue = search.unscheduled ? "unscheduled" : search.issues ? "issues" : "all";
   const modeValue = search.detail ? "detail" : "simple";
 
-  const saveButton = (
-    <Button size="sm" variant="primary" className={s.nowrap} onClick={() => setSave(true)}>
-      {t("attendanceRecords.toolbar.save")} <Kbd keys="⌘S" />
-    </Button>
-  );
+  const saveButton = <Button size="sm" variant="primary" className={s.nowrap} onClick={() => setSave(true)}>{t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} /></Button>;
+  // Bound only while the save is offered, so the chord does nothing the button could not.
+  useKeys(!empty && drafts > 0 && !board.error && !saveWhy ? { "attendanceDay.save": () => setSave(true) } : {});
 
   const phaseLine = useAttendancePhaseLine();
   return (
