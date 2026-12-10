@@ -11,12 +11,11 @@ export const TENANT_AUTH = ["POST /api/v1/auth/admin/otp/issue", "POST /api/v1/a
 export const PLATFORM_V1 = ["GET /api/v1/onboarding/terms"];
 /**
  * The /api/v1 routes the app fetches outside authFetch, so its guard never sees them, named so that no reader takes them
- * for tenant routes. The event stream and its socket resolve either tier's reader; the error beacon, the release toggles
- * and the public status reads need no token. Nothing in the app reads this list, so it stays out of the bundle.
+ * for tenant routes. The event stream and its socket resolve either tier's reader; the error beacon and the release
+ * toggles need no token. Nothing in the app reads this list, so it stays out of the bundle.
  */
 export const FETCHED_DIRECTLY = [
   "GET /api/v1/events", "GET /api/v1/ws", "POST /api/v1/client-errors", "GET /api/v1/release-toggles",
-  "GET /api/v1/status/events", "GET /api/v1/status/evidence",
 ];
 
 /** Whether authFetch may send this /api/v1 request for a platform token. */
