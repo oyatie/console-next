@@ -1763,6 +1763,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approval-delegations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List approval delegations
+         * @description Returns the caller's own delegations, or all tenant delegations for settings managers.
+         */
+        get: operations["listApprovalDelegations"];
+        put?: never;
+        /**
+         * Create an approval delegation
+         * @description Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user (but not to themselves). Bounded by approval.delegation.max_days and policy allow_delegation.
+         */
+        post: operations["createApprovalDelegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approval-delegations/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an active approval delegation
+         * @description Delegators may revoke their own delegations; settings managers may revoke any tenant delegation.
+         */
+        post: operations["revokeApprovalDelegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approval-inbox/bulk-tasks": {
         parameters: {
             query?: never;
@@ -1776,6 +1820,46 @@ export interface paths {
          */
         get: operations["listBulkApprovalInbox"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approval-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List active approval policies for all document classes
+         * @description Returns the active approval policy version for each document class, filling code defaults for unconfigured classes.
+         */
+        get: operations["listApprovalPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approval-policies/{doc_class}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save a new active approval policy version for a document class
+         * @description Deactivates the prior policy version and inserts version + 1 with ordered route steps.
+         */
+        put: operations["saveApprovalPolicy"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1797,6 +1881,26 @@ export interface paths {
         get: operations["listApprovalDocuments"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/bulk-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide multiple approval documents in one batch
+         * @description Enforces tenant bulk-approval and step-up policy independently per item. Ineligible or step-up-required items return REFUSED without aborting valid items in the batch. Each valid item executes through the same single-document decision command and audit trail.
+         */
+        post: operations["bulkDecideApprovalDocuments"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1834,7 +1938,7 @@ export interface paths {
         put?: never;
         /**
          * Decide the step of an approval document that awaits the caller
-         * @description An adapter over the source's own decision command (org change: decideOrgChangeApprovalStep), taken only where the document read offered my_actions.kind approve. Hidden and absent documents return the read's not_found first. A seen_fingerprint that no longer matches, or a source version that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. The source command then re-checks authority, separation of duties and step order and answers with its own codes. REJECT requires a reason_code of the org_change_reject catalog, with a note where the code requires one; the note and the opinion are both kept in the step's memo. RETURN is 422: no source takes a return yet. A repeated Idempotency-Key answers 409 command_applied.
+         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key answers 409 command_applied.
          */
         post: operations["decideApprovalDocument"];
         delete?: never;
@@ -11792,6 +11896,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/org-heads/{appointmentId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End an active org-unit or workplace head appointment */
+        post: operations["endOrgHeadAppointment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/org-structure": {
         parameters: {
             query?: never;
@@ -12116,6 +12237,24 @@ export interface paths {
          * @description Creates a DRAFT org change (kind REORG) with RENAME_ORG_UNIT and/or MOVE_ORG_UNIT.
          */
         patch: operations["draftUpdateOrgUnit"];
+        trace?: never;
+    };
+    "/api/v1/org-units/{id}/heads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active and historical head appointments of an org unit */
+        get: operations["listOrgUnitHeads"];
+        put?: never;
+        /** Appoint a primary, co-head, or dated acting head for an org unit */
+        post: operations["appointOrgUnitHead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/p1-dispatches/{dispatchId}": {
@@ -16281,6 +16420,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workplaces/{workplaceId}/heads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active and historical head appointments of a workplace */
+        get: operations["listWorkplaceHeads"];
+        put?: never;
+        /** Appoint a primary, co-head, or dated acting head for a workplace */
+        post: operations["appointWorkplaceHead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workplaces/{workplaceId}/insurance": {
         parameters: {
             query?: never;
@@ -17544,6 +17701,22 @@ export interface components {
             items: components["schemas"]["AccessGrant"][];
             operation_id: components["schemas"]["Uuid"];
         };
+        AppointHeadRequest: {
+            /** Format: uuid */
+            employee_id: string;
+            /** @enum {string} */
+            head_role: "PRIMARY" | "CO_HEAD" | "ACTING";
+            /** Format: date */
+            valid_from?: string | null;
+            /**
+             * Format: date
+             * @description Inclusive end date; required when head_role is ACTING.
+             */
+            valid_to?: string | null;
+            /** Format: uuid */
+            acting_for_appointment_id?: string | null;
+            note?: string | null;
+        };
         AppointmentNotice: components["schemas"]["AppointmentNoticeSummary"] & {
             note: string | null;
             lines: components["schemas"]["AppointmentNoticeLine"][];
@@ -17582,6 +17755,28 @@ export interface components {
             issued_at: string;
             line_count: number;
         };
+        ApprovalBulkDecisionRequest: {
+            items: {
+                /** @description Canonical source-prefixed approval document ID. */
+                id: string;
+                /** @description Seen revision integer of the document. */
+                revision: number;
+                /** @enum {string} */
+                decision: "APPROVE" | "REJECT" | "RETURN";
+                reason_code?: string | null;
+                comment?: string | null;
+            }[];
+        };
+        ApprovalBulkDecisionResponse: {
+            results: {
+                id: string;
+                status: string;
+                decision?: string;
+                document_status?: string;
+                error_code?: string;
+                message?: string;
+            }[];
+        };
         ApprovalDecisionReceipt: {
             decision: string;
             /** @description The source document's status key after the decision. */
@@ -17594,11 +17789,32 @@ export interface components {
             seen_fingerprint: string;
             /** @description Optional; at most the document's opinion_max characters. */
             opinion?: string;
-            /** @description Required to reject; a code of my_actions.reject.reason_domain. */
+            /** @description Required to reject or return; a code of the action's reason_domain. */
             reason_code?: string;
             /** @description The reason's note; required where the code requires one. */
             note?: string;
+            /** @description Fresh passkey step-up assertion; required on APPROVE when step_up_required is true. */
+            step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
+        ApprovalDelegation: {
+            id: components["schemas"]["Uuid"];
+            delegator_user_id: components["schemas"]["Uuid"];
+            delegator_name: string | null;
+            delegate_user_id: components["schemas"]["Uuid"];
+            delegate_name: string | null;
+            doc_classes: components["schemas"]["ApprovalDocClass"][] | null;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string;
+            reason: string;
+            revoked_at: components["schemas"]["Timestamp"] | null;
+            revoked_by: components["schemas"]["Uuid"] | null;
+            created_by: components["schemas"]["Uuid"];
+            created_at: components["schemas"]["Timestamp"];
+        };
+        /** @enum {string} */
+        ApprovalDocClass: "org_structure" | "payroll_run" | "leave" | "attendance_close" | "people_correction" | "exit" | "appointment" | "general";
         ApprovalDocument: {
             id: string;
             /** @enum {string} */
@@ -17623,6 +17839,15 @@ export interface components {
             effective_date?: string;
             /** Format: date-time */
             requested_at: string;
+            /** Format: date-time */
+            due_at?: string | null;
+            revision?: number;
+            step_up_required?: boolean;
+            delegated_from?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
             facts: {
                 key: string;
                 label: string;
@@ -17632,13 +17857,23 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 role_key: components["schemas"]["OrgChangeApprovalRoleKey"];
+                step_kind?: string;
                 assignee: string;
                 /** @enum {string} */
                 state: "done" | "current" | "waiting" | "failed";
+                decision?: components["schemas"]["OrgChangeStepDecision"];
+                /** Format: date-time */
+                due_at?: string | null;
+                /** Format: date-time */
+                decided_at?: string | null;
+                acted_as_delegate_for?: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                } | null;
             }[];
             viewer: {
-                /** @enum {string} */
-                kind: "org_change";
+                kind: string;
                 /** Format: uuid */
                 id: string;
             };
@@ -17660,9 +17895,11 @@ export interface components {
             fingerprint: string;
             consequence: string;
             opinion_max: number;
-            /** @description What the viewer may decide now. approve carries reject, and return only where the source takes one (none does yet). Each names the consequence and the reason-code catalog domain its reason_code comes from. */
+            /** @description What the viewer may decide now. approve carries step_up_required, reject, and return where the source policy permits it. Each action names the consequence and the reason-code catalog domain its reason_code comes from. */
             my_actions: {
                 kind: string;
+                /** @description True when APPROVE requires a fresh passkey step-up assertion. */
+                step_up_required?: boolean;
                 reject?: {
                     consequence: string;
                     reason_domain: string;
@@ -17690,6 +17927,8 @@ export interface components {
             }[];
             next_cursor: string | null;
         };
+        /** @enum {string} */
+        ApprovalDueMode: "LEGAL_DEADLINE" | "BUSINESS_DAYS";
         /** @description A typed approval task over an ontology object. The source-specific payloads are mutually exclusive; `source` selects which payload is populated. */
         ApprovalItem: {
             /** @description Stable federated id in `{source}:{source_id}` form. */
@@ -17750,6 +17989,20 @@ export interface components {
             tenant_id: components["schemas"]["Uuid"];
             branch_id: components["schemas"]["Uuid"];
         };
+        ApprovalPolicy: {
+            id: components["schemas"]["Uuid"] | null;
+            doc_class: components["schemas"]["ApprovalDocClass"];
+            version: number;
+            due_mode: components["schemas"]["ApprovalDueMode"];
+            default_step_business_days: number;
+            allow_return: boolean;
+            allow_delegation: boolean;
+            active: boolean;
+            configured: boolean;
+            created_by: components["schemas"]["Uuid"] | null;
+            created_at: components["schemas"]["Timestamp"] | null;
+            steps: components["schemas"]["ApprovalPolicyStep"][];
+        };
         /** @description Server policy result and requirements. Clients may display it, but must not treat it as authorization proof; source mutation endpoints always re-check PBAC/RBAC/ABAC server-side. */
         ApprovalPolicyContext: {
             /** @enum {string} */
@@ -17761,6 +18014,31 @@ export interface components {
             scope_kind: "BRANCH";
             scope_id: components["schemas"]["Uuid"];
         };
+        ApprovalPolicyStep: {
+            id: components["schemas"]["Uuid"];
+            step_order: number;
+            step_kind: components["schemas"]["ApprovalStepKind"];
+            resolver_kind: components["schemas"]["ApprovalResolverKind"];
+            role_key: string | null;
+            user_id: components["schemas"]["Uuid"] | null;
+            business_days_override: number | null;
+            allow_acting_head: boolean;
+            co_head_rule: components["schemas"]["CoHeadRule"];
+        };
+        ApprovalPolicyStepInput: {
+            step_order: number;
+            step_kind: components["schemas"]["ApprovalStepKind"];
+            resolver_kind: components["schemas"]["ApprovalResolverKind"];
+            role_key?: string | null;
+            user_id?: components["schemas"]["Uuid"] | null;
+            business_days_override?: number | null;
+            allow_acting_head: boolean;
+            co_head_rule: components["schemas"]["CoHeadRule"];
+        };
+        /** @enum {string} */
+        ApprovalResolverKind: "ORG_UNIT_HEAD" | "PARENT_UNIT_HEAD" | "WORKPLACE_HEAD" | "GRANT_HOLDER" | "NAMED_USER";
+        /** @enum {string} */
+        ApprovalStepKind: "APPROVE" | "AGREE" | "REFERENCE";
         ApprovalStepSummary: {
             id: components["schemas"]["Uuid"];
             /** Format: int32 */
@@ -19918,6 +20196,8 @@ export interface components {
             /** @description Why the business goes on (kept in the audit row). */
             why: string;
         };
+        /** @enum {string} */
+        CoHeadRule: "ANY" | "ALL";
         /** @description A reference-list value as sent. The server resolves the code and stamps its label and current list version; a supplied stale version is refused. */
         CodeInput: {
             code: string;
@@ -20582,6 +20862,16 @@ export interface components {
         CreateActionInboxCommentRequest: {
             body: string;
             idempotency_key?: string;
+        };
+        CreateApprovalDelegationRequest: {
+            delegator_user_id?: components["schemas"]["Uuid"] | null;
+            delegate_user_id: components["schemas"]["Uuid"];
+            doc_classes?: components["schemas"]["ApprovalDocClass"][] | null;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string;
+            reason?: string | null;
         };
         CreateBranchRequest: {
             region_id: components["schemas"]["Uuid"];
@@ -23400,6 +23690,13 @@ export interface components {
          * @enum {string}
          */
         EmploymentType: "REGULAR" | "CONTRACT" | "PART_TIME" | "INTERN" | "DAILY" | "EXECUTIVE" | "DISPATCHED_IN" | "OUTSOURCED_ON_SITE" | "FREELANCE";
+        EndHeadRequest: {
+            /**
+             * Format: date
+             * @description Inclusive end date; defaults to today (KST) when omitted.
+             */
+            valid_to?: string | null;
+        };
         EndOffer: {
             allowed: boolean;
             /** @description The stable code the write itself refuses with (absent when allowed). */
@@ -25106,6 +25403,10 @@ export interface components {
             readonly from_legal_entity_id?: components["schemas"]["Uuid"];
             readonly to_legal_entity_id?: components["schemas"]["Uuid"];
         };
+        /** @description Known leadership appointment roles; clients must tolerate values they do not recognize. */
+        HeadRole: string;
+        /** @description Known leadership appointment target scopes; clients must tolerate values they do not recognize. */
+        HeadTargetKind: string;
         HireRecruitApplicantRequest: {
             employee_number: string;
             phone: string;
@@ -27790,8 +28091,8 @@ export interface components {
             path: string;
             session_family_id?: components["schemas"]["Uuid"] | null;
         };
-        /** @enum {string} */
-        OrgChangeApprovalRoleKey: "hr" | "finance" | "legal" | "executive";
+        /** @description Approval role or head-resolver key; clients must tolerate tenant-configured keys beyond the built-in defaults. */
+        OrgChangeApprovalRoleKey: string;
         OrgChangeApprovalStep: {
             id: components["schemas"]["Uuid"];
             /** Format: int32 */
@@ -27802,6 +28103,11 @@ export interface components {
             /** @description The decider's display name, resolved server-side within the tenant; null while undecided or when unknown. */
             decidedByName: string | null;
             decidedAt?: components["schemas"]["Timestamp"];
+            dueAt?: components["schemas"]["Timestamp"];
+            assignedUserId?: components["schemas"]["Uuid"];
+            assignedUserName?: string;
+            actedAsDelegateFor?: components["schemas"]["Uuid"];
+            actedAsDelegateForName?: string;
             memo?: string;
         };
         OrgChangeDecisionRequest: {
@@ -27812,7 +28118,7 @@ export interface components {
             /** @description Merging stored steps is refused with 409 lifecycle.refuse.merge_not_allowed. Each step requires a distinct natural person. */
             through_step?: components["schemas"]["Uuid"];
             /** @enum {string} */
-            decision: "APPROVED" | "REJECTED";
+            decision: "APPROVED" | "REJECTED" | "RETURNED";
             memo?: string;
         };
         OrgChangeDetail: components["schemas"]["OrgChangeSummary"] & {
@@ -27901,13 +28207,9 @@ export interface components {
         };
         /** @enum {string} */
         OrgChangeSettlementKey: "TRANSFER_EMPLOYEES" | "POSITIONS" | "COST_CENTERS" | "CLOSE_OPEN_DOCS" | "ASSETS" | "PAYROLL_SOCIAL_FINAL";
-        /**
-         * @description PRECHECKED is legacy and is never entered by a request created today — preflight is read-only, so the lifecycle is DRAFT → IN_APPROVAL at submit. It stays in the enum because rows written before that change still carry it on disk and are still accepted by PATCH, preflight, submit and cancel. Do not poll for it.
-         * @enum {string}
-         */
-        OrgChangeStatus: "DRAFT" | "PRECHECKED" | "IN_APPROVAL" | "APPROVED" | "APPLIED" | "SETTLING" | "ARCHIVED" | "REJECTED" | "CANCELLED";
-        /** @enum {string} */
-        OrgChangeStepDecision: "PENDING" | "APPROVED" | "REJECTED";
+        /** @description PRECHECKED is legacy and is never entered by a request created today — preflight is read-only, so the lifecycle is DRAFT → IN_APPROVAL at submit. It stays in the enum because rows written before that change still carry it on disk and are still accepted by PATCH, preflight, submit and cancel. Do not poll for it. */
+        OrgChangeStatus: string;
+        OrgChangeStepDecision: string;
         OrgChangeSummary: {
             /** @description Latest successful command on this request, when recorded in the outcome ledger. */
             commandId?: components["schemas"]["Uuid"];
@@ -28189,6 +28491,8 @@ export interface components {
             /** @description WORKPLACE: its workplace code; DEPARTMENT: its department code — when set. */
             code?: string;
             head?: components["schemas"]["OrgUnitHeadRef"];
+            /** @description Active head appointments (primary, co-head, dated acting) as of the read date. */
+            heads?: components["schemas"]["OrgUnitHeadAppointmentRef"][];
             /**
              * Format: int64
              * @description Headcount: people who have not left, everything below included. LEGAL_ENTITY includes its unplaced (direct_headcount) since this field was added; WORKPLACE and LEGAL_ENTITY count today's assignments, SITE and DEPARTMENT count members.
@@ -28276,6 +28580,51 @@ export interface components {
              */
             headcount: number;
             updatedAt: components["schemas"]["Timestamp"];
+        };
+        /** @description Dated leadership appointment record for an org unit or workplace. */
+        OrgUnitHeadAppointment: {
+            /** Format: uuid */
+            id: string;
+            target_kind: components["schemas"]["HeadTargetKind"];
+            /** Format: uuid */
+            target_id: string;
+            /** Format: uuid */
+            employee_id: string;
+            employee_name?: string | null;
+            head_role: components["schemas"]["HeadRole"];
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
+            /** Format: uuid */
+            acting_for_appointment_id?: string | null;
+            /** Format: uuid */
+            superseded_by?: string | null;
+            note?: string | null;
+            /** Format: uuid */
+            created_by?: string | null;
+            active: boolean;
+        };
+        OrgUnitHeadAppointmentList: {
+            /** Format: date */
+            as_of: string;
+            items: components["schemas"]["OrgUnitHeadAppointment"][];
+        };
+        /** @description Active leadership appointment as of the read date. */
+        OrgUnitHeadAppointmentRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employee_id: string;
+            employee_name?: string | null;
+            head_role: components["schemas"]["HeadRole"];
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
+            /** Format: uuid */
+            acting_for_appointment_id?: string | null;
+            concurrent: boolean;
         };
         /** @description A department's head as of today (dated; may belong to another unit). */
         OrgUnitHeadRef: {
@@ -31843,6 +32192,13 @@ export interface components {
             updated_at: components["schemas"]["Timestamp"];
             media: components["schemas"]["ListingMediaView"][];
         };
+        SaveApprovalPolicyRequest: {
+            due_mode: components["schemas"]["ApprovalDueMode"];
+            default_step_business_days: number;
+            allow_return: boolean;
+            allow_delegation: boolean;
+            steps: components["schemas"]["ApprovalPolicyStepInput"][];
+        };
         SaveEvaluationReviewRequest: {
             grade?: components["schemas"]["EvaluationGrade"] | null;
             note?: string | null;
@@ -34452,6 +34808,8 @@ export interface components {
             code?: string | null;
             /** @description Appointed workplace head when set. */
             head?: components["schemas"]["OrgUnitHeadRef"] | null;
+            /** @description Active head appointments (primary, co-head, dated acting) as of the read date. */
+            heads?: components["schemas"]["OrgUnitHeadAppointmentRef"][];
             is_primary: boolean;
             is_head_office: boolean;
             needs_confirmation: boolean;
@@ -38533,6 +38891,110 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listApprovalDelegations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approval delegations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        can_manage: boolean;
+                        /** Format: int64 */
+                        max_days: number;
+                        items: components["schemas"]["ApprovalDelegation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createApprovalDelegation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApprovalDelegationRequest"];
+            };
+        };
+        responses: {
+            /** @description Delegation created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalDelegation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Overlapping active delegation or delegation disabled by policy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation refusal */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeApprovalDelegation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delegation revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalDelegation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Delegation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Delegation already revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listBulkApprovalInbox: {
         parameters: {
             query?: {
@@ -38556,6 +39018,66 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["ValidationError"];
+        };
+    };
+    listApprovalPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active approval policies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        can_manage: boolean;
+                        items: components["schemas"]["ApprovalPolicy"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    saveApprovalPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                doc_class: components["schemas"]["ApprovalDocClass"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveApprovalPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved approval policy version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPolicy"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Validation refusal */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listApprovalDocuments: {
@@ -38588,6 +39110,43 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    bulkDecideApprovalDocuments: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalBulkDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Per-item decision results. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalBulkDecisionResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+            /** @description Sanitized approvals.projection_unavailable; includes a support reference. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     getApprovalDocument: {
@@ -38664,6 +39223,15 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+            /** @description Fresh passkey step-up assertion is required (passkey_step_up_required). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Sanitized approvals.projection_unavailable; includes a support reference. */
             500: {
                 headers: {
@@ -59659,6 +60227,63 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    endOrgHeadAppointment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndHeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Head appointment ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Appointment not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field validation refusal (valid_to_before_valid_from). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getOrgStructure: {
         parameters: {
             query?: {
@@ -60729,6 +61354,124 @@ export interface operations {
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listOrgUnitHeads: {
+        parameters: {
+            query?: {
+                as_of?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active and historical head appointments for the org unit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointmentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Org unit not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid as_of date. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    appointOrgUnitHead: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointHeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Head appointment recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Cedar org_unit_manage denies. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Org unit not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict (site_is_a_workplace or idempotency_key_reused). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field validation refusal. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     getP1Dispatch: {
@@ -69945,6 +70688,124 @@ export interface operations {
                 };
             };
             /** @description Field issues: errors[{field, code}] (head_employee_id: head_unavailable). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listWorkplaceHeads: {
+        parameters: {
+            query?: {
+                as_of?: string;
+            };
+            header?: never;
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active and historical head appointments for the workplace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointmentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Workplace not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid as_of date. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    appointWorkplaceHead: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointHeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Workplace head appointment recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitHeadAppointment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Workplace not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict (workplace_closed, workplace_voided, or idempotency_key_reused). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field validation refusal. */
             422: {
                 headers: {
                     [name: string]: unknown;

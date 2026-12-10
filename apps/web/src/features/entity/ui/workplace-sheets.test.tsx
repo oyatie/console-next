@@ -27,7 +27,7 @@ const place: Place = { node, parent: node, entity: { ...node, kind: "LEGAL_ENTIT
 
 test("workplace close sheet renders loading state via ReadInSheet instead of null", () => {
   const html = renderToStaticMarkup(
-    <WorkplaceSheet act="wp-close" at={{ kind: "workplace", node, entity: place.entity, place }} setup={false} onClose={() => undefined} onSelect={() => undefined} onAct={() => undefined} />,
+    <WorkplaceSheet act="wp-close" at={{ kind: "workplace", ...place }} setup={false} onClose={() => undefined} onSelect={() => undefined} onAct={() => undefined} />,
   );
   expect(html).toContain(`data-sheet-title="${t("workplace.close.title", { name: node.name })}"`);
   expect(html.length).toBeGreaterThan(0);
@@ -36,7 +36,7 @@ test("workplace close sheet renders loading state via ReadInSheet instead of nul
 test("workplace delete sheet renders error state inside ReadInSheet on read failure", () => {
   queryState.current = { isPending: false, isFetching: false, isError: true, data: undefined, error: new Error("read failed"), refetch: vi.fn() };
   const html = renderToStaticMarkup(
-    <WorkplaceSheet act="wp-delete" at={{ kind: "workplace", node, entity: place.entity, place }} setup={false} onClose={() => undefined} onSelect={() => undefined} onAct={() => undefined} />,
+    <WorkplaceSheet act="wp-delete" at={{ kind: "workplace", ...place }} setup={false} onClose={() => undefined} onSelect={() => undefined} onAct={() => undefined} />,
   );
   expect(html).toContain(`data-sheet-title="${t("orgStructure.wp.deleteTitle", { name: node.name })}"`);
   expect(html).toContain("alert");

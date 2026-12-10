@@ -250,7 +250,7 @@ test("workplace targets query workplace head endpoints and ending triggers end m
 
   const html = renderPanel({ targetKind: "WORKPLACE", targetId: "wp-9", memberUnitId: undefined });
   expect(html).toContain("Dana Choi");
-  const enabledQuery = state.queries.find((q) => (q as { enabled?: boolean }).enabled !== false && readIdentity(q).includes("/heads"));
+  const enabledQuery = state.queries.find((q) => (q as { enabled?: boolean }).enabled !== false && readIdentity(q as Parameters<typeof readIdentity>[0]).includes("/heads"));
   expect(JSON.stringify(enabledQuery)).toContain("/api/v1/workplaces/{workplaceId}/heads");
 
   state.clicks.get(t("org.heads.end"))?.();

@@ -20,8 +20,8 @@ export type { ApprovalDecision, ApprovalQuery, ApprovalViewer } from "@console/a
 type ApprovalDelegateRef = { id: string; name: string };
 
 export type ApprovalRouteStep = BaseApprovalItem["route"][number] & {
-  step_kind?: "APPROVE" | "AGREE" | "REFERENCE" | null;
-  decision?: "PENDING" | "APPROVED" | "REJECTED" | "RETURNED" | null;
+  step_kind?: string | null;
+  decision?: string | null;
   due_at?: string | null;
   decided_at?: string | null;
   acted_as_delegate_for?: ApprovalDelegateRef | null;
@@ -86,8 +86,8 @@ type WireApprovalDocument = components["schemas"]["ApprovalDocument"] & {
   step_up_required?: boolean;
   delegated_from?: ApprovalDelegateRef | null;
   route: (components["schemas"]["ApprovalDocument"]["route"][number] & {
-    step_kind?: "APPROVE" | "AGREE" | "REFERENCE" | null;
-    decision?: "PENDING" | "APPROVED" | "REJECTED" | "RETURNED" | null;
+    step_kind?: string | null;
+    decision?: string | null;
     due_at?: string | null;
     decided_at?: string | null;
     acted_as_delegate_for?: ApprovalDelegateRef | null;
@@ -147,6 +147,7 @@ export const fetchApprovalDocument = async (id: string): Promise<ApprovalDocumen
   return {
     ...document,
     ...presented,
+    viewer: presented.viewer,
     body: [
       ...document.body,
       ...(document.proposal ?? []).map((op, index) => ({
@@ -200,8 +201,8 @@ export const bulkDecideApprovals = (
   key: string,
 ): Promise<BulkApprovalDecisionResponse> =>
   unwrap(
-    api.POST("/api/v1/approvals/bulk-decision" as never, {
+    api.POST("/api/v1/approvals/bulk-decision", {
       params: { header: { "Idempotency-Key": key } },
       body: { items },
-    } as never),
+    }),
   ) as Promise<BulkApprovalDecisionResponse>;

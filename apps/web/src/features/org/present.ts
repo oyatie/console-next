@@ -124,7 +124,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
         ]
       : []),
   ];
-  const current = { DRAFT: "draft", PRECHECKED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" }[d.status];
+  const current = ({ DRAFT: "draft", PRECHECKED: "draft", RETURNED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" } as Record<string, string>)[d.status] ?? "draft";
   return { steps, current, failed: d.status === "REJECTED" || d.status === "CANCELLED" };
 }
 
@@ -149,6 +149,7 @@ export function nextStep(d: Detail, ctx: { me?: string; can: (f: Feature) => boo
   switch (d.status) {
     case "DRAFT":
     case "PRECHECKED":
+    case "RETURNED":
       return ctx.can("org_change_draft") ? { kind: "submit" } : { kind: "draftReadOnly" };
     case "IN_APPROVAL": {
       const i = d.approvalSteps.findIndex((s) => s.decision === "PENDING");
@@ -174,6 +175,7 @@ export function nextStep(d: Detail, ctx: { me?: string; can: (f: Feature) => boo
     case "APPLIED": return { kind: "applied" };
     case "ARCHIVED": return { kind: "archived" };
     case "CANCELLED": return { kind: "cancelled" };
+    default: return { kind: "draftReadOnly" };
   }
 }
 
