@@ -13,7 +13,7 @@
 //! and commits atomically with the detection it records.
 
 use console_kernel_core::OrgId;
-use sqlx::{Postgres, Transaction};
+use sqlx::{Acquire, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -80,5 +80,56 @@ pub async fn upsert_open_finding_tx(
     .bind(now)
     .execute(tx.as_mut())
     .await?;
+    Ok(())
+}
+
+/// Best-effort variant of [`upsert_open_finding_tx`] isolated inside a
+/// PostgreSQL `SAVEPOINT` so self-approval detection can never refuse or fail
+/// the enclosing decision transaction. On failure only the savepoint rolls
+/// back, a warning is logged, and `Ok(())` is returned so the decision commits.
+pub async fn upsert_open_finding_best_effort_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    finding: OpenFinding<'_>,
+) -> Result<(), sqlx::Error> {
+    let detector_id = finding.detector_id;
+    let entity_type = finding.entity_type;
+    let entity_id = finding.entity_id;
+    let mut savepoint = match tx.begin().await {
+        Ok(sp) => sp,
+        Err(err) => {
+            tracing::warn!(
+                %err,
+                detector_id,
+                entity_type,
+                entity_id,
+                "failed to open governance_findings savepoint; decision proceeds"
+            );
+            return Ok(());
+        }
+    };
+    match upsert_open_finding_tx(&mut savepoint, org, finding).await {
+        Ok(()) => {
+            if let Err(err) = savepoint.commit().await {
+                tracing::warn!(
+                    %err,
+                    detector_id,
+                    entity_type,
+                    entity_id,
+                    "failed to release governance_findings savepoint; decision proceeds"
+                );
+            }
+        }
+        Err(err) => {
+            let _ = savepoint.rollback().await;
+            tracing::warn!(
+                %err,
+                detector_id,
+                entity_type,
+                entity_id,
+                "governance_findings upsert failed; rolled back savepoint so decision commits"
+            );
+        }
+    }
     Ok(())
 }

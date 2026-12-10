@@ -130,11 +130,25 @@ impl PgOrgChangeStore {
                 .execute(tx.as_mut())
                 .await?;
                 if let Some(exception_id) = exception {
-                    let branch_id = (request.target.kind == TargetKind::Branch)
+                    let candidate_branch_id = (request.target.kind == TargetKind::Branch)
                         .then(|| Uuid::parse_str(&request.target.target_ref).ok())
                         .flatten();
+                    let branch_id = match candidate_branch_id {
+                        Some(candidate) => {
+                            let exists: bool = sqlx::query_scalar(
+                                "SELECT EXISTS(SELECT 1 FROM branches WHERE org_id = $1 AND id = $2)",
+                            )
+                            .bind(*org.as_uuid())
+                            .bind(candidate)
+                            .fetch_one(tx.as_mut())
+                            .await
+                            .unwrap_or(false);
+                            exists.then_some(candidate)
+                        }
+                        None => None,
+                    };
                     let entity_id = step_id.to_string();
-                    console_platform_db::upsert_open_finding_tx(
+                    console_platform_db::upsert_open_finding_best_effort_tx(
                         tx,
                         org,
                         console_platform_db::OpenFinding {

@@ -1,16 +1,15 @@
-use crate::context::resolve_request_principal;
+use crate::context::principal_from_headers;
 use crate::error::RestError;
 use crate::me::authz::served_authz_projection;
 use crate::me::served_modules::ServedModules;
 use crate::state::IdentityRestState;
 use crate::users::dto::UpdateSelfRequest;
 use axum::Json;
-use axum::extract::{Extension, State};
+use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use console_identity_application::{CurrentUser, UpdateSelfProfileCommand};
 use console_kernel_core::TraceContext;
-use console_platform_authz::Principal;
 use time::OffsetDateTime;
 
 // ---------------------------------------------------------------------------
@@ -19,10 +18,9 @@ use time::OffsetDateTime;
 
 pub(crate) async fn get_me(
     State(state): State<IdentityRestState>,
-    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = resolve_request_principal(&state, principal, &headers).await?;
+    let principal = principal_from_headers(&state, &headers).await?;
     // A user can always read their own record regardless of branch scope.
     let summary = state
         .store
@@ -42,11 +40,10 @@ pub(crate) async fn get_me(
 
 pub(crate) async fn update_me(
     State(state): State<IdentityRestState>,
-    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<UpdateSelfRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = resolve_request_principal(&state, principal, &headers).await?;
+    let principal = principal_from_headers(&state, &headers).await?;
     let summary = state
         .store
         .update_self_profile(UpdateSelfProfileCommand {
@@ -63,10 +60,9 @@ pub(crate) async fn update_me(
 
 pub(crate) async fn get_me_authz(
     State(state): State<IdentityRestState>,
-    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = resolve_request_principal(&state, principal, &headers).await?;
+    let principal = principal_from_headers(&state, &headers).await?;
     use console_platform_request_context::tenant_module::TenantModule;
     let tasks = (state.evaluation_tasks)(&principal);
     let (read_cycles, create_cycles) = (state.evaluation_cycles)(&principal);

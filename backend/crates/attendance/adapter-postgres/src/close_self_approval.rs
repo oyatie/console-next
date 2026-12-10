@@ -5,7 +5,7 @@
 //! and branch scope.
 
 use console_kernel_core::OrgId;
-use console_platform_db::{OpenFinding, upsert_open_finding_tx};
+use console_platform_db::{OpenFinding, upsert_open_finding_best_effort_tx};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use time::Date;
@@ -83,7 +83,7 @@ pub(crate) async fn record_if_self_prepared(
         return Ok(());
     }
     let entity_id = close_id.to_string();
-    upsert_open_finding_tx(
+    upsert_open_finding_best_effort_tx(
         tx,
         org,
         OpenFinding {

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Self-approval detection on payroll run decisions: raises an idempotent
 //! `anomaly.self_approval` finding whenever an approver who commits `APPROVE`
-//! also created the payroll run, attested its attendance close, or resolved
-//! exceptions on that run (directly or via another account bound to the same
-//! natural person).
+//! also created the payroll run, attested its attendance close, resolved
+//! exceptions on that run, or has their own payroll line in the run (directly
+//! or via another account/employee bound to the same natural person).
 
 use console_kernel_core::OrgId;
-use console_platform_db::{OpenFinding, upsert_open_finding_tx};
+use console_platform_db::{OpenFinding, upsert_open_finding_best_effort_tx};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
@@ -25,14 +25,61 @@ async fn same_actor_or_person(
     if actor == other {
         return Ok(true);
     }
-    let independent: bool =
-        sqlx::query_scalar("SELECT public.console_independent_people($1, $2, $3)")
-            .bind(org_id)
-            .bind(other)
-            .bind(actor)
-            .fetch_one(tx.as_mut())
-            .await?;
-    Ok(!independent)
+    let same_person: bool = sqlx::query_scalar(
+        "SELECT dp.maker_person IS NOT NULL \
+         AND dp.checker_person IS NOT NULL \
+         AND NOT public.console_independent_people($1, $2, $3) \
+         FROM public.console_decision_people($1, $2, $3) dp",
+    )
+    .bind(org_id)
+    .bind(other)
+    .bind(actor)
+    .fetch_one(tx.as_mut())
+    .await?;
+    Ok(same_person)
+}
+
+async fn actor_has_line_in_run(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    run_id: Uuid,
+    actor: Uuid,
+) -> Result<bool, LifecycleError> {
+    let present: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+            SELECT 1 \
+            FROM payroll_draft_lines l \
+            JOIN users actor_u \
+              ON actor_u.org_id = l.org_id \
+             AND actor_u.id = $2 \
+            LEFT JOIN employee_person_bindings actor_bind \
+              ON actor_bind.org_id = actor_u.org_id \
+             AND actor_bind.employee_id = actor_u.employee_id \
+            LEFT JOIN employee_person_bindings line_bind \
+              ON line_bind.org_id = l.org_id \
+             AND line_bind.employee_id = l.employee_id \
+            WHERE l.org_id = $1 \
+              AND l.run_id = $3 \
+              AND l.employee_id IS NOT NULL \
+              AND ( \
+                  l.employee_id = actor_u.employee_id \
+                  OR ( \
+                      actor_bind.person_id IS NOT NULL \
+                      AND actor_bind.person_id = line_bind.person_id \
+                  ) \
+                  OR ( \
+                      actor_u.person_id IS NOT NULL \
+                      AND actor_u.person_id = line_bind.person_id \
+                  ) \
+              ) \
+        )",
+    )
+    .bind(org_id)
+    .bind(actor)
+    .bind(run_id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    Ok(present)
 }
 
 pub(crate) async fn record_if_self_prepared(
@@ -61,11 +108,16 @@ pub(crate) async fn record_if_self_prepared(
             self_resolved_exceptions += 1;
         }
     }
-    if !created_by_self && !attested_close_by_self && self_resolved_exceptions == 0 {
+    let own_line_in_run = actor_has_line_in_run(tx, run.org_id, run.id, actor).await?;
+    if !created_by_self
+        && !attested_close_by_self
+        && self_resolved_exceptions == 0
+        && !own_line_in_run
+    {
         return Ok(());
     }
     let entity_id = run.id.to_string();
-    upsert_open_finding_tx(
+    upsert_open_finding_best_effort_tx(
         tx,
         OrgId::from_uuid(run.org_id),
         OpenFinding {
@@ -87,6 +139,7 @@ pub(crate) async fn record_if_self_prepared(
                     "created_run": created_by_self,
                     "attested_attendance_close": attested_close_by_self,
                     "resolved_exception_actors": self_resolved_exceptions,
+                    "own_line_in_run": own_line_in_run,
                 },
             }),
         },
