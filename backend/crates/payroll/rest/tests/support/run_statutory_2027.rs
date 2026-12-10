@@ -7,7 +7,8 @@ use time::Date;
 struct Paid2027 {
     run: Uuid,
     employee: Uuid,
-    line: Value,
+    status: StatusCode,
+    detail: Value,
 }
 
 async fn calculate(
@@ -57,11 +58,11 @@ async fn calculate(
         Some(json!({"wage_sources": [row]})),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{detail}");
     Paid2027 {
         run,
         employee,
-        line: detail["lines"][0].clone(),
+        status,
+        detail,
     }
 }
 
@@ -99,6 +100,7 @@ async fn a_2027_run_calculates_marks_provisional_lines_and_issues_them(pool: PgP
 
     let january = (date!(2027 - 01 - 01), date!(2027 - 01 - 31));
     let paid = calculate(&pool, &keys, &token, org, january, date!(2027 - 01 - 25)).await;
+    assert_eq!(paid.status, StatusCode::OK, "{}", paid.detail);
     let (codes, amounts) = stored_codes(&pool, paid.run).await;
     assert_eq!(
         codes,
@@ -129,7 +131,8 @@ async fn a_2027_run_calculates_marks_provisional_lines_and_issues_them(pool: PgP
         BTreeMap::from(expected.map(|(c, w)| (c.to_owned(), w)))
     );
     let total: i64 = expected.iter().map(|(_, w)| w).sum();
-    assert_eq!(paid.line["net_won"], 3_000_000 - total, "{}", paid.line);
+    let line = &paid.detail["lines"][0];
+    assert_eq!(line["net_won"], 3_000_000 - total, "{line}");
 
     // The issued payslip carries the codes, so the statement can label those lines.
     seed_user(&pool, org, "MEMBER", Some(paid.employee)).await;
@@ -167,6 +170,7 @@ async fn a_december_2026_run_paid_in_january_marks_only_employment_insurance(poo
 
     let december = (date!(2026 - 12 - 01), date!(2026 - 12 - 31));
     let paid = calculate(&pool, &keys, &token, org, december, date!(2027 - 01 - 05)).await;
+    assert_eq!(paid.status, StatusCode::OK, "{}", paid.detail);
     let (codes, amounts) = stored_codes(&pool, paid.run).await;
     assert_eq!(codes, ["EMPLOYMENT_INSURANCE"]);
     // Pension, health and long-term care follow the December assessment; employment the pay date.
@@ -189,15 +193,16 @@ async fn a_december_run_whose_period_ends_in_january_is_refused(pool: PgPool) {
     // month; across the year boundary they would read two years' rates for one run.
     let straddling = (date!(2026 - 12 - 16), date!(2027 - 01 - 15));
     let paid = calculate(&pool, &keys, &token, org, straddling, date!(2027 - 01 - 25)).await;
-    let blockers: Value =
-        sqlx::query_scalar("SELECT blockers FROM payroll_draft_lines WHERE run_id=$1")
-            .bind(paid.run)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(blockers, json!(["ASSESSMENT_YEAR_SPLIT"]), "{}", paid.line);
+    assert_eq!(
+        paid.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        paid.detail
+    );
+    let message = paid.detail["error"]["message"].as_str().unwrap();
+    assert!(message.contains("ASSESSMENT_YEAR_SPLIT"), "{message}");
     let stored: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM payroll_line_calculations WHERE run_id=$1")
+        sqlx::query_scalar("SELECT (SELECT count(*) FROM payroll_line_calculations WHERE run_id=$1) + (SELECT count(*) FROM payroll_wage_sources WHERE run_id=$1)")
             .bind(paid.run)
             .fetch_one(&pool)
             .await
