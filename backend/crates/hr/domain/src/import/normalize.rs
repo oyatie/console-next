@@ -171,6 +171,40 @@ pub fn employee_number(text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// The shared list the web sheet is tested against is exactly what these readers accept.
+    #[test]
+    fn the_shared_spelling_list_is_every_spelling_the_readers_accept() {
+        let shared: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../../packages/i18n/src/catalogs/import-value-spellings.json"
+        ))
+        .unwrap();
+        let list =
+            |field: &str| -> Vec<String> { serde_json::from_value(shared[field].clone()).unwrap() };
+        let all = |codes: &[&str], words: &[(&str, &str)]| -> Vec<String> {
+            codes
+                .iter()
+                .copied()
+                .chain(words.iter().map(|(word, _)| *word))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(list("employment_status"), all(&STATUS_CODES, STATUS_WORDS));
+        assert_eq!(list("leave_type"), all(&LEAVE_TYPES, LEAVE_WORDS));
+        assert_eq!(
+            list("employment_type"),
+            all(EMPLOYMENT_TYPE_CODES, EMPLOYMENT_TYPE_WORDS)
+        );
+        let id_types = list("id_type");
+        assert!(
+            id_types
+                .iter()
+                .all(|t| crate::profile::identity::parse_id_type_import(t).is_some())
+        );
+        for code in crate::profile::enums::IdType::ALL {
+            assert!(id_types.iter().any(|t| t == code.as_str()), "{code:?}");
+        }
+    }
+
     #[test]
     fn statuses_and_leave_types_map_by_catalog_only() {
         assert_eq!(status_code(" 재직 "), Some("ACTIVE"));
