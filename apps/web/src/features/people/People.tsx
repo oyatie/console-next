@@ -18,6 +18,7 @@ import { PeoplePageTabs } from "./ui/people-page-tabs";
 import { ReadSkeleton } from "../../ui/skeleton/skeleton";
 import { AccessGate } from "../../reference/authz/ui/access-gate";
 import { accessRefusal, type AccessRequirement } from "../../reference/authz/domain/access";
+import { joinLate } from "../../lib/query";
 
 const AppointmentsContent = lazy(() => import("./ui/appointments-content").then(module => ({ default: module.AppointmentsContent })));
 const ExitCaseListContent = lazy(() => import("./ui/exit-list").then(module => ({ default: module.ExitCaseListContent })));
@@ -134,7 +135,7 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
 function Directory({ tabs, ...props }: Parameters<typeof RosterPage>[0]) {
   const { peopleAccess } = route.useRouteContext();
   const unplaced = route.useSearch().placement === "unplaced";
-  const access = useQuery({ ...myAccessQuery, enabled: unplaced });
+  const access = useQuery({ ...myAccessQuery, enabled: joinLate(unplaced) });
   const refused = access.data && accessRefusal(access.data, peopleAccess.unplaced) !== null;
   if (unplaced && !refused) {
     return (

@@ -5,7 +5,7 @@ import { expect as dom, type Browser, type Page, type Route } from "@playwright/
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, settleFonts } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
 beforeAll(async () => {
@@ -109,7 +109,7 @@ test.each([1012, 1172, 760, 390].flatMap(width => ["light", "dark"].map(theme =>
   await page.setViewportSize({ width: width === 390 ? width : 1280, height: 900 });
   await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?width=${width}px`);
   await dom(page.getByRole("button", { name: t("roster.scope.open", { scope: t("roster.scope.all") }), exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
+  await settleFonts(page);
   await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
   const filters = page.getByRole("group", { name: t("people.filter.label"), exact: true });
   const controls = filters.getByRole("button");
@@ -155,7 +155,7 @@ test.each([1012, 880, 390].flatMap(width => ["light", "dark"].map(theme => ({ wi
     await requested;
     const search = page.getByRole("searchbox", { name: t("roster.find"), exact: true });
     await dom(search).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
+    await settleFonts(page);
     await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
     const head = page.locator("header:has(#people-title)");
     const headBefore = await head.boundingBox();
