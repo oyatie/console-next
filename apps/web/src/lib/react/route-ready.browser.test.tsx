@@ -3,7 +3,7 @@ import { resolve as resolvePath } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as dom, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { browserEngine } from "../browser-test";
+import { browserEngine, browserTestOptimizeDeps } from "../browser-test";
 
 let server: ViteDevServer;
 const engine = browserEngine();
@@ -12,7 +12,7 @@ let page: Page;
 beforeAll(async () => {
   server = await createServer({
     configFile: false, appType: "custom", cacheDir: ".cache/vite-route-ready-test",
-    optimizeDeps: { include: ["react", "react/jsx-runtime", "react-dom/client", "@tanstack/react-query", "openapi-fetch", "intl-messageformat"] },
+    optimizeDeps: browserTestOptimizeDeps,
     resolve: { alias: { "@tanstack/react-router": "/__router.tsx", "@console/api": resolvePath("packages/api/src"), "@console/i18n": resolvePath("packages/i18n/src") }, dedupe: ["react", "react-dom"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
     plugins: [{
