@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use console_kernel_core::{BranchId, BranchScope, OrgId, TenantPhase, UserId};
 use console_platform_authz::access::{
-    AccessSlice, AccessSubject, Domain, HeldGrant, Level, NodeKind, RoleLine, scope_path,
+    AccessSlice, AccessSubject, Domain, HeldGrant, Level, NodeKind, NodePath, RoleLine, scope_path,
 };
 use console_platform_authz::{Principal, Role, SupportPrincipal};
 use serde_json::json;
@@ -32,30 +32,36 @@ fn sample_record(action: &str, target_id: &str) -> AuditRecord {
         before_snap: None,
         after_snap: None,
         context: AuditRecordContext {
-            ip: None,
-            user_agent: None,
-            auth_method: None,
-            device: None,
-            classification_badges: None,
             anomaly: Some(false),
-            reason: None,
             trace_id: "0123456789abcdef0123456789abcdef".into(),
             span_id: "0123456789abcdef".into(),
             source: Some("CONSOLE".into()),
             change_mode: Some("GOVERNED".into()),
-            reason_code: None,
-            decision_snapshot: None,
-            command_id: None,
-            scope_ids: None,
-            actor_kind: None,
-            principal_type: None,
-            session_id: None,
             outcome: Some("ALLOWED".into()),
             actor_display: Some("=CMD|'/C calc'!A0".into()),
-            actor_employer: None,
             row_hash_version: 1,
+            ..Default::default()
         },
         occurred_at: datetime!(2026-12-09 08:30:00.123456 UTC),
+    }
+}
+
+fn held_grant(
+    scope: NodePath,
+    branches: BranchScope,
+    domain: Domain,
+    levels: &[Level],
+) -> HeldGrant {
+    HeldGrant {
+        grant_id: Uuid::new_v4(),
+        role_id: Uuid::new_v4(),
+        role_version: 1,
+        scope,
+        branches,
+        lines: vec![RoleLine {
+            domain,
+            levels: levels.to_vec(),
+        }],
     }
 }
 
@@ -68,17 +74,8 @@ fn subject_with_audit_levels(
     let grants = if levels.is_empty() {
         Vec::new()
     } else {
-        vec![HeldGrant {
-            grant_id: Uuid::new_v4(),
-            role_id: Uuid::new_v4(),
-            role_version: 1,
-            scope: scope_path(org, NodeKind::Tenant, None, None),
-            branches: BranchScope::All,
-            lines: vec![RoleLine {
-                domain: Domain::Audit,
-                levels: levels.to_vec(),
-            }],
-        }]
+        let scope = scope_path(org, NodeKind::Tenant, None, None);
+        vec![held_grant(scope, BranchScope::All, Domain::Audit, levels)]
     };
     AccessSubject {
         org,
@@ -95,9 +92,13 @@ fn cursor_round_trips_and_rejects_malformed_values() {
     let id = Uuid::new_v4();
     let encoded = encode_cursor(ts, id);
     assert_eq!(decode_cursor(&encoded).unwrap(), (ts, id));
-    assert!(decode_cursor("not-a-cursor").is_err());
-    assert!(decode_cursor("abc:00000000-0000-0000-0000-000000000001").is_err());
-    assert!(decode_cursor("123:not-a-uuid").is_err());
+    for bad in [
+        "not-a-cursor",
+        "abc:00000000-0000-0000-0000-000000000001",
+        "123:not-a-uuid",
+    ] {
+        assert!(decode_cursor(bad).is_err());
+    }
 }
 
 #[test]
@@ -212,28 +213,18 @@ fn export_requires_audit_export_level_and_denies_view_only_and_support() {
         phase: TenantPhase::Operating,
         is_ops: false,
         grants: vec![
-            HeldGrant {
-                grant_id: Uuid::new_v4(),
-                role_id: Uuid::new_v4(),
-                role_version: 1,
-                scope: scope_path(org, NodeKind::Workplace, Some(wp_id), Some(le_id)),
-                branches: BranchScope::single(BranchId::new()),
-                lines: vec![RoleLine {
-                    domain: Domain::Audit,
-                    levels: vec![Level::Export],
-                }],
-            },
-            HeldGrant {
-                grant_id: Uuid::new_v4(),
-                role_id: Uuid::new_v4(),
-                role_version: 1,
-                scope: scope_path(org, NodeKind::Tenant, None, None),
-                branches: BranchScope::All,
-                lines: vec![RoleLine {
-                    domain: Domain::HrBasic,
-                    levels: vec![Level::View],
-                }],
-            },
+            held_grant(
+                scope_path(org, NodeKind::Workplace, Some(wp_id), Some(le_id)),
+                BranchScope::single(BranchId::new()),
+                Domain::Audit,
+                &[Level::Export],
+            ),
+            held_grant(
+                scope_path(org, NodeKind::Tenant, None, None),
+                BranchScope::All,
+                Domain::HrBasic,
+                &[Level::View],
+            ),
         ],
     };
     let narrow_slice = AccessSlice::compile(&narrow_subject).unwrap();
@@ -274,16 +265,19 @@ fn masking_redacts_sensitive_fields_and_audit_event_records_subjects_count_and_h
         mask_record_for_export(item);
     }
     let rendered = render_export(AuditExportFormat::Jsonl, &rows).unwrap();
-    assert!(!rendered.contains("900101-1234567"));
-    assert!(!rendered.contains("110-123-456789"));
-    assert!(!rendered.contains("kim@example.com"));
-    assert!(!rendered.contains("010-1234-5678"));
-    assert!(!rendered.contains("5000000"));
-    assert!(!rendered.contains("sk-live-secret"));
-    assert!(!rendered.contains("198.51.100.10"));
+    for secret in [
+        "900101-1234567",
+        "110-123-456789",
+        "kim@example.com",
+        "010-1234-5678",
+        "5000000",
+        "sk-live-secret",
+        "198.51.100.10",
+    ] {
+        assert!(!rendered.contains(secret));
+    }
     assert!(!rendered.contains(&session_uuid.to_string()));
-    assert!(rendered.contains("[REDACTED]"));
-    assert!(rendered.contains("Ops"));
+    assert!(rendered.contains("[REDACTED]") && rendered.contains("Ops"));
 
     let digest = sha256_hex(rendered.as_bytes());
     assert_eq!(digest.len(), 64);

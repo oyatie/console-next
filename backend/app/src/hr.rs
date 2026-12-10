@@ -1183,11 +1183,7 @@ async fn preview_attendance_import(
     })
     .await?;
     let caps = state.hr.workbook_caps(principal.org_id).await?;
-    let upload = read_attendance_upload(
-        multipart,
-        u64::try_from(caps.max_upload_bytes).unwrap_or(u64::MAX),
-    )
-    .await?;
+    let upload = read_attendance_upload(multipart, caps.max_upload_bytes).await?;
     let source_sha256 = sha256_hex(&upload.bytes);
     let sheets = if upload.filename.to_ascii_lowercase().ends_with(".xlsx") {
         workbook_read::read_workbook_blocking(upload.bytes.clone(), caps).await?
@@ -1756,11 +1752,12 @@ async fn read_xlsx_upload(multipart: Multipart, max_bytes: u64) -> Result<XlsxUp
 
 async fn read_attendance_upload(
     multipart: Multipart,
-    max_bytes: u64,
+    max_bytes: usize,
 ) -> Result<XlsxUpload, HrError> {
+    let limit = u64::try_from(max_bytes).unwrap_or(u64::MAX);
     read_periodised_upload(
         multipart,
-        max_bytes,
+        limit,
         "attendance.csv",
         |lower| lower.ends_with(".xlsx") || lower.ends_with(".csv"),
         "attendance import accepts .xlsx workbooks or .csv files only",
