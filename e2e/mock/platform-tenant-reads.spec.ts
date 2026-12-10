@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { failure, user } from "./fixtures";
+import { screens } from "../states/registry";
+import { failure, token, user } from "./fixtures";
 import { mockRoute } from "./route";
+import { mockScreen } from "./screen";
 import { ME_ID, OPERATOR_NAME, setupPlatformMocks } from "./platform-console-fixtures";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -31,4 +33,14 @@ test("a platform session reads no tenant route: the tabs, a refused platform rea
   const bothTiers = (path: string) => path.startsWith("/api/v1/auth/") || ["/api/v1/onboarding/terms", "/api/v1/client-errors"].includes(path);
   expect(reads.filter((path) => path.startsWith("/api/v1/") && !bothTiers(path))).toEqual([]);
   expect(fixture.unexpected).toEqual([]);
+});
+
+test("the operator's own read answers a platform token only: a tenant session asking for it is an unexpected request", async ({ page }) => {
+  const fixture = await mockScreen(page, screens[0], "populated");
+  // A document of the app's origin that runs no app code, so the only API requests are the two sent below.
+  await page.goto("/prefs.js");
+  const ask = (bearer: string) => page.evaluate(async b => (await fetch("/api/platform/users/me", { headers: { authorization: `Bearer ${b}` } })).status, bearer);
+  expect(await ask(token().access_token)).toBe(501);
+  expect(await ask(`h.${Buffer.from(JSON.stringify({ platform: true })).toString("base64url")}.s`)).toBe(200);
+  expect(fixture.unexpected).toEqual(["GET /api/platform/users/me"]);
 });
