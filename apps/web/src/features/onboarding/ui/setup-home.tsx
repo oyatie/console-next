@@ -20,7 +20,6 @@ import { fixFor, grouped, recordFix } from "../domain/rail";
 import { FixLink } from "./fix-link";
 import { AddPasskey } from "./add-passkey";
 import { SetupBulk } from "./setup-bulk";
-import { FormDownload } from "../../import/ui/form-download";
 import { onboardingError } from "../present";
 import { SecurityContact } from "./security-contact";
 import { unitsQuery } from "../../../reference/org/api";
@@ -28,8 +27,11 @@ import { unitsQuery } from "../../../reference/org/api";
 // shortcut: prerequisite remedy codes stand in for blocked_by until the checklist supplies the step key.
 const WAITING_FOR: Record<string, MessageId> = { create_legal_entity: "setup.step.entity", create_workplace: "setup.step.workplace" };
 
-/** Home keeps the server's step order, states and available actions in one setup rail. */
-export function SetupHome({ c }: { c: Checklist }) {
+/**
+ * Home keeps the server's step order, states and available actions in one setup rail. `formDownload` is the import's
+ * form download, handed in by the route: one feature never imports another.
+ */
+export function SetupHome({ c, formDownload }: { c: Checklist; formDownload?: ReactNode }) {
   const [contact, setContact] = useState(false);
   const skip = useCommand({ run: skipStep, invalidates: SETUP_READS });
   const entities = useQuery(entitiesRef);
@@ -139,7 +141,7 @@ export function SetupHome({ c }: { c: Checklist }) {
             <Link to="/org/entities/bulk" search={{ mode: "import" }} className={buttonClass()}>{t("setup.path.import")}</Link></>
         ) : s.key === "employees" && s.state !== "done" ? (
           <>
-            <FormDownload />
+            {formDownload}
             <Link to="/people/import" className={buttonClass()}>{t("setup.action.import")}</Link>
             <Link to="/people/import" search={{ mode: "sheet" }} className={buttonClass()}>{t("importEntry.open")}</Link>
             {s.skippable && s.state !== "attention" && <Button variant="ghost" onClick={() => skip.mutate("employees")}>{t("setup.skip.employees")}</Button>}
