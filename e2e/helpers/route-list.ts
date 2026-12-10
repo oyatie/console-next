@@ -41,7 +41,6 @@ const paths = [
   "/leave",
   "/me/attendance",
   "/me/desk",
-  "/me/dispatch-offers",
   "/org",
   "/org/changes",
   "/org/changes/$id",

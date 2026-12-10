@@ -83,7 +83,6 @@ export const enMe = {
   "me.desk.requests.empty": "No open profile change requests.",
   "me.desk.payslips.title": "Issued payslips",
   "me.desk.payslips.empty": "No issued payslips yet.",
-  "me.dispatch.link": "Dispatch offers",
   "me.dispatch.title": "Dispatch offers",
   "me.dispatch.search": "Search dispatch offers",
   "me.dispatch.emptyTitle": "No active dispatch offers",

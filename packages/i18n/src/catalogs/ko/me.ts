@@ -85,7 +85,6 @@ export const koMe: Record<keyof typeof enMe, string> = {
   "me.desk.requests.empty": "진행 중인 정보 변경 요청이 없습니다.",
   "me.desk.payslips.title": "발급된 급여명세서",
   "me.desk.payslips.empty": "발급된 급여명세서가 없습니다.",
-  "me.dispatch.link": "긴급 출동 제안",
   "me.dispatch.title": "긴급 출동 제안",
   "me.dispatch.search": "요청 번호 검색",
   "me.dispatch.emptyTitle": "진행 중인 긴급 출동 제안이 없습니다",

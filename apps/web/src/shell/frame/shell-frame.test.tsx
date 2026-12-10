@@ -35,7 +35,7 @@ vi.mock("@tanstack/react-router", () => ({
         ["/people", { domain: "hr_basic", level: "view" }],
         ["/people/exits", { domain: "hr_basic", level: "view" }],
         ["/org", { domain: "org", level: "view" }],
-        ["/notifications", { servedCapability: "served_notification_center" }],
+        ["/audit/findings", { servedCapability: "served_integrity_findings" }],
       ].map(([path, access]) => [path, { options: { staticData: { access } } }]),
     ),
   }),
@@ -130,12 +130,12 @@ test("the menu waits for the served destinations' first answer and draws once, w
     for (const read of [navigationRead(meQuery), meQuery]) {
       await client.fetchQuery({ ...read, queryFn: async () => ({ display_name: "Seoyeon Moon", tenant: { name: "Saeon Group", phase: "OPERATING" } }) });
     }
-    // Operating, so the evaluation entry asks which served destinations this build mounts; that answer is out.
+    // Operating, so the shell asks which served destinations this build mounts; that answer is out.
     render();
     expect(seen.at(-1)).toEqual({ state: "loading", links: [] });
-    await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "served_notification_center", permission: "full" }] }) });
+    await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature: "served_integrity_findings", permission: "full" }] }) });
     render();
-    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/notifications", "/approvals", "/people"] });
+    expect(seen.at(-1)).toEqual({ state: "ready", links: ["/", "/approvals", "/people", "/audit/findings"] });
   } finally {
     locationState.pathname = "/account";
     session.set(null);

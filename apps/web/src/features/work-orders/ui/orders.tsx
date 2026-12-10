@@ -78,10 +78,10 @@ export function WorkOrders() {
           total={rows.length}
           hasMore={false}
           onLoadMore={() => {}}
-          onRowAction={(id) => void nav({ to: "/work-orders/$workOrderId", params: { workOrderId: id } })}
+          onRowAction={(id) => void nav({ to: "/work-orders/$workOrderId" as never, params: { workOrderId: id } as never })}
           empty={<EmptyState title={t("workOps.empty")} reason={null} />}
           columns={[
-            { id: "order", header: t("workOps.order"), rowHeader: true, card: "title", cell: (r) => <Link to="/work-orders/$workOrderId" params={{ workOrderId: r.id }}>{r.request_no}</Link> },
+            { id: "order", header: t("workOps.order"), rowHeader: true, card: "title", cell: (r) => <Link to={"/work-orders/$workOrderId" as never} params={{ workOrderId: r.id } as never}>{r.request_no}</Link> },
             { id: "asset", header: t("workOps.asset"), card: "fact", cell: (r) => r.equipment.equipment_no },
             { id: "site", header: t("workOps.site"), card: "fact", cell: (r) => r.site.name },
             { id: "priority", header: t("workOps.priority"), card: "fact", cell: (r) => code(r.priority) },
@@ -97,7 +97,7 @@ export function WorkOrders() {
             close={() => create(false)}
             done={(r) => {
               create(false);
-              if (r.id) void nav({ to: "/work-orders/$workOrderId", params: { workOrderId: r.id } });
+              if (r.id) void nav({ to: "/work-orders/$workOrderId" as never, params: { workOrderId: r.id } as never });
             }}
           />
         )

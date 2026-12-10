@@ -42,7 +42,7 @@ export function ComplianceCatalog() {
   const record = rows?.find(r => r.id === selected);
   const label = t(`compliance.view.${current}`);
   return <ListRecord q={ready ? query : scope.branches} head={{ title: t("compliance.title"), titleId: "compliance-catalog", actions: canManage &&
-    <Link to="/compliance/new" className={buttonClass("primary")}>{t("compliance.create")}</Link> }}
+    <Link to={"/compliance/new" as never} className={buttonClass("primary")}>{t("compliance.create")}</Link> }}
     filters={<>
       {scope.orgWide && <Field label={t("compliance.register")} required={null}>{p => <SelectInput {...p} value={current} onChange={e => {
         const next = views.find(k => k === e.target.value);

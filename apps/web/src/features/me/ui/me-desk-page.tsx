@@ -1,8 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useServedCapability } from "../../../reference/authz/ui/use-documents-served";
-import { modulesQuery } from "../../../reference/onboarding/api";
-import { DISPATCH_OFFERS_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
-import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -40,8 +36,6 @@ export type MeDeskSearch = { view?: MeDeskView };
 const route = getRouteApi("/app/me/desk");
 const VIEWS: readonly MeDeskView[] = ["overview", "attendance", "requests", "documents"];
 
-const LazyDispatchOffers = lazy(() => import("./me-dispatch-offers-page").then(m => ({ default: m.MeDispatchOffersPage })));
-export function MeDispatchOffers() { return <Suspense fallback={null}><LazyDispatchOffers /></Suspense>; }
 export function MeDeskPage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
@@ -50,10 +44,7 @@ export function MeDeskPage() {
   const month = today.slice(0, 7);
   const week = isoMondayOf(today);
 
-  const calendar = useServedCapability("served_calendar");
   const me = useQuery(meUserQuery);
-  const modules = useQuery(modulesQuery);
-  const evaluations = useServedCapability("served_evaluation_tasks");
   const isLinked = me.data?.employee_link_status === "LINKED";
   const profile = useQuery({ ...myProfileQuery, enabled: isLinked, retry: false });
   const leave = useQuery({ ...myLeaveOverviewQuery, enabled: isLinked, retry: false });
@@ -101,7 +92,6 @@ export function MeDeskPage() {
 
   const viewsNav = (
     <nav aria-label={t("me.desk.views")} className={s.railStack}>
-      {calendar && <Link to="/calendar">{t("internalCalendar.title")}</Link>}
       <div className={s.railNav}>
         {VIEWS.map(item => (
           <Button
@@ -118,8 +108,6 @@ export function MeDeskPage() {
       </div>
       <div className={s.railLinks}>
         <Link to="/me/attendance" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.attendance")}</Link>
-        {evaluations && <Link to="/me/evaluations" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.evaluation.title")}</Link>}
-        {moduleReady(modules.data, DISPATCH_OFFERS_MODULE) && <Link to="/me/dispatch-offers" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.dispatch.link")}</Link>}
         <Link to="/payslips" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("shell.title.payslip")}</Link>
         <Link to="/account/privacy" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>{t("me.desk.links.privacy")}</Link>
       </div>

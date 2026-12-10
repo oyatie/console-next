@@ -22,7 +22,7 @@ import {
   type MyDispatchOffer,
 } from "../api/dispatch-offers";
 
-const route = getRouteApi("/app/me/dispatch-offers");
+const route = getRouteApi("/app/me/dispatch-offers" as never);
 
 function UnavailableOffer() {
   return <div role="status"><EmptyState title={t("me.dispatch.unavailable")} reason={null} compact /></div>;
@@ -76,7 +76,7 @@ export function MeDispatchOffersPage() {
   const offersQ = useQuery(myDispatchOffersQuery);
   const isDesktop = useIsDesktop();
   const [search, setSearch] = useState("");
-  const { sel: selectedId } = route.useSearch();
+  const { sel: selectedId } = route.useSearch() as { sel?: string };
   const navigate = route.useNavigate();
   const [dismissed, setDismissed] = useState(false);
 
@@ -91,12 +91,12 @@ export function MeDispatchOffersPage() {
 
   const handleSelect = (id: string) => {
     setDismissed(false);
-    void navigate({ search: { sel: id } });
+    void navigate({ search: { sel: id } as never });
   };
 
   const handleClose = () => {
     setDismissed(true);
-    void navigate({ search: {}, replace: true });
+    void navigate({ search: {} as never, replace: true });
   };
 
   const respondCmd = useCommand({

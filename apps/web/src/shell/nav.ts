@@ -20,23 +20,6 @@ type NavContext = { served?: readonly ServedCapability[]; evidenceVault?: boolea
 export const TENANT_NAV: readonly NavHub[] = [
   { hub: "shell.hub.work", links: [
     { to: "/", label: "shell.link.todo", icon: Home, countKey: "inbox", views: [{ to: "/inbox" }, { to: "/people/requests" }] },
-    { to: "/reports/kpi", label: "reports.kpi", icon: ClipboardCheck },
-    { to: "/reports/work-diary", label: "reports.diary", icon: FileText },
-    { to: "/notices", label: "bulletin.title", icon: ClipboardCheck },
-    { to: "/notifications", label: "notificationCenter.title", icon: ClipboardCheck },
-    { to: "/polls", label: "polls.title", icon: ClipboardCheck },
-    { to: "/support", label: "desk.title", icon: ClipboardCheck },
-    { to: "/support/request", label: "desk.intake", icon: ClipboardCheck },
-    { to: "/work-orders", label: "workOps.orders", icon: ClipboardCheck },
-    { to: "/work-plans", label: "workOps.plans", icon: FileText },
-    { to: "/equipment", label: "equipment.register", icon: ClipboardCheck },
-    { to: "/equipment/import", label: "equipment.import", icon: FileText },
-    { to: "/equipment-3r/units", label: "equipment.units", icon: Building },
-    { to: "/equipment-3r/rental-cases", label: "equipment.cases", icon: FileText },
-    { to: "/inspections", label: "inspection.title", icon: ClipboardCheck },
-    { to: "/me/inspections", label: "inspection.mine", icon: ClipboardCheck },
-    { to: "/sales/listings", label: "sales.listings", icon: Building },
-    { to: "/sales/inquiries", label: "sales.inquiries", icon: ClipboardCheck },
   ] },
   { hub: "shell.hub.approvals", links: [
     { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },
@@ -44,17 +27,12 @@ export const TENANT_NAV: readonly NavHub[] = [
   { hub: "shell.hub.people", links: [
     { to: "/org", label: "shell.link.org", icon: Building2, module: "org" },
     { to: "/people", label: "shell.link.people", icon: Users, module: "people", views: [{ to: "/team" }, { to: "/people/appointments" }] },
-    { to: "/consulting", label: "consulting.title", icon: ClipboardCheck },
-    { to: "/evaluation", label: "evaluation.title", icon: ClipboardCheck },
     { to: "/attendance", label: "shell.link.attendance", icon: Clock, module: "attendance" },
     { to: "/payroll", label: "shell.link.payroll", icon: FileText, module: PAYROLL_MODULE, requireReadiness: true },
     { to: "/statutory", label: "shell.link.statutory", icon: ScrollText, module: "statutory" },
   ] },
   { hub: "shell.hub.admin", links: [
-    { to: "/compliance/evidence", label: "compliance.evidence", icon: ClipboardCheck },
-    { to: "/compliance", label: "compliance.title", icon: ClipboardCheck },
     { to: "/access", label: "shell.link.access", icon: KeyRound, module: "access", setupOnly: true },
-    { to: "/settings/mail", label: "mailSettings.title", icon: Settings },
     { to: "/settings", label: "shell.link.settings", icon: Settings, supportApproval: true, views: SETTINGS_NAV_VIEWS },
   ] },
 ];
@@ -84,10 +62,6 @@ export function tenantNav(access: AccessEffective | undefined, routes: Routes, s
     const need = routes[link.to]?.options.staticData?.access;
     const allowedPrimary = hasPrimary && (need === "signed-in" || !!need && accessRefusal(access, need, served) === null);
     if (allowedPrimary) return [link];
-    const creation = link.to === "/evaluation" ? { to: "/evaluation/new", label: "evaluation.create" as const }
-      : link.to === "/compliance" ? { to: "/compliance/new", label: "compliance.create" as const } : undefined;
-    const create = creation && routes[creation.to]?.options.staticData?.access;
-    if (creation && create && create !== "signed-in" && accessRefusal(access, create, served) === null) return [{ ...link, ...creation }];
     if (auditFallback) return [{ ...link, to: "/audit/support-access", label: "shell.link.audit", views: undefined }];
     if (vaultFallback) return [{ ...link, to: "/audit/evidence", label: "shell.link.audit", views: undefined }];
     if (findingsFallback) return [{ ...link, to: "/audit/findings", label: "shell.link.audit", views: undefined }];

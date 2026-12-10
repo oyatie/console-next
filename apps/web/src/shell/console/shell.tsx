@@ -198,7 +198,7 @@ function ConsoleLayout({
     ? pathname
     : phoneHeader?.phoneNav === "self-service" && pathname === "/account" && location.search.sheet === "certificates"
       ? "/account?sheet=certificates"
-      : pathname === "/me/attendance" || pathname === "/me/desk" || pathname === "/me/dispatch-offers" || pathname === "/account" || pathname.startsWith("/account/")
+      : pathname === "/me/attendance" || pathname === "/me/desk" || pathname === "/account" || pathname.startsWith("/account/")
         ? "/account"
         : currentModuleTo;
   const shellOwnsH1 = isPhone && Boolean(phoneHeader?.shellOwnsH1);
