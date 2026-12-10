@@ -8,13 +8,78 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use console_hr_adapter_postgres::HrService;
 use console_hr_adapter_postgres::corrections::read::EmployeeCorrectionsQuery;
-use console_kernel_core::{BranchScope, OrgId};
+use console_kernel_core::{BranchScope, OrgId, UserId};
 use console_platform_authz::access::{NodeKind, ScopeGrant};
-use console_platform_authz::{Feature, Principal};
-use console_platform_test_support::{runtime_role_pool, seed_org_and_super_admin};
+use console_platform_authz::{EffectiveFeatureGrant, Feature, PermissionLevel, Principal};
+use console_platform_test_support::{
+    runtime_role_pool, seed_active_user, seed_org_and_super_admin,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
+
+async fn seed_hr_grant(
+    pool: &PgPool,
+    org: OrgId,
+    grantor: UserId,
+    account: UserId,
+    levels: &[&str],
+    scope_entity: Option<Uuid>,
+) {
+    let role = Uuid::new_v4();
+    let name = format!("HR Role {role}");
+    let scope_kind = if scope_entity.is_some() {
+        "LEGAL_ENTITY"
+    } else {
+        "TENANT"
+    };
+    sqlx::query(
+        "INSERT INTO access_roles (org_id, id, name_ko, status, version, created_by) \
+         VALUES ($1, $2, $3, 'ACTIVE', 1, $4)",
+    )
+    .bind(org.as_uuid())
+    .bind(role)
+    .bind(&name)
+    .bind(grantor.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_role_versions (org_id, role_id, version, name_ko, status, change_mode, created_by) \
+         VALUES ($1, $2, 1, $3, 'ACTIVE', 'SETUP', $4)",
+    )
+    .bind(org.as_uuid())
+    .bind(role)
+    .bind(&name)
+    .bind(grantor.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_role_lines (org_id, role_id, version, domain, levels) \
+         VALUES ($1, $2, 1, 'hr_basic', $3)",
+    )
+    .bind(org.as_uuid())
+    .bind(role)
+    .bind(levels)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, legal_entity_id, \
+         valid_from, effective_in_setup, change_mode, reason_code, granted_by) \
+         VALUES ($1, $2, $3, $4, $5, now() - interval '1 day', true, 'SETUP', 'TEST', $6)",
+    )
+    .bind(org.as_uuid())
+    .bind(account.as_uuid())
+    .bind(role)
+    .bind(scope_kind)
+    .bind(scope_entity)
+    .bind(grantor.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+}
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn corrections_read_respects_directory_personal_and_register_gates(owner: PgPool) {
@@ -22,7 +87,7 @@ async fn corrections_read_respects_directory_personal_and_register_gates(owner: 
     let admin = seed_org_and_super_admin(&owner, *org.as_uuid(), "corr-gate").await;
     let entity: Uuid = sqlx::query_scalar(
         "INSERT INTO legal_entities (org_id, needs_confirmation, created_change_mode) \
-         VALUES ($1, false, 'MIGRATION') RETURNING id",
+         VALUES ($1, true, 'MIGRATION') RETURNING id",
     )
     .bind(org.as_uuid())
     .fetch_one(&owner)
@@ -30,7 +95,7 @@ async fn corrections_read_respects_directory_personal_and_register_gates(owner: 
     .unwrap();
     let workplace: Uuid = sqlx::query_scalar(
         "INSERT INTO workplaces (org_id, legal_entity_id, needs_confirmation, created_change_mode) \
-         VALUES ($1, $2, false, 'MIGRATION') RETURNING id",
+         VALUES ($1, $2, true, 'MIGRATION') RETURNING id",
     )
     .bind(org.as_uuid())
     .bind(entity)
@@ -91,39 +156,68 @@ async fn corrections_read_respects_directory_personal_and_register_gates(owner: 
     }
 
     let hr = HrService::new(runtime_role_pool(&owner).await);
-    let make_principal = |grants: Vec<ScopeGrant>| {
-        Principal::new(admin, org, BTreeSet::new(), BranchScope::All).with_scope_grants(grants)
+    let reader_user = seed_active_user(&owner, *org.as_uuid(), "MEMBER", "corr-reader").await;
+    let scoped_user = seed_active_user(&owner, *org.as_uuid(), "MEMBER", "corr-scoped").await;
+    let org_user = seed_active_user(&owner, *org.as_uuid(), "MEMBER", "corr-org-mgr").await;
+    seed_hr_grant(&owner, org, admin, reader_user, &["view"], None).await;
+    seed_hr_grant(
+        &owner,
+        org,
+        admin,
+        scoped_user,
+        &["view", "edit"],
+        Some(entity),
+    )
+    .await;
+    seed_hr_grant(&owner, org, admin, org_user, &["view", "edit"], None).await;
+
+    let make_principal = |user: UserId, grants: Vec<ScopeGrant>| {
+        Principal::new(user, org, BTreeSet::new(), BranchScope::All).with_scope_grants(grants)
     };
 
-    let reader = make_principal(vec![ScopeGrant {
-        feature: Feature::EmployeeDirectoryRead,
-        kind: NodeKind::Tenant,
-        id: *org.as_uuid(),
-    }]);
-    let scoped_manager = make_principal(vec![
-        ScopeGrant {
-            feature: Feature::EmployeeDirectoryRead,
-            kind: NodeKind::LegalEntity,
-            id: entity,
-        },
-        ScopeGrant {
-            feature: Feature::EmployeeDirectoryManage,
-            kind: NodeKind::LegalEntity,
-            id: entity,
-        },
-    ]);
-    let org_manager = make_principal(vec![
-        ScopeGrant {
+    let reader = make_principal(
+        reader_user,
+        vec![ScopeGrant {
             feature: Feature::EmployeeDirectoryRead,
             kind: NodeKind::Tenant,
             id: *org.as_uuid(),
-        },
-        ScopeGrant {
-            feature: Feature::EmployeeDirectoryManage,
-            kind: NodeKind::Tenant,
-            id: *org.as_uuid(),
-        },
-    ]);
+        }],
+    );
+    let scoped_manager = make_principal(
+        scoped_user,
+        vec![
+            ScopeGrant {
+                feature: Feature::EmployeeDirectoryRead,
+                kind: NodeKind::LegalEntity,
+                id: entity,
+            },
+            ScopeGrant {
+                feature: Feature::EmployeeDirectoryManage,
+                kind: NodeKind::LegalEntity,
+                id: entity,
+            },
+        ],
+    );
+    let org_manager = make_principal(
+        org_user,
+        vec![
+            ScopeGrant {
+                feature: Feature::EmployeeDirectoryRead,
+                kind: NodeKind::Tenant,
+                id: *org.as_uuid(),
+            },
+            ScopeGrant {
+                feature: Feature::EmployeeDirectoryManage,
+                kind: NodeKind::Tenant,
+                id: *org.as_uuid(),
+            },
+        ],
+    )
+    .with_effective_feature_grants(vec![EffectiveFeatureGrant::new(
+        Feature::EmployeeDirectoryManage,
+        PermissionLevel::Allow,
+        BranchScope::All,
+    )]);
 
     let by_field =
         |items: Vec<console_hr_adapter_postgres::corrections::read::EmployeeCorrectionItem>| {

@@ -218,7 +218,7 @@ async fn build_surface(pool: PgPool) -> Result<(), TestError> {
             assert!(
                 !caps
                     .iter()
-                    .any(|c| c.as_str() == Some("served_notification_center")),
+                    .any(|c| c["feature"].as_str() == Some("served_notification_center")),
                 "unenrolled tenant must not advertise served_notification_center: {authz_body}"
             );
             let (status, body) = get(&app, "/api/v2/leave/requests", &token).await?;
@@ -265,7 +265,7 @@ async fn build_surface(pool: PgPool) -> Result<(), TestError> {
             .unwrap_or_default();
         assert!(
             caps.iter()
-                .any(|c| c.as_str() == Some("served_notification_center")),
+                .any(|c| c["feature"].as_str() == Some("served_notification_center")),
             "enrolled tenant must advertise served_notification_center: {authz_body}"
         );
     }

@@ -23,7 +23,7 @@ async fn as_of_directory_and_export_reflect_rehire_periods_gap_and_transfer(owne
 
     let le1: Uuid = sqlx::query_scalar(
         "INSERT INTO legal_entities (org_id, needs_confirmation, created_change_mode) \
-         VALUES ($1, false, 'MIGRATION') RETURNING id",
+         VALUES ($1, true, 'MIGRATION') RETURNING id",
     )
     .bind(org.as_uuid())
     .fetch_one(&owner)
@@ -31,7 +31,7 @@ async fn as_of_directory_and_export_reflect_rehire_periods_gap_and_transfer(owne
     .unwrap();
     let wp1: Uuid = sqlx::query_scalar(
         "INSERT INTO workplaces (org_id, legal_entity_id, needs_confirmation, created_change_mode) \
-         VALUES ($1, $2, false, 'MIGRATION') RETURNING id",
+         VALUES ($1, $2, true, 'MIGRATION') RETURNING id",
     )
     .bind(org.as_uuid())
     .bind(le1)
@@ -40,7 +40,7 @@ async fn as_of_directory_and_export_reflect_rehire_periods_gap_and_transfer(owne
     .unwrap();
     let wp2: Uuid = sqlx::query_scalar(
         "INSERT INTO workplaces (org_id, legal_entity_id, needs_confirmation, created_change_mode) \
-         VALUES ($1, $2, false, 'MIGRATION') RETURNING id",
+         VALUES ($1, $2, true, 'MIGRATION') RETURNING id",
     )
     .bind(org.as_uuid())
     .bind(le1)
@@ -50,7 +50,7 @@ async fn as_of_directory_and_export_reflect_rehire_periods_gap_and_transfer(owne
 
     let le2: Uuid = sqlx::query_scalar(
         "INSERT INTO legal_entities (org_id, needs_confirmation, created_change_mode) \
-         VALUES ($1, false, 'MIGRATION') RETURNING id",
+         VALUES ($1, true, 'MIGRATION') RETURNING id",
     )
     .bind(org.as_uuid())
     .fetch_one(&owner)
@@ -58,7 +58,7 @@ async fn as_of_directory_and_export_reflect_rehire_periods_gap_and_transfer(owne
     .unwrap();
     let wp3: Uuid = sqlx::query_scalar(
         "INSERT INTO workplaces (org_id, legal_entity_id, needs_confirmation, created_change_mode) \
-         VALUES ($1, $2, false, 'MIGRATION') RETURNING id",
+         VALUES ($1, $2, true, 'MIGRATION') RETURNING id",
     )
     .bind(org.as_uuid())
     .bind(le2)
