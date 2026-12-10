@@ -11,7 +11,9 @@ static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 const COVERAGE_HORIZON_DAYS: i64 = 90;
 
 // A watch keeps a provisional row green for at most four weeks after it takes
-// effect; by then the promulgated value must be inserted as a superseding revision.
+// effect. By then a provenance revision must settle the row; a promulgated value
+// that differs from the carried-forward one needs value columns the revision
+// table does not have yet.
 const MAX_WATCH_DAYS_AFTER_FROM: i64 = 28;
 
 #[derive(Clone, Copy)]
