@@ -63,10 +63,10 @@ pub(super) fn has_principal_extension(source: &str) -> bool {
     let mut rest = prod.as_str();
     while let Some(idx) = rest.find("Extension<") {
         let after = &rest[idx + "Extension<".len()..];
-        if let Some(end) = after.find('>') {
-            if after[..end].ends_with("Principal") {
-                return true;
-            }
+        if let Some(end) = after.find('>')
+            && after[..end].ends_with("Principal")
+        {
+            return true;
         }
         rest = after;
     }
@@ -98,11 +98,11 @@ fn strip_cfg_test(source: &str) -> String {
             while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
                 cursor += 1;
             }
-            if source[cursor..].starts_with("#[") {
-                if let Some(end) = source[cursor..].find(']') {
-                    cursor += end + 1;
-                    continue;
-                }
+            if source[cursor..].starts_with("#[")
+                && let Some(end) = source[cursor..].find(']')
+            {
+                cursor += end + 1;
+                continue;
             }
             break;
         }
