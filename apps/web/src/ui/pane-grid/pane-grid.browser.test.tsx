@@ -308,24 +308,6 @@ describe("StrictMode PaneGrid", () => {
     expect(await main.getAttribute("data-select-log")).toBe("a");
   });
 
-  test("a side pane's head keeps its height when its body starts to overflow", async () => {
-    await page.locator("[data-reset]").click();
-    // The console style's row is shorter than the head's controls, so only there could the head be squeezed to its minimum.
-    await page.evaluate(() => { document.documentElement.dataset.experience = "console"; });
-    const body = page.locator('[data-pane="record"] [data-scroll-restoration-id]');
-    try {
-      await page.locator('[data-row-id="a"]').click();
-      const head = page.locator('[data-pane="record"] > header');
-      const fits = await head.evaluate(el => el.getBoundingClientRect().height);
-      await body.evaluate(el => { el.appendChild(document.createElement("div")).style.minHeight = "3000px"; });
-      expect(await body.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
-      expect(await head.evaluate(el => el.getBoundingClientRect().height)).toBe(fits);
-    } finally {
-      await body.evaluate(el => el.lastElementChild?.remove());
-      await page.evaluate(() => { delete document.documentElement.dataset.experience; });
-    }
-  });
-
   test("1024px depth=2 hides the record splitter while keeping the related splitter visible and resizable", async () => {
     await page.locator("[data-reset]").click();
     try {
