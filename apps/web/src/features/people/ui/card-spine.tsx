@@ -27,7 +27,7 @@ const tone = (x: LifecycleEvent): SpineItem["tone"] =>
   x.state === "SCHEDULED" ? "plan" : x.event_type === "ONBOARD" ? "new" : x.event_type === "RESCIND" || x.voids_event_id ? "fix" : x.event_type === "TERMINATE" ? "end" : "rev";
 
 /**
- * "now + history" beside the record (E2): today's placement in one box, then every dated fact and field correction newest first.
+ * "now + history" beside the record: today's placement in one box, then every dated fact and field correction newest first.
  */
 export function CardSpine({ c, onAct, onLedger, onHistory }: { c: Card; onAct: (act: string) => void; onLedger: () => void; onHistory: () => void }) {
   const [view, setView] = useState<View>("all");
