@@ -94,6 +94,7 @@ const peopleAccess = () => ({
   exits: readRequirement("/people/exits"),
   unplaced: readRequirement("/people/unplaced"),
 });
+const flag = (v: unknown) => (v === true || v === "true" || v === 1 || v === "1" ? true : undefined);
 const appointments = createRoute({
   getParentRoute: () => app,
   path: "/people/appointments",
@@ -128,6 +129,8 @@ const people = createRoute({
     sort: str(s.sort),
     // Comma-joined attention chips; the roster drops tokens it does not know (domain/roster.ts parseReview).
     review: str(s.review),
+    inProbation: flag(s.inProbation),
+    addressMissing: flag(s.addressMissing),
     // `bulk=paste` opens the bulk appointment sheet from a paste (pushed: Back closes it).
     bulk: s.bulk === "paste" ? "paste" : undefined,
     // Keep the existing export options; the dated register is also available in /statutory.

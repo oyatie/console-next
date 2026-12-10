@@ -17,7 +17,7 @@ import { Kbd } from "../../../ui/kbd/kbd";
 import { PaneGrid } from "../../../ui/pane-grid/pane-grid";
 import { PatternShell } from "../../../ui/patterns/pattern-shell";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
-import { dayBoardQuery } from "../api";
+import { dayBoardQuery, treeQuery } from "../api";
 import { baseOf, ledgerParts } from "../domain/grid";
 import { pageState } from "../domain/month-state";
 import { dateText, dayPaneHead, monthText, refusalText, type DayDockMode } from "../present";
@@ -27,11 +27,12 @@ import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { DayBars } from "./day-bar";
 import { DayConsoleRail, DayGroupSections, DayLedgerStats, DayOpenPaneBody, DaySavePaneBody } from "./day-console-rail";
 import { DayDetail } from "./day-detail";
+import { EntitySummaryStrip } from "./entity-summary-strip";
 import { IssueGroups } from "./issue-groups";
 import { MonthStateBanner } from "./month-state-banner";
 import { PeriodStepper } from "./period-stepper";
 import { PersonScheduleSheet } from "./person-schedule-sheet";
-import { ScopePicker } from "./scope-picker";
+import { ScopePicker, type ScopeSelection } from "./scope-picker";
 import { useDrafts } from "./use-drafts";
 import { usePlanKinds } from "./use-plan-kinds";
 import s from "./attendance-console.module.css";
@@ -45,13 +46,23 @@ export function DayConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const date = search.date ?? addDays(todayKst(), -1);
+  const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
   const mark = ATTENDANCE_MARK.values.find(value => value === search.mark);
   const board = useQuery(
-    dayBoardQuery(date, search.wp, search.unit, search.issues, search.unscheduled, search.detail ? "all" : undefined, mark),
+    dayBoardQuery(date, search.wp, search.unit, search.issues, search.unscheduled, search.detail ? "all" : undefined, mark, entityId),
   );
+  const tree = useQuery(treeQuery(date));
+  const treeNodes = Array.isArray(tree.data?.nodes) ? tree.data.nodes : [];
+  const entityNodes = treeNodes.filter(n => n.kind === "LEGAL_ENTITY");
+  const workplaceNodes = treeNodes.filter(n => n.kind === "WORKPLACE");
+  const selectedEntity = entityId
+    ? entityNodes.find(n => n.id === entityId)
+    : search.wp
+      ? entityNodes.find(n => n.id === workplaceNodes.find(w => w.id === search.wp)?.parent_id)
+      : undefined;
   const rows = useMemo(() => board.data?.groups.flatMap(g => g.rows) ?? [], [board.data]);
   const kindOf = usePlanKinds(rows, date);
-  const store = useDrafts(`day:${date}`, rows);
+  const store = useDrafts(`day:${date}:${entityId ?? ""}`, rows);
   const online = useOnline();
   const [save, setSave] = useState(false);
   const [open, setOpen] = useState<{ id: string; own: boolean; mode: DayDockMode } | null>(null);
@@ -59,6 +70,14 @@ export function DayConsoleView() {
   const [assign, setAssign] = useState<AssignTarget | null>(null);
   const [subsOpen, setSubsOpen] = useState(false);
   const go = (patch: Record<string, unknown>) => void navigate({ search: x => ({ ...x, ...patch }) });
+  const selectScope = (scope: ScopeSelection) =>
+    go(
+      scope.kind === "LEGAL_ENTITY"
+        ? { wp: undefined, kind: "LEGAL_ENTITY", id: scope.id, unit: undefined }
+        : scope.kind === "WORKPLACE"
+          ? { wp: scope.id, kind: undefined, id: undefined, unit: undefined }
+          : { wp: undefined, kind: undefined, id: undefined, unit: undefined },
+    );
 
   const drafts = Object.keys(store.drafts).length;
   const feedback = [
@@ -87,7 +106,17 @@ export function DayConsoleView() {
       q={board}
       own={refusalText}
       tabs={<AttendanceTabNav tab="day" />}
-      recovery={search.wp ? <ScopePicker value={search.wp} onChange={wp => go({ wp, unit: undefined })} /> : undefined}
+      recovery={
+        search.wp || entityId ? (
+          <ScopePicker
+            includeEntities
+            value={search.wp}
+            entityId={entityId}
+            onChange={wp => go({ wp, kind: undefined, id: undefined, unit: undefined })}
+            onSelectScope={selectScope}
+          />
+        ) : undefined
+      }
       queryLayout="grid"
       detailActive={Boolean(save || open)}
       head={{
@@ -97,7 +126,14 @@ export function DayConsoleView() {
         filters: !empty ? (
           <div className={s.filterPair}>
             <PeriodStepper unit="day" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate })} />
-            <ScopePicker compact value={search.wp} onChange={wp => go({ wp, unit: undefined })} />
+            <ScopePicker
+              compact
+              includeEntities
+              value={search.wp}
+              entityId={entityId}
+              onChange={wp => go({ wp, kind: undefined, id: undefined, unit: undefined })}
+              onSelectScope={selectScope}
+            />
             <Segmented
               label={t("attendance.dayConsole.filter.label")}
               size="sm"
@@ -177,7 +213,23 @@ export function DayConsoleView() {
         const blockingGroups = b.groups.filter(g => g.marks.blocking > 0);
         return (
           <div className={s.dayMain} data-day-board="">
-            <DayLedgerStats ledger={b.ledger} />
+            <div className={s.entitySummaryStack}>
+              <EntitySummaryStrip
+                entities={entityNodes}
+                activeEntityId={entityId}
+                hasWorkplaceFilter={Boolean(search.wp)}
+                onSelect={selectScope}
+              />
+              <DayLedgerStats
+                ledger={b.ledger}
+                scopeLabel={selectedEntity?.name}
+                scopeMeta={
+                  entityNodes.length > 1 && !selectedEntity
+                    ? t("attendance.scope.entityCount", { count: entityNodes.length })
+                    : undefined
+                }
+              />
+            </div>
 
             <PaneGrid
               main={
@@ -199,12 +251,23 @@ export function DayConsoleView() {
                     </div>
                   ) : null}
                   {!b.groups.length ? (
-                    search.issues || search.unscheduled ? (
+                    search.issues || search.unscheduled || Boolean(entityId) || Boolean(search.wp) ? (
                       <EmptyState
                         title={t("attendanceRecords.empty.filteredTitle")}
                         reason={t("attendanceRecords.board.noIssues")}
                         actions={
-                          <Button onClick={() => go({ issues: undefined, mark: undefined, unscheduled: undefined, wp: undefined, unit: undefined })}>
+                          <Button
+                            onClick={() =>
+                              go({
+                                issues: undefined,
+                                mark: undefined,
+                                unscheduled: undefined,
+                                wp: undefined,
+                                unit: undefined,
+                                ...(entityId ? { kind: undefined, id: undefined } : {}),
+                              })
+                            }
+                          >
                             {t("attendanceRecords.empty.clear")}
                           </Button>
                         }

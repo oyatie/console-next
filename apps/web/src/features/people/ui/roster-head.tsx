@@ -44,7 +44,7 @@ function useRosterHead({ manage, status, review, soonDays, onView, actions, swit
             <Link className={buttonClass()} to="/people/import"><Upload size={16} aria-hidden /> {t("roster.head.import")}</Link>
             {actions}
             <Link className={buttonClass()} to="/people/certificates" search={{}}>{t("empDoc.certificate.register")}</Link>
-            <Link className={buttonClass()} from="/people" to="/people" search={(prev) => ({ ...prev, tab: "appointments", bulk: "paste" })}><FileSpreadsheet size={16} aria-hidden /> {t("bulk.openPaste")}</Link>
+            <Link className={buttonClass()} to="/people/appointments" search={{ bulk: "paste" }}><FileSpreadsheet size={16} aria-hidden /> {t("bulk.openPaste")}</Link>
             <MenuButton
               label={t("roster.head.settings")}
               icon={<Settings2 size={16} aria-hidden />}

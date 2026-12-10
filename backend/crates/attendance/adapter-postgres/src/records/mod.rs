@@ -30,11 +30,33 @@ pub const RECORDS_PAGE_LIMIT: usize = 200;
 /// Explicit filters are resources and resolve to the board's workplace boundary.
 pub(crate) fn authorize_filters(
     universe: &crate::schedule::universe::Universe,
+    legal_entity: Option<uuid::Uuid>,
     workplace: Option<uuid::Uuid>,
     unit: Option<uuid::Uuid>,
     access: &BoardReadAccess,
 ) -> Result<(), crate::schedule::ScheduleStoreError> {
     use console_attendance_domain::schedule::Level;
+    if let Some(id) = legal_entity {
+        if !universe.org.entities.contains_key(&id) {
+            return Err(crate::schedule::ScheduleStoreError::NotFound(
+                crate::schedule::codes::SCOPE_NOT_FOUND,
+            ));
+        }
+        let mut allowed = access(BoardReadTarget::Scope(Level::LegalEntity, id))?;
+        if !allowed {
+            for (wp_id, wp) in &universe.org.workplaces {
+                if wp.legal_entity_id == id
+                    && access(BoardReadTarget::Scope(Level::Workplace, *wp_id))?
+                {
+                    allowed = true;
+                    break;
+                }
+            }
+        }
+        if !allowed {
+            return Err(crate::schedule::ScheduleStoreError::Forbidden);
+        }
+    }
     for (kind, id) in [(Level::Workplace, workplace), (Level::Department, unit)] {
         if let Some(id) = id {
             let workplace = match kind {
@@ -51,4 +73,140 @@ pub(crate) fn authorize_filters(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use console_attendance_domain::schedule::Level;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::schedule::ScheduleStoreError;
+    use crate::schedule::org::{OrgModel, Workplace};
+    use crate::schedule::universe::Universe;
+
+    fn sample_universe(entity_a: Uuid, entity_b: Uuid, wp_a: Uuid, wp_b: Uuid) -> Universe {
+        let mut org = OrgModel::default();
+        org.entities.insert(entity_a, "Entity A".into());
+        org.entities.insert(entity_b, "Entity B".into());
+        org.workplaces.insert(
+            wp_a,
+            Workplace {
+                legal_entity_id: entity_a,
+                branch_id: None,
+                name: "Site A".into(),
+            },
+        );
+        org.workplaces.insert(
+            wp_b,
+            Workplace {
+                legal_entity_id: entity_b,
+                branch_id: None,
+                name: "Site B".into(),
+            },
+        );
+        Universe {
+            org,
+            layers: Vec::new(),
+            patterns: HashMap::new(),
+            public: HashMap::new(),
+            contractual: Vec::new(),
+            loaded_years: Vec::new(),
+            floors: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn authorize_filters_validates_legal_entity_within_caller_scope() {
+        let (entity_a, entity_b) = (Uuid::new_v4(), Uuid::new_v4());
+        let (wp_a, wp_b) = (Uuid::new_v4(), Uuid::new_v4());
+        let u = sample_universe(entity_a, entity_b, wp_a, wp_b);
+
+        let entity_grant: BoardReadAccess = Box::new(move |target| match target {
+            BoardReadTarget::Scope(Level::LegalEntity, id) => Ok(id == entity_a),
+            _ => Ok(false),
+        });
+        assert!(authorize_filters(&u, Some(entity_a), None, None, &entity_grant).is_ok());
+        assert!(matches!(
+            authorize_filters(&u, Some(entity_b), None, None, &entity_grant),
+            Err(ScheduleStoreError::Forbidden)
+        ));
+        assert!(matches!(
+            authorize_filters(&u, Some(Uuid::new_v4()), None, None, &entity_grant),
+            Err(ScheduleStoreError::NotFound(_))
+        ));
+
+        let workplace_grant: BoardReadAccess = Box::new(move |target| match target {
+            BoardReadTarget::Scope(Level::Workplace, id) => Ok(id == wp_a),
+            _ => Ok(false),
+        });
+        assert!(authorize_filters(&u, Some(entity_a), None, None, &workplace_grant).is_ok());
+        assert!(matches!(
+            authorize_filters(&u, Some(entity_b), None, None, &workplace_grant),
+            Err(ScheduleStoreError::Forbidden)
+        ));
+    }
+
+    #[test]
+    fn entity_and_workplace_scoped_callers_see_no_extra_rows_outside_permitted_scope() {
+        let (entity_a, entity_b) = (Uuid::new_v4(), Uuid::new_v4());
+        let (wp_a1, wp_a2, wp_b1) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let mut u = sample_universe(entity_a, entity_b, wp_a1, wp_b1);
+        u.org.workplaces.insert(
+            wp_a2,
+            Workplace {
+                legal_entity_id: entity_a,
+                branch_id: None,
+                name: "Site A2".into(),
+            },
+        );
+
+        let roster = [
+            ("a1", Some(entity_a), Some(wp_a1)),
+            ("a2", Some(entity_a), Some(wp_a2)),
+            ("b1", Some(entity_b), Some(wp_b1)),
+            ("unplaced", None, None),
+        ];
+
+        // Entity-scoped caller granted Entity A sees only workplaces under Entity A
+        // (never Entity B and never unplaced Tenant-only people).
+        let entity_a_access: BoardReadAccess = Box::new(move |target| match target {
+            BoardReadTarget::Scope(Level::LegalEntity, id) => Ok(id == entity_a),
+            BoardReadTarget::Scope(Level::Workplace, id) => Ok(id == wp_a1 || id == wp_a2),
+            BoardReadTarget::Person { workplace: Some(w) } => Ok(w == wp_a1 || w == wp_a2),
+            BoardReadTarget::Person { workplace: None } => Ok(false),
+            _ => Ok(false),
+        });
+        assert!(authorize_filters(&u, Some(entity_a), None, None, &entity_a_access).is_ok());
+        assert!(authorize_filters(&u, Some(entity_b), None, None, &entity_a_access).is_err());
+        let entity_visible: Vec<&str> = roster
+            .iter()
+            .filter(|(_, le, wp)| {
+                *le == Some(entity_a)
+                    && entity_a_access(BoardReadTarget::Person { workplace: *wp }).unwrap()
+            })
+            .map(|(tag, _, _)| *tag)
+            .collect();
+        assert_eq!(entity_visible, vec!["a1", "a2"]);
+
+        // Workplace-scoped caller granted only wp_a1 inside Entity A can filter by Entity A,
+        // yet row-level authorization still confines them strictly to wp_a1 (never sibling wp_a2).
+        let wp_a1_access: BoardReadAccess = Box::new(move |target| match target {
+            BoardReadTarget::Scope(Level::Workplace, id) => Ok(id == wp_a1),
+            BoardReadTarget::Person { workplace: Some(w) } => Ok(w == wp_a1),
+            _ => Ok(false),
+        });
+        assert!(authorize_filters(&u, Some(entity_a), None, None, &wp_a1_access).is_ok());
+        let wp_visible: Vec<&str> = roster
+            .iter()
+            .filter(|(_, le, wp)| {
+                *le == Some(entity_a)
+                    && wp_a1_access(BoardReadTarget::Person { workplace: *wp }).unwrap()
+            })
+            .map(|(tag, _, _)| *tag)
+            .collect();
+        assert_eq!(wp_visible, vec!["a1"]);
+    }
 }

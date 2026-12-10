@@ -62,7 +62,18 @@ export function parseIds(raw?: string): string[] {
   return out;
 }
 
-export type RosterFilter = { status: StatusView; review: readonly Review[]; unit?: string; ids?: readonly string[]; q?: string; sort?: RosterSort };
+export type RosterFilter = {
+  status: StatusView;
+  review: readonly Review[];
+  inProbation?: boolean;
+  addressMissing?: boolean;
+  unit?: string;
+  ids?: readonly string[];
+  q?: string;
+  sort?: RosterSort;
+  employmentTypes?: readonly string[];
+  chosung?: string;
+};
 
 /** What the review chips ask the server; `soonDays` is the renewal window Home's queue uses. */
 const reviewQuery = (on: readonly Review[], today: string, soonDays?: number) => ({
@@ -82,10 +93,15 @@ export const listQuery = (f: RosterFilter, today: string, soonDays?: number) => 
   ...scopeQuery(f.unit),
   ids: f.ids?.length ? [...f.ids] : undefined,
   status: statusesOf(f.status),
+  ...(f.employmentTypes?.length ? { employment_type: [...f.employmentTypes] } : {}),
+  ...(f.chosung ? { chosung: f.chosung } : {}),
+  ...(f.inProbation ? { in_probation: true } : {}),
+  ...(f.addressMissing ? { address_missing: true } : {}),
   ...reviewQuery(f.review, today, soonDays),
 });
 
 type Facets = components["schemas"]["EmployeeFacets"];
+type ExtendedReviewFacets = Facets["review"] & { in_probation?: number; address_missing?: number };
 
 /**
  * The chips' two facet reads. `list` is the list's own filter: its status counts ignore the status filter and carry
@@ -93,14 +109,36 @@ type Facets = components["schemas"]["EmployeeFacets"];
  * window: review counts ignore the review and contract filters, so one read counts every review chip.
  */
 export function facetQueries(f: RosterFilter, today: string, soonDays?: number) {
-  const base = { search: f.q || undefined, ...scopeQuery(f.unit), status: statusesOf(f.status) };
-  return { list: { ...base, ...reviewQuery(f.review, today, soonDays) }, review: { ...base, contract_ending_before: soonDays === undefined ? undefined : addDays(today, soonDays + 1) } };
+  const base = {
+    search: f.q || undefined,
+    ...scopeQuery(f.unit),
+    status: statusesOf(f.status),
+    ...(f.employmentTypes?.length ? { employment_type: [...f.employmentTypes] } : {}),
+    ...(f.chosung ? { chosung: f.chosung } : {}),
+  };
+  return {
+    list: {
+      ...base,
+      ...(f.inProbation ? { in_probation: true } : {}),
+      ...(f.addressMissing ? { address_missing: true } : {}),
+      ...reviewQuery(f.review, today, soonDays),
+    },
+    review: { ...base, contract_ending_before: soonDays === undefined ? undefined : addDays(today, soonDays + 1) },
+  };
 }
 /** The per-status counts (STATUSES order) of a facets read; a status the server did not list counts 0. */
 export const statusCounts = (rows?: Facets["status"]) => STATUSES.map((s) => (rows ? (rows.find((r) => r.value === s)?.count ?? 0) : undefined));
 /** The review counts in REVIEWS order; contracts ending in the window still include those already over (reviewTotals). */
 export const reviewCounts = (r?: Facets["review"]) =>
   r ? [r.contract_ended, r.contract_ending_before ?? undefined, r.identity_review_required, r.home_branch_review_required, r.register_review_required, r.lifecycle_apply_failed, r.department_missing] : REVIEWS.map(() => undefined);
+/** Additive probation and address-gap counts from the review facets response. */
+export const railReviewCounts = (r?: Facets["review"]): { inProbation: number | undefined; addressMissing: number | undefined } => {
+  const extended = r as ExtendedReviewFacets | undefined;
+  return {
+    inProbation: extended?.in_probation,
+    addressMissing: extended?.address_missing,
+  };
+};
 
 /** Status chip totals from the per-status server totals; a chip whose inputs are missing is unknown. */
 export function statusTotals(n: readonly (number | undefined)[]): Record<StatusView, number | undefined> {

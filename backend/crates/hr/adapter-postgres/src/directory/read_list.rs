@@ -128,8 +128,11 @@ impl HrService {
                     (rows.build().fetch_all(tx.as_mut()).await?, None)
                 }
                 RosterPaging::Keyset { sort, after } => {
-                    // Search and register-gap filters need the canonical name or birth date in their predicates.
-                    let lookup_name = sort.by_name() && filters.search.is_none() && filters.register_review_required.is_none();
+                    // Search, chosung, and register-gap filters need the canonical name or birth date in their predicates.
+                    let lookup_name = sort.by_name()
+                        && filters.search.is_none()
+                        && filters.chosung_range.is_none()
+                        && filters.register_review_required.is_none();
                     let expression = if lookup_name { "person.name" } else { sort.expr() };
                     let select = format!("WITH page AS MATERIALIZED (SELECT e.org_id, e.id, {expression} AS sort_value");
                     let mut rows = cursor_employees(&select, &filters, lookup_name);

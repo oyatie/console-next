@@ -110,7 +110,7 @@ export function Accounts({ sel, head }: { sel?: string; head?: (available: boole
         <QueryState q={list} layout="list">{() => <LongTable
           label={t("accounts.table")}
           caption={total === undefined ? undefined : t("accounts.count", { count: total })}
-          columns={columns(rows, sel)}
+          columns={accountColumns(rows, sel)}
           rows={rows}
           rowId={(p) => p.id}
           total={total}
@@ -165,7 +165,7 @@ export function Accounts({ sel, head }: { sel?: string; head?: (available: boole
 }
 
 /** Built per render: headers read the catalog, which loads after this module; `open` is the account in the panel. */
-const columns = (peers: readonly Person[], open?: string): LongColumn<Person>[] => [
+export const accountColumns = (peers: readonly Person[], open?: string): LongColumn<Person>[] => [
   // The open account's row is marked, so the panel beside the list says whose it is.
   {
     id: "name",

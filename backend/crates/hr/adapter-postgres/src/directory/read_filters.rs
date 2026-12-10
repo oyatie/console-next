@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::authz::HrReach;
+use crate::directory::read_filter_chosung::{parse_chosung_bounds, parse_employment_types};
 pub(crate) use crate::directory::read_visibility::{FacetGroup, push_within, visibility};
 
 pub use crate::directory::read_from::{
@@ -37,6 +38,10 @@ pub struct EmployeeListQuery {
     // Preserve N-1 bulk-selection fingerprints when this filter is absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub department_missing: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_probation: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address_missing: Option<bool>,
     pub org_unit_id: Option<Uuid>,
     /// Legal entity by id: employees whose current (or, once exited, last)
     /// employment assignment names it (E-S3a).
@@ -45,6 +50,12 @@ pub struct EmployeeListQuery {
     pub workplace_id: Option<Uuid>,
     /// One status or a comma-separated list (`status=ACTIVE,ON_LEAVE`).
     pub status: Option<String>,
+    /// One employment type or a comma-separated list (`employment_type=REGULAR,CONTRACT`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employment_type: Option<String>,
+    /// Korean initial consonant filter (Hangul Compatibility Jamo U+3131..U+314E).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosung: Option<String>,
     /// Exact employee numbers, comma-separated (`employee_number=A-1,A-2`),
     /// at most [`MAX_EMPLOYEE_NUMBERS`]: resolves a pasted column in one read.
     pub employee_number: Option<String>,
@@ -81,10 +92,14 @@ pub struct EmployeeListFilters {
     pub team_review_required: Option<bool>,
     pub contract_ending_on_or_after: Option<Date>,
     pub department_missing: Option<bool>,
+    pub in_probation: Option<bool>,
+    pub address_missing: Option<bool>,
     pub org_unit_id: Option<Uuid>,
     pub legal_entity_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
     pub statuses: Vec<String>,
+    pub employment_types: Vec<String>,
+    pub chosung_range: Option<(i32, i32)>,
     pub employee_numbers: Vec<String>,
     pub ids: Vec<Uuid>,
     pub contract_ending_before: Option<Date>,
@@ -167,6 +182,8 @@ impl EmployeeListFilters {
         if ids.len() > MAX_EMPLOYEE_NUMBERS {
             return Err(HrError::validation("ids accepts at most 500 values"));
         }
+        let employment_types = parse_employment_types(trimmed(&query.employment_type))?;
+        let chosung_range = parse_chosung_bounds(trimmed(&query.chosung))?;
         Ok(Self {
             company: trimmed(&query.company),
             search: trimmed(&query.search),
@@ -178,10 +195,14 @@ impl EmployeeListFilters {
                 .map(|s| parse_yyyy_mm_dd(&s))
                 .transpose()?,
             department_missing: query.department_missing,
+            in_probation: query.in_probation,
+            address_missing: query.address_missing,
             org_unit_id: query.org_unit_id,
             legal_entity_id: query.legal_entity_id,
             workplace_id: query.workplace_id,
             statuses,
+            employment_types,
+            chosung_range,
             employee_numbers,
             ids,
             contract_ending_before: trimmed(&query.contract_ending_before)
@@ -282,6 +303,17 @@ impl EmployeeListFilters {
             builder.push(" AND e.employee_number = ANY(");
             builder.push_bind(self.employee_numbers.clone());
             builder.push(")");
+        }
+        if !self.employment_types.is_empty() {
+            builder.push(" AND p.employment_type = ANY(");
+            builder.push_bind(self.employment_types.clone());
+            builder.push(")");
+        }
+        if let Some((lo, hi)) = self.chosung_range {
+            builder.push(" AND ascii(left(btrim(e.name), 1)) BETWEEN ");
+            builder.push_bind(lo);
+            builder.push(" AND ");
+            builder.push_bind(hi);
         }
         if !self.ids.is_empty() {
             builder.push(" AND e.id = ANY(");
