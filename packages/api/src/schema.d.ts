@@ -10055,7 +10055,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/me/action-inbox/items/{id}/comments/{commentId}": {
+    "/api/v1/me/action-inbox/items/{id}/comments/{comment_id}": {
         parameters: {
             query?: never;
             header?: never;
