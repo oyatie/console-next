@@ -27,8 +27,9 @@ pub(crate) const STATUS_ROUTE_PATHS: &[&str] =
 /// The 5-second `EvidenceCache` bounds database reads to at most once per 5 s regardless of
 /// total request volume, so there is intentionally no global denial bucket. Only abusive single
 /// IPs or devices are throttled (well above observed synthetic probe and status-page load).
-/// Once `MAX_TRACKED_KEYS` distinct clients are counted in one window, an unseen one is refused
-/// until the next window rather than admitted uncounted.
+/// `MAX_TRACKED_KEYS` bounds memory only: past it an unseen key is admitted uncounted, as
+/// `client_errors` does past its own bound. Refusing instead would shut out every new reader, the
+/// probe included, for as long as a flood of fresh keys keeps the table full.
 /// `TrustedClientIp` is derived by the trusted-proxy layer behind the tunnel; rollback is
 /// reverting the `admit_evidence` guard in `evidence`.
 pub(crate) const EVIDENCE_PER_IP_CAP: i64 = 120;
@@ -56,9 +57,8 @@ impl EvidenceBuckets {
             self.window = window;
             self.counts.clear();
         }
-        // A full table refuses a key it cannot count; admitting it uncounted would lift every cap.
         if self.counts.len() >= MAX_TRACKED_KEYS && !self.counts.contains_key(&key) {
-            return i64::MAX;
+            return 1;
         }
         let count = self.counts.entry(key).or_insert(0);
         *count += 1;
@@ -295,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn status_evidence_refuses_unseen_clients_once_the_window_table_is_full() {
+    fn status_evidence_admits_unseen_clients_once_the_window_table_is_full() {
         let now = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
         let buckets = Mutex::new(EvidenceBuckets::new(now));
         let headers = HeaderMap::new();
@@ -308,16 +308,18 @@ mod tests {
         for n in 0..full {
             assert!(admit_evidence(&buckets, &headers, prefix(n), now));
         }
-        // A fresh /64 is refused rather than admitted uncounted; one already counted keeps its cap.
-        assert!(!admit_evidence(&buckets, &headers, prefix(full), now));
-        assert!(admit_evidence(&buckets, &headers, prefix(0), now));
-        // The next window starts with an empty table.
-        assert!(admit_evidence(
-            &buckets,
-            &headers,
-            prefix(full),
-            now + WINDOW
-        ));
+        // A fresh /64 still gets in: a full table never shuts out a new reader.
+        assert!(admit_evidence(&buckets, &headers, prefix(full), now));
+        assert_eq!(
+            buckets.lock().unwrap().counts.len(),
+            MAX_TRACKED_KEYS,
+            "the table stays at its bound"
+        );
+        // A client already counted keeps its own cap.
+        for _ in 1..EVIDENCE_PER_IP_CAP {
+            assert!(admit_evidence(&buckets, &headers, prefix(0), now));
+        }
+        assert!(!admit_evidence(&buckets, &headers, prefix(0), now));
     }
 
     #[tokio::test]
