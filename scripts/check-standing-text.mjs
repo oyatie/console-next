@@ -34,20 +34,29 @@ const resolve = (file, spec, sources) => {
   return [stem, `${stem}.tsx`, `${stem}.ts`, `${stem}/index.tsx`, `${stem}/index.ts`]
     .find((f) => Object.hasOwn(sources, f));
 };
+// The names taken tell which part of another screen's file is drawn; null takes it whole (namespace, `export *`, dynamic).
 const importsOf = (file, source, sources, dynamicOnly = false) => {
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const imports = new Set();
+  const imports = new Map();
+  const named = (elements) => elements.filter((e) => !e.isTypeOnly).map((e) => (e.propertyName ?? e.name).text);
   const visit = (n) => {
     const spec = !dynamicOnly && ((ts.isImportDeclaration(n) && !n.importClause?.isTypeOnly) || (ts.isExportDeclaration(n) && !n.isTypeOnly)) ? n.moduleSpecifier
       : ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword ? n.arguments[0] : undefined;
     if (spec && ts.isStringLiteral(spec) && spec.text.startsWith(".")) {
       const filePath = resolve(file, spec.text, sources);
-      if (filePath && !/\/(shell|features\/structure|gallery)\//.test(filePath)) imports.add(filePath);
+      if (filePath && !/\/(shell|features\/structure|gallery)\//.test(filePath)) {
+        const clause = ts.isImportDeclaration(n) ? n.importClause : undefined;
+        const names = clause && !(clause.namedBindings && ts.isNamespaceImport(clause.namedBindings))
+          ? [...(clause.name ? ["default"] : []), ...named(clause.namedBindings?.elements ?? [])]
+          : ts.isExportDeclaration(n) && n.exportClause && ts.isNamedExports(n.exportClause) ? named(n.exportClause.elements) : null;
+        const had = imports.get(filePath);
+        imports.set(filePath, had === null || names === null ? null : [...(had ?? []), ...names]);
+      }
     }
     ts.forEachChild(n, visit);
   };
   visit(ast);
-  return [...imports];
+  return imports;
 };
 
 // Routes name their lazy export. Count that screen's own body and shared imports, not its sibling screens.
@@ -77,17 +86,32 @@ function screens(file, source, sources) {
   return roots;
 }
 
-function screenBody(file, source, name) {
+/** Only the named exports' code counts; a name it cannot place takes the whole file, or all but `except` (another screen). */
+function screenBody(file, source, names, except) {
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declarations = new Map();
+  const reexports = new Map();
+  const aliases = new Map();
+  const types = new Set();
+  const bound = new Set();
   for (const n of ast.statements) {
-    if (ts.isFunctionDeclaration(n) && n.name) declarations.set(n.name.text, n);
+    if ((ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) && n.name) declarations.set(n.name.text, n);
+    if ((ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n) || ts.isEnumDeclaration(n))) types.add(n.name.text);
     if (ts.isVariableStatement(n)) for (const d of n.declarationList.declarations)
       if (d.initializer) declarations.set(d.name.getText(ast), d.initializer);
+    const clause = ts.isImportDeclaration(n) ? n.importClause : undefined;
+    if (clause?.name) bound.add(clause.name.text);
+    if (clause?.namedBindings) for (const b of ts.isNamespaceImport(clause.namedBindings) ? [clause.namedBindings] : clause.namedBindings.elements) bound.add(b.name.text);
+    if (ts.isExportDeclaration(n) && n.exportClause && ts.isNamedExports(n.exportClause))
+      for (const e of n.exportClause.elements) if (n.moduleSpecifier) reexports.set(e.name.text, n); else if (e.propertyName) aliases.set(e.name.text, e.propertyName.text);
   }
-  const body = declarations.get(name);
-  // Re-export barrels and default wrappers retain their whole import graph.
-  if (!body) return source;
+  const local = (name) => aliases.get(name) ?? name;
+  let wanted = [names].flat();
+  if (!wanted.every((name) => reexports.has(name) || [declarations, bound, types].some((known) => known.has(local(name))))) {
+    // Re-export barrels and default wrappers retain their whole import graph.
+    if (!except) return source;
+    wanted = [...declarations.keys()].filter((name) => !except.has(name));
+  }
   const used = new Set();
   const seen = new Set();
   const parts = [];
@@ -102,7 +126,12 @@ function screenBody(file, source, name) {
     };
     visit(node);
   };
-  seen.add(name); add(body);
+  for (const name of wanted) {
+    if (reexports.has(name)) parts.push(reexports.get(name).getText(ast));
+    else if (types.has(local(name))) continue;
+    else if (!declarations.has(local(name))) used.add(local(name));
+    else if (!seen.has(local(name))) { seen.add(local(name)); add(declarations.get(local(name))); }
+  }
   const imports = ast.statements.filter((n) => ts.isImportDeclaration(n) && n.importClause &&
     (used.has(n.importClause.name?.text) || n.importClause.namedBindings &&
       (ts.isNamespaceImport(n.importClause.namedBindings) ? used.has(n.importClause.namedBindings.name.text) : n.importClause.namedBindings.elements.some((e) => used.has(e.name.text)))));
@@ -113,15 +142,30 @@ export function screenCounts(sources, newScreens = {}) {
   const roots = Object.entries(sources)
     .flatMap(([f, source]) => screens(f, source, sources));
   const standalone = Object.keys(newScreens).map((key) => key.split("#"));
-  const boundaries = new Set(standalone.map(([file]) => file));
+  const boundaries = new Map();
+  for (const [file, name] of standalone) boundaries.set(file, new Set([...(boundaries.get(file) ?? []), name]));
   for (const [file, name] of standalone) if (!roots.some(([f, n]) => f === file && n === name)) roots.push([file, name]);
   const counts = {};
   for (const [root, name] of roots) {
     const seen = new Set();
+    const took = new Map();
+    const follow = (file, source) =>
+      [...importsOf(file, source, sources)].reduce((n, [f, names]) => n + (f !== root && boundaries.has(f) ? taken(f, names) : count(f)), 0);
     const count = (file, source = sources[file]) => {
-      if (seen.has(file) || (file !== root && boundaries.has(file))) return 0;
+      if (seen.has(file)) return 0;
       seen.add(file);
-      return (inScope(file) ? blocks(file, source) : 0) + importsOf(file, source, sources).reduce((n, f) => n + count(f), 0);
+      return (inScope(file) ? blocks(file, source) : 0) + follow(file, source);
+    };
+    // Another screen's file counts for every export taken from it, each block once, never for that screen itself.
+    const taken = (file, names) => {
+      const [had, counted] = took.get(file) ?? [new Set(), 0];
+      const fresh = (names ?? []).filter((n) => !boundaries.get(file).has(n) && !had.has(n));
+      if (!fresh.length) return 0;
+      fresh.forEach((n) => had.add(n));
+      const body = screenBody(file, sources[file], [...had], boundaries.get(file));
+      const own = inScope(file) ? blocks(file, body) : 0;
+      took.set(file, [had, own]);
+      return own - counted + follow(file, body);
     };
     counts[`${root}#${name}`] = count(root, screenBody(root, sources[root], name));
   }
