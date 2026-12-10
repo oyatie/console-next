@@ -264,7 +264,8 @@ async fn otp_first_signin_then_passkey_enrollment_then_usernameless_login(pool: 
 
 /// If the family deadline passes after rotation starts, JWT signing must fail
 /// before the replacement is committed. Otherwise a 500 hides the only usable
-/// refresh token and retrying the old one revokes the family as reuse.
+/// refresh token, and retrying the old one after the reuse grace revokes the
+/// family as reuse.
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn refresh_signing_failure_does_not_commit_undelivered_replacement(pool: PgPool) {
     let signing_key = SigningKey::generate();

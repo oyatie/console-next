@@ -95,6 +95,37 @@ async fn refresh_reuse_audit_is_denied(pool: PgPool) {
     assert_refusal(&pool, "auth.refresh.reuse_detected").await;
 }
 
+/// A lost-response replay is an allowed refresh of the same session, not a refusal.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn refresh_grace_replay_audit_is_allowed(pool: PgPool) {
+    let user_id = seed_user(&pool).await;
+    let now = OffsetDateTime::now_utc();
+    let ttl = Duration::days(30);
+    let issued = RefreshTokenStore
+        .issue_family(&pool, user_id, OrgId::one(), now, ttl)
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        RefreshTokenStore
+            .rotate(
+                &pool,
+                &successor_key(),
+                issued.token.as_str(),
+                now,
+                ttl,
+                ttl,
+            )
+            .await
+            .unwrap();
+    }
+    let rows = audit_rows(&pool).await;
+    let actions: Vec<String> = rows.iter().map(|row| row.get("action")).collect();
+    assert_eq!(actions, ["auth.refresh", "auth.refresh.grace_replay"]);
+    for row in &rows {
+        assert_context(row, "ALLOWED");
+    }
+}
+
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn refresh_absolute_ttl_audit_is_denied(pool: PgPool) {
     let user_id = seed_user(&pool).await;
@@ -197,7 +228,8 @@ async fn audit_rows(pool: &PgPool) -> Vec<PgRow> {
          row_hash_version, session_id, target_id::uuid AS family_id \
          FROM audit_events \
          WHERE action IN ('auth.refresh', 'auth.logout', 'auth.refresh.reuse_detected', \
-         'auth.refresh.absolute_ttl_revoked', 'auth.session.idle_timeout') ORDER BY action",
+         'auth.refresh.grace_replay', 'auth.refresh.absolute_ttl_revoked', \
+         'auth.session.idle_timeout') ORDER BY action",
     )
     .fetch_all(tx.as_mut())
     .await
