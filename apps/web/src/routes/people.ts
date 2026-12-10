@@ -8,7 +8,7 @@ import { accountsSearch, type AccountsSearch } from "../features/people/domain/a
 import { parsePeopleTab, parseExitFilter } from "../features/people/domain/people-tabs";
 import { app, screen, str } from "./app";
 
-const unplaced = createRoute({ getParentRoute: () => app, path: "/people/unplaced", staticData: { access: readRequirement("/people/unplaced"), floorplan: "P-03", pattern: "worklist" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/unplaced-page")), "UnplacedPage") });
+const unplaced = createRoute({ getParentRoute: () => app, path: "/people/unplaced", staticData: { access: readRequirement("/people/unplaced"), floorplan: "P-03" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/unplaced-page")), "UnplacedPage") });
 const bulk = createRoute({ getParentRoute: () => app, path: "/people/bulk", staticData: { access: readRequirement("/people/bulk"), floorplan: "P-04", pattern: "wizard" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/bulk-page")), "BulkPage") });
 const run = createRoute({ getParentRoute: () => app, path: "/people/run", staticData: { access: readRequirement("/people/run"), floorplan: "P-04", pattern: "wizard" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/register-run-page")), "RegisterRunPage") });
 // Appointment notices (spec E5-notice): made from a bulk batch (or named events), then read and printed as a document.
@@ -36,7 +36,7 @@ const dataHealth = createRoute({ getParentRoute: () => app, path: "/people/data-
 // The registration sheet opens over the roster (spec E3): a child of /people, drawn in its outlet.
 const registerEmployee = createRoute({
   getParentRoute: () => people,
-  path: "new", staticData: { access: readRequirement("/people/new"), floorplan: "P-01", pattern: "form" },
+  path: "new", staticData: { access: readRequirement("/people/new"), floorplan: "P-01" },
   component: lazyRouteComponent(screen(() => import("../features/people/ui/register-route")), "RegisterRoute"),
 });
 const loadEmployeeRecord = () => chunk(import("./employee-record"));

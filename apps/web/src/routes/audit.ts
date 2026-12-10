@@ -30,7 +30,7 @@ const accessLog = createRoute({
 const supportAccess = createRoute({
   getParentRoute: () => app,
   path: "/audit/support-access",
-  staticData: { access: "signed-in", floorplan: "P-01", pattern: "list-record" },
+  staticData: { access: "signed-in", floorplan: "P-01" },
   validateSearch: (s: Record<string, unknown>): { review?: string } => ({ review: str(s.review) }),
   component: lazyRouteComponent(screen(() => import("../features/support-access/ui/support-access")), "SupportAccess"),
 });
