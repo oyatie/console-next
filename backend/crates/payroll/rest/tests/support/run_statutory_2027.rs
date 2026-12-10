@@ -28,7 +28,7 @@ async fn calculate(
         .bind(org.as_uuid()).bind(entity).fetch_one(pool).await.unwrap();
     // rls-arming: ok owner seeds a run past attendance close, paid after the year boundary;
     // a pay group's roster comes from employment records this fixture does not build.
-    let run: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label,status) VALUES ($1,$2,'REGULAR',$3,$4,$3,$5,$3,$5,'statutory-2027','ATTENDANCE_CLOSED') RETURNING id")
+    let run: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label,status) VALUES ($1,$2,'REGULAR',date_trunc('month',$3::date)::date,$4,$3,$5,$3,$5,'statutory-2027','ATTENDANCE_CLOSED') RETURNING id")
         .bind(org.as_uuid()).bind(group).bind(period.0).bind(pay_date).bind(period.1).fetch_one(pool).await.unwrap();
     sqlx::query(
         "INSERT INTO payroll_draft_lines (org_id,run_id,employee_id,employee_source_key,
@@ -174,4 +174,33 @@ async fn a_december_2026_run_paid_in_january_marks_only_employment_insurance(poo
     assert_eq!(amounts["HEALTH_INSURANCE"], 107_850);
     assert_eq!(amounts["LONG_TERM_CARE"], 14_170);
     assert_eq!(amounts["EMPLOYMENT_INSURANCE"], 27_000);
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_december_run_whose_period_ends_in_january_is_refused(pool: PgPool) {
+    let keys = Keys::generate();
+    let org = OrgId::one();
+    seed_org(&pool, org).await;
+    let actor = seed_user(&pool, org, "EXECUTIVE", None).await;
+    pay_view::grant_manage(&pool, org, actor, None).await;
+    let token = keys.token(&pool, actor, org, "EXECUTIVE").await;
+
+    // Employee premiums are assessed on the period end, employer premiums on the attribution
+    // month; across the year boundary they would read two years' rates for one run.
+    let straddling = (date!(2026 - 12 - 16), date!(2027 - 01 - 15));
+    let paid = calculate(&pool, &keys, &token, org, straddling, date!(2027 - 01 - 25)).await;
+    let blockers: Value =
+        sqlx::query_scalar("SELECT blockers FROM payroll_draft_lines WHERE run_id=$1")
+            .bind(paid.run)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(blockers, json!(["ASSESSMENT_YEAR_SPLIT"]), "{}", paid.line);
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM payroll_line_calculations WHERE run_id=$1")
+            .bind(paid.run)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 0);
 }

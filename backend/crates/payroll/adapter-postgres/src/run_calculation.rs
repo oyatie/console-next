@@ -42,6 +42,12 @@ pub async fn calculate_run_in_tx(
     .fetch_all(tx.as_mut())
     .await?;
 
+    // Employee premiums are assessed on the period end and employer premiums on the attribution
+    // month; a run whose two fall in different years would mix two years' rates.
+    let year_split = run
+        .attribution_month
+        .as_deref()
+        .is_some_and(|month| !month.starts_with(&format!("{}-", run.period_end.year())));
     let mut calculated: i64 = 0;
     let mut blocked: i64 = 0;
     let mut exceptions_created: i64 = 0;
@@ -56,6 +62,9 @@ pub async fn calculate_run_in_tx(
         let import_row_ids: Vec<Uuid> = row.try_get("source_data_import_row_ids")?;
 
         let mut blockers: Vec<String> = Vec::new();
+        if year_split {
+            blockers.push("ASSESSMENT_YEAR_SPLIT".to_owned());
+        }
         if !gross_present {
             blockers.push("GROSS_PAY_SOURCE_MISSING".to_owned());
         }
