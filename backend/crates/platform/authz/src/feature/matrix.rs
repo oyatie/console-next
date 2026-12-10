@@ -169,6 +169,7 @@ impl Feature {
             // grants nobody; the per-action Cedar schema is the only allow path.
             Self::SettingsManage
             | Self::AttendanceOvertimeDecide
+            | Self::LeaveApprove
             | Self::ReasonCodeManage
             | Self::ExceptionDecide
             | Self::PrivacyRequestFile

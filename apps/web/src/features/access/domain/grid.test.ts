@@ -123,7 +123,7 @@ test("a held role's edit names what each domain gains and loses", () => {
 });
 
 const CORE_DOMAINS = [
-  "org", "hr_basic", "appointment", "exit", "attendance", "pay", "bank", "evaluation", "discipline", "sensitive",
+  "org", "hr_basic", "appointment", "exit", "attendance", "leave", "pay", "bank", "evaluation", "discipline", "sensitive",
   "documents", "notice", "access", "audit", "integrity", "settings", "exceptions", "retention", "tenant",
   "support_access", "todo_request",
 ] as const;
@@ -136,16 +136,34 @@ const OUT_OF_SCOPE_DOMAINS = [
   "order_target", "order_review", "plan_request", "plan_review",
 ] as const;
 
-test("in-scope domains including integrity map to named categories while out-of-scope and unknown domains fall back to other", () => {
-  expect(CORE_DOMAINS.length + OUT_OF_SCOPE_DOMAINS.length).toBe(45);
+test("in-scope domains including integrity and leave map to named categories while out-of-scope and unknown domains fall back to other", () => {
+  expect(CORE_DOMAINS.length + OUT_OF_SCOPE_DOMAINS.length).toBe(46);
   for (const domain of CORE_DOMAINS) {
     expect(domainGroup(domain)).not.toBe("other");
   }
+  expect(domainGroup("leave")).toBe("attendance_leave");
   expect(domainGroup("integrity")).toBe("governance");
   for (const domain of OUT_OF_SCOPE_DOMAINS) {
     expect(domainGroup(domain)).toBe("other");
   }
   expect(domainGroup("future_module_domain")).toBe("other");
+});
+
+test("sensitive field categories default to none assigned and leave approve grants without hr_basic", () => {
+  const catalog = [...CORE_DOMAINS, ...OUT_OF_SCOPE_DOMAINS].map((domain) =>
+    domain === "leave"
+      ? { domain, levels: ["approve"] as const }
+      : { domain, levels: LEVELS },
+  );
+  const emptyGrid = fromLines([]);
+  expect(emptyGrid).toEqual({});
+  expect(toLines(emptyGrid, catalog)).toEqual([]);
+  expect(emptyGrid.sensitive).toBeUndefined();
+
+  const leaveOnly = toggle(emptyGrid, "leave", "approve");
+  expect(toLines(leaveOnly, catalog)).toEqual([{ domain: "leave", levels: ["approve"] }]);
+  expect(leaveOnly.hr_basic).toBeUndefined();
+  expect(leaveOnly.sensitive).toBeUndefined();
 });
 
 test("groupSellableDomains filters by search text and granted-only mode while preserving in-scope category order", () => {
@@ -155,7 +173,7 @@ test("groupSellableDomains filters by search text and granted-only mode while pr
     "org_hr", "attendance_leave", "payroll_finance", "governance", "other",
   ]);
   // Screenless domains (notice, todo_request) are excluded while out-of-scope and future_custom stay selectable in other.
-  expect(allGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(44);
+  expect(allGroups.reduce((sum, g) => sum + g.domains.length, 0)).toBe(45);
   expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("future_custom");
   expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("order_review");
   expect(allGroups.at(-1)?.domains.map((d) => d.domain)).toContain("rental_disposition");

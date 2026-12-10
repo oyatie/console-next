@@ -68,6 +68,7 @@ pub const fn tag(feature: Feature) -> Option<(Domain, Level)> {
             Some((D::Attendance, L::Edit))
         }
         F::AttendanceOvertimeDecide => Some((D::Attendance, L::Approve)),
+        F::LeaveApprove => Some((D::Leave, L::Approve)),
         F::PayrollRunRead => Some((D::Pay, L::View)),
         F::PayrollRunManage => Some((D::Pay, L::Edit)),
         F::EvaluationRead => Some((D::Evaluation, L::View)),

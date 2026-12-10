@@ -12,6 +12,7 @@ pub enum Domain {
     Appointment,
     Exit,
     Attendance,
+    Leave,
     Pay,
     Bank,
     Evaluation,
@@ -93,12 +94,13 @@ const VIEW_EDIT_EXPORT: &[Level] = &[Level::View, Level::Edit, Level::Export];
 const VIEW_EDIT_APPROVE: &[Level] = &[Level::View, Level::Edit, Level::Approve];
 
 impl Domain {
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 46] = [
         Self::Org,
         Self::HrBasic,
         Self::Appointment,
         Self::Exit,
         Self::Attendance,
+        Self::Leave,
         Self::Pay,
         Self::Bank,
         Self::Evaluation,
@@ -149,6 +151,7 @@ impl Domain {
             Self::Appointment => "appointment",
             Self::Exit => "exit",
             Self::Attendance => "attendance",
+            Self::Leave => "leave",
             Self::Pay => "pay",
             Self::Bank => "bank",
             Self::Evaluation => "evaluation",
@@ -220,7 +223,7 @@ impl Domain {
             Self::Audit => &[Level::View, Level::Approve, Level::Export],
             Self::Integrity => &[Level::View, Level::Approve],
             Self::Settings | Self::Exceptions | Self::Retention => VIEW_EDIT_APPROVE,
-            Self::Tenant | Self::SupportAccess => &[Level::Approve],
+            Self::Tenant | Self::SupportAccess | Self::Leave => &[Level::Approve],
             Self::TodoRequest
             | Self::ConsultingActions
             | Self::InspectionScheduling

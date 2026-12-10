@@ -9,7 +9,9 @@ impl PgLeaveStore {
         let request_id = command.request_id;
         let decider = command.decider;
 
-        let existing = self.fetch_managed_request(org, request_id, decider).await?;
+        let existing = self
+            .fetch_decidable_request(org, request_id, decider)
+            .await?;
         if existing.status != LeaveStatus::Pending {
             return Err(KernelError::conflict(format!(
                 "leave request is already {} and cannot be decided again",

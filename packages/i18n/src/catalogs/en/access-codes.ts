@@ -9,6 +9,8 @@ export const enAccessCodes = {
   "accessCodes.domain.exit.help": "Exit processing and settlement",
   "accessCodes.domain.attendance": "Attendance & leave",
   "accessCodes.domain.attendance.help": "Attendance records and leave",
+  "accessCodes.domain.leave": "Leave approval",
+  "accessCodes.domain.leave.help": "Approve or reject leave requests within the granted scope",
   "accessCodes.domain.pay": "Pay",
   "accessCodes.domain.pay.help": "Salary, allowances and payroll",
   "accessCodes.domain.bank": "Bank accounts",
