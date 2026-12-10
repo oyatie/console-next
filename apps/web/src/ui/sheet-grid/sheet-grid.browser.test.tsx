@@ -25,7 +25,7 @@ beforeAll(async () => {
         { key: 'sex', header: 'Sex', options: ['Male', 'Female'], listed: true, cell: (row, r) => ({ label: 'Sex ' + (r + 1), value: row.sex }) },
       ];
       function Harness() {
-        const [rows, setRows] = useState(() => Array.from({ length: 9 }, (_, i) => ({ id: 'r' + i, unit: i === 3 ? 'Night Shift' : '', sex: '' })));
+        const [rows, setRows] = useState(() => Array.from({ length: 10 }, (_, i) => ({ id: 'r' + i, unit: i === 3 ? 'Night Shift' : i === 9 ? 'Ops' : '', sex: '' })));
         return h(SheetGrid, {
           rows, rowKey: (row) => row.id, columns, leading: [], rowHeader: '#', label: 'Choices',
           tail: { header: 'Status', cell: () => ({ tone: 'same', content: '' }) },
@@ -97,4 +97,17 @@ test("a listed column takes the option the text matches, else the first it narro
   await expect(cell(7, 1)).toHaveText("Male");
   await enter(8, 1, "fe", "Enter");
   await expect(cell(8, 1)).toHaveText("Female");
+});
+
+test("a cell that holds an option opens on it, Enter keeps it, and the arrows move on from it", async () => {
+  await cell(9, 0).click();
+  await mounted.page.keyboard.press("Enter");
+  await expect(cell(9, 0).getByRole("option", { selected: true })).toHaveText("Ops");
+  await mounted.page.keyboard.press("Enter");
+  await expect(cell(9, 0)).toHaveText("Ops");
+  await cell(9, 0).click();
+  await mounted.page.keyboard.press("Enter");
+  await mounted.page.keyboard.press("ArrowDown");
+  await mounted.page.keyboard.press("Enter");
+  await expect(cell(9, 0)).toHaveText("Seoul Head Office");
 });

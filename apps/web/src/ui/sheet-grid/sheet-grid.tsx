@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEv
 import { AlertTriangle } from "lucide-react";
 import { TextInput } from "../field/field";
 import { ChoiceList } from "./choice-list";
-import { highlighted, narrow } from "./choices";
+import { heldOption, highlighted, narrow } from "./choices";
 import { readClipboard, writeClipboard } from "./clipboard";
 import { pasteBlock, type SheetGridPasteResult } from "./paste";
 import { at as rangeAt, indexOf, inRect, moveRange, rectIn, type Range } from "./range";
@@ -83,7 +83,7 @@ export function SheetGrid<R>({
   };
   const [editing, setEditing] = useState<At | null>(null);
   const [typed, setTyped] = useState("");
-  // The option picked with the arrows; none until then.
+  // The option picked with the arrows or held by the cell opened; none until then.
   const [opt, setOpt] = useState<number | null>(null);
   const [range, setRange] = useState<Range | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -129,7 +129,8 @@ export function SheetGrid<R>({
       el.setSelectionRange(text.length, text.length);
     }
     setTyped(text);
-    setOpt(null);
+    // Opened empty on a cell that holds an option, that option is the pick: Enter keeps it, and the arrows move on from it.
+    setOpt(text ? null : heldOption(choiceWords(columns[c]!), shown(rows[r]!, r, c)));
     startEditing(r, c);
   };
   const leave = (commit: boolean, to?: At, choice?: string) => {

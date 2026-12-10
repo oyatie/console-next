@@ -18,3 +18,6 @@ export function highlighted(options: readonly string[], text: string, picked: nu
   const exact = options.findIndex((o) => fold(o) === fold(text));
   return exact >= 0 ? exact : listed && fold(text) && options.length ? 0 : null;
 }
+
+/** The index of the option a cell holds, or null when what it holds is not one of them. */
+export const heldOption = (words: readonly string[], value: string) => (words.includes(value) ? words.indexOf(value) : null);

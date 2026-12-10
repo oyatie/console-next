@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { highlighted, narrow } from "./choices";
+import { heldOption, highlighted, narrow } from "./choices";
 
 // r3:records-17: typing narrows a choice column's options; nothing typed shows them all.
 test("typed text narrows the options, spaces aside", () => {
@@ -26,4 +26,8 @@ test("Enter saves the pick, else the option the text is, else the text; a listed
   expect(at("Op", null, true)).toBe(0);
   expect(at(" ", null, true)).toBeNull();
   expect(at("Night Shift", null, true)).toBeNull();
+});
+
+test("a cell holding an option opens on it; one holding anything else opens on nothing", () => {
+  expect([heldOption(["DevOps", "Ops"], "Ops"), heldOption(["DevOps", "Ops"], "Night Shift"), heldOption(["DevOps", "Ops"], "")]).toEqual([1, null, null]);
 });
