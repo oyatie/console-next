@@ -35,6 +35,9 @@ export const changedRows = (e: unknown) =>
 /** 409 on a dry run or apply of a run older than import.staged_identity.ttl_days: its sealed rows are gone; upload again. */
 export const runExpired = (e: unknown) => e instanceof ApiError && e.code === "import_run_expired";
 
+/** The standardized import form, written by the server in the reader's language with this company's lists. */
+export const formWorkbook = () => unwrap(api.GET("/api/v1/employees/import/form/workbook", { parseAs: "blob" })) as Promise<Blob>;
+
 /** What a chosen file is, read from its first bytes before any upload. */
 export const sniff = async (file: Blob) => workbookKind(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()));
 

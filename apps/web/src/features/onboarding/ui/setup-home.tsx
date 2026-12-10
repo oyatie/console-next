@@ -20,6 +20,7 @@ import { fixFor, grouped, recordFix } from "../domain/rail";
 import { FixLink } from "./fix-link";
 import { AddPasskey } from "./add-passkey";
 import { SetupBulk } from "./setup-bulk";
+import { FormDownload } from "../../import/ui/form-download";
 import { onboardingError } from "../present";
 import { SecurityContact } from "./security-contact";
 import { unitsQuery } from "../../../reference/org/api";
@@ -140,6 +141,7 @@ export function SetupHome({ c }: { c: Checklist }) {
           <>
             <Link to="/people/import" search={{ mode: "paste" }} className={buttonClass()}>{t("setup.path.paste")}</Link>
             <Link to="/people/import" className={buttonClass()}>{t("setup.action.import")}</Link>
+            <FormDownload />
             {s.skippable && s.state !== "attention" && <Button variant="ghost" onClick={() => skip.mutate("employees")}>{t("setup.skip.employees")}</Button>}
           </>
         ) : s.key === "org" ? (

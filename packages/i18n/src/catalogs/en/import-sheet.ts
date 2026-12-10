@@ -22,6 +22,7 @@ export const enImportSheet = {
   "importSheet.source.remembered": "Remembered header",
   "importSheet.source.operator": "Mapped by you",
   "importSheet.source.values": "Suggested from the values",
+  "importSheet.source.form": "Import form column",
   "importSheet.map.skip": "Do not import sheet {name}",
   "importSheet.map.headerRow": "Header row of {name}",
   "importSheet.map.row": "Row {row, number}",

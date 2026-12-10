@@ -25,6 +25,7 @@ export const koImportSheet: Record<keyof typeof enImportSheet, string> = {
   "importSheet.source.remembered": "기억해 둔 머리글",
   "importSheet.source.operator": "직접 연결",
   "importSheet.source.values": "값의 형식으로 제안",
+  "importSheet.source.form": "가져오기 양식 열",
   "importSheet.map.skip": "{name} 시트는 가져오지 않습니다",
   "importSheet.map.headerRow": "{name} 시트의 머리글 행",
   "importSheet.map.row": "{row, number}행",
