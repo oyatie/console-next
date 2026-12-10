@@ -7,6 +7,7 @@ import { fmtDate } from "@console/i18n/format";
 import { Chip } from "../../../ui/chip";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
 import { EMPLOYEE_STATUS, EMPLOYMENT_TYPE, label, labeled } from "../../../lib/labels";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { unitPath } from "../../../reference/org/present";
@@ -70,15 +71,18 @@ function useColumns(
   rowIndex: (e: Employee) => number,
   rows: readonly Employee[],
 ): LongColumn<Employee>[] {
-  const customDefs = useQuery({ ...rosterFieldsQuery, retry: false }).data?.items.filter((f) => Boolean(f.active) && typeof f.label === "string") ?? [];
-  const customCols: LongColumn<Employee>[] = customDefs.map((field) => ({
-    id: `rf:${field.id}`,
-    card: "fact",
-    header: field.label,
-    cell: (e) => <bdi>{e.custom_fields?.[field.id] ?? "—"}</bdi>,
-    width: 108,
-    minWidth: 72,
-  }));
+  const customFieldsEnabled = useReleaseToggle("hr-custom-fields");
+  const customDefs = useQuery({ ...rosterFieldsQuery, enabled: customFieldsEnabled, retry: false }).data?.items.filter((f) => Boolean(f.active) && typeof f.label === "string") ?? [];
+  const customCols: LongColumn<Employee>[] = customFieldsEnabled
+    ? customDefs.map((field) => ({
+        id: `rf:${field.id}`,
+        card: "fact",
+        header: field.label,
+        cell: (e) => <bdi>{e.custom_fields?.[field.id] ?? "—"}</bdi>,
+        width: 108,
+        minWidth: 72,
+      }))
+    : [];
   const units = useQuery({ ...unitsQuery, enabled: rows.some(e => e.workplace_id && e.org_unit_id) }).data?.items ?? [];
   const entities = useQuery({ ...entitiesRef, enabled: rows.some(e => e.legal_entity_id) }).data?.items ?? [];
   const entity = (e: Employee) => entities.find((x) => x.id === e.legal_entity_id);
