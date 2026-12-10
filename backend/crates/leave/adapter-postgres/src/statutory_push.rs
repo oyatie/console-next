@@ -291,11 +291,33 @@ impl PgLeaveStore {
     }
 }
 
+const PROMOTION_PERIOD_SLOT_OCCUPIED: &str = "leave.promotion.period_slot_occupied";
+
 fn legacy_slot_conflict() -> PgLeaveError {
     KernelError::conflict(
-        "an existing statutory leave promotion for another leave period occupies the legacy \
-         unique slot until the follow-up contract migration retires \
-         leave_promotions_org_id_target_employee_id_kind_round_key",
+        "an existing statutory leave promotion for another leave period occupies this round slot",
     )
+    .with_code(PROMOTION_PERIOD_SLOT_OCCUPIED)
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PROMOTION_PERIOD_SLOT_OCCUPIED, legacy_slot_conflict};
+    use crate::PgLeaveError;
+    use console_kernel_core::ErrorKind;
+
+    #[test]
+    fn legacy_slot_conflict_uses_stable_code_without_db_constraint_name() {
+        let err = legacy_slot_conflict();
+        assert_eq!(err.kind(), ErrorKind::Conflict);
+        match err {
+            PgLeaveError::Domain(kernel) => {
+                assert_eq!(kernel.code, Some(PROMOTION_PERIOD_SLOT_OCCUPIED));
+                assert!(!kernel.message.contains("leave_promotions_org_id"));
+                assert!(!kernel.message.contains("_key"));
+            }
+            other => panic!("expected domain conflict, got {other:?}"),
+        }
+    }
 }

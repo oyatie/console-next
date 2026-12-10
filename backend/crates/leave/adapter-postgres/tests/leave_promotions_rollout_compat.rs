@@ -292,6 +292,15 @@ async fn previous_release_insert_and_current_release_reconcile_across_rollout(ow
         .await
         .unwrap_err();
     assert_eq!(diff.kind(), ErrorKind::Conflict);
+    assert!(
+        matches!(
+            &diff,
+            console_leave_adapter_postgres::PgLeaveError::Domain(err)
+                if err.code == Some("leave.promotion.period_slot_occupied")
+                    && !err.message.contains("leave_promotions_org_id")
+        ),
+        "expected stable period_slot_occupied code without raw constraint name, got {diff:?}"
+    );
     assert_eq!(inbox_doc_count(&owner_pool, fx.target).await, 2);
 
     // 3. Period-populated row fails closed while legacy constraint exists, then permits
@@ -306,6 +315,15 @@ async fn previous_release_insert_and_current_release_reconcile_across_rollout(ow
         .await
         .unwrap_err();
     assert_eq!(blocked.kind(), ErrorKind::Conflict);
+    assert!(
+        matches!(
+            &blocked,
+            console_leave_adapter_postgres::PgLeaveError::Domain(err)
+                if err.code == Some("leave.promotion.period_slot_occupied")
+                    && !err.message.contains("leave_promotions_org_id")
+        ),
+        "expected stable period_slot_occupied code without raw constraint name, got {blocked:?}"
+    );
     assert_eq!(inbox_doc_count(&owner_pool, fx2.target).await, 1);
 
     sqlx::query(
