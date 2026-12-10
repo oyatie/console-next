@@ -32,8 +32,8 @@ export function AccessGate({ children, layout = "form", ...need }: AccessRequire
 
 /** An unreleased screen is no page at all: the router's own not-found page, as an unknown path shows; nothing without a router. */
 function RouterNotFound() {
-  const Page = useRouter({ warn: false })?.options.defaultNotFoundComponent;
-  return Page ? <Page isNotFound routeId={rootRouteId} /> : null;
+  const NotFoundPage = useRouter({ warn: false })?.options.defaultNotFoundComponent;
+  return NotFoundPage ? <NotFoundPage isNotFound routeId={rootRouteId} /> : null;
 }
 
 function ServedAccessGate({ children, layout, feature }: { children: ReactNode; layout: ReadLayout; feature: ServedCapability }) {
