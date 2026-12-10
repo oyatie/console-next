@@ -7,7 +7,32 @@ import { describeOp } from "../../reference/org/present";
 import type { ApprovalDocument, ApprovalPage, ApprovalViewer } from "./api";
 
 export const decisionRefusalText = (code: string) =>
-  code === "approval_decision_unavailable" ? t("approvals.viewer.unavailable") : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, t("approvals.viewer.blockedHint"));
+  code === "approval_decision_unavailable"
+    ? t("approvals.viewer.unavailable")
+    : code === "step_up_required" || code === "passkey_step_up_required"
+      ? t("approvals.bulk.stepUpRequired")
+      : code === "passkey_step_up_failed"
+        ? t("approvals.viewer.stepUpFailed")
+        : code === "approval_head_unresolved"
+          ? t("approvals.viewer.headUnresolved")
+          : code === "approval_delegation_sod_violation"
+            ? t("approvals.viewer.delegationSod")
+            : code === "bulk_decision_disabled"
+              ? t("approvals.bulk.disabled")
+              : catalogRefusal(code) ?? codeText(`requestOutcome.code.${code}`, t("approvals.viewer.blockedHint"));
+
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Computes whole KST calendar days remaining until `dueAt` (`< 0` overdue, `0` today, `> 0` future). */
+export function dueDaysRemaining(dueAt: string | null | undefined, now: Date = new Date()): number | null {
+  if (!dueAt) return null;
+  const dueMs = Date.parse(dueAt);
+  if (!Number.isFinite(dueMs)) return null;
+  const dueDay = Math.floor((dueMs + KST_OFFSET_MS) / DAY_MS);
+  const nowDay = Math.floor((now.getTime() + KST_OFFSET_MS) / DAY_MS);
+  return dueDay - nowDay;
+}
 
 /** Derives queue position and prev/next neighbors from a single coherent list query's cached pages. */
 export function approvalQueueContextFromPages(pages: readonly ApprovalPage[], approvalId: string) {
@@ -65,28 +90,34 @@ export function proposalDiffs(d: Pick<ApprovalDocument, "title" | "proposal" | "
 
 export function approvalRouteSteps(d: ApprovalDocument) {
   return d.route.map((step, index) => {
+    const delegateNote = step.acted_as_delegate_for?.name
+      ? t("approvals.delegate.for", { name: step.acted_as_delegate_for.name })
+      : undefined;
+    const who = [step.label, step.assignee, delegateNote].filter(Boolean).join(" · ");
     if (d.decision_refusal && step.state === "current") {
       return {
         key: step.id,
-        who: [step.label, step.assignee].filter(Boolean).join(" · "),
+        who,
         state: step.state,
         meta: undefined,
       };
     }
-    const fallbackDate = index === 0 && d.requested_at ? shortMonthDay(d.requested_at) : undefined;
+    const stepDate = step.decided_at ? shortMonthDay(step.decided_at) : index === 0 && d.requested_at ? shortMonthDay(d.requested_at) : undefined;
     const defaultMeta =
       step.state === "done"
-        ? fallbackDate
-          ? `${t("home.inbox.tab.done")} ${fallbackDate}`
+        ? stepDate
+          ? `${t("home.inbox.tab.done")} ${stepDate}`
           : t("home.inbox.tab.done")
         : step.state === "current"
           ? t("orgChange.chain.current")
           : step.state === "failed"
-            ? t("home.inbox.outcome.REJECTED")
+            ? step.decision === "RETURNED"
+              ? t("approvals.status.returned")
+              : t("home.inbox.outcome.REJECTED")
             : t("orgChange.settle.waiting");
     return {
       key: step.id,
-      who: [step.label, step.assignee].filter(Boolean).join(" · "),
+      who,
       state: step.state,
       meta: step.meta ?? defaultMeta,
     };

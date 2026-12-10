@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText, proposalDiffs, relatedApprovalLinks } from "./present";
+import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText, dueDaysRemaining, proposalDiffs, relatedApprovalLinks } from "./present";
 import type { ApprovalDocument, ApprovalItem, ApprovalPage } from "./api";
 
 afterEach(() => i18n.set("ko"));
@@ -165,4 +165,64 @@ test("approvalQueueContextFromPages derives exact total and neighbors without in
     prevId: "d2",
     nextId: undefined,
   });
+});
+
+test("dueDaysRemaining computes KST whole-day deltas for overdue, today, future, and invalid values", () => {
+  const now = new Date("2026-12-09T03:00:00Z"); // 2026-12-09 12:00 KST
+  expect(dueDaysRemaining(null, now)).toBeNull();
+  expect(dueDaysRemaining(undefined, now)).toBeNull();
+  expect(dueDaysRemaining("not-a-date", now)).toBeNull();
+  expect(dueDaysRemaining("2026-12-07T09:00:00Z", now)).toBe(-2);
+  expect(dueDaysRemaining("2026-12-09T14:59:00Z", now)).toBe(0);
+  expect(dueDaysRemaining("2026-12-12T00:00:00Z", now)).toBe(3);
+});
+
+test("decisionRefusalText, approvalRouteSteps, and relatedApprovalLinks cover bulk refusals, delegation, and return", async () => {
+  await loadCatalog("en");
+  i18n.set("en");
+  expect(decisionRefusalText("step_up_required")).toBe(t("approvals.bulk.stepUpRequired"));
+  expect(decisionRefusalText("bulk_decision_disabled")).toBe(t("approvals.bulk.disabled"));
+  expect(decisionRefusalText("approval_delegation_sod_violation")).toBe(t("approvals.viewer.delegationSod"));
+
+  const doc: ApprovalDocument = {
+    id: "org_change:oc-99",
+    box: "completed",
+    title: "Org Reorg",
+    summary: "Summary",
+    source: { key: "org_change", label: "Organization change" },
+    status: { key: "RETURNED", label: "Returned", tone: "warn" },
+    requested_at: "2026-12-01T09:00:00Z",
+    facts: [],
+    route: [
+      {
+        id: "s1",
+        label: "Executive",
+        assignee: "Lee",
+        state: "failed",
+        decision: "RETURNED",
+        acted_as_delegate_for: { id: "u-ceo", name: "Choi" },
+      },
+    ],
+    body: [],
+    revision: 1,
+    fingerprint: "fp-99",
+    consequence: "final",
+    opinion_max: 500,
+    my_actions: { kind: "none" },
+    viewer: { kind: "org_change", id: "oc-99" },
+  };
+  const steps = approvalRouteSteps(doc);
+  expect(steps[0]?.who).toContain(t("approvals.delegate.for", { name: "Choi" }));
+  expect(steps[0]?.meta).toBe(t("approvals.status.returned"));
+
+  const links = relatedApprovalLinks(doc);
+  expect(links).toEqual([
+    {
+      key: "viewer-oc-99",
+      kind: "Organization change",
+      label: t("approvals.openSource"),
+      to: "/org/changes/$id",
+      params: { id: "oc-99" },
+    },
+  ]);
 });

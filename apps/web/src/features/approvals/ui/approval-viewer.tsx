@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { useCachedInfinitePages } from "../../../lib/react/cached-pages";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -29,6 +30,7 @@ import { approvalDocumentQuery, type ApprovalDocument } from "../api";
 import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText, proposalDiffs } from "../present";
 import { ApprovalDecisionPanel } from "./approval-decision-panel";
 export { ApprovalDecisionPanel };
+import { printApprovalDocument } from "./approval-print";
 import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
 import { SourceViewerLink } from "./source-viewer-link";
 
@@ -43,6 +45,7 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
 }) {
   const formatFactDate = (iso: string) => (dense ? fmtDate(iso.slice(0, 10)) : fmtDateTime(iso));
   const extraFacts = dense ? d.facts.filter(fact => fact.key !== "source") : d.facts;
+  const hasDueFact = extraFacts.some(fact => fact.key === "due");
   return <>
     {d.decision_refusal && <Banner tone="warn" title={t("approvals.field.verification")}>{decisionRefusalText(d.decision_refusal)}</Banner>}
     <KeyValue density={dense ? "dense" : undefined} columns={columns} readOnly items={[
@@ -50,7 +53,7 @@ export function ApprovalFactsContent({ document: d, dense = false, includeDocNo 
       ...(includeSource ? [{ key: "source", label: t("approvals.col.source"), value: d.source.label }] : []),
       { key: "requester", label: t("approvals.field.requester"), value: [d.requester?.name, d.requester?.role].filter(Boolean).join(" · ") || "—" },
       { key: "requested", label: t("approvals.field.requestedAt"), value: formatFactDate(d.requested_at) },
-      ...(d.due_at ? [{ key: "due", label: t("approvals.field.dueAt"), value: formatFactDate(d.due_at) }] : []),
+      ...(d.due_at && !hasDueFact ? [{ key: "due", label: t("approvals.field.dueAt"), value: formatFactDate(d.due_at) }] : []),
       ...extraFacts,
     ]} />
   </>;
@@ -72,6 +75,7 @@ function useApprovalQueueContext(approvalId: string) {
 
 export function ApprovalViewerPage() {
   const { approvalId } = route.useParams();
+  const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
   const q = useQuery({ ...approvalDocumentQuery(approvalId), refetchOnMount: "always" });
   const [receiptState, setReceiptState] = useState<{ id: string; text: string }>();
   const decision = useApprovalDecisionCommand(approvalId, text => setReceiptState({ id: approvalId, text }));
@@ -138,6 +142,12 @@ export function ApprovalViewerPage() {
         </>,
         actions: d && <>
           <Link to="/approvals" search={{}} className={buttonClass("secondary", { size: "sm" })}>{t("approvals.title")}</Link>
+          {allowReturnBulkPrint ? (
+            <Button size="sm" variant="secondary" onClick={() => printApprovalDocument(d)}>
+              <Printer size={14} aria-hidden="true" />
+              {t("approvals.print.action")}
+            </Button>
+          ) : null}
           <SourceViewerLink viewer={d.viewer} size="sm" />
         </>,
       }}
