@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { chromium, expect as expectElement, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { browserTestOptimizeDeps } from "../lib/browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -11,7 +12,7 @@ let page: Page;
 beforeAll(async () => {
   server = await createServer({
     configFile: false, cacheDir: ".cache/dialog-test", logLevel: "error",
-    optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "react-aria-components", "intl-messageformat", "lucide-react"] },
+    optimizeDeps: browserTestOptimizeDeps,
     resolve: { dedupe: ["react", "react-dom"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve(".")] } },
     plugins: [{

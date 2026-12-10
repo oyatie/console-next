@@ -15,7 +15,7 @@ beforeAll(async () => {
   await loadCatalog("en");
   i18n.set("en");
   server = await createServer({ configFile: false, cacheDir: ".cache/people-jump-test", logLevel: "error",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/features/people/ui/people-jump.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), realpathSync("node_modules/pretendard")] } },
   });
   await server.listen();

@@ -14,7 +14,7 @@ const floorplans = { "/guarded": "P-01", "/tenant": "P-02", "/signed-in": "P-03"
 beforeAll(async () => {
   server = await createServer({
     configFile: false, cacheDir: ".cache/vite-access-gate-test",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/lib/react/access-gate.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
   });
   await server.listen();

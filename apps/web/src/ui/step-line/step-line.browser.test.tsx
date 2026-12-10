@@ -15,7 +15,7 @@ let page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({ configFile: false, cacheDir: ".cache/step-line-test", logLevel: "error",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/ui/step-line/step-line.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
   });
   await server.listen();
