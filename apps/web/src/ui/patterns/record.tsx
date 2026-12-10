@@ -4,6 +4,14 @@ import { PatternShell } from "./pattern-shell";
 import type { RecordProps } from "./record-contract";
 import s from "./record.module.css";
 
+// The sticky nav's height, as --record-sticky on its container: jumped-to sections and keyboard focus stop below it.
+const holdClear = (bar: HTMLDivElement | null) => {
+  if (!bar) return;
+  const ro = new ResizeObserver(() => bar.parentElement?.style.setProperty("--record-sticky", `${bar.offsetHeight + 16}px`));
+  ro.observe(bar);
+  return () => ro.disconnect();
+};
+
 /**
  * Record (`P3`) arrangement: `PageHead`, optional sticky `secNav`, optional `strip`, ordered `sections`,
  * and an optional sticky right-hand `spine` timeline.
@@ -46,7 +54,7 @@ export function RecordPattern({
     >
       {() => (
         <>
-          {shown(secNav) ? <div className={s.secNavBar} data-pinned-bar>{secNav}</div> : null}
+          {shown(secNav) ? <div ref={holdClear} className={s.secNavBar} data-pinned-bar>{secNav}</div> : null}
           <div className={s.body} data-has-spine={hasSpine || undefined}>
             <div className={s.main}>
               {notes}

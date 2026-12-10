@@ -14,6 +14,11 @@
   background: var(--surface-2);
 }
 
+/* A control focused from the keyboard stops below the sticky nav (WCAG 2.4.11); the pattern measures the nav. */
+.body :where(a[href], button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: var(--record-sticky, 0px);
+}
+
 .body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -29,3 +29,33 @@ test("Record pattern passes WCAG 2.2 AA matrix, navigates SecNav, and manages ov
   await page.keyboard.press("Escape");
   expect(await page.getByRole("dialog").count()).toBe(0);
 }, 45_000);
+
+// Shift+Tab back up a scrolled record: each focused control stops below the sticky section nav, never under it.
+test("Shift+Tab keeps record focus clear of the sticky section nav", async () => {
+  const { page } = mounted;
+  await setConsoleViewport(page, 1440, 420);
+  await page.evaluate(() => {
+    const add = (id: string, at: Element, first: boolean) => {
+      const button = Object.assign(document.createElement("button"), { id, textContent: id });
+      if (first) at.prepend(button); else at.append(button);
+    };
+    add("focus-top", document.getElementById("sec-basic")!, true);
+    add("focus-bottom", document.getElementById("sec-history")!, false);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
+  await page.locator("#focus-bottom").focus();
+  const covered: string[] = [];
+  for (let stop = 0; stop < 20; stop++) {
+    await page.keyboard.press("Shift+Tab");
+    const at = await page.evaluate(() => {
+      const focus = document.activeElement as HTMLElement;
+      const bar = document.querySelector("[data-pinned-bar]")!.getBoundingClientRect();
+      return { id: focus.id || focus.tagName, top: focus.getBoundingClientRect().top, bar: bar.bottom, inBar: Boolean(focus.closest("[data-pinned-bar]")) };
+    });
+    if (at.inBar) break;
+    if (at.top < at.bar - 0.5) covered.push(`${at.id} at ${Math.round(at.top)} under ${Math.round(at.bar)}`);
+    if (at.id === "focus-top") break;
+  }
+  expect(covered).toEqual([]);
+  await page.evaluate(() => document.querySelectorAll("#focus-top, #focus-bottom").forEach(el => el.remove()));
+}, 45_000);
