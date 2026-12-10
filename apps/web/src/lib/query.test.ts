@@ -56,23 +56,28 @@ test("a reader that joins late leaves a refused read refused, where turning enab
     // TanStack refetches a failed read when enabled turns on, skipping retryOnMount, and puts it back to pending.
     expect(queryFn).toHaveBeenCalledTimes(late === "joinLate" ? 1 : 2);
     if (late === "joinLate") expect(screen.getCurrentResult()).toMatchObject({ status: "error", fetchStatus: "idle" });
-    leave();
     stop();
+    const asked = queryFn.mock.calls.length;
+    shell.setOptions({ ...settings, queryFn, enabled: gate(false) });
+    await invalidateWhere(client, path => path === queryPath(settings));
+    // A live change still reaches the failed read through a late reader whose gate is off; a plain disabled reader leaves it.
+    expect(queryFn).toHaveBeenCalledTimes(asked + (late === "joinLate" ? 1 : 0));
+    leave();
   }
 });
 
 test("a reader that joins late still starts a read nobody has asked for, and refreshes one that has an answer", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { ...queryDefaults, retry: false } } });
-  const workspace = get("/api/v1/me/workspace");
+  const settings = get("/api/v1/settings");
   const queryFn = vi.fn(async () => ({ items: [] }));
-  const shell = new QueryObserver(client, { ...workspace, queryFn, enabled: joinLate(false) });
+  const shell = new QueryObserver(client, { ...settings, queryFn, enabled: joinLate(false) });
   const leave = shell.subscribe(() => {});
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(queryFn).not.toHaveBeenCalled();
-  shell.setOptions({ ...workspace, queryFn, enabled: joinLate(true) });
+  shell.setOptions({ ...settings, queryFn, enabled: joinLate(true) });
   await vi.waitFor(() => expect(shell.getCurrentResult().isSuccess).toBe(true));
-  shell.setOptions({ ...workspace, queryFn, enabled: joinLate(false) });
-  shell.setOptions({ ...workspace, queryFn, enabled: joinLate(true) });
+  shell.setOptions({ ...settings, queryFn, enabled: joinLate(false) });
+  shell.setOptions({ ...settings, queryFn, enabled: joinLate(true) });
   await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
   expect(shell.getCurrentResult().status).toBe("success");
   leave();
