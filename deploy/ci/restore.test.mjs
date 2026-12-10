@@ -218,8 +218,10 @@ test('independent object recovery withholds recovery unless the source answers t
     // Source still answers 200: must withhold recovery.
     await assert.rejects(recover, /withhold recovery.*still serves probe object \(HTTP 200\)/);
 
-    // A 403, a 5xx, a non-S3 404 or a 410 can come from credentials, a broken forward, a proxy or a wrong route.
-    for (const [status, body] of [[403], [503], [404, ''], [404, '<html><body><h1>404 Not Found</h1></body></html>'], [410, '']]) {
+    // A 403, a 5xx, a non-S3 404 or a 410 can come from credentials, a broken forward, a proxy or a wrong route;
+    // a NoSuchKey proves the object gone only as the <Code> of a 404, not at another status or as loose page text.
+    for (const [status, body] of [[403], [503], [404, ''], [404, '<html><body><h1>404 Not Found</h1></body></html>'], [410, ''],
+      [410, s3Error('NoSuchKey', '/x')], [403, s3Error('NoSuchKey', '/x')], [404, '<html><body>NoSuchKey</body></html>']]) {
       sourceStore.setGetStatus(status, body);
       await assert.rejects(recover, new RegExp(`withhold recovery.*HTTP ${status}`));
     }
