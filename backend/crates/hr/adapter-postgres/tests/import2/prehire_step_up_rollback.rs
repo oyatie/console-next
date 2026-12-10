@@ -133,6 +133,19 @@ async fn pre_hire_not_issued_draft_identifier_dry_run_apply_and_sex_persistence(
 async fn rollback_restores_exact_prior_id_type_for_rrn_not_issued_and_null(pool: PgPool) {
     let i = importer(pool.clone()).await;
 
+    // People on file without a number: two registered by form before it was recorded, and a
+    // pending hire imported with none issued yet (an import takes nobody else without one).
+    for (number, name, id_type) in [
+        ("EMP-RRN", "Pre Rrn", Some("RRN")),
+        ("EMP-NULL", "Pre Null", None),
+    ] {
+        let mut body = i.f.body(number, "REGULAR");
+        body.employee_number = number.into();
+        body.name = name.into();
+        body.hire_date = Some("2024-01-01".into());
+        body.id_type = id_type.map(Into::into);
+        i.f.create(body).await.unwrap();
+    }
     let seed_run = i
         .preview(
             "seed.xlsx",
@@ -147,7 +160,6 @@ async fn rollback_restores_exact_prior_id_type_for_rrn_not_issued_and_null(pool:
                         "birth_date",
                         "id_type",
                     ],
-                    &["EMP-RRN", "Pre Rrn", "2024-01-01", "1990-01-01", "RRN"],
                     &[
                         "EMP-NI",
                         "Pre NotIssued",
@@ -155,7 +167,6 @@ async fn rollback_restores_exact_prior_id_type_for_rrn_not_issued_and_null(pool:
                         "1991-02-02",
                         "NOT_ISSUED",
                     ],
-                    &["EMP-NULL", "Pre Null", "2024-01-01", "1992-03-03", ""],
                 ],
             )],
             &WorkbookMappingRequest::default(),

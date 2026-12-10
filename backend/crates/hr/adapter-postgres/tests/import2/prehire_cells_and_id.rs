@@ -203,7 +203,7 @@ async fn foreigner_reg_alias_domestic_residence_mod11_and_sex_derivation(pool: P
                         "F-2",
                         "Lee Domestic",
                         "2025-02-01",
-                        "900101-5000014",
+                        "900102-6000011",
                         "DOMESTIC_RESIDENCE",
                     ],
                 ],
@@ -214,7 +214,7 @@ async fn foreigner_reg_alias_domestic_residence_mod11_and_sex_derivation(pool: P
         .unwrap()
         .run_id;
     let plan = i.dry_run(run, decisions()).await;
-    // Same RRN across F-1 and F-2 triggers duplicate/in_use if applied together, so test single-row import check:
+    // Two people, two numbers: one number on two rows would be refused on both.
     assert_eq!(
         plan.rows[0]
             .new_person
