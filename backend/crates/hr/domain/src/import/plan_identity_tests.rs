@@ -282,3 +282,36 @@ fn a_later_hire_date_on_someone_who_left_is_a_rehire_not_a_mismatch() {
         (Some("identity_mismatch"), Some("hire_date"))
     );
 }
+
+#[test]
+fn a_pick_among_the_people_a_number_names_settles_the_row() {
+    // Two people on file share the number: the row waits, and picking either one is that person.
+    let mut first = person("E-2", "Lee Yi", "ACTIVE");
+    first.rrn_hmac = hashed(2);
+    let mut second = person("E-3", "Lee Yi", "EXITED");
+    second.rrn_hmac = hashed(2);
+    let world = World::new(vec![first, second]);
+    let mut numbered = row("a", None, "Lee Yi");
+    numbered.rrn_hmac = hashed(2);
+    let waiting = world
+        .plan(std::slice::from_ref(&numbered), &Decisions::default())
+        .remove(0);
+    assert_eq!(waiting.outcome, "unresolved_identity");
+    for picked in [world.people[0].id, world.people[1].id] {
+        let mut decisions = Decisions::default();
+        decisions.identity.insert(
+            "a".into(),
+            IdentityPick {
+                employee_id: Some(picked),
+            },
+        );
+        let planned = world
+            .plan(std::slice::from_ref(&numbered), &decisions)
+            .remove(0);
+        assert_eq!(
+            (planned.refusal_code, planned.employee_id),
+            (None, Some(picked)),
+            "{planned:?}"
+        );
+    }
+}

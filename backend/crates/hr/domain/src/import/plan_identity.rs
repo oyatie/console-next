@@ -49,9 +49,9 @@ pub(super) fn identify<'a>(
         .filter(|p| row.matches_person_rrn(p) == Some(true))
         .collect();
     if let Some(pick) = pick {
-        // A pick never overrides a registration number on file: picking anyone else (or someone
-        // new) for a number that names a person is a conflict, not a second holder of the number.
-        if by_rrn.iter().any(|p| pick != Some(p.id)) {
+        // A pick never overrides a registration number on file: picking someone the number does
+        // not name (or someone new) is a conflict, not a second holder of the number.
+        if !by_rrn.is_empty() && !by_rrn.iter().any(|p| pick == Some(p.id)) {
             return Identity::Settled(Box::new(PlannedRow {
                 candidates: by_rrn.iter().map(|p| candidate(p, "rrn")).collect(),
                 ..refused(base, "identity_conflict", "rrn")
