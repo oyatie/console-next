@@ -367,6 +367,8 @@ async fn different_families_serialize_per_account_without_global_lock(owner: PgP
     );
 }
 
+#[path = "session_locking/grace.rs"]
+mod grace;
 #[path = "session_locking/recovery.rs"]
 mod recovery;
 

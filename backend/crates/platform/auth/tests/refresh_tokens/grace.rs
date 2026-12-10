@@ -160,14 +160,3 @@ async fn a_token_two_rotations_back_revokes_the_family(pool: PgPool) {
         RefreshTokenUseError::FamilyRevoked
     );
 }
-
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn concurrent_replays_in_the_window_share_one_successor(pool: PgPool) {
-    let first = issue(&pool).await;
-    // Each future holds its own connection; the family lock orders them.
-    let (a, b) = tokio::join!(rotate(&pool, &first), rotate(&pool, &first));
-    let (a, b) = (a.unwrap(), b.unwrap());
-    assert_eq!((a.token.clone(), a.token_id), (b.token.clone(), b.token_id));
-    let (revoked, tokens, _) = family(&pool, first.family_id).await;
-    assert_eq!((revoked, tokens), (None, 2));
-}

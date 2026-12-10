@@ -115,7 +115,8 @@ pub(super) async fn spend(
 }
 
 /// The successor a token spent within the grace hands out again, or `None` (reuse).
-/// The caller holds the family row lock, which every rotation of the successor takes.
+/// The caller holds the Account lock and the family row, which every rotation
+/// of the successor takes too.
 pub(super) async fn replayable(
     tx: &mut Transaction<'_, Postgres>,
     key: &RefreshSuccessorKey,
