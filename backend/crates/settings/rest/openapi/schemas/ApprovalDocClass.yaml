@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: string
+enum:
+  - org_structure
+  - payroll_run
+  - leave
+  - attendance_close
+  - people_correction
+  - exit
+  - appointment
+  - general

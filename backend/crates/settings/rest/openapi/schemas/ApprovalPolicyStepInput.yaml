@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+  - step_order
+  - step_kind
+  - resolver_kind
+  - allow_acting_head
+  - co_head_rule
+properties:
+  step_order:
+    type: integer
+    minimum: 1
+  step_kind:
+    $ref: '#/components/schemas/ApprovalStepKind'
+  resolver_kind:
+    $ref: '#/components/schemas/ApprovalResolverKind'
+  role_key:
+    type: string
+    maxLength: 100
+    nullable: true
+  user_id:
+    allOf: [{$ref: '#/components/schemas/Uuid'}]
+    nullable: true
+  business_days_override:
+    type: integer
+    minimum: 1
+    maximum: 30
+    nullable: true
+  allow_acting_head:
+    type: boolean
+  co_head_rule:
+    $ref: '#/components/schemas/CoHeadRule'
