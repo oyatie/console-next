@@ -4,6 +4,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { Table } from "../../../ui/table";
+import { Toolbar } from "../../../ui/toolbar/toolbar";
 import type { ImportPreview, ImportSheet } from "../domain/contract";
 import { confirmingSaved, savedMappingSheets, sheetMapping, sheetsToMap, type Draft, type Mapping } from "../domain/mapping";
 import { fieldLabel, importError, sourceLabel } from "../present";
@@ -32,13 +33,15 @@ export function SheetsPanel({ preview, mapping, busy, remapError, onRemap }: { p
       </div>
       {(needsMapping > 0 || needsConfirmation > 0) && <p className={`muted ${css.inset}`}>{t(needsMapping > 0 ? "importSheet.needs" : "importSheet.confirmation", { count: needsMapping || needsConfirmation })}</p>}
       {saved.length > 0 && (
-        <div className={`toolbar ${css.inset}`}>
-          <Button variant="primary" disabled={busy} aria-describedby="import-sheets-saved" onClick={() => onRemap(confirmingSaved(mapping, saved))}>
-            {t("importSheet.confirmSaved", { count: saved.length })}
-          </Button>
-          <ul id="import-sheets-saved" aria-label={t("importSheet.confirmSaved.list")}>
-            {saved.map((s) => <li key={s.name}>{t("importSheet.confirmSaved.item", { name: s.name, count: (s.columns ?? []).filter((c) => c.target).length })}</li>)}
-          </ul>
+        <div className={css.inset}>
+          <Toolbar>
+            <Button variant="primary" disabled={busy} aria-describedby="import-sheets-saved" onClick={() => onRemap(confirmingSaved(mapping, saved))}>
+              {t("importSheet.confirmSaved", { count: saved.length })}
+            </Button>
+            <ul id="import-sheets-saved" aria-label={t("importSheet.confirmSaved.list")}>
+              {saved.map((s) => <li key={s.name}>{t("importSheet.confirmSaved.item", { name: s.name, count: (s.columns ?? []).filter((c) => c.target).length })}</li>)}
+            </ul>
+          </Toolbar>
         </div>
       )}
       <CommandError error={remapError} own={importError} />
