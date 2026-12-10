@@ -7,9 +7,11 @@ import s from "./record.module.css";
 // The sticky nav's height, as --record-sticky on its container: jumped-to sections and keyboard focus stop below it.
 const holdClear = (bar: HTMLDivElement | null) => {
   if (!bar) return;
-  const ro = new ResizeObserver(() => bar.parentElement?.style.setProperty("--record-sticky", `${bar.offsetHeight + 16}px`));
+  const host = bar.parentElement;
+  const ro = new ResizeObserver(() => host?.style.setProperty("--record-sticky", `${bar.offsetHeight + 16}px`));
   ro.observe(bar);
-  return () => ro.disconnect();
+  // A record that drops its nav (another tab) gives its sections back their own margin.
+  return () => { ro.disconnect(); host?.style.removeProperty("--record-sticky"); };
 };
 
 /**
