@@ -16,33 +16,12 @@ export function canonicalTabTarget(pathname: string, searchStr = ""): string {
 }
 
 const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
-  "/reports/kpi": "reports.kpi",
-  "/reports/work-diary": "reports.diary",
   "/inbox": "shellRoutes.inbox",
   "/leave": "leave.title",
   "/payslips": "shell.title.payslip",
   "/me/attendance": "shell.link.meAttendance",
-  "/notices": "bulletin.title",
-  "/settings/mail": "mailSettings.title",
   "/notifications": "notificationCenter.title",
-  "/polls": "polls.title",
-  "/support": "desk.title",
-  "/support/request": "desk.intake",
-  "/work-orders": "workOps.orders",
-  "/work-plans": "workOps.plans",
-  "/equipment": "equipment.register",
-  "/equipment/import": "equipment.import",
-  "/equipment-3r/units": "equipment.units",
-  "/equipment-3r/rental-cases": "equipment.cases",
-  "/inspections": "inspection.title",
-  "/me/inspections": "inspection.mine",
-  "/evaluation": "evaluation.title",
-  "/compliance/evidence/new": "compliance.propose",
-  "/compliance/new": "compliance.create",
-  "/evaluation/new": "evaluation.create",
-  "/me/evaluations": "me.evaluation.title",
   "/me/desk": "shell.link.meDesk",
-  "/me/dispatch-offers": "shellRoutes.dispatchOffers",
   "/team": "shell.link.team",
   "/account": "shell.profile",
   "/account/location": "shellRoutes.locationConsent",
@@ -92,7 +71,6 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/access/check": "accessCheck.title",
   "/audit/restricted": "audit.restricted.title",
   "/audit/location-consents": "audit.consents.title",
-  "/calendar": "internalCalendar.title",
   "/benefits": "benefits.title",
   "/audit/findings": "audit.findings.title",
   "/audit/evidence": "audit.vault.title",
@@ -169,7 +147,6 @@ export function resolveRouteTabMeta({
   }
   const viewTitle = resolveQueryViewTitle(path, searchStr);
   if (viewTitle) return typeof viewTitle === "string" ? { title: viewTitle, isFallback: false, recordSpec: null } : viewTitle;
-  if (/^\/evaluation\/subjects\/[^/]+$/.test(path)) return { title: t("me.evaluation.title"), isFallback: false, recordSpec: null };
   const exact = STATIC_ROUTES[path];
   if (exact) return { title: t(exact), isFallback: false, recordSpec: null };
   const dynamic = resolveDynamicRouteMeta(path);
