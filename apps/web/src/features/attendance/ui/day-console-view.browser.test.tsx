@@ -10,7 +10,7 @@ import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Brows
 
 const [fixture] = Object.values(import.meta.glob<string>("./day-console-view.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 const marks = { blocking: 1, decision: 0, info: 0 };
-const plan = { kind: "WORK", holiday_work: false, shift: { start: 540, end: 1080, breaks: [] } } as const;
+const plan: components["schemas"]["AttendancePlan"] = { kind: "WORK", holiday_work: false, shift: { start: 540, end: 1080, breaks: [] } };
 const recognition = { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 };
 const LEE = "00000000-0000-4000-8000-000000000002";
 const entry: components["schemas"]["AttendanceEntry"] = {
