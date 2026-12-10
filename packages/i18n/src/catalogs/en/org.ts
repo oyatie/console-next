@@ -66,4 +66,8 @@ export const enOrg = {
   "org.heads.historyToggle": "Head history ({count})",
   "org.heads.historyEmpty": "No prior head history.",
   "org.heads.superseded": "Superseded",
+  "org.heads.scheduled": "Starts later ({count, number})",
+  "org.heads.endConfirm.title": "End this head appointment?",
+  "org.heads.endConfirm.consequence": "{name} stops serving as {role} after {date}. The appointment moves to the head history and cannot be reopened; to restore it, appoint them again.",
+  "org.heads.endConfirm.action": "End appointment",
 } as const;

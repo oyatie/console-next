@@ -7,6 +7,7 @@ import { todayKst } from "../../../lib/pure/today";
 import { get } from "../../../lib/query";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { QueryState } from "../../../lib/react/query-state";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
@@ -20,6 +21,7 @@ import type { DateRange } from "../../../ui/date-range/date-range-picker";
 import type { SelectOption } from "../../../ui/select/select-field";
 import css from "../../../reference/org/ui/structure.module.css";
 import { HeadAppointmentForm } from "./head-appointments-form";
+import { HeadEndConfirm } from "./head-end-confirm";
 import s from "./head-appointments-panel.module.css";
 import {
   appointOrgUnitHead,
@@ -60,8 +62,17 @@ function formatWindow(validFrom: string, validTo?: string | null): string {
   return validTo ? `${start} – ${fmtDate(validTo)}` : `${start} – ${t("org.heads.ongoing")}`;
 }
 
+/** Current appointments first, then those that start later, then (collapsed) the ended and superseded ones. */
+function splitHeads(items: readonly HeadAppointment[], day: string) {
+  return {
+    active: items.filter((item) => item.active),
+    scheduled: items.filter((item) => !item.active && item.valid_from > day),
+    history: items.filter((item) => !item.active && item.valid_from <= day),
+  };
+}
+
 /**
- * Active head appointments (primary, co-head, dated acting), appointment form using DateRangePicker,
+ * Active and scheduled head appointments (primary, co-head, dated acting), appointment form using DateRangePicker,
  * and collapsible head history for an org unit or workplace. Gated behind org-head-appointments.
  */
 export function HeadAppointmentsPanel({
@@ -87,6 +98,7 @@ export function HeadAppointmentsPanel({
   const [actingForId, setActingForId] = useState<string | null>(null);
   const [memo, setMemo] = useState("");
   const [submittedAttempt, setSubmittedAttempt] = useState(false);
+  const [ending, setEnding] = useState<HeadAppointment | null>(null);
 
   const unitHeadsQuery = useQuery({ ...orgUnitHeadsQuery(targetId, asOf), enabled: enabled && targetKind === "ORG_UNIT" });
   const wpHeadsQuery = useQuery({ ...workplaceHeadsQuery(targetId, asOf), enabled: enabled && targetKind === "WORKPLACE" });
@@ -124,13 +136,13 @@ export function HeadAppointmentsPanel({
     invalidates: STRUCTURE_READS,
     awaitFirstRead: true,
     announce: () => t("org.heads.ended"),
+    onSuccess: () => setEnding(null),
   });
 
   if (!enabled) return null;
 
-  const items: HeadAppointment[] = headsQuery.data?.items ?? [];
-  const activeItems = items.filter((item) => item.active);
-  const historyItems = items.filter((item) => !item.active);
+  const heads = headsQuery.data;
+  const { active: activeItems } = splitHeads(heads?.items ?? [], heads?.as_of ?? asOf ?? today);
   const peers = people.data?.items ?? [];
   const personOptions = peers.map((e) => ({
     ...personOption(e, peers),
@@ -170,7 +182,6 @@ export function HeadAppointmentsPanel({
     });
   };
 
-  const commandError = appointCmd.error ?? endCmd.error;
 
   return (
     <Card
@@ -178,7 +189,7 @@ export function HeadAppointmentsPanel({
       level={3}
       look="outline"
       tools={
-        effectiveCanManage && !adding ? (
+        effectiveCanManage && !adding && heads ? (
           <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
             {t("org.heads.add")}
           </Button>
@@ -186,89 +197,130 @@ export function HeadAppointmentsPanel({
       }
     >
       <div className={s.stack}>
-        {commandError != null && <CommandError error={commandError} own={ownRefusal} />}
+        {appointCmd.error != null && <CommandError error={appointCmd.error} own={ownRefusal} />}
 
-        {activeItems.length === 0 ? (
-          <div><bdi>{t("org.heads.empty")}</bdi></div>
-        ) : (
-          <ul className={css.list}>
-            {activeItems.map((item) => (
-              <li key={item.id}>
-                <div className={`${s.row} ${s.grow}`}>
-                  <Chip tone={roleTone(item.head_role)}>{roleLabel(item.head_role)}</Chip>
-                  <bdi>{item.employee_name ?? item.employee_id}</bdi>
-                  <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>
-                  {item.note && <bdi>{item.note}</bdi>}
-                </div>
-                {effectiveCanManage && (
-                  <div className={s.end}>
-                    <Button variant="ghost" size="sm" disabled={endCmd.isPending} onClick={() => endCmd.mutate(item.id)}>
-                      {t("org.heads.end")}
-                    </Button>
+        {/* A failed or refused read says so; it is never drawn as "no heads". */}
+        <QueryState q={headsQuery} inline own={ownRefusal}>
+          {(data) => {
+            const split = splitHeads(data.items, data.as_of ?? asOf ?? today);
+            return (
+              <>
+                {split.active.length === 0 ? (
+                  <div><bdi>{t("org.heads.empty")}</bdi></div>
+                ) : (
+                  <ul className={css.list}>
+                    {split.active.map((item) => (
+                      <li key={item.id}>
+                        <div className={`${s.row} ${s.grow}`}>
+                          <Chip tone={roleTone(item.head_role)}>{roleLabel(item.head_role)}</Chip>
+                          <bdi>{item.employee_name ?? item.employee_id}</bdi>
+                          <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>
+                          {item.note && <bdi>{item.note}</bdi>}
+                        </div>
+                        {effectiveCanManage && (
+                          <div className={s.end}>
+                            <Button variant="ghost" size="sm" disabled={endCmd.isPending} onClick={() => setEnding(item)}>
+                              {t("org.heads.end")}
+                            </Button>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {effectiveCanManage && adding && (
+                  <HeadAppointmentForm
+                    role={role}
+                    onRoleChange={(next) => {
+                      setRole(next);
+                      if (next !== "ACTING") setActingForId(null);
+                    }}
+                    roleOptions={roleOptions}
+                    query={query}
+                    onQueryChange={setQuery}
+                    personOptions={personOptions}
+                    employeeId={employeeId}
+                    onEmployeeChange={setEmployeeId}
+                    peopleLoading={people.isPending}
+                    range={range}
+                    onRangeChange={setRange}
+                    onRangeInvalid={setRangeInvalid}
+                    today={today}
+                    actingMissingEnd={actingMissingEnd}
+                    submittedAttempt={submittedAttempt}
+                    actingTargetOptions={actingTargetOptions}
+                    actingForId={actingForId}
+                    onActingForChange={setActingForId}
+                    memo={memo}
+                    onMemoChange={setMemo}
+                    canSubmit={canSubmit}
+                    pending={appointCmd.isPending}
+                    onSubmit={submitAppointment}
+                    onCancel={resetForm}
+                  />
+                )}
+
+                {split.scheduled.length > 0 && (
+                  <div className={s.history} data-heads="scheduled">
+                    <bdi>{t("org.heads.scheduled", { count: split.scheduled.length })}</bdi>
+                    <ul className={css.list}>
+                      {/* Ending today would end before the start, which the server refuses: a scheduled row has no End. */}
+                      {split.scheduled.map((item) => (
+                        <li key={item.id}>
+                          <div className={s.row}>
+                            <Chip tone="outline">{roleLabel(item.head_role)}</Chip>
+                            <bdi>{item.employee_name ?? item.employee_id}</bdi>
+                            <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>
+                            {item.note && <bdi>{item.note}</bdi>}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
-              </li>
-            ))}
-          </ul>
-        )}
 
-        {effectiveCanManage && adding && (
-          <HeadAppointmentForm
-            role={role}
-            onRoleChange={(next) => {
-              setRole(next);
-              if (next !== "ACTING") setActingForId(null);
-            }}
-            roleOptions={roleOptions}
-            query={query}
-            onQueryChange={setQuery}
-            personOptions={personOptions}
-            employeeId={employeeId}
-            onEmployeeChange={setEmployeeId}
-            peopleLoading={people.isPending}
-            range={range}
-            onRangeChange={setRange}
-            onRangeInvalid={setRangeInvalid}
-            today={today}
-            actingMissingEnd={actingMissingEnd}
-            submittedAttempt={submittedAttempt}
-            actingTargetOptions={actingTargetOptions}
-            actingForId={actingForId}
-            onActingForChange={setActingForId}
-            memo={memo}
-            onMemoChange={setMemo}
-            canSubmit={canSubmit}
-            pending={appointCmd.isPending}
-            onSubmit={submitAppointment}
-            onCancel={resetForm}
-          />
-        )}
+                <div className={s.history}>
+                  <div className={s.row}>
+                    <Button variant="ghost" size="sm" aria-expanded={showHistory} onClick={() => setShowHistory((open) => !open)}>
+                      {t("org.heads.historyToggle", { count: split.history.length })}
+                    </Button>
+                  </div>
+                  {showHistory &&
+                    (split.history.length === 0 ? (
+                      <div><bdi>{t("org.heads.historyEmpty")}</bdi></div>
+                    ) : (
+                      <ul className={css.list}>
+                        {split.history.map((item) => (
+                          <li key={item.id}>
+                            <div className={s.row}>
+                              <Chip tone="neutral">{roleLabel(item.head_role)}</Chip>
+                              <bdi>{item.employee_name ?? item.employee_id}</bdi>
+                              <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>
+                              {item.superseded_by && <Chip tone="outline">{t("org.heads.superseded")}</Chip>}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ))}
+                </div>
+              </>
+            );
+          }}
+        </QueryState>
 
-        <div className={s.history}>
-          <div className={s.row}>
-            <Button variant="ghost" size="sm" aria-expanded={showHistory} onClick={() => setShowHistory((open) => !open)}>
-              {t("org.heads.historyToggle", { count: historyItems.length })}
-            </Button>
-          </div>
-          {showHistory &&
-            (historyItems.length === 0 ? (
-              <div><bdi>{t("org.heads.historyEmpty")}</bdi></div>
-            ) : (
-              <ul className={css.list}>
-                {historyItems.map((item) => (
-                  <li key={item.id}>
-                    <div className={s.row}>
-                      <Chip tone="neutral">{roleLabel(item.head_role)}</Chip>
-                      <bdi>{item.employee_name ?? item.employee_id}</bdi>
-                      <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>
-                      {item.superseded_by && <Chip tone="outline">{t("org.heads.superseded")}</Chip>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ))}
-        </div>
+
       </div>
+      {ending && (
+        <HeadEndConfirm
+          name={ending.employee_name ?? ending.employee_id}
+          role={roleLabel(ending.head_role)}
+          today={today}
+          command={endCmd}
+          onConfirm={() => endCmd.mutate(ending.id)}
+          onClose={() => setEnding(null)}
+        />
+      )}
     </Card>
   );
 }

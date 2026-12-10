@@ -3,7 +3,10 @@ import type { MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
+import { todayKst } from "../../../lib/pure/today";
 import { readIdentity } from "../../../lib/query";
+import { ApiError } from "../../../reference/authz/api";
 import type { HeadAppointment } from "../api";
 import { HeadAppointmentsPanel } from "./head-appointments-panel";
 
@@ -19,6 +22,7 @@ const state = vi.hoisted(() => ({
   personChange: undefined as ((id: string | null) => void) | undefined,
   toggleOn: true,
   canEditOrg: true,
+  headsRead: "ready" as "ready" | "pending" | "failed" | "denied",
 }));
 
 vi.mock("react", async (original) => {
@@ -62,8 +66,18 @@ vi.mock("@tanstack/react-query", async (original) => ({
     if (readIdentity(q).includes("/employees")) {
       return { data: { items: state.employees }, isPending: false };
     }
-    return { data: { as_of: "2026-12-09", items: state.heads }, isPending: false };
+    const read = { isPending: false, error: null as unknown, fetchStatus: "idle", isPlaceholderData: false, refetch: async () => ({}) };
+    if (state.headsRead === "pending") return { ...read, data: undefined, isPending: true, fetchStatus: "fetching" };
+    if (state.headsRead === "failed") return { ...read, data: undefined, error: new ApiError(503, "service_unavailable", "") };
+    if (state.headsRead === "denied") return { ...read, data: undefined, error: new ApiError(403, "forbidden", "") };
+    return { ...read, data: { as_of: "2026-12-09", items: state.heads } };
   },
+}));
+
+// The confirm opens in a modal portal in the browser; here it renders in place so its consequence and buttons show.
+vi.mock("../../../ui/dialog", () => ({
+  Dialog: ({ open, title, children }: { open: boolean; title: string; children: React.ReactNode }) =>
+    open ? <div role="dialog" aria-label={title}>{children}</div> : null,
 }));
 
 vi.mock("../../../lib/react/command", () => ({
@@ -155,6 +169,7 @@ beforeEach(() => {
   state.personChange = undefined;
   state.toggleOn = true;
   state.canEditOrg = true;
+  state.headsRead = "ready";
 });
 
 test("renders nothing when org-head-appointments toggle is off", () => {
@@ -253,6 +268,38 @@ test("workplace targets query workplace head endpoints and ending triggers end m
   const enabledQuery = state.queries.find((q) => (q as { enabled?: boolean }).enabled !== false && readIdentity(q as Parameters<typeof readIdentity>[0]).includes("/heads"));
   expect(JSON.stringify(enabledQuery)).toContain("/api/v1/workplaces/{workplaceId}/heads");
 
+  // End asks first, stating what ending does; nothing is sent until the confirm.
   state.clicks.get(t("org.heads.end"))?.();
+  expect(state.mutated).toEqual([]);
+  const confirm = renderPanel({ targetKind: "WORKPLACE", targetId: "wp-9", memberUnitId: undefined });
+  expect(confirm).toContain('role="dialog"');
+  expect(confirm).toContain("Dana Choi");
+  expect(confirm).toContain(t("org.heads.endConfirm.consequence", { name: "Dana Choi", role: t("org.heads.role.PRIMARY"), date: fmtDate(todayKst()) }));
+  state.clicks.get(t("org.heads.endConfirm.action"))?.();
   expect(state.mutated).toEqual(["wp-head-1"]);
+});
+
+test.each(["pending", "failed", "denied"] as const)("a %s heads read is never drawn as an empty list", (read) => {
+  state.headsRead = read;
+  const html = renderPanel();
+  expect(html).not.toContain(t("org.heads.empty"));
+  expect(html).not.toContain(t("org.heads.historyToggle", { count: 0 }));
+  // Nothing to add against until the current heads are known.
+  expect(html).not.toContain(t("org.heads.add"));
+  if (read !== "pending") expect(html).toMatch(/role="(alert|status)"/);
+});
+
+test("a future-dated appointment is listed as scheduled, apart from history and without End", () => {
+  state.heads = [
+    appt({ id: "a-now", employee_name: "Bob Park", head_role: "PRIMARY", valid_from: "2026-06-01", active: true }),
+    appt({ id: "a-next", employee_id: "emp-4", employee_name: "Erin Seo", head_role: "CO_HEAD", valid_from: "2027-01-02", active: false }),
+  ];
+  const html = renderPanel();
+  expect(html).toContain(t("org.heads.scheduled", { count: 1 }));
+  expect(html).toContain("Erin Seo");
+  expect(html).toContain(t("org.heads.historyToggle", { count: 0 }));
+  const scheduled = html.slice(html.indexOf('data-heads="scheduled"'));
+  expect(scheduled).toContain("Erin Seo");
+  expect(scheduled.slice(0, scheduled.indexOf("</ul>"))).not.toContain(`>${t("org.heads.end")}<`);
+  expect(html.match(new RegExp(`>${t("org.heads.end")}<`, "g"))).toHaveLength(1);
 });
