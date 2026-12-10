@@ -67,7 +67,7 @@ export function FilingComplete({ task, onClose, onDone }: { task: FilingTask; on
           options={[{id: "COMPLETE", label: t("statutory.complete")}, {id: "NOT_APPLICABLE", label: t("statutory.notApplicable")}, {id: "ASSESS", label: t("statutory.assess")}]}
           error={tried && !action ? t("statutory.requiredResolution") : undefined} />
         {/* A resolution shows its own set of facts, so their text starts afresh with it, as the other fields do. */}
-        {action && <FilingFactsFields key={action} task={task} facts={facts} onChange={setFacts} onInvalid={setFactsInvalid} editAll={action !== "COMPLETE"} />}
+        {action && <FilingFactsFields key={action} task={task} facts={facts} onChange={setFacts} onInvalid={setFactsInvalid} error={tried && factsInvalid} editAll={action !== "COMPLETE"} />}
         {action === "NOT_APPLICABLE" && <>
           <SelectField label={t("statutory.reason")} placeholder={t("statutory.pickReason")} value={reason} onChange={(v) => setReason(v as FilingReason)}
             options={task.not_applicable_options.map((id) => ({id, label: filingLabel(id)}))} error={tried && !reason ? t("statutory.requiredReason") : undefined} />

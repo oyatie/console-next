@@ -13,8 +13,8 @@ let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 const task = { ...filingTask, can_record_sensitive_facts: true, basis: { ...filingTask.basis!, exclusions: [{ type: "SHORT_HOURS" }, { type: "INCOME" }] } };
-// The recorded hours the completion form starts from.
-const recorded = { ...filingTask, basis: { ...filingTask.basis!, exclusions: [{ type: "SHORT_HOURS" }] }, applicability_facts: { monthly_hours: 160 } };
+// The recorded hours the completion form starts from; the days exception folds a work days field into the additional facts.
+const recorded = { ...filingTask, basis: { ...filingTask.basis!, exclusions: [{ type: "SHORT_HOURS", days_exception: 8 }] }, applicability_facts: { monthly_hours: 160 } };
 const pages: Record<string, string> = {
   "filing-facts-test": `
     import {createElement, useState} from 'react'; import {createRoot} from 'react-dom/client';
@@ -77,17 +77,21 @@ test.each(["monthly_hours", "monthly_income_won"])("a keystroke %s cannot read k
   expect(await fact(key)).toBe(40);
 });
 
+// The latest filing answers with the same version, so only the facts can hold the preview.
+const filings = (url: URL) => url.pathname === "/api/v1/statutory/insurance-filings";
+const openCompletion = async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}filing-complete-test`);
+  await selectTrigger(page, t("statutory.resolution")).click();
+  await page.getByRole("option", { name: t("statutory.complete"), exact: true }).click();
+  const date = page.getByRole("textbox", { name: t("statutory.completedOn") });
+  await date.fill("2026-09-02");
+  await date.press("Tab");
+};
+
 test("the completion form opens no preview while a fact field holds text it cannot read, and opens one once it reads", async () => {
-  // The latest filing answers with the same version, so only the facts can hold the preview.
-  const filings = (url: URL) => url.pathname === "/api/v1/statutory/insurance-filings";
   await page.route(filings, route => route.fulfill({ json: { items: [recorded], total: 1, pending: 1, next: null } }));
   try {
-    await page.goto(`${server.resolvedUrls!.local[0]}filing-complete-test`);
-    await selectTrigger(page, t("statutory.resolution")).click();
-    await page.getByRole("option", { name: t("statutory.complete"), exact: true }).click();
-    const date = page.getByRole("textbox", { name: t("statutory.completedOn") });
-    await date.fill("2026-09-02");
-    await date.press("Tab");
+    await openCompletion();
     const hours = page.getByRole("spinbutton", { name: filingLabel("monthly_hours") });
     await expect(hours).toHaveValue("160");
     await hours.click();
@@ -104,6 +108,25 @@ test("the completion form opens no preview while a fact field holds text it cann
     await expect(hours).toHaveValue("160");
     await preview.click();
     await expect(page.getByRole("button", { name: t("statutory.complete"), exact: true })).toBeVisible();
+  } finally {
+    await page.unroute(filings);
+  }
+});
+
+test("a held preview opens the additional facts that fold the field it cannot read", async () => {
+  await page.route(filings, route => route.fulfill({ json: { items: [recorded], total: 1, pending: 1, next: null } }));
+  try {
+    await openCompletion();
+    const more = page.getByText(t("statutory.additionalFacts"), { exact: true });
+    const days = page.getByRole("spinbutton", { name: filingLabel("work_days") });
+    await more.click();
+    await days.fill("8x");
+    await more.click();
+    await expect(days).toBeHidden();
+    await page.getByRole("button", { name: t("statutory.preview"), exact: true }).click();
+    await expect(days).toBeVisible();
+    await expect(days).toHaveValue("8x");
+    await expect(page.getByRole("button", { name: t("statutory.complete"), exact: true })).toHaveCount(0);
   } finally {
     await page.unroute(filings);
   }
