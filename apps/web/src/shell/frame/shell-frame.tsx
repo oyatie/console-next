@@ -14,6 +14,7 @@ import { isAnswer } from "../../lib/react/query-defaults";
 import { QueryState } from "../../lib/react/query-state";
 import { ReadFailureContext } from "../../lib/react/read-failure-context";
 import { chunk } from "../../lib/chunk-guard";
+import { useReleasedToggles } from "../../lib/release-toggles";
 import { myAccessQuery } from "../../reference/authz/api";
 import { accessRefusal } from "../../reference/authz/domain/access";
 import { useServedDestinations } from "../../reference/authz/ui/use-documents-served";
@@ -155,8 +156,9 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     !!auditNeed && auditNeed !== "signed-in" && accessRefusal(displayed.access, auditNeed) !== null;
   const checkServedDestinations = !platform && active && !pending && !!displayed && displayed.context.phase !== "SETUP";
   const { pending: destinationsPending, ...destinations } = useServedDestinations(checkAuditFallback || checkServedDestinations);
+  const releases = useReleasedToggles();
   const menu: readonly NavHub[] = platform ? PLATFORM_NAV : displayed ? tenantNav(displayed.access, router.routesByPath,
-    displayed.supportApproval, { ...displayed.context, ...destinations }) : [];
+    displayed.supportApproval, { ...displayed.context, ...destinations, releases }) : [];
   // Served destinations sit among the others: the menu draws once, with them, never again with entries pushed in.
   const menuShown = platform || (!!displayed && !destinationsPending);
   // ⌘K / Ctrl+K opens the jump palette anywhere in the tenant app (a modifier chord, so not a single-key shortcut).

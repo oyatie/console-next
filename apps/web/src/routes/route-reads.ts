@@ -11,6 +11,7 @@ export const benefitsAccess = { servedCapability: "served_benefit_catalog" } as 
 export const locationLedgerAccess = { servedCapability: "served_location_consent_ledger" } as const;
 export const integrityFindingsAccess = { servedCapability: "served_integrity_findings" } as const;
 export const evidenceVaultAccess = { servedCapability: "documents" } as const;
+export const notificationsAccess = { servedCapability: "served_notification_center" } as const;
 
 /** Request inventory for route verification; the browser only needs the admission map. */
 export const servedRouteReads = {
@@ -20,6 +21,7 @@ export const servedRouteReads = {
   "/audit/location-consents": { access: locationLedgerAccess, reads: ["/api/v1/location-consents/ledger"] },
   "/audit/findings": { access: integrityFindingsAccess, reads: ["/api/v1/integrity/findings"] },
   "/audit/evidence": { access: evidenceVaultAccess, reads: ["/api/v1/evidence/objects"] },
+  "/notifications": { access: notificationsAccess, reads: ["/api/v1/me/notifications"] },
 } as const;
 
 export function readRequirement(path: keyof typeof routeAccess): Requirement | { allOf: readonly Requirement[] } {

@@ -77,7 +77,6 @@ test("modules outside the product scope are absent from the router tree", () => 
     "/reports/kpi",
     "/notices",
     "/settings/mail",
-    "/notifications",
     "/calendar",
     "/me/dispatch-offers",
     "/me/evaluations",

@@ -5,7 +5,8 @@
 import { useSyncExternalStore } from "react";
 import { requestDeadline } from "@console/api";
 
-let enabled: ReadonlySet<string> = new Set();
+const none: ReadonlySet<string> = new Set();
+let enabled = none;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -28,6 +29,11 @@ export const releaseTogglesRead: Promise<void> = (async () => {
 
 /** Is this feature released? False until the list is read and whenever it could not be. */
 export const released = (name: string) => enabled.has(name);
+
+/** Every released name, for a list that filters by toggle; the same set until the list is read. */
+export function useReleasedToggles(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, () => enabled, () => none);
+}
 
 /** Reactive release-toggle hook backed by GET /api/v1/release-toggles (off by default). */
 export function useReleaseToggle(name: string): boolean {

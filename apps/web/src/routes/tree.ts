@@ -20,6 +20,7 @@ import { leaveRoute } from "./leave";
 import { payslipsRoute } from "./payslips";
 import { meRoutes } from "./me";
 import { teamRoutes } from "./team";
+import { notificationsRoute } from "./notifications";
 
 export const routeTree = root.addChildren([
   ...frame.signIn,
@@ -49,5 +50,6 @@ export const routeTree = root.addChildren([
     payslipsRoute,
     ...meRoutes,
     ...teamRoutes,
+    notificationsRoute,
   ]),
 ]);

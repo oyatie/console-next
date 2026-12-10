@@ -119,6 +119,16 @@ test("OPERATING uses one group in board order with distinct icons and no standal
   expect(top(tenantNav(admin, routes, true, context()))).toHaveLength(6);
 });
 
+test("the notification center enters the bar only when released and served, and stays out of setup", () => {
+  const released = new Set(["notification-center"]);
+  const served = ["served_notification_center"] as const;
+  expect(top(tenantNav(admin, routes, false, { ...live(), served }))).not.toContain("/notifications");
+  expect(top(tenantNav(admin, routes, false, { ...live(), releases: released }))).not.toContain("/notifications");
+  expect(top(tenantNav(admin, routes, false, { ...live(), served, releases: released })))
+    .toEqual(["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/notifications", "/settings"]);
+  expect(top(tenantNav(admin, routes, false, { ...live("SETUP"), served, releases: released }))).not.toContain("/notifications");
+});
+
 test.each([{ targets: undefined }, { targets: [] }, { targets: ["/org", "/people", "/access"] }])("a no-grant SETUP account sees only home with targets $targets", ({ targets }) => {
   const held = { is_ops: false, entries: [] } as unknown as AccessEffective;
   expect(top(menu("/", "SETUP", targets, held))).toEqual(["/"]);

@@ -109,6 +109,7 @@ test("the screens drawn through built patterns declare them, and no other route 
     "/account/privacy/intake/$id": "record",
     "/me/attendance": "record",
     "/me/desk": "settings",
+    "/notifications": "list-record",
     "/settings": "settings",
     "/settings/company-domain": "settings",
     "/settings/overtime": "settings",
