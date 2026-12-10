@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use console_kernel_core::OrgId;
-use console_platform_auth::{RefreshTokenStore, RefreshTokenUseError};
+use console_platform_auth::{RefreshSuccessorKey, RefreshTokenStore, RefreshTokenUseError};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Row};
 use time::{Duration, OffsetDateTime};
@@ -50,6 +50,7 @@ async fn rotate_audit_row_is_visible_to_tenant_scoped_read_as_runtime_role(pool:
     store
         .rotate(
             &rt,
+            &successor_key(),
             first.token.as_str(),
             now + Duration::minutes(1),
             ttl,
@@ -105,6 +106,7 @@ async fn refresh_token_reuse_revokes_the_whole_family(pool: PgPool) {
     let second = store
         .rotate(
             &pool,
+            &successor_key(),
             first.token.as_str(),
             now + Duration::minutes(1),
             ttl,
@@ -116,6 +118,7 @@ async fn refresh_token_reuse_revokes_the_whole_family(pool: PgPool) {
     let reuse = store
         .rotate(
             &pool,
+            &successor_key(),
             first.token.as_str(),
             now + Duration::minutes(2),
             ttl,
@@ -128,6 +131,7 @@ async fn refresh_token_reuse_revokes_the_whole_family(pool: PgPool) {
     let after_reuse = store
         .rotate(
             &pool,
+            &successor_key(),
             second.token.as_str(),
             now + Duration::minutes(3),
             ttl,
@@ -192,6 +196,7 @@ async fn rotation_past_family_absolute_ttl_revokes_the_family(pool: PgPool) {
     let second = store
         .rotate(
             &pool,
+            &successor_key(),
             first.token.as_str(),
             now + Duration::minutes(10),
             ttl,
@@ -206,6 +211,7 @@ async fn rotation_past_family_absolute_ttl_revokes_the_family(pool: PgPool) {
     let expired = store
         .rotate(
             &pool,
+            &successor_key(),
             second.token.as_str(),
             first.family_created_at + absolute_ttl + Duration::seconds(1),
             ttl,
@@ -237,6 +243,11 @@ async fn rotation_past_family_absolute_ttl_revokes_the_family(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(live_tokens, 0);
+}
+
+/// The server-held key successors are derived under, fixed for these tests.
+fn successor_key() -> RefreshSuccessorKey {
+    RefreshSuccessorKey::derive(&[7; 32])
 }
 
 #[path = "refresh_tokens/grace.rs"]

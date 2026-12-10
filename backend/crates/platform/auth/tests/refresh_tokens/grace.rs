@@ -2,7 +2,7 @@
 //! A token replayed right after its rotation answers with that rotation's
 //! successor; every other replay still revokes the whole family.
 
-use super::{MIGRATOR, seed_user};
+use super::{MIGRATOR, seed_user, successor_key};
 use console_kernel_core::OrgId;
 use console_platform_auth::{
     REFRESH_REUSE_GRACE, RefreshTokenIssue, RefreshTokenStore, RefreshTokenUseError,
@@ -19,7 +19,7 @@ async fn rotate(
     now: OffsetDateTime,
 ) -> Result<RefreshTokenIssue, RefreshTokenUseError> {
     RefreshTokenStore
-        .rotate(pool, token.token.as_str(), now, TTL, TTL)
+        .rotate(pool, &successor_key(), token.token.as_str(), now, TTL, TTL)
         .await
 }
 

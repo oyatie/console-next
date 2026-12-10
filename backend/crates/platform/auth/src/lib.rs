@@ -23,8 +23,8 @@ pub use jwt::{
 };
 pub use jwt_keys::JwtVerifier;
 pub use refresh::{
-    REFRESH_REUSE_GRACE, RefreshRotation, RefreshToken, RefreshTokenIssue, RefreshTokenStore,
-    RefreshTokenUseError,
+    REFRESH_REUSE_GRACE, RefreshRotation, RefreshSuccessorKey, RefreshToken, RefreshTokenIssue,
+    RefreshTokenStore, RefreshTokenUseError,
 };
 pub use sign_in_id::{
     SIGN_IN_ALIAS_DAYS, current_sign_in_id, normalize_company_domain, normalize_login,

@@ -1,5 +1,6 @@
 //! Preservation proof from the historical account schema through current migrations.
 use super::*;
+use console_platform_auth::RefreshSuccessorKey;
 
 #[sqlx::test(migrations = false)]
 async fn actual_0227_upgrade_preserves_every_account_key_and_family(owner: PgPool) {
@@ -71,6 +72,7 @@ async fn actual_0227_upgrade_preserves_every_account_key_and_family(owner: PgPoo
     let rotated = RefreshTokenStore
         .rotate(
             &owner,
+            &RefreshSuccessorKey::derive(&[7; 32]),
             issued.token.as_str(),
             OffsetDateTime::now_utc(),
             Duration::minutes(5),

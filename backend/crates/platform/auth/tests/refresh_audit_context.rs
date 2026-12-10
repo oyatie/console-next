@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use console_kernel_core::OrgId;
-use console_platform_auth::{RefreshTokenStore, RefreshTokenUseError};
+use console_platform_auth::{RefreshSuccessorKey, RefreshTokenStore, RefreshTokenUseError};
 use sqlx::postgres::{PgPoolOptions, PgRow};
 use sqlx::{PgPool, Row};
 use time::{Duration, OffsetDateTime};
@@ -27,6 +27,7 @@ async fn refresh_rotation_and_logout_audit_rows_carry_command_context(pool: PgPo
     let rotated = store
         .rotate(
             &pool,
+            &successor_key(),
             issued.token.as_str(),
             now + Duration::minutes(1),
             ttl,
@@ -63,6 +64,7 @@ async fn refresh_reuse_audit_is_denied(pool: PgPool) {
     store
         .rotate(
             &pool,
+            &successor_key(),
             issued.token.as_str(),
             now + Duration::minutes(1),
             ttl,
@@ -73,6 +75,7 @@ async fn refresh_reuse_audit_is_denied(pool: PgPool) {
     let error = store
         .rotate(
             &pool,
+            &successor_key(),
             issued.token.as_str(),
             now + Duration::minutes(2),
             ttl,
@@ -97,6 +100,7 @@ async fn refresh_absolute_ttl_audit_is_denied(pool: PgPool) {
     let error = store
         .rotate(
             &pool,
+            &successor_key(),
             issued.token.as_str(),
             issued.family_created_at + ttl + Duration::seconds(1),
             ttl,
@@ -121,6 +125,7 @@ async fn refresh_idle_timeout_audit_is_denied(pool: PgPool) {
     let rotated = store
         .rotate(
             &pool,
+            &successor_key(),
             issued.token.as_str(),
             issued.family_created_at + Duration::minutes(1),
             ttl,
@@ -138,6 +143,7 @@ async fn refresh_idle_timeout_audit_is_denied(pool: PgPool) {
     let error = store
         .rotate(
             &pool,
+            &successor_key(),
             rotated.token.as_str(),
             issued.family_created_at + Duration::minutes(i64::from(minutes)) + Duration::seconds(1),
             ttl,
@@ -147,6 +153,11 @@ async fn refresh_idle_timeout_audit_is_denied(pool: PgPool) {
         .unwrap_err();
     assert_eq!(error, RefreshTokenUseError::IdleExpired);
     assert_refusal(&pool, "auth.session.idle_timeout").await;
+}
+
+/// The server-held key successors are derived under, fixed for these tests.
+fn successor_key() -> RefreshSuccessorKey {
+    RefreshSuccessorKey::derive(&[7; 32])
 }
 
 async fn assert_refusal(pool: &PgPool, action: &str) {

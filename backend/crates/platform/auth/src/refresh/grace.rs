@@ -11,6 +11,7 @@ use console_kernel_core::OrgId;
 use sqlx::{Postgres, Transaction};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use super::token::{encode_refresh_token, hash_token_v2};
 use super::{RefreshRotation, RefreshToken, RefreshTokenUseError};
@@ -21,9 +22,29 @@ use crate::refresh_audit::insert_refusal_audit_in_tx;
 /// successor. Any later replay, or a replay once the successor is used, is reuse.
 pub const REFRESH_REUSE_GRACE: Duration = Duration::seconds(10);
 
+// HKDF info, then its one-block counter: the key is apart from every other use of its master.
+const SUCCESSOR_KEY_INFO: &[u8] = b"console.refresh_token.successor.v1\x01";
 // Apart from both stored hash domains, so no stored hash is a derivation input.
 const SUCCESSOR_DOMAIN: &[u8] = b"console.refresh_token.successor.v1\0";
 const SEED_BYTES: usize = 32;
+
+/// The server-held key every successor is derived under. It never reaches the
+/// database, so a database reader who holds an earlier token of a family still
+/// cannot compute the live one. When its master secret changes, a replay within
+/// the grace of a refresh made under the old key no longer re-derives and counts
+/// as reuse: acceptable, as only the grace around the key change is exposed.
+pub struct RefreshSuccessorKey(hmac::Key);
+
+impl RefreshSuccessorKey {
+    /// HKDF-Expand (RFC 5869) of a uniformly random server master secret, which
+    /// needs no extract step: one block, HMAC(master, info || 0x01).
+    #[must_use]
+    pub fn derive(master: &[u8; 32]) -> Self {
+        let master = hmac::Key::new(hmac::HMAC_SHA256, master);
+        let okm = tag(&master, &[SUCCESSOR_KEY_INFO]);
+        Self(hmac::Key::new(hmac::HMAC_SHA256, &*okm))
+    }
+}
 
 /// A successor that a committed rotation issued and that is still live.
 pub(super) struct Successor {
@@ -32,20 +53,30 @@ pub(super) struct Successor {
     pub(super) expires_at: OffsetDateTime,
 }
 
-/// The stored seed alone derives nothing: the spent token is never stored.
-fn successor(spent: &str, seed: &[u8]) -> RefreshToken {
-    let mut ctx = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA256, seed));
-    ctx.update(SUCCESSOR_DOMAIN);
-    ctx.update(spent.as_bytes());
-    encode_refresh_token(ctx.sign().as_ref())
+fn tag(key: &hmac::Key, parts: &[&[u8]]) -> Zeroizing<[u8; 32]> {
+    let mut ctx = hmac::Context::with_key(key);
+    for part in parts {
+        ctx.update(part);
+    }
+    let mut out = Zeroizing::new([0u8; 32]);
+    out.copy_from_slice(ctx.sign().as_ref());
+    out
 }
 
-pub(super) fn new_successor(spent: &str) -> Result<(RefreshToken, [u8; SEED_BYTES]), AuthError> {
-    let mut seed = [0u8; SEED_BYTES];
+/// The stored seed derives nothing alone: the key and the spent token are never stored.
+fn successor(key: &RefreshSuccessorKey, spent: &str, seed: &[u8]) -> RefreshToken {
+    encode_refresh_token(&*tag(&key.0, &[SUCCESSOR_DOMAIN, seed, spent.as_bytes()]))
+}
+
+pub(super) fn new_successor(
+    key: &RefreshSuccessorKey,
+    spent: &str,
+) -> Result<(RefreshToken, Zeroizing<[u8; SEED_BYTES]>), AuthError> {
+    let mut seed = Zeroizing::new([0u8; SEED_BYTES]);
     SystemRandom::new()
-        .fill(&mut seed)
+        .fill(&mut *seed)
         .map_err(|_| AuthError::Csprng)?;
-    Ok((successor(spent, &seed), seed))
+    Ok((successor(key, spent, &*seed), seed))
 }
 
 // Either side: app hosts stamp the spend with their own clock, which may lead.
@@ -59,7 +90,7 @@ pub(super) async fn spend(
     family_id: Uuid,
     spent_id: Uuid,
     successor_id: Uuid,
-    seed: &[u8],
+    seed: &[u8; SEED_BYTES],
     now: OffsetDateTime,
 ) -> Result<(), AuthError> {
     sqlx::query(
@@ -75,7 +106,7 @@ pub(super) async fn spend(
     )
     .bind(now)
     .bind(successor_id)
-    .bind(seed)
+    .bind(seed.as_slice())
     .bind(spent_id)
     .execute(tx.as_mut())
     .await?;
@@ -86,6 +117,7 @@ pub(super) async fn spend(
 /// The caller holds the family row lock, which every rotation of the successor takes.
 pub(super) async fn replayable(
     tx: &mut Transaction<'_, Postgres>,
+    key: &RefreshSuccessorKey,
     spent: &str,
     spent_id: Uuid,
     used_at: Option<OffsetDateTime>,
@@ -108,7 +140,7 @@ pub(super) async fn replayable(
     let Some((seed, id, stored_hash, expires_at)) = row else {
         return Ok(None);
     };
-    let token = successor(spent, &seed);
+    let token = successor(key, spent, &Zeroizing::new(seed));
     // A seed that does not re-derive the stored successor is reuse, never trusted.
     if verify_slices_are_equal(&hash_token_v2(token.as_str()), &stored_hash).is_err() {
         return Ok(None);
@@ -185,13 +217,42 @@ mod tests {
         assert!(!within_grace(SPENT, SPENT - REFRESH_REUSE_GRACE - EPSILON));
     }
 
+    fn key(master: u8) -> RefreshSuccessorKey {
+        RefreshSuccessorKey::derive(&[master; 32])
+    }
+
     #[test]
     fn only_the_spent_token_with_its_seed_derives_the_successor() {
-        let (token, seed) = new_successor("console_rt_spent").unwrap();
-        assert_eq!(token, successor("console_rt_spent", &seed));
-        assert_ne!(token, successor("console_rt_other", &seed));
-        assert_ne!(token, successor("console_rt_spent", &[0u8; SEED_BYTES]));
+        let (token, seed) = new_successor(&key(7), "console_rt_spent").unwrap();
+        assert_eq!(token, successor(&key(7), "console_rt_spent", &*seed));
+        assert_ne!(token, successor(&key(7), "console_rt_other", &*seed));
+        assert_ne!(
+            token,
+            successor(&key(7), "console_rt_spent", &[0u8; SEED_BYTES])
+        );
         let suffix = token.as_str().strip_prefix("console_rt_").unwrap();
         assert_eq!(suffix.len(), 43);
+    }
+
+    #[test]
+    fn a_database_reader_with_the_spent_token_cannot_derive_the_successor() {
+        let (token, seed) = new_successor(&key(7), "console_rt_spent").unwrap();
+        // All a database reader holding the spent token can compute: no server key.
+        let keyless = hmac::Key::new(hmac::HMAC_SHA256, &*seed);
+        let spent = b"console_rt_spent".as_slice();
+        assert_ne!(
+            token,
+            encode_refresh_token(&*tag(&keyless, &[SUCCESSOR_DOMAIN, spent]))
+        );
+        assert_ne!(token, successor(&key(8), "console_rt_spent", &*seed));
+    }
+
+    #[test]
+    fn the_successor_key_is_hkdf_expand_of_its_master() {
+        let info = [SUCCESSOR_KEY_INFO.strip_suffix(b"\x01").unwrap()];
+        let prk = aws_lc_rs::hkdf::Prk::new_less_safe(aws_lc_rs::hkdf::HKDF_SHA256, &[7; 32]);
+        let okm = prk.expand(&info, hmac::HMAC_SHA256).unwrap();
+        let expected = hmac::sign(&hmac::Key::from(okm), b"message");
+        assert_eq!(*tag(&key(7).0, &[b"message"]), expected.as_ref());
     }
 }

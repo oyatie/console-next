@@ -11,7 +11,7 @@ mod grace;
 mod revocation;
 mod token;
 
-pub use grace::REFRESH_REUSE_GRACE;
+pub use grace::{REFRESH_REUSE_GRACE, RefreshSuccessorKey};
 pub use token::RefreshToken;
 use token::{generate_refresh_token, hash_token_v2, resolve_presented_token};
 
@@ -249,6 +249,7 @@ impl RefreshTokenStore {
     pub async fn rotate(
         &self,
         pool: &PgPool,
+        successor_key: &RefreshSuccessorKey,
         presented_token: &str,
         now: OffsetDateTime,
         ttl: Duration,
@@ -259,7 +260,14 @@ impl RefreshTokenStore {
             .await
             .map_err(|_| RefreshTokenUseError::Storage)?;
         let outcome = self
-            .rotate_in_tx(&mut tx, presented_token, now, ttl, absolute_ttl)
+            .rotate_in_tx(
+                &mut tx,
+                successor_key,
+                presented_token,
+                now,
+                ttl,
+                absolute_ttl,
+            )
             .await
             .map_err(|err| match err {
                 AuthError::Refresh(refresh) => refresh,
@@ -280,6 +288,7 @@ impl RefreshTokenStore {
     pub async fn rotate_in_tx(
         &self,
         tx: &mut Transaction<'_, Postgres>,
+        successor_key: &RefreshSuccessorKey,
         presented_token: &str,
         now: OffsetDateTime,
         ttl: Duration,
@@ -416,7 +425,8 @@ impl RefreshTokenStore {
         let org = OrgId::from_uuid(org_uuid);
         let replay = if used_at.is_some() || token_revoked_at.is_some() {
             let Some(successor) =
-                grace::replayable(tx, presented_token, token_id, used_at, now).await?
+                grace::replayable(tx, successor_key, presented_token, token_id, used_at, now)
+                    .await?
             else {
                 return grace::revoke_for_reuse(tx, org, user_id, family_id, token_id, now).await;
             };
@@ -476,7 +486,7 @@ impl RefreshTokenStore {
         }
 
         let replacement_id = Uuid::new_v4();
-        let (replacement, seed) = grace::new_successor(presented_token)?;
+        let (replacement, seed) = grace::new_successor(successor_key, presented_token)?;
         let replacement_hash = hash_token_v2(replacement.as_str());
         let replacement_expires_at = now + ttl;
 
