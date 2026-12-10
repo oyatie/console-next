@@ -17,7 +17,7 @@ import { parseOrder, type RosterOrder } from "../domain/roster-order";
 import { useRoster } from "./use-roster";
 import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
-import { bulkReceipt, type BulkBatch } from "./bulk-receipt";
+import { bulkReceipt, type BulkBatch } from "../api/bulk-receipt";
 
 const route = getRouteApi("/app/people");
 

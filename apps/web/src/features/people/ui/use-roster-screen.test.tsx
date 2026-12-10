@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { exactNumber } from "../domain/roster";
-import { bulkReceipt } from "./bulk-receipt";
+import { bulkReceipt } from "../api/bulk-receipt";
 import { useRosterScreen } from "./use-roster-screen";
 
 const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false }));

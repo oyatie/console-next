@@ -174,7 +174,9 @@ test("J6 bulk transfer from a paste: lines keyed by employee number, errors firs
   await expect(issues).toContainText("거부됨 4줄 · P6-0003 · 박삼번 · 이미 그 조직·직위입니다");
   await sheet.getByRole("button", { name: "거부된 1명 제외 후 다시 시도" }).click();
   await expect(sheet).toBeHidden();
-  // The sheet lands on the roster it changed, under the batch's receipt, which offers to rescind the batch as one.
+  // The sheet lands on the roster it changed, under the batch's receipt, which offers to rescind the batch as one;
+  // the link that opened it is gone, so the roster's heading holds focus.
+  await expect(admin.locator("#people-title")).toBeFocused();
   await expect(admin.getByRole("status").filter({ hasText: `3명을 ${today}자로 전보했습니다` })).toBeVisible();
   await expect(admin.getByRole("button", { name: "이 일괄 발령 철회 (3명)" })).toBeVisible();
   for (const [name, unit] of [["김일번", "채용팀"], ["이이번", "채용팀"], ["정사번", "인사부"], ["박삼번", "인사부"], ["최오번", "인사부"]] as const)

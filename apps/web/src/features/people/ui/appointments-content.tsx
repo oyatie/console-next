@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { focusSoon } from "../../../lib/react/announce";
 import type { ReadState } from "../../../lib/react/query-view";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
@@ -14,7 +15,7 @@ import { BulkPage } from "./bulk-page";
 import { BulkSheet } from "./roster-actions";
 import { NoticeListPage } from "./notice-list-page";
 import { PeoplePageTabs } from "./people-page-tabs";
-import { bulkReceipt } from "./bulk-receipt";
+import { bulkReceipt } from "../api/bulk-receipt";
 import s from "./appointments-content.module.css";
 
 const READY_Q: ReadState = { isPending: false, error: null, data: { ready: true }, refetch: () => {} };
@@ -83,9 +84,11 @@ export function AppointmentsContent({
                     bulkReceipt.hand(message, batch);
                     void navigate({
                       to: "/people",
-                      search: (previous: Record<string, unknown>) => ({ ...previous, tab: undefined, bulk: undefined }),
+                      search: (previous: Record<string, unknown>) => ({ ...previous, tab: undefined, bulk: undefined, view: undefined, sel: undefined, sel2: undefined }),
                       replace: true,
                     } as never);
+                    // The link that opened the sheet is gone with the tab: the roster's heading takes focus.
+                    focusSoon("people-title");
                   }}
                 />
               </Suspense>
