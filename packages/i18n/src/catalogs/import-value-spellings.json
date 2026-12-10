@@ -1,6 +1,6 @@
 {
   "_license": "LicenseRef-Proprietary",
-  "_about": "Every spelling the importer reads for a choice column, kept equal to its readers by a server test; the web sheet never refuses one of them.",
+  "_about": "Every spelling the importer reads for a choice column besides the import form's own list words (employee-import-form.json), kept equal to its readers by a server test; the web sheet never refuses one of them.",
   "employment_status": [
     "ACTIVE",
     "ON_LEAVE",

@@ -43,7 +43,7 @@ pub struct SpecSheets {
 #[derive(Debug, Deserialize)]
 pub struct SpecOption {
     pub code: String,
-    /// The word written in a Korean form when the importer reads it as this code.
+    /// The word a Korean form writes, when not its Korean label.
     #[serde(default)]
     pub ko: Option<String>,
     pub label: Text,
@@ -153,7 +153,12 @@ pub fn form_columns(ko: bool) -> Vec<FormColumn> {
                 .iter()
                 .flat_map(|o| &o.values)
                 .map(|o| FormOption {
-                    value: o.ko.as_ref().filter(|_| ko).unwrap_or(&o.code).clone(),
+                    value: if ko {
+                        o.ko.as_ref().unwrap_or(&o.label.ko)
+                    } else {
+                        &o.code
+                    }
+                    .clone(),
                     label: o.label.get(ko).to_owned(),
                 })
                 .collect();
@@ -182,6 +187,31 @@ pub fn form_columns(ko: bool) -> Vec<FormColumn> {
             })
         })
         .collect()
+}
+
+/// The code a cell names when it is one of the form's own list entries for
+/// `key`: its code, the word the Korean form writes, or its label in either
+/// language. Read exactly: our own words are not a synonym list.
+#[must_use]
+pub fn form_option_code(key: &str, text: &str) -> Option<&'static str> {
+    let wanted = import_header_match_key(text);
+    SPEC.columns
+        .iter()
+        .filter(|c| c.key == key)
+        .flat_map(|c| &c.options)
+        .flat_map(|o| &o.values)
+        .find(|o| {
+            [
+                Some(&o.code),
+                o.ko.as_ref(),
+                Some(&o.label.ko),
+                Some(&o.label.en),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|word| import_header_match_key(word) == wanted)
+        })
+        .map(|o| o.code.as_str())
 }
 
 /// The field a header names when it is one of the form's own labels (either

@@ -101,20 +101,23 @@ fn lookup(
 /// An employment status cell as a status code; `None`: not in the catalog.
 #[must_use]
 pub fn status_code(text: &str) -> Option<&'static str> {
-    lookup(STATUS_WORDS, &STATUS_CODES, text)
+    super::form::form_option_code("employment_status", text)
+        .or_else(|| lookup(STATUS_WORDS, &STATUS_CODES, text))
 }
 
 /// A leave type cell as a `LEAVE_TYPES` code; `None`: not in the catalog.
 #[must_use]
 pub fn leave_type_code(text: &str) -> Option<&'static str> {
-    lookup(LEAVE_WORDS, &LEAVE_TYPES, text)
+    super::form::form_option_code("leave_type", text)
+        .or_else(|| lookup(LEAVE_WORDS, &LEAVE_TYPES, text))
 }
 
 /// An employment type cell as an employment type code: the code itself or a
 /// label with one meaning (W02); `None`: the operator is asked.
 #[must_use]
 pub fn employment_type_code(text: &str) -> Option<&'static str> {
-    lookup(EMPLOYMENT_TYPE_WORDS, EMPLOYMENT_TYPE_CODES, text)
+    super::form::form_option_code("employment_type", text)
+        .or_else(|| lookup(EMPLOYMENT_TYPE_WORDS, EMPLOYMENT_TYPE_CODES, text))
 }
 
 /// The choices offered for an employment type label nobody mapped: the likely
@@ -171,7 +174,8 @@ pub fn employee_number(text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// The shared list the web sheet is tested against is exactly what these readers accept.
+    /// The shared list the web sheet is tested against is exactly what these readers accept
+    /// besides the form's own list words, which the web sheet reads from the form itself.
     #[test]
     fn the_shared_spelling_list_is_every_spelling_the_readers_accept() {
         let shared: serde_json::Value = serde_json::from_str(include_str!(

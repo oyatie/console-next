@@ -110,17 +110,29 @@ fn every_list_value_is_read_as_its_code_without_a_question() {
                 .flat_map(|o| &o.values)
                 .map(|o| o.code.as_str());
             for (option, code) in column.options.iter().zip(codes) {
+                // The Korean form's lists write Korean words, never a code.
+                assert!(
+                    !ko || !option.value.is_ascii(),
+                    "{} {:?}",
+                    column.key,
+                    option.value
+                );
                 let read = match column.key {
                     "id_type" => parse_id_type_import(&option.value).map(|t| t.as_str()),
                     "employment_status" => status_code(&option.value),
                     "leave_type" => leave_type_code(&option.value),
-                    // A label would be matched "by name" and listed for review; the code is not.
-                    "employment_type" => {
-                        employment_type_code(&option.value).filter(|c| *c == option.value)
-                    }
+                    "employment_type" => employment_type_code(&option.value),
                     other => panic!("no reader for the list of {other}"),
                 };
                 assert_eq!(read, Some(code), "{} {:?}", column.key, option.value);
+                // The form's own word is exact: never matched "by name" and listed for review.
+                assert_eq!(
+                    form_option_code(column.key, &option.value),
+                    Some(code),
+                    "{} {:?}",
+                    column.key,
+                    option.value
+                );
             }
         }
     }
