@@ -11,7 +11,7 @@ const ANNEX_TITLE: &str = "소득세법 시행령 별표 2 (근로소득 간이�
 /// Decree 36129 applies the February 27 Annex revision from March 1.
 #[must_use]
 pub fn simplified_withholding_table_instruments() -> Vec<(EffectivePeriod, Instrument)> {
-    vec![
+    let mut instruments = vec![
         (
             EffectivePeriod::new(date!(2026 - 01 - 01), Some(date!(2026 - 01 - 02))),
             Instrument {
@@ -84,19 +84,17 @@ pub fn simplified_withholding_table_instruments() -> Vec<(EffectivePeriod, Instr
                 retrieved_on: date!(2026 - 11 - 29),
             },
         ),
-        // The same Annex stays in force into 2027: no amendment effective 2027-01-01 was found.
-        (
-            EffectivePeriod::new(date!(2027 - 01 - 01), Some(date!(2028 - 01 - 01))),
-            Instrument {
-                name_ko: ANNEX_TITLE,
-                article_ko: "별표 2 주3 (2026. 2. 27. 개정) — 공제대상 자녀 1명 20,830원, 2명 45,830원, 2명 초과 시 1명당 33,330원 추가",
-                promulgation_ko: "대통령령 제36737호",
-                enforced_on: date!(2026 - 10 - 01),
-                url: "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=290841&efYd=20261001",
-                retrieved_on: date!(2026 - 12 - 11),
-            },
-        ),
-    ]
+    ];
+    // The October Annex stays in force into 2027: no amendment effective 2027-01-01 was found.
+    let in_force = instruments[instruments.len() - 1].1;
+    instruments.push((
+        EffectivePeriod::new(date!(2027 - 01 - 01), Some(date!(2028 - 01 - 01))),
+        Instrument {
+            retrieved_on: date!(2026 - 12 - 11),
+            ..in_force
+        },
+    ));
+    instruments
 }
 
 pub fn withholding_table_instrument_on(day: Date) -> Result<Instrument, KernelError> {
