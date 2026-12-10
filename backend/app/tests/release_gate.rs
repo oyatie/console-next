@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! A screen's release toggle closes its new writes on the server too: refused
 //! while off, open once on, and an anonymous caller still meets authentication.
+//! The role-line domains the previous release cannot read follow their toggle.
 #[path = "support/http.rs"]
 mod http;
 
@@ -10,7 +11,7 @@ use axum::body::Body;
 use console_app::{
     AppConfig, AppRole, AppState, DatabaseDependency, GATED_WRITES, RELEASE_GATE_CODE, build_router,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -20,19 +21,34 @@ const WRITTEN: &[&str] = &[
     "action_inbox_comments",
     "roster_field_values",
     "tenant_setup_step_owners",
+    "access_role_lines",
 ];
 
-fn router(runtime: PgPool, public_pem: &str, toggles: &str) -> axum::Router {
+/// A tenant's SUPER_ADMIN calling the real router released with `toggles`.
+async fn signed_in(pool: &PgPool, toggles: &str) -> http::Ctx {
+    let (org, user) = http::tenant(pool, ROLES).await;
+    let mut ctx = http::ctx(pool, org, user, ROLES, None).await;
+    let keys = http::keys();
+    ctx.token = http::token(pool, &keys, org, user, ROLES).await;
     let config = AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", AppRole::Api.to_string()),
         ("CONSOLE_HTTP_ADDR", "127.0.0.1:0".to_owned()),
         ("CONSOLE_JWT_ISSUER", "console-platform-auth".to_owned()),
         ("CONSOLE_JWT_AUDIENCE", "console-api".to_owned()),
-        ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_pem.to_owned()),
+        ("CONSOLE_JWT_PUBLIC_KEY_PEM", keys.1.clone()),
         ("CONSOLE_RELEASE_TOGGLES", toggles.to_owned()),
     ])
     .unwrap();
-    build_router(AppState::new(config, DatabaseDependency::Postgres(runtime)).unwrap())
+    let runtime = http::role_pool(pool, "console_rt", None).await;
+    ctx.service =
+        build_router(AppState::new(config, DatabaseDependency::Postgres(runtime)).unwrap());
+    ctx
+}
+
+fn every_toggle() -> String {
+    let mut toggles: Vec<&str> = GATED_WRITES.iter().map(|(_, _, toggle)| *toggle).collect();
+    toggles.push("leave-approval-grants");
+    toggles.join(",")
 }
 
 fn uri(template: &str) -> String {
@@ -58,16 +74,9 @@ async fn written(pool: &PgPool, org: uuid::Uuid) -> Vec<i64> {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn gated_writes_are_refused_until_released_and_anonymous_calls_still_meet_401(pool: PgPool) {
-    let (org, user) = http::tenant(&pool, ROLES).await;
-    let mut ctx = http::ctx(&pool, org, user, ROLES, None).await;
-    let keys = http::keys();
-    ctx.token = http::token(&pool, &keys, org, user, ROLES).await;
-    let runtime = http::role_pool(&pool, "console_rt", None).await;
-    let every: Vec<&str> = GATED_WRITES.iter().map(|(_, _, toggle)| *toggle).collect();
-
-    ctx.service = router(runtime.clone(), &keys.1, "approvals");
-    let before = written(&pool, org).await;
+async fn a_gated_write_is_refused_while_its_toggle_is_off(pool: PgPool) {
+    let ctx = signed_in(&pool, "approvals").await;
+    let before = written(&pool, ctx.org).await;
     for (method, template, _) in GATED_WRITES {
         let (status, body) = ctx.call(method, &uri(template), Some(json!({}))).await;
         assert_eq!(
@@ -75,6 +84,30 @@ async fn gated_writes_are_refused_until_released_and_anonymous_calls_still_meet_
             (StatusCode::FORBIDDEN, Some(RELEASE_GATE_CODE)),
             "{method} {template}: {body}"
         );
+    }
+    assert_eq!(
+        written(&pool, ctx.org).await,
+        before,
+        "a refused write changes nothing"
+    );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_gated_write_reaches_its_route_once_released(pool: PgPool) {
+    let ctx = signed_in(&pool, &every_toggle()).await;
+    for (method, template, _) in GATED_WRITES {
+        let (status, body) = ctx.call(method, &uri(template), Some(json!({}))).await;
+        assert!(
+            status != StatusCode::UNAUTHORIZED && body["error"]["code"] != RELEASE_GATE_CODE,
+            "released {method} {template} must reach its route: {status} {body}"
+        );
+    }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_anonymous_gated_write_still_meets_401(pool: PgPool) {
+    let ctx = signed_in(&pool, "approvals").await;
+    for (method, template, _) in GATED_WRITES {
         let anonymous = Request::builder()
             .method(*method)
             .uri(uri(template))
@@ -94,18 +127,56 @@ async fn gated_writes_are_refused_until_released_and_anonymous_calls_still_meet_
             "anonymous {method} {template}"
         );
     }
-    assert_eq!(
-        written(&pool, org).await,
-        before,
-        "a refused write changes nothing"
-    );
+}
 
-    ctx.service = router(runtime, &keys.1, &every.join(","));
-    for (method, template, _) in GATED_WRITES {
-        let (status, body) = ctx.call(method, &uri(template), Some(json!({}))).await;
-        assert!(
-            status != StatusCode::UNAUTHORIZED && body["error"]["code"] != RELEASE_GATE_CODE,
-            "released {method} {template} must reach its route: {status} {body}"
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_held_domain_is_not_grantable_until_its_toggle_is_on(pool: PgPool) {
+    let grantable = |catalog: &Value, domain: &str| {
+        catalog["domains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["domain"] == domain)
+            .unwrap()["grantable"]
+            .clone()
+    };
+    let role = |domain: &str, level: &str| json!({ "name_ko": format!("{domain} 역할"), "lines": [{ "domain": domain, "levels": [level] }] });
+    let held = signed_in(&pool, "approvals").await;
+    let (_, catalog) = held.call("GET", "/api/v1/access/catalog", None).await;
+    assert_eq!(
+        (
+            grantable(&catalog, "integrity"),
+            grantable(&catalog, "leave")
+        ),
+        (json!(false), json!(false))
+    );
+    for (domain, level) in [("integrity", "view"), ("leave", "approve")] {
+        let (status, body) = held
+            .call("POST", "/api/v1/access/roles", Some(role(domain, level)))
+            .await;
+        assert_eq!(
+            (status, body["error"]["code"].as_str()),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Some("domain_not_grantable")
+            ),
+            "{domain}: {body}"
         );
+    }
+
+    let released = signed_in(&pool, &every_toggle()).await;
+    let (_, catalog) = released.call("GET", "/api/v1/access/catalog", None).await;
+    assert_eq!(
+        (
+            grantable(&catalog, "integrity"),
+            grantable(&catalog, "leave")
+        ),
+        (json!(true), json!(true))
+    );
+    for (domain, level) in [("integrity", "view"), ("leave", "approve")] {
+        let (status, body) = released
+            .call("POST", "/api/v1/access/roles", Some(role(domain, level)))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{domain}: {body}");
     }
 }
