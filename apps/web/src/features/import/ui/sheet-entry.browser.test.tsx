@@ -95,6 +95,13 @@ test("the identity cell shows only the mask, starts empty when edited, and copie
   await expect(page.locator("#grid-0-1 input")).toHaveValue("");
   await page.keyboard.press("Escape");
   await expect(page.locator("#grid-0-1")).toHaveText(MASK);
+  // Opened and left without typing, the number is kept, not erased.
+  await page.locator("#grid-0-1").click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#grid-0-1")).toHaveText(MASK);
+  await expect(page.locator("#grid-0-1")).not.toHaveAttribute("data-bad", "true");
+  await page.locator("#grid-0-1").click();
   const copied = await page.locator("#grid-0-1").evaluate((cell) => {
     const data = new DataTransfer();
     const event = new ClipboardEvent("copy", { bubbles: true, cancelable: true });
@@ -114,17 +121,21 @@ test("the problems filter shows only the rows the importer would refuse, and cou
   await expect(grid.getByRole("row").nth(1)).toContainText(t("import.sheet.bad", { count: 1 }));
   const axe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`)).toEqual([]);
-  await page.getByRole("button", { name: t("import.sheet.all", { count: 2 }) }).click();
-  await expect(grid).toHaveAttribute("aria-rowcount", "4");
 });
 
-test("fixing the cell in place clears the problem, and undo takes the fix back", async () => {
+test("a row fixed in place under the filter stays in view until the filter is turned off; undo takes the fix back", async () => {
   const { page } = mounted;
-  await page.locator("#grid-1-1").click();
+  const grid = page.getByRole("grid", { name: t("import.sheet.title") });
+  await page.locator("#grid-0-1").click();
   await page.keyboard.press("Enter");
   await page.keyboard.type(citizen);
   await page.keyboard.press("Enter");
   await expect(page.locator("[data-bad]")).toHaveCount(0);
+  await expect(grid).toHaveAttribute("aria-rowcount", "2");
+  await expect(page.locator("#grid-0-0")).toHaveText("Blake Synthetic");
+  await expect(page.getByRole("button", { name: t("import.sheet.problems", { count: 0 }) })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: t("import.sheet.all", { count: 2 }) }).click();
+  await expect(grid).toHaveAttribute("aria-rowcount", "4");
   await expect(page.getByRole("button", { name: t("import.preview") })).not.toHaveAttribute("aria-disabled", "true");
   await page.locator("#grid-0-0").click();
   await page.keyboard.press("Control+z");
@@ -132,3 +143,17 @@ test("fixing the cell in place clears the problem, and undo takes the fix back",
   await page.getByRole("button", { name: t("import.sheet.undo") }).click();
   await expect(page.getByRole("grid", { name: t("import.sheet.title") })).toHaveAttribute("aria-rowcount", "2");
 });
+
+test("2,000 pasted people take one step and the grid draws only the rows in view", async () => {
+  const { page } = mounted;
+  const grid = page.getByRole("grid", { name: t("import.sheet.title") });
+  const lines = Array.from({ length: 2000 }, (_, i) => `Person ${i} Synthetic\t${withCheck(`8801011${String(i).padStart(5, "0")}`)}`);
+  await paste("#grid-0-0", lines.join("\n"));
+  await expect(grid).toHaveAttribute("aria-rowcount", "2002");
+  await expect(page.getByRole("button", { name: t("import.sheet.problems", { count: 0 }) })).toBeVisible();
+  expect(await grid.getByRole("row").count()).toBeLessThan(80);
+  await page.locator("#grid-0-0").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await expect(grid.getByRole("row").last()).toContainText("2001");
+  expect(await grid.getByRole("row").count()).toBeLessThan(80);
+}, 60_000);

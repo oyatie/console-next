@@ -186,19 +186,19 @@ export function change(form: Form, s: Sheet, edits: readonly Edit[], rows: reado
 
 /**
  * A pasted block written from (r, c) of the rows on screen, as one step. Rows the block runs past are added at the
- * end of the sheet; cells past the last column are counted, not written.
+ * end of the sheet unless `grow` is off (a filtered view); outsideCells counts the cells it cannot write.
  */
-export function pasteRows(form: Form, s: Sheet, shown: readonly SheetRow[], block: readonly (readonly string[])[], r: number, c: number): Sheet {
-  const added = Array.from({ length: Math.max(0, r + block.length - shown.length) }, (_, i) => blank(s.seq + i));
+export function pasteRows(form: Form, s: Sheet, shown: readonly SheetRow[], block: readonly (readonly string[])[], r: number, c: number, grow = true): Sheet {
+  const added = Array.from({ length: grow ? Math.max(0, r + block.length - shown.length) : 0 }, (_, i) => blank(s.seq + i));
   const edits: Edit[] = [];
   pasteBlock(block, r, c, [...shown, ...added], (_row, _r, cc) => (form.columns[cc] ? {} : undefined),
     (row, cc, text) => edits.push({ id: row.id, key: form.columns[cc]!.key, text }));
   return change(form, s, edits, added.length ? [...s.rows, ...added] : s.rows, s.seq + added.length);
 }
 
-/** Pasted cells that fall past the last column, and so are not written. */
-export const outsideCells = (form: Form, block: readonly (readonly string[])[], c: number) =>
-  block.reduce((n, line) => n + line.filter((v, i) => c + i >= form.columns.length && v.trim() !== "").length, 0);
+/** Pasted cells that are not written: past the last column, or past the last row when the paste may not add rows. */
+export const outsideCells = (form: Form, block: readonly (readonly string[])[], c: number, rowsLeft = Infinity) =>
+  block.reduce((n, line, i) => n + line.filter((v, j) => (i >= rowsLeft || c + j >= form.columns.length) && v.trim() !== "").length, 0);
 
 export const addRow = (s: Sheet, after: number): Sheet => commit(s, [...s.rows.slice(0, after + 1), blank(s.seq), ...s.rows.slice(after + 1)], s.seq + 1);
 export const removeRows = (s: Sheet, ids: readonly string[]): Sheet => commit(s, s.rows.filter((r) => !ids.includes(r.id)));

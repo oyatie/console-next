@@ -55,13 +55,14 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
   const sheet = kept ?? restored;
   const update = (next: (current: Sheet) => Sheet) => onSheet((current) => next(current ?? restored));
   const problems = useMemo(() => problemsOf(form), [form]);
-  const [only, setOnly] = useState(false);
+  // The rows that had problems when the filter was turned on: a row fixed in place stays in view until it is turned off.
+  const [only, setOnly] = useState<ReadonlySet<string> | null>(null);
   const [active, setActive] = useState<At | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const bad = useMemo(() => sheet.rows.filter((r) => Object.keys(problems(r)).length > 0), [sheet.rows, problems]);
   const badCells = useMemo(() => bad.reduce((n, r) => n + Object.keys(problems(r)).length, 0), [bad, problems]);
   const people = useMemo(() => sheet.rows.filter((r) => !isBlank(form, r)).length, [sheet.rows, form]);
-  const shown = only ? bad : sheet.rows;
+  const shown = useMemo(() => (only ? sheet.rows.filter((r) => only.has(r.id)) : sheet.rows), [only, sheet.rows]);
   useEffect(() => sheetDraft.write(draftText(form, sheet.rows)), [form, sheet.rows]);
 
   // The grid writes a gesture (a typed cell, a fill-down, a cleared range) one cell at a time: those writes land as one
@@ -77,8 +78,9 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
     });
   };
   const onPasteBlock = (block: readonly (readonly string[])[], r: number, c: number) => {
-    update((current) => pasteRows(form, current, only ? current.rows.filter((row) => Object.keys(problems(row)).length > 0) : current.rows, block, r, c));
-    const outside = outsideCells(form, block, c);
+    // Filtered, a paste writes onto the rows in view and adds none.
+    update((current) => pasteRows(form, current, only ? current.rows.filter((row) => only.has(row.id)) : current.rows, block, r, c, !only));
+    const outside = outsideCells(form, block, c, only ? shown.length - r : Infinity);
     const text = outside ? t("bulkGrid.paste.skipped", { readOnly: 0, outside, kept: 0 }) : null;
     setNotice(text);
     if (text) announce(text);
@@ -92,7 +94,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
   const add = () => {
     const at = activeRow ? sheet.rows.indexOf(activeRow) : sheet.rows.length - 1;
     update((current) => addRow(current, at));
-    setOnly(false);
+    setOnly(null);
     setActive({ r: at + 1, c: 0 });
   };
 
@@ -127,7 +129,7 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
     onSuccess: ({ p, file, mapping }) => onPreview(p, { file, start: "", end: "" }, mapping),
   });
   const blocked = !people ? t("import.sheet.empty") : badCells ? t("import.sheet.fix", { count: badCells }) : null;
-  const filter = (next: boolean) => (setOnly(next), setActive(null));
+  const filter = (next: boolean) => (setOnly(next ? new Set(bad.map((r) => r.id)) : null), setActive(null));
 
   return (
     <Card title={t("import.sheet.title")} tools={<>
@@ -137,8 +139,8 @@ function Entry({ form, sheet: kept, onSheet, onPreview }: Props & { form: Form }
     </>}>
       <div className="form">
         <div role="group" aria-label={t("import.sheet.filter")} className={s.filters}>
-          <ToggleButton pressed={!only} onClick={() => filter(false)}>{t("import.sheet.all", { count: people })}</ToggleButton>
-          <ToggleButton pressed={only} onClick={() => filter(true)}>{t("import.sheet.problems", { count: bad.length })}</ToggleButton>
+          <ToggleButton pressed={only === null} onClick={() => filter(false)}>{t("import.sheet.all", { count: people })}</ToggleButton>
+          <ToggleButton pressed={only !== null} onClick={() => filter(true)}>{t("import.sheet.problems", { count: bad.length })}</ToggleButton>
         </div>
         <p className="muted">{t("import.sheet.draft")}</p>
         {notice && <Banner tone="warn" title={notice} />}

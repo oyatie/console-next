@@ -120,6 +120,10 @@ test("the sheet keeps one empty row at its end, and a paste past the end grows i
   expect(sheet.past).toEqual([...s.past, s.rows]);
   const wide = [Array.from({ length: 10 }, () => "x")];
   expect(outsideCells(form, wide, 0)).toBe(2);
+  // A filtered view adds no rows: the lines past its last row are counted instead.
+  const kept = pasteRows(form, s, s.rows.slice(0, 1), block, 0, 0, false);
+  expect(kept.rows.map((r) => r.cells.name ?? "")).toEqual(["Finley Synthetic", ""]);
+  expect(outsideCells(form, block, 0, 1)).toBe(4);
   expect(pasteRows(form, s, s.rows, wide, 0, 0).rows[0]!.cells.org_unit).toBe("x");
 });
 
