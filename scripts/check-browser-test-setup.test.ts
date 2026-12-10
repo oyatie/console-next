@@ -64,6 +64,9 @@ test.each([
   ["planted.test.ts", `import { beforeAll } from 'vitest'; beforeAll(async () => { await createServer({ configFile: false, cacheDir: ".cache/x" }); }, 60000);`, "must take optimizeDeps from browserTestOptimizeDeps"],
   ["planted.spec.ts", `test.beforeAll(async () => { server = await createServer({ configFile: false, optimizeDeps: { include: ["react", "react/jsx-runtime"] } }); });`, "must take optimizeDeps from browserTestOptimizeDeps"],
   ["planted.test.ts", `import { beforeAll } from 'vitest'; beforeAll(async () => { await createServer({ configFile: false, optimizeDeps: { ...browserTestOptimizeDeps, entries: ["fixture.tsx"] } }); }, 60000);`, "optimizeDeps.entries is never read with discovery off"],
+  ["planted.test.ts", `import { beforeAll } from 'vitest'; beforeAll(async () => { await createServer({ configFile: false, optimizeDeps: { ...browserTestOptimizeDeps, noDiscovery: false } }); }, 60000);`, "optimizeDeps.noDiscovery must stay true"],
+  ["planted.test.ts", `import { beforeAll } from 'vitest'; beforeAll(async () => { await createServer({ configFile: false, optimizeDeps: { include: ["react"], noDiscovery: false } }); }, 60000);`, "optimizeDeps.noDiscovery must stay true"],
+  ["planted.test.ts", `import { beforeAll } from 'vitest'; beforeAll(async () => { await createServer({ configFile: false, optimizeDeps: { ...browserTestOptimizeDeps, include: ["react", "@console/i18n"] } }); }, 60000);`, "optimizeDeps.include must spread browserTestOptimizeDeps.include"],
 ])("refuses a test server off the shared prebundle list: %s %s", (name, source, problem) => {
   const result = check(source, name);
   expect(result.status).toBe(1);

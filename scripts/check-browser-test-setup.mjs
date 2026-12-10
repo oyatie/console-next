@@ -16,13 +16,18 @@ for (const file of files) {
   // A private prebundle list missed packages and re-ran the optimizer mid-file, so every page-serving test server shares one.
   const serves = node => {
     const options = ts.isCallExpression(node) && callee(node) === "createServer" ? node.arguments[0] : undefined;
-    const option = name => options.properties.find(property => property.name?.text === name)?.initializer;
-    if (options && ts.isObjectLiteralExpression(options) && option("configFile")?.kind === ts.SyntaxKind.FalseKeyword) {
-      const deps = option("optimizeDeps");
+    const option = (object, name) => object.properties.find(property => property.name?.text === name);
+    if (options && ts.isObjectLiteralExpression(options) && option(options, "configFile")?.initializer?.kind === ts.SyntaxKind.FalseKeyword) {
+      const deps = option(options, "optimizeDeps")?.initializer;
       const at = `${file}:${source.getLineAndCharacterOfPosition((deps ?? node).getStart(source)).line + 1}`;
+      const own = name => deps && ts.isObjectLiteralExpression(deps) ? option(deps, name) : undefined;
       const shared = deps && (ts.isIdentifier(deps) && deps.text === "browserTestOptimizeDeps" || ts.isObjectLiteralExpression(deps) && deps.properties.some(property => ts.isSpreadAssignment(property) && ts.isIdentifier(property.expression) && property.expression.text === "browserTestOptimizeDeps"));
       if (!shared) problems.add(`${at}: a configFile: false test server must take optimizeDeps from browserTestOptimizeDeps`);
-      else if (ts.isObjectLiteralExpression(deps) && deps.properties.some(property => property.name?.text === "entries")) problems.add(`${at}: optimizeDeps.entries is never read with discovery off; list the package in browserTestOptimizeDeps.include`);
+      if (own("entries")) problems.add(`${at}: optimizeDeps.entries is never read with discovery off; list the package in browserTestOptimizeDeps.include`);
+      const discovery = own("noDiscovery");
+      if (discovery && discovery.initializer?.kind !== ts.SyntaxKind.TrueKeyword) problems.add(`${at}: optimizeDeps.noDiscovery must stay true; discovery re-runs the optimizer mid-file`);
+      const include = shared && own("include");
+      if (include && !(include.initializer && ts.isArrayLiteralExpression(include.initializer) && include.initializer.elements.some(element => ts.isSpreadElement(element) && element.expression.getText(source).replace(/!$/, "") === "browserTestOptimizeDeps.include"))) problems.add(`${at}: optimizeDeps.include must spread browserTestOptimizeDeps.include, not replace it`);
     }
     ts.forEachChild(node, serves);
   };
