@@ -30,6 +30,8 @@ export type SheetGridColumn<R> = {
   meta?: ReactNode;
   metaTone?: "warn" | "info";
   options?: readonly string[];
+  /** Editing starts from an empty cell, never from what the cell shows (a masked value is retyped, not edited). */
+  blankEdit?: boolean;
   cell: (row: R, rowIndex: number) => SheetGridCell;
 };
 type SheetGridLeadingColumn<R> = { key: string; header: ReactNode; cell: (row: R) => ReactNode; className?: string };
@@ -48,7 +50,7 @@ const pickable = <R,>(f: SheetGridColumn<R>, text: string) => narrow(choiceWords
  * so a printable key or an IME composition cannot lose its first character.
  */
 export function SheetGrid<R>({
-  rows, rowKey, columns, leading, tail, rowHeader, label, onCell, parsePaste, onPasteResult, activeCell, onActiveChange,
+  rows, rowKey, columns, leading, tail, rowHeader, label, onCell, parsePaste, onPasteResult, onPasteBlock, activeCell, onActiveChange,
   visibleRows = DEFAULT_VISIBLE, overscan = DEFAULT_OVERSCAN,
 }: {
   rows: readonly R[];
@@ -61,6 +63,8 @@ export function SheetGrid<R>({
   onCell: (row: R, col: number, text: string) => void;
   parsePaste: (text: string) => readonly (readonly string[])[];
   onPasteResult?: (result: SheetGridPasteResult) => void;
+  /** Takes a pasted block at (r, c) instead of writing it cell by cell, e.g. to add the rows it runs past. */
+  onPasteBlock?: (block: readonly (readonly string[])[], r: number, c: number) => void;
   activeCell?: At | null;
   onActiveChange?: (at: At | null) => void;
   visibleRows?: number;
@@ -182,7 +186,7 @@ export function SheetGrid<R>({
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") return (e.preventDefault(), fillDown());
     const cell = columns[c]!.cell(rows[r]!, r);
     if (!cell.readOnly && e.key === "Enter" && cell.suggestion) return (e.preventDefault(), onCell(rows[r]!, c, cell.suggestion.value));
-    if (!cell.readOnly && (e.key === "F2" || e.key === "Enter")) return (e.preventDefault(), begin(r, c, columns[c]!.options?.length ? "" : cell.value));
+    if (!cell.readOnly && (e.key === "F2" || e.key === "Enter")) return (e.preventDefault(), begin(r, c, columns[c]!.options?.length || columns[c]!.blankEdit ? "" : cell.value));
     if (e.key === "Backspace") return (e.preventDefault(), cell.readOnly ? undefined : begin(r, c, ""));
     if (e.key === "Delete") return (e.preventDefault(), clear(r, c));
   };
@@ -202,6 +206,7 @@ export function SheetGrid<R>({
     const block = readClipboard(e.clipboardData, parsePaste);
     if (!block.length) return;
     e.preventDefault();
+    if (onPasteBlock) return onPasteBlock(block, r, c);
     const result = pasteBlock(block, r, c, rows, (row, rr, cc) => columns[cc]?.cell(row, rr), onCell);
     onPasteResult?.(result);
   };
@@ -226,7 +231,8 @@ export function SheetGrid<R>({
     <div ref={(element) => {
       gridRef.current = element;
       element?.style.setProperty("--sheet-cols", String(columns.length));
-      element?.style.setProperty("--sheet-lead-cols", String(leading.length));
+      if (leading.length) element?.style.setProperty("--sheet-lead", `repeat(${leading.length}, var(--sheet-lead-col))`);
+      else element?.style.removeProperty("--sheet-lead");
     }} className={`${s.grid} ${m.grid}`} role="grid" tabIndex={mounted ? -1 : 0} onKeyDown={onGridKeyDown} onCopy={copy}
       onFocus={(e) => e.target === e.currentTarget && !parkingFocus.current && !mounted && move(active?.r ?? 0, active?.c ?? 0)}
       aria-label={label} aria-rowcount={rows.length + 1} aria-colcount={colCount} aria-multiselectable>
@@ -260,7 +266,7 @@ export function SheetGrid<R>({
                   data-changed={changed || undefined} data-bad={bad || undefined} data-editing={isEditing || undefined} data-readonly={cell.readOnly || undefined}
                   onPaste={(e) => paste(e, r, c)}
                   onFocus={(e) => e.target === e.currentTarget && (same(active, r, c) ? input.current?.focus() : setActive({ r, c }))}
-                  onDoubleClick={() => (same(active, r, c) && !cell.readOnly ? begin(r, c, cell.value) : undefined)}
+                  onDoubleClick={() => (same(active, r, c) && !cell.readOnly ? begin(r, c, f.blankEdit ? "" : cell.value) : undefined)}
                   onPointerDown={(e) => {
                     const next = rangeAt(rowKey(row), f.key);
                     setRange(e.shiftKey && selection && rect ? { anchor: selection.anchor, focus: next.focus } : next);

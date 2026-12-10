@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { tsvCell } from "../../lib/pure/sheet-text";
+
 type ClipboardData = Pick<DataTransfer, "getData" | "setData">;
 
 const whitespace = /[\t\n\f\r ]+/g;
@@ -44,11 +46,9 @@ export function readClipboard(data: ClipboardData, parseText: (text: string) => 
   return sameBlock(merged, plain) ? plain : merged;
 }
 
-const quoteTsv = (value: string) => /["\t\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-
 /** Writes both clipboard formats Excel and browser spreadsheets consume, using displayed cell text only. */
 export function writeClipboard(data: ClipboardData, cells: readonly (readonly string[])[]) {
-  data.setData("text/plain", cells.map((row) => row.map(quoteTsv).join("\t")).join("\r\n"));
+  data.setData("text/plain", cells.map((row) => row.map(tsvCell).join("\t")).join("\r\n"));
   const table = document.createElement("table");
   for (const row of cells) {
     const tr = document.createElement("tr");
