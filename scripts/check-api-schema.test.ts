@@ -50,15 +50,6 @@ test("a backend contract change the client did not regenerate fails; pinning the
   expect(checkApiSchema({ repo, ref: first, out }).ok).toBe(true);
 });
 
-test("the repository gate uses its own committed contract despite local backend overrides", () => {
-  const result = spawnSync(process.execPath, ["scripts/check-api-schema.mjs"], {
-    cwd: path.resolve(import.meta.dirname, ".."),
-    encoding: "utf8",
-    env: { ...process.env, CONSOLE_REPO: path.join(dir, "absent-checkout"), CONSOLE_BACKEND_REF: "absent-ref" },
-  });
-  expect(result.status, result.stdout + result.stderr).toBe(0);
-});
-
 test("the separate ops document is generated and its client drift fails closed", () => {
   const specPath = "backend/openapi/ops.yaml";
   const opsOut = path.join(dir, "ops-schema.d.ts");
@@ -129,7 +120,7 @@ test("job title form limits are generated from both committed write contracts", 
 });
 
 
-test("the CLI checks job title runtime schema drift", () => {
+test("the CLI checks its own committed contract despite local backend overrides and catches job title runtime drift", () => {
   const root = path.join(dir, "cli");
   mkdirSync(path.join(root, "scripts"), { recursive: true });
   mkdirSync(path.join(root, "packages/api/src"), { recursive: true });
@@ -141,7 +132,7 @@ test("the CLI checks job title runtime schema drift", () => {
   runGit("init", "-q");
   runGit("add", "backend");
   runGit("-c", "user.name=Jason Lee", "-c", "user.email=56489493+jason931225@users.noreply.github.com", "commit", "-qm", "test CLI contract");
-  const cli = (...args: string[]) => spawnSync(process.execPath, ["scripts/check-api-schema.mjs", ...args], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${path.join(root, "bin")}${path.delimiter}${process.env.PATH}` } });
+  const cli = (...args: string[]) => spawnSync(process.execPath, ["scripts/check-api-schema.mjs", ...args], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${path.join(root, "bin")}${path.delimiter}${process.env.PATH}`, CONSOLE_REPO: path.join(dir, "absent-checkout"), CONSOLE_BACKEND_REF: "absent-ref" } });
   const generated = cli("--write");
   expect(generated.status, generated.stdout + generated.stderr).toBe(0);
   const runtime = path.join(root, "packages/api/src/job-title-schema.ts");
