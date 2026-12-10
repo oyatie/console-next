@@ -12,9 +12,8 @@ use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router
 use console_kernel_core::{OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
 use http::{Request, StatusCode, header};
-use p256::ecdsa::SigningKey;
-use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
+use p256::{ecdsa::SigningKey, elliptic_curve::Generate};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
