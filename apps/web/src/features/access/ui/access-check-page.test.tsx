@@ -150,6 +150,7 @@ test("when access-analyzer toggle is off, /access/check renders only the base fo
   expect(koOff).toContain(t("accessCheck.base.subjectLabel"));
   expect(koOff).toContain(t("accessCheck.base.orgLabel"));
   expect(koOff).toContain(t("accessCheck.base.rolesLabel"));
+  expect(koOff).toContain(t("accessCheck.action.view"));
   expect(koOff).toContain(TENANT_ORG_ID);
   expect(koOff).not.toContain(t("accessCheck.pickAccount"));
   expect(koOff).not.toContain(t("accessCheck.directToggle"));
@@ -164,6 +165,7 @@ test("when access-analyzer toggle is off, /access/check renders only the base fo
   i18n.set("en");
   const enOff = renderToStaticMarkup(<AccessCheckPage />);
   expect(enOff).toContain("Access check");
+  expect(enOff).toContain(t("accessCheck.action.view"));
   expect(enOff).not.toContain("Access analyzer");
 });
 

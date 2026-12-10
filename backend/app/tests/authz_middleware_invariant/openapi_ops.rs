@@ -3,50 +3,55 @@ use http::Method;
 
 const OPENAPI_YAML: &str = include_str!("../../../openapi/openapi.yaml");
 
-/// Explicit allow-list of intentionally public (unauthenticated) endpoints.
+#[derive(Debug, Clone)]
+pub(super) struct OpenApiOp {
+    pub(super) method: Method,
+    pub(super) path: String,
+    pub(super) requires_bearer_auth: bool,
+}
+
+/// Explicit allow-list of intentionally public (unauthenticated) operations,
+/// keyed by `(Method, path)`. None of these may declare `bearerAuth` in OpenAPI.
 /// Every other operation documented in OpenAPI MUST reject unauthenticated
 /// requests (and requests carrying a forged `Extension<Principal>`) with 401.
-pub(super) const PUBLIC_PATHS: &[&str] = &[
-    "/healthz",
-    "/readyz",
-    "/metrics",
-    "/openapi/openapi.yaml",
-    "/.well-known/apple-app-site-association",
-    "/.well-known/assetlinks.json",
-    "/api/v1/client-errors",
-    "/api/v1/release-toggles",
-    "/api/v1/status/events",
-    "/api/v1/status/evidence",
-    "/api/v1/auth/otp/redeem",
-    "/api/v1/auth/passkey/login/start",
-    "/api/v1/auth/passkey/login/finish",
-    "/api/v1/auth/passkey/register/start",
-    "/api/v1/auth/passkey/register/finish",
-    "/api/v1/auth/passkeys/policy",
-    "/api/v1/auth/device-login/start",
-    "/api/v1/auth/device-login/poll",
-    "/api/v1/auth/recovery/contact",
-    "/api/v1/auth/recovery/challenge",
-    "/api/v1/auth/recovery/redeem",
-    "/api/v1/auth/logout",
-    "/api/v1/auth/refresh",
-    "/api/v1/auth/session",
-    "/api/v1/access/invites/preview",
+pub(super) const PUBLIC_OPERATIONS: &[(Method, &str)] = &[
+    (Method::GET, "/healthz"),
+    (Method::GET, "/readyz"),
+    (Method::GET, "/.well-known/apple-app-site-association"),
+    (Method::GET, "/.well-known/assetlinks.json"),
+    (Method::POST, "/api/v1/client-errors"),
+    (Method::GET, "/api/v1/release-toggles"),
+    (Method::GET, "/api/v1/status/events"),
+    (Method::GET, "/api/v1/status/evidence"),
+    (Method::POST, "/api/v1/auth/otp/redeem"),
+    (Method::POST, "/api/v1/auth/passkey/login/start"),
+    (Method::POST, "/api/v1/auth/passkey/login/finish"),
+    (Method::GET, "/api/v1/auth/passkeys/policy"),
+    (Method::POST, "/api/v1/auth/device-login/start"),
+    (Method::POST, "/api/v1/auth/device-login/poll"),
+    (Method::POST, "/api/v1/auth/recovery/challenge"),
+    (Method::POST, "/api/v1/auth/recovery/redeem"),
+    (Method::POST, "/api/v1/auth/logout"),
     // Public storefront catalog & external webhook/ingress surfaces (not user-JWT auth).
-    "/api/v1/office/callback",
-    "/api/v1/production/source-ingress",
-    "/api/v1/storefront/inquiries",
-    "/api/v1/storefront/listings",
-    "/api/v1/storefront/listings/{id}",
-    "/api/v1/storefront/listings/{id}/media/{media_id}",
-    "/api/v1/support/intake",
+    (Method::POST, "/api/v1/office/callback"),
+    (Method::POST, "/api/v1/production/source-ingress"),
+    (Method::POST, "/api/v1/storefront/inquiries"),
+    (Method::GET, "/api/v1/storefront/listings"),
+    (Method::GET, "/api/v1/storefront/listings/{id}"),
+    (
+        Method::GET,
+        "/api/v1/storefront/listings/{id}/media/{media_id}",
+    ),
+    (Method::POST, "/api/v1/support/intake"),
 ];
 
-pub(super) fn openapi_operations() -> Vec<(Method, String)> {
-    let mut ops = Vec::new();
+pub(super) fn openapi_operations() -> Vec<OpenApiOp> {
+    let mut ops: Vec<OpenApiOp> = Vec::new();
     let mut in_paths = false;
     let mut current_path: Option<String> = None;
-    for line in OPENAPI_YAML.lines() {
+    let mut in_security = false;
+    for raw_line in OPENAPI_YAML.lines() {
+        let line = raw_line.trim_end_matches('\r');
         if line == "paths:" {
             in_paths = true;
             continue;
@@ -59,6 +64,7 @@ pub(super) fn openapi_operations() -> Vec<(Method, String)> {
         }
         if let Some(path) = line.strip_prefix("  /").and_then(|r| r.strip_suffix(':')) {
             current_path = Some(format!("/{path}"));
+            in_security = false;
             continue;
         }
         if let (Some(path), Some(rest)) = (&current_path, line.strip_prefix("    ")) {
@@ -70,8 +76,37 @@ pub(super) fn openapi_operations() -> Vec<(Method, String)> {
                 "delete:" => Some(Method::DELETE),
                 _ => None,
             };
-            if let Some(m) = method {
-                ops.push((m, path.clone()));
+            if let Some(method) = method {
+                ops.push(OpenApiOp {
+                    method,
+                    path: path.clone(),
+                    requires_bearer_auth: false,
+                });
+                in_security = false;
+                continue;
+            }
+        }
+        if let Some(op) = ops.last_mut() {
+            if let Some(rest) = line.strip_prefix("      security:") {
+                in_security = !rest.trim().starts_with("[]");
+                continue;
+            }
+            if in_security {
+                if let Some(after_six) = line.strip_prefix("      ") {
+                    if after_six
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_ascii_alphabetic())
+                    {
+                        in_security = false;
+                        continue;
+                    }
+                    if after_six.contains("bearerAuth") {
+                        op.requires_bearer_auth = true;
+                    }
+                } else if !line.is_empty() {
+                    in_security = false;
+                }
             }
         }
     }
