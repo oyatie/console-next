@@ -9,7 +9,7 @@ import { orgChange } from "../mock/org-changes";
 import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
 import { box, findBox, revealUnit } from "../structure-flows";
-import { go } from "../flows";
+import { go, routeReady } from "../flows";
 import { screens } from "./registry";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -130,6 +130,8 @@ for (const width of [1440, 390]) for (const phase of ["SETUP", "OPERATING"] as c
 
 async function edit(page: Page, view: string, workplace: string, dept: string, rename = false) {
   await page.goto(`/org?view=${view === "panel" ? "chart" : view}`);
+  // A click while the structure's reads still land can hit a row that is about to be replaced and open nothing.
+  await routeReady(page);
   if (view === "chart" || view === "panel") {
     await revealUnit(page, rename || view === "panel" ? dept : workplace);
     if (view === "panel") await page.getByRole("complementary", { name: dept, exact: true }).getByRole("button", { name: rename ? t("uiRecordActions.of", { field: t("orgUnit.fact.name"), verb: t("uiRecordActions.edit") }) : t("orgUnit.add.child"), exact: true }).click();
