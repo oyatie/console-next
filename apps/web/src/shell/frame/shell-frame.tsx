@@ -193,7 +193,8 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const isSelfService =
     !platform &&
     profile?.employee_link_status === "LINKED" &&
-    Boolean(displayed) &&
+    // An unsettled menu lacks its served and released entries, which can be the desk links that rule this bar out.
+    menuShown &&
     !displayed?.access.is_ops &&
     !displayed?.supportApproval &&
     !hasDeskLinks;
