@@ -1,0 +1,30 @@
+type: object
+description: The standardized employee import form in the requester's language (Accept-Language), from one server
+  description that the workbook download writes, the web spreadsheet draws and the importer reads back.
+required: [version, locale, filename, columns, units, workplaces]
+properties:
+  version:
+    type: integer
+    minimum: 1
+    description: The form's version, written into the workbook's marker sheet.
+  locale:
+    type: string
+    x-extensible-enum: [en, ko]
+  filename:
+    type: string
+    description: The workbook's file name in the requester's language.
+  columns:
+    type: array
+    description: The roster columns in order.
+    items:
+      $ref: '#/components/schemas/EmployeeImportFormColumn'
+  units:
+    type: array
+    description: The tenant's current department names (site, department and team units), for the department list.
+    items:
+      type: string
+  workplaces:
+    type: array
+    description: The tenant's open workplace names, for the workplace list.
+    items:
+      type: string

@@ -1,0 +1,25 @@
+x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "tenant"}
+tags:
+  - employees
+operationId: downloadEmployeeImportForm
+summary: The standardized employee import form as an .xlsx workbook
+description: 'The form in the requester''s language: a roster sheet with one header row (required columns marked *,
+  header frozen, registration number, phone and employee number formatted as text, dates as dates with input help,
+  a list for every fixed-value column and, when the tenant has any, for departments and workplaces), an
+  instructions sheet, and hidden list and marker sheets. An upload that still carries the marker and the header row as
+  written maps every column by field key (source form), confirmed once by a person; a changed header row is detected
+  like any other sheet. No people are written into it. 403 without org-wide employee_directory_manage.'
+security:
+- bearerAuth: []
+responses:
+  '200':
+    description: The workbook; Content-Disposition names it in the requester's language.
+    content:
+      application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+        schema:
+          type: string
+          format: binary
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'

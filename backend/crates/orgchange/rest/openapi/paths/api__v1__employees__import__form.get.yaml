@@ -1,0 +1,21 @@
+x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "tenant"}
+tags:
+  - employees
+operationId: getEmployeeImportForm
+summary: The standardized employee import form's columns, lists and file name
+description: The one description of the form, in the requester's language (Accept-Language ko, else English) — the
+  workbook download writes it and the web spreadsheet draws its columns from it. Only name and the registration number
+  are required. 403 without org-wide employee_directory_manage.
+security:
+- bearerAuth: []
+responses:
+  '200':
+    description: The form.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeImportForm'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'

@@ -9770,6 +9770,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/employees/import/form:
+    get:
+      x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "tenant"}
+      tags:
+        - employees
+      operationId: getEmployeeImportForm
+      summary: The standardized employee import form's columns, lists and file name
+      description: The one description of the form, in the requester's language (Accept-Language ko, else English) — the
+        workbook download writes it and the web spreadsheet draws its columns from it. Only name and the registration number
+        are required. 403 without org-wide employee_directory_manage.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeImportForm'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/employees/import/form/workbook:
+    get:
+      x-console-authz: {"permission": "EmployeeDirectoryManage", "scope": "tenant"}
+      tags:
+        - employees
+      operationId: downloadEmployeeImportForm
+      summary: The standardized employee import form as an .xlsx workbook
+      description: 'The form in the requester''s language: a roster sheet with one header row (required columns marked *,
+        header frozen, registration number, phone and employee number formatted as text, dates as dates with input help,
+        a list for every fixed-value column and, when the tenant has any, for departments and workplaces), an
+        instructions sheet, and hidden list and marker sheets. An upload that still carries the marker and the header row as
+        written maps every column by field key (source form), confirmed once by a person; a changed header row is detected
+        like any other sheet. No people are written into it. 403 without org-wide employee_directory_manage.'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The workbook; Content-Disposition names it in the requester's language.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/v1/employees/import/preview:
     post:
       tags:
@@ -47971,6 +48021,76 @@ components:
           minimum: 0
           description: 'W12: rows whose mobile phone is not stored — a new person with no employment type (the phone lives on the
             employment profile), or a person on file (their phone is changed on the personnel card).'
+    EmployeeImportForm:
+      type: object
+      description: The standardized employee import form in the requester's language (Accept-Language), from one server
+        description that the workbook download writes, the web spreadsheet draws and the importer reads back.
+      required: [version, locale, filename, columns, units, workplaces]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The form's version, written into the workbook's marker sheet.
+        locale:
+          type: string
+          x-extensible-enum: [en, ko]
+        filename:
+          type: string
+          description: The workbook's file name in the requester's language.
+        columns:
+          type: array
+          description: The roster columns in order.
+          items:
+            $ref: '#/components/schemas/EmployeeImportFormColumn'
+        units:
+          type: array
+          description: The tenant's current department names (site, department and team units), for the department list.
+          items:
+            type: string
+        workplaces:
+          type: array
+          description: The tenant's open workplace names, for the workplace list.
+          items:
+            type: string
+    EmployeeImportFormColumn:
+      type: object
+      description: One column of the employee import form.
+      required: [key, label, header, required, kind, format]
+      properties:
+        key:
+          type: string
+          description: The import field the column fills.
+        label:
+          type: string
+          description: The field's name in the requester's language.
+        header:
+          type: string
+          description: The header cell as the workbook writes it; a required column ends with " *".
+        required:
+          type: boolean
+          description: Only the name and the registration number are required.
+        kind:
+          type: string
+          x-extensible-enum: [text, identity, date, phone, choice, unit, workplace]
+          description: identity — a resident or alien registration number; choice — one of options; unit and workplace —
+            one of the form's units or workplaces when the tenant has any, else free text.
+        format:
+          type: string
+          x-extensible-enum: [text, iso_date, decimal_days, decimal_hours, catalogue_label, e164, business_registration_number,
+            resident_registration_number]
+        options:
+          type: array
+          description: choice only — the values a cell takes, each read by the importer as its code without a question.
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value:
+                type: string
+                description: What the cell holds.
+              label:
+                type: string
+                description: The value's words in the requester's language.
     EmployeeImportNameCandidate:
       type: object
       required: [id, name, basis]
@@ -48887,10 +49007,10 @@ components:
                 type: [string, 'null']
               source:
                 type: string
-                x-extensible-enum: [catalog, remembered, operator, values]
+                x-extensible-enum: [catalog, remembered, operator, values, form]
                 description: Where the target came from. values — suggested from the shape of the column's values (a
-                  registration number with its check digit, a mobile number), never from its header; confirmed like any
-                  other suggestion.
+                  registration number with its check digit, a mobile number), never from its header; form — our own form's
+                  marker, whose header row reads exactly as written; both are confirmed like any other suggestion.
         header_candidates:
           type: array
           description: needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like

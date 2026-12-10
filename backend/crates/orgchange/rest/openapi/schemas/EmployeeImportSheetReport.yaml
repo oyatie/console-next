@@ -36,10 +36,10 @@ properties:
           type: [string, 'null']
         source:
           type: string
-          x-extensible-enum: [catalog, remembered, operator, values]
+          x-extensible-enum: [catalog, remembered, operator, values, form]
           description: Where the target came from. values — suggested from the shape of the column's values (a
-            registration number with its check digit, a mobile number), never from its header; confirmed like any
-            other suggestion.
+            registration number with its check digit, a mobile number), never from its header; form — our own form's
+            marker, whose header row reads exactly as written; both are confirmed like any other suggestion.
   header_candidates:
     type: array
     description: needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like
