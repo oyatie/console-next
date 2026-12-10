@@ -64,8 +64,7 @@ test("in both catalogs the row save's name starts with the word it shows", async
   }
 });
 
-// The Ctrl cap is wider than ⌘ and the English word than the Korean; the actions column is tightest at the table's
-// least width, which 900 px reaches.
+// The Ctrl cap and the English word are the widest; the actions column is tightest at the table's least width, which 900 px reaches.
 const FIT_CASES = [1440, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run", "case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
 test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with either cap ($at)", async ({ width, at }) => {
   await page.setViewportSize({ width, height: 900 });
