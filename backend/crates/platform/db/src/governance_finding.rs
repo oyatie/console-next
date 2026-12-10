@@ -12,6 +12,8 @@
 //! `with_audits` write), so the finding write shares the caller's tenant GUC
 //! and commits atomically with the detection it records.
 
+use std::{future::Future, pin::Pin};
+
 use console_kernel_core::OrgId;
 use sqlx::{Acquire, Postgres, Transaction};
 use time::OffsetDateTime;
@@ -83,10 +85,70 @@ pub async fn upsert_open_finding_tx(
     Ok(())
 }
 
+/// Run best-effort governance finding detection reads and upsert inside a
+/// PostgreSQL `SAVEPOINT` so neither detection reads nor the finding write can
+/// ever refuse, abort, or fail the enclosing decision transaction.
+///
+/// Opens a nested savepoint (`tx.begin()`) before executing `work`. On any
+/// error (opening the savepoint, running detection queries, upserting the
+/// finding, or releasing the savepoint), only the savepoint is rolled back, a
+/// warning is logged, and control returns cleanly so the enclosing decision
+/// commits.
+pub async fn run_best_effort_finding_tx<F>(
+    tx: &mut Transaction<'_, Postgres>,
+    detector_id: &'static str,
+    entity_type: &'static str,
+    entity_id: &str,
+    work: F,
+) where
+    F: for<'sp, 'tx> FnOnce(
+        &'sp mut Transaction<'tx, Postgres>,
+    )
+        -> Pin<Box<dyn Future<Output = Result<(), sqlx::Error>> + Send + 'sp>>,
+{
+    let mut savepoint = match tx.begin().await {
+        Ok(sp) => sp,
+        Err(err) => {
+            tracing::warn!(
+                %err,
+                detector_id,
+                entity_type,
+                entity_id,
+                "failed to open governance_findings savepoint; decision proceeds"
+            );
+            return;
+        }
+    };
+    match work(&mut savepoint).await {
+        Ok(()) => {
+            if let Err(err) = savepoint.commit().await {
+                tracing::warn!(
+                    %err,
+                    detector_id,
+                    entity_type,
+                    entity_id,
+                    "failed to release governance_findings savepoint; decision proceeds"
+                );
+            }
+        }
+        Err(err) => {
+            let _ = savepoint.rollback().await;
+            tracing::warn!(
+                %err,
+                detector_id,
+                entity_type,
+                entity_id,
+                "governance_findings detection or upsert failed; rolled back savepoint so decision commits"
+            );
+        }
+    }
+}
+
 /// Best-effort variant of [`upsert_open_finding_tx`] isolated inside a
-/// PostgreSQL `SAVEPOINT` so self-approval detection can never refuse or fail
-/// the enclosing decision transaction. On failure only the savepoint rolls
-/// back, a warning is logged, and `Ok(())` is returned so the decision commits.
+/// PostgreSQL `SAVEPOINT` so a finding write can never refuse or fail the
+/// enclosing decision transaction. Callers that also perform detection reads
+/// should use [`run_best_effort_finding_tx`] so both reads and writes run
+/// inside the same savepoint.
 pub async fn upsert_open_finding_best_effort_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,

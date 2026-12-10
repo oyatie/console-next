@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { configure, lastSignInId, lastSignInProfile, loginWithPasskey, logout, redeemOtp, registerPasskey, session, type Platform } from "./index";
+import { configure, lastSignInId, lastSignInProfile, loginWithPasskey, logout, noteServerDate, redeemOtp, registerPasskey, session, type Platform } from "./index";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -191,4 +191,23 @@ test.each(["challenge", "credential"])("aborting autofill during the %s discards
   expect(onStart).toHaveBeenCalledTimes(stage === "challenge" ? 0 : 1);
   expect(onAsserted).not.toHaveBeenCalled();
   expect(fetch).toHaveBeenCalledOnce();
+});
+
+// The browser's passkey autofill renews its challenge on this: a PC clock minutes fast once renewed at once, in a loop.
+test("a passkey challenge is renewed 15 s before it expires on the server's clock, whatever this PC's clock says", async () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  const serverNow = Date.now() - 10 * 60_000;
+  configure({ baseUrl: "https://console.example", passkeys: { get: async () => null, create: async () => null }, refresh: { kind: "cookie" } });
+  vi.stubGlobal("fetch", async () => Response.json(
+    { ceremony_id: "ceremony", challenge: { publicKey: {} }, expires_at: new Date(serverNow + 5 * 60_000).toISOString() },
+    { headers: { date: new Date(serverNow).toUTCString() } },
+  ));
+  const onStart = vi.fn();
+  try {
+    await loginWithPasskey({ mediation: "conditional", onStart }).catch(() => undefined);
+    expect(onStart).toHaveBeenCalledWith(5 * 60_000 - 15_000);
+  } finally {
+    noteServerDate(new Response(null, { headers: { date: new Date(Date.now()).toUTCString() } }));
+    vi.useRealTimers();
+  }
 });

@@ -40,7 +40,7 @@ export const exitCaseCountsQuery = (search?: string) => {
   const trimmed = search?.trim() || undefined;
   return read(
     "/api/v1/hr/exit-cases/counts",
-    () => hrWaterfallApi(api).getExitCaseCounts(trimmed ? { search: trimmed } : undefined),
+    ({ signal } = {}) => hrWaterfallApi(api).getExitCaseCounts(trimmed ? { search: trimmed } : undefined, signal),
     { query: { search: trimmed } },
   );
 };
@@ -52,8 +52,8 @@ type CasePage = components["schemas"]["EmployeeExitCasePage"];
  */
 export const exitCasesPagesQuery = (status: ExitFilter | undefined, limit: number, search?: string) => ({
   ...get("/api/v1/hr/exit-cases", { params: { query: { status: statusParam(status), search: search || undefined, limit } } }),
-  queryFn: ({ pageParam }: { pageParam: number }) =>
-    unwrap(api.GET("/api/v1/hr/exit-cases", { params: { query: { status: statusParam(status), search: search || undefined, limit, offset: pageParam } } })),
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) =>
+    unwrap(api.GET("/api/v1/hr/exit-cases", { params: { query: { status: statusParam(status), search: search || undefined, limit, offset: pageParam } }, signal })),
   initialPageParam: 0,
   getNextPageParam: (p: CasePage) => (p.offset + p.items.length < p.total ? p.offset + p.items.length : undefined),
 });
@@ -85,14 +85,6 @@ export const problemOf = (e: unknown) =>
   e instanceof ApiError ? { status: e.status, code: e.code, message: e.message, refusals: e.refusals as unknown as ScheduleRefusal[] } : null;
 /** No answer, or a server fault: the command may have been recorded, so it is looked up before anything is resent. */
 export const unanswered = (e: unknown) => !(e instanceof ApiError) || (e.status === 0 || e.status >= 500);
-
-/** The impact of replacing an account's system role (and, for a branch role on an account with none, its branches). */
-export const previewAccountRole = (id: string, role: string, branchIds?: string[]) =>
-  unwrap(api.POST("/api/v1/policy/users/{id}/assignment-preview", { params: { path: { id } }, body: { system_roles: [role], branch_ids: branchIds } }));
-
-/** Replaces an account's role with what its assignment preview showed and the admin acknowledged. */
-export const changeAccountRole = (id: string, role: string, previewReceiptId: string, branchIds?: string[]) =>
-  unwrap(api.PATCH("/api/v1/users/{id}", { params: { path: { id } }, body: { roles: [role], branch_ids: branchIds, preview_acknowledged: true, preview_receipt_id: previewReceiptId } }));
 
 /** Creates an account, linked to its employee record when one is given, under one idempotency key per intent. */
 export const createAccount = (body: { display_name: string; employee_id?: string; roles: string[]; branch_ids: string[]; sign_in_id?: string }, key: string) =>

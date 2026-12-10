@@ -15,7 +15,7 @@ import { EngagementEvidence } from "./engagement-evidence";
 import { availableChanges } from "../domain/workflow";
 import { EngagementChange } from "./change";
 
-const route = getRouteApi("/app/consulting/engagements/$engagementId");
+const route = getRouteApi("/app/consulting/engagements/$engagementId" as never);
 const events: Readonly<Record<string, MessageId>> = {
   "finding.corrected": "consulting.event.finding.corrected", "diagnostic.corrected": "consulting.event.diagnostic.corrected",
   "engagement.created": "consulting.event.engagement.created", "engagement.transitioned": "consulting.event.engagement.transitioned",
@@ -24,7 +24,7 @@ const events: Readonly<Record<string, MessageId>> = {
 };
 
 export function ConsultingEngagement() {
-  const { engagementId } = route.useParams();
+  const { engagementId } = route.useParams() as { engagementId: string };
   const query = useQuery(recordQuery(engagementId));
   const history = useQuery(historyQuery(engagementId));
   const row = query.data;
@@ -32,7 +32,7 @@ export function ConsultingEngagement() {
   const [kind, edit] = useState<Change["kind"]>();
   const actions = row && canManage ? availableChanges(row) : [];
   return <RecordPattern q={readGroup([query, history])} head={{ title: t("consulting.detail"), recordTitle: row?.title, titleId: "consulting-record" }}
-    back={{ to: "/consulting", label: t("consulting.title") }}
+    back={{ to: "/consulting" as never, label: t("consulting.title") }}
     sections={row && <>
       <RecordPaneSection title={t("consulting.detail")}><KeyValue items={facts(row)} />
         {actions.map(action => <Button key={action} onClick={() => edit(action)}>{t(`consulting.${action}`)}</Button>)}</RecordPaneSection>

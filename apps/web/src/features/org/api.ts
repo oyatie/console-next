@@ -193,11 +193,11 @@ export const appointHead = (key: string, unitId: string, employeeId: string | nu
 /** Every scheduled action for one unit, read atomically before the timeline is shown. */
 export const scheduledUnitChangesQuery = (unitId: string) => {
   const query = { status: ["APPROVED" as const], target_ref: unitId, limit: CHANGES_PAGE };
-  return read("/api/v1/org-changes", async () => {
+  return read("/api/v1/org-changes", async ({ signal } = {}) => {
     const items: S["OrgChangeSummary"][] = [];
     let total = 0;
     do {
-      const page = await unwrap(api.GET("/api/v1/org-changes", { params: { query: { ...query, offset: items.length } } }));
+      const page = await unwrap(api.GET("/api/v1/org-changes", { params: { query: { ...query, offset: items.length } }, signal }));
       items.push(...page.items);
       total = page.total;
       if (!page.items.length && items.length < total) throw new Error("org-change timeline is incomplete");

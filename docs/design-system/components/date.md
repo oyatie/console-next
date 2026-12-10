@@ -36,7 +36,7 @@ date is `""`.
 | Quick pick | `<button>` | The preset's `label`, then a `<span>` with the date it stands for, with its weekday, then the preset's `disabledReason`. |
 | Input and calendar | `DateInput` | See below. It follows the quick picks in the same wrapping row. |
 | Hint line | The hint `<p>` of `Field` | In this order, joined by middle dots: `echo` (only while a date is set), `basis`, the reason of `minFrom` when it sets the floor, the out-of-range sentence when a preset is outside the bounds and no `minFrom` reason is shown, and the unavailable-date sentence when `disabledDates` has entries. Before a date, when none of these and no error is shown, the line holds `echo` unseen and unread (a held hint, see [Field](field.md#anatomy)). |
-| Error line | The error `<p>` of `Field` | `error`. Without it, for a set date that is outside the bounds or blocked: the caller's reason for that bound, or the family's own sentence. Then `remedy`, in a `<span>`. |
+| Error line | The error `<p>` of `Field` | `error`. Without it, for a set date that is outside the bounds or blocked: the caller's reason for that bound, or the family's own sentence. Then `remedy`, in a `<span>`. Not shown while the problem line is on screen and no date is set: the problem line takes its place. |
 | Weekend suggestion | `<p>` | Shown when `suggestWeekday` is set and the date is a Saturday or a Sunday. A sentence, then a `<button class="link">` that changes the date to the next Monday. The Monday is not checked against the bounds or the blocked dates, so the button can set a date that the error line then refuses. Only Saturday and Sunday count as non-working days. |
 
 `DateInput` renders, in one wrapping row:
@@ -79,9 +79,12 @@ in English) and `onChange` is called once with the `YYYY-MM-DD` value. Text that
 outside the bounds or blocked, stays in the input as typed: the problem line appears, `onInvalid(true)` is called
 and `onChange("")` empties the value. Emptying the input calls `onChange("")` and `onInvalid(false)`.
 
-`onInvalid` is called in two places only: when typed text is read, and when a day is picked in the calendar. A
-date set by a quick pick, by the weekend button or by the caller replaces the text without calling it. After a
-refused entry, the last `onInvalid(true)` therefore still stands although the date is now valid.
+A refusal ends, with `onInvalid(false)`, as soon as nothing on screen is refused any more:
+- a day is picked in the calendar;
+- a date set by a quick pick, by the weekend button or by the caller replaces the text;
+- the bounds or blocked dates change so that the refused text is now allowed. The input then takes that date, writes
+  it back in the locale's form and calls `onChange` with it, so the form never misses, or holds its save on, a date
+  the field shows as fine. A caller with `onDraftChange` is left to validate its own text.
 
 `onDraftChange` changes that last step. A caller that passes it receives every keystroke as text, and a refused
 date does not empty the value: the caller keeps the text and validates it.
@@ -123,13 +126,23 @@ Two values in the stylesheet are not tokens: the input's `10.5rem` minimum width
 | Blocked day (`disabledDates`) | No look. The library marks it `data-unavailable`, and the stylesheet styles `data-disabled` and `data-outside-month` only. A blocked day looks like one that can be picked and keeps the pointer cursor; pressing it does nothing. |
 | Invalid, typed text | The problem line appears under the input and the input gets `aria-invalid="true"`. Inside a `Field` its border turns `--danger-solid`; outside one the border does not change, because that rule is `Field`'s. The line shows after the person leaves the input or presses Enter, never while they type. It also shows at once when the value passed in is not a date and, in a `DateInput` used alone, when it is a date the bounds refuse. |
 | Invalid, set value | `DateField` only. A value that is outside the bounds or blocked, or an `error` from the caller, shows in the error line of `Field`, with `remedy` after it. The typed-text line never carries `remedy`. |
-| Disabled | `DateInput` only: `disabled` disables the input and the calendar button natively. Neither has a disabled look. The input is as [Field](field.md#states) describes. The button's disabled rule keys on `aria-disabled="true"`, which a natively disabled button does not carry, so the rule never applies. `DateField` has no `disabled` prop. |
+| Disabled | `disabled` disables the input and the calendar button natively; on `DateField` it also turns its quick picks off, as described above for a quick pick that cannot be used. Neither has a disabled look. The input is as [Field](field.md#states) describes. The button's disabled rule keys on `aria-disabled="true"`, which a natively disabled button does not carry, so the rule never applies. |
 | Read-only | Does not exist. |
 | Loading | The calendar's code is loaded on demand. It starts loading when the pointer enters the calendar button or the button takes focus. If the calendar is opened before it has arrived, the dialog shows a `Skeleton` placeholder named by message `common.loading`. Typing works throughout. |
 | Failed to load | The dialog shows message `uiDate.calendar.failed` in a `<div role="alert">`. The input still works and keeps what was typed. |
 
 `showErrors={false}` hides the problem line. `DateField` also hides it while its own error line is showing for a
 set value, so one problem is never shown twice.
+
+A field shows one error. While the problem line is on screen and no date is set, `DateField` shows it in place of its
+error line (the caller's `error`, such as a missing date) and of a held `echo`: the refusal takes the line they used.
+At desktop width the echo and the problem line are both 12 px, so leaving the field moves nothing below it. At 390 px
+they are not: the echo is `--text-xs` (13 px) and the problem line `--text-sm` (14 px), so a refusal that takes a held
+echo's line grows the field by 1.5 px. Phone is deferred. When the problem line goes (the person types again, the text
+is cleared, a date is set, or new bounds let the text in), the error line or the held echo takes the line back in the
+same frame.
+`DateInput` reports the problem line through `onProblemShown` before paint. A caller whose error names the allowed
+window also passes it as `minReason` or `maxReason`, so a refused date still names the window.
 
 ## Keyboard
 
@@ -238,7 +251,7 @@ What tests the family:
 | Test | Covers |
 |---|---|
 | `date-input.test.tsx` | When typed text is read, what is refused and with which message, `onInvalid`, `onDraftChange`, and that a calendar pick honours the bounds. |
-| `date-input.browser.test.tsx` | In a browser: the calendar's bounds and blocked days, arrow keys, Enter, and focus returning to the button. |
+| `date-input.browser.test.tsx` | In a browser: the calendar's bounds and blocked days, arrow keys, Enter, and focus returning to the button. A `DateField` showing one error for refused text, at the height of the line it replaces at desktop width, and showing its error again when a form sets a date and then clears it. |
 | `days.test.ts` | Date arithmetic and how typed text is read. |
 | `date-gate.test.ts` | No native date input and no ad hoc locale date formatting in the web source; no ISO date written in a catalog message. |
 | `apps/web/src/ui/canonical.test.tsx` | What `DateField` puts in its one hint line, the error line for a blocked date that is set, and the problem line of `DateInput` as an alert that keeps the caller's description. |
@@ -251,14 +264,18 @@ skips itself on the served build, which is the one the workflows use. The comman
 
 ## Phone behaviour at 390 px
 
-Nothing in the family's own rules changes with the width of the screen. Its two stylesheets have no media query
-and no container query.
+Phone is deferred: this section records what the current build does at 390 px, not a target. The family has one
+phone rule of its own: in `date.module.css` the input's inline padding narrows to `--space-3` before the text and
+`--space-1` after it. Neither stylesheet has a container query. The phone type scale in
+`packages/tokens/experiences/console.css` also reaches the family.
 
 - The calendar popover is 332 px wide, or the viewport less 24 px when that is narrower. At 390 px it is 332 px.
 - The calendar button, the month buttons and the days are 44 px at every width: they read `--target-touch`. A
   quick pick stays at least 32 px high and the input stays 40 px high.
 - The quick picks, the input and the calendar button wrap: the row that holds them wraps, and so does the row
   inside `DateInput`. The input does not shrink below `10.5rem`.
+- The echo line is 13 px and the problem line 14 px, so a refusal that takes a held echo's line grows the field by
+  1.5 px. At desktop width both are 12 px and nothing moves.
 - In the Korean locale the input asks for the numeric keypad, and eight digits with no separator are read as a
   date. In other locales it asks for the text keyboard.
 
@@ -343,6 +360,7 @@ and no container query.
 | `onDraftChange` | no | `(text: string) => void` |  | Keep incomplete text in specialized import rows; ordinary fields only receive valid business dates. |
 | `onInvalid` | no | `(invalid: boolean) => void` |  | Whether the last committed text was refused (unreadable, outside the bounds, blocked): an optional field's form holds its save on it. |
 | `onKeyDown` | no | `KeyboardEventHandler<HTMLInputElement>` |  |  |
+| `onProblemShown` | no | `(shown: boolean) => void` |  | Whether the problem line is on screen, told before paint so a field's own error can give up its line in the same frame. |
 | `required` | no | `boolean` | `false` |  |
 | `showErrors` | no | `boolean` | `true` |  |
 | `today` | no | `string` | `todayKst()` |  |

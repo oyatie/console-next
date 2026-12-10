@@ -26,21 +26,21 @@ const present = (item: components["schemas"]["ApprovalDocument"]): ApprovalItem 
     facts: [...item.facts, ...(item.effective_date ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: fmtDate(item.effective_date) }] : [])], status: { key: item.status.key, label: status.label, tone: status.tone ?? "neutral" },
     route: item.route.map(step => ({ ...step, label: label(APPROVAL_ROLE, step.role_key) })) };
 };
-const page = async (query: ApprovalQuery): Promise<ApprovalPage> => {
-  const result = await unwrap(api.GET("/api/v1/approvals", { params: { query } }));
+const page = async (query: ApprovalQuery, signal?: AbortSignal): Promise<ApprovalPage> => {
+  const result = await unwrap(api.GET("/api/v1/approvals", { params: { query }, signal }));
   return { ...result, items: result.items.map(present), focused: result.focused && present(result.focused), sources: result.sources.map(source => ({ ...source, label: sourceLabel(source) })) };
 };
 
 /** Canonical approval projection; queue membership, facets and preview fields are server decisions. */
 export const approvalPages = (query: Omit<ApprovalQuery, "cursor">) => ({
   ...read("/api/v1/approvals", () => page(query), { query }),
-  queryFn: ({ pageParam }: { pageParam: string | undefined }) => page({ ...query, cursor: pageParam }),
+  queryFn: ({ pageParam, signal }: { pageParam: string | undefined; signal?: AbortSignal }) => page({ ...query, cursor: pageParam }, signal),
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (last: ApprovalPage) => last.next_cursor ?? undefined,
 });
 
-export const approvalDocumentQuery = (id: string) => read("/api/v1/approvals/{id}", async (): Promise<ApprovalDocument> => {
-  const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } } }));
+export const approvalDocumentQuery = (id: string) => read("/api/v1/approvals/{id}", async ({ signal } = {}): Promise<ApprovalDocument> => {
+  const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } }, signal }));
   const name = (unitId?: string | null) => unitId ? document.proposal_names?.[unitId] : undefined;
   return { ...document, ...present(document), body: [
     ...document.body,

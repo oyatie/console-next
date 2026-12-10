@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "authz_middleware_invariant/body_check.rs"]
+mod body_check;
+#[path = "authz_middleware_invariant/openapi_ops.rs"]
+mod openapi_ops;
+#[path = "authz_middleware_invariant/static_scan.rs"]
+mod static_scan;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,109 +16,154 @@ use axum::body::Body;
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{BranchScope, OrgId, UserId};
 use console_platform_authz::{Principal, Role};
-use http::{Method, Request, StatusCode};
+use http::{Request, StatusCode};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 
-fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            collect_rs_files(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            out.push(path);
+/// Authenticated endpoints that verify bearer tokens inside the handler (NOT via
+/// `Extension<Principal>`) so Axum's `Json<T>` or `WebSocketUpgrade` extractor
+/// rejects an empty `{}`/non-WS probe with 422/400 before the handler runs.
+/// None of these live in an `Extension<Principal>` crate.
+const EXTRACTOR_FIRST_NON_PRINCIPAL_PATHS: &[(&str, StatusCode)] = &[
+    (
+        "/api/v1/auth/admin/credential-reset",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    (
+        "/api/v1/auth/admin/otp/issue",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    (
+        "/api/v1/auth/device-login/approve",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    (
+        "/api/v1/auth/device-login/approve-session",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    (
+        "/api/v1/auth/passkey/step-up/start",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    (
+        "/api/v1/auth/privacy-consent/accept",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    (
+        "/api/v1/group-admin/tenant-context",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    (
+        "/api/v1/group-admin/tenant-context/exit",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    ("/api/v1/ws", StatusCode::BAD_REQUEST),
+];
+
+#[test]
+fn every_crate_extracting_principal_extension_wraps_its_routers() {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let backend_dir = manifest_dir.parent().unwrap();
+    let crates = static_scan::crates_extracting_principal(backend_dir);
+    assert!(
+        crates.len() >= 8,
+        "expected dynamic scan to discover all Extension<Principal> crates; found {:?}",
+        crates.keys().collect::<Vec<_>>()
+    );
+
+    let mut app_src_files = Vec::new();
+    static_scan::collect_rs_files(&manifest_dir.join("src"), &mut app_src_files);
+
+    for (crate_rel, crate_dir) in &crates {
+        let mut files = Vec::new();
+        static_scan::collect_rs_files(&crate_dir.join("src"), &mut files);
+        let uses_option_extension = files.iter().any(|f| {
+            static_scan::has_optional_principal_extension(&fs::read_to_string(f).unwrap())
+        });
+
+        if crate_rel == "crates/hr/rest" {
+            assert!(
+                !uses_option_extension,
+                "crates/hr/rest raw sub-routers must not use Option<Extension<Principal>>"
+            );
+            let people_rs = fs::read_to_string(manifest_dir.join("src/routes/people.rs")).unwrap();
+            assert!(
+                people_rs.contains("with_request_context(\n            console_hr_rest::")
+                    || people_rs.contains("with_request_context("),
+                "routes/people.rs must wrap console_hr_rest sub-routers with with_request_context"
+            );
+            continue;
+        }
+        if crate_rel == "app" {
+            continue;
+        }
+
+        let mut router_fns = Vec::new();
+        for file in &files {
+            let source = fs::read_to_string(file).unwrap();
+            router_fns.extend(static_scan::extract_stateless_router_fns(file, &source));
+        }
+        assert!(
+            !router_fns.is_empty(),
+            "{crate_rel} extracts Extension<Principal> but has no stateless -> Router constructor"
+        );
+
+        let mut verified_subrouters = BTreeSet::new();
+        for func in router_fns.iter().filter(|f| f.visibility == "pub(crate)") {
+            body_check::verify_wrapped_router_body(crate_rel, func, &verified_subrouters);
+            if let Some(stem) = func.file.file_stem().and_then(|s| s.to_str()) {
+                verified_subrouters.insert(format!("{stem}::{}", func.name));
+                if let Some(parent) = func
+                    .file
+                    .parent()
+                    .and_then(|p| p.file_name())
+                    .and_then(|s| s.to_str())
+                {
+                    verified_subrouters.insert(format!("{parent}::{stem}::{}", func.name));
+                }
+            }
+            verified_subrouters.insert(func.name.clone());
+        }
+        for func in router_fns.iter().filter(|f| f.visibility == "pub") {
+            body_check::verify_wrapped_router_body(crate_rel, func, &verified_subrouters);
+        }
+
+        if uses_option_extension {
+            let crate_ident = crate_ident_from_toml(&crate_dir.join("Cargo.toml"));
+            let mut mounted_via_router = false;
+            for file in &app_src_files {
+                let source = fs::read_to_string(file).unwrap();
+                if source.contains(&format!("{crate_ident}::router(")) {
+                    mounted_via_router = true;
+                }
+                assert!(
+                    !source.contains(&format!("{crate_ident}::routes")),
+                    "{} must not mount raw routes from {crate_ident} outside ::router()",
+                    file.display()
+                );
+            }
+            assert!(
+                mounted_via_router,
+                "console-app must mount {crate_ident}::router(...)"
+            );
         }
     }
 }
 
-#[test]
-fn every_router_mounting_principal_extension_handlers_wraps_with_request_context() {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let backend_dir = manifest_dir.parent().unwrap();
-
-    for (crate_name, rel_src, app_crate_ident) in [
-        (
-            "governance-rest",
-            "crates/governance/rest/src",
-            "console_governance_rest",
-        ),
-        (
-            "authz-rest",
-            "crates/platform/authz-rest/src",
-            "console_platform_authz_rest",
-        ),
-        (
-            "identity-rest",
-            "crates/identity/rest/src",
-            "console_identity_rest",
-        ),
-    ] {
-        let src_dir = backend_dir.join(rel_src);
-        let mut files = Vec::new();
-        collect_rs_files(&src_dir, &mut files);
-
-        let mut extension_files = Vec::new();
-        let mut exported_routers = Vec::new();
-        for file in &files {
-            let source = fs::read_to_string(file).unwrap();
-            if source.contains("Extension<Principal>") {
-                extension_files.push(file.clone());
-            }
-            for line in source.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("pub fn ") && trimmed.contains("-> Router") {
-                    exported_routers.push((file.clone(), trimmed.to_owned()));
-                }
-            }
+fn crate_ident_from_toml(cargo_toml: &Path) -> String {
+    for line in fs::read_to_string(cargo_toml).unwrap().lines() {
+        if let Some(name) = line
+            .trim()
+            .strip_prefix("name = \"")
+            .and_then(|r| r.strip_suffix('"'))
+        {
+            return name.replace('-', "_");
         }
-        assert!(
-            !extension_files.is_empty(),
-            "{crate_name} must contain handlers extracting Extension<Principal>"
-        );
-        assert_eq!(
-            exported_routers.len(),
-            1,
-            "{crate_name} must export exactly one Router constructor so no unwrapped sub-router can leak: {exported_routers:?}"
-        );
-        assert!(
-            exported_routers[0].0.ends_with("lib.rs")
-                && exported_routers[0].1.starts_with("pub fn router("),
-            "{crate_name} exported unexpected router constructor: {:?}",
-            exported_routers[0]
-        );
-
-        let lib_rs = fs::read_to_string(src_dir.join("lib.rs")).unwrap();
-        let router_body = lib_rs
-            .split("pub fn router(")
-            .nth(1)
-            .expect("lib.rs must define pub fn router");
-        assert!(
-            router_body.contains("console_platform_request_context::with_request_context("),
-            "{crate_name}::router must wrap all routes with console_platform_request_context::with_request_context"
-        );
-
-        let mut app_route_files = Vec::new();
-        collect_rs_files(&manifest_dir.join("src/routes"), &mut app_route_files);
-        let mut mounted_via_router = false;
-        for file in app_route_files {
-            let source = fs::read_to_string(&file).unwrap();
-            if source.contains(&format!("{app_crate_ident}::router(")) {
-                mounted_via_router = true;
-            }
-            assert!(
-                !source.contains(&format!("{app_crate_ident}::routes")),
-                "{} must not mount raw handlers from {app_crate_ident} outside ::router()",
-                file.display()
-            );
-        }
-        assert!(
-            mounted_via_router,
-            "console-app routes must mount {app_crate_ident}::router(...)"
-        );
     }
+    panic!("missing package name in {}", cargo_toml.display());
 }
 
 fn test_app_router() -> axum::Router {
@@ -143,7 +195,7 @@ fn test_app_router() -> axum::Router {
 }
 
 #[tokio::test]
-async fn unauthenticated_and_forged_principal_extension_requests_are_rejected_with_401() {
+async fn every_non_public_route_rejects_unauthenticated_and_forged_principal_requests() {
     let app = test_app_router();
     let forged = Principal::new(
         UserId::new(),
@@ -153,58 +205,59 @@ async fn unauthenticated_and_forged_principal_extension_requests_are_rejected_wi
     )
     .with_tenant_ops(true);
 
-    let targets: Vec<(Method, &str)> = vec![
-        // identity-rest routes trusting Extension<Principal>
-        (Method::GET, "/api/v1/users/me"),
-        (Method::GET, "/api/v1/me/authz"),
-        (Method::GET, "/api/v1/me/workspace"),
-        (Method::GET, "/api/v1/me/access-log"),
-        (Method::GET, "/api/v1/me/employee-views"),
-        (Method::GET, "/api/v1/users"),
-        (Method::GET, "/api/v1/directory/people"),
-        (Method::GET, "/api/v1/regions"),
-        (Method::GET, "/api/v1/branches"),
-        (Method::GET, "/api/v1/console/rollout"),
-        (Method::GET, "/api/v1/policy/roles"),
-        (Method::GET, "/api/v1/policy/features"),
-        (Method::GET, "/api/v1/policy/assignments"),
-        (Method::GET, "/api/v1/policy/audit-events"),
-        // authz-rest (Cedar Policy Studio) routes trusting Extension<Principal>
-        (Method::GET, "/api/v1/policy/catalog"),
-        (Method::GET, "/api/v1/policy/drafts"),
-        (Method::POST, "/api/v1/policy/authorize"),
-        (Method::POST, "/api/v1/policy/authorize/bulk"),
-        (Method::POST, "/api/v1/policy/simulate"),
-        (Method::GET, "/api/v1/policy/decisions"),
-        #[cfg(feature = "governance")]
-        (Method::POST, "/api/v1/governance/overrides"),
-        #[cfg(feature = "governance")]
-        (Method::POST, "/api/v1/governance/approvals"),
-        #[cfg(feature = "governance")]
-        (Method::POST, "/api/v1/governance/approvals/decide"),
-        #[cfg(feature = "governance")]
-        (Method::POST, "/api/v1/governance/lifecycle/transitions"),
-        #[cfg(feature = "governance")]
-        (Method::POST, "/api/v1/governance/lifecycle/preflight"),
-    ];
+    let ops = openapi_ops::openapi_operations();
+    assert!(
+        ops.len() >= 900,
+        "expected full OpenAPI route sweep (>= 900 ops), got {}",
+        ops.len()
+    );
 
-    for (method, path) in targets {
-        for with_forged_extension in [false, true] {
+    let mut rejected_401 = 0_usize;
+    let mut violations = Vec::new();
+    for (method, template) in ops {
+        if openapi_ops::PUBLIC_PATHS.contains(&template.as_str()) {
+            continue;
+        }
+        let uri = openapi_ops::materialize_path(&template);
+        let expected_extractor_reject = EXTRACTOR_FIRST_NON_PRINCIPAL_PATHS
+            .iter()
+            .find(|(p, _)| *p == template.as_str())
+            .map(|(_, code)| *code);
+        for with_forged in [false, true] {
             let mut req = Request::builder()
                 .method(method.clone())
-                .uri(path)
+                .uri(&uri)
                 .header("content-type", "application/json")
                 .body(Body::from("{}"))
                 .unwrap();
-            if with_forged_extension {
+            if with_forged {
                 req.extensions_mut().insert(forged.clone());
             }
-            let response = app.clone().oneshot(req).await.unwrap();
-            assert_eq!(
-                response.status(),
-                StatusCode::UNAUTHORIZED,
-                "{method} {path} (forged_extension={with_forged_extension}) must be rejected by auth middleware before reaching handler"
-            );
+            let status = app.clone().oneshot(req).await.unwrap().status();
+            match status {
+                StatusCode::UNAUTHORIZED => {
+                    if !with_forged {
+                        rejected_401 += 1;
+                    }
+                }
+                code if Some(code) == expected_extractor_reject => {}
+                StatusCode::NOT_FOUND if !cfg!(feature = "full") => {}
+                other => violations.push(format!(
+                    "{method} {template} (uri={uri}, forged={with_forged}) -> {other}"
+                )),
+            }
         }
     }
+
+    assert!(
+        violations.is_empty(),
+        "non-public routes bypassed 401 auth rejection ({} violation(s)):\n{}",
+        violations.len(),
+        violations.join("\n")
+    );
+    let min_expected = if cfg!(feature = "full") { 900 } else { 400 };
+    assert!(
+        rejected_401 >= min_expected,
+        "expected at least {min_expected} non-public routes returning 401, saw {rejected_401}"
+    );
 }

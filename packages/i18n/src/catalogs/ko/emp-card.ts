@@ -259,7 +259,7 @@ export const koEmpCard: Record<keyof typeof enEmpCard, string> = {
   "empCard.quick.sending": "{field} 저장 중 · 화면에는 먼저 새 값으로 보여 줍니다",
   "empCard.quick.done": "{field} 저장했습니다 · 이력에 남습니다",
   "empCard.quick.failed": "{field|을를} 저장하지 못했습니다 · 값은 그대로입니다",
-  "empCard.quick.undo": "되돌리기 ⌘Z",
+  "empCard.quick.undo": "되돌리기",
   "empCard.quick.dismiss": "닫기",
   "empCard.quick.tick": "저장 중",
   "empCard.denied.crumb": "인사카드",

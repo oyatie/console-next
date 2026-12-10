@@ -63,7 +63,7 @@ test("solo: emergency contact notice is enforced; evidence survives sibling dele
   await contacts.getByRole("button", { name: /배우자.*더보기/ }).click();
   await saveContact(admin.getByRole("menuitem", { name: /삭제|무효화/ }));
   expect((await read()).emergency_contacts).toEqual([recorded[1]]);
-  await saveContact(admin.getByRole("button", { name: "되돌리기 ⌘Z", exact: true }));
+  await saveContact(admin.getByRole("button", { name: "되돌리기", exact: true }));
   expect((await read()).emergency_contacts).toEqual(recorded);
   const legacy = recorded.map(({ name, relation, phone }) => ({ name, relation, phone }));
   const patch = async (emergency_contacts: unknown[]) => api(`/employees/${worker.id}`, "PATCH", {

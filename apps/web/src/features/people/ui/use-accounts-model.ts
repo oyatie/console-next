@@ -38,7 +38,7 @@ export function useAccountsModel(sel?: string) {
   const base = { search: searchQuery || undefined, include_inactive: search.inactive ?? false };
   const list = useInfiniteQuery({
     ...get(PATH, { params: { query: { ...base, limit: PAGE } } }),
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       get(PATH, {
         params: {
           query: {
@@ -47,7 +47,7 @@ export function useAccountsModel(sel?: string) {
             ...(typeof pageParam === "string" ? { cursor: pageParam } : { offset: pageParam }),
           },
         },
-      }).queryFn(),
+      }).queryFn({ signal }),
     initialPageParam: undefined as string | number | undefined,
     placeholderData: keepPreviousData,
     getNextPageParam: (last, pages) => {

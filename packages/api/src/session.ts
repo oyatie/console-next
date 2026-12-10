@@ -107,9 +107,11 @@ export class ApiError extends Error {
   }
 }
 
+/** A timer holds at most 2^31 - 1 ms (about 24.8 days) and fires at once past it: uncapped, a far wait runs in a loop. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 /** Shared read/renewal backoff, honoring the server's Retry-After before the capped exponential delay. */
 const retryDelayMs = (attempt: number, error: unknown) =>
-  error instanceof ApiError && error.retryAfterMs !== undefined ? error.retryAfterMs : Math.min(1000 * 2 ** attempt, 30_000);
+  error instanceof ApiError && error.retryAfterMs !== undefined ? Math.min(error.retryAfterMs, MAX_TIMER_MS) : Math.min(1000 * 2 ** attempt, 30_000);
 
 // Access token lives in memory only; the refresh token is the HttpOnly `console_refresh`
 // cookie (Path=/api/v1/auth), so a reload recovers the session via refresh().
@@ -188,8 +190,15 @@ export function renewDelay(expSec: number | undefined, now: number, skewMs: numb
   const left = expSec * 1000 - skewMs - now;
   return left > lead ? left - lead : null;
 }
+/**
+ * A timer's wait from now until `lead` before `atSec`, an instant on the server's clock (a PC clock minutes fast or weeks
+ * slow would otherwise fire at once, in a loop); null when that is already past.
+ */
+export function serverDelay(atSec: number | undefined, lead: number): number | null {
+  const delay = renewDelay(atSec, Date.now(), skew, lead);
+  return delay === null ? null : Math.min(delay, MAX_TIMER_MS);
+}
 let renewal: ReturnType<typeof setTimeout> | undefined;
-const MAX_TIMER_MS = 2 ** 31 - 1;
 /**
  * Renews the access token before it expires, so the event stream (closed by the server at expiry) and the next request
  * never meet a 401. Through refresh(): one rotation across tabs (the platform lock), never while the session is lost,
@@ -197,7 +206,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
  */
 function scheduleRenewal() {
   clearTimeout(renewal);
-  const delay = accessToken ? renewDelay(claims?.exp, Date.now(), skew) : null;
+  const delay = accessToken ? serverDelay(claims?.exp, RENEW_LEAD_MS) : null;
   const token = accessToken;
   const renew = (attempt = 0) => {
     if (accessToken !== token || lost) return;
@@ -206,8 +215,7 @@ function scheduleRenewal() {
       renewal = setTimeout(() => renew(attempt + 1), retryDelayMs(attempt, error));
     });
   };
-  // A timer holds at most 2^31 - 1 ms (about 24.8 days) and fires at once past it: uncapped, a far expiry renews in a loop.
-  renewal = delay === null ? undefined : setTimeout(renew, Math.min(delay, MAX_TIMER_MS));
+  renewal = delay === null ? undefined : setTimeout(renew, delay);
 }
 
 export const session = {

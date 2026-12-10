@@ -2,13 +2,15 @@
 import { expect, test } from "vitest";
 import { classifyConsoleError } from "../console-guard";
 
-test("CSP console guard catches real Chromium, Firefox, and WebKit resource blocks", () => {
+test("CSP console guard catches real Chromium, Firefox, and WebKit resource and eval blocks", () => {
   const mustFail = [
     // Chromium
     `Refused to load the image 'https://evil.example/a.png' because it violates the following Content Security Policy directive: "img-src 'self' data: blob:".`,
     `Refused to connect to 'https://evil.example/api' because it violates the following Content Security Policy directive: "connect-src 'self'".`,
     `Refused to execute inline script because it violates the following Content Security Policy directive: "script-src 'self'".`,
     `Refused to frame 'https://evil.example/' because it violates the following Content Security Policy directive: "frame-src 'none'".`,
+    `Refused to evaluate a string as JavaScript because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: "script-src 'self'".`,
+    `Refused to compile or instantiate WebAssembly module because neither 'wasm-unsafe-eval' nor 'unsafe-eval' is an allowed source of script in the following Content Security Policy directive: "script-src 'self'"`,
     // Firefox (typographic and straight quotes)
     `Content-Security-Policy: The page’s settings blocked the loading of a resource (img-src) at https://evil.example/a.png because it violates the following directive: “img-src 'self' data: blob:”`,
     `Content-Security-Policy: The page's settings blocked the loading of a resource at https://evil.example/api ("connect-src").`,

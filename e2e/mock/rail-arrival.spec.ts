@@ -66,7 +66,7 @@ for (const width of [1440, 390]) for (const phase of ["OPERATING", "SETUP"] as c
       expect(after.map(item => item.to)).toEqual(
         phase === "SETUP"
           ? ["/", "/people"]
-          : ["/", "/approvals", "/org", "/people", "/attendance", "/statutory", "/settings"],
+          : ["/", "/people", "/org", "/attendance", "/approvals", "/statutory", "/settings"],
       );
       await expectStable(page, "current rail answer");
       for (const theme of ["light", "dark"]) {

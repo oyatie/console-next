@@ -12,10 +12,12 @@ test("mergeRoleInputs deduplicates picked roles and comma-separated overrides in
 });
 
 test("resolvePolicyLabel attaches catalog or draft title while preserving the policy key", () => {
+  const draftUuid = "00000000-0000-4000-8000-000000000710";
   const catalog = [{ id: "id-1", stable_key: "pol.hr_baseline", title: "Default HR baseline" }];
-  const drafts = [{ id: "d-1", draft_key: "hr.self_read", title: "Self profile read" }];
+  const drafts = [{ id: draftUuid, draft_key: "hr.self_read", title: "Self profile read" }];
   expect(resolvePolicyLabel("pol.hr_baseline", catalog, drafts)).toBe("Default HR baseline (pol.hr_baseline)");
-  expect(resolvePolicyLabel("draft:hr.self_read", catalog, drafts)).toBe("Self profile read (draft:hr.self_read)");
+  expect(resolvePolicyLabel(`draft:${draftUuid}`, catalog, drafts)).toBe(`Self profile read (draft:${draftUuid})`);
+  expect(resolvePolicyLabel(draftUuid, catalog, drafts)).toBe(`Self profile read (${draftUuid})`);
   expect(resolvePolicyLabel("pol-1", catalog, drafts)).toBe("pol-1");
 });
 

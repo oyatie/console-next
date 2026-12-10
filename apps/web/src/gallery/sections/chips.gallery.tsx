@@ -7,6 +7,7 @@ import { Kbd } from "../../ui/kbd/kbd";
 import { Meter } from "../../ui/meter/meter";
 import { ActorBadge } from "../../ui/timeline-lanes/actor-badge";
 import { EMPLOYEE_STATUS, label } from "../../lib/labels";
+import { modHint } from "../../lib/mod-hint";
 import { Section } from "../Section";
 
 export const order = 10;
@@ -28,7 +29,7 @@ export default function Chips() {
         <ActorBadge kind="SUPPORT_OPERATOR" />
         <DeadlineChip severity="due" days={5} />
         <Count n={42} />
-        <Kbd keys="⌘K" />
+        <Kbd keys={modHint("K")} />
         <Meter value={75} max={100} label={tg("meter.usage")} />
       </div>
     </Section>

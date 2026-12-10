@@ -6,9 +6,9 @@ use console_platform_request_context::current_org;
 
 pub const CONSOLE_LEGACY_KILL_SWITCH_FLAG_KEY: &str = "console_legacy_kill_switch";
 
-/// Whether the Classic kill switch holds the armed organization, with the flag key bound as `$1`. Only the
-/// operator's row counts: the operator sets it from the database with no `set_by`, and every row the retired
-/// tenant route wrote names the acting user, so those rows stay as history and force nothing.
+/// Whether the armed organization's retired Classic kill switch flag is set, with the flag key bound as `$1`.
+/// Only a row with no `set_by` counts: every row the retired tenant route wrote names the acting user, so
+/// those rows stay as history. Classic is retired, and the flag is only reported for released clients.
 pub const CONSOLE_LEGACY_KILL_SWITCH_ON_SQL: &str = "SELECT EXISTS (SELECT 1 FROM org_runtime_flags \
      WHERE org_id = NULLIF(current_setting('app.current_org', true), '')::uuid \
      AND flag_key = $1 AND enabled AND set_by IS NULL)";
@@ -29,7 +29,7 @@ impl PgOrgStore {
         Ok(self.workspace_with_rollback(user_id).await?.0)
     }
 
-    /// Read the saved preference and its tenant's emergency override in the same snapshot.
+    /// Read the saved preference and its tenant's retired Classic kill switch flag in the same snapshot.
     pub async fn workspace_with_rollback(
         &self,
         user_id: UserId,

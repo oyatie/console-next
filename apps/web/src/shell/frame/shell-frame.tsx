@@ -14,6 +14,7 @@ import { isAnswer } from "../../lib/react/query-defaults";
 import { QueryState } from "../../lib/react/query-state";
 import { ReadFailureContext } from "../../lib/react/read-failure-context";
 import { chunk } from "../../lib/chunk-guard";
+import { useReleasedToggles } from "../../lib/release-toggles";
 import { myAccessQuery } from "../../reference/authz/api";
 import { accessRefusal } from "../../reference/authz/domain/access";
 import { useServedDestinations } from "../../reference/authz/ui/use-documents-served";
@@ -90,7 +91,7 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
   const support = useQuery({ ...activeSupportQuery, enabled: !platform && active });
   // Keep the rail snapshot separate, but share the identity request with the shell and page.
   // Allow fresh cache reuse on remount so an experience-pack swap on the same route does not duplicate /api/v1/users/me.
-  const me = useQuery({ ...navigationRead(meQuery), refetchOnMount: true, queryFn: ({ client }) => fetchSharedRead(client, meQuery), enabled: !platform && active && !pending });
+  const me = useQuery({ ...navigationRead(meQuery), refetchOnMount: true, queryFn: ({ client, signal }) => fetchSharedRead(client, meQuery, signal), enabled: !platform && active && !pending });
   const phase = me.isSuccess ? me.data?.tenant?.phase : undefined;
   const checklistEnabled = !platform && active && phase === "SETUP" && canReadSetupChecklist(access.data);
   // Attach after the grants arrive. An already answered page refusal should wait for an explicit read.
@@ -155,8 +156,9 @@ export function ShellFrame({ layout: Layout, children = <Outlet />, pending = fa
     !!auditNeed && auditNeed !== "signed-in" && accessRefusal(displayed.access, auditNeed) !== null;
   const checkServedDestinations = !platform && active && !pending && !!displayed && displayed.context.phase !== "SETUP";
   const { pending: destinationsPending, ...destinations } = useServedDestinations(checkAuditFallback || checkServedDestinations);
+  const releases = useReleasedToggles();
   const menu: readonly NavHub[] = platform ? PLATFORM_NAV : displayed ? tenantNav(displayed.access, router.routesByPath,
-    displayed.supportApproval, { ...displayed.context, ...destinations }) : [];
+    displayed.supportApproval, { ...displayed.context, ...destinations, releases }) : [];
   // Served destinations sit among the others: the menu draws once, with them, never again with entries pushed in.
   const menuShown = platform || (!!displayed && !destinationsPending);
   // ⌘K / Ctrl+K opens the jump palette anywhere in the tenant app (a modifier chord, so not a single-key shortcut).

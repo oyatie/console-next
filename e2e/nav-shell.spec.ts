@@ -69,7 +69,7 @@ test("the rail grows from setup facts and keeps module navigation flat", async (
   await go(admin, "/people");
   await registerEmployee(admin, { name: "메뉴직원", number: "NAV-001", unit: SETUP_DEPARTMENT });
   await startOperations(admin);
-  await expectTopLinks(admin, [todo(), t("shell.link.people"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.payroll"), t("shell.link.approvals"), t("shell.link.statutory"), t("shell.link.settings")]);
+  await expectTopLinks(admin, [todo(), t("shell.link.people"), t("shell.link.org"), t("shell.link.attendance"), t("shell.link.payroll"), t("shell.link.approvals"), t("shell.link.statutory"), t("notificationCenter.title"), t("shell.link.settings")]);
   await go(admin, "/people");
   await expectAccessible(admin, "operating return to people");
   await captureRail(admin, info, "operating");
