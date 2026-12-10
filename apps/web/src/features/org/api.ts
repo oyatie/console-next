@@ -177,6 +177,10 @@ export const eraseUnit = (key: string, id: string, version: number) =>
 export const dissolveUnit = (key: string, id: string, version: number) =>
   unwrap(api.POST("/api/v1/org-structure/units/{orgUnitId}/dissolve", { params: unitAt(key, id), body: { expected_version: version } }));
 
+/** Restores a dissolved department (post-go-live undo), pinned to the version read. */
+export const reactivateUnit = (key: string, id: string, version: number) =>
+  unwrap(api.POST("/api/v1/org-structure/units/{orgUnitId}/reactivate", { params: unitAt(key, id), body: { expected_version: version } }));
+
 /** A department's head and code, as their full new values (null clears), in either phase. */
 const setUnitDetails = (key: string, id: string, body: { expected_version: number; code: string | null; head_employee_id: string | null }) =>
   unwrap(api.PUT("/api/v1/org-structure/units/{orgUnitId}/details", { params: unitAt(key, id), body }));

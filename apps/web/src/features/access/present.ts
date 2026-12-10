@@ -1,12 +1,13 @@
 // Labels for the access screens: domains, levels, reasons and states by catalog id (never the server key), one-line role
 // summaries, and the scope as every consequence names it.
-import { isMessageId, t } from "@console/i18n";
+import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { codeText } from "../../lib/labels";
 import { personLabel, type PersonIdentity } from "../../reference/person/present";
 import { domainText, levelText } from "../../reference/authz/present";
 export { domainText, levelText };
 import { lastDay } from "./domain/grants";
+import type { DraftLifecycleStep } from "./domain/policy-lifecycle";
 import { find, reach, type OrgNode, type Scope } from "./domain/scope";
 import type { AccessGrant, AccessRoleLine, AccessScope, Account, PreviewItem } from "./api";
 import type { AccessReviewItem } from "./api/policy";
@@ -84,3 +85,31 @@ export const accountLabel = (a: PersonIdentity | undefined, fallback: string, pe
 /** Join current account facts onto a grant; retain its snapshot when the account is unavailable. */
 export const grantPerson = (g: AccessGrant, accounts: readonly Account[]): PersonIdentity =>
   accounts.find((a) => a.id === g.account_id) ?? { id: g.account_id, display_name: g.account_display_name, employee_number: g.account_employee_number, org_unit: g.account_unit };
+
+const POLICY_STATUS_KEYS: Readonly<Record<string, MessageId>> = {
+  draft: "accessPolicies.status.draft",
+  review_pending: "accessPolicies.status.review_pending",
+  approved_for_promotion: "accessPolicies.status.approved_for_promotion",
+  rejected: "accessPolicies.status.rejected",
+  enforced: "accessPolicies.status.enforced",
+  shadow: "accessPolicies.status.shadow",
+  retired: "accessPolicies.status.retired",
+  valid: "accessPolicies.status.valid",
+  invalid: "accessPolicies.status.invalid",
+};
+
+const POLICY_STEP_KEYS: Readonly<Record<DraftLifecycleStep, MessageId>> = {
+  draft: "accessPolicies.lifecycle.draft",
+  validated: "accessPolicies.lifecycle.validated",
+  review: "accessPolicies.lifecycle.review",
+  approved: "accessPolicies.lifecycle.approved",
+};
+
+export function policyStatusLabel(status: string): string {
+  const key = POLICY_STATUS_KEYS[status];
+  return key ? t(key) : status || "—";
+}
+
+export function policyLifecycleStepLabel(step: DraftLifecycleStep): string {
+  return t(POLICY_STEP_KEYS[step]);
+}

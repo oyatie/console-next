@@ -84,8 +84,9 @@ dev-auth = ["console-platform-auth-rest/dev-auth"]
 # docs/ops/mvp-build.md. Migrations are never gated: one schema for every build.
 default = ["mvp"]
 # The modules in the MVP besides the always-on Org + HR core. Attendance, leave,
-# payroll, inbox, benefits, internal sales, evaluation, calendar and the compliance catalog are compiled by default.
-mvp = ["workorder", "equipment-console", "support-desk", "polls", "attendance", "payroll", "leave", "inbox", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "integrity", "notices", "reporting-boards"]
+# payroll, inbox, notifications, benefits, internal sales, evaluation, calendar
+# and the compliance catalog are compiled by default.
+mvp = ["workorder", "equipment-console", "support-desk", "polls", "attendance", "payroll", "leave", "inbox", "notifications", "benefit", "sales-internal", "evaluation", "calendar", "compliance-catalog", "consulting", "inspection", "integrity", "notices", "reporting-boards"]
 full = [
   # People
   "attendance", "leave", "recruiting", "evaluation", "benefit", "payroll",

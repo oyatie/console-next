@@ -69,6 +69,20 @@ pub(crate) async fn dissolve_unit(
     Ok((StatusCode::OK, Json(r)).into_response())
 }
 
+pub(crate) async fn reactivate_unit(
+    State(s): State<EntityRestState>,
+    h: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(b): Json<Pinned>,
+) -> Result<Response> {
+    let a = unit_manager(&s, &h).await?;
+    let r = s
+        .store
+        .reactivate_org_unit(&a, id, b.expected_version, port(&s)?)
+        .await?;
+    Ok((StatusCode::OK, Json(r)).into_response())
+}
+
 pub(crate) async fn set_unit_details(
     State(s): State<EntityRestState>,
     h: HeaderMap,

@@ -1,7 +1,6 @@
 // Korean copy for `orgUnit.` ids: the 부서 panel, add, delete, merge and the 운영 중 기안 (apps/web/src/features/org/structure).
 import type { enOrgUnit } from "../en/org-unit";
 export const koOrgUnit: Record<keyof typeof enOrgUnit, string> = {
-  "orgUnit.kind": "부서",
   "orgUnit.tab.members": "직원 {count, number}",
   "orgUnit.stat.total": "하위 포함",
   "orgUnit.stat.direct": "직속",
@@ -131,4 +130,10 @@ export const koOrgUnit: Record<keyof typeof enOrgUnit, string> = {
   "orgUnit.dissolve.loading": "구성원 목록",
   "orgUnit.act.blocking": "{code} 진행 중",
   "orgUnit.fact.name": "부서 이름",
+  "orgUnit.act.reactivate": "폐지 복원",
+  "orgUnit.reactivate.dissolvedChip": "폐지됨",
+  "orgUnit.reactivate.title": "{name} 폐지 복원",
+  "orgUnit.reactivate.confirm": "{name|을를} 현재 상위 조직 아래 활성 부서로 복원합니까? 기존 이력은 그대로 유지됩니다.",
+  "orgUnit.reactivate.submit": "부서 복원",
+  "orgUnit.reactivate.done": "{name|을를} 복원했습니다",
 };

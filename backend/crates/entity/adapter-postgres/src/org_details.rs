@@ -54,7 +54,7 @@ fn remove(attributes: &mut Value, key: &str) {
 }
 
 /// Another active unit already has `code` (exact match).
-async fn code_taken(
+pub(crate) async fn code_taken(
     tx: &mut Tx<'_>,
     code: &str,
     except: Option<Uuid>,

@@ -26,6 +26,7 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "payroll",
         "leave",
         "inbox",
+        "notifications",
         "benefit",
         "compliance-catalog",
         "sales-internal",
@@ -87,6 +88,8 @@ const COMPILED_OUT: &[(&str, &str, &str)] = &[
     ("leave", "leave", "/api/v2/me/leave"),
     #[cfg(not(feature = "inbox"))]
     ("inbox", "inbox", "/api/v1/me/inbox-docs"),
+    #[cfg(not(feature = "notifications"))]
+    ("notifications", "notifications", "/api/v1/me/notifications"),
     #[cfg(not(feature = "inventory"))]
     ("inventory", "inventory", "/api/v1/inventory/items"),
     #[cfg(not(feature = "workorder"))]
@@ -199,6 +202,8 @@ async fn build_surface(pool: PgPool) -> Result<(), TestError> {
             let (status, body) = get(&app, "/api/v1/payroll/payslips/me", &token).await?;
             assert_eq!(status, StatusCode::OK, "{body}");
             let (status, body) = get(&app, "/api/v1/me/inbox-docs?filter=payslip", &token).await?;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            let (status, body) = get(&app, "/api/v1/me/notifications", &token).await?;
             assert_eq!(status, StatusCode::OK, "{body}");
             let (status, body) = get(&app, "/api/v2/leave/requests", &token).await?;
             assert_eq!(status, StatusCode::OK, "{body}");
