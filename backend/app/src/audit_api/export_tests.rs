@@ -149,31 +149,39 @@ fn export_requires_audit_export_level_and_denies_view_only_and_support() {
     let org = OrgId::new();
     let user = UserId::new();
     let principal = Principal::new(user, org, BTreeSet::from([Role::Admin]), BranchScope::All);
-    let scope = AuditRowScope::from_principal(&principal);
 
     let view_only = subject_with_audit_levels(org, *user.as_uuid(), false, &[Level::View]);
     let view_slice = AccessSlice::compile(&view_only).unwrap();
     assert!(
-        authorize_audit_export_with_access(&principal, &scope, &view_only, &view_slice).is_err(),
+        authorize_audit_export_with_access(&principal, &view_only, &view_slice).is_err(),
         "Audit View alone must not authorize audit export"
     );
 
     let export_holder = subject_with_audit_levels(org, *user.as_uuid(), false, &[Level::Export]);
     let export_slice = AccessSlice::compile(&export_holder).unwrap();
-    assert!(
-        authorize_audit_export_with_access(&principal, &scope, &export_holder, &export_slice)
-            .is_ok()
-    );
+    assert!(matches!(
+        authorize_audit_export_with_access(&principal, &export_holder, &export_slice),
+        Ok(AuditRowScope::All)
+    ));
 
-    let empty_scope = AuditRowScope::Branches(Vec::new());
-    assert!(
-        authorize_audit_export_with_access(&principal, &empty_scope, &export_holder, &export_slice)
-            .is_err()
+    // Dedicated tenant-wide audit:export holder without branch memberships still exports tenant-wide.
+    let audit_only_principal = Principal::new(
+        user,
+        org,
+        BTreeSet::from([Role::Member]),
+        BranchScope::Branches(BTreeSet::new()),
     );
+    assert!(matches!(
+        authorize_audit_export_with_access(&audit_only_principal, &export_holder, &export_slice),
+        Ok(AuditRowScope::All)
+    ));
 
     let ops = subject_with_audit_levels(org, *user.as_uuid(), true, &[]);
     let ops_slice = AccessSlice::compile(&ops).unwrap();
-    assert!(authorize_audit_export_with_access(&principal, &scope, &ops, &ops_slice).is_ok());
+    assert!(matches!(
+        authorize_audit_export_with_access(&principal, &ops, &ops_slice),
+        Ok(AuditRowScope::All)
+    ));
 
     let mut support = principal.clone();
     support.support = Some(
@@ -190,7 +198,7 @@ fn export_requires_audit_export_level_and_denies_view_only_and_support() {
         .unwrap(),
     );
     assert!(
-        authorize_audit_export_with_access(&support, &scope, &ops, &ops_slice).is_err(),
+        authorize_audit_export_with_access(&support, &ops, &ops_slice).is_err(),
         "support session must never export audit logs"
     );
 
@@ -230,8 +238,7 @@ fn export_requires_audit_export_level_and_denies_view_only_and_support() {
     };
     let narrow_slice = AccessSlice::compile(&narrow_subject).unwrap();
     let err =
-        authorize_audit_export_with_access(&principal, &scope, &narrow_subject, &narrow_slice)
-            .unwrap_err();
+        authorize_audit_export_with_access(&principal, &narrow_subject, &narrow_slice).unwrap_err();
     assert_eq!(err.code(), "scope_tenant_wide_only");
 }
 

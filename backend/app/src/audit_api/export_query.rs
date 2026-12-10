@@ -104,13 +104,14 @@ pub(crate) fn normalize_export_query(
 
 /// Require tenant-wide Cedar `Audit Export` authority (`audit:export`); deny
 /// support sessions, identity mismatches, narrower grants
-/// (`scope_tenant_wide_only`), empty scopes, and `Audit View`-only callers.
+/// (`scope_tenant_wide_only`), and `Audit View`-only callers. Returns the
+/// tenant-wide `AuditRowScope::All` derived directly from the authorized grant
+/// rather than `principal.branch_scope` (which `Audit` does not shape).
 pub(crate) fn authorize_audit_export_with_access(
     principal: &Principal,
-    row_scope: &AuditRowScope,
     subject: &AccessSubject,
     slice: &AccessSlice,
-) -> Result<(), ApiError> {
+) -> Result<AuditRowScope, ApiError> {
     if principal.support.is_some() {
         return Err(ApiError::from_kernel(
             KernelError::forbidden("support sessions cannot export audit logs")
@@ -141,13 +142,7 @@ pub(crate) fn authorize_audit_export_with_access(
                 .with_code("audit.export.forbidden"),
         ));
     }
-    if row_scope.is_empty() {
-        return Err(ApiError::from_kernel(
-            KernelError::forbidden("caller holds no active branch scope for audit export")
-                .with_code("audit.export.scope_empty"),
-        ));
-    }
-    Ok(())
+    Ok(AuditRowScope::All)
 }
 
 pub(crate) fn audit_export_event(

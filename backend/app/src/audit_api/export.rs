@@ -68,7 +68,6 @@ pub(crate) async fn audit_export(
         ));
     }
     let query = normalize_export_query(query)?;
-    let row_scope = AuditRowScope::from_principal(&principal);
     let format = query.format;
     let limit = query.limit;
     let access_snapshot = console_platform_request_context::current_access_snapshot(
@@ -78,11 +77,11 @@ pub(crate) async fn audit_export(
 
     let payload = with_audits::<_, ExportPayload, ExportError>(pool, principal.org_id, move |tx| {
         Box::pin(async move {
-            if let Some(snapshot) = access_snapshot.as_ref() {
+            let row_scope = if let Some(snapshot) = access_snapshot.as_ref() {
                 let (subject, slice) = snapshot
                     .permissions(principal.org_id, *principal.user_id.as_uuid())
                     .map_err(ApiError::from_kernel)?;
-                authorize_audit_export_with_access(&principal, &row_scope, subject, slice)?;
+                authorize_audit_export_with_access(&principal, subject, slice)?
             } else {
                 let subject = load_access_subject(
                     tx,
@@ -95,8 +94,8 @@ pub(crate) async fn audit_export(
                 let slice = AccessSlice::compile(&subject).map_err(|err| {
                     ApiError::internal(format!("access grants unavailable: {err}"))
                 })?;
-                authorize_audit_export_with_access(&principal, &row_scope, &subject, &slice)?;
-            }
+                authorize_audit_export_with_access(&principal, &subject, &slice)?
+            };
 
             let mut items = fetch_export_records(tx.as_mut(), &row_scope, &query)
                 .await
