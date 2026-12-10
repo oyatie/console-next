@@ -133,7 +133,8 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
   const head = (actions?: ReactNode, available = true) => <PeopleHead view={view} directory={directory && available} onView={onView}>{actions}</PeopleHead>;
   // Not before the permissions land (a fresh load): the roster's select column and its commands would appear
   // after its rows and push every column aside.
-  const denied = authz.isSuccess && !directory && !can("user_manage");
+  const canManageUsers = can("user_manage");
+  const denied = authz.isSuccess && !directory && !canManageUsers;
   const state = denied ? { ...authz, error: new ApiError(403, "access_denied", "", [], undefined, false) } : authz;
   return (
     <>
@@ -147,7 +148,7 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
         </div>
       );
       if (view === "employees") return <Directory manage={can("employee_directory_manage", "all")} scoped={scoped} switcher={switcher} tabs={tabs} />;
-      if (accountsD) return <AccountsConsole tabs={tabs} switcher={switcher} sel={sel} />;
+      if (accountsD) return <AccountsConsole tabs={tabs} switcher={switcher} sel={sel} admin={canManageUsers} />;
       return <div className="page"><Accounts head={(available, search) => head(search, available)} sel={sel} /></div>;
       }}</QueryState>
     </>

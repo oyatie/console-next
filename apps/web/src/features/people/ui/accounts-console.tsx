@@ -10,7 +10,6 @@ import { LongTable } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { focusSoon } from "../../../lib/react/announce";
 import { get } from "../../../lib/query";
-import { useCan } from "../../../reference/authz/ui/use-can";
 import { sheetOf, type AccountsSearch } from "../domain/accounts";
 import { AccountPanel } from "./account-panel";
 import { accountColumns } from "./accounts-list";
@@ -32,7 +31,7 @@ const PATH = "/api/v1/directory/people";
  * Design D restyled Accounts screen (`people-accounts-d` release toggle): server-searched list in a ListRecord frame
  * with an embedded detail pane and invite sheet.
  */
-export function AccountsConsole({ sel, tabs, switcher }: { sel?: string; tabs?: ReactNode; switcher?: ReactNode }) {
+export function AccountsConsole({ sel, tabs, switcher, admin }: { sel?: string; tabs?: ReactNode; switcher?: ReactNode; admin: boolean }) {
   const [q, setQ] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [composing, setComposing] = useState(false);
@@ -48,7 +47,6 @@ export function AccountsConsole({ sel, tabs, switcher }: { sel?: string; tabs?: 
   const navigate = route.useNavigate();
   const set = (patch: AccountsSearch & { sel?: string }, push = false) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: !push });
   const closeSheet = (then: { sel?: string } = {}) => set({ act: undefined, employee: undefined, ...then });
-  const admin = useCan()("user_manage");
   const [receipt, setReceipt] = useState<{ id: string; message: string }>();
   const [issued, setIssued] = useState<Issued | null>(null);
   const base = { search: searchQuery || undefined, include_inactive: s.inactive ?? false };
