@@ -50,7 +50,7 @@ export type DryRunConsoleParts = {
  * server offers the choices, the dry run running again at once), and an apply bound to this dry run's digest (no
  * acknowledgement checkbox: the digest is the acknowledgement, B-14). Apply stays closed while an item blocks.
  */
-export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, onJob, onExpired, onSheets, onRestart, consoleShell }: {
+export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, onJob, onExpired, onSheets, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   picks: Picks;
   onPicks: (c: Picks) => void;
   dry: ImportDryRun;
@@ -62,6 +62,8 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   onExpired: () => void;
   onSheets: () => void;
   onRestart: () => void;
+  /** What going back to the start says: another file, or the sheet the rows were typed into. */
+  restartLabel?: string;
   consoleShell?: (parts: DryRunConsoleParts) => ReactNode;
 }) {
   const [changed, setChanged] = useState(0);
@@ -197,7 +199,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, onDryRun, onApplied, 
   );
   const actionButtons = (
     <>
-      <Button onClick={onRestart}>{t("import.otherFile")}</Button>
+      <Button onClick={onRestart}>{restartLabel}</Button>
       {missing > 0 ? (
         <DisabledReason control={(p) => <Button {...p}>{t("import.rerun")}</Button>} reason={t("import.block.reasons", { count: missing })} />
       ) : (

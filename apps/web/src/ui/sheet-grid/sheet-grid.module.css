@@ -1,6 +1,6 @@
 /* The correction grid (spec E6-grid): sticky head, fixed id columns, cells that show old → new, a status column. Tokens only. */
-/* --sheet-lead is the read-only lead columns' track list, unset when there are none (a repeat of zero is no track list). */
-.grid { --sheet-lead-col: calc(var(--space-6) * 2.5); position: relative; display: grid; grid-template-columns: max-content var(--sheet-lead,) repeat(var(--sheet-cols), minmax(calc(var(--space-6) * 4), 1fr)) calc(var(--space-6) * 3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); font-size: var(--text-sm); }
+/* --sheet-lead is the read-only lead columns' track list (each as wide as the phone's key column), unset when there are none: a repeat of zero is no track list. */
+.grid { position: relative; display: grid; grid-template-columns: max-content var(--sheet-lead,) repeat(var(--sheet-cols), minmax(calc(var(--space-6) * 4), 1fr)) calc(var(--space-6) * 3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); font-size: var(--text-sm); }
 .grid { border: 0; border-radius: 0; border-top: 1px solid var(--border); }
 .head, .row { display: contents; }
 .head > span { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-1); min-height: var(--target); padding: 0 var(--space-3); border-bottom: 1px solid var(--border); background: var(--canvas); font-size: var(--text-xs); font-weight: var(--fw-medium); color: var(--steel); }
@@ -24,7 +24,7 @@
 .status[data-tone="same"] { color: var(--steel); }
 .tip { position: absolute; bottom: var(--space-2); right: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--ink); color: var(--surface); font-size: var(--text-sm); box-shadow: var(--shadow-pop); }
 @media (--phone) {
-  .grid { --sheet-key-col: calc(var(--space-6) * 2.5); width: max-content; min-width: 100%; --sheet-lead-col: var(--sheet-key-col); grid-template-columns: var(--sheet-key-col) var(--sheet-lead,) repeat(var(--sheet-cols), minmax(calc(var(--space-6) * 4), 1fr)) calc(var(--space-6) * 3); }
+  .grid { --sheet-key-col: calc(var(--space-6) * 2.5); width: max-content; min-width: 100%; grid-template-columns: var(--sheet-key-col) var(--sheet-lead,) repeat(var(--sheet-cols), minmax(calc(var(--space-6) * 4), 1fr)) calc(var(--space-6) * 3); }
   .stickyRow, .stickyLead { position: sticky; z-index: 2; background: var(--surface); }
   .stickyRow { left: 0; }
   .stickyLead { left: var(--sheet-key-col); }

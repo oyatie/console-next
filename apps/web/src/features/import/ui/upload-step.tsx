@@ -13,7 +13,6 @@ import { MAX_BYTES, preview, refusedKind, sniff } from "../api";
 import type { ImportPreview } from "../domain/contract";
 import type { WorkbookKind } from "../domain/workbook";
 import { importError } from "../present";
-import { FormDownload } from "./form-download";
 
 /** What was uploaded: kept in memory so a remapped sheet or an expired run is read again without choosing the file twice. */
 export type Source = { file: File; start: string; end: string };
@@ -78,7 +77,6 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
         <FileDrop label={t("import.file")} accept={FORMATS} maxBytes={MAX_BYTES} onFiles={(f) => void choose(f)} busy={upload.isPending ? t("import.reading") : undefined}>
           {file && <p className="muted">{t("import.chosen", { name: pickedName })}</p>}
         </FileDrop>
-        <div className="row wrap"><FormDownload /></div>
         </>}
         {problem && <FileProblem kind={problem} />}
         </fieldset>

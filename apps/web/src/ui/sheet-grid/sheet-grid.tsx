@@ -231,7 +231,7 @@ export function SheetGrid<R>({
     <div ref={(element) => {
       gridRef.current = element;
       element?.style.setProperty("--sheet-cols", String(columns.length));
-      if (leading.length) element?.style.setProperty("--sheet-lead", `repeat(${leading.length}, var(--sheet-lead-col))`);
+      if (leading.length) element?.style.setProperty("--sheet-lead", `repeat(${leading.length}, calc(var(--space-6) * 2.5))`);
       else element?.style.removeProperty("--sheet-lead");
     }} className={`${s.grid} ${m.grid}`} role="grid" tabIndex={mounted ? -1 : 0} onKeyDown={onGridKeyDown} onCopy={copy}
       onFocus={(e) => e.target === e.currentTarget && !parkingFocus.current && !mounted && move(active?.r ?? 0, active?.c ?? 0)}
