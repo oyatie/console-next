@@ -17,6 +17,7 @@ import { parseOrder, type RosterOrder } from "../domain/roster-order";
 import { useRoster } from "./use-roster";
 import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
+import { bulkReceipt, type BulkBatch } from "./bulk-receipt";
 
 const route = getRouteApi("/app/people");
 
@@ -54,10 +55,13 @@ export function useRosterScreen() {
   // The search sits in the filter band, mounted before the table hands it there.
   const [findSlot, setFindSlot] = useState<HTMLElement | null>(null);
   const [sel, setSel] = useState<Selection>(NO_SELECTION);
+  // Taken once the roster has mounted: a render thrown away before then must still find it.
+  const [arrived] = useState(bulkReceipt.peek);
+  useEffect(() => bulkReceipt.clear(), []);
   // The last bulk appointment's record, until the filters change.
-  const [recorded, setRecorded] = useState<string>();
+  const [recorded, setRecorded] = useState(arrived?.message);
   // The last bulk appointment, rescindable as one.
-  const [batch, setBatch] = useState<{ id: string; count: number } | null>(null);
+  const [batch, setBatch] = useState<BulkBatch | null>(arrived?.batch ?? null);
   const [rescinding, setRescinding] = useState(false);
   // The rescission sheet's reasons, read before its button shows, so nothing lands under the pointer when it opens.
   const rescindReady = useReasonCodesReady(batch ? "lifecycle_cancel" : null);
@@ -109,7 +113,7 @@ export function useRosterScreen() {
     focusSoon("people-title");
   };
   const closePaste = () => void navigate({ search: (prev) => ({ ...prev, bulk: undefined }), replace: true });
-  const bulkDone = (message: string, recordedBatch?: { id: string; count: number }) => {
+  const bulkDone = (message: string, recordedBatch?: BulkBatch) => {
     setSel(NO_SELECTION);
     setRecorded(message);
     setBatch(recordedBatch ?? null);

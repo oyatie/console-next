@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Suspense, useState, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -8,13 +8,13 @@ import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
-import { Receipt } from "../../../ui/receipt/receipt";
 import { buttonClass } from "../../../ui/button/button-class";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { BulkPage } from "./bulk-page";
 import { BulkSheet } from "./roster-actions";
 import { NoticeListPage } from "./notice-list-page";
 import { PeoplePageTabs } from "./people-page-tabs";
+import { bulkReceipt } from "./bulk-receipt";
 import s from "./appointments-content.module.css";
 
 const READY_Q: ReadState = { isPending: false, error: null, data: { ready: true }, refetch: () => {} };
@@ -41,7 +41,6 @@ export function AppointmentsContent({
   };
   const navigate = useNavigate();
   const access = useQuery(myAccessQuery);
-  const [receipt, setReceipt] = useState<string>();
   const appointmentsNeed = context.peopleAccess?.appointments ?? DEFAULT_APPOINTMENTS_NEED;
   const noticesNeed = context.peopleAccess?.notices ?? DEFAULT_NOTICES_NEED;
   const close = () =>
@@ -73,16 +72,20 @@ export function AppointmentsContent({
       notes={
         <div className={s.composer}>
           <AccessGate {...appointmentsNeed}>
-            {receipt && <Receipt state="recorded" message={receipt} />}
             <BulkPage embedded />
             {bulk === "paste" && (
               <Suspense fallback={null}>
                 <BulkSheet
                   source={{ paste: "" }}
                   onClose={close}
-                  onDone={message => {
-                    setReceipt(message);
-                    close();
+                  onDone={(message, batch) => {
+                    // The result is the roster it changed: everyone in their new place, under the batch's receipt.
+                    bulkReceipt.hand(message, batch);
+                    void navigate({
+                      to: "/people",
+                      search: (previous: Record<string, unknown>) => ({ ...previous, tab: undefined, bulk: undefined }),
+                      replace: true,
+                    } as never);
                   }}
                 />
               </Suspense>
