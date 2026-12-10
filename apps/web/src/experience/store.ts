@@ -46,8 +46,9 @@ export function useExperienceSync(enabled: boolean): void {
     const unsubscribe = session.subscribe(() => { if (!session.principal) rememberRollback(false); });
     return () => { unsubscribe(); };
   }, []);
-  // The shell turns this on again after every route load: a failed read must not restart for every screen reading it.
-  const workspace = useQuery({ ...workspaceQuery, enabled: joinLate(enabled) });
+  // Workspace has one reader and no Retry, so a failed read comes back on the next route load. Settings is shared:
+  // the shell turns it on again after every route load, and a failed read must not restart for every screen reading it.
+  const workspace = useQuery({ ...workspaceQuery, enabled });
   const settings = useQuery({ ...settingsQuery, enabled: joinLate(enabled) });
   const forced = workspace.data?.legacy_kill_switch_enabled;
   useEffect(() => {
