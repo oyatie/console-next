@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use console_entity_application::{Actor, OrgSetupReceipt};
 use console_entity_domain::Refusal;
-use console_kernel_core::{ChangeMode, TenantPhase};
+use console_kernel_core::TenantPhase;
 use console_platform_db::with_audits;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -23,7 +23,7 @@ use crate::org_details;
 use crate::org_tree::{self, Head};
 use crate::org_units::OrgUnitSetupWritePort;
 use crate::org_usage;
-use crate::{Admitted, PgEntityError, PgEntityStore, read_phase, today_kst};
+use crate::{PgEntityError, PgEntityStore, today_kst};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ReactivateFacts {
@@ -97,9 +97,10 @@ impl PgEntityStore {
     /// Restore a dissolved department with a new active revision in either phase.
     ///
     /// # Errors
-    /// `org_unit_not_found`, `site_is_a_workplace`, `org_unit_not_dissolved`,
-    /// `stale_revision`, `org_unit_change_open`, `parent_not_active`,
-    /// `workplace_closed`, `name_taken`, `code_taken`, or database faults.
+    /// `org_change_routed`, `org_unit_not_found`, `site_is_a_workplace`,
+    /// `org_unit_not_dissolved`, `stale_revision`, `org_unit_change_open`,
+    /// `parent_not_active`, `workplace_closed`, `name_taken`, `code_taken`,
+    /// or database faults.
     pub async fn reactivate_org_unit(
         &self,
         actor: &Actor,
@@ -114,15 +115,8 @@ impl PgEntityStore {
                 if let Some(done) = claim(tx, &actor, "org_unit.reactivate", request).await? {
                     return Ok((replay(tx, done).await?, vec![]));
                 }
-                let phase = read_phase(tx, true).await?;
-                let admitted = Admitted {
-                    phase,
-                    mode: if phase == TenantPhase::Setup {
-                        ChangeMode::Setup
-                    } else {
-                        ChangeMode::Governed
-                    },
-                };
+                let admitted = org_usage::admit_direct(tx, &actor, port.as_ref(), &[]).await?;
+                let phase = admitted.phase;
                 org_tree::lock_units(tx, &[id]).await?;
                 let head = org_tree::head(tx, id)
                     .await?

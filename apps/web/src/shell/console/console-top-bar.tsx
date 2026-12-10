@@ -8,6 +8,7 @@ import { chunk } from "../../lib/chunk-guard";
 import { todayKst } from "../../lib/pure/today";
 import { useReleaseToggle } from "../../lib/release-toggles";
 import { useSingleKeys } from "../../lib/react/use-single-keys";
+import { useServedCapability } from "../../reference/authz/ui/use-documents-served";
 import { Avatar } from "../../ui/avatar/avatar";
 import { Kbd } from "../../ui/kbd/kbd";
 import { ModuleNavBar, type ModuleNavItem } from "../../ui/module-nav/module-nav";
@@ -106,8 +107,13 @@ export function ConsoleTopBar({
 }) {
   const singleKeys = useSingleKeys();
   const scopeSwitcherEnabled = useReleaseToggle("entity-scope-switcher");
+  const notificationsBellEnabled = useReleaseToggle("notifications-bell");
   const searchScopeId = useId();
   const held = !platform && profilePending;
+  const notificationsServed = useServedCapability(
+    "served_notification_center",
+    notificationsBellEnabled && !platform && !held,
+  );
   return (
     <header className={s.top} data-surface="chrome" aria-busy={restoring || undefined}>
       {!restoring ? (
@@ -203,7 +209,7 @@ export function ConsoleTopBar({
           <div className={s.metaCluster}>
             <bdi className={s.dateText} data-held={held || undefined}>{formatTodayShort(i18n.locale)}</bdi>
             {!platform && !held ? <SupportAccessIndicator /> : null}
-            {!platform && !held ? (
+            {!platform && !held && notificationsBellEnabled && notificationsServed ? (
               <Suspense fallback={<div className={s.bellHold} aria-hidden="true" />}>
                 <ConsoleNotificationsBell />
               </Suspense>

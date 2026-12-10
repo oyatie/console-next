@@ -51,7 +51,7 @@ responses:
         schema:
           $ref: '#/components/schemas/ErrorBody'
   '409':
-    description: stale_revision, org_unit_not_dissolved, org_unit_change_open, parent_not_active, workplace_closed, name_taken, code_taken, site_is_a_workplace.
+    description: org_change_routed, stale_revision, org_unit_not_dissolved, org_unit_change_open, parent_not_active, workplace_closed, name_taken, code_taken, site_is_a_workplace.
     content:
       application/json:
         schema:

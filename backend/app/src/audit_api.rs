@@ -3,6 +3,7 @@
 mod context;
 pub(crate) mod export;
 mod export_format;
+mod export_query;
 
 pub use export::AUDIT_EXPORT_ROUTE_PATH;
 
@@ -283,6 +284,10 @@ impl AuditRowScope {
             // fabricated-branch: ok stamps the ACTOR's branch on an audit row; never reaches authorize
             Self::Branches(branches) => branches.first().copied().map(BranchId::from_uuid),
         }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        matches!(self, Self::Branches(branches) if branches.is_empty())
     }
 
     pub(super) fn push_where_predicate(&self, builder: &mut QueryBuilder<Postgres>) {

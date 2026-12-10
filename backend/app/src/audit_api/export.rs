@@ -4,132 +4,48 @@
 use crate::error::AppError;
 use crate::http::error::ApiError;
 use crate::state::{AppState, DatabaseDependency};
-use crate::telemetry::current_trace_context;
 use axum::extract::{Extension, Query, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use console_kernel_core::{AuditAction, AuditEvent, BranchId};
+use console_kernel_core::{KernelError, Timestamp};
 use console_platform_authz::Principal;
-use console_platform_db::with_audit;
-use serde::Deserialize;
-use serde_json::json;
+use console_platform_authz::access::{AccessSlice, load_access_subject};
+use console_platform_db::{DbError, with_audits};
 use sqlx::{Postgres, QueryBuilder};
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 use tracing::Instrument;
-use uuid::Uuid;
 
-use super::export_format::{AuditExportFormat, decode_cursor, encode_cursor, render_export};
-use super::{AuditRecord, AuditRowScope, authorize_audit_read};
+use super::export_format::{
+    encode_cursor, mask_record_for_export, render_export, sha256_hex, summarize_export_subjects,
+};
+use super::export_query::{
+    AuditExportQuery, ExportAuditSummary, NormalizedExportQuery, audit_export_event,
+    authorize_audit_export_with_access, normalize_export_query,
+};
+use super::{AuditRecord, AuditRowScope};
 
 pub const AUDIT_EXPORT_ROUTE_PATH: &str = "/api/v1/audit/export";
 
-const DEFAULT_EXPORT_LIMIT: i64 = 500;
-const MAX_EXPORT_LIMIT: i64 = 1000;
-
-#[derive(Debug, Deserialize, Clone)]
-pub(crate) struct AuditExportQuery {
-    format: Option<String>,
-    limit: Option<i64>,
-    cursor: Option<String>,
-    target_type: Option<String>,
-    target_id: Option<String>,
-    actor: Option<Uuid>,
-    trace_id: Option<String>,
-    from: Option<String>,
-    to: Option<String>,
+struct ExportPayload {
+    body: String,
+    count: usize,
+    next_cursor: Option<String>,
 }
 
-#[derive(Debug, Clone)]
-struct NormalizedExportQuery {
-    format: AuditExportFormat,
-    limit: i64,
-    cursor: Option<(OffsetDateTime, Uuid)>,
-    target_type: Option<String>,
-    target_id: Option<String>,
-    actor: Option<Uuid>,
-    trace_id: Option<String>,
-    from: Option<OffsetDateTime>,
-    to: Option<OffsetDateTime>,
+enum ExportError {
+    Api(ApiError),
+    Db(DbError),
 }
 
-fn parse_rfc3339(raw: Option<String>, field: &str) -> Result<Option<OffsetDateTime>, ApiError> {
-    match raw.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()) {
-        None => Ok(None),
-        Some(value) => OffsetDateTime::parse(&value, &Rfc3339)
-            .map(Some)
-            .map_err(|_| ApiError::validation(format!("{field} must be an RFC3339 timestamp"))),
+impl From<DbError> for ExportError {
+    fn from(value: DbError) -> Self {
+        Self::Db(value)
     }
 }
 
-fn normalize_export_query(query: AuditExportQuery) -> Result<NormalizedExportQuery, ApiError> {
-    let format = AuditExportFormat::parse(query.format.as_deref())?;
-    let limit = query.limit.unwrap_or(DEFAULT_EXPORT_LIMIT);
-    if !(1..=MAX_EXPORT_LIMIT).contains(&limit) {
-        return Err(ApiError::validation(format!(
-            "limit must be between 1 and {MAX_EXPORT_LIMIT}"
-        )));
+impl From<ApiError> for ExportError {
+    fn from(value: ApiError) -> Self {
+        Self::Api(value)
     }
-    let cursor = query
-        .cursor
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .map(decode_cursor)
-        .transpose()?;
-    let from = parse_rfc3339(query.from, "from")?;
-    let to = parse_rfc3339(query.to, "to")?;
-    if let (Some(f), Some(t)) = (from, to)
-        && f > t
-    {
-        return Err(ApiError::validation("from must not be after to"));
-    }
-    let trim_opt = |v: Option<String>| v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
-    Ok(NormalizedExportQuery {
-        format,
-        limit,
-        cursor,
-        target_type: trim_opt(query.target_type),
-        target_id: trim_opt(query.target_id),
-        actor: query.actor,
-        trace_id: trim_opt(query.trace_id),
-        from,
-        to,
-    })
-}
-
-fn audit_export_event(
-    principal: &Principal,
-    branch_id: Option<BranchId>,
-    query: &NormalizedExportQuery,
-) -> Result<AuditEvent, ApiError> {
-    let event = AuditEvent::new(
-        Some(principal.user_id),
-        AuditAction::new("audit.export").map_err(ApiError::from_kernel)?,
-        "audit_log",
-        query.format.as_str(),
-        current_trace_context(),
-        OffsetDateTime::now_utc(),
-    )
-    .with_org(principal.org_id)
-    .with_snapshots(
-        None,
-        Some(json!({
-            "format": query.format.as_str(),
-            "limit": query.limit,
-            "has_cursor": query.cursor.is_some(),
-            "target_type": query.target_type,
-            "has_target_id": query.target_id.is_some(),
-            "has_actor": query.actor.is_some(),
-            "has_trace_id": query.trace_id.is_some(),
-            "has_from": query.from.is_some(),
-            "has_to": query.to.is_some(),
-        })),
-    );
-    Ok(match branch_id {
-        Some(branch_id) => event.with_branch(branch_id),
-        None => event,
-    })
 }
 
 pub(crate) async fn audit_export(
@@ -145,37 +61,90 @@ pub(crate) async fn audit_export(
             ));
         }
     };
-    authorize_audit_read(&principal)?;
+    if principal.support.is_some() {
+        return Err(ApiError::from_kernel(
+            KernelError::forbidden("support sessions cannot export audit logs")
+                .with_code("audit.export.support_forbidden"),
+        ));
+    }
     let query = normalize_export_query(query)?;
     let row_scope = AuditRowScope::from_principal(&principal);
-    let audit_event = audit_export_event(&principal, row_scope.audit_event_branch(), &query)?;
     let format = query.format;
     let limit = query.limit;
+    let access_snapshot = console_platform_request_context::current_access_snapshot(
+        principal.org_id,
+        *principal.user_id.as_uuid(),
+    );
 
-    let mut items = with_audit::<_, Vec<AuditRecord>, AppError>(pool, audit_event, |tx| {
+    let payload = with_audits::<_, ExportPayload, ExportError>(pool, principal.org_id, move |tx| {
         Box::pin(async move {
-            fetch_export_records(tx.as_mut(), row_scope, query)
+            if let Some(snapshot) = access_snapshot.as_ref() {
+                let (subject, slice) = snapshot
+                    .permissions(principal.org_id, *principal.user_id.as_uuid())
+                    .map_err(ApiError::from_kernel)?;
+                authorize_audit_export_with_access(&principal, &row_scope, subject, slice)?;
+            } else {
+                let subject = load_access_subject(
+                    tx,
+                    principal.org_id,
+                    *principal.user_id.as_uuid(),
+                    Timestamp::now_utc(),
+                )
                 .await
-                .map_err(AppError::Database)
+                .map_err(ApiError::from_kernel)?;
+                let slice = AccessSlice::compile(&subject).map_err(|err| {
+                    ApiError::internal(format!("access grants unavailable: {err}"))
+                })?;
+                authorize_audit_export_with_access(&principal, &row_scope, &subject, &slice)?;
+            }
+
+            let mut items = fetch_export_records(tx.as_mut(), &row_scope, &query)
+                .await
+                .map_err(DbError::Sqlx)?;
+            let limit_usize = usize::try_from(limit).unwrap_or(usize::MAX);
+            let has_more = items.len() > limit_usize;
+            if has_more {
+                items.truncate(limit_usize);
+            }
+            let next_cursor = if has_more {
+                items
+                    .last()
+                    .map(|row| encode_cursor(row.occurred_at, row.id))
+            } else {
+                None
+            };
+            let (subjects_count, subjects, subjects_truncated) = summarize_export_subjects(&items);
+            for row in &mut items {
+                mask_record_for_export(row);
+            }
+            let row_count = items.len();
+            let body = render_export(format, &items)?;
+            let summary = ExportAuditSummary {
+                row_count,
+                subjects_count,
+                subjects,
+                subjects_truncated,
+                content_sha256: sha256_hex(body.as_bytes()),
+                has_more,
+            };
+            let audit_event =
+                audit_export_event(&principal, row_scope.audit_event_branch(), &query, &summary)?;
+            Ok((
+                ExportPayload {
+                    body,
+                    count: row_count,
+                    next_cursor,
+                },
+                vec![audit_event],
+            ))
         })
     })
     .await
-    .map_err(ApiError::from_app)?;
+    .map_err(|err| match err {
+        ExportError::Api(api) => api,
+        ExportError::Db(db) => ApiError::from_app(AppError::from(db)),
+    })?;
 
-    let limit_usize = usize::try_from(limit).unwrap_or(usize::MAX);
-    let has_more = items.len() > limit_usize;
-    if has_more {
-        items.truncate(limit_usize);
-    }
-    let next_cursor = if has_more {
-        items
-            .last()
-            .map(|row| encode_cursor(row.occurred_at, row.id))
-    } else {
-        None
-    };
-    let count = items.len();
-    let body = render_export(format, &items)?;
     let mut headers = HeaderMap::new();
     headers.insert(
         header::CONTENT_TYPE,
@@ -190,21 +159,21 @@ pub(crate) async fn audit_export(
         HeaderName::from_static("access-control-expose-headers"),
         HeaderValue::from_static("X-Next-Cursor, X-Export-Count"),
     );
-    if let Ok(val) = HeaderValue::from_str(&count.to_string()) {
+    if let Ok(val) = HeaderValue::from_str(&payload.count.to_string()) {
         headers.insert(HeaderName::from_static("x-export-count"), val);
     }
-    if let Some(cursor) = next_cursor
+    if let Some(cursor) = payload.next_cursor
         && let Ok(val) = HeaderValue::from_str(&cursor)
     {
         headers.insert(HeaderName::from_static("x-next-cursor"), val);
     }
-    Ok((StatusCode::OK, headers, body).into_response())
+    Ok((StatusCode::OK, headers, payload.body).into_response())
 }
 
 async fn fetch_export_records(
     conn: &mut sqlx::PgConnection,
-    row_scope: AuditRowScope,
-    query: NormalizedExportQuery,
+    row_scope: &AuditRowScope,
+    query: &NormalizedExportQuery,
 ) -> Result<Vec<AuditRecord>, sqlx::Error> {
     let mut builder = QueryBuilder::<Postgres>::new(
         r#"
@@ -226,16 +195,16 @@ async fn fetch_export_records(
         "#,
     );
     row_scope.push_where_predicate(&mut builder);
-    if let Some(target_type) = query.target_type {
+    if let Some(target_type) = &query.target_type {
         builder.push(" AND target_type = ").push_bind(target_type);
     }
-    if let Some(target_id) = query.target_id {
+    if let Some(target_id) = &query.target_id {
         builder.push(" AND target_id = ").push_bind(target_id);
     }
     if let Some(actor) = query.actor {
         builder.push(" AND actor = ").push_bind(actor);
     }
-    if let Some(trace_id) = query.trace_id {
+    if let Some(trace_id) = &query.trace_id {
         builder.push(" AND trace_id::text = ").push_bind(trace_id);
     }
     if let Some(from) = query.from {
@@ -263,11 +232,12 @@ async fn fetch_export_records(
             "db.query",
             db_system = "postgresql",
             db_operation = "SELECT",
-            db_statement = "SELECT audit_events export",
+            db_statement = "SELECT audit_events",
         ))
         .await
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "export_tests.rs"]
 mod tests;

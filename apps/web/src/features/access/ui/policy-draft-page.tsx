@@ -6,6 +6,7 @@ import { t } from "@console/i18n";
 import { get } from "../../../lib/query";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
@@ -45,6 +46,7 @@ export function PolicyDraftPage() {
 }
 
 function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
+  const lifecycleEnabled = useReleaseToggle("policy-lifecycle");
   const me = useQuery(get("/api/v1/users/me"));
   const org = useQuery(get("/api/v1/org-structure"));
   const q = useQuery(policyDraftQuery(draftId));
@@ -132,7 +134,8 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
 
   const err = reviewCmd.error ?? submitCmd.error ?? validateCmd.error ?? saveCmd.error ?? simCmd.error;
   const actions = draftActionsState(draft, me.data?.id);
-  const rail = draft ? draftLifecycleRail(draft) : null;
+  const rail = lifecycleEnabled && draft ? draftLifecycleRail(draft) : null;
+  const legacyCanReview = draft?.review_status === "review_pending";
 
   return (
     <DocumentDecision
@@ -141,7 +144,7 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
       head={{
         title: t("accessPolicies.title"),
         recordTitle: draft?.title,
-        meta: draft ? <Chip tone={policyStatusTone(draft.review_status)}>{policyStatusLabel(draft.review_status)}</Chip> : undefined,
+        meta: draft ? <Chip tone={policyStatusTone(draft.review_status)}>{lifecycleEnabled ? policyStatusLabel(draft.review_status) : draft.review_status}</Chip> : undefined,
       }}
       notes={
         <>
@@ -163,8 +166,8 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
                 <KeyValue
                   items={[
                     { key: "key", label: t("accessPolicies.form.draftKey"), value: draft.draft_key },
-                    { key: "status", label: t("accessPolicies.col.status"), value: policyStatusLabel(draft.review_status) },
-                    { key: "val", label: t("accessPolicies.draft.validate"), value: policyStatusLabel(draft.validation_status) },
+                    { key: "status", label: t("accessPolicies.col.status"), value: lifecycleEnabled ? policyStatusLabel(draft.review_status) : draft.review_status },
+                    { key: "val", label: t("accessPolicies.draft.validate"), value: lifecycleEnabled ? policyStatusLabel(draft.validation_status) : (draft.validation_status || "—") },
                   ]}
                 />
               )}
@@ -211,16 +214,16 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
                 <Button variant="secondary" pending={validateCmd.isPending} onClick={() => validateCmd.mutate(undefined)}>
                   {t("accessPolicies.draft.validate")}
                 </Button>
-                <Button variant="primary" disabled={!actions.canSubmit} pending={submitCmd.isPending} onClick={() => submitCmd.mutate(undefined)}>
+                <Button variant="primary" disabled={lifecycleEnabled ? !actions.canSubmit : false} pending={submitCmd.isPending} onClick={() => submitCmd.mutate(undefined)}>
                   {t("accessPolicies.draft.submit")}
                 </Button>
-                {actions.canReopen && (
+                {lifecycleEnabled && actions.canReopen && (
                   <Button variant="ghost" disabled={saveCmd.isPending} onClick={() => setConfirmAction("reopen")}>
                     {t("accessPolicies.draft.reopen")}
                   </Button>
                 )}
               </div>
-              {draft && !actions.canSubmit && (draft.review_status === "draft" || draft.review_status === "rejected") && (
+              {lifecycleEnabled && draft && !actions.canSubmit && (draft.review_status === "draft" || draft.review_status === "rejected") && (
                 <div role="status" className="muted t-xs">{t("accessPolicies.draft.validateFirst")}</div>
               )}
             </div>
@@ -258,22 +261,22 @@ function PolicyDraftWorkspace({ draftId }: { draftId: string }) {
       decision={
         <Card title={t("accessPolicies.draft.approve")}>
           <div className={s.stack}>
-            {draft?.review_status === "review_pending" && actions.isSelfReview && (
+            {lifecycleEnabled && draft?.review_status === "review_pending" && actions.isSelfReview && (
               <div role="status" className="muted t-xs">{t("accessPolicies.draft.selfReviewBlocked")}</div>
             )}
             <Field label={t("accessPolicies.draft.reviewNote")} required={false}>
               {p => <TextInput {...p} value={reviewNote} onChange={e => setReviewNote(e.target.value)} />}
             </Field>
             <div className={s.actions}>
-              <Button variant="primary" disabled={reviewCmd.isPending || !actions.canReview} onClick={() => setConfirmAction("approve")}>
+              <Button variant="primary" disabled={reviewCmd.isPending || !(lifecycleEnabled ? actions.canReview : legacyCanReview)} onClick={() => (lifecycleEnabled ? setConfirmAction("approve") : reviewCmd.mutate("approve"))}>
                 {t("accessPolicies.draft.approve")}
               </Button>
-              <Button variant="danger" disabled={reviewCmd.isPending || !actions.canReview} onClick={() => setConfirmAction("reject")}>
+              <Button variant="danger" disabled={reviewCmd.isPending || !(lifecycleEnabled ? actions.canReview : legacyCanReview)} onClick={() => (lifecycleEnabled ? setConfirmAction("reject") : reviewCmd.mutate("reject"))}>
                 {t("accessPolicies.draft.reject")}
               </Button>
             </div>
           </div>
-          {confirmAction && (
+          {lifecycleEnabled && confirmAction && (
             <PolicyDraftConfirmDialog
               action={confirmAction}
               pending={reviewCmd.isPending || saveCmd.isPending}

@@ -6,6 +6,7 @@ import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -48,6 +49,7 @@ export function PoliciesPage() {
 
 function PoliciesWorkspace() {
   const navigate = useNavigate();
+  const lifecycleEnabled = useReleaseToggle("policy-lifecycle");
   const catalog = useQuery(policyCatalogQuery);
   const drafts = useQuery(policyDraftsQuery);
   const [tab, setTab] = useState<ViewTab>("catalog");
@@ -81,14 +83,9 @@ function PoliciesWorkspace() {
     },
   });
 
-  const catalogRows = useMemo(
-    () => (catalog.data ?? []).filter(r => !statusFilter || (r.status || "enforced") === statusFilter),
-    [catalog.data, statusFilter],
-  );
-  const draftRows = useMemo(
-    () => (drafts.data ?? []).filter(r => !statusFilter || r.review_status === statusFilter),
-    [drafts.data, statusFilter],
-  );
+  const activeFilter = lifecycleEnabled ? statusFilter : "";
+  const catalogRows = useMemo(() => (catalog.data ?? []).filter(r => !activeFilter || (r.status || "enforced") === activeFilter), [catalog.data, activeFilter]);
+  const draftRows = useMemo(() => (drafts.data ?? []).filter(r => !activeFilter || r.review_status === activeFilter), [drafts.data, activeFilter]);
   const decisionRows = decisions.data ?? [];
   const auditRows = auditEvents.data ?? [];
   const tabError = tab === "drafts" ? drafts.error : tab === "decisions" ? decisions.error : tab === "audit" ? auditEvents.error : null;
@@ -108,7 +105,7 @@ function PoliciesWorkspace() {
           density="compact"
           columns={[
             { header: t("accessPolicies.col.title"), card: "title", cell: r => r.title || r.stable_key || r.id },
-            { header: t("accessPolicies.col.status"), card: "status", cell: r => <Chip tone={policyStatusTone(r.status || "enforced")}>{policyStatusLabel(r.status || "enforced")}</Chip> },
+            { header: t("accessPolicies.col.status"), card: "status", cell: r => <Chip tone={lifecycleEnabled ? policyStatusTone(r.status || "enforced") : "info"}>{lifecycleEnabled ? policyStatusLabel(r.status || "enforced") : (r.status || "enforced")}</Chip> },
             { header: t("accessPolicies.col.effect"), card: "fact", cell: r => r.effect || "—" },
             { header: t("accessPolicies.col.updated"), card: "fact", cell: r => (r.updated_at ? fmtDateTime(r.updated_at) : "—") },
           ]}
@@ -128,7 +125,7 @@ function PoliciesWorkspace() {
           density="compact"
           columns={[
             { header: t("accessPolicies.col.title"), card: "title", cell: r => r.title },
-            { header: t("accessPolicies.col.status"), card: "status", cell: r => <Chip tone={policyStatusTone(r.review_status)}>{policyStatusLabel(r.review_status)}</Chip> },
+            { header: t("accessPolicies.col.status"), card: "status", cell: r => <Chip tone={policyStatusTone(r.review_status)}>{lifecycleEnabled ? policyStatusLabel(r.review_status) : r.review_status}</Chip> },
             { header: t("accessPolicies.col.effect"), card: "fact", cell: r => r.normalized_row?.effect ?? "—" },
             {
               header: t("accessPolicies.openDraft"),
@@ -241,7 +238,7 @@ function PoliciesWorkspace() {
         ),
       }}
       filters={
-        statusOptions.length > 0 ? (
+        lifecycleEnabled && statusOptions.length > 0 ? (
           <SelectInput aria-label={t("accessPolicies.col.status")} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
             <option value="">{t("accessPolicies.filter.allStatuses")}</option>
             {statusOptions.map(st => <option key={st} value={st}>{policyStatusLabel(st)}</option>)}

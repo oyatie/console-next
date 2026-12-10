@@ -8,6 +8,7 @@ import { codeText } from "../../../lib/labels";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { AuditTabs } from "../../../reference/audit/ui/audit-tabs";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
@@ -36,6 +37,7 @@ function recordKey(row: AuditRecord, index: number): string {
 
 export function AuditPage() {
   const isDesktop = useIsDesktop();
+  const auditExportEnabled = useReleaseToggle("audit-export");
   const [targetTypeInput, setTargetTypeInput] = useState("");
   const [targetIdInput, setTargetIdInput] = useState("");
   const [actorInput, setActorInput] = useState("");
@@ -133,13 +135,13 @@ export function AuditPage() {
       head={{
         title: t("audit.log.title"),
         titleId: "audit-log-title",
-        actions: (
+        actions: auditExportEnabled ? (
           <AuditExportActions
             pending={exportCmd.isPending}
             nextBatch={exportState?.nextCursor ? { format: exportState.format, cursor: exportState.nextCursor } : null}
             onExport={(format, cursor) => exportCmd.mutate({ format, cursor })}
           />
-        ),
+        ) : undefined,
       }}
       filters={
         <div className={s.filters}>
@@ -172,10 +174,10 @@ export function AuditPage() {
         </div>
       }
       notes={
-        attestationBanner || exportCmd.error ? (
+        attestationBanner || (auditExportEnabled && exportCmd.error) ? (
           <>
             {attestationBanner}
-            {exportCmd.error && (
+            {auditExportEnabled && exportCmd.error && (
               <div role="alert" className="t-sm">
                 {exportCmd.error instanceof Error ? exportCmd.error.message : t("common.read.failedReason")}
               </div>
