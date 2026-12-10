@@ -239,47 +239,21 @@ async fn otp_first_signin_then_passkey_enrollment_then_usernameless_login(pool: 
     assert_eq!(work_order["status"], "RECEIVED");
 
     // Refresh rotation + reuse-detection still holds (mobile/body transport).
-    let first_refresh = first_tokens
-        .refresh_token
-        .clone()
-        .expect("body-transport login must return a refresh token");
-    let rotated: TokenPairResponse = post_json(
-        service.clone(),
-        "/api/v1/auth/token/refresh",
-        None,
-        json!({ "refresh_token": first_refresh }),
-        StatusCode::OK,
-    )
-    .await;
+    let refresh = |token: &Option<String>| {
+        let body = json!({ "refresh_token": token });
+        post_raw(service.clone(), "/api/v1/auth/token/refresh", None, body)
+    };
+    let rotated = refresh(&first_tokens.refresh_token).await;
+    let rotated: TokenPairResponse = rotated.into_json(StatusCode::OK).await;
     assert_ne!(rotated.refresh_token, first_tokens.refresh_token);
-
     // A replay right after the rotation (a lost response) gets the same successor back.
-    let replayed: TokenPairResponse = post_json(
-        service.clone(),
-        "/api/v1/auth/token/refresh",
-        None,
-        json!({ "refresh_token": first_refresh }),
-        StatusCode::OK,
-    )
-    .await;
+    let replayed = refresh(&first_tokens.refresh_token).await;
+    let replayed: TokenPairResponse = replayed.into_json(StatusCode::OK).await;
     assert_eq!(replayed.refresh_token, rotated.refresh_token);
-
     // Once that successor is spent, the first token is reuse and ends the family.
-    let _: TokenPairResponse = post_json(
-        service.clone(),
-        "/api/v1/auth/token/refresh",
-        None,
-        json!({ "refresh_token": rotated.refresh_token }),
-        StatusCode::OK,
-    )
-    .await;
-    let reuse = post_raw(
-        service.clone(),
-        "/api/v1/auth/token/refresh",
-        None,
-        json!({ "refresh_token": first_refresh }),
-    )
-    .await;
+    let spent = refresh(&rotated.refresh_token).await;
+    assert_eq!(spent.status(), StatusCode::OK);
+    let reuse = refresh(&first_tokens.refresh_token).await;
     assert_eq!(reuse.status(), StatusCode::UNAUTHORIZED);
 
     assert_audit_count(&pool, "auth.otp.signin", 2).await; // admin + new user
