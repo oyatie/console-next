@@ -17,7 +17,7 @@ import { addDepartments } from "../structure-flows";
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const cell = (page: Page, n: number, field: string) => page.getByRole("textbox", { name: `${n}번째 사람 ${field}` });
-const save = (page: Page) => page.getByRole("button", { name: /^저장하고 다음 사람/ });
+const save = (page: Page) => page.getByRole("button", { name: "등록 · 저장하고 다음 사람", exact: true });
 
 async function fill(page: Page, n: number, p: { name: string; birth?: string; phone: string; place?: boolean; hire?: string; type?: boolean; position?: string; pay?: string }) {
   await cell(page, n, "이름").fill(p.name);

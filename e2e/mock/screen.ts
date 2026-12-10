@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { REALTIME } from "../../apps/web/src/lib/freshness";
 import { installFaultClock } from "../states/fault-clock";
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { attendanceBoardReads } from "./attendance-board";
 import { attendanceBoardScreens } from "../states/attendance";
 import { mockRoute } from "./route";
@@ -32,6 +32,18 @@ export async function mockEventStream(page: Page) {
   }, REALTIME.heartbeatInterval);
 }
 
+/** The shell's own reads, answered alike on a mocked screen and on every page mockNavigate opens. */
+export async function mockShellReads(target: Page | BrowserContext) {
+  await target.route("**/api/v1/client-errors", route => route.fulfill({ status: 204 }));
+  await target.route("**/api/v1/users/me/employee-link", route => route.request().method() === "GET"
+    ? route.fulfill({ json: { attestation: null } }) : route.fallback());
+  await mockRoute(target, "get", "/api/v1/access/granters", { status: 200, json: { count: 1, names: ["김권한담당"] } });
+  await mockRoute(target, "get", "/api/v1/access/me", request => ({ status: 200,
+    json: screenAccess(new URL(request.headers().referer ?? request.url()).pathname),
+  }));
+  await target.route("**/api/v1/me/employee-views", route => route.fulfill({ status: 404, json: failure("not_found") }));
+}
+
 /** Complete, isolated shell + screen. Any unregistered API request fails the test instead of hitting a server. */
 export async function mockScreen(page: Page, screen: Screen, state: State | OrgChangeState | PayrollState, modulesState: keyof typeof modules | "refused" = "ready") {
   if (state === "failed") await installFaultClock(page);
@@ -43,11 +55,9 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   });
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: token() });
   await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: [] } });
-  await page.route("**/api/v1/client-errors", route => route.fulfill({ status: 204 }));
+  await mockShellReads(page);
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: user });
   await mockRoute(page, "post", "/api/v1/users/me/employee-link/prepare", { status: 403, json: failure("account_link.refuse.solo_ineligible") });
-  await page.route("**/api/v1/users/me/employee-link", route => route.request().method() === "GET"
-    ? route.fulfill({ json: { attestation: null } }) : route.fallback());
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: authz });
   let workspaceLayout: Record<string, unknown> = {};
   await mockRoute(page, "get", "/api/v1/me/workspace", () => ({ status: 200, json: { layout: workspaceLayout } }));
@@ -67,10 +77,6 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockRoute(page, "get", "/api/v1/workplace-kinds", { status: 200, json: { items: [] } });
   await mockRoute(page, "get", "/api/v1/workplaces/{workplaceId}/closure-filings", { status: 200, json: { items: [] } });
   await mockRoute(page, "get", "/api/v1/audit-streams/availability", { status: 200, json: { events: false, access_events: false } });
-  await mockRoute(page, "get", "/api/v1/access/granters", { status: 200, json: { count: 1, names: ["김권한담당"] } });
-  await mockRoute(page, "get", "/api/v1/access/me", request => ({ status: 200,
-    json: screenAccess(new URL(request.headers().referer ?? request.url()).pathname),
-  }));
   await mockRoute(page, "get", "/api/v1/org-structure/change-dates", { status: 200, json: { items: [] } });
   // An opened 업무함 record reads its item's activity; a spec that cares overrides this empty answer.
   await mockRoute(page, "get", "/api/v1/me/action-inbox/items/{id}/activity", { status: 200, json: { items: [] } });
@@ -143,7 +149,6 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockRoute(page, "post", "/api/v1/me/action-inbox/items/{id}/snooze", { status: 204 });
   await mockRoute(page, "delete", "/api/v1/me/action-inbox/items/{id}/snooze", { status: 204 });
   await mockDirectorySettings(page);
-  await page.route("**/api/v1/me/employee-views", route => route.fulfill({ status: 404, json: failure("not_found") }));
   await mockEventStream(page);
   await page.route("https://status.cosskorea.com/active.json", route =>
     route.fulfill({

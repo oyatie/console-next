@@ -61,9 +61,9 @@ export function Accounts({ sel, head }: { sel?: string; head?: (available: boole
   const base = { search: searchQuery || undefined, include_inactive: s.inactive ?? false };
   const list = useInfiniteQuery({
     ...get(PATH, { params: { query: { ...base, limit: PAGE } } }),
-    queryFn: ({ pageParam }) => get(PATH, { params: { query: { ...base, limit: PAGE,
+    queryFn: ({ pageParam, signal }) => get(PATH, { params: { query: { ...base, limit: PAGE,
       ...(typeof pageParam === "string" ? { cursor: pageParam } : { offset: pageParam }),
-    } } }).queryFn(),
+    } } }).queryFn({ signal }),
     initialPageParam: undefined as string | number | undefined,
     placeholderData: keepPreviousData,
     getNextPageParam: (last, pages) => {

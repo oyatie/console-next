@@ -5422,13 +5422,6 @@
      "lane": "existing: ACC-4 one Cedar decision source (docs/plans/ideal-backlog.md:145)"
     },
     {
-     "op": "test",
-     "sev": "P3",
-     "layer": "FE",
-     "title": "Dead FE exports previewAccountRole/changeAccountRole",
-     "lane": "existing: contract-gaps (docs/plans/feature-inventory-2026-10.md:115)"
-    },
-    {
      "op": "create",
      "sev": "P2",
      "layer": "both",

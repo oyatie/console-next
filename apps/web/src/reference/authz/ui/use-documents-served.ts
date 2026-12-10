@@ -20,18 +20,25 @@ export function canUseServed(feature: ServedCapability, caps?: Capabilities) {
   return feature === "documents" ? canReadEvidence(caps) : caps?.some(cap => cap.feature === feature && cap.permission !== "request_only") ?? false;
 }
 
+/**
+ * A reader that joins later subscribes then, not by turning `enabled` on: an observer enabled late refetches a read
+ * that already failed (TanStack skips the app's retryOnMount there), and that background retry puts the shared read
+ * back to pending for every screen reading it. Subscribing follows the mount rule, so a failed read stays failed.
+ */
+const lateRead = (enabled: boolean) => ({ ...authzQuery, enabled: servedAuthzApplies(), subscribed: enabled });
+
 export function useServedCapability(feature: ServedCapability, enabled = true) {
-  const q = useQuery({ ...authzQuery, enabled: enabled && servedAuthzApplies() });
+  const q = useQuery(lateRead(enabled));
   return !q.isError && canUseServed(feature, q.data?.capabilities);
 }
 
 /** Navigation uses one mounted-module answer for the audit alternatives and evaluation entry. */
 export function useServedDestinations(enabled = true) {
-  const q = useQuery({ ...authzQuery, enabled: enabled && servedAuthzApplies() });
+  const q = useQuery(lateRead(enabled));
   const caps = q.isError ? undefined : q.data?.capabilities;
   return {
-    /** The first answer is still on its way: a menu built now would gain entries when it lands. */
-    pending: q.isLoading,
+    /** The first answer is still on its way: a menu built now would gain entries when it lands. An unsubscribed read waits on nobody. */
+    pending: enabled && q.isLoading,
     consents: canUseServed("served_location_consent_ledger", caps), evidenceVault: canReadEvidence(caps),
     findings: canUseServed("served_integrity_findings", caps),
     served: SERVED_CAPABILITIES.filter(feature => canUseServed(feature, caps)),

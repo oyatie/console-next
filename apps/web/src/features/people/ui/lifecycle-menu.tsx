@@ -5,6 +5,7 @@ import { t } from "@console/i18n";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { ActionGrid, type ActionItem } from "../../../ui/action-grid/action-grid";
 import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
+import { modHint } from "../../../lib/mod-hint";
 import type { Verb, VerbState } from "../domain/lifecycle";
 import { whyText } from "../present";
 
@@ -54,7 +55,7 @@ export function LifecycleMenu({ d, verbs, setup, onOpen, onClose }: { d: Detail;
       items: [
         item("LEAVE_OF_ABSENCE", <Calendar size={14} />, "leave", "L", why("LEAVE_OF_ABSENCE")),
         item("RETURN_FROM_LEAVE", <Calendar size={14} />, "return", "B", why("RETURN_FROM_LEAVE")),
-        item("exit.report", <Flag size={14} />, "exit", "⌘X"),
+        item("exit.report", <Flag size={14} />, "exit", modHint("X")),
       ],
     },
   ];

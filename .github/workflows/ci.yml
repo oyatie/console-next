@@ -140,7 +140,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Verify npm registry signatures and provenance
         if: needs.affected.outputs.lockfile != 'false'
-        run: npm audit signatures
+        run: |
+          test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }
+          npm audit signatures
       - &playwright-version
         name: Locked Playwright version
         id: playwright
@@ -898,6 +900,24 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: backend
         run: '"$TOOL_ROOT/bin/cargo-audit" audit'
+      - name: Prove npm advisory exception refusals
+        if: ${{ !cancelled() }}
+        run: node --test scripts/check-node-audit-exceptions.test.mjs
+      # --audit-level=none leaves findings to the exception checker; an npm or registry failure still fails the step. The
+      # pinned offline, registry and include flags outrank .npmrc and npm_config_* for those settings only; a project .npmrc
+      # can still narrow the tree (workspaces, optional, omit), so each step refuses one before npm runs.
+      - name: 'npm audit: production dependencies, no exceptions'
+        if: ${{ !cancelled() }}
+        run: |
+          test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }
+          npm audit --package-lock-only --omit=dev --offline=false --registry=https://registry.npmjs.org/ --audit-level=none --json > "$RUNNER_TEMP/npm-audit-production.json"
+          node scripts/check-node-audit-exceptions.mjs --mode production --audit-report "$RUNNER_TEMP/npm-audit-production.json"
+      - name: 'npm audit: all dependencies, development exceptions only'
+        if: ${{ !cancelled() }}
+        run: |
+          test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }
+          npm audit --package-lock-only --include=dev --offline=false --registry=https://registry.npmjs.org/ --audit-level=none --json > "$RUNNER_TEMP/npm-audit-full.json"
+          node scripts/check-node-audit-exceptions.mjs --mode dev-codegen --audit-report "$RUNNER_TEMP/npm-audit-full.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: github.event_name == 'merge_group'
         with:

@@ -56,13 +56,13 @@
     "note": "docs/quality/dependencies/zod.md"
   },
   "package.json:overrides:@stryker-mutator/core:minimatch": {
-    "requirement": "11.0.1",
-    "version": "11.0.1",
-    "registry": "https://registry.npmjs.org/minimatch/11.0.1",
-    "checked": "2026-11-05",
+    "requirement": "11.0.9",
+    "version": "11.0.9",
+    "registry": "https://registry.npmjs.org/minimatch/11.0.9",
+    "checked": "2026-12-08",
     "note": "docs/quality/dependencies/stryker-minimatch.md",
-    "reason": "Stryker pins minimatch to the vulnerable 10.x range; 11.0.1 fixes GHSA-g3hv-75wg-m249.",
-    "removalCondition": "Remove once Stryker depends on minimatch >=11.0.1 and the regenerated lockfile and mutation run pass without the override."
+    "reason": "Stryker pins minimatch to the vulnerable 10.x range; 11.0.9 fixes GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4.",
+    "removalCondition": "Remove once Stryker depends on minimatch >=11.0.9 and the regenerated lockfile and mutation run pass without the override."
   },
   "package.json:overrides:typed-rest-client:qs": {
     "requirement": "6.16.1",
@@ -81,6 +81,16 @@
     "note": "docs/quality/dependencies/exceljs-uuid.md",
     "reason": "ExcelJS requires the vulnerable uuid 8 range; Dependabot proposes downgrading ExcelJS instead of fixing its child. uuid 11 retains the CommonJS v4 API used by ExcelJS extended conditional formatting.",
     "removalCondition": "Remove when ExcelJS declares a compatible patched uuid range, or ExcelJS is replaced, and the regenerated lockfile and conditional-formatting round trip pass without the override."
+  },
+  "package.json:overrides:exceljs:unzipper": {
+    "requirement": "0.12.5",
+    "version": "0.12.5",
+    "registry": "https://registry.npmjs.org/unzipper/0.12.5",
+    "integrity": "sha512-tXYOi9R57Uj/2Z25SOs5RRSzq886MBQj2gY8dPL+xl/kv6s6SvByoKfAtvfVeEuhntWDgjd2o9p2lb4TVPAz0A==",
+    "checked": "2026-12-10",
+    "note": "docs/quality/dependencies/exceljs-web.md",
+    "reason": "ExcelJS requires unzipper ^0.10.11; 0.12.5 is the first release whose code fixes GHSA-2756-j7rr-9464, although the advisory range reads <=0.12.3.",
+    "removalCondition": "Remove with ExcelJS, or once ExcelJS requires unzipper >=0.12.5 and the regenerated lockfile and audits pass without the override."
   },
   "apps/desktop/src-tauri/Cargo.lock:dismissals:glib": {
     "version": "0.18.5",
@@ -154,5 +164,23 @@
     "registry": "https://registry.npmjs.org/%40vitejs%2Fplugin-react/6.3.0",
     "checked": "2026-11-22",
     "note": "docs/quality/dependencies/apps-ops-workspace.md"
+  },
+  "apps/web/package.json:dependencies:exceljs": {
+    "requirement": "^4.4.0",
+    "version": "4.4.0",
+    "registry": "https://registry.npmjs.org/exceljs/4.4.0",
+    "checked": "2026-12-10",
+    "note": "docs/quality/dependencies/exceljs-web.md",
+    "reason": "The web import screen ships ExcelJS to write pasted text and CSV files into workbooks; declaring it in apps/web puts its Node package tree in the production audit; the prebuilt browser bundle it ships stays outside it.",
+    "removalCondition": "Remove when the import screen's prebuilt browser bundle is replaced by a writer the audit covers."
+  },
+  "package.json:devDependencies:exceljs": {
+    "requirement": "^4.4.0",
+    "version": "4.4.0",
+    "registry": "https://registry.npmjs.org/exceljs/4.4.0",
+    "checked": "2026-12-10",
+    "note": "docs/quality/dependencies/exceljs-web.md",
+    "reason": "Unchanged root requirement for test and E2E workbook fixtures; its lock pin is now production because the web app declares the same ExcelJS, and its register decision gained the owner approval of 2026-12-10.",
+    "removalCondition": "Remove with the web declaration once the test fixtures no longer need ExcelJS."
   }
 }
