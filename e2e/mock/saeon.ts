@@ -676,72 +676,113 @@ function matchesSaeonChosung(name: string, chosung: string): boolean {
 }
 
 /** OpenAPI-typed `EmployeeFacets` matching the boarded roster tiles and facets. */
-export function saeonEmployeeFacets(params?: URLSearchParams): S["EmployeeFacets"] {
+export function saeonEmployeeFacets(params = new URLSearchParams()): S["EmployeeFacets"] {
   const { counts } = saeonUniverse;
-  const employmentTypes = parseSaeonEmploymentTypes(params);
-  const chosung = (params?.get("chosung") ?? "").trim();
-  if (employmentTypes.length === 0 && !chosung) {
-    return {
-      total: counts.active,
-      status: [
-        { value: "ACTIVE", count: counts.active },
-        { value: "ON_LEAVE", count: counts.leave },
-        { value: "PRE_HIRE", count: counts.joining },
-        { value: "EXITED", count: counts.exited },
-      ],
-      employment_type: [
-        { value: "REGULAR", count: 1812 },
-        { value: "CONTRACT", count: 196 },
-        { value: "PART_TIME", count: 46 },
-      ],
-      legal_entity: saeonUniverse.entities.map(entity => ({
-        value: entity.id,
-        count: entity.headcount,
+  const board: S["EmployeeFacets"] = {
+    total: counts.active,
+    status: [
+      { value: "ACTIVE", count: counts.active },
+      { value: "ON_LEAVE", count: counts.leave },
+      { value: "PRE_HIRE", count: counts.joining },
+      { value: "EXITED", count: counts.exited },
+    ],
+    employment_type: [
+      { value: "REGULAR", count: 1812 },
+      { value: "CONTRACT", count: 196 },
+      { value: "PART_TIME", count: 46 },
+    ],
+    legal_entity: saeonUniverse.entities.map(entity => ({
+      value: entity.id,
+      count: entity.headcount,
+    })),
+    workplace: saeonUniverse.entities.flatMap(entity =>
+      entity.workplaces.map(site => ({
+        value: site.id,
+        count: Math.max(1, Math.floor(entity.headcount / entity.workplaces.length)),
       })),
-      workplace: saeonUniverse.entities.flatMap(entity =>
-        entity.workplaces.map(site => ({
-          value: site.id,
-          count: Math.max(1, Math.floor(entity.headcount / entity.workplaces.length)),
-        })),
-      ),
-      review: {
-        identity_review_required: 0,
-        register_review_required: counts.missingInfo,
-        home_branch_review_required: 0,
-        lifecycle_apply_failed: 0,
-        contract_ended: 0,
-        contract_ending_before: counts.contractEndingSoon,
-      },
-    };
-  }
-
-  const typeSet = new Set(employmentTypes);
-  const filtered = generateSaeonRoster().filter(row => {
-    if (typeSet.size > 0 && !typeSet.has(row.employmentTypeCode)) return false;
-    if (chosung && !matchesSaeonChosung(row.name, chosung)) return false;
-    return true;
-  });
-  const countBy = (keyOf: (row: SaeonRosterRow) => string | null): Array<{ value: string | null; count: number }> => {
-    const map = new Map<string | null, number>();
-    for (const row of filtered) {
-      const k = keyOf(row);
-      map.set(k, (map.get(k) ?? 0) + 1);
-    }
-    return [...map.entries()].map(([value, count]) => ({ value, count }));
-  };
-  return {
-    total: filtered.length,
-    status: [{ value: "ACTIVE", count: filtered.length }],
-    employment_type: countBy(row => row.employmentTypeCode),
-    legal_entity: countBy(row => row.entityId),
-    workplace: countBy(row => (row.place === "" ? null : row.workplaceId)),
+    ),
     review: {
       identity_review_required: 0,
-      register_review_required: filtered.filter(row => Boolean(row.missingCode)).length,
+      register_review_required: counts.missingInfo,
       home_branch_review_required: 0,
       lifecycle_apply_failed: 0,
       contract_ended: 0,
-      contract_ending_before: filtered.filter(row => row.employmentTypeCode === "CONTRACT").length,
+      contract_ending_before: counts.contractEndingSoon,
+    },
+  };
+  // As the server: each group counts every filter but its own (the total and employment types: all of them), over
+  // the rows the list returns; a group nothing narrows keeps the board's counts.
+  // shortcut: the three status samples count only in the status group and the total; count them in the other groups
+  // when a spec reads those chips under a leave, pre-hire or exited filter.
+  const all = generateSaeonRoster();
+  const narrowed = (...own: string[]) => {
+    const rest = new URLSearchParams(params);
+    for (const key of own) rest.delete(key);
+    const filters = saeonRowFilters(rest);
+    return filters.narrowed ? all.filter(filters.row) : null;
+  };
+  const countBy = (rows: readonly SaeonRosterRow[], keyOf: (row: SaeonRosterRow) => string | null) => {
+    const map = new Map<string | null, number>();
+    for (const row of rows) map.set(keyOf(row), (map.get(keyOf(row)) ?? 0) + 1);
+    return [...map.entries()].map(([value, count]) => ({ value, count }));
+  };
+  const { sample } = saeonRowFilters(params);
+  const { onLeave, preHire, exited } = saeonStatusSampleEmployees();
+  const samples: Record<string, S["Employee"]> = { ON_LEAVE: onLeave, PRE_HIRE: preHire, EXITED: exited };
+  const statuses = params.getAll("status");
+  const single = statuses.length === 1 ? samples[statuses[0]!] : undefined;
+  const rows = narrowed(), entityRows = narrowed("legal_entity_id"), placeRows = narrowed("workplace_id");
+  const flagged = narrowed("register_review_required", "contract_ending_before");
+  return {
+    total: single ? Number(sample(single)) : rows?.length ?? board.total,
+    status: rows
+      ? [{ value: "ACTIVE", count: rows.length }, ...Object.entries(samples).map(([value, e]) => ({ value, count: Number(sample(e)) }))]
+      : board.status,
+    employment_type: rows ? countBy(rows, row => row.employmentTypeCode) : board.employment_type,
+    legal_entity: entityRows ? countBy(entityRows, row => row.entityId) : board.legal_entity,
+    workplace: placeRows ? countBy(placeRows, row => (row.place === "" ? null : row.workplaceId)) : board.workplace,
+    review: flagged
+      ? {
+          identity_review_required: 0,
+          register_review_required: flagged.filter(row => Boolean(row.missingCode)).length,
+          home_branch_review_required: 0,
+          lifecycle_apply_failed: 0,
+          contract_ended: 0,
+          contract_ending_before: params.get("contract_ending_before") ? flagged.filter(row => row.employmentTypeCode === "CONTRACT").length : null,
+        }
+      : board.review,
+  };
+}
+
+/** The list's row filters: the roster rows (all employed), the status samples, and whether any filter narrows. */
+function saeonRowFilters(params: URLSearchParams) {
+  const types = new Set(parseSaeonEmploymentTypes(params));
+  const chosung = (params.get("chosung") ?? "").trim();
+  const search = (params.get("search") ?? "").trim().toLowerCase();
+  const legalEntityId = params.get("legal_entity_id");
+  const workplaceId = params.get("workplace_id");
+  const registerReview = params.get("register_review_required") === "true";
+  const contractEnding = Boolean(params.get("contract_ending_before"));
+  return {
+    narrowed: Boolean(search || types.size || chosung || legalEntityId || workplaceId || registerReview || contractEnding),
+    row: (row: SaeonRosterRow) => {
+      if (legalEntityId && row.entityId !== legalEntityId) return false;
+      if (workplaceId && (row.place === "" || row.workplaceId !== workplaceId)) return false;
+      if (registerReview && !row.missingCode) return false;
+      if (contractEnding && row.employmentTypeCode !== "CONTRACT") return false;
+      if (types.size > 0 && !types.has(row.employmentTypeCode)) return false;
+      if (chosung && !matchesSaeonChosung(row.name, chosung)) return false;
+      if (search) {
+        const hay = `${row.name} ${row.employeeNumber} ${row.place} ${row.entityName}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    },
+    sample: (e: S["Employee"]) => {
+      if (search && !e.name.toLowerCase().includes(search)) return false;
+      if (types.size > 0 && (!e.employment_type || !types.has(e.employment_type))) return false;
+      if (chosung && !matchesSaeonChosung(e.name, chosung)) return false;
+      return true;
     },
   };
 }
@@ -1459,24 +1500,11 @@ export function saeonFilterEmployees(params: URLSearchParams): S["EmployeePage"]
   const ids = params.getAll("ids").flatMap(v => v.split(",")).filter(Boolean);
   const numbers = params.getAll("employee_number").flatMap(v => v.split(",")).filter(Boolean);
   const statuses = params.getAll("status").filter(Boolean);
-  const employmentTypes = parseSaeonEmploymentTypes(params);
-  const employmentTypeSet = new Set(employmentTypes);
-  const chosung = (params.get("chosung") ?? "").trim();
-  const search = (params.get("search") ?? "").trim().toLowerCase();
-  const legalEntityId = params.get("legal_entity_id");
-  const workplaceId = params.get("workplace_id");
-  const registerReview = params.get("register_review_required") === "true";
-  const contractEnding = Boolean(params.get("contract_ending_before"));
+  const filters = saeonRowFilters(params);
+  const matchesSampleFilters = filters.sample;
   const sort = params.get("sort") ?? "";
   const cursor = params.get("cursor") ?? "";
   const limit = Math.min(1000, Math.max(1, Number(params.get("limit") ?? 100) || 100));
-
-  const matchesSampleFilters = (e: S["Employee"]) => {
-    if (search && !e.name.toLowerCase().includes(search)) return false;
-    if (employmentTypeSet.size > 0 && (!e.employment_type || !employmentTypeSet.has(e.employment_type))) return false;
-    if (chosung && !matchesSaeonChosung(e.name, chosung)) return false;
-    return true;
-  };
 
   const samples = saeonStatusSampleEmployees();
   if (ids.length > 0) {
@@ -1509,17 +1537,7 @@ export function saeonFilterEmployees(params: URLSearchParams): S["EmployeePage"]
   }
 
   const all = generateSaeonRoster();
-  const isUnfilteredBoard =
-    limit <= 100 &&
-    !search &&
-    employmentTypeSet.size === 0 &&
-    !chosung &&
-    !legalEntityId &&
-    !workplaceId &&
-    !registerReview &&
-    !contractEnding &&
-    !cursor &&
-    (!sort || sort === "name");
+  const isUnfilteredBoard = limit <= 100 && !filters.narrowed && !cursor && (!sort || sort === "name");
 
   if (isUnfilteredBoard) {
     return {
@@ -1531,19 +1549,7 @@ export function saeonFilterEmployees(params: URLSearchParams): S["EmployeePage"]
     };
   }
 
-  let matched = all.filter(row => {
-    if (legalEntityId && row.entityId !== legalEntityId) return false;
-    if (workplaceId && (row.place === "" || row.workplaceId !== workplaceId)) return false;
-    if (registerReview && !row.missingCode) return false;
-    if (contractEnding && row.employmentTypeCode !== "CONTRACT") return false;
-    if (employmentTypeSet.size > 0 && !employmentTypeSet.has(row.employmentTypeCode)) return false;
-    if (chosung && !matchesSaeonChosung(row.name, chosung)) return false;
-    if (search) {
-      const hay = `${row.name} ${row.employeeNumber} ${row.place} ${row.entityName}`.toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
-  });
+  let matched = all.filter(filters.row);
 
   if (sort) {
     const desc = sort.startsWith("-");
