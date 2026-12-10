@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page, platformFromAddress } from "../../../lib/browser-test";
 import { SINGLE_KEYS_KEY } from "../../../lib/prefs";
 
 const [fixture] = Object.values(import.meta.glob<string>("./people-jump.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -21,14 +21,15 @@ beforeAll(async () => {
   await server.listen();
   browser = await chromium.launch();
   page = await browser.newPage();
-  await page.route("**/people-jump-test", route => route.fulfill({ contentType: "text/html", body: `<html lang="en"><title>People keys</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
+  await platformFromAddress(page);
+  await page.route("**/people-jump-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="en"><title>People keys</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
 }, 120_000);
 afterAll(async () => { i18n.set("ko"); await browser?.close(); await server?.close(); });
 
 test("with single keys off ? waits and ⌘/ still opens the people key map, which lists that chord and says single keys are off", async () => {
   const map = page.getByRole("dialog", { name: t("peopleJump.keys"), exact: true });
   const off = map.getByText(t("account.singleKeys.off"), { exact: true });
-  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}people-jump-test`, page.getByText(t("people.title"), { exact: true }));
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}people-jump-test?platform=MacIntel`, page.getByText(t("people.title"), { exact: true }));
 
   await page.keyboard.press("Shift+Slash");
   await element(map).toBeVisible();
@@ -49,4 +50,14 @@ test("with single keys off ? waits and ⌘/ still opens the people key map, whic
   expect(line.x).toBeGreaterThanOrEqual(panel.x);
   expect(line.x + line.width).toBeLessThanOrEqual(panel.x + panel.width);
   expect(await map.locator("kbd", { hasText: "Esc" }).first().evaluate(chip => chip.scrollWidth <= chip.clientWidth)).toBe(true);
+}, 60_000);
+
+// Each chord takes Command or Control; the key map names the key this system's keyboard has.
+test.each([{ platform: "Win32", mod: "Ctrl+" }, { platform: "MacIntel", mod: "⌘" }])("on $platform the people key map lists the find, help and undo chords with $mod", async ({ platform, mod }) => {
+  await page.evaluate(key => localStorage.removeItem(key), SINGLE_KEYS_KEY);
+  const map = page.getByRole("dialog", { name: t("peopleJump.keys"), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}people-jump-test?platform=${platform}`, page.getByText(t("people.title"), { exact: true }));
+  await page.keyboard.press("Shift+Slash");
+  for (const key of ["K", "/", "Z"]) await element(map.getByText(`${mod}${key}`, { exact: true })).toBeVisible();
+  await element(map.getByText(/⌘|Ctrl/)).toHaveCount(3);
 }, 60_000);

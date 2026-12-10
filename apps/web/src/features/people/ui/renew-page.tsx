@@ -8,6 +8,7 @@ import { fmtDate } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { modHint } from "../../../lib/mod-hint";
 import { ORG_READS } from "../../../reference/org/api";
 import { Button, ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -145,7 +146,7 @@ function RenewWorkspace() {
             {done && leaving.map((e) => <Link key={e.id} className={buttonClass("ghost")} to="/people/$id" params={{ id: e.id }} search={{ act: "exit.report" }}>{t("renew.exit", { name: e.name })}</Link>)}
             <CommandError error={run.error} />
           </div>
-          {!done && <Button variant="primary" aria-disabled={run.isPending || undefined} onClick={submit}>{t("renew.commit", { renew: n.renew, convert: n.convert })}<Kbd keys="⌘↵" /></Button>}
+          {!done && <Button variant="primary" aria-disabled={run.isPending || undefined} onClick={submit}>{t("renew.commit", { renew: n.renew, convert: n.convert })}<Kbd keys={modHint("↵")} /></Button>}
         </footer>
       </>}</QueryState>
     </div>

@@ -23,6 +23,15 @@ export async function waitForBrowserTestPage(page: Page, ready: Locator) {
   await settleFonts(page);
 }
 
+/** A page opened with `?platform=<name>` reports that system as a browser on it would, so a test can draw its key caps. */
+export const platformFromAddress = (page: Page) => page.addInitScript(() => {
+  const platform = new URLSearchParams(location.search).get("platform");
+  if (!platform) return;
+  Object.defineProperty(navigator, "platform", { value: platform });
+  // Chromium reports its own system here first, so the named one has to be the only one.
+  Object.defineProperty(navigator, "userAgentData", { value: undefined });
+});
+
 /** Loads every UI face, drawn or not: text that first asks for a face later would be measured in a fallback it then leaves. */
 export const settleFonts = (page: Page) => page.evaluate(async () => { await Promise.allSettled([...document.fonts].map(face => face.load())); });
 
