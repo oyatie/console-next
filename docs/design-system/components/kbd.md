@@ -98,7 +98,8 @@ Known gaps:
   `aria-keyshortcuts` and holds a `Kbd` for `/`. The attribute and the cap follow the device's single-key setting through
   `useSingleKeys`, so with single keys off the button neither announces nor shows `/`, and the change applies at
   once, from the switch in this tab or from another tab. The Console day board's save sets `Meta+S Control+S` and
-  holds a `Kbd` for the same chord; it is drawn only while the chord is bound. The other controls that set
+  holds a `Kbd` for the same chord; the chord saves as the button does, except from the record pane or while the
+  pane holds a correction, so it never drops typed text. The other controls that set
   `aria-keyshortcuts` (the Classic search button and the structure chart's help button) hold no `Kbd` from this
   module. Every other caller's chord is shown and not announced.
 - `keys` is not adapted to the platform; the caller picks the text. Every caller that shows a Command or Control
@@ -114,7 +115,7 @@ Known gaps:
   register sheet's register button (`register-console-footer.tsx`) and the register run's finish and register buttons
   (`register-run-console.tsx`); under `features/attendance/ui`, the month tab's save (`month-tab.tsx`, and
   `month-console-view.tsx` in the Console look) and the Console day board's save (`day-console-view.tsx`, bound to
-  Command or Control+S while the save is offered); the Console status bar's search cap (`shell/console/shell.tsx`); and
+  Command or Control+S while the save is offered and no correction is open); the Console status bar's search cap (`shell/console/shell.tsx`); and
   the chips gallery. The people key map is drawn with the other `Kbd`: its entries write `Mod+` and `people-jump.tsx`
   names the key through `modHint`. `register-keys.browser.test.tsx` checks the register hints on Windows and on a Mac
   in both looks, and that the wider caps stay inside their buttons at 390 px and 1440 px. The entry row's save column

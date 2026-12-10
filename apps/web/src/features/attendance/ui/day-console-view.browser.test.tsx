@@ -10,15 +10,26 @@ import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Brows
 
 const [fixture] = Object.values(import.meta.glob<string>("./day-console-view.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 const marks = { blocking: 1, decision: 0, info: 0 };
-// One person with no record for the day, whose day is typed in place on the board.
+const plan = { kind: "WORK", holiday_work: false, shift: { start: 540, end: 1080, breaks: [] } } as const;
+const recognition = { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 };
+const LEE = "00000000-0000-4000-8000-000000000002";
+const entry: components["schemas"]["AttendanceEntry"] = {
+  id: "00000000-0000-4000-8000-0000000000e1", batch_id: "00000000-0000-4000-8000-0000000000b1", kind: "TIMES", segments: [{ start: 540, end: 1080 }],
+  source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-11-16T09:00:00Z", created_by_name: "Park",
+};
+const lee = { date: "2026-11-16", plan, marks: [], recognition, entry };
+// Kim has no record for the day, typed in place on the board; Lee's recorded day is opened and corrected in the pane.
 const board: components["schemas"]["AttendanceDayBoard"] = {
   date: "2026-11-16", judged: true, marks,
-  ledger: { people: 1, no_schedule: 0, rest: 0, normal: 0, no_record: 1, pending: 0, missing_out: 0, absent: 0, outside: 0, trip: 0, late_or_early: 0 },
-  groups: [{ workplace_id: "00000000-0000-4000-8000-0000000000a1", name: "Head office", people: 1, normal: 0, no_schedule: 0, marks, hidden: 0, rows: [{
+  ledger: { people: 2, no_schedule: 0, rest: 0, normal: 1, no_record: 1, pending: 0, missing_out: 0, absent: 0, outside: 0, trip: 0, late_or_early: 0 },
+  groups: [{ workplace_id: "00000000-0000-4000-8000-0000000000a1", name: "Head office", people: 2, normal: 1, no_schedule: 0, marks, hidden: 0, rows: [{
     employee_id: "00000000-0000-4000-8000-000000000001", employee_number: "E-1", name: "Kim", own: false, month_state: { state: "OPEN" },
-    day: { date: "2026-11-16", plan: { kind: "WORK", holiday_work: false, shift: { start: 540, end: 1080, breaks: [] } }, marks: ["NO_RECORD"],
-      recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 } },
-  }] }],
+    day: { date: "2026-11-16", plan, marks: ["NO_RECORD"], recognition },
+  }, { employee_id: LEE, employee_number: "E-2", name: "Lee", own: false, month_state: { state: "OPEN" }, day: lee }] }],
+};
+const leeMonth: components["schemas"]["AttendancePersonMonth"] = {
+  employee_id: LEE, employee_number: "E-2", name: "Lee", month: "2026-11", days: [lee], history: [], provisional: false, month_state: { state: "OPEN" },
+  totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
 };
 
 let server: ViteDevServer;
@@ -37,6 +48,7 @@ beforeAll(async () => {
   await platformFromAddress(page);
   await page.route("**/api/v1/**", route => route.fulfill({ status: 404, json: { code: "not_found" } }));
   await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: board }));
+  await page.route(`**/api/v1/attendance/people/${LEE}/month?*`, route => route.fulfill({ json: leeMonth }));
   await page.route("**/day-console-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Day board</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
@@ -51,5 +63,31 @@ test.each([{ platform: "Win32", cap: "Ctrl+S", chord: "Control+s" }, { platform:
   // The cap is hidden from assistive technology, so the button names its chord itself.
   await element(save).toHaveAttribute("aria-keyshortcuts", "Meta+S Control+S");
   await page.keyboard.press(chord);
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toBeVisible();
+}, 60_000);
+
+// The record pane is not a dialog, so the page-wide chord would otherwise swap a half-typed correction for the save pane.
+test("the save chord pressed inside a correction leaves the correction and its typed text in place", async () => {
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field);
+  await field.fill("9-18");
+  await page.getByRole("button", { name: t("attendanceRecords.board.open"), exact: true }).click();
+  await page.getByRole("button", { name: t("attendanceRecords.day.correct"), exact: true }).click();
+  const after = page.getByRole("textbox", { name: t("attendanceRecords.correct.after") });
+  const reason = page.getByRole("textbox", { name: t("attendanceRecords.correct.reason") });
+  await after.fill("9-19");
+  await reason.fill("Clock-out written on the paper sheet");
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toHaveCount(0);
+  await element(after).toHaveValue("9-19");
+  await element(reason).toHaveValue("Clock-out written on the paper sheet");
+  // The form's own back, after the pane head's: it returns the pane to the day without asking about the typed text.
+  await page.getByRole("button", { name: t("attendanceRecords.back"), exact: true }).last().click();
+  // From the pane's day view the chord still does nothing; from the board it opens the save pane.
+  await page.getByRole("button", { name: t("attendanceRecords.day.correct"), exact: true }).focus();
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toHaveCount(0);
+  await field.focus();
+  await page.keyboard.press("Control+s");
   await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toBeVisible();
 }, 60_000);
