@@ -130,6 +130,7 @@ export const enEntity = {
   "entity.docs.kind.INSURANCE_NOTICE": "Insurance notice",
   "entity.docs.kind.OTHER": "Other",
   "entity.history.title": "History",
+  "entity.history.empty": "No changes recorded yet",
   "entity.history.line": "{actor} recorded {subject} as of {from}",
   "entity.history.lineNoActor": "{subject} was recorded as of {from}",
   "entity.history.change": "{field}: {before} → {after}",

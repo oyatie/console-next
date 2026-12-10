@@ -130,6 +130,38 @@ for (const width of [1440, 390]) for (const phase of ["SETUP", "OPERATING"] as c
   });
 }
 
+// The history lands below the add opener: landing shorter than its placeholder scrolled a pane at its end back, moving the opener.
+for (const width of [1440, 390]) {
+  test(`org: a workplace's history lands without moving its panel's add opener at ${width}px @ui-state`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const { fixture, workplace } = await operating(page);
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/v1/workplaces/*/revisions", async route => { await held; await route.fallback(); });
+    try {
+      // Not go(): the screen is not ready while the history it holds is loading.
+      await page.goto(`/org?sel=${workplace.id}`);
+      const panel = page.getByRole("complementary", { name: workplace.name, exact: true });
+      const loading = panel.locator('#wp-history [aria-busy="true"]');
+      await expect(loading).toHaveCount(1);
+      // Every other read has landed: the held history is the screen's one loading region, and the end options are in.
+      await expect(page.getByRole("main").locator('[aria-busy="true"]')).toHaveCount(1);
+      await expect(panel.locator("#act-wp-close")).toBeVisible();
+      const add = panel.locator("#act-dept-add");
+      // As a click does; here that leaves the scroller at its end.
+      await add.scrollIntoViewIfNeeded();
+      await add.evaluate(el => { el.dataset.held = ""; });
+      const before = await add.boundingBox();
+      release();
+      await expect(loading).toHaveCount(0);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(add).toHaveAttribute("data-held", "");
+      expect(await add.boundingBox()).toEqual(before);
+      expect(fixture.unexpected).toEqual([]);
+    } finally { release(); await page.close(); fixture.release(); }
+  });
+}
+
 async function edit(page: Page, view: string, workplace: string, dept: string, rename = false) {
   await page.goto(`/org?view=${view === "panel" ? "chart" : view}`);
   if (view === "chart" || view === "panel") {
