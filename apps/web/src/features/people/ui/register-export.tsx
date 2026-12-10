@@ -5,6 +5,7 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
@@ -32,12 +33,13 @@ const day = (v: unknown) => fmtDate(v, { style: "locale" });
  * that stays masked. The server writes the file (export.csv, layout register) and logs it with its purpose.
  */
 export function RegisterExport({ onClose, initialAsOf }: { onClose: () => void; initialAsOf?: string }) {
+  const asOfEnabled = useReleaseToggle("hr-as-of-roster");
   const today = todayKst();
   const [asOfMode, setAsOfMode] = useState<"today" | "monthEnd" | "typed">(() => (initialAsOf && initialAsOf !== today ? "typed" : "today"));
   const [typedDate, setTypedDate] = useState<string>(() => initialAsOf || today);
   const monthEnd = prevMonthEnd(today);
-  const asOfDate = asOfMode === "today" ? today : asOfMode === "monthEnd" ? monthEnd : typedDate || today;
-  const asOfParam = asOfDate !== today ? asOfDate : undefined;
+  const asOfDate = !asOfEnabled || asOfMode === "today" ? today : asOfMode === "monthEnd" ? monthEnd : typedDate || today;
+  const asOfParam = asOfEnabled && asOfDate !== today ? asOfDate : undefined;
   const groups = useSites(asOfParam);
   const sites = groups.flatMap((g) => g.sites);
   const [site, setSite] = useState<string | null>(null);
@@ -67,27 +69,45 @@ export function RegisterExport({ onClose, initialAsOf }: { onClose: () => void; 
         <Card label={t("empDoc.reg.options")}>
           <SiteRail groups={groups} value={site} onChange={setSite} />
           <div>
-            <ChipChoice
-              label={t("empDoc.reg.asOf")}
-              value={asOfMode}
-              onChange={(v) => setAsOfMode(v as "today" | "monthEnd" | "typed")}
-              options={[
-                { value: "today", label: t("empDoc.reg.asOf.today", { date: fmtDate(today) }) },
-                { value: "monthEnd", label: t("empDoc.reg.asOf.monthEnd") },
-                { value: "typed", label: t("empDoc.reg.asOf.typed") },
-              ]}
-            />
-            {asOfMode === "typed" ? (
-              <div>
-                <DateInput
-                  label={t("empDoc.reg.asOf.typed")}
-                  today={today}
-                  value={typedDate}
-                  onChange={setTypedDate}
+            {asOfEnabled ? (
+              <>
+                <ChipChoice
+                  label={t("empDoc.reg.asOf")}
+                  value={asOfMode}
+                  onChange={(v) => setAsOfMode(v as "today" | "monthEnd" | "typed")}
+                  options={[
+                    { value: "today", label: t("empDoc.reg.asOf.today", { date: fmtDate(today) }) },
+                    { value: "monthEnd", label: t("empDoc.reg.asOf.monthEnd") },
+                    { value: "typed", label: t("empDoc.reg.asOf.typed") },
+                  ]}
                 />
-              </div>
-            ) : null}
-            <p className={s.s12}>{t("empDoc.reg.paperAsOf", { date: day(asOfDate) })}</p>
+                {asOfMode === "typed" ? (
+                  <div>
+                    <DateInput
+                      label={t("empDoc.reg.asOf.typed")}
+                      today={today}
+                      value={typedDate}
+                      onChange={setTypedDate}
+                    />
+                  </div>
+                ) : null}
+                <p className={s.s12}>{t("empDoc.reg.paperAsOf", { date: day(asOfDate) })}</p>
+              </>
+            ) : (
+              <>
+                <ChipChoice
+                  label={t("empDoc.reg.asOf")}
+                  value="today"
+                  onChange={() => undefined}
+                  options={[
+                    { value: "today", label: t("empDoc.reg.asOf.today", { date: fmtDate(today) }) },
+                    { value: "monthEnd", label: t("empDoc.reg.asOf.monthEnd"), disabled: true },
+                    { value: "typed", label: t("empDoc.reg.asOf.typed"), disabled: true },
+                  ]}
+                />
+                <p className={s.s12}><Lock size={11} aria-hidden /> {t("empDoc.reg.asOfLocked")}</p>
+              </>
+            )}
           </div>
           <Card look="outline">
             <b>{t("empDoc.reg.people")}</b>

@@ -36,6 +36,7 @@ import { ConsoleColumnsBody } from "./roster-console-columns";
 import { buildConsoleStatusSegments, buildStatItems, CHOSUNG, toOrderField, type EmpType } from "./roster-console-data";
 import { RosterConsoleRail } from "./roster-console-rail";
 import { RosterAsOfControl } from "./roster-as-of";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { RosterEmpty } from "./roster-empty";
 import { RosterFirstRun } from "./roster-first-run";
 import { RosterIndexRange } from "./roster-index-range";
@@ -78,6 +79,7 @@ export function RosterConsole({
   } = screen;
 
   const isPhone = useSyncExternalStore(subscribePhone, getPhoneSnapshot, getPhoneServerSnapshot);
+  const asOfEnabled = useReleaseToggle("hr-as-of-roster");
   const [colsOpen, setColsOpen] = useState(false);
   const [expandedEntities, setExpandedEntities] = useState<Set<string>>(() => new Set());
   const findInputRef = useRef<HTMLDivElement>(null);
@@ -94,7 +96,7 @@ export function RosterConsole({
   if (search.export === "register") {
     return (
       <Suspense fallback={<ReadSkeleton layout="form" />}>
-        <RegisterExport initialAsOf={asOf} onClose={() => void navigate({ search: prev => ({ ...prev, export: undefined }), replace: true })} />
+        <RegisterExport initialAsOf={asOfEnabled ? asOf : undefined} onClose={() => void navigate({ search: prev => ({ ...prev, export: undefined }), replace: true })} />
       </Suspense>
     );
   }
@@ -131,7 +133,7 @@ export function RosterConsole({
   );
   // In the head it stays outside the list's read: kept in place when the list fails, offered only with the list it filters.
   const savedViews = <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={viewFilters} onApply={applyView} />;
-  const asOfControl = setAsOf ? <RosterAsOfControl value={asOf} onChange={setAsOf} /> : null;
+  const asOfControl = asOfEnabled && setAsOf ? <RosterAsOfControl value={asOf} onChange={setAsOf} /> : null;
 
   return (
     <ListRecord

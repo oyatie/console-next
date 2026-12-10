@@ -16,6 +16,7 @@ export const koEmpDoc: Record<keyof typeof enEmpDoc, string> = {
   "empDoc.reg.options": "내보낼 명부",
   "empDoc.reg.site": "사업장",
   "empDoc.reg.asOf": "기준일",
+  "empDoc.reg.asOfLocked": "지난 날짜 기준은 아직 열지 않았습니다 · 오늘 기준만 냅니다",
   "empDoc.reg.people": "사람",
   "empDoc.reg.peopleCount": "근로자 {workers}명 (재직·휴직) + 퇴직 {exited}명",
   "empDoc.reg.pickSite": "사업장을 선택하면 사람 수가 나옵니다",

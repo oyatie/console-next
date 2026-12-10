@@ -8,6 +8,7 @@ import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { buttonClass } from "../../../ui/button/button-class";
 import { ListRecord } from "../../../ui/patterns/list-record";
@@ -42,6 +43,7 @@ export function AppointmentsContent({
   };
   const navigate = useNavigate();
   const access = useQuery(myAccessQuery);
+  const bulkHistoryEnabled = useReleaseToggle("hr-bulk-history");
   const [receipt, setReceipt] = useState<string>();
   const appointmentsNeed = context.peopleAccess?.appointments ?? DEFAULT_APPOINTMENTS_NEED;
   const noticesNeed = context.peopleAccess?.notices ?? DEFAULT_NOTICES_NEED;
@@ -93,7 +95,7 @@ export function AppointmentsContent({
       }
       list={
         <div className={s.notices}>
-          {appointmentsAllowed ? <BulkBatchHistory onRescinded={setReceipt} /> : null}
+          {bulkHistoryEnabled && appointmentsAllowed ? <BulkBatchHistory onRescinded={setReceipt} /> : null}
           <AccessGate {...noticesNeed} layout="list">
             <NoticeListPage embedded />
           </AccessGate>

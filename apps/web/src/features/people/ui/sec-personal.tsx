@@ -17,6 +17,7 @@ import { EmergencyContacts } from "./emergency-contacts";
 import { PhotoRow } from "./photo-row";
 import { Muted } from "../../../ui/muted/muted";
 import { NationalityField } from "./nationality-field";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { RosterFieldSection } from "./roster-field-section";
 
 const SEX = { MALE: "empCard.sex.MALE", FEMALE: "empCard.sex.FEMALE" } as const;
@@ -91,7 +92,7 @@ export function SecPersonal({ c, quick, onFix }: { c: Card; quick: Quick; onFix:
         <Muted>{t("empCard.notCollected")}</Muted>
       </FieldRow>
       <PhotoRow c={c} quick={quick} />
-      <RosterFieldSection c={c} section="PERSONAL" />
+      {useReleaseToggle("hr-custom-fields") ? <RosterFieldSection c={c} section="PERSONAL" /> : null}
     </RecordSection>
   );
 }

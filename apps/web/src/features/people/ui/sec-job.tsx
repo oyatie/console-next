@@ -14,6 +14,7 @@ import type { Card } from "./use-card";
 import { MissingEmployment } from "./missing-employment";
 import s from "./card.module.css";
 import { Muted } from "../../../ui/muted/muted";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { RosterFieldSection } from "./roster-field-section";
 
 /** The latest applied event of `type`: a fact's "since" line. */
@@ -93,7 +94,7 @@ export function SecJob({ c, calm = false, onFix, onAct, onTab, onContract }: { c
       <FieldRow id="f-probation_end_date" label={t("empCard.f.probation")} mark={c.editable && <FieldMark kind="cor" field={t("empCard.f.probation")} onPress={() => onFix("probation_end_date")} />}>
         {probation?.probation_end_date ? <>{t("empCard.probation.until", { date: fmtDate(probation.probation_end_date) })} · {label(PROBATION_STATE, probation.probation_state)}</> : none}
       </FieldRow>
-      <RosterFieldSection c={c} section="JOB" />
+      {useReleaseToggle("hr-custom-fields") ? <RosterFieldSection c={c} section="JOB" /> : null}
       <div className={s.rail}>
         {c.readable && <EmploymentRecord e={e} editable={c.editable} calm={calm} onContract={onContract} />}
       </div>

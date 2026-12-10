@@ -13,6 +13,7 @@ import type { VerbState } from "../domain/lifecycle";
 import { commentText, describeEvent, eventField, eventWhat, reasonText } from "../present";
 import { correctionFieldLabel, correctionValueText } from "./correction-ledger-format";
 import { AccountLinkCard } from "./account-link-card";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { PersonHistory } from "./person-history";
 import type { Done } from "./person-act";
 import type { CardTab } from "./card-head";
@@ -45,8 +46,9 @@ export function CardTabs({ c, tab, verbs, today, done, onAct, onDismiss }: { c: 
  */
 function Ledger({ c, onAct }: { c: Card; onAct: (act: string) => void }) {
   const [only, setOnly] = useState<Kind | "all">("all");
+  const correctionsEnabled = useReleaseToggle("hr-corrections");
   const events = c.events.data?.items ?? [];
-  const corrections = c.corrections?.data?.items ?? [];
+  const corrections = correctionsEnabled ? (c.corrections?.data?.items ?? []) : [];
   const byId = (id: string) => events.find((x) => x.id === id);
   const rows: Row[] = [
     ...events.filter((x) => x.state !== "CANCELLED").map((x): Row => {

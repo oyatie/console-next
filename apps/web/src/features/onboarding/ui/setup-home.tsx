@@ -6,6 +6,7 @@ import type { Checklist, ChecklistStep } from "@console/api/pending";
 import { t, type MessageId } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
@@ -44,7 +45,8 @@ export function SetupHome({ c }: { c: Checklist }) {
   const preview = useQuery({ ...goLivePreviewQuery, enabled: previewEnabled });
   const blockers = previewEnabled && !preview.isError ? preview.data?.blockers : undefined;
   const orgAllowed = c.steps.some((s) => s.key === "org" && s.can_act);
-  const accountsRead = useQuery({ ...setupAccountsQuery, retry: false });
+  const stepOwnersEnabled = useReleaseToggle("setup-step-owners");
+  const accountsRead = useQuery({ ...setupAccountsQuery, enabled: stepOwnersEnabled, retry: false });
   const activeAccounts = (accountsRead.data?.items ?? [])
     .filter((u) => u.is_active !== false)
     .map((u) => ({ id: u.id, display_name: u.display_name }));
@@ -105,24 +107,30 @@ export function SetupHome({ c }: { c: Checklist }) {
       collapsed,
       locked: !s.can_act,
       state: s.state,
-      owner: s.can_act ? (
-        <StepOwnerControl
-          stepKey={s.key}
-          perm={perm}
-          owner={assignedOwner}
-          accounts={activeAccounts}
-          canAssign={s.can_act}
-        />
+      owner: stepOwnersEnabled ? (
+        s.can_act ? (
+          <StepOwnerControl
+            stepKey={s.key}
+            perm={perm}
+            owner={assignedOwner}
+            accounts={activeAccounts}
+            canAssign={s.can_act}
+          />
+        ) : (
+          <>
+            <Chip tone="warn">{t("setup.permissionNeeded", { permission: perm })}</Chip>
+            {assignedOwner ? (
+              <>
+                {" · "}
+                <bdi>{t("setup.owner", { owner: assignedOwner.display_name })}</bdi>
+              </>
+            ) : null}
+          </>
+        )
+      ) : s.can_act ? (
+        t("setup.owner", { owner: perm })
       ) : (
-        <>
-          <Chip tone="warn">{t("setup.permissionNeeded", { permission: perm })}</Chip>
-          {assignedOwner ? (
-            <>
-              {" · "}
-              <bdi>{t("setup.owner", { owner: assignedOwner.display_name })}</bdi>
-            </>
-          ) : null}
-        </>
+        <Chip tone="warn">{t("setup.permissionNeeded", { permission: perm })}</Chip>
       ),
       detail: collapsed ? counts ?? line : <>
         <small>{codeText(`setup.why.${s.key}`, "")}</small>

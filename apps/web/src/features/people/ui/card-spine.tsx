@@ -15,6 +15,7 @@ import { retirementDate } from "../domain/employment";
 import { describeEvent, eventLine, reasonText } from "../present";
 import { correctionFieldLabel, correctionValueText } from "./correction-ledger-format";
 import { focusSoon } from "../../../lib/react/announce";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { NextBox } from "./person-next";
 import { rowVerbs } from "./history-verbs";
 import type { Card } from "./use-card";
@@ -30,10 +31,11 @@ const tone = (x: LifecycleEvent): SpineItem["tone"] =>
  */
 export function CardSpine({ c, onAct, onLedger, onHistory }: { c: Card; onAct: (act: string) => void; onLedger: () => void; onHistory: () => void }) {
   const [view, setView] = useState<View>("all");
+  const correctionsEnabled = useReleaseToggle("hr-corrections");
   const singleKeys = useSingleKeys();
   const { e, d } = c;
   const all = (c.events.data?.items ?? []).filter((x) => x.state !== "CANCELLED");
-  const corrections = c.corrections?.data?.items ?? [];
+  const corrections = correctionsEnabled ? (c.corrections?.data?.items ?? []) : [];
   const byId = (id: string) => all.find((x) => x.id === id);
   const events = c.events.data?.items ?? [];
   const verbs = c.editable && e.status !== "EXITED" ? verbStates(d, events) : [];
@@ -90,7 +92,7 @@ export function CardSpine({ c, onAct, onLedger, onHistory }: { c: Card; onAct: (
       // What is due next (trunk's next box): it lands with the history, so nothing already drawn moves for it.
       next={c.events.isSuccess && <NextBox d={d} events={events} verbs={verbs} today={todayKst()} onAct={onAct} onShow={(id) => (onHistory(), focusSoon(`ev-${id}`, "history"))} />}
       items={items}
-      empty={<p className={s.note}>{t("empCard.spine.empty")}</p>}
+      empty={<p className={s.note}>{view === "fixes" && !correctionsEnabled ? t("empCard.spine.fixesUnserved") : t("empCard.spine.empty")}</p>}
       // The foot holds controls: it lands once the history has, so it never moves under the pointer.
       foot={
         c.events.isSuccess && <>

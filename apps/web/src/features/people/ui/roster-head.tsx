@@ -16,6 +16,7 @@ import { PageHead } from "../../../ui/page-head/page-head";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { RosterAsOfControl } from "./roster-as-of";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import s from "./roster.module.css";
 
 const route = getRouteApi("/app/people");
@@ -42,9 +43,10 @@ function useRosterHead({ manage, status, review, soonDays, onView, actions, swit
   const { peopleAccess } = route.useRouteContext();
   const navigate = useNavigate({ from: "/people" });
   const view = activeView(status, review)?.id ?? null;
-  const asOfNode = onAsOfChange
+  const asOfEnabled = useReleaseToggle("hr-as-of-roster");
+  const asOfNode = asOfEnabled && onAsOfChange
     ? <RosterAsOfControl value={asOf} onChange={onAsOfChange} />
-    : <AsOf label={t("roster.head.asof")} date={fmtDate(asOf ?? todayKst())} today={t("roster.head.today")} />;
+    : <AsOf label={t("roster.head.asof")} date={fmtDate(asOfEnabled ? (asOf ?? todayKst()) : todayKst())} today={t("roster.head.today")} />;
   return { title: t(unplaced ? "roster.view.unplaced" : "roster.page.roster"), asOf: asOfNode, actions: manage && (
           <>
             <Link className={buttonClass()} to="/people/import"><Upload size={16} aria-hidden /> {t("roster.head.import")}</Link>
