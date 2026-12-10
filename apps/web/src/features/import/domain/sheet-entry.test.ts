@@ -84,6 +84,13 @@ test("a date written in Korean words is left as typed for the importer, which re
   expect(problems(at(s, 0))).toEqual({});
 });
 
+test("text typed or pasted in decomposed form (as a macOS file name holds it) is kept composed", () => {
+  const decomposed = "\u1100\u1175\u11AF", composed = "\uAE38";
+  expect(decomposed).not.toBe(composed);
+  expect(typed(sheetOf(), 0, { name: decomposed }).rows[0]!.cells.name).toBe(composed);
+  expect(pasteRows(form, sheetOf(), sheetOf().rows, [[decomposed, "", "", decomposed]], 0, 0).rows[0]!.cells).toEqual({ name: composed, employee_number: composed });
+});
+
 test("a row with anything in it needs a name and a registration number; an empty hire date is fine", () => {
   let s = sheetOf();
   expect(problems(at(s, 0))).toEqual({});

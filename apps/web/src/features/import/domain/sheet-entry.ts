@@ -102,9 +102,12 @@ const optionOf = (c: FormColumn, v: string) =>
   c.options?.find((o) => o.label === v || o.value === v) ?? c.options?.find((o) => o.label.toLowerCase() === v.toLowerCase() || o.value.toLowerCase() === v.toLowerCase());
 const isMask = (v: string) => /•/.test(v) && /^[•\-\s]+$/.test(v);
 
-/** What a typed or pasted cell keeps: a choice as its value, a date as YYYY-MM-DD; null when it changes nothing (the mask). */
+/**
+ * What a typed or pasted cell keeps: composed text (NFC, as the importer reads a workbook), a choice as its value, a date
+ * as YYYY-MM-DD; null when it changes nothing (the mask).
+ */
 function readCell(c: FormColumn, text: string): string | null {
-  const v = text.trim();
+  const v = text.normalize("NFC").trim();
   if (c.kind === "identity") return isMask(v) ? null : v;
   if (!v) return "";
   if (c.kind === "choice") return optionOf(c, v)?.value ?? v;
