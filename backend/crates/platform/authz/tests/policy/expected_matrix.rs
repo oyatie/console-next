@@ -113,9 +113,9 @@ pub(crate) fn expected_matrix() -> [(Feature, [PermissionLevel; 6]); 118] {
         (ConsultingManage, [D, D, D, D, D, D]),
         // Keep the historical wire key, but v1 has no AI runtime authority.
         (AiAssist, [D, D, D, D, D, D]),
-        // Integrity findings are labor-law sensitive: EXECUTIVE + SUPER_ADMIN only.
-        (IntegrityFindingsRead, [D, D, D, D, A, A]),
-        (IntegrityFindingTriage, [D, D, D, D, A, A]),
+        // Integrity findings are capability-driven via grantable `integrity` domain/level tags.
+        (IntegrityFindingsRead, [D, D, D, D, D, D]),
+        (IntegrityFindingTriage, [D, D, D, D, D, D]),
         // Webmail: configuring the mailbox is ADMIN + SUPER_ADMIN (holds the
         // mail secrets); sending is front-office + leadership (no MECHANIC).
         (MailAccountManage, [D, D, D, A, D, A]),

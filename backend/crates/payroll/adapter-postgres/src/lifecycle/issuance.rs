@@ -43,6 +43,7 @@ pub struct IssuanceLine {
 #[derive(Debug, Clone)]
 pub struct RunHead {
     pub id: Uuid,
+    pub org_id: Uuid,
     pub pay_group_id: Option<Uuid>,
     pub attribution_month: Option<String>,
     pub period_start: Date,
@@ -51,7 +52,9 @@ pub struct RunHead {
     pub pay_date: Option<Date>,
     pub source_label: String,
     pub status: String,
+    pub created_by: Option<Uuid>,
     pub submitted_by: Option<Uuid>,
+    pub close_receipt: Option<Value>,
     pub legal_basis: Value,
 }
 
@@ -60,12 +63,12 @@ pub(super) async fn run_head(
     run_id: Uuid,
     for_update: bool,
 ) -> Result<Option<RunHead>, LifecycleError> {
-    let sql_locked = "SELECT id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
+    let sql_locked = "SELECT id, org_id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
          period_start, period_end, variable_period_end, pay_date, source_label, status, \
-         submitted_by, legal_basis FROM payroll_draft_runs WHERE id = $1 FOR UPDATE";
-    let sql_plain = "SELECT id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
+         created_by, submitted_by, close_receipt, legal_basis FROM payroll_draft_runs WHERE id = $1 FOR UPDATE";
+    let sql_plain = "SELECT id, org_id, pay_group_id, to_char(attribution_month, 'YYYY-MM') AS attribution_month, \
          period_start, period_end, variable_period_end, pay_date, source_label, status, \
-         submitted_by, legal_basis FROM payroll_draft_runs WHERE id = $1";
+         created_by, submitted_by, close_receipt, legal_basis FROM payroll_draft_runs WHERE id = $1";
     let row = sqlx::query(if for_update { sql_locked } else { sql_plain })
         .bind(run_id)
         .fetch_optional(tx.as_mut())
@@ -73,6 +76,7 @@ pub(super) async fn run_head(
     row.map(|row| {
         Ok(RunHead {
             id: row.try_get("id")?,
+            org_id: row.try_get("org_id")?,
             pay_group_id: row.try_get("pay_group_id")?,
             attribution_month: row.try_get("attribution_month")?,
             period_start: row.try_get("period_start")?,
@@ -81,7 +85,9 @@ pub(super) async fn run_head(
             pay_date: row.try_get("pay_date")?,
             source_label: row.try_get("source_label")?,
             status: row.try_get("status")?,
+            created_by: row.try_get("created_by")?,
             submitted_by: row.try_get("submitted_by")?,
+            close_receipt: row.try_get("close_receipt")?,
             legal_basis: row.try_get("legal_basis")?,
         })
     })
@@ -136,13 +142,15 @@ pub async fn latest_calc_summary_in_tx(
     }
 }
 
-/// Collect the latest calculation per line alongside the linked user account
-/// for a PAID run whose professional release gate validates. Refuses on empty
-/// deliverable sets (issuing nothing is not issuance).
+/// Collect the latest calculation per line for workers with a linked user
+/// account on a PAID run whose professional release gate validates, along with
+/// the count of calculated lines skipped because the worker has no linked
+/// account. Unlinked workers never block payslip issuance; only a run with zero
+/// calculated lines is refused.
 pub async fn load_payslip_issuance_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-) -> Result<(RunHead, Vec<IssuanceLine>), LifecycleError> {
+) -> Result<(RunHead, Vec<IssuanceLine>, i64), LifecycleError> {
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
@@ -185,60 +193,51 @@ pub async fn load_payslip_issuance_in_tx(
     .bind(run_id)
     .fetch_all(tx.as_mut())
     .await?;
-    let mut missing = 0;
-    for row in &rows {
-        if row
-            .try_get::<Option<Uuid>, _>("recipient_user_id")?
-            .is_none()
-        {
-            missing += 1;
-        }
-    }
-    if missing > 0 {
-        return Err(LifecycleError::InvalidState(format!(
-            "{missing} calculated payroll line(s) lack a linked recipient"
-        )));
-    }
-    let lines =
-        rows.iter()
-            .map(|row| {
-                Ok(IssuanceLine {
-                    line_id: row.try_get("line_id")?,
-                    employee_id: row.try_get::<Option<Uuid>, _>("employee_id")?.ok_or_else(
-                        || LifecycleError::Validation("issuance line lost its employee".to_owned()),
-                    )?,
-                    employee_number: row.try_get("employee_number")?,
-                    employee_display_name: row.try_get("employee_display_name")?,
-                    employee_company: row.try_get("employee_company")?,
-                    org_unit: row.try_get("org_unit")?,
-                    position: row.try_get("position")?,
-                    recipient_user_id: row.try_get("recipient_user_id")?,
-                    version: row.try_get("version")?,
-                    base_pay_won: row.try_get("base_pay_won")?,
-                    overtime_pay_won: row.try_get("overtime_pay_won")?,
-                    meal_allowance_won: row.try_get("meal_allowance_won")?,
-                    taxable_won: row.try_get("taxable_won")?,
-                    gross_won: row.try_get("gross_won")?,
-                    deductions: row.try_get("deductions")?,
-                    total_deductions_won: row.try_get("total_deductions_won")?,
-                    net_won: row.try_get("net_won")?,
-                    tax_table_version: row.try_get("tax_table_version")?,
-                    work_days: row.try_get("work_days")?,
-                    paid_holiday_days: row.try_get("paid_holiday_days")?,
-                    regular_hours: row.try_get("regular_hours")?,
-                    overtime_hours: row.try_get("overtime_hours")?,
-                    night_hours: row.try_get("night_hours")?,
-                    holiday_hours: row.try_get("holiday_hours")?,
-                    leave_used: row.try_get("leave_used")?,
-                    leave_remaining: row.try_get("leave_remaining")?,
-                    bank_account_registered: row.try_get("bank_account_registered")?,
-                })
-            })
-            .collect::<Result<Vec<_>, LifecycleError>>()?;
-    if lines.is_empty() {
+    if rows.is_empty() {
         return Err(LifecycleError::InvalidState(
-            "no calculated line with a linked user account exists to issue payslips for".to_owned(),
+            "no calculated payroll line exists to issue payslips for".to_owned(),
         ));
     }
-    Ok((run, lines))
+    let mut skipped_unlinked = 0_i64;
+    let mut lines = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let Some(recipient_user_id) = row.try_get::<Option<Uuid>, _>("recipient_user_id")? else {
+            skipped_unlinked += 1;
+            continue;
+        };
+        lines.push(IssuanceLine {
+            line_id: row.try_get("line_id")?,
+            employee_id: row
+                .try_get::<Option<Uuid>, _>("employee_id")?
+                .ok_or_else(|| {
+                    LifecycleError::Validation("issuance line lost its employee".to_owned())
+                })?,
+            employee_number: row.try_get("employee_number")?,
+            employee_display_name: row.try_get("employee_display_name")?,
+            employee_company: row.try_get("employee_company")?,
+            org_unit: row.try_get("org_unit")?,
+            position: row.try_get("position")?,
+            recipient_user_id,
+            version: row.try_get("version")?,
+            base_pay_won: row.try_get("base_pay_won")?,
+            overtime_pay_won: row.try_get("overtime_pay_won")?,
+            meal_allowance_won: row.try_get("meal_allowance_won")?,
+            taxable_won: row.try_get("taxable_won")?,
+            gross_won: row.try_get("gross_won")?,
+            deductions: row.try_get("deductions")?,
+            total_deductions_won: row.try_get("total_deductions_won")?,
+            net_won: row.try_get("net_won")?,
+            tax_table_version: row.try_get("tax_table_version")?,
+            work_days: row.try_get("work_days")?,
+            paid_holiday_days: row.try_get("paid_holiday_days")?,
+            regular_hours: row.try_get("regular_hours")?,
+            overtime_hours: row.try_get("overtime_hours")?,
+            night_hours: row.try_get("night_hours")?,
+            holiday_hours: row.try_get("holiday_hours")?,
+            leave_used: row.try_get("leave_used")?,
+            leave_remaining: row.try_get("leave_remaining")?,
+            bank_account_registered: row.try_get("bank_account_registered")?,
+        });
+    }
+    Ok((run, lines, skipped_unlinked))
 }

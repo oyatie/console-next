@@ -25,6 +25,8 @@ pub struct OpenFinding<'a> {
     pub detector_id: &'a str,
     pub entity_type: &'a str,
     pub entity_id: &'a str,
+    /// Optional branch scope of the flagged record, or `None` for tenant-wide findings.
+    pub branch_id: Option<Uuid>,
     /// The user the finding is about (self-approval detectors), or `None` for
     /// object-scoped findings (price outlier).
     pub subject_user_id: Option<Uuid>,
@@ -35,7 +37,7 @@ pub struct OpenFinding<'a> {
 
 /// Idempotently upsert an OPEN governance finding inside the caller's
 /// transaction, keyed by `(org_id, detector_id, entity_type, entity_id)`. A
-/// re-detection re-opens the finding and refreshes score/severity/evidence.
+/// re-detection re-opens the finding and refreshes branch/score/severity/evidence.
 ///
 /// This is the single owner of the `governance_findings` write shape, shared by
 /// every detector that records a finding as a side effect of its own audited
@@ -52,11 +54,12 @@ pub async fn upsert_open_finding_tx(
         r#"
         INSERT INTO governance_findings
             (id, org_id, detector_id, entity_type, entity_id,
-             subject_user_id, score, severity, evidence, status, detected_at, created_at, updated_at)
+             branch_id, subject_user_id, score, severity, evidence, status, detected_at, created_at, updated_at)
         VALUES
-            ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'OPEN', $10, $10, $10)
+            ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'OPEN', $11, $11, $11)
         ON CONFLICT (org_id, detector_id, entity_type, entity_id) DO UPDATE
-            SET score       = EXCLUDED.score,
+            SET branch_id   = EXCLUDED.branch_id,
+                score       = EXCLUDED.score,
                 severity    = EXCLUDED.severity,
                 evidence    = EXCLUDED.evidence,
                 status      = 'OPEN',
@@ -69,6 +72,7 @@ pub async fn upsert_open_finding_tx(
     .bind(finding.detector_id)
     .bind(finding.entity_type)
     .bind(finding.entity_id)
+    .bind(finding.branch_id)
     .bind(finding.subject_user_id)
     .bind(finding.score)
     .bind(finding.severity)

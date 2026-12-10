@@ -40,6 +40,7 @@ fn mvp_includes_the_promoted_route_surfaces() {
         "evaluation",
         "calendar",
         "consulting",
+        "integrity",
         "collaboration",
         "reporting-boards",
     ] {
@@ -66,6 +67,8 @@ const COMPILED_OUT: &[(&str, &str, &str)] = &[
         "compliance",
         "/api/v1/location-consents/ledger.csv",
     ),
+    #[cfg(not(feature = "integrity"))]
+    ("integrity", "integrity", "/api/v1/integrity/findings"),
     #[cfg(not(feature = "polls"))]
     ("polls", "collaboration", "/api/v1/collaboration/polls"),
     #[cfg(not(feature = "reporting"))]

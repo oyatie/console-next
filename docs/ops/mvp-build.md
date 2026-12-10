@@ -1,7 +1,7 @@
 # Backend build profiles
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
-the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar, consulting, inspections, notices and the compliance catalog.
+the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar, consulting, inspections, integrity, notices and the compliance catalog.
 The `equipment-console` feature mounts the equipment register, imports, cost and quote endpoints and 3R rental operations. Provision the tenant’s equipment release module, then assign scoped access roles. The tenant setting can disable the module. Purchasing retains its separate build and permission requirements.
 The default work-order profile serves enrolled tenants at `/work-orders` and `/work-plans`. Scoped grants distinguish branch-wide reads, assigned work, intake, assignment, review and planning. P1 alert delivery and employee responses run with the dispatch worker. The dispatcher queue, candidate search and forced assignment require the separate `dispatch` profile.
 Inspection scheduling and mechanic rounds require tenant enrollment. Branch grants control who can manage schedules, and only the assigned active prevention mechanic can complete a round.
@@ -73,6 +73,19 @@ and neither module introduces any periodic loop in `run/worker.rs` or `run/serve
 `console-gate-dev-auth-absence`), and `mvp_build_surface` verifies `leave` and
 `inbox` route availability in `mvp` alongside unrelated-module 404s and
 `--no-default-features` compiled-out isolation.
+
+Integrity promotion review (2026-12-09): `integrity` enables only the existing
+`console-integrity` dependency, mounting `/api/v1/integrity/findings` and
+`/api/v1/integrity/findings/{id}/triage` under `cfg(feature = "integrity")` with
+no periodic worker loops. Admission requires tenant enrollment in
+`release_modules` (`integrity`) and an enabled `module.integrity.enabled`
+tenant opt-out setting (`TenantModule::Integrity`). Access is granted solely
+through Cedar `integrity` domain/level tags (`integrity::view` and
+`integrity::approve`) scoped by branch or tenant-wide (fixed role titles no
+longer confer implicit access), and reviewers are always excluded from seeing or
+triaging findings about themselves. Self-approval detection writes idempotently
+via `upsert_open_finding_tx` across org-change sole-holder approvals,
+self-prepared attendance month closes, and self-prepared payroll approvals.
 
 ## Optional module enrollment
 
