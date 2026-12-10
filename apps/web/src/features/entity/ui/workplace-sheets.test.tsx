@@ -30,7 +30,8 @@ test("workplace close sheet renders loading state via ReadInSheet instead of nul
     <WorkplaceSheet act="wp-close" at={{ kind: "workplace", ...place }} setup={false} onClose={() => undefined} onSelect={() => undefined} onAct={() => undefined} />,
   );
   expect(html).toContain(`data-sheet-title="${t("workplace.close.title", { name: node.name })}"`);
-  expect(html.length).toBeGreaterThan(0);
+  expect(html).toContain('aria-busy="true"');
+  expect(html).not.toContain('role="alert"');
 });
 
 test("workplace delete sheet renders error state inside ReadInSheet on read failure", () => {
@@ -39,5 +40,6 @@ test("workplace delete sheet renders error state inside ReadInSheet on read fail
     <WorkplaceSheet act="wp-delete" at={{ kind: "workplace", ...place }} setup={false} onClose={() => undefined} onSelect={() => undefined} onAct={() => undefined} />,
   );
   expect(html).toContain(`data-sheet-title="${t("orgStructure.wp.deleteTitle", { name: node.name })}"`);
-  expect(html).toContain("alert");
+  expect(html).toContain('role="alert"');
+  expect(html).toContain(t("common.loadFailed.title"));
 });
