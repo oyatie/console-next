@@ -214,7 +214,24 @@ pub async fn poll_org(
     let due = store.list_due_schedules(org, now, POLL_BATCH_LIMIT).await?;
     let mut started = 0u32;
     for schedule in due {
-        match fire_schedule(store, org, &schedule, now).await {
+        // Another poller holding this fire starts and advances it; overlapping
+        // starts of one fire would both drive the run and neither count it.
+        let claim = match store.claim_schedule_fire(schedule.id).await {
+            Ok(Some(claim)) => claim,
+            Ok(None) => continue,
+            Err(err) => {
+                tracing::warn!(
+                    org = %org,
+                    schedule_id = %schedule.id,
+                    error = %err.message,
+                    "workflow schedules: fire claim failed; leaving the schedule to the next tick"
+                );
+                continue;
+            }
+        };
+        let fired = fire_schedule(store, org, &schedule, now).await;
+        claim.release().await;
+        match fired {
             Ok(true) => started += 1,
             Ok(false) => {}
             Err(err) => tracing::warn!(
