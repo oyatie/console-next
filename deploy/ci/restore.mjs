@@ -151,25 +151,24 @@ export async function verifyIndependentObjectRecovery({source, target, probe, fe
   assert.ok(source.endpoint, 'withhold recovery: source endpoint is required to confirm source unavailability');
   const sourceUrl = `${source.endpoint.replace(/\/$/, '')}/${normalizeBucket(source.bucket)}/${probe.key}`;
   const sourceHeaders = signS3Request({method:'GET', url:sourceUrl, ...source.credentials});
-  let sourceUnavailableCheck;
+  // Only the source answering that it no longer holds the probe proves it; a 5xx or a failed request may be a
+  // broken forward or a wrong endpoint in front of a source that still serves the data.
+  let sourceResponse;
   try {
-    const sourceResponse = await fetchImpl(sourceUrl, {method:'GET', headers:sourceHeaders});
-    if (sourceResponse.status >= 200 && sourceResponse.status < 300) {
-      assert.fail(
-        `withhold recovery: source object store still serves probe object (HTTP ${sourceResponse.status}); independent object recovery cannot be claimed while source remains readable`,
-      );
-    }
-    if (sourceResponse.status === 404 || sourceResponse.status === 410 || sourceResponse.status >= 500) {
-      sourceUnavailableCheck = `http-${sourceResponse.status}`;
-    } else {
-      assert.fail(
-        `withhold recovery: source object store returned HTTP ${sourceResponse.status} instead of confirming unavailability`,
-      );
-    }
+    sourceResponse = await fetchImpl(sourceUrl, {method:'GET', headers:sourceHeaders});
   } catch (error) {
-    if (error instanceof assert.AssertionError) throw error;
-    sourceUnavailableCheck = 'unreachable';
+    assert.fail(`withhold recovery: source object store could not be reached to confirm it no longer holds the probe object (${error.message})`);
   }
+  if (sourceResponse.status >= 200 && sourceResponse.status < 300) {
+    assert.fail(
+      `withhold recovery: source object store still serves probe object (HTTP ${sourceResponse.status}); independent object recovery cannot be claimed while source remains readable`,
+    );
+  }
+  assert.ok(
+    sourceResponse.status === 404 || sourceResponse.status === 410,
+    `withhold recovery: source object store returned HTTP ${sourceResponse.status} instead of confirming unavailability`,
+  );
+  const sourceUnavailableCheck = `http-${sourceResponse.status}`;
 
   const targetBucket = normalizeBucket(target.bucket);
   const bytes = await getProbeObject(target.endpoint, targetBucket, probe.key, target.credentials, fetchImpl);

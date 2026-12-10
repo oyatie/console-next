@@ -5,7 +5,7 @@ import { chromium, expect as browserExpect, type Browser, type Page } from "@pla
 import { loadCatalog, t } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, test } from "vitest";
-import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserTestOptimizeDeps, pressEscapeIn } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
 beforeAll(async () => {
@@ -47,7 +47,7 @@ test("the exception sheet returns keyboard focus to its opener without a write",
   const dialog = page.getByRole("dialog", { name: t("orgChange.sole.open"), exact: true });
   await browserExpect(dialog).toBeVisible();
   await browserExpect(dialog).toContainText(t("uiOverrideSheet.sole.notify", { count: 2 }));
-  await page.keyboard.press("Escape");
+  await pressEscapeIn(page, dialog);
   await browserExpect(dialog).toHaveCount(0);
   await browserExpect(opener).toBeFocused();
   await browserExpect(page.getByText(t("uiOverrideSheet.mark"), { exact: true })).toBeVisible();

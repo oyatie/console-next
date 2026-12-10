@@ -67,7 +67,6 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     expect(fixture.unexpected).toEqual([]);
   });
 
-  // The count readout is the style's: Classic's foot note is pinned in the filters test above, Console's readout below.
   test(`directory keeps rows during a sort read ${width} ${theme} @ui-state`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);

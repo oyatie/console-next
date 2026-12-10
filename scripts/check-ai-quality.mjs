@@ -10,6 +10,18 @@ import { atBase, baselineGrowth, qualityRef, ratchet } from "./quality/ratchet.m
 import { dependencyProblems } from "./quality/dependencies.mjs";
 
 const BASELINE = "scripts/quality/baseline.json";
+const RETIRED = "scripts/quality/retired-modules.json";
+
+/**
+ * Modules that left the router keep their unreachable code until it is deleted. Their dead-code findings are held by exact
+ * key, not baselined: each must still be a current dead-code finding, and the list only shrinks.
+ */
+function retiredProblems(found, held, previous) {
+  return [
+    ...held.filter((key) => !/^(?:dead-file|unused-export):/.test(key) || !(key in found)).map((key) => `${key}: not a current dead-code finding; remove it from ${RETIRED}`),
+    ...(previous ? held.filter((key) => !previous.includes(key)).map((key) => `${key}: ${RETIRED} must only shrink`) : []),
+  ];
+}
 
 export function findings(root) {
   const files = sourceFiles(root, ["apps/web/src", "packages/api/src", "packages/i18n/src", "e2e"]);
@@ -39,7 +51,11 @@ export function run(args) {
     }
     const baseline = JSON.parse(readFileSync(path.join(root, BASELINE), "utf8"));
     const previous = atBase(root, base, BASELINE);
-    const problems = [...ratchet(found, baseline), ...(previous === undefined ? [] : baselineGrowth(baseline, JSON.parse(previous))), ...dependencyProblems(root, base)];
+    const held = existsSync(path.join(root, RETIRED)) ? JSON.parse(readFileSync(path.join(root, RETIRED), "utf8")).findings : [];
+    const heldAtBase = atBase(root, base, RETIRED);
+    const current = Object.fromEntries(Object.entries(found).filter(([key]) => !held.includes(key)));
+    const problems = [...retiredProblems(found, held, heldAtBase === undefined ? undefined : JSON.parse(heldAtBase).findings),
+      ...ratchet(current, baseline), ...(previous === undefined ? [] : baselineGrowth(baseline, JSON.parse(previous))), ...dependencyProblems(root, base)];
     if (problems.length) return { status: 1, stderr: `ai-quality: ${problems.length} problem(s):\n${problems.join("\n")}` };
     const counts = {};
     for (const [key, count] of Object.entries(found)) counts[key.split(":")[0]] = (counts[key.split(":")[0]] ?? 0) + count;

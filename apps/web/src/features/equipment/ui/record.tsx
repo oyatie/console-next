@@ -15,9 +15,9 @@ import { assetQuery, timelineQuery, versionsQuery, transfersQuery } from "../api
 import { useEquipmentPermissions } from "./use-permissions";
 import { RecordCommand, type RecordAction } from "./record-commands";
 import { Costs } from "./costs";
-const route = getRouteApi("/app/equipment/$id");
+const route = getRouteApi("/app/equipment/$id" as never);
 export function EquipmentRecord() {
-  const { id } = route.useParams();
+  const { id } = route.useParams() as { id: string };
   return <RecordView key={id} id={id} />;
 }
 function RecordView({ id }: { id: string }) {
@@ -174,7 +174,7 @@ function RecordView({ id }: { id: string }) {
             done={() => {
               saved(t("equipment.recorded", { name: t(`equipment.command.${action}`) }));
               edit(undefined);
-              if (action === "delete") void navigate({ to: "/equipment" });
+              if (action === "delete") void navigate({ to: "/equipment" as never });
             }}
           />
         )

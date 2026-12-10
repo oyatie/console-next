@@ -1,8 +1,7 @@
 {
   "baseline": {
     "apps/web/src/features/account/ui/location-consent-page.tsx#LocationConsentPage": 9,
-    "apps/web/src/features/approvals/ui/approval-new-page.tsx#ApprovalNewPage": 19,
-    "apps/web/src/features/me/ui/me-dispatch-offers-page.tsx#MeDispatchOffersPage": 9
+    "apps/web/src/features/approvals/ui/approval-new-page.tsx#ApprovalNewPage": 19
   },
   "newScreens": {
     "apps/web/src/features/account/ui/location-consent-page.tsx#LocationConsentPage": {
@@ -19,14 +18,6 @@
       "EMPTY": 2,
       "LEGAL": 0,
       "RECEIPT": 2,
-      "EXPLANATION": 0
-    },
-    "apps/web/src/features/me/ui/me-dispatch-offers-page.tsx#MeDispatchOffersPage": {
-      "FACT": 6,
-      "REFUSAL": 3,
-      "EMPTY": 2,
-      "LEGAL": 0,
-      "RECEIPT": 1,
       "EXPLANATION": 0
     }
   }

@@ -98,7 +98,7 @@ export function RosterConsole({
     !r.list.isError &&
     (firstOffset > 0 || Boolean(r.list.hasNextPage) || (total !== undefined && r.rows.length < total));
   const fullRoster = useQuery({
-    ...read("/api/v1/employees", () => fetchAllConsoleRows(r.query), { ...r.query, scope: "console-full" }),
+    ...read("/api/v1/employees", ({ signal } = {}) => fetchAllConsoleRows(r.query, signal), { ...r.query, scope: "console-full" }),
     enabled: needsFullRoster,
     staleTime: 30_000,
     refetchOnWindowFocus: false,

@@ -56,8 +56,8 @@ function useAutofill(signedIn: () => Promise<void>, setBusy: (busy: boolean) => 
     if (pending.current || !(await passkeyAutofill()) || stopped.current || pending.current) return;
     const ctl = (pending.current = new AbortController());
     let renew: ReturnType<typeof setTimeout> | undefined;
-    const onStart = (expiresAt: string) => {
-      renew = setTimeout(() => (cancel(), void start.current()), Math.max(0, Date.parse(expiresAt) - Date.now() - 15_000));
+    const onStart = (renewIn: number | null) => {
+      if (renewIn !== null) renew = setTimeout(() => (cancel(), void start.current()), renewIn);
     };
     let asserted = false;
     const onAsserted = () => {

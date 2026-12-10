@@ -40,7 +40,6 @@ const PolicyCategoryPanel = lazy(() => chunk(import("./policy-sections")).then(m
 const WorkplaceScopePanel = lazy(() => chunk(import("./policy-sections")).then(m => ({ default: m.WorkplaceScopePanel })));
 const ReasonCodesPanel = lazy(() => chunk(import("./policy-reasons-panel")).then(m => ({ default: m.ReasonCodesPanel })));
 const PolicySavedReceipt = lazy(() => chunk(import("./policy-reasons-panel")).then(m => ({ default: m.PolicySavedReceipt })));
-const RolloutPanel = lazy(() => chunk(import("./rollout-panel")).then(m => ({ default: m.RolloutPanel })));
 const SettingsSummaryStrip = lazy(() => chunk(import("./settings-summary-strip")).then(m => ({ default: m.SettingsSummaryStrip })));
 
 export function SettingsHub() {
@@ -145,13 +144,6 @@ export function SettingsHubView({
       return (
         <Suspense fallback={null}>
           <ReasonCodesPanel />
-        </Suspense>
-      );
-    }
-    if (section === "rollout") {
-      return (
-        <Suspense fallback={null}>
-          <RolloutPanel />
         </Suspense>
       );
     }

@@ -156,9 +156,11 @@ test("the inbox keeps its lower pane through a chip's empty read and the way bac
     await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(0);
     await page.locator("#inbox-chip-scheduled").click();
     await expect.poll(() => page.locator('[role="grid"] tbody tr').count()).toBe(2);
-    const strips = await page.evaluate(() => (window as unknown as { __frames: { key: string }[] }).__frames.map(frame => frame.key.split("|")[0]));
-    expect(new Set(strips.filter(Boolean)).size).toBe(1);
-    expect(strips.slice(strips.findIndex(Boolean)).filter(place => !place)).toEqual([]);
+    const frames = await page.evaluate(() => (window as unknown as { __frames: { at: number; key: string }[] }).__frames);
+    const strips = frames.map(frame => frame.key.split("|")[0]);
+    // A rare second strip place under heavy load has not reproduced on demand; the frames say which place changed when.
+    expect(new Set(strips.filter(Boolean)).size, JSON.stringify(frames)).toBe(1);
+    expect(strips.slice(strips.findIndex(Boolean)).filter(place => !place), JSON.stringify(frames)).toEqual([]);
   } finally {
     await page.unroute("**/api/v1/**");
   }

@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { realpathSync } from "node:fs";
+import { dirname } from "node:path";
+import { afterAll, beforeAll, test } from "vitest";
+import { expect as element } from "@playwright/test";
+import { createServer, type ViteDevServer } from "vite";
+import type { components } from "@console/api/schema";
+import { loadCatalog, t } from "@console/i18n";
+import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Browser, type Page, platformFromAddress } from "../../../lib/browser-test";
+
+const [fixture] = Object.values(import.meta.glob<string>("./day-console-view.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
+const marks = { blocking: 1, decision: 0, info: 0 };
+const plan: components["schemas"]["AttendancePlan"] = { kind: "WORK", holiday_work: false, shift: { start: 540, end: 1080, breaks: [] } };
+const recognition = { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 };
+const LEE = "00000000-0000-4000-8000-000000000002";
+const entry: components["schemas"]["AttendanceEntry"] = {
+  id: "00000000-0000-4000-8000-0000000000e1", batch_id: "00000000-0000-4000-8000-0000000000b1", kind: "TIMES", segments: [{ start: 540, end: 1080 }],
+  source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-11-16T09:00:00Z", created_by_name: "Park",
+};
+const lee = { date: "2026-11-16", plan, marks: [], recognition, entry };
+// Kim has no record for the day, typed in place on the board; Lee's recorded day is opened and corrected in the pane.
+const board: components["schemas"]["AttendanceDayBoard"] = {
+  date: "2026-11-16", judged: true, marks,
+  ledger: { people: 2, no_schedule: 0, rest: 0, normal: 1, no_record: 1, pending: 0, missing_out: 0, absent: 0, outside: 0, trip: 0, late_or_early: 0 },
+  groups: [{ workplace_id: "00000000-0000-4000-8000-0000000000a1", name: "Head office", people: 2, normal: 1, no_schedule: 0, marks, hidden: 0, rows: [{
+    employee_id: "00000000-0000-4000-8000-000000000001", employee_number: "E-1", name: "Kim", own: false, month_state: { state: "OPEN" },
+    day: { date: "2026-11-16", plan, marks: ["NO_RECORD"], recognition },
+  }, { employee_id: LEE, employee_number: "E-2", name: "Lee", own: false, month_state: { state: "OPEN" }, day: lee }] }],
+};
+const leeMonth: components["schemas"]["AttendancePersonMonth"] = {
+  employee_id: LEE, employee_number: "E-2", name: "Lee", month: "2026-11", days: [lee], history: [], provisional: false, month_state: { state: "OPEN" },
+  totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
+};
+
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+beforeAll(async () => {
+  await loadCatalog("ko");
+  server = await createServer({ configFile: false, cacheDir: ".cache/vite-day-console-test", logLevel: "error",
+    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/features/attendance/ui/day-console-view.browser-fixture.tsx"] },
+    resolve: { dedupe: ["react", "react-dom"] },
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
+  });
+  await server.listen();
+  browser = await browserEngine().launch();
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await platformFromAddress(page);
+  await page.route("**/api/v1/**", route => route.fulfill({ status: 404, json: { code: "not_found" } }));
+  await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: board }));
+  await page.route(`**/api/v1/attendance/people/${LEE}/month?*`, route => route.fulfill({ json: leeMonth }));
+  await page.route("**/day-console-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Day board</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
+}, 60_000);
+afterAll(async () => { await browser?.close(); await server?.close(); });
+
+// The save takes Command or Control, as the month grid's does; its cap names the key this system's keyboard has.
+test.each([{ platform: "Win32", cap: "Ctrl+S", chord: "Control+s" }, { platform: "MacIntel", cap: "⌘S", chord: "Meta+s" }])("on $platform the day board's save shows $cap, announces its chord, and the chord opens the save pane from the typed day", async ({ platform, cap, chord }) => {
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=${platform}`, field);
+  await field.fill("9-18");
+  const save = page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true });
+  await element(save.locator("kbd")).toHaveText(cap);
+  // The cap is hidden from assistive technology, so the button names its chord itself.
+  await element(save).toHaveAttribute("aria-keyshortcuts", "Meta+S Control+S");
+  await page.keyboard.press(chord);
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toBeVisible();
+}, 60_000);
+
+// The record pane is not a dialog, so the page-wide chord would otherwise swap a half-typed correction for the save pane.
+test("the save chord pressed inside a correction leaves the correction and its typed text in place", async () => {
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field);
+  await field.fill("9-18");
+  await page.getByRole("button", { name: t("attendanceRecords.board.open"), exact: true }).click();
+  await page.getByRole("button", { name: t("attendanceRecords.day.correct"), exact: true }).click();
+  const after = page.getByRole("textbox", { name: t("attendanceRecords.correct.after") });
+  const reason = page.getByRole("textbox", { name: t("attendanceRecords.correct.reason") });
+  await after.fill("9-19");
+  await reason.fill("Clock-out written on the paper sheet");
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toHaveCount(0);
+  await element(after).toHaveValue("9-19");
+  await element(reason).toHaveValue("Clock-out written on the paper sheet");
+  // The form's own back, after the pane head's: it returns the pane to the day without asking about the typed text.
+  await page.getByRole("button", { name: t("attendanceRecords.back"), exact: true }).last().click();
+  // From the pane's day view the chord still does nothing; from the board it opens the save pane.
+  await page.getByRole("button", { name: t("attendanceRecords.day.correct"), exact: true }).focus();
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toHaveCount(0);
+  await field.focus();
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toBeVisible();
+}, 60_000);
+
+// With nothing typed there is nothing to save, so the chord opens no save pane.
+test("the save chord pressed before any day is typed opens no save pane", async () => {
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field);
+  await field.focus();
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 0 }), exact: true })).toHaveCount(0);
+}, 60_000);
+
+// Focus can leave the pane for the board while a correction stays open; the chord must neither swap it for the save pane nor reach the browser's own Save.
+test("the save chord pressed on the board while a correction is open keeps the correction and is never the browser's Save", async () => {
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field);
+  await field.fill("9-18");
+  await page.getByRole("button", { name: t("attendanceRecords.board.open"), exact: true }).click();
+  await page.getByRole("button", { name: t("attendanceRecords.day.correct"), exact: true }).click();
+  const reason = page.getByRole("textbox", { name: t("attendanceRecords.correct.reason") });
+  await reason.fill("Clock-out written on the paper sheet");
+  await field.click();
+  await page.evaluate(() => window.addEventListener("keydown", e => { document.body.dataset.prevented = String(e.defaultPrevented); }));
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toHaveCount(0);
+  await element(reason).toHaveValue("Clock-out written on the paper sheet");
+  await element(page.locator("body")).toHaveAttribute("data-prevented", "true");
+}, 60_000);

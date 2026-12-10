@@ -119,6 +119,16 @@ test("OPERATING uses one group in board order with distinct icons and no standal
   expect(top(tenantNav(admin, routes, true, context()))).toHaveLength(6);
 });
 
+test("the notification center enters the bar only when released and served, and stays out of setup", () => {
+  const released = new Set(["notification-center"]);
+  const served = ["served_notification_center"] as const;
+  expect(top(tenantNav(admin, routes, false, { ...live(), served }))).not.toContain("/notifications");
+  expect(top(tenantNav(admin, routes, false, { ...live(), releases: released }))).not.toContain("/notifications");
+  expect(top(tenantNav(admin, routes, false, { ...live(), served, releases: released })))
+    .toEqual(["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/notifications", "/settings"]);
+  expect(top(tenantNav(admin, routes, false, { ...live("SETUP"), served, releases: released }))).not.toContain("/notifications");
+});
+
 test.each([{ targets: undefined }, { targets: [] }, { targets: ["/org", "/people", "/access"] }])("a no-grant SETUP account sees only home with targets $targets", ({ targets }) => {
   const held = { is_ops: false, entries: [] } as unknown as AccessEffective;
   expect(top(menu("/", "SETUP", targets, held))).toEqual(["/"]);
@@ -144,6 +154,20 @@ test.each([
   expect(entries.every(l => !("children" in l))).toBe(true);
   expect(activeLink(pathname, entries)).toBe(current);
   expect(top(menu(pathname))).toEqual(top(menu()));
+});
+
+test.each([
+  ["/access", "/access"],
+  ["/access/roles", "/access"],
+  ["/access/roles/new", "/access"],
+  ["/people/requests", "/"],
+  ["/people/period-locks", "/settings"],
+  ["/settings/company-domain", "/settings"],
+  ["/org/entities/new", "/org"],
+])("in SETUP, %s lights %s while Access and Settings share the bar", (pathname, current) => {
+  const entries = menu(pathname, "SETUP", ["/org", "/people", "/access", "/settings/company-domain"]).flatMap(g => g.links);
+  expect(entries.map(l => l.to)).toEqual(["/", "/people", "/org", "/access", "/settings"]);
+  expect(activeLink(pathname, entries)).toBe(current);
 });
 
 test("a no-grant requester reaches requests under home without a standalone requests bar entry", () => {

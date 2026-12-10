@@ -73,21 +73,13 @@ test('platform workflow separates signed runtime image SBOM from workspace sourc
 
   // Signed runtime image SBOM contains ONLY the two shipped native container images.
   assert.match(publishImage, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-amd64\.json \.tmp\/sbom-arm64\.json \.tmp\/sbom\.json/);
-  assert.doesNotMatch(publishImage, /sbom\.mjs[^\n]*(?:sbom-rust|sbom-npm)[^\n]*\.tmp\/sbom\.json/);
-
-  // Workspace lockfiles are cataloged separately into .tmp/source-sbom.json and uploaded as a separate artifact.
-  assert.match(publishImage, /syft "file:backend\/Cargo\.lock" -o spdx-json=\.tmp\/sbom-rust\.json/);
-  assert.match(publishImage, /syft "file:package-lock\.json" -o spdx-json=\.tmp\/sbom-npm\.json/);
-  assert.match(publishImage, /node deploy\/ci\/sbom\.mjs \.tmp\/sbom-rust\.json \.tmp\/sbom-npm\.json \.tmp\/source-sbom\.json/);
+  // Workspace lockfiles carry build and test dependencies; ci.yml's supply-chain job audits them instead.
+  assert.doesNotMatch(publishImage, /Cargo\.lock|package-lock\.json/);
 
   const attestStep = publishSteps.find(step => step.uses?.startsWith('actions/attest-sbom@'));
   assert.equal(attestStep.with['sbom-path'], '.tmp/sbom.json');
-  const uploadSourceSbom = publishSteps.find(step => step.uses?.startsWith('actions/upload-artifact@') && step.with?.name === 'source-sbom');
-  assert.ok(uploadSourceSbom, 'publish job must upload .tmp/source-sbom.json as a separate source-sbom artifact');
-  assert.equal(uploadSourceSbom.with.path, '.tmp/source-sbom.json');
   const artifactStep = publishSteps.find(step => step.id === 'artifact').run;
   assert.match(artifactStep, /cp \.tmp\/sbom\.json \.tmp\/bundle\/image-sbom\.json/);
-  assert.doesNotMatch(artifactStep, /source-sbom\.json/);
 
   const scan = workflow.jobs.scan;
   assert.ok(scan, 'platform.yml must define the image vulnerability scan job');
@@ -102,7 +94,7 @@ test('platform workflow separates signed runtime image SBOM from workspace sourc
   assert.doesNotMatch(runtimeScanStep.run, /Cargo\.lock|package-lock\.json/);
 
   const sourceScanStep = scan.steps.find(step => step.run?.includes('grype "sbom:.tmp/sbom/source.json"'));
-  assert.equal(sourceScanStep, undefined, 'source lockfiles are scanned by npm audit and cargo deny/audit, not merge_group grype');
+  assert.equal(sourceScanStep, undefined, "source lockfiles are audited by ci.yml's supply-chain job (npm audit, cargo deny and cargo audit), not by grype");
 
   const dir = mkdtempSync(join(tmpdir(), 'candidate-scan-'));
   try {

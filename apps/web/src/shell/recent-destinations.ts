@@ -24,7 +24,7 @@ export function recordRecentDestination(rawPath: string, rawLabel: string): void
   destinations = [{ path, label }, ...destinations.filter(x => x.path !== path)].slice(0, 5);
 }
 
-/** Clears in-memory recent destinations (used when switching accounts or in tests). */
+/** Clears in-memory recent destinations: on sign-out, when another account signs in, and in tests. */
 export function clearRecentDestinations(): void {
   destinations = [];
 }
