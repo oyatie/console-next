@@ -67,18 +67,17 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
     drafts > 0 && t("attendanceRecords.toolbar.unsaved", { count: drafts, refused: 0 }),
     note,
     store.problem && t(`attendanceRecords.drafts.${store.problem}`),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  ].filter(Boolean).join(" · ");
   const saveWhy = !online ? t("attendanceRecords.save.offline") : null;
+  const saveOffered = drafts > 0 && !board.error;
   const empty = board.data?.ledger.people === 0;
   const filterValue = search.unscheduled ? "unscheduled" : search.issues ? "issues" : "all";
   const modeValue = search.detail ? "detail" : "simple";
 
   const saveButton = <Button size="sm" variant="primary" className={s.nowrap} aria-keyshortcuts="Meta+S Control+S" onClick={() => setSave(true)}>{t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} /></Button>;
-  // Bound only while the save is offered and no correction is open, and never from the record pane, so it drops no typing.
-  useKeys(!empty && drafts > 0 && !board.error && !saveWhy && (!open || open.mode === "view") ? {
-    "attendanceDay.save": e => { if (!(e.target instanceof Element && e.target.closest('[data-pane="record"]'))) setSave(true); },
+  // Held while the button and its cap show, so the browser's Save never opens; it saves only from the board with no correction open.
+  useKeys(!empty && saveOffered && !saveWhy ? {
+    "attendanceDay.save": e => { if ((!open || open.mode === "view") && !(e.target instanceof Element && e.target.closest('[data-pane="record"]'))) setSave(true); },
   } : {});
 
   const phaseLine = useAttendancePhaseLine();
@@ -133,7 +132,7 @@ export function DayConsoleView({ baseline }: { baseline: () => React.ReactNode }
         ) : undefined,
         actions: !empty ? (
           <div className={s.scheduleTools}>
-            {drafts > 0 && !board.error ? (
+            {saveOffered ? (
               saveWhy ? (
                 <DisabledReason reason={saveWhy} control={p => <Button {...p} size="sm" variant="primary" className={s.nowrap}>{t("attendanceRecords.toolbar.save")}</Button>} />
               ) : (

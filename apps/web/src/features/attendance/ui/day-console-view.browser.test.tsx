@@ -91,3 +91,29 @@ test("the save chord pressed inside a correction leaves the correction and its t
   await page.keyboard.press("Control+s");
   await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toBeVisible();
 }, 60_000);
+
+// With nothing typed there is nothing to save, so the chord opens no save pane.
+test("the save chord pressed before any day is typed opens no save pane", async () => {
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field);
+  await field.focus();
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 0 }), exact: true })).toHaveCount(0);
+}, 60_000);
+
+// Focus can leave the pane for the board while a correction stays open; the chord must neither swap it for the save pane nor reach the browser's own Save.
+test("the save chord pressed on the board while a correction is open keeps the correction and is never the browser's Save", async () => {
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field);
+  await field.fill("9-18");
+  await page.getByRole("button", { name: t("attendanceRecords.board.open"), exact: true }).click();
+  await page.getByRole("button", { name: t("attendanceRecords.day.correct"), exact: true }).click();
+  const reason = page.getByRole("textbox", { name: t("attendanceRecords.correct.reason") });
+  await reason.fill("Clock-out written on the paper sheet");
+  await field.click();
+  await page.evaluate(() => window.addEventListener("keydown", e => { document.body.dataset.prevented = String(e.defaultPrevented); }));
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toHaveCount(0);
+  await element(reason).toHaveValue("Clock-out written on the paper sheet");
+  await element(page.locator("body")).toHaveAttribute("data-prevented", "true");
+}, 60_000);
