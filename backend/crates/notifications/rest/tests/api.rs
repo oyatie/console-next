@@ -52,18 +52,9 @@ async fn notifications_rest_is_recipient_scoped(pool: PgPool) {
             .await
             .expect("emit to B");
 
-        let verifier = JwtVerifier::from_es256_public_pem(
-            JwtSettings {
-                issuer: TEST_ISSUER.to_owned(),
-                audience: TEST_AUDIENCE.to_owned(),
-                access_token_ttl: Duration::minutes(15),
-            },
-            public_key_pem.as_bytes(),
-        )
-        .unwrap();
         let service = router(NotificationRestState::new(
             PgNotificationStore::new(runtime_role_pool(&pool).await),
-            Some(verifier),
+            Some(test_verifier(&public_key_pem)),
         ));
         let token_a = issue_token(
             &pool,
@@ -199,6 +190,18 @@ async fn notifications_rest_is_recipient_scoped(pool: PgPool) {
     .await;
 }
 
+fn test_verifier(public_key_pem: &str) -> JwtVerifier {
+    JwtVerifier::from_es256_public_pem(
+        JwtSettings {
+            issuer: TEST_ISSUER.to_owned(),
+            audience: TEST_AUDIENCE.to_owned(),
+            access_token_ttl: Duration::minutes(15),
+        },
+        public_key_pem.as_bytes(),
+    )
+    .unwrap()
+}
+
 fn emit_to(recipient: UserId) -> EmitNotificationCommand {
     EmitNotificationCommand {
         actor: None,
@@ -323,6 +326,11 @@ async fn seed_user(pool: &PgPool, user_id: UserId, name: &str) {
     })
     .await
     .unwrap();
+    sqlx::query("INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) VALUES ($1, 'notifications', true, 'test-notifications') ON CONFLICT DO NOTHING")
+        .bind(OrgId::one().as_uuid())
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 /// Routing surfaces over the real router: by-object grouping, the unread
@@ -384,18 +392,9 @@ async fn notification_routing_rest_is_recipient_scoped(pool: PgPool) {
             .await
             .expect("emit B 결재");
 
-        let verifier = JwtVerifier::from_es256_public_pem(
-            JwtSettings {
-                issuer: TEST_ISSUER.to_owned(),
-                audience: TEST_AUDIENCE.to_owned(),
-                access_token_ttl: Duration::minutes(15),
-            },
-            public_key_pem.as_bytes(),
-        )
-        .unwrap();
         let service = router(NotificationRestState::new(
             PgNotificationStore::new(runtime_role_pool(&pool).await),
-            Some(verifier),
+            Some(test_verifier(&public_key_pem)),
         ));
         let token_a = issue_token(
             &pool,

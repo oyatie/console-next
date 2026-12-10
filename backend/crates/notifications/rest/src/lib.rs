@@ -12,11 +12,13 @@ mod templates;
 pub use openapi::OPENAPI_FRAGMENT;
 use principal::principal_from_headers;
 
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
-use axum::{Json, Router};
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{delete, get, post},
+};
 use console_kernel_core::{KernelError, NotificationId, TraceContext};
 use console_notifications_adapter_postgres::{PgNotificationError, PgNotificationStore};
 use console_notifications_application::{
@@ -30,7 +32,7 @@ use console_notifications_domain::{
 };
 use console_platform_auth::JwtVerifier;
 use console_platform_authz::Principal;
-use console_platform_request_context::RequestContextError;
+use console_platform_request_context::{RequestContextError, tenant_module::TenantModule};
 use serde::{Deserialize, Serialize};
 
 pub const ME_NOTIFICATIONS_PATH: &str = "/api/v1/me/notifications";
@@ -92,6 +94,7 @@ pub fn router(state: NotificationRestState) -> Router {
         .route(ME_NOTIFICATION_POLICY_PATH_TEMPLATE, delete(delete_policy))
         .with_state(state);
     console_platform_request_context::with_request_context(router, verifier, pool)
+        .layer(axum::Extension(TenantModule::Notifications))
 }
 
 #[derive(Debug, Deserialize)]
@@ -315,17 +318,6 @@ async fn delete_policy(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-#[derive(Debug, Serialize)]
-struct ErrorBody {
-    error: ErrorPayload,
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorPayload {
-    code: &'static str,
-    message: String,
-}
-
 #[derive(Debug)]
 struct RestError {
     status: StatusCode,
@@ -374,18 +366,26 @@ impl RestError {
     }
 }
 
+#[derive(Debug, Serialize)]
+struct ErrorBody<'a> {
+    error: ErrorPayload<'a>,
+}
+
+#[derive(Debug, Serialize)]
+struct ErrorPayload<'a> {
+    code: &'a str,
+    message: String,
+}
+
 impl IntoResponse for RestError {
     fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(ErrorBody {
-                error: ErrorPayload {
-                    code: self.code,
-                    message: self.message,
-                },
-            }),
-        )
-            .into_response()
+        let body = ErrorBody {
+            error: ErrorPayload {
+                code: self.code,
+                message: self.message,
+            },
+        };
+        (self.status, Json(body)).into_response()
     }
 }
 

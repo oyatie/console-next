@@ -178,6 +178,14 @@ async fn send_language(
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn notices_are_localized_on_flat_grouped_and_mark_read_responses(pool: PgPool) {
     let mut w = world(&pool).await;
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \
+         VALUES ($1, 'notifications', true, 'test-notifications') ON CONFLICT DO NOTHING",
+    )
+    .bind(w.org.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
     let keys = Keys::generate();
     let token = keys.token(&pool, w.actor, w.org, &["SUPER_ADMIN"]).await;
     let body = command(&pool, &mut w).await;
