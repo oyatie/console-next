@@ -41,16 +41,17 @@ test("a cached refusal settles arrival without asking the refused read again", a
 
 test("a reader that joins late leaves a refused read refused, where turning enabled on would ask again", async () => {
   const refused = new ApiError(403, "forbidden", "refused", [], undefined, false);
+  const settings = get("/api/v1/settings");
   for (const late of ["joinLate", "enabled"] as const) {
     const client = new QueryClient({ defaultOptions: { queries: { ...queryDefaults, retry: false } } });
     const queryFn = vi.fn(async () => { throw refused; });
-    const screen = new QueryObserver(client, { queryKey: ["/api/v1/settings", null], queryFn });
+    const screen = new QueryObserver(client, { ...settings, queryFn });
     const stop = screen.subscribe(() => {});
     await vi.waitFor(() => expect(screen.getCurrentResult().isError).toBe(true));
     const gate = (on: boolean) => late === "joinLate" ? joinLate(on) : on;
-    const shell = new QueryObserver(client, { queryKey: ["/api/v1/settings", null], queryFn, enabled: gate(false) });
+    const shell = new QueryObserver(client, { ...settings, queryFn, enabled: gate(false) });
     const leave = shell.subscribe(() => {});
-    shell.setOptions({ queryKey: ["/api/v1/settings", null], queryFn, enabled: gate(true) });
+    shell.setOptions({ ...settings, queryFn, enabled: gate(true) });
     await new Promise(resolve => setTimeout(resolve, 0));
     // TanStack refetches a failed read when enabled turns on, skipping retryOnMount, and puts it back to pending.
     expect(queryFn).toHaveBeenCalledTimes(late === "joinLate" ? 1 : 2);
@@ -62,15 +63,16 @@ test("a reader that joins late leaves a refused read refused, where turning enab
 
 test("a reader that joins late still starts a read nobody has asked for, and refreshes one that has an answer", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { ...queryDefaults, retry: false } } });
+  const workspace = get("/api/v1/me/workspace");
   const queryFn = vi.fn(async () => ({ items: [] }));
-  const shell = new QueryObserver(client, { queryKey: ["/api/v1/me/workspace", null], queryFn, enabled: joinLate(false) });
+  const shell = new QueryObserver(client, { ...workspace, queryFn, enabled: joinLate(false) });
   const leave = shell.subscribe(() => {});
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(queryFn).not.toHaveBeenCalled();
-  shell.setOptions({ queryKey: ["/api/v1/me/workspace", null], queryFn, enabled: joinLate(true) });
+  shell.setOptions({ ...workspace, queryFn, enabled: joinLate(true) });
   await vi.waitFor(() => expect(shell.getCurrentResult().isSuccess).toBe(true));
-  shell.setOptions({ queryKey: ["/api/v1/me/workspace", null], queryFn, enabled: joinLate(false) });
-  shell.setOptions({ queryKey: ["/api/v1/me/workspace", null], queryFn, enabled: joinLate(true) });
+  shell.setOptions({ ...workspace, queryFn, enabled: joinLate(false) });
+  shell.setOptions({ ...workspace, queryFn, enabled: joinLate(true) });
   await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
   expect(shell.getCurrentResult().status).toBe("success");
   leave();
