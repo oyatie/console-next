@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { execFileSync } from "node:child_process";
 import { expect, type Browser } from "@playwright/test";
-import { readDevSecrets } from "../../scripts/dev-secrets";
-import { PORTS } from "../slot";
 import type { components } from "@console/api";
+import { t } from "@console/i18n";
 import { go, registerEmployee, routeReady } from "../flows";
 import { atPhoneWidth, expectAxe, fits } from "../a11y";
 import { SETUP_DEPARTMENT, setupCompany, startOperations } from "../setup-flows";
@@ -20,21 +18,13 @@ export async function soleHolderJourney(browser: Browser) {
   await registerEmployee(admin, { name: "운영 담당자", unit: SETUP_DEPARTMENT });
   const employee = new URL(admin.url()).pathname.split("/").pop()!;
   await expect.poll(token).not.toBe("");
-  const claims = JSON.parse(Buffer.from(token().split(".")[1]!, "base64url").toString()) as { sub: string; org: string };
-  // shortcut: self-binding is deliberately forbidden; replace this identity precondition when governed bootstrap binding is available.
-  const linked = execFileSync("psql", ["-X", "-q", "-A", "-t", "--set", "ON_ERROR_STOP=1",
-    "--set", `org=${claims.org}`, "--set", `actor=${claims.sub}`, "--set", `employee=${employee}`, "--dbname", "console_dev"], {
-    env: { ...process.env, PGHOST: "127.0.0.1", PGPORT: String(PORTS.pg), PGUSER: "console_app", PGPASSWORD: readDevSecrets().postgresAppPassword },
-    input: `BEGIN;
-SELECT set_config('app.current_org', :'org', true);
-UPDATE users u SET employee_id=e.id, person_id=b.person_id
-FROM employees e JOIN employee_person_bindings b ON b.org_id=e.org_id AND b.employee_id=e.id
-WHERE u.org_id=current_setting('app.current_org')::uuid AND u.id=:'actor'::uuid
-  AND u.is_tenant_ops AND u.employee_id IS NULL AND e.org_id=u.org_id AND e.id=:'employee'::uuid
-RETURNING u.id;
-COMMIT;`, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
-  });
-  expect(linked.trim().split("\n").at(-1)).toBe(claims.sub);
+  // The sole operator links their own account through the governed self-binding, before go-live closes it.
+  await go(admin, `/people/${employee}?tab=access`);
+  await admin.getByRole("textbox", { name: t("people.account.confirmName", { name: "운영 담당자" }) }).fill("운영 담당자");
+  const linked = admin.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/v1/users/me/employee-link");
+  await admin.getByRole("button", { name: t("uiOverrideSheet.stepUp", { action: t("people.account.ownLink") }), exact: true }).click();
+  expect((await linked).status()).toBe(201);
+  await expect(admin.getByText(t("people.account.selfAttested"), { exact: true })).toBeVisible();
   const api = apiOf(admin, token);
   let sent: { body: components["schemas"]["OrgChangeDecisionRequest"]; key: string } | undefined;
   // Observe the envelope before streamed request bodies are released; every command reaches the real backend.
@@ -81,10 +71,17 @@ COMMIT;`, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
   await open.click();
   const dialog = admin.getByRole("dialog", { name: "단독 예외 처리", exact: true });
   const commit = dialog.getByRole("button", { name: "패스키로 확인하고 조직 변경 승인", exact: true });
+  // Each decision states what the fallback means before the passkey; the server refuses it otherwise.
+  const acknowledge = async (notices: number) => {
+    const check = dialog.getByRole("checkbox", { name: t("orgChange.sole.acknowledge", { count: notices }), exact: true });
+    await expect(commit).toBeDisabled();
+    await check.check();
+  };
   const changed = await api("/settings/review.sole_holder_exception.due", "POST", { value: reviewDays, reason_code: "POLICY_REVIEW" });
   expect(changed.status(), await changed.text()).toBe(201);
   const stale = admin.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(`/approval-steps/${steps[0]}/decision`));
   const refreshed = admin.waitForResponse(r => r.request().method() === "GET" && new URL(r.url()).pathname === `/api/v1/org-changes/${detail.id}`);
+  await acknowledge(detail.sole_holder_decision!.notice_count);
   await commit.click();
   const refused = await stale;
   expect(refused.status()).toBe(409);
@@ -114,11 +111,12 @@ COMMIT;`, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
       await expectAxe(admin, "sole-holder consent");
     });
     const decided = admin.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith(`/approval-steps/${step}/decision`));
+    if (index > 0) await acknowledge(offer.notice_count);
     await commit.click();
     const response = await decided;
     expect(response.status(), await response.text()).toBe(200);
     const body = sent!.body;
-    expect(body).toMatchObject({ decision: "APPROVED", expected_version: offer.expected_version,
+    expect(body).toMatchObject({ decision: "APPROVED", expected_version: offer.expected_version, sole_holder_acknowledged: true,
       step_up: { binding: { action_kind: "EXCEPTION_DECIDE", object_id: detail.id,
         reason_key: "passkey_step_up_exception_decide", replay_attempt: null, payload_hash: offer.payload_hash } } });
     expect(body).not.toHaveProperty("through_step");
