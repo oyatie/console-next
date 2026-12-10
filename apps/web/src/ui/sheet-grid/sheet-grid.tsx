@@ -113,7 +113,10 @@ export function SheetGrid<R>({
     const box = rectIn(selection, axes) ?? { top: r, bottom: r, left: c, right: c };
     for (let ri = box.top; ri <= box.bottom; ri++) for (let ci = box.left; ci <= box.right; ci++) if (!columns[ci]!.cell(rows[ri]!, ri).readOnly) onCell(rows[ri]!, ci, "");
   };
-  const begin = (r: number, c: number, text: string) => {
+  // A masked cell opened to be retyped keeps its value when left empty: Backspace or Delete is what clears it.
+  const retyping = useRef(false);
+  const begin = (r: number, c: number, text: string, retype?: boolean) => {
+    retyping.current = Boolean(retype);
     const el = input.current;
     if (el) {
       el.value = text;
@@ -130,9 +133,10 @@ export function SheetGrid<R>({
     enterAfterIme.current = false;
     if (was && el) {
       const options = pickable(columns[was.c]!, el.value);
-      if (commit) onCell(rows[was.r]!, was.c, choice ?? (options.length ? options[Math.min(opt, options.length - 1)]! : el.value));
+      if (commit && !(retyping.current && el.value === "")) onCell(rows[was.r]!, was.c, choice ?? (options.length ? options[Math.min(opt, options.length - 1)]! : el.value));
       el.value = "";
     }
+    retyping.current = false;
     setEditing(null);
     setTyped("");
     if (to) move(to.r, to.c);
@@ -186,7 +190,7 @@ export function SheetGrid<R>({
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") return (e.preventDefault(), fillDown());
     const cell = columns[c]!.cell(rows[r]!, r);
     if (!cell.readOnly && e.key === "Enter" && cell.suggestion) return (e.preventDefault(), onCell(rows[r]!, c, cell.suggestion.value));
-    if (!cell.readOnly && (e.key === "F2" || e.key === "Enter")) return (e.preventDefault(), begin(r, c, columns[c]!.options?.length || columns[c]!.blankEdit ? "" : cell.value));
+    if (!cell.readOnly && (e.key === "F2" || e.key === "Enter")) return (e.preventDefault(), begin(r, c, columns[c]!.options?.length || columns[c]!.blankEdit ? "" : cell.value, columns[c]!.blankEdit));
     if (e.key === "Backspace") return (e.preventDefault(), cell.readOnly ? undefined : begin(r, c, ""));
     if (e.key === "Delete") return (e.preventDefault(), clear(r, c));
   };
@@ -266,7 +270,7 @@ export function SheetGrid<R>({
                   data-changed={changed || undefined} data-bad={bad || undefined} data-editing={isEditing || undefined} data-readonly={cell.readOnly || undefined}
                   onPaste={(e) => paste(e, r, c)}
                   onFocus={(e) => e.target === e.currentTarget && (same(active, r, c) ? input.current?.focus() : setActive({ r, c }))}
-                  onDoubleClick={() => (same(active, r, c) && !cell.readOnly ? begin(r, c, f.blankEdit ? "" : cell.value) : undefined)}
+                  onDoubleClick={() => (same(active, r, c) && !cell.readOnly ? begin(r, c, f.blankEdit ? "" : cell.value, f.blankEdit) : undefined)}
                   onPointerDown={(e) => {
                     const next = rangeAt(rowKey(row), f.key);
                     setRange(e.shiftKey && selection && rect ? { anchor: selection.anchor, focus: next.focus } : next);
