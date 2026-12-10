@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useId } from "react";
 import { t } from "@console/i18n";
+import { ToggleButton } from "../../../ui/button/button";
 import { Button } from "../../../ui/button/button-base";
 import { TextInput } from "../../../ui/field/text-input";
 import { NumberField } from "../../../ui/number-field/number-field";
@@ -11,6 +13,7 @@ import type {
   ApprovalStepKind,
   CoHeadRule,
 } from "../api";
+import { ApproverPick } from "./approver-pick";
 import s from "./settings-hub.module.css";
 
 export type DraftStep = ApprovalPolicyStepInput & { localId: string };
@@ -42,6 +45,7 @@ export function ApprovalPolicyStepsTable({
   onMoveStep: (index: number, delta: -1 | 1) => void;
   onRemoveStep: (localId: string) => void;
 }) {
+  const grantHelpId = useId();
   const stepKindOptions: SelectOption[] = STEP_KINDS.map((kind) => ({
     id: kind,
     label: t(`settingsHub.approvalPolicy.stepKind.${kind}`),
@@ -60,155 +64,161 @@ export function ApprovalPolicyStepsTable({
   }
 
   return (
-    <Table<DraftStep>
-      label={t("settingsHub.approvalPolicy.stepsTitle")}
-      rows={[...steps]}
-      rowId={(step) => step.localId}
-      density="compact"
-      mobileLayout="compact"
-      columns={[
-        {
-          header: t("settingsHub.approvalPolicy.stepOrderCol"),
-          card: "title",
-          cell: (step) => <bdi>{formatStepOrder(step.step_order)}</bdi>,
-        },
-        {
-          header: t("settingsHub.approvalPolicy.stepKindCol"),
-          card: "status",
-          cell: (step) => (
-            <SelectField
-              label={t("settingsHub.approvalPolicy.stepKindCol")}
-              hideLabel
-              options={stepKindOptions}
-              value={step.step_kind}
-              onChange={(next) => {
-                if (canManage && (STEP_KINDS as readonly string[]).includes(next)) {
-                  onPatchStep(step.localId, { step_kind: next as ApprovalStepKind });
-                }
-              }}
-              placeholder={t("settingsHub.approvalPolicy.stepKindCol")}
-            />
-          ),
-        },
-        {
-          header: t("settingsHub.approvalPolicy.resolverCol"),
-          card: "fact",
-          cell: (step) => (
-            <SelectField
-              label={t("settingsHub.approvalPolicy.resolverCol")}
-              hideLabel
-              options={resolverOptions}
-              value={step.resolver_kind}
-              onChange={(next) => {
-                if (canManage && (RESOLVER_KINDS as readonly string[]).includes(next)) {
-                  const resolver = next as ApprovalResolverKind;
-                  onPatchStep(step.localId, {
-                    resolver_kind: resolver,
-                    role_key: resolver === "GRANT_HOLDER" ? (step.role_key ?? "") : null,
-                    user_id: resolver === "NAMED_USER" ? (step.user_id ?? "") : null,
-                  });
-                }
-              }}
-              placeholder={t("settingsHub.approvalPolicy.resolverCol")}
-            />
-          ),
-        },
-        {
-          header: t("settingsHub.approvalPolicy.targetCol"),
-          card: "fact",
-          cell: (step) =>
-            step.resolver_kind === "GRANT_HOLDER" ? (
-              <TextInput
-                aria-label={t("settingsHub.approvalPolicy.grantKeyPlaceholder")}
-                placeholder={t("settingsHub.approvalPolicy.grantKeyPlaceholder")}
-                disabled={!canManage}
-                value={step.role_key ?? ""}
-                onChange={(e) => onPatchStep(step.localId, { role_key: e.target.value })}
-              />
-            ) : step.resolver_kind === "NAMED_USER" ? (
-              <TextInput
-                aria-label={t("settingsHub.approvalPolicy.userIdPlaceholder")}
-                placeholder={t("settingsHub.approvalPolicy.userIdPlaceholder")}
-                disabled={!canManage}
-                value={step.user_id ?? ""}
-                onChange={(e) => onPatchStep(step.localId, { user_id: e.target.value })}
-              />
-            ) : (
-              <bdi>—</bdi>
-            ),
-        },
-        {
-          header: t("settingsHub.approvalPolicy.daysOverrideCol"),
-          card: "fact",
-          cell: (step) => (
-            <NumberField
-              aria-label={t("settingsHub.approvalPolicy.daysOverrideCol")}
-              variant="integer"
-              min={1}
-              max={30}
-              step={1}
-              useGrouping={false}
-              disabled={!canManage}
-              value={step.business_days_override ?? ""}
-              onChange={(raw, numeric) =>
-                onPatchStep(step.localId, {
-                  business_days_override: raw.trim() === "" ? null : numeric,
-                })
-              }
-            />
-          ),
-        },
-        {
-          header: t("settingsHub.approvalPolicy.headOptionsCol"),
-          card: "fact",
-          cell: (step) => (
-            <div className={s.chips}>
-              <Button
-                size="sm"
-                variant={step.allow_acting_head ? "secondary" : "ghost"}
-                aria-pressed={step.allow_acting_head}
-                disabled={!canManage}
-                onClick={() => onPatchStep(step.localId, { allow_acting_head: !step.allow_acting_head })}
-              >
-                {t("settingsHub.approvalPolicy.actingHead")}
-              </Button>
+    <>
+      {steps.some((step) => step.resolver_kind === "GRANT_HOLDER") && (
+        <div id={grantHelpId} className="muted"><bdi>{t("settingsHub.approvalPolicy.grantKeyHelp")}</bdi></div>
+      )}
+      <Table<DraftStep>
+        label={t("settingsHub.approvalPolicy.stepsTitle")}
+        rows={[...steps]}
+        rowId={(step) => step.localId}
+        density="compact"
+        mobileLayout="compact"
+        columns={[
+          {
+            header: t("settingsHub.approvalPolicy.stepOrderCol"),
+            card: "title",
+            cell: (step) => <bdi>{formatStepOrder(step.step_order)}</bdi>,
+          },
+          {
+            header: t("settingsHub.approvalPolicy.stepKindCol"),
+            card: "status",
+            cell: (step) => (
               <SelectField
-                label={t("settingsHub.approvalPolicy.headOptionsCol")}
+                label={t("settingsHub.approvalPolicy.stepKindCol")}
                 hideLabel
-                options={coHeadOptions}
-                value={step.co_head_rule}
+                options={stepKindOptions}
+                value={step.step_kind}
                 onChange={(next) => {
-                  if (canManage && (CO_HEAD_RULES as readonly string[]).includes(next)) {
-                    onPatchStep(step.localId, { co_head_rule: next as CoHeadRule });
+                  if (canManage && (STEP_KINDS as readonly string[]).includes(next)) {
+                    onPatchStep(step.localId, { step_kind: next as ApprovalStepKind });
                   }
                 }}
-                placeholder={t("settingsHub.approvalPolicy.headOptionsCol")}
+                placeholder={t("settingsHub.approvalPolicy.stepKindCol")}
               />
-            </div>
-          ),
-        },
-        {
-          header: t("settingsHub.reasons.actionsCol"),
-          type: "action",
-          card: "action",
-          cell: (step) => {
-            const idx = steps.findIndex((item) => item.localId === step.localId);
-            return (
-              <div className={s.actions}>
-                <Button size="sm" variant="ghost" disabled={!canManage || idx <= 0} onClick={() => onMoveStep(idx, -1)}>
-                  {t("settingsHub.approvalPolicy.moveUp")}
-                </Button>
-                <Button size="sm" variant="ghost" disabled={!canManage || idx >= steps.length - 1} onClick={() => onMoveStep(idx, 1)}>
-                  {t("settingsHub.approvalPolicy.moveDown")}
-                </Button>
-                <Button size="sm" variant="ghost" disabled={!canManage} onClick={() => onRemoveStep(step.localId)}>
-                  {t("settingsHub.approvalPolicy.removeStep")}
-                </Button>
-              </div>
-            );
+            ),
           },
-        },
-      ]}
-    />
+          {
+            header: t("settingsHub.approvalPolicy.resolverCol"),
+            card: "fact",
+            cell: (step) => (
+              <SelectField
+                label={t("settingsHub.approvalPolicy.resolverCol")}
+                hideLabel
+                options={resolverOptions}
+                value={step.resolver_kind}
+                onChange={(next) => {
+                  if (canManage && (RESOLVER_KINDS as readonly string[]).includes(next)) {
+                    const resolver = next as ApprovalResolverKind;
+                    onPatchStep(step.localId, {
+                      resolver_kind: resolver,
+                      role_key: resolver === "GRANT_HOLDER" ? (step.role_key ?? "") : null,
+                      user_id: resolver === "NAMED_USER" ? step.user_id : null,
+                    });
+                  }
+                }}
+                placeholder={t("settingsHub.approvalPolicy.resolverCol")}
+              />
+            ),
+          },
+          {
+            header: t("settingsHub.approvalPolicy.targetCol"),
+            card: "fact",
+            cell: (step) =>
+              step.resolver_kind === "GRANT_HOLDER" ? (
+                <TextInput
+                  aria-label={t("settingsHub.approvalPolicy.grantKeyLabel")}
+                  aria-describedby={grantHelpId}
+                  placeholder="org::approve"
+                  translate="no"
+                  disabled={!canManage}
+                  value={step.role_key ?? ""}
+                  onChange={(e) => onPatchStep(step.localId, { role_key: e.target.value })}
+                />
+              ) : step.resolver_kind === "NAMED_USER" ? (
+                <ApproverPick
+                  label={t("settingsHub.approvalPolicy.namedUserLabel")}
+                  hideLabel
+                  readOnly={!canManage}
+                  value={step.user_id || null}
+                  onChange={(id) => onPatchStep(step.localId, { user_id: id })}
+                />
+              ) : (
+                <bdi>—</bdi>
+              ),
+          },
+          {
+            header: t("settingsHub.approvalPolicy.daysOverrideCol"),
+            card: "fact",
+            cell: (step) => (
+              <NumberField
+                aria-label={t("settingsHub.approvalPolicy.daysOverrideCol")}
+                variant="integer"
+                min={1}
+                max={30}
+                step={1}
+                useGrouping={false}
+                disabled={!canManage}
+                value={step.business_days_override ?? ""}
+                onChange={(raw, numeric) =>
+                  onPatchStep(step.localId, {
+                    business_days_override: raw.trim() === "" ? null : numeric,
+                  })
+                }
+              />
+            ),
+          },
+          {
+            header: t("settingsHub.approvalPolicy.headOptionsCol"),
+            card: "fact",
+            cell: (step) => (
+              <div className={s.chips}>
+                <ToggleButton
+                  size="sm"
+                  pressed={step.allow_acting_head}
+                  disabled={!canManage}
+                  onClick={() => onPatchStep(step.localId, { allow_acting_head: !step.allow_acting_head })}
+                >
+                  {t("settingsHub.approvalPolicy.actingHead")}
+                </ToggleButton>
+                <SelectField
+                  label={t("settingsHub.approvalPolicy.headOptionsCol")}
+                  hideLabel
+                  options={coHeadOptions}
+                  value={step.co_head_rule}
+                  onChange={(next) => {
+                    if (canManage && (CO_HEAD_RULES as readonly string[]).includes(next)) {
+                      onPatchStep(step.localId, { co_head_rule: next as CoHeadRule });
+                    }
+                  }}
+                  placeholder={t("settingsHub.approvalPolicy.headOptionsCol")}
+                />
+              </div>
+            ),
+          },
+          {
+            header: t("settingsHub.reasons.actionsCol"),
+            type: "action",
+            card: "action",
+            cell: (step) => {
+              const idx = steps.findIndex((item) => item.localId === step.localId);
+              return (
+                <div className={s.actions}>
+                  <Button size="sm" variant="ghost" disabled={!canManage || idx <= 0} onClick={() => onMoveStep(idx, -1)}>
+                    {t("settingsHub.approvalPolicy.moveUp")}
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={!canManage || idx >= steps.length - 1} onClick={() => onMoveStep(idx, 1)}>
+                    {t("settingsHub.approvalPolicy.moveDown")}
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={!canManage} onClick={() => onRemoveStep(step.localId)}>
+                    {t("settingsHub.approvalPolicy.removeStep")}
+                  </Button>
+                </div>
+              );
+            },
+          },
+        ]}
+      />
+    </>
   );
 }

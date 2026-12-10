@@ -3,8 +3,10 @@ import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
+import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { useReleaseToggle } from "../../../lib/release-toggles";
+import { ToggleButton } from "../../../ui/button/button";
 import { Button } from "../../../ui/button/button-base";
 import { Card } from "../../../ui/card/card";
 import { NumberField } from "../../../ui/number-field/number-field";
@@ -14,11 +16,11 @@ import {
   APPROVAL_POLICIES_PATH,
   approvalPoliciesQuery,
   saveApprovalPolicy,
-  settingsApiError,
   type ApprovalDocClass,
   type ApprovalDueMode,
   type ApprovalPolicy,
 } from "../api";
+import { MAX_POLICY_STEPS } from "../domain/approval-rules";
 import { ApprovalPolicyStepsTable, type DraftStep } from "./approval-policy-steps-table";
 import s from "./settings-hub.module.css";
 
@@ -56,15 +58,10 @@ function reindexSteps(steps: DraftStep[]): DraftStep[] {
   return steps.map((step, idx) => ({ ...step, step_order: idx + 1 }));
 }
 
-function formatError(error: unknown): string | null {
-  if (!error) return null;
-  const apiErr = settingsApiError(error);
-  if (apiErr) {
-    const id = `settingsHub.error.${apiErr.code}`;
-    return isMessageId(id) ? t(id) : (apiErr.message || t("settingsHub.unknown"));
-  }
-  return error instanceof Error && error.message ? error.message : t("settingsHub.unknown");
-}
+const ownError = (code: string) => {
+  const id = `settingsHub.error.${code}`;
+  return isMessageId(id) ? t(id) : undefined;
+};
 
 function docClassLabel(docClass: ApprovalDocClass): string {
   const id = `settingsHub.approvalPolicy.docClass.${docClass}`;
@@ -76,7 +73,7 @@ export function ApprovalPoliciesPanel() {
   const q = useQuery({ ...approvalPoliciesQuery, enabled });
   if (!enabled) return null;
   return (
-    <QueryState q={q} inline own={() => t("settingsHub.unknown")}>
+    <QueryState q={q} inline own={ownError}>
       {(data) => <ApprovalPoliciesEditor items={data.items} canManage={data.can_manage} />}
     </QueryState>
   );
@@ -137,6 +134,7 @@ export function ApprovalPoliciesEditor({
   });
 
   const addStep = () => {
+    if (draft.steps.length >= MAX_POLICY_STEPS) return;
     const id = `new-step-${stepSeq}`;
     setStepSeq((n) => n + 1);
     updateDraft((prev) => ({
@@ -191,7 +189,6 @@ export function ApprovalPoliciesEditor({
     id: mode,
     label: t(`settingsHub.approvalPolicy.dueMode.${mode}`),
   }));
-  const errorText = formatError(saveCmd.error);
 
   return (
     <Card
@@ -253,27 +250,30 @@ export function ApprovalPoliciesEditor({
         <div className={s.fieldGroup}>
           <bdi>{t("settingsHub.approvalPolicy.flagsLabel")}</bdi>
           <div className={s.chips} role="group" aria-label={t("settingsHub.approvalPolicy.flagsLabel")}>
-            <Button size="sm" variant={draft.allow_return ? "secondary" : "ghost"} aria-pressed={draft.allow_return} disabled={!canManage} onClick={() => updateDraft((prev) => ({ ...prev, allow_return: !prev.allow_return }))}>
+            <ToggleButton size="sm" pressed={draft.allow_return} disabled={!canManage} onClick={() => updateDraft((prev) => ({ ...prev, allow_return: !prev.allow_return }))}>
               {t("settingsHub.approvalPolicy.allowReturn")}
-            </Button>
-            <Button size="sm" variant={draft.allow_delegation ? "secondary" : "ghost"} aria-pressed={draft.allow_delegation} disabled={!canManage} onClick={() => updateDraft((prev) => ({ ...prev, allow_delegation: !prev.allow_delegation }))}>
+            </ToggleButton>
+            <ToggleButton size="sm" pressed={draft.allow_delegation} disabled={!canManage} onClick={() => updateDraft((prev) => ({ ...prev, allow_delegation: !prev.allow_delegation }))}>
               {t("settingsHub.approvalPolicy.allowDelegation")}
-            </Button>
+            </ToggleButton>
           </div>
         </div>
 
         <div className={s.row}>
           <bdi>{t("settingsHub.approvalPolicy.stepsTitle")}</bdi>
           {canManage && (
-            <Button size="sm" variant="secondary" onClick={addStep}>
+            <Button size="sm" variant="secondary" disabled={draft.steps.length >= MAX_POLICY_STEPS} onClick={addStep}>
               {t("settingsHub.approvalPolicy.addStep")}
             </Button>
           )}
         </div>
+        {canManage && draft.steps.length >= MAX_POLICY_STEPS && (
+          <div className="muted" data-steps-cap=""><bdi>{t("settingsHub.approvalPolicy.stepsCap", { max: MAX_POLICY_STEPS })}</bdi></div>
+        )}
 
         <ApprovalPolicyStepsTable steps={draft.steps} canManage={canManage} onPatchStep={patchStep} onMoveStep={moveStep} onRemoveStep={removeStep} />
 
-        {errorText && <div role="alert"><bdi>{errorText}</bdi></div>}
+        <CommandError error={saveCmd.error} own={ownError} />
         {savedNotice && <div role="status"><bdi>{savedNotice}</bdi></div>}
 
         {canManage && (

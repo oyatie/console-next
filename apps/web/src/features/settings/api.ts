@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, ApiError, unwrap } from "@console/api";
+import { api, unwrap } from "@console/api";
 import { get } from "../../lib/query";
 
 export const APPROVAL_DOC_CLASSES = [
@@ -87,7 +87,6 @@ export type ApprovalDelegation = {
 };
 
 type CreateApprovalDelegationRequest = {
-  delegator_user_id?: string | null;
   delegate_user_id: string;
   doc_classes?: ApprovalDocClass[] | null;
   valid_from: string;
@@ -97,10 +96,6 @@ type CreateApprovalDelegationRequest = {
 
 export const APPROVAL_POLICIES_PATH = "/api/v1/approval-policies" as const;
 export const APPROVAL_DELEGATIONS_PATH = "/api/v1/approval-delegations" as const;
-
-export function settingsApiError(error: unknown): { code: string; message: string } | null {
-  return error instanceof ApiError ? { code: error.code, message: error.message } : null;
-}
 
 export const approvalPoliciesQuery = {
   ...get("/api/v1/approval-policies"),
@@ -115,24 +110,29 @@ export const approvalDelegationsQuery = {
   retry: false,
 };
 
+/** People the caller may see, searched by name or employee number; an id is a user (account) id. */
+export const approverSearchQuery = (search: string) =>
+  get("/api/v1/directory/people", { params: { query: { ...(search ? { search } : {}), limit: 20, include_inactive: false } } });
+
+/** One saved approver, to name a stored user id that the first search page does not hold. */
+export const approverQuery = (id: string) => ({ ...get("/api/v1/users/{id}", { params: { path: { id } } }), retry: false });
+
 export const createApprovalDelegation = (body: CreateApprovalDelegationRequest) =>
   unwrap(api.POST("/api/v1/approval-delegations", { body }));
 
 export const revokeApprovalDelegation = (id: string) =>
   unwrap(api.POST("/api/v1/approval-delegations/{id}/revoke", { params: { path: { id } } }));
 
+/** A delegation is always the caller's own: the server refuses one made for someone else. */
 export function buildDelegationRequest(params: {
-  delegatorUserId: string;
   delegateUserId: string;
   scope: "all" | ApprovalDocClass;
   validFrom: string;
   validTo: string;
   noteText: string;
 }): CreateApprovalDelegationRequest {
-  const delegator = params.delegatorUserId.trim();
   const note = params.noteText.trim();
   return {
-    ...(delegator ? { delegator_user_id: delegator } : {}),
     delegate_user_id: params.delegateUserId.trim(),
     doc_classes: params.scope === "all" ? null : [params.scope],
     valid_from: params.validFrom.trim(),

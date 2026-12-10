@@ -2,12 +2,17 @@
 import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
+import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
+import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button-base";
 import { Card } from "../../../ui/card/card";
-import { isReversedDateRange, isValidDateRange, type DateRange } from "../../../ui/date-range/date-range-utils";
+import { Chip } from "../../../ui/chip";
+import { DateRangePicker } from "../../../ui/date-range/date-range-picker";
+import { isValidDateRange, type DateRange } from "../../../ui/date-range/date-range-utils";
 import { TextInput } from "../../../ui/field/text-input";
 import { SelectField, type SelectOption } from "../../../ui/select/select-field";
 import { Table } from "../../../ui/table";
@@ -18,30 +23,24 @@ import {
   buildDelegationRequest,
   createApprovalDelegation,
   revokeApprovalDelegation,
-  settingsApiError,
   type ApprovalDelegation,
   type ApprovalDocClass,
 } from "../api";
+import { delegationStatus, MAX_DELEGATION_REASON } from "../domain/approval-rules";
+import { ApproverPick } from "./approver-pick";
 import s from "./settings-hub.module.css";
 
-function formatError(error: unknown): string | null {
-  if (!error) return null;
-  const apiErr = settingsApiError(error);
-  if (apiErr) {
-    const id = `settingsHub.error.${apiErr.code}`;
-    return isMessageId(id) ? t(id) : (apiErr.message || t("settingsHub.unknown"));
-  }
-  return error instanceof Error && error.message ? error.message : t("settingsHub.unknown");
-}
-
-function formatDateRange(from: string, to: string): string {
-  return `${from} ~ ${to}`;
-}
+const ownError = (code: string) => {
+  const id = `settingsHub.error.${code}`;
+  return isMessageId(id) ? t(id) : undefined;
+};
 
 function docClassLabel(docClass: ApprovalDocClass): string {
   const id = `settingsHub.approvalPolicy.docClass.${docClass}`;
   return isMessageId(id) ? t(id) : docClass;
 }
+
+const period = (item: ApprovalDelegation) => `${fmtDate(item.valid_from)} – ${fmtDate(item.valid_to)}`;
 
 function inclusiveDays(range: DateRange): number | null {
   if (!isValidDateRange(range)) return null;
@@ -51,37 +50,34 @@ function inclusiveDays(range: DateRange): number | null {
   return Math.floor((end - start) / 86_400_000) + 1;
 }
 
+const STATUS_TONE = { scheduled: "info", active: "ok", ended: "neutral", revoked: "neutral" } as const;
+
 export function ApprovalDelegationsPanel() {
   const enabled = useReleaseToggle("approval-policies-ui");
   const q = useQuery({ ...approvalDelegationsQuery, enabled });
   if (!enabled) return null;
   return (
-    <QueryState q={q} inline own={() => t("settingsHub.unknown")}>
-      {(data) => (
-        <ApprovalDelegationsView
-          items={data.items}
-          canManage={data.can_manage}
-          maxDays={data.max_days}
-        />
-      )}
+    <QueryState q={q} inline own={ownError}>
+      {(data) => <ApprovalDelegationsView items={data.items} maxDays={data.max_days} />}
     </QueryState>
   );
 }
 
+/** The caller's own delegations: whom they hand their approvals to, for which documents and when. */
 export function ApprovalDelegationsView({
   items,
-  canManage,
   maxDays,
+  today = todayKst(),
 }: {
   items: readonly ApprovalDelegation[];
-  canManage: boolean;
   maxDays: number;
+  today?: string;
 }) {
   const baseId = useId();
-  const [delegatorUserId, setDelegatorUserId] = useState("");
-  const [delegateUserId, setDelegateUserId] = useState("");
+  const [delegateUserId, setDelegateUserId] = useState<string | null>(null);
   const [scope, setScope] = useState<"all" | ApprovalDocClass>("all");
   const [range, setRange] = useState<DateRange>({ start: "", end: "" });
+  const [rangeInvalid, setRangeInvalid] = useState(false);
   const [noteText, setNoteText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -89,8 +85,7 @@ export function ApprovalDelegationsView({
     run: () =>
       createApprovalDelegation(
         buildDelegationRequest({
-          delegatorUserId: canManage ? delegatorUserId : "",
-          delegateUserId,
+          delegateUserId: delegateUserId ?? "",
           scope,
           validFrom: range.start,
           validTo: range.end,
@@ -99,8 +94,7 @@ export function ApprovalDelegationsView({
       ),
     invalidates: [APPROVAL_DELEGATIONS_PATH],
     onSuccess: () => {
-      setDelegatorUserId("");
-      setDelegateUserId("");
+      setDelegateUserId(null);
       setScope("all");
       setRange({ start: "", end: "" });
       setNoteText("");
@@ -117,10 +111,8 @@ export function ApprovalDelegationsView({
   });
 
   const span = inclusiveDays(range);
-  const rangeProblem =
-    (range.start.trim() !== "" || range.end.trim() !== "")
-    && (isReversedDateRange(range) || (span != null && span > maxDays));
-  const canCreate = Boolean(delegateUserId.trim()) && span != null && span <= maxDays;
+  const tooLong = span != null && span > maxDays;
+  const canCreate = delegateUserId != null && span != null && !tooLong && !rangeInvalid;
 
   const handleCreate = () => {
     setNotice(null);
@@ -137,8 +129,6 @@ export function ApprovalDelegationsView({
     ...APPROVAL_DOC_CLASSES.map((dc) => ({ id: dc, label: docClassLabel(dc) })),
   ];
 
-  const errorText = formatError(createCmd.error ?? revokeCmd.error);
-
   return (
     <Card
       title={t("settingsHub.delegation.title")}
@@ -146,27 +136,11 @@ export function ApprovalDelegationsView({
     >
       <div className={s.stack}>
         <div className={s.scopeBar}>
-          {canManage && (
-            <div className={s.fieldGroup}>
-              <label htmlFor={`${baseId}-delegator`}>{t("settingsHub.delegation.delegatorLabel")}</label>
-              <TextInput
-                id={`${baseId}-delegator`}
-                placeholder={t("settingsHub.approvalPolicy.userIdPlaceholder")}
-                value={delegatorUserId}
-                onChange={(e) => setDelegatorUserId(e.target.value)}
-              />
-            </div>
-          )}
-          <div className={s.fieldGroup}>
-            <label htmlFor={`${baseId}-delegate`}>{t("settingsHub.delegation.delegateLabel")}</label>
-            <TextInput
-              id={`${baseId}-delegate`}
-              required
-              placeholder={t("settingsHub.approvalPolicy.userIdPlaceholder")}
-              value={delegateUserId}
-              onChange={(e) => setDelegateUserId(e.target.value)}
-            />
-          </div>
+          <ApproverPick
+            label={t("settingsHub.delegation.delegateLabel")}
+            value={delegateUserId}
+            onChange={setDelegateUserId}
+          />
           <SelectField
             label={t("settingsHub.delegation.scopeLabel")}
             options={scopeOptions}
@@ -180,42 +154,30 @@ export function ApprovalDelegationsView({
           />
         </div>
 
+        <DateRangePicker
+          label={t("settingsHub.delegation.periodLabel")}
+          startLabel={t("settingsHub.delegation.validFromLabel")}
+          endLabel={t("settingsHub.delegation.validToLabel")}
+          required
+          value={range}
+          onChange={setRange}
+          onInvalid={setRangeInvalid}
+          today={today}
+          min={today}
+          error={tooLong ? t("settingsHub.delegation.rangeError", { days: maxDays }) : undefined}
+        />
+
         <div className={s.fieldGroup}>
-          <bdi>{t("settingsHub.delegation.periodLabel")}</bdi>
-          <div className={s.scopeBar} role="group" aria-label={t("settingsHub.delegation.periodLabel")}>
-            <div className={s.fieldGroup}>
-              <label htmlFor={`${baseId}-start`}>{t("settingsHub.delegation.validFromLabel")}</label>
-              <TextInput
-                id={`${baseId}-start`}
-                required
-                placeholder="YYYY-MM-DD"
-                value={range.start}
-                onChange={(e) => setRange((prev) => ({ ...prev, start: e.target.value }))}
-              />
-            </div>
-            <div className={s.fieldGroup}>
-              <label htmlFor={`${baseId}-end`}>{t("settingsHub.delegation.validToLabel")}</label>
-              <TextInput
-                id={`${baseId}-end`}
-                required
-                placeholder="YYYY-MM-DD"
-                value={range.end}
-                onChange={(e) => setRange((prev) => ({ ...prev, end: e.target.value }))}
-              />
-            </div>
-            <div className={s.fieldGroup}>
-              <label htmlFor={`${baseId}-note`}>{t("settingsHub.delegation.reasonLabel")}</label>
-              <TextInput
-                id={`${baseId}-note`}
-                value={noteText}
-                onChange={(e) => setNoteText(e.target.value)}
-              />
-            </div>
-          </div>
+          <label htmlFor={`${baseId}-note`}>{t("settingsHub.delegation.reasonLabel")}</label>
+          <TextInput
+            id={`${baseId}-note`}
+            maxLength={MAX_DELEGATION_REASON}
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+          />
         </div>
 
-        {rangeProblem && <div role="alert"><bdi>{t("settingsHub.delegation.rangeError")}</bdi></div>}
-        {errorText && <div role="alert"><bdi>{errorText}</bdi></div>}
+        <CommandError error={createCmd.error ?? revokeCmd.error} own={ownError} />
         {notice && <div role="status"><bdi>{notice}</bdi></div>}
 
         <div>
@@ -237,12 +199,12 @@ export function ApprovalDelegationsView({
               {
                 header: t("settingsHub.delegation.delegatorCol"),
                 card: "title",
-                cell: (item) => <bdi>{item.delegator_name ?? item.delegator_user_id}</bdi>,
+                cell: (item) => <bdi>{item.delegator_name ?? t("settingsHub.approver.unnamed")}</bdi>,
               },
               {
                 header: t("settingsHub.delegation.delegateCol"),
                 card: "fact",
-                cell: (item) => <bdi>{item.delegate_name ?? item.delegate_user_id}</bdi>,
+                cell: (item) => <bdi>{item.delegate_name ?? t("settingsHub.approver.unnamed")}</bdi>,
               },
               {
                 header: t("settingsHub.delegation.scopeCol"),
@@ -258,25 +220,24 @@ export function ApprovalDelegationsView({
               {
                 header: t("settingsHub.delegation.periodCol"),
                 card: "fact",
-                cell: (item) => <bdi>{formatDateRange(item.valid_from, item.valid_to)}</bdi>,
+                cell: (item) => <bdi>{period(item)}</bdi>,
               },
               {
                 header: t("settingsHub.reasons.stateCol"),
                 card: "status",
-                cell: (item) => (
-                  <bdi>
-                    {t(item.revoked_at ? "settingsHub.delegation.statusRevoked" : "settingsHub.delegation.statusActive")}
-                  </bdi>
-                ),
+                cell: (item) => {
+                  const status = delegationStatus(item, today);
+                  return <Chip tone={STATUS_TONE[status]}>{t(`settingsHub.delegation.status.${status}`)}</Chip>;
+                },
               },
               {
                 header: t("settingsHub.reasons.actionsCol"),
                 type: "action",
                 card: "action",
-                cell: (item) =>
-                  item.revoked_at ? (
-                    <bdi>—</bdi>
-                  ) : (
+                cell: (item) => {
+                  const status = delegationStatus(item, today);
+                  // An ended or revoked delegation no longer hands anything over: there is nothing to revoke.
+                  return status === "scheduled" || status === "active" ? (
                     <Button
                       size="sm"
                       variant="secondary"
@@ -285,7 +246,10 @@ export function ApprovalDelegationsView({
                     >
                       {t("settingsHub.delegation.revoke")}
                     </Button>
-                  ),
+                  ) : (
+                    <bdi>—</bdi>
+                  );
+                },
               },
             ]}
           />

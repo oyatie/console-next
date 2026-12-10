@@ -8,6 +8,7 @@ import {
   type ApprovalDelegation,
   type ApprovalPolicy,
 } from "../api";
+import { delegationStatus, MAX_POLICY_STEPS } from "../domain/approval-rules";
 import {
   ApprovalDelegationsPanel,
   ApprovalDelegationsView,
@@ -57,7 +58,7 @@ const SAMPLE_POLICIES: ApprovalPolicy[] = [
         step_order: 2,
         step_kind: "AGREE",
         resolver_kind: "GRANT_HOLDER",
-        role_key: "org_change_approve",
+        role_key: "org::approve",
         user_id: null,
         business_days_override: 5,
         allow_acting_head: false,
@@ -104,25 +105,66 @@ test("ApprovalPoliciesEditor renders version, return/delegation flags without al
   expect(html).toContain(t("settingsHub.approvalPolicy.title"));
   expect(html).toContain(t("settingsHub.approvalPolicy.versionBadge", { version: 2 }));
   expect(html).toContain(t("settingsHub.approvalPolicy.allowReturn"));
-  expect(html).toContain(t("settingsHub.approvalPolicy.allowDelegation"));
-  expect(html).not.toContain("Allow bulk approval");
+  // The on/off controls are the two policy flags and each step's acting-head rule; no bulk-approval flag.
+  const toggles = [...html.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)].map(m => `${m[2]}=${m[1]}`);
+  expect(toggles).toEqual([
+    `${t("settingsHub.approvalPolicy.allowReturn")}=true`,
+    `${t("settingsHub.approvalPolicy.allowDelegation")}=true`,
+    `${t("settingsHub.approvalPolicy.actingHead")}=true`,
+    `${t("settingsHub.approvalPolicy.actingHead")}=false`,
+  ]);
   expect(html).toContain("#1");
   expect(html).toContain("#2");
-  expect(html).toContain("org_change_approve");
+  expect(html).toContain('value="org::approve"');
+  expect(html).toContain(t("settingsHub.approvalPolicy.grantKeyHelp"));
+  expect(html).not.toContain(t("settingsHub.approvalPolicy.stepsCap", { max: MAX_POLICY_STEPS }));
 });
 
-test("ApprovalDelegationsView renders active delegations and revoke button", () => {
-  const html = renderWithQuery(<ApprovalDelegationsView items={SAMPLE_DELEGATIONS} canManage maxDays={30} />);
+test("Add step stops at the server's route limit and says so", () => {
+  const steps = Array.from({ length: MAX_POLICY_STEPS }, (_, i) => ({ ...SAMPLE_POLICIES[0]!.steps[0]!, id: `step-${i}`, step_order: i + 1 }));
+  const html = renderWithQuery(<ApprovalPoliciesEditor items={[{ ...SAMPLE_POLICIES[0]!, steps }]} canManage />);
+  expect(MAX_POLICY_STEPS).toBe(20);
+  expect(html).toContain(t("settingsHub.approvalPolicy.stepsCap", { max: MAX_POLICY_STEPS }));
+  expect(html).toMatch(new RegExp(`<button[^>]*disabled=""[^>]*>${t("settingsHub.approvalPolicy.addStep")}</button>`));
+});
+
+test("ApprovalDelegationsView registers only the caller's own delegation and limits the reason", () => {
+  const html = renderWithQuery(<ApprovalDelegationsView items={SAMPLE_DELEGATIONS} maxDays={30} today="2026-12-15" />);
   expect(html).toContain(t("settingsHub.delegation.title"));
   expect(html).toContain("Alice Kim");
   expect(html).toContain("Bob Park");
-  expect(html).toContain(t("settingsHub.delegation.revoke"));
+  expect(html).toContain(t("settingsHub.delegation.delegateLabel"));
+  // No field names another delegator, and no raw user id is asked for.
+  expect(html.match(/role="combobox"/g)).toHaveLength(1);
+  expect(html).not.toContain("UUID");
+  expect(html).toContain('maxLength="500"');
+});
+
+test("each delegation shows where it stands today and only a scheduled or active one can be revoked", () => {
+  const at = (patch: Partial<ApprovalDelegation>, id: string) => ({ ...SAMPLE_DELEGATIONS[0]!, ...patch, id, delegate_name: id });
+  const rows = [
+    at({ valid_from: "2026-12-16", valid_to: "2026-12-20" }, "Scheduled one"),
+    at({ valid_from: "2026-12-15", valid_to: "2026-12-15" }, "Active one"),
+    at({ valid_from: "2026-12-01", valid_to: "2026-12-14" }, "Ended one"),
+    at({ valid_from: "2026-12-10", valid_to: "2026-12-20", revoked_at: "2026-12-11T01:00:00Z", revoked_by: "00000000-0000-0000-0000-000000000001" }, "Revoked one"),
+  ];
+  expect(rows.map(row => delegationStatus(row, "2026-12-15"))).toEqual(["scheduled", "active", "ended", "revoked"]);
+  const html = renderWithQuery(<ApprovalDelegationsView items={rows} maxDays={30} today="2026-12-15" />);
+  const cells = [...html.matchAll(/<tr[^>]*data-id="([^"]+)"[^>]*>(.*?)<\/tr>/g)].map(([, , row]) => ({
+    status: (["scheduled", "active", "ended", "revoked"] as const).find(status => row!.includes(`>${t(`settingsHub.delegation.status.${status}`)}<`)),
+    revoke: row!.includes(`>${t("settingsHub.delegation.revoke")}<`),
+  }));
+  expect(cells).toEqual([
+    { status: "scheduled", revoke: true },
+    { status: "active", revoke: true },
+    { status: "ended", revoke: false },
+    { status: "revoked", revoke: false },
+  ]);
 });
 
 test("buildDelegationRequest maps scope and trims optional fields", () => {
   expect(
     buildDelegationRequest({
-      delegatorUserId: "  ",
       delegateUserId: " 00000000-0000-0000-0000-000000000002 ",
       scope: "all",
       validFrom: "2026-12-10",
