@@ -8,6 +8,7 @@ import { codeText } from "../../../lib/labels";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
+import { failureText } from "../../../lib/refusal";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { AuditTabs } from "../../../reference/audit/ui/audit-tabs";
 import { Button } from "../../../ui/button/button";
@@ -164,9 +165,7 @@ export function AuditPage() {
           <>
             {attestationBanner}
             {auditExportEnabled && exportCmd.error && (
-              <div role="alert" className="t-sm">
-                {exportCmd.error instanceof Error ? exportCmd.error.message : t("common.read.failedReason")}
-              </div>
+              <div role="alert" className="t-sm">{failureText(exportCmd.error)}</div>
             )}
           </>
         ) : undefined

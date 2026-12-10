@@ -114,6 +114,7 @@ export const enCommon = {
   "common.failed.code.audit.export.support_forbidden": "Support sessions cannot export audit logs.",
   "common.failed.code.audit.export.identity_mismatch": "Your authorization snapshot did not match the signed-in account. Reload the page and try again.",
   "common.failed.code.audit.export.forbidden": "You do not have permission to export audit logs. Ask an administrator for whole-company audit export access.",
+  "common.failed.code.scope_tenant_wide_only": "Your access covers only part of the company; this needs whole-company access. Ask an administrator.",
   "common.failed.code.feature_not_released": "This feature is not available on this service yet.",
   "common.inviteLink": "Invite link",
   "common.copyInviteLink": "Copy link",

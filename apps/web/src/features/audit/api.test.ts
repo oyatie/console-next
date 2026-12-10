@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test } from "vitest";
-import { buildAuditExportQuery, parseAuditExportHeaders } from "./api";
+import { expect, test, vi } from "vitest";
+import { ApiError, configure } from "@console/api";
+import { loadCatalog, t } from "@console/i18n";
+import { failureText } from "../../lib/refusal";
+import { buildAuditExportQuery, exportAuditLog, parseAuditExportHeaders } from "./api";
 
 test("buildAuditExportQuery preserves active filters, cursor, format, and limit", () => {
   expect(
@@ -43,4 +46,22 @@ test("parseAuditExportHeaders extracts cursor, exported row count, and filename"
     count: 0,
     filename: "audit-export.csv",
   });
+});
+
+test("a narrow audit export grant is refused in Korean words, not the server's English", async () => {
+  await loadCatalog("ko");
+  configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(
+    { error: { code: "scope_tenant_wide_only", message: "audit export requires a tenant-wide audit:export grant" } },
+    { status: 403 },
+  )));
+  try {
+    const refusal = await exportAuditLog({ format: "csv" }).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(ApiError);
+    // The words the audit page shows under its export actions.
+    expect(failureText(refusal)).toBe(t("common.failed.code.scope_tenant_wide_only"));
+    expect(failureText(refusal)).toMatch(/[가-힣]/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
