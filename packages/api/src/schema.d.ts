@@ -48522,7 +48522,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The caller already holds realtime.max_streams_per_user open streams. */
+            /** @description too_many_requests — the caller already holds realtime.max_streams_per_user open streams, or this server process already holds its process-wide maximum of open streams across all callers. Reconnect with backoff. */
             429: {
                 headers: {
                     [name: string]: unknown;
