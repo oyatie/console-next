@@ -56,6 +56,8 @@ async fn the_same_file_twice_finds_everyone_and_asks_nothing(pool: PgPool) {
     assert_eq!(outcomes, [("unchanged", Some("rrn")); 3]);
     assert_eq!((again.review.blocking, again.insert_candidates), (0, 0));
     assert!(again.rows.iter().all(|r| r.candidates.is_empty()));
+    // The dry run showed who each row is: its access record names everyone it matched.
+    assert_eq!(i.count(&dry_run_subjects(run)).await, 3);
     let report = i.apply(run, &again.dry_run_digest).await.unwrap();
     assert_eq!((report.inserted, report.updated), (0, 0));
     let people = i
@@ -87,6 +89,17 @@ async fn the_same_file_twice_finds_everyone_and_asks_nothing(pool: PgPool) {
         (plan.rows[1].refusal_code, plan.rows[1].refusal_field),
         (Some("identity_mismatch"), Some("name"))
     );
+    // The person matched and the candidate shown for the mismatch are both named.
+    assert_eq!(i.count(&dry_run_subjects(run)).await, 2);
+}
+
+/// How many people on file the dry run of `run` names as subjects of its access record.
+fn dry_run_subjects(run: uuid::Uuid) -> String {
+    format!(
+        "SELECT count(*) FROM employees e WHERE e.org_id = $1 AND EXISTS (SELECT 1 FROM audit_events a \
+         WHERE a.org_id = $1 AND a.action = 'data_import.dry_run' AND a.target_id = '{run}' \
+           AND a.after_snap->'subject_ids' ? e.id::text)"
+    )
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

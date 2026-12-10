@@ -4,7 +4,7 @@
 //! operator's decisions on the run. Nothing is written to `employees`.
 use crate::clock::today_kst;
 use crate::digest::sha256_hex;
-use crate::directory::access_log::import_rows_event;
+use crate::directory::access_log::import_subjects_event;
 use crate::directory::create::require_assignable_org_unit;
 use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
@@ -34,7 +34,7 @@ use console_hr_domain::import::summary::{
 use console_hr_domain::profile::enums::EmploymentType;
 use console_kernel_core::{KernelError, OrgId};
 use console_platform_authz::Principal;
-use console_platform_db::with_audit;
+use console_platform_db::with_audits;
 use console_settings_adapter_postgres::validate_reason_in_tx;
 use console_settings_domain::code_lists::ReasonDomain;
 use serde_json::json;
@@ -234,9 +234,7 @@ impl HrService {
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
         let rrn_vault = self.rrn_vault.clone();
-        let after = json!({ "run_id": run_id, "entity_type": "employee_hr" });
-        let event = import_rows_event(&principal, "data_import.dry_run", run_id, after)?;
-        let summary = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
+        let summary = with_audits::<_, _, HrError>(&self.pool, org, |tx| {
             Box::pin(async move {
                 let run = import_run_for_update(tx, org_uuid, run_id).await?;
                 if run.entity_type != "employee_hr" {
@@ -299,7 +297,27 @@ impl HrService {
                 .bind(json!(&summary.decisions))
                 .execute(tx.as_mut())
                 .await?;
-                Ok(summary)
+                // The plan shows who each row is: the people matched and offered are its subjects.
+                let mut subjects: Vec<Uuid> = summary
+                    .rows
+                    .iter()
+                    .flat_map(|r| {
+                        r.employee_id
+                            .into_iter()
+                            .chain(r.candidates.iter().map(|c| c.employee_id))
+                    })
+                    .collect();
+                subjects.sort_unstable();
+                subjects.dedup();
+                let after = json!({ "run_id": run_id, "entity_type": "employee_hr" });
+                let event = import_subjects_event(
+                    &principal,
+                    "data_import.dry_run",
+                    run_id,
+                    &subjects,
+                    after,
+                )?;
+                Ok((summary, vec![event]))
             })
         })
         .await?;

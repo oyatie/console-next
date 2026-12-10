@@ -168,6 +168,18 @@ pub fn import_rows_event(
     import_event(principal, action, run_id.to_string(), &[], after)
 }
 
+/// [`import_rows_event`] for a step that shows people on file (the dry run's
+/// matches and candidates): they are its subjects.
+pub fn import_subjects_event(
+    principal: &Principal,
+    action: &'static str,
+    run_id: Uuid,
+    subject_ids: &[Uuid],
+    after: Value,
+) -> Result<AuditEvent, HrError> {
+    import_event(principal, action, run_id.to_string(), subject_ids, after)
+}
+
 fn import_event(
     principal: &Principal,
     action: &'static str,
