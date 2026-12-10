@@ -14,13 +14,14 @@ vi.mock("@tanstack/react-router", async importOriginal => ({
 vi.mock("./roster-page", () => ({ RosterPage: ({ manage }: { manage: boolean }) => <div data-roster={manage ? "manage" : "read"} /> }));
 beforeAll(() => loadCatalog("ko"));
 
-const entry = (level: "view" | "edit") => ({ grant_id: "grant", role_name_ko: "인사 조회", domain: "hr_basic", level, enforcement: "ENFORCED", scope: { kind: "LEGAL_ENTITY" } });
+type Held = { level: "view" | "edit"; kind?: "TENANT" | "LEGAL_ENTITY" | "WORKPLACE" };
+const entry = ({ level, kind = "LEGAL_ENTITY" }: Held) => ({ grant_id: "grant", role_name_ko: "인사 조회", domain: "hr_basic", level, enforcement: "ENFORCED", scope: { kind } });
 
-async function directory(levels: ("view" | "edit")[]) {
+async function directory(held: Held[]) {
   const client = new QueryClient();
   // The capability list as read at sign-in, before any grant: the screen must not decide from it.
   await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [] }) });
-  await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, entries: levels.map(entry) }) as unknown as AccessEffective });
+  await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: false, entries: held.map(entry) }) as unknown as AccessEffective });
   const root = createRootRoute({ component: PeopleDirectory });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
@@ -36,8 +37,15 @@ test("an account with no directory grant sees one refusal", async () => {
 });
 
 test("a grant the server's access read holds opens the roster though the capability list predates it", async () => {
-  const read = await directory(["view"]);
+  const read = await directory([{ level: "view" }]);
   expect(read).toContain('data-roster="read"');
   expect(read).not.toContain(t("common.denied.title.plain"));
-  expect(await directory(["view", "edit"])).toContain('data-roster="manage"');
+  expect(await directory([{ level: "view" }, { level: "edit" }])).toContain('data-roster="manage"');
+});
+
+// The server keeps a part-tenant grant to its own people, so a reader or editor over one workplace works the roster
+// as one over the tenant does; the read itself returns only the people the grant reaches.
+test("a grant over part of the tenant opens the roster at its level", async () => {
+  expect(await directory([{ level: "view", kind: "WORKPLACE" }])).toContain('data-roster="read"');
+  expect(await directory([{ level: "view", kind: "WORKPLACE" }, { level: "edit", kind: "WORKPLACE" }])).toContain('data-roster="manage"');
 });

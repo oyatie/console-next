@@ -3,9 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { QueryState } from "../../lib/react/query-state";
-import { queryView } from "../../lib/react/query-view";
+import { queryView, type ReadState } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
-import { ApiError, myAccessQuery } from "../../reference/authz/api";
+import { ApiError, authzQuery, myAccessQuery } from "../../reference/authz/api";
 import { operationAccess } from "../../reference/authz/domain/operation-access";
 import { PeopleHead, type PeopleView } from "./ui/people-head";
 import { RosterPage } from "./ui/roster-page";
@@ -105,16 +105,17 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
   const { view: asked, sel } = route.useSearch();
   const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
+  const authz = useQuery(authzQuery);
   const access = useQuery(myAccessQuery);
   const code = access.data ? accessRefusal(access.data, peopleAccess.roster) : null;
   const manage = Boolean(access.data && accessRefusal(access.data, operationAccess["POST /api/v1/employees"]) === null);
   const view = asked ?? "employees";
   const onView = (v: PeopleView) => void navigate({ search: (prev) => ({ ...prev, view: v === "accounts" ? v : undefined, sel: undefined, sel2: undefined }), replace: true });
   const head = (actions?: ReactNode, available = true) => <PeopleHead view={view} directory={available} onView={onView}>{actions}</PeopleHead>;
-  // Not before the permissions land (a fresh load): the roster's select column and its commands would appear
-  // after its rows and push every column aside.
+  // Not before both reads land (a fresh load): the roster's select column and its commands (some still read the
+  // capability list) would appear after its rows and push every column aside.
   const reference = access.error instanceof ApiError ? access.error.operationId : undefined;
-  const state = code ? { ...access, error: new ApiError(403, code, "", [], reference, false) } : access;
+  const state: ReadState = code ? { ...access, error: new ApiError(403, code, "", [], reference, false) } : [access, authz].find(q => q.isPending || q.error) ?? access;
   return (
     <>
       {tabs && (state.isPending || state.error) ? tabs : null}
