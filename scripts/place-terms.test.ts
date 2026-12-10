@@ -10,7 +10,7 @@ test.each(["people.place", "person.place", "roster.review.place", "home.review.p
 test.each([
   ["workplace.kind.BRANCH", "지점"],
   ["tax.incomeLaw", "소득세법의 지점"],
-  ["roster.scope.branches", "내 지점에 속한 직원만 보입니다."],
+  ["roster.scope.title", "내 지점에 속한 직원만 보입니다."],
   ["people.field.homeBranch", "소속 지점"],
 ])("%s retains object kinds, legal citations and explicitly deferred routing copy", (id, text) => {
   expect(checkTerms([{ id, where: "ko/test.ts", text }], [])).toEqual([]);
