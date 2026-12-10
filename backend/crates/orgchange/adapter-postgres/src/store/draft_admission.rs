@@ -175,3 +175,19 @@ pub(super) async fn lock(
     })?;
     Ok((request, access))
 }
+
+/// A returned request is its drafter's to revise and resubmit, so an approver who
+/// also drafts cannot rewrite the proposal they will decide again.
+pub(super) fn require_drafter_of_returned(
+    request: &RequestRow,
+    actor: UserId,
+) -> Result<(), PgOrgChangeError> {
+    if request.status == OrgChangeStatus::Returned && request.drafted_by != *actor.as_uuid() {
+        return Err(
+            KernelError::forbidden("only the drafter revises a returned request")
+                .with_code("org_change.refuse.not_drafter")
+                .into(),
+        );
+    }
+    Ok(())
+}

@@ -8,7 +8,7 @@ mod org_change_fixtures;
 mod person_fixtures;
 
 use console_kernel_core::{OrgId, UserId};
-use console_orgchange_adapter_postgres::{PgOrgChangeError, PgOrgChangeStore};
+use console_orgchange_adapter_postgres::{OrgChangeReleases, PgOrgChangeError, PgOrgChangeStore};
 use console_orgchange_domain::{OrgChangeStatus, StepDecision, StepDecisionCommand};
 use console_platform_request_context::scope_org;
 use console_platform_test_support::{
@@ -109,6 +109,13 @@ async fn seed_policy(
     policy_id
 }
 
+async fn released(pool: &PgPool) -> PgOrgChangeStore {
+    PgOrgChangeStore::new(runtime_role_pool(pool).await).with_releases(OrgChangeReleases {
+        returns: true,
+        policies: true,
+    })
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn returned_resubmission_replaces_active_route_under_shorter_policy(pool: PgPool) {
     let org = OrgId::new();
@@ -127,13 +134,13 @@ async fn returned_resubmission_replaces_active_route_under_shorter_policy(pool: 
         admin,
         1,
         &[
-            ("GRANT_HOLDER", Some("hr"), None, true, "ANY"),
-            ("GRANT_HOLDER", Some("finance"), None, true, "ANY"),
+            ("GRANT_HOLDER", Some("org::approve"), None, true, "ANY"),
+            ("GRANT_HOLDER", Some("org::approve"), None, true, "ANY"),
         ],
     )
     .await;
 
-    let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
+    let store = released(&pool).await;
     let region: Uuid = sqlx::query_scalar(
         "INSERT INTO regions (org_id, name) VALUES ($1, 'Region A') RETURNING id",
     )
@@ -157,7 +164,7 @@ async fn returned_resubmission_replaces_active_route_under_shorter_policy(pool: 
                 approved: false,
                 returned: true,
                 memo: Some("Need clarification".into()),
-                reason_code: Some("INSUFFICIENT_BASIS".into()),
+                reason_code: Some("NEEDS_SUPPLEMENT".into()),
                 ..Default::default()
             },
         ),
@@ -172,7 +179,7 @@ async fn returned_resubmission_replaces_active_route_under_shorter_policy(pool: 
         org,
         admin,
         2,
-        &[("GRANT_HOLDER", Some("hr"), None, true, "ANY")],
+        &[("GRANT_HOLDER", Some("org::approve"), None, true, "ANY")],
     )
     .await;
 
@@ -220,6 +227,8 @@ async fn configured_head_and_grant_holder_resolvers_have_no_executive_fallback(p
     let (acting_emp, _) = person_fixtures::bind_user_to_distinct_person(&pool, acting_user).await;
     person_fixtures::bind_user_to_distinct_person(&pool, drafter).await;
     org_change_fixtures::grant_org_levels(&pool, drafter, &["view", "edit"]).await;
+    // An acting head who can approve is routed the step; one who cannot is skipped.
+    org_change_fixtures::grant_org_approve(&pool, acting_user).await;
     enable_org_routing(&pool, org, admin).await;
 
     let entity = Uuid::new_v4();
@@ -276,11 +285,11 @@ async fn configured_head_and_grant_holder_resolvers_have_no_executive_fallback(p
         1,
         &[
             ("ORG_UNIT_HEAD", None, None, true, "ANY"),
-            ("GRANT_HOLDER", Some("finance"), None, true, "ANY"),
+            ("GRANT_HOLDER", Some("pay::approve"), None, true, "ANY"),
         ],
     )
     .await;
-    let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
+    let store = released(&pool).await;
     let req_id = insert_draft(&pool, org, drafter, "ORG_UNIT", &unit_id.to_string()).await;
     let submitted = scope_org(org, store.submit(drafter, req_id)).await.unwrap();
     assert_eq!(submitted.approval_steps.len(), 2);
@@ -289,7 +298,7 @@ async fn configured_head_and_grant_holder_resolvers_have_no_executive_fallback(p
         submitted.approval_steps[0].assigned_user_id,
         Some(*acting_user.as_uuid())
     );
-    assert_eq!(submitted.approval_steps[1].role_key, "finance");
+    assert_eq!(submitted.approval_steps[1].role_key, "pay::approve");
 
     // GRANT_HOLDER with NULL role_key must fail closed (no silent 'executive' fallback).
     seed_policy(

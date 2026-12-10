@@ -71,10 +71,12 @@ impl PgOrgChangeStore {
         let now = OffsetDateTime::now_utc();
         let employment_transfer = self.employment_transfer();
         let org_unit_write = self.org_unit_write.clone();
+        let policies = self.releases.policies;
         let outcome = with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let (request, access) = super::draft_admission::lock(tx, org, actor, id).await?;
                 super::draft_admission::require(&access, org, actor, &request.target)?;
+                super::draft_admission::require_drafter_of_returned(&request, actor)?;
                 super::draft_admission::require_proposal(
                     &access,
                     org,
@@ -128,6 +130,7 @@ impl PgOrgChangeStore {
                         org,
                         &request,
                         today_kst(),
+                        policies,
                     )
                     .await?;
                     super::approval_policy::insert_round_steps_in_tx(tx, org, id, &steps).await?;

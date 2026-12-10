@@ -28,6 +28,7 @@ impl PgOrgChangeStore {
             Box::pin(async move {
                 let (request, access) = super::draft_admission::lock(tx, org, actor, id).await?;
                 super::draft_admission::require(&access, org, actor, &request.target)?;
+                super::draft_admission::require_drafter_of_returned(&request, actor)?;
                 super::draft_admission::require_proposal(
                     &access,
                     org,

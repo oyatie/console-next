@@ -7,7 +7,7 @@ mod org_change_fixtures;
 mod person_fixtures;
 
 use console_kernel_core::{OrgId, UserId};
-use console_orgchange_adapter_postgres::{PgOrgChangeError, PgOrgChangeStore};
+use console_orgchange_adapter_postgres::{OrgChangeReleases, PgOrgChangeError, PgOrgChangeStore};
 use console_orgchange_domain::StepDecision;
 use console_platform_request_context::scope_org;
 use console_platform_test_support::{
@@ -41,7 +41,7 @@ async fn setup_two_step_request(
     .fetch_one(pool)
     .await
     .unwrap();
-    for (order, role) in [(1_i32, "hr"), (2_i32, "finance")] {
+    for order in [1_i32, 2_i32] {
         sqlx::query(
             "INSERT INTO approval_policy_steps \
              (org_id, policy_id, step_order, step_kind, resolver_kind, role_key) \
@@ -50,7 +50,7 @@ async fn setup_two_step_request(
         .bind(*org.as_uuid())
         .bind(policy_id)
         .bind(order)
-        .bind(role)
+        .bind("org::approve")
         .execute(pool)
         .await
         .unwrap();
@@ -77,7 +77,11 @@ async fn setup_two_step_request(
     .fetch_one(pool)
     .await
     .unwrap();
-    let store = PgOrgChangeStore::new(runtime_role_pool(pool).await);
+    let store =
+        PgOrgChangeStore::new(runtime_role_pool(pool).await).with_releases(OrgChangeReleases {
+            returns: true,
+            policies: true,
+        });
     let submitted = scope_org(org, store.submit(drafter, req_id)).await.unwrap();
     let step_ids = submitted.approval_steps.iter().map(|s| s.id).collect();
     (store, req_id, step_ids)
@@ -186,6 +190,29 @@ async fn delegator_cannot_decide_step_after_delegate_decided_prior_step(pool: Pg
     );
     // A delegate acting on temporary authority is never eligible for a sole-holder exception.
     assert!(step1.sole_holder_decision.is_none());
+    // The trail names whose authority the delegate decided on.
+    let reason: String = sqlx::query_scalar(
+        "SELECT reason FROM org_change_events WHERE request_id = $1 AND action = 'step.decide'",
+    )
+    .bind(req_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        reason,
+        format!("org::approve:APPROVED:delegate_for={approver}")
+    );
+    let after: serde_json::Value = sqlx::query_scalar(
+        "SELECT after_snap FROM audit_events WHERE target_id = $1 AND action = 'org_change.step.decide'",
+    )
+    .bind(steps[0].to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        after["acted_as_delegate_for"],
+        serde_json::json!(approver.as_uuid())
+    );
 
     // Approver whose delegate decided step 1 cannot directly decide step 2 on the same document.
     let err = scope_org(

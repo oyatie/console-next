@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Active delegation lookup and delegator separation-of-duties checks for org-change steps.
 use crate::*;
-use console_platform_authz::{
-    access::{NodeKind, NodeRef},
-    cedar_pbac::visible::load_facts,
-};
 
 /// Lists active delegators who have granted `actor` substitute approval authority
-/// for `org_structure` today when tenant policy permits delegation.
-pub(super) async fn active_delegators_in_tx(
+/// for `org_structure` today (KST, as delegations are entered) when tenant policy
+/// permits delegation. A deactivated delegator delegates nothing.
+pub(crate) async fn active_delegators_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     actor: UserId,
 ) -> Result<Vec<Uuid>, PgOrgChangeError> {
     let rows: Vec<Uuid> = sqlx::query_scalar(
         "SELECT d.delegator_user_id FROM approval_delegations d \
+         JOIN users u ON u.id = d.delegator_user_id AND u.org_id = d.org_id AND u.is_active \
          WHERE d.org_id = $1 AND d.delegate_user_id = $2 \
-           AND d.valid_from <= CURRENT_DATE AND d.valid_to >= CURRENT_DATE \
+           AND d.valid_from <= $3 AND d.valid_to >= $3 \
            AND d.revoked_at IS NULL \
            AND (d.doc_classes IS NULL OR 'org_structure' = ANY(d.doc_classes)) \
            AND COALESCE((SELECT p.allow_delegation FROM approval_policies p \
@@ -26,38 +24,41 @@ pub(super) async fn active_delegators_in_tx(
     )
     .bind(*org.as_uuid())
     .bind(*actor.as_uuid())
+    .bind(today_kst())
     .fetch_all(tx.as_mut())
     .await?;
     Ok(rows)
 }
 
-/// Finds the first active delegator of `actor` who holds `org_change_approve`.
+/// The first active delegator of `actor` who can approve.
 pub(crate) async fn delegated_approver_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     actor: UserId,
 ) -> Result<Option<Uuid>, PgOrgChangeError> {
-    let delegators = active_delegators_in_tx(tx, org, actor).await?;
-    if delegators.is_empty() {
-        return Ok(None);
-    }
-    let node = NodeRef {
-        kind: NodeKind::Tenant,
-        id: *org.as_uuid(),
-    };
-    for delegator in delegators {
-        let access = load_facts(tx, org, delegator).await?;
-        if access
-            .authorize("org_change_approve", node)
-            .unwrap_or(false)
-        {
-            return Ok(Some(delegator));
-        }
-    }
-    Ok(None)
+    let mut authority = super::super::step_authority::Authority::new(org, actor);
+    Ok(authority.delegators(tx).await?.first().map(|(d, _)| *d))
 }
 
-async fn delegator_violates_sod_in_tx(
+/// Whether two accounts are the same account or bound to the same person.
+pub(crate) async fn same_person_in_tx(
+    tx: Tx<'_, '_>,
+    org: OrgId,
+    a: Uuid,
+    b: Uuid,
+) -> Result<bool, PgOrgChangeError> {
+    Ok(sqlx::query_scalar(
+        "SELECT ($2 = $3) OR COALESCE(d.maker_person IS NOT NULL AND d.maker_person = d.checker_person, false) \
+         FROM public.console_decision_people($1, $2, $3) d",
+    )
+    .bind(*org.as_uuid())
+    .bind(a)
+    .bind(b)
+    .fetch_one(tx.as_mut())
+    .await?)
+}
+
+pub(crate) async fn delegator_violates_sod_in_tx(
     tx: Tx<'_, '_>,
     org: OrgId,
     request_id: Uuid,
@@ -65,16 +66,7 @@ async fn delegator_violates_sod_in_tx(
     drafted_by: Uuid,
     delegator_id: Uuid,
 ) -> Result<Option<&'static str>, PgOrgChangeError> {
-    let is_drafter: bool = sqlx::query_scalar(
-        "SELECT ($2 = $3) OR COALESCE(d.maker_person IS NOT NULL AND d.maker_person = d.checker_person, false) \
-         FROM public.console_decision_people($1, $2, $3) d",
-    )
-    .bind(*org.as_uuid())
-    .bind(drafted_by)
-    .bind(delegator_id)
-    .fetch_one(tx.as_mut())
-    .await?;
-    if is_drafter {
+    if same_person_in_tx(tx, org, drafted_by, delegator_id).await? {
         return Ok(Some("delegator drafted this request"));
     }
     let already_decided: bool = sqlx::query_scalar(
@@ -97,94 +89,6 @@ async fn delegator_violates_sod_in_tx(
     .await?;
     if already_decided {
         return Ok(Some("delegator already decided a step on this request"));
-    }
-    Ok(None)
-}
-
-/// Resolves `acted_as_delegate_for` for a step decision, honoring co-head
-/// `eligible_user_ids` and refusing delegation when the delegator violates SoD.
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn resolve_step_delegator_in_tx(
-    tx: Tx<'_, '_>,
-    org: OrgId,
-    actor: UserId,
-    request_id: Uuid,
-    latest_round: i16,
-    drafted_by: Uuid,
-    assigned_user_id: Option<Uuid>,
-    eligible_user_ids: Option<&[Uuid]>,
-) -> Result<Option<Uuid>, PgOrgChangeError> {
-    let holders: Vec<Uuid> = match eligible_user_ids {
-        Some(ids) if !ids.is_empty() => ids.to_vec(),
-        _ => assigned_user_id.into_iter().collect(),
-    };
-    if !holders.is_empty() {
-        if holders.contains(actor.as_uuid()) {
-            return Ok(None);
-        }
-        let delegators = active_delegators_in_tx(tx, org, actor).await?;
-        let mut sod_violation: Option<&'static str> = None;
-        for delegator in delegators.into_iter().filter(|d| holders.contains(d)) {
-            if let Some(reason) = delegator_violates_sod_in_tx(
-                tx,
-                org,
-                request_id,
-                latest_round,
-                drafted_by,
-                delegator,
-            )
-            .await?
-            {
-                sod_violation.get_or_insert(reason);
-                continue;
-            }
-            return Ok(Some(delegator));
-        }
-        if let Some(reason) = sod_violation {
-            return Err(KernelError::conflict(reason)
-                .with_code("approval_delegation_sod_violation")
-                .into());
-        }
-        return Err(KernelError::forbidden(
-            "approval step is assigned to another approver without active delegation",
-        )
-        .with_code("org_change.refuse.missing_grant")
-        .into());
-    }
-    let node = NodeRef {
-        kind: NodeKind::Tenant,
-        id: *org.as_uuid(),
-    };
-    let access = load_facts(tx, org, *actor.as_uuid()).await?;
-    if access
-        .authorize("org_change_approve", node)
-        .unwrap_or(false)
-    {
-        return Ok(None);
-    }
-    let delegators = active_delegators_in_tx(tx, org, actor).await?;
-    let mut sod_violation: Option<&'static str> = None;
-    for delegator in delegators {
-        let delegator_access = load_facts(tx, org, delegator).await?;
-        if !delegator_access
-            .authorize("org_change_approve", node)
-            .unwrap_or(false)
-        {
-            continue;
-        }
-        if let Some(reason) =
-            delegator_violates_sod_in_tx(tx, org, request_id, latest_round, drafted_by, delegator)
-                .await?
-        {
-            sod_violation.get_or_insert(reason);
-            continue;
-        }
-        return Ok(Some(delegator));
-    }
-    if let Some(reason) = sod_violation {
-        return Err(KernelError::conflict(reason)
-            .with_code("approval_delegation_sod_violation")
-            .into());
     }
     Ok(None)
 }

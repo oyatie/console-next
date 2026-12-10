@@ -48,6 +48,14 @@ impl PgOrgChangeStore {
         if let Some(memo) = &command.memo {
             bounded_text(memo, "memo", 2000)?;
         }
+        if command.returned && !self.releases.returns {
+            // A previous release still reading this database cannot parse RETURNED.
+            return Err(
+                KernelError::conflict("returning a request is not released yet")
+                    .with_code("feature_not_released")
+                    .into(),
+            );
+        }
         let org = current_org().map_err(KernelError::from)?;
         let sole_holder_port = self.sole_holder_decision.clone();
         with_audits(&self.pool, org, move |tx| {
@@ -61,7 +69,8 @@ impl PgOrgChangeStore {
                     .into());
                 }
                 let step = sqlx::query(
-                    "SELECT round, step_order, role_key, decision, assigned_user_id, eligible_user_ids \
+                    "SELECT round, step_order, role_key, decision, assigned_user_id, \
+                            eligible_user_ids, required_grant \
                      FROM org_change_approval_steps \
                      WHERE id = $1 AND request_id = $2 FOR UPDATE",
                 )
@@ -73,8 +82,11 @@ impl PgOrgChangeStore {
                 let step_round: i16 = step.try_get("round")?;
                 let step_order: i16 = step.try_get("step_order")?;
                 let role_key: String = step.try_get("role_key")?;
-                let assigned_user_id: Option<Uuid> = step.try_get("assigned_user_id")?;
-                let eligible_user_ids: Option<Vec<Uuid>> = step.try_get("eligible_user_ids")?;
+                let gate = super::step_authority::StepGate::new(
+                    step.try_get("assigned_user_id")?,
+                    step.try_get("eligible_user_ids")?,
+                    step.try_get("required_grant")?,
+                );
                 let latest_round: i16 = sqlx::query_scalar(
                     "SELECT COALESCE(MAX(round), 1)::smallint FROM org_change_approval_steps \
                      WHERE request_id = $1",
@@ -107,17 +119,15 @@ impl PgOrgChangeStore {
                     );
                 }
 
-                let acted_as_delegate_for = super::approval_policy::resolve_step_delegator_in_tx(
+                let acted_as_delegate_for = super::step_authority::decision_authority_in_tx(
                     tx,
                     org,
                     actor,
-                    id,
-                    latest_round,
-                    request.drafted_by,
-                    assigned_user_id,
-                    eligible_user_ids.as_deref(),
+                    (id, latest_round, request.drafted_by),
+                    &gate,
                 )
                 .await?;
+                super::decision_admission::decision_rules(tx, org, &command).await?;
 
                 let now = OffsetDateTime::now_utc();
                 let exception = if approved && let Some(assertion) = command.step_up.clone() {
@@ -207,7 +217,13 @@ impl PgOrgChangeStore {
                     .execute(tx.as_mut())
                     .await?;
                 }
-                let event_reason = format!("{role_key}:{}", next_decision.as_db());
+                // A decision taken on a delegator's authority names them in the trail.
+                let event_reason = match acted_as_delegate_for {
+                    Some(delegator) => {
+                        format!("{role_key}:{}:delegate_for={delegator}", next_decision.as_db())
+                    }
+                    None => format!("{role_key}:{}", next_decision.as_db()),
+                };
                 insert_event_with_code(
                     tx,
                     org,
@@ -248,7 +264,14 @@ impl PgOrgChangeStore {
                         "org_change_approval_step",
                         step_id.to_string(),
                         now,
-                    )?],
+                    )?
+                    .with_snapshots(
+                        None,
+                        Some(serde_json::json!({
+                            "decision": next_decision.as_db(),
+                            "acted_as_delegate_for": acted_as_delegate_for,
+                        })),
+                    )],
                 ))
             })
         })

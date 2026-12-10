@@ -196,7 +196,9 @@ pub(crate) async fn decide(
                 expected_version: b.expected_version,
                 through_step: b.through_step,
                 step_up: b.step_up,
-                reason_code: None,
+                reason_code: b.reason_code,
+                step_up_verified: false,
+                sole_holder_acknowledged: b.sole_holder_acknowledged,
             },
         )
         .await?,

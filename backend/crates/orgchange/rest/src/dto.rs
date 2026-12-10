@@ -99,6 +99,10 @@ pub(crate) struct OrgChangeDecisionRequest {
     pub(crate) through_step: Option<Uuid>,
     #[serde(default, rename = "step_up")]
     pub(crate) step_up: Option<serde_json::Value>,
+    #[serde(default, rename = "reason_code")]
+    pub(crate) reason_code: Option<String>,
+    #[serde(default, rename = "sole_holder_acknowledged")]
+    pub(crate) sole_holder_acknowledged: bool,
 }
 
 #[derive(Deserialize)]

@@ -2,6 +2,7 @@
 //! Anchor discovery and head-appointment step resolution for org-change policies.
 use crate::*;
 use console_orgchange_domain::validate_approval_role_key;
+use console_platform_authz::access::parse_action_group;
 use console_platform_db::approval_heads::{
     CoHeadRule, HeadResolutionAnchor, HeadResolverKind, ResolveHeadError, ResolvedHeadStep,
     resolve_head_steps_in_tx, resolve_workplace_for_org_unit_in_tx,
@@ -162,7 +163,7 @@ pub(super) async fn resolve_policy_step_in_tx(
     step: &PolicyStepRow,
     anchor: HeadResolutionAnchor,
     start_kst: Date,
-) -> Result<(String, Vec<ResolvedHeadStep>), PgOrgChangeError> {
+) -> Result<(String, Option<String>, Vec<ResolvedHeadStep>), PgOrgChangeError> {
     let explicit_role = step
         .role_key
         .as_deref()
@@ -187,7 +188,7 @@ pub(super) async fn resolve_policy_step_in_tx(
         })?;
         let role_key =
             validate_approval_role_key(explicit_role.unwrap_or(head_kind.default_role_key()))?;
-        return Ok((role_key, resolved));
+        return Ok((role_key, None, resolved));
     }
     if step.resolver_kind == "NAMED_USER" {
         let uid = step.user_id.ok_or_else(|| {
@@ -197,6 +198,7 @@ pub(super) async fn resolve_policy_step_in_tx(
         let role_key = validate_approval_role_key(explicit_role.unwrap_or("named_user"))?;
         return Ok((
             role_key,
+            None,
             vec![ResolvedHeadStep {
                 assigned_user_id: Some(uid),
                 eligible_user_ids: Some(vec![uid]),
@@ -208,12 +210,21 @@ pub(super) async fn resolve_policy_step_in_tx(
             KernelError::conflict("grant-holder step is missing role_key")
                 .with_code("approval_head_unresolved")
         })?;
+        // The step is decided by whoever holds the named grant, checked when it is decided.
+        if parse_action_group(raw_role).is_none() {
+            return Err(KernelError::conflict(
+                "grant-holder step names a grant the access catalog does not offer",
+            )
+            .with_code("approval_head_unresolved")
+            .into());
+        }
         let role_key = validate_approval_role_key(raw_role)?;
         return Ok((
-            role_key,
+            role_key.clone(),
+            Some(role_key),
             vec![ResolvedHeadStep {
-                assigned_user_id: step.user_id,
-                eligible_user_ids: step.user_id.map(|u| vec![u]),
+                assigned_user_id: None,
+                eligible_user_ids: None,
             }],
         ));
     }

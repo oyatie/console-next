@@ -15,6 +15,11 @@ pub struct StepDecisionCommand {
     /// The catalog reason of a rejection or return, validated by the caller;
     /// its note is `memo`. Never kept on an approval.
     pub reason_code: Option<String>,
+    /// The approvals console verified a fresh passkey step-up for this decision.
+    /// Set by server code only; no wire body carries it.
+    pub step_up_verified: bool,
+    /// The decider confirmed deciding alone through the sole-holder fallback.
+    pub sole_holder_acknowledged: bool,
 }
 
 impl StepDecisionCommand {
