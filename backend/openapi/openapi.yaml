@@ -60341,6 +60341,7 @@ components:
         employer_class: {type: [string, 'null']}
         requires_agency_amount: {type: boolean}
         statutory_source: {type: string, format: uri}
+        provisional: {type: boolean, description: 'True when the rate is carried forward into a year whose decree or tariff notice is not yet issued.'}
     PayrollException:
       type: object
       required:
@@ -60864,6 +60865,17 @@ components:
           type: [integer, 'null']
           format: int64
           description: Always null when `employer_only` is true — industrial accident insurance has no employee line.
+        employer_won:
+          type: [integer, 'null']
+          format: int64
+          description: >
+            The employer's half of a 50/50 premium: the total less the employee's half truncated to 10 won.
+            Null unless the premium is split 50/50 and computed.
+        provisional:
+          type: boolean
+          description: >
+            True when a provisional rate or premium band went into this amount, including long-term care's
+            health-premium basis.
         employer_only:
           type: boolean
           description: >
@@ -61331,6 +61343,11 @@ components:
         source_url: { type: string }
         retrieved_on: { type: string, format: date }
         provenance_ko: { type: string }
+        provisional:
+          type: boolean
+          description: >
+            True while the row is the instrument in force carried into a period whose announced change is
+            not yet promulgated. The latest insert-only provenance revision can set or clear it.
     PayrollStatutoryInstrument:
       type: object
       description: >

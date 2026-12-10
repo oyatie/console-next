@@ -29,6 +29,8 @@ pub struct IssuanceLine {
     pub total_deductions_won: i64,
     pub net_won: i64,
     pub tax_table_version: String,
+    /// Deduction codes computed from a provisional statutory row.
+    pub provisional_rate_codes: Vec<String>,
     pub work_days: Option<f64>,
     pub paid_holiday_days: Option<f64>,
     pub regular_hours: Option<f64>,
@@ -154,7 +156,7 @@ pub async fn load_payslip_issuance_in_tx(
         "SELECT DISTINCT ON (c.line_id) c.line_id, c.version, \
                 c.base_pay_won, c.overtime_pay_won, c.meal_allowance_won, c.taxable_won, \
                 c.gross_won, c.deductions, c.total_deductions_won, c.net_won, c.tax_table_version, \
-                l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
+                c.provisional_rate_codes, l.employee_id, e.employee_number, l.employee_display_name, l.employee_company, \
                 COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit, \
                 COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position, \
                 l.work_days::float8 AS work_days, \
@@ -223,6 +225,7 @@ pub async fn load_payslip_issuance_in_tx(
                     total_deductions_won: row.try_get("total_deductions_won")?,
                     net_won: row.try_get("net_won")?,
                     tax_table_version: row.try_get("tax_table_version")?,
+                    provisional_rate_codes: row.try_get("provisional_rate_codes")?,
                     work_days: row.try_get("work_days")?,
                     paid_holiday_days: row.try_get("paid_holiday_days")?,
                     regular_hours: row.try_get("regular_hours")?,

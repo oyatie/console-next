@@ -7,6 +7,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 pub mod earned_withholding;
 pub mod employer_insurance;
+mod line_calculation;
 pub mod minimum_wage;
 pub mod pay_groups;
 mod premium_bands;
@@ -15,6 +16,10 @@ pub const KR_RATE_TABLE_VERSION: &str = "statutory-rates-2026-11-30.1";
 
 mod statutory_rates;
 mod withholding_annex;
+pub use line_calculation::{
+    LineCalculation, LineCalculationInput, build_line_calculation,
+    build_line_calculation_for_assessment,
+};
 pub use premium_bands::{health_premium_band_on, health_premium_bands, national_pension_limit_on};
 pub use statutory_rates::{reference_value, statutory_contribution_rates};
 pub use withholding_annex::{
@@ -199,6 +204,8 @@ pub struct MonthlyPremiumClamp {
     pub floor_won: i64,
     pub cap_won: i64,
     pub instrument: Instrument,
+    /// Carried forward while the notice for its period is not yet issued.
+    pub provisional: bool,
 }
 
 /// One effective-dated statutory contribution rate, instrument-level.
@@ -220,6 +227,8 @@ pub struct StatutoryRate {
     /// What is actually established about the version quoted, stated so a
     /// reviewer is never told more than was verified.
     pub provenance: &'static str,
+    /// The instrument in force is used while an announced change awaits promulgation.
+    pub provisional: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -252,6 +261,8 @@ pub struct DeductionLine {
     pub label_ko: &'static str,
     pub amount_won: i64,
     pub source_url: &'static str,
+    /// Computed from a provisional rate or band, so the amount may be settled later.
+    pub provisional: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -670,16 +681,20 @@ pub const fn statutory_instruments_retrieved_on() -> Date {
     date!(2026 - 08 - 01)
 }
 
-/// The one unresolved rounding question that reaches an amount. National Health
-/// Insurance Act Article 76(1) says "50/100 each"; Article 107 truncates the
-/// odd remainder on "premiums, etc.". Which unit governs the HALF is settled by
-/// no text read. It needs NHIS practice or
-/// counsel; until then the agreement gate emits only when both candidates agree.
-pub const QUESTION_HALF_SHARE_ROUNDING: &str = "Q-HALF-SHARE-ROUNDING-UNIT";
+/// The employee's half of a 50/50 premium (National Health Insurance Act Article
+/// 76(1)) drops its sub-ten-won remainder under Article 107 and National Treasury
+/// Management Act Article 47(1); the employer bears the rest of the total, so the
+/// two shares always add up to the premium.
+const HEALTH_HALF_SHARE_ROUNDING: Rounding = Rounding::Resolved {
+    unit: RoundingUnit::Trunc10,
+    instrument: national_treasury_fraction_instrument(),
+};
 
-const HALF_SHARE_ROUNDING: Rounding = Rounding::Unresolved {
-    candidates: [RoundingUnit::Trunc10, RoundingUnit::Round10],
-    question_id: QUESTION_HALF_SHARE_ROUNDING,
+/// The same rule reaches long-term care through Long-Term Care Insurance Act
+/// Articles 11 and 64.
+const LONG_TERM_CARE_HALF_SHARE_ROUNDING: Rounding = Rounding::Resolved {
+    unit: RoundingUnit::Trunc10,
+    instrument: long_term_care_fraction_instrument(),
 };
 
 /// The negative search result the Employment Insurance / industrial accident
@@ -1046,77 +1061,6 @@ pub struct VerifiedNtsTaxRow {
     pub local_income_tax_won: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LineCalculationInput {
-    pub pay_date: Date,
-    pub gross_won: i64,
-    pub pension_standard_monthly_income_won: Option<i64>,
-    pub tax_row: VerifiedNtsTaxRow,
-}
-
-/// One employee's draft deduction breakdown for persistence in
-/// `payroll_line_calculations`. Always a DRAFT: the release gate
-/// ([`validate_release_gate`]) is what makes a stored calculation payable,
-/// never this function.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LineCalculation {
-    pub gross_won: i64,
-    pub lines: Vec<DeductionLine>,
-    pub total_employee_deductions_won: i64,
-    pub net_won: i64,
-    pub tax_table_version: String,
-}
-
-/// [`build_employee_payroll_draft`] for a source-materialized tax row: same
-/// statutory 4-insurance math from the in-crate verified rate tables, income
-/// tax verbatim from the supplied verified NTS row. Refuses (like the draft
-/// builder) to compute anything without that row.
-pub fn build_line_calculation(input: LineCalculationInput) -> Result<LineCalculation, KernelError> {
-    let assessment_date = input.pay_date;
-    build_line_calculation_for_assessment(input, assessment_date)
-}
-
-/// The premium belongs to the assessment month even if the company pays in another month.
-pub fn build_line_calculation_for_assessment(
-    input: LineCalculationInput,
-    assessment_date: Date,
-) -> Result<LineCalculation, KernelError> {
-    if input.gross_won < 0 {
-        return Err(KernelError::validation(
-            "monthly remuneration must be non-negative",
-        ));
-    }
-    if input.tax_row.monthly_income_tax_won < 0 || input.tax_row.local_income_tax_won < 0 {
-        return Err(KernelError::validation(
-            "NTS tax row amounts must be non-negative",
-        ));
-    }
-    if input.tax_row.table_version.trim().is_empty() {
-        return Err(KernelError::validation(
-            "NTS tax table version must be supplied with the verified source row",
-        ));
-    }
-
-    let lines = employee_deduction_lines(
-        input.pay_date,
-        assessment_date,
-        input.gross_won,
-        input.pension_standard_monthly_income_won,
-        input.tax_row.monthly_income_tax_won,
-        input.tax_row.local_income_tax_won,
-        nts_source().url,
-    )?;
-    let (total_employee_deductions_won, net_won) = deduction_totals(&lines, input.gross_won)?;
-
-    Ok(LineCalculation {
-        gross_won: input.gross_won,
-        lines,
-        total_employee_deductions_won,
-        net_won,
-        tax_table_version: input.tax_row.table_version,
-    })
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // The four social insurances pipeline.
 //
@@ -1160,6 +1104,9 @@ pub struct StatutoryComponent {
     pub rate_den: Option<i64>,
     pub total_won: Option<i64>,
     pub employee_won: Option<i64>,
+    /// The employer's half: the total less the employee's truncated half.
+    /// `None` unless the premium is split 50/50.
+    pub employer_won: Option<i64>,
     /// `true` for industrial accident insurance: the absence of an employee
     /// line is STATED, not silent.
     pub employer_only: bool,
@@ -1170,6 +1117,9 @@ pub struct StatutoryComponent {
     pub instrument: Instrument,
     pub share_instrument: Option<Instrument>,
     pub provenance: &'static str,
+    /// A provisional rate or band went into this amount, including long-term
+    /// care's health-premium basis.
+    pub provisional: bool,
 }
 
 /// A deduction the engine refuses to compute, naming the instrument that would
@@ -1248,6 +1198,7 @@ pub fn build_statutory_insurance_draft_for_assessment(
     let mut blockers: Vec<String> = Vec::new();
     // The accumulator the ordering exists for.
     let mut health_total_won: Option<i64> = None;
+    let mut health_provisional = false;
 
     for (code, label_ko) in PIPELINE_ORDER {
         let rate_date = match code {
@@ -1289,10 +1240,14 @@ pub fn build_statutory_insurance_draft_for_assessment(
             ContributionBasis::IndustryTariff => None,
         };
 
-        let component =
+        let mut component =
             statutory_component::statutory_component(rate_date, rate, label_ko, basis_won)?;
         if code == ContributionCode::HealthInsurance {
             health_total_won = component.total_won;
+            health_provisional = component.provisional;
+        }
+        if rate.basis == ContributionBasis::HealthInsurancePremium {
+            component.provisional |= health_provisional;
         }
         if let Some(question_id) = component.blocked_by {
             blockers.push(format!("{label_ko}: 산정 보류 {question_id}"));
@@ -1413,6 +1368,7 @@ fn employee_deduction_lines(
             label_ko: component.label_ko,
             amount_won,
             source_url: component.instrument.url,
+            provisional: component.provisional,
         });
     }
 
@@ -1683,6 +1639,8 @@ fn deduction(
         label_ko,
         amount_won,
         source_url,
+        // Income tax lines come from the Annex in force, never from a provisional row.
+        provisional: false,
     }
 }
 
@@ -2155,15 +2113,13 @@ mod tests {
         );
     }
 
-    /// The measured cost of `Q-HALF-SHARE-ROUNDING-UNIT`, computed rather than
-    /// asserted in prose. `docs/specs/payroll.md` quotes this number; the test
-    /// exists so the doc can never drift from the engine again — the previous
-    /// figure (4,500 / 50.0%) counted only National Health Insurance's half and
-    /// silently omitted long-term care's.
+    /// Trunc10 on the employee half settles every sampled wage. The employer's
+    /// residual is 10 won exactly where the half ends in 5: the 6,762 wages
+    /// (4,500 from health alone) that the two-candidate gate used to withhold.
     #[test]
-    fn the_agreement_gate_blocks_6_762_of_9_001_sampled_wages() {
-        let mut blocked = 0_usize;
-        let mut health_half_alone = 0_usize;
+    fn half_share_trunc10_resolves_all_9_001_sampled_wages_with_exact_employer_residual() {
+        let mut residual_ten = 0_usize;
+        let mut health_residual_ten = 0_usize;
         let mut total = 0_usize;
         for remuneration in (1_000_000..=10_000_000).step_by(1_000) {
             total += 1;
@@ -2174,24 +2130,39 @@ mod tests {
                 monthly_standard_hours: Some(209),
             })
             .unwrap();
-            let health_blocked = component(&draft, ContributionCode::HealthInsurance)
-                .blocked_by
-                .is_some();
-            let care_blocked = component(&draft, ContributionCode::LongTermCare)
-                .blocked_by
-                .is_some();
-            if health_blocked || care_blocked {
-                blocked += 1;
+            assert!(
+                draft.total_employee_insurance_won.is_some(),
+                "{remuneration}"
+            );
+            let mut any_ten = false;
+            for code in [
+                ContributionCode::HealthInsurance,
+                ContributionCode::LongTermCare,
+            ] {
+                let c = component(&draft, code);
+                let premium = c.total_won.unwrap();
+                let employee = c.employee_won.unwrap();
+                let employer = c.employer_won.unwrap();
+                assert_eq!(c.blocked_by, None, "{remuneration} {code:?}");
+                assert_eq!(premium % 10, 0, "{remuneration} {code:?}");
+                assert_eq!(employee, premium / 2 / 10 * 10, "{remuneration} {code:?}");
+                assert_eq!(employee + employer, premium, "{remuneration} {code:?}");
+                let residual = employer - employee;
+                assert!(residual == 0 || residual == 10, "{remuneration} {code:?}");
+                if residual == 10 {
+                    any_ten = true;
+                    if code == ContributionCode::HealthInsurance {
+                        health_residual_ten += 1;
+                    }
+                }
             }
-            if health_blocked {
-                health_half_alone += 1;
+            if any_ten {
+                residual_ten += 1;
             }
         }
         assert_eq!(total, 9_001);
-        assert_eq!(blocked, 6_762, "보수월액 1M–10M in 1,000원 steps");
-        // The old doc figure, reproduced so its provenance is not a mystery: it
-        // is National Health Insurance's half counted alone.
-        assert_eq!(health_half_alone, 4_500);
+        assert_eq!(residual_ten, 6_762, "보수월액 1M–10M in 1,000원 steps");
+        assert_eq!(health_residual_ten, 4_500);
     }
 
     #[test]
@@ -2351,13 +2322,12 @@ mod tests {
 
     #[test]
     fn release_gate_names_the_case_whose_declared_inputs_cannot_be_recomputed() {
-        // 2027-03-01 is inside the pension base-limit window (ends 2027-07-01)
-        // but outside the contribution-rate window (ends 2027-01-01), so the
-        // kernel refuses rather than mismatching. The gate must attribute that
+        // 2028-03-01 is outside every contribution-rate window (the last ends
+        // 2028-01-01), so the kernel refuses rather than mismatching. The gate must attribute that
         // refusal to a case_id; only the gate-owned prefix is pinned here, not
         // the inner kernel text.
         let mut unrecomputable = satisfied_release_gate();
-        unrecomputable.golden_cases[0].inputs.pay_date = date!(2027 - 03 - 01);
+        unrecomputable.golden_cases[0].inputs.pay_date = date!(2028 - 03 - 01);
 
         let message = validate_release_gate(&unrecomputable).unwrap_err().message;
 
@@ -2864,12 +2834,10 @@ mod tests {
     }
 
     #[test]
-    fn the_agreement_gate_blocks_rather_than_picking_a_rounding_default() {
-        // Monthly remuneration 1,000,010 → National Health Insurance total =
-        // 71,900.719 → trunc10 = 71,900. Half = 35,950 → a 10-won multiple →
-        // agree. Find one that does NOT agree and
-        // prove the component is withheld, not guessed.
-        let disagreeing = (1_000_000..1_100_000)
+    fn half_share_truncates_to_10_won_and_employer_bears_residual() {
+        // The first wage whose health half ends in 5 won: Trunc10 and Round10
+        // differ, and Trunc10 governs.
+        let odd_half = (1_000_000..1_100_000)
             .find(|gross| {
                 let total = (i128::from(*gross) * 719 / 10_000 / 10) * 10;
                 (total / 2) % 10 != 0
@@ -2878,43 +2846,39 @@ mod tests {
 
         let draft = build_statutory_insurance_draft(&StatutoryInsuranceInput {
             pay_date: date!(2026 - 08 - 10),
-            monthly_remuneration_won: disagreeing,
+            monthly_remuneration_won: odd_half,
             pension_standard_monthly_income_won: None,
             monthly_standard_hours: Some(209),
         })
         .unwrap();
 
         let health = component(&draft, ContributionCode::HealthInsurance);
-        assert!(health.total_won.is_some(), "the TOTAL is resolved");
-        assert_eq!(health.employee_won, None, "the HALF is not");
-        assert_eq!(health.blocked_by, Some(QUESTION_HALF_SHARE_ROUNDING));
-        assert_eq!(draft.total_employee_insurance_won, None);
-        assert_eq!(draft.remainder_after_insurance_won, None);
-        assert!(!draft.issuable);
-        assert!(
-            draft
-                .blockers
-                .iter()
-                .any(|blocker| blocker.contains(QUESTION_HALF_SHARE_ROUNDING))
-        );
+        let premium = health.total_won.unwrap();
+        assert_eq!(premium / 2 % 10, 5);
+        assert_eq!(health.employee_won, Some(premium / 2 - 5));
+        assert_eq!(health.employer_won, Some(premium / 2 + 5));
+        assert_eq!(health.blocked_by, None);
+        assert_eq!(health.employee_rounding_unit, "TRUNC_10_WON");
+        assert!(draft.total_employee_insurance_won.is_some());
 
-        // And the wired run path REFUSES rather than emitting a guessed won.
-        let refused = build_line_calculation(LineCalculationInput {
+        let line = build_line_calculation(LineCalculationInput {
             pay_date: date!(2026 - 08 - 10),
-            gross_won: disagreeing,
+            gross_won: odd_half,
             pension_standard_monthly_income_won: None,
             tax_row: VerifiedNtsTaxRow {
                 table_version: "v1".to_owned(),
                 monthly_income_tax_won: 0,
                 local_income_tax_won: 0,
             },
-        });
-        assert!(
-            refused
-                .unwrap_err()
-                .message
-                .contains(QUESTION_HALF_SHARE_ROUNDING)
-        );
+        })
+        .unwrap();
+        let health_line = line
+            .lines
+            .iter()
+            .find(|d| d.code == DeductionCode::HealthInsurance)
+            .unwrap();
+        assert_eq!(health_line.amount_won, premium / 2 - 5);
+        assert!(line.lines.iter().all(|d| !d.provisional));
     }
 
     #[test]

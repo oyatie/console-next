@@ -84,6 +84,10 @@ pub struct EmployerPremium {
     pub employer_class: Option<EmployerClass>,
     pub requires_agency_amount: bool,
     pub statutory_source: String,
+    /// A rate carried forward into a year whose notice is not yet issued.
+    /// Agency amounts and exemptions are never provisional.
+    #[serde(default)]
+    pub provisional: bool,
 }
 
 impl EmployerPremium {
@@ -103,6 +107,7 @@ impl EmployerPremium {
             employer_class: None,
             requires_agency_amount: false,
             statutory_source: statutory_source.into(),
+            provisional: false,
         })
     }
 
@@ -143,6 +148,7 @@ impl EmploymentAssessment {
                     EMPLOYMENT_SOURCE,
                 )?;
                 p.employer_class = Some(*employer_class);
+                p.provisional = carried_forward(date);
                 Ok(p)
             }
             Self::AgencyAmount {
@@ -218,18 +224,24 @@ impl AccidentAssessment {
         )?;
         p.industry_code = Some(industry.clone());
         p.commuting_rate_ppm = Some(commute_ppm);
+        p.provisional = carried_forward(date);
         Ok(p)
     }
 }
 
 fn verify_year(day: Date) -> Result<(), KernelError> {
-    if day.year() == 2026 {
+    if matches!(day.year(), 2026 | 2027) {
         Ok(())
     } else {
         Err(KernelError::validation(
-            "employer insurance schedule is qualified for 2026 assessment months",
+            "employer insurance schedule is qualified for 2026 and 2027 assessment months",
         ))
     }
+}
+
+/// 2027 reuses the 2026 rates until its decree and tariff notice are issued.
+fn carried_forward(day: Date) -> bool {
+    day.year() == 2027
 }
 
 /// MOEL Notice 2025-91 annex. Industry identifiers are from its business examples.

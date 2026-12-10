@@ -143,6 +143,12 @@ pub async fn calculate_run_in_tx(
                             })
                         })
                         .collect();
+                    let provisional_rate_codes: Vec<&str> = calc
+                        .lines
+                        .iter()
+                        .filter(|line| line.provisional)
+                        .map(|line| deduction_code_str(line.code))
+                        .collect();
                     insert_line_calculation_in_tx(
                         tx,
                         line_id,
@@ -154,6 +160,7 @@ pub async fn calculate_run_in_tx(
                         &calc.tax_table_version,
                         breakdown,
                         employer,
+                        &provisional_rate_codes,
                     )
                     .await?;
                     calculated += 1;

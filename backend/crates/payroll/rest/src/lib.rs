@@ -36,6 +36,7 @@ pub use openapi::OPENAPI_FRAGMENT;
 mod access;
 mod lifecycle;
 mod pay_groups;
+mod payslip_component;
 mod payslip_draft;
 mod professional_release;
 mod reference;

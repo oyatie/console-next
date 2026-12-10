@@ -8,7 +8,7 @@ use time::{Date, macros::date};
 
 #[must_use]
 pub fn health_premium_bands() -> Vec<(EffectivePeriod, MonthlyPremiumClamp)> {
-    vec![(
+    let band_2026 = (
         EffectivePeriod::new(date!(2026 - 01 - 01), Some(date!(2027 - 01 - 01))),
         MonthlyPremiumClamp {
             floor_won: 20_160,
@@ -21,8 +21,22 @@ pub fn health_premium_bands() -> Vec<(EffectivePeriod, MonthlyPremiumClamp)> {
                 url: "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000270472",
                 retrieved_on: statutory_instruments_retrieved_on(),
             },
+            provisional: false,
         },
-    )]
+    );
+    // No 2027 notice has been issued, so the 2026 bounds carry forward provisionally.
+    let band_2027 = (
+        EffectivePeriod::new(date!(2027 - 01 - 01), Some(date!(2028 - 01 - 01))),
+        MonthlyPremiumClamp {
+            instrument: Instrument {
+                retrieved_on: date!(2026 - 12 - 11),
+                ..band_2026.1.instrument
+            },
+            provisional: true,
+            ..band_2026.1
+        },
+    );
+    vec![band_2026, band_2027]
 }
 
 pub fn health_premium_band_on(day: Date) -> Result<MonthlyPremiumClamp, KernelError> {
