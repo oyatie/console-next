@@ -13,6 +13,7 @@ let server: ViteDevServer;
 let browser: Browser;
 let screenPage: Page;
 let faultPage: Page;
+let shellPage: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
@@ -24,7 +25,8 @@ beforeAll(async () => {
   browser = await chromium.launch();
   screenPage = await browser.newPage();
   faultPage = await browser.newPage();
-  for (const page of [screenPage, faultPage]) {
+  shellPage = await browser.newPage();
+  for (const page of [screenPage, faultPage, shellPage]) {
     await page.route("**/late-reader-test*", route => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
   }
 }, 60_000);
@@ -93,6 +95,31 @@ test("a person's Retry on a failed access read still shows loading, then the ans
     await browserExpect(retry).toHaveCount(0);
     releaseAnswer();
     await browserExpect(page.getByText("0 grants")).toBeVisible();
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
+test("a refused settings read stays refused when the shell's route load ends: a drawn screen reading it keeps its answer", async () => {
+  const page = shellPage;
+  let settingsReads = 0;
+  await page.route("**/api/v1/settings", route => { settingsReads++; return route.fulfill(refused); });
+  await page.route("**/api/v1/me/workspace", route => route.fulfill(refused));
+  try {
+    await page.goto(url("?navigate"));
+    const policy = page.getByRole("region", { name: "policy" });
+    await browserExpect.poll(() => settingsReads).toBe(1);
+    await browserExpect(policy.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
+    const answer = await policy.innerHTML();
+    await watchLoading(page);
+    // Every route load turns the shell's reads off and on again.
+    await page.getByRole("button", { name: "start route load" }).click();
+    await page.getByRole("button", { name: "end route load" }).click();
+    await browserExpect(page.getByRole("button", { name: "start route load" })).toBeVisible();
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await page.evaluate(() => (window as unknown as { seen: { loading: boolean } }).seen.loading)).toBe(false);
+    expect(settingsReads).toBe(1);
+    expect(await policy.innerHTML()).toBe(answer);
   } finally {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }

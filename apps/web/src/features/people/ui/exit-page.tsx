@@ -20,7 +20,7 @@ import { HeldNotice } from "../../../ui/live/held-notice";
 import { usePageActive } from "../../../lib/react/page-active";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
-import { freshOnOpen } from "../../../lib/query";
+import { freshOnOpen, joinLate } from "../../../lib/query";
 import { ReadSkeleton, Skeleton } from "../../../ui/skeleton/skeleton";
 import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { EXIT_CASE_STATUS, LIFECYCLE_STATE, labeled } from "../../../lib/labels";
@@ -99,7 +99,7 @@ function ConsoleExitCase({ q, toList, canReadDirectory }: { q: ReturnType<typeof
   const c = view === "denied" || view === "not-found" ? undefined : q.data;
   const authz = freshOnOpen(useQuery({ ...authzQuery, enabled: authzApplies(), refetchOnMount: "always" }));
   const trail = freshOnOpen(useQuery({ ...lifecycleCaseQuery(c?.id ?? ""), enabled: Boolean(c), refetchOnMount: "always" }));
-  const settings = useQuery({ ...settingsQuery, enabled: Boolean(c) });
+  const settings = useQuery({ ...settingsQuery, enabled: joinLate(Boolean(c)) });
   const dueSoonDays = settings.data?.items.find((item) => item.key === "display.deadline_due_soon_days")?.value;
   const ready = !authz.isPending || !authzApplies();
   // The head's links and the facts follow the reader's grants as last read (the menu's own): known, they are drawn with

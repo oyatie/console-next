@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { session } from "@console/api";
-import { get } from "../lib/query";
+import { get, joinLate } from "../lib/query";
 import { settingsQuery } from "../reference/settings/api";
 import {
   applyDomExperience,
@@ -46,8 +46,9 @@ export function useExperienceSync(enabled: boolean): void {
     const unsubscribe = session.subscribe(() => { if (!session.principal) rememberRollback(false); });
     return () => { unsubscribe(); };
   }, []);
-  const workspace = useQuery({ ...workspaceQuery, enabled });
-  const settings = useQuery({ ...settingsQuery, enabled });
+  // The shell turns this on again after every route load: a failed read must not restart for every screen reading it.
+  const workspace = useQuery({ ...workspaceQuery, enabled: joinLate(enabled) });
+  const settings = useQuery({ ...settingsQuery, enabled: joinLate(enabled) });
   const forced = workspace.data?.legacy_kill_switch_enabled;
   useEffect(() => {
     if (!enabled) return;
