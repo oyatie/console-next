@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, test } from "vitest";
-import { servesPlatform, V1_TIERS } from "./tier-routes";
+import { FETCHED_DIRECTLY, PLATFORM_V1, servesPlatform, TENANT_AUTH } from "./tier-routes";
 
 const AUTH_REST = "backend/crates/platform/auth-rest/src";
 const ONBOARDING_REST = "backend/crates/onboarding/rest/src";
@@ -29,9 +29,8 @@ function tenantResolvers(sources: string[]) {
   return tenant;
 }
 
-test("the tier table names only served operations and classifies every /api/v1/auth operation in the contract", () => {
-  expect(Object.keys(V1_TIERS).filter(operation => !served.includes(operation))).toEqual([]);
-  expect(served.filter(auth).filter(operation => !Object.hasOwn(V1_TIERS, operation))).toEqual([]);
+test("the tier lists, the routes fetched outside authFetch included, name only operations the contract serves", () => {
+  expect([...TENANT_AUTH, ...PLATFORM_V1, ...FETCHED_DIRECTLY].filter(operation => !served.includes(operation))).toEqual([]);
 });
 
 test("a function that resolves a tenant principal through a chain of helpers counts as resolving one", () => {
@@ -43,19 +42,22 @@ test("a function that resolves a tenant principal through a chain of helpers cou
   expect([...tenantResolvers([source])].sort()).toEqual(["context", "handler", "load"]);
 });
 
-test("an auth operation is tenant-only exactly when its handler resolves a tenant principal", () => {
+test("an auth operation refuses a platform token exactly when its handler resolves a tenant principal", () => {
   const lib = readFileSync(`${AUTH_REST}/lib.rs`, "utf8");
   const paths = Object.fromEntries([...lib.matchAll(/pub const (\w+): &str = "([^"]+)";/g)].map(([, name, path]) => [name, path]));
   const tenantHandlers = tenantResolvers(crate(AUTH_REST));
-  const routed = [...lib.matchAll(/\.route\(\s*(\w+),\s*([^;]*?)\)\s*(?=\.route|;|$)/g)].flatMap(([, name, methods]) =>
+  const routed: Record<string, "tenant" | "both"> = Object.fromEntries([...lib.matchAll(/\.route\(\s*(\w+),\s*([^;]*?)\)\s*(?=\.route|;|$)/g)].flatMap(([, name, methods]) =>
     [...methods!.matchAll(/(get|put|post|patch|delete)\(([\w:]+)\)/g)].map(([, method, handler]) =>
-      [`${method!.toUpperCase()} ${paths[name!]}`, tenantHandlers.has(handler!.split("::").pop()!) ? "tenant" : "both"]));
-  expect(Object.fromEntries(routed.filter(([operation]) => auth(operation!)))).toEqual(Object.fromEntries(Object.entries(V1_TIERS).filter(([operation]) => auth(operation))));
-});
-
-test("the /api/v1 routes the app fetches outside authFetch are named, and each serves a platform session", () => {
-  const raw = [["GET", "/api/v1/events"], ["GET", "/api/v1/ws"], ["POST", "/api/v1/client-errors"], ["GET", "/api/v1/release-toggles"], ["GET", "/api/v1/status/events"], ["GET", "/api/v1/status/evidence"]];
-  expect(raw.filter(([method, path]) => !servesPlatform(method!, path!))).toEqual([]);
+      [`${method!.toUpperCase()} ${paths[name!]}`, tenantHandlers.has(handler!.split("::").pop()!) ? "tenant" : "both"])));
+  // Every /api/v1/auth operation in the contract is routed here, so each is classified by its own handler.
+  expect(served.filter(auth).filter(operation => !Object.hasOwn(routed, operation))).toEqual([]);
+  // The guard is asked as a request would ask it, each path parameter filled, so a templated operation is matched too.
+  const guard = (operation: string) => {
+    const [method, path] = operation.split(" ") as [string, string];
+    return servesPlatform(method, path.replace(/\{[^/]+\}/g, "x")) ? "both" : "tenant";
+  };
+  const operations = Object.keys(routed).filter(auth);
+  expect(Object.fromEntries(operations.map(operation => [operation, guard(operation)]))).toEqual(Object.fromEntries(operations.map(operation => [operation, routed[operation]])));
 });
 
 test("the published terms serve a platform token: their read is routed outside the tenant context, to a handler that resolves no tenant principal", () => {
@@ -65,5 +67,13 @@ test("the published terms serve a platform token: their read is routed outside t
   const handler = /with_request_context\(\s*router\b[^)]*\)\s*\.merge\(\s*Router::new\(\)\s*\.route\(\s*TERMS_PATH,\s*get\((\w+)\)\s*\)/.exec(lib)?.[1];
   expect(handler).toBe("terms");
   expect(tenantResolvers(crate(ONBOARDING_REST)).has(handler!)).toBe(false);
-  expect(V1_TIERS["GET /api/v1/onboarding/terms"]).toBe("both");
+  expect(servesPlatform("GET", "/api/v1/onboarding/terms")).toBe(true);
+});
+
+test("under /api/v1/auth only the tenant-only operations are refused, so one the contract does not know is sent", () => {
+  expect(servesPlatform("POST", "/api/v1/auth/an-operation-the-contract-does-not-know")).toBe(true);
+  expect(servesPlatform("POST", "/api/v1/auth/admin/otp/issue")).toBe(false);
+  expect(servesPlatform("GET", "/api/v1/onboarding/terms")).toBe(true);
+  expect(servesPlatform("POST", "/api/v1/onboarding/terms")).toBe(false);
+  expect(servesPlatform("GET", "/api/v1/users/me")).toBe(false);
 });

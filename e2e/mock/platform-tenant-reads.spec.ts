@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { servesPlatform } from "../../packages/api/src/tier-routes";
+import { FETCHED_DIRECTLY, servesPlatform } from "../../packages/api/src/tier-routes";
 import { screens } from "../states/registry";
 import { failure, token, user } from "./fixtures";
 import { mockRoute } from "./route";
@@ -32,9 +32,10 @@ test("a platform session reads no tenant route: the tabs, a refused platform rea
   // No request is proved absent while the page may still send one: a late read, or the beacon of one refused unsent.
   await page.waitForLoadState("networkidle");
   expect(sent.map(({ path }) => path)).toContain("/api/platform/orgs");
-  // The client refuses a tenant route unsent, so only what bypasses that guard reaches the network (the event stream,
-  // the error beacon): each /api/v1 request sent must be one a platform token may send.
-  expect(sent.filter(({ method, path }) => path.startsWith("/api/v1/") && !servesPlatform(method, path))).toEqual([]);
+  // The client refuses a tenant route unsent, so a tenant request on the network is one that bypassed that guard (the
+  // event stream, the error beacon): each /api/v1 request sent must be one a platform token may send or one fetched directly.
+  const platformServed = (method: string, path: string) => servesPlatform(method, path) || FETCHED_DIRECTLY.includes(`${method} ${path}`);
+  expect(sent.filter(({ method, path }) => path.startsWith("/api/v1/") && !platformServed(method, path))).toEqual([]);
   // A tenant request the client refused unsent reaches only the error beacon, which mockScreen records as unexpected.
   expect(fixture.unexpected).toEqual([]);
   // That record works in this browser: a refusal the page reports now is caught.
