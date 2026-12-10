@@ -8,7 +8,7 @@ import { chooseRadio, go, kstDate } from "./flows";
 import { setupCompany, setupRail } from "./setup-flows";
 import { addDepartments } from "./structure-flows";
 import { confirmImportColumns, chooseWorkbook } from "./helpers/import";
-import { many, plain, workbook } from "./helpers/import-layouts";
+import { many, plain, rrnFor, workbook } from "./helpers/import-layouts";
 import { grantSetupRole, probeActions } from "./helpers/first-run";
 import { rowsGrid } from "./helpers/import-queue";
 
@@ -122,7 +122,7 @@ test("BL-013 bulk paths keep legal facts and lock a pending employee paste read"
   await expect(admin.getByRole("status").filter({ hasText: "기록 1건을 반영했습니다" }).first()).toBeVisible();
   await probeActions(admin);
   await go(admin, "/people/import?mode=paste");
-  await admin.getByRole("textbox", { name: "직원 목록" }).fill("성명\t사번\t입사일\n목록직원\tP-1\t2025-01-01");
+  await admin.getByRole("textbox", { name: "직원 목록" }).fill(`성명\t사번\t입사일\t주민등록번호\n목록직원\tP-1\t2025-01-01\t${rrnFor("P-1")}`);
   let release!: () => void;
   const gate = new Promise<void>((ok) => { release = ok; });
   await admin.route("**/api/v1/employees/import/preview", async (r) => { await gate; await r.continue(); });
