@@ -2561,7 +2561,7 @@ export interface paths {
         };
         /**
          * Cursor-paginated SIEM export of audit log records (JSONL or CSV)
-         * @description Exports masked append-only audit records visible to the caller's branch scope in JSONL or RFC 4180 CSV format with keyset cursor pagination (X-Next-Cursor) and filter preservation. Requires tenant-wide Audit Export authority (narrower grants receive 403 scope_tenant_wide_only) and records an audit.export event with row count, distinct subjects, and payload SHA-256 hash in the same transaction.
+         * @description Exports the tenant's masked append-only audit records, across every branch, in JSONL or RFC 4180 CSV format with keyset cursor pagination (X-Next-Cursor) and filter preservation. Requires tenant-wide Audit Export authority (narrower grants receive 403 scope_tenant_wide_only) and records an audit.export event with row count, distinct subjects, and payload SHA-256 hash in the same transaction.
          */
         get: operations["exportAuditLog"];
         put?: never;
@@ -40185,7 +40185,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description Forbidden (`scope_tenant_wide_only`, `audit.export.support_forbidden`, `audit.export.identity_mismatch`, `audit.export.scope_empty`, or `audit.export.forbidden`). */
+            /** @description Forbidden (`scope_tenant_wide_only`, `audit.export.support_forbidden`, `audit.export.identity_mismatch`, or `audit.export.forbidden`). */
             403: {
                 headers: {
                     [name: string]: unknown;
