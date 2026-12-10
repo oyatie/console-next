@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Runs paid in 2027 compute from the carried-forward rows and say which lines used them.
 use super::*;
-use console_payroll_domain::earned_withholding::{MonthlyWithholdingFacts, earned_withholding};
 use time::Date;
 
 struct Paid2027 {
@@ -16,6 +15,7 @@ async fn calculate(
     keys: &Keys,
     token: &str,
     org: OrgId,
+    (base_period, attribution): (Value, Date),
     period: (Date, Date),
     pay_date: Date,
 ) -> Paid2027 {
@@ -25,12 +25,12 @@ async fn calculate(
     let entity: Uuid = sqlx::query_scalar("INSERT INTO legal_entities (org_id,id,needs_confirmation,created_change_mode) VALUES ($1,gen_random_uuid(),true,'MIGRATION') RETURNING id")
         .bind(org.as_uuid()).fetch_one(pool).await.unwrap();
     // rls-arming: ok owner seeds the pay group the run belongs to.
-    let group: Uuid = sqlx::query_scalar("INSERT INTO pay_groups (org_id,id,legal_entity_id,name,pay_date_rule,base_period,variable_period,proration,channel,sensitive,pay_basis_allowed) VALUES ($1,gen_random_uuid(),$2,'Monthly pay','{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}','{\"start_day\":\"FIRST\",\"month_offset\":0}','{\"start_day\":16,\"month_offset\":-1}','CALENDAR_DAYS','ATTESTATION_ONLY',false,ARRAY['MONTHLY']) RETURNING id")
-        .bind(org.as_uuid()).bind(entity).fetch_one(pool).await.unwrap();
+    let group: Uuid = sqlx::query_scalar("INSERT INTO pay_groups (org_id,id,legal_entity_id,name,pay_date_rule,base_period,variable_period,proration,channel,sensitive,pay_basis_allowed) VALUES ($1,gen_random_uuid(),$2,'Monthly pay','{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}',$3,'{\"start_day\":16,\"month_offset\":-1}','CALENDAR_DAYS','ATTESTATION_ONLY',false,ARRAY['MONTHLY']) RETURNING id")
+        .bind(org.as_uuid()).bind(entity).bind(base_period).fetch_one(pool).await.unwrap();
     // rls-arming: ok owner seeds a run past attendance close, paid after the year boundary;
     // a pay group's roster comes from employment records this fixture does not build.
-    let run: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label,status) VALUES ($1,$2,'REGULAR',date_trunc('month',$3::date)::date,$4,$3,$5,$3,$5,'statutory-2027','ATTENDANCE_CLOSED') RETURNING id")
-        .bind(org.as_uuid()).bind(group).bind(period.0).bind(pay_date).bind(period.1).fetch_one(pool).await.unwrap();
+    let run: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label,status) VALUES ($1,$2,'REGULAR',$6,$4,$3,$5,$3,$5,'statutory-2027','ATTENDANCE_CLOSED') RETURNING id")
+        .bind(org.as_uuid()).bind(group).bind(period.0).bind(pay_date).bind(period.1).bind(attribution).fetch_one(pool).await.unwrap();
     sqlx::query(
         "INSERT INTO payroll_draft_lines (org_id,run_id,employee_id,employee_source_key,
         employee_display_name,employee_company,attendance_event_count)
@@ -99,40 +99,39 @@ async fn a_2027_run_calculates_marks_provisional_lines_and_issues_them(pool: PgP
     let token = keys.token(&pool, actor, org, "EXECUTIVE").await;
 
     let january = (date!(2027 - 01 - 01), date!(2027 - 01 - 31));
-    let paid = calculate(&pool, &keys, &token, org, january, date!(2027 - 01 - 25)).await;
+    let group = (first_of_month(0), january.0);
+    let paid = calculate(
+        &pool,
+        &keys,
+        &token,
+        org,
+        group,
+        january,
+        date!(2027 - 01 - 25),
+    )
+    .await;
     assert_eq!(paid.status, StatusCode::OK, "{}", paid.detail);
     let (codes, amounts) = stored_codes(&pool, paid.run).await;
     assert_eq!(
         codes,
         ["HEALTH_INSURANCE", "LONG_TERM_CARE", "EMPLOYMENT_INSURANCE"]
     );
-    let tax = earned_withholding(
-        date!(2027 - 01 - 25),
-        MonthlyWithholdingFacts {
-            withholding_wage_won: 3_000_000,
-            family_count: 1,
-            children_8_to_20: 0,
-            election_percent: 100,
-            secondary_workplace: false,
-            local_discard_sub_ten_won: false,
-        },
-    )
-    .unwrap();
+    // Annex 2 in force on 2027-01-25, the 3,000-3,020 thousand won row, one family member:
+    // 74,350 won; local income tax is a tenth, kept to the won.
     let expected = [
         ("NATIONAL_PENSION", 150_000),
         ("HEALTH_INSURANCE", 107_850),
         ("LONG_TERM_CARE", 14_170),
         ("EMPLOYMENT_INSURANCE", 27_000),
-        ("INCOME_TAX", tax.monthly_income_tax_won),
-        ("LOCAL_INCOME_TAX", tax.local_income_tax_won),
+        ("INCOME_TAX", 74_350),
+        ("LOCAL_INCOME_TAX", 7_435),
     ];
     assert_eq!(
         amounts,
         BTreeMap::from(expected.map(|(c, w)| (c.to_owned(), w)))
     );
-    let total: i64 = expected.iter().map(|(_, w)| w).sum();
     let line = &paid.detail["lines"][0];
-    assert_eq!(line["net_won"], 3_000_000 - total, "{line}");
+    assert_eq!(line["net_won"], 2_619_195, "{line}");
 
     // The issued payslip carries the codes, so the statement can label those lines.
     seed_user(&pool, org, "MEMBER", Some(paid.employee)).await;
@@ -169,7 +168,17 @@ async fn a_december_2026_run_paid_in_january_marks_only_employment_insurance(poo
     let token = keys.token(&pool, actor, org, "EXECUTIVE").await;
 
     let december = (date!(2026 - 12 - 01), date!(2026 - 12 - 31));
-    let paid = calculate(&pool, &keys, &token, org, december, date!(2027 - 01 - 05)).await;
+    let group = (first_of_month(0), december.0);
+    let paid = calculate(
+        &pool,
+        &keys,
+        &token,
+        org,
+        group,
+        december,
+        date!(2027 - 01 - 05),
+    )
+    .await;
     assert_eq!(paid.status, StatusCode::OK, "{}", paid.detail);
     let (codes, amounts) = stored_codes(&pool, paid.run).await;
     assert_eq!(codes, ["EMPLOYMENT_INSURANCE"]);
@@ -181,7 +190,56 @@ async fn a_december_2026_run_paid_in_january_marks_only_employment_insurance(poo
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_december_run_whose_period_ends_in_january_is_refused(pool: PgPool) {
+async fn a_december_draft_paid_in_january_is_judged_by_decembers_floor_and_contract(pool: PgPool) {
+    let keys = Keys::generate();
+    let org = OrgId::one();
+    seed_org(&pool, org).await;
+    let actor = seed_user(&pool, org, "EXECUTIVE", None).await;
+    pay_view::grant_manage(&pool, org, actor, None).await;
+    let token = keys.token(&pool, actor, org, "EXECUTIVE").await;
+    let rt = runtime_role_pool(&pool).await;
+    let employee = seed_employee(&pool, org, "Alice").await;
+    // 2,200,000 won for 209 hours is 10,526 an hour: above 2026's 10,320, below 2027's 10,700.
+    let wages = format!("/api/v1/payroll/employees/{employee}/contract-wages");
+    for (from, won) in [("2026-12-01", 2_200_000), ("2027-01-01", 2_000_000)] {
+        let wage = json!({"effective_from": from, "wage_kind": "MONTHLY", "amount_won": won,
+            "monthly_standard_hours": 209});
+        let (status, body) = send(&rt, &keys, "POST", &wages, &token, Some(wage)).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+    let path = format!(
+        "/api/v1/payroll/employees/{employee}/payslip-draft?period=2026-12&pay_date=2027-01-05"
+    );
+    let (status, december) = send(&rt, &keys, "GET", &path, &token, None).await;
+    assert_eq!(status, StatusCode::OK, "{december}");
+    let check = &december["minimum_wage_check"];
+    assert_eq!(
+        [
+            &check["hourly_floor_won"],
+            &check["effective_hourly_won"],
+            &check["passes"]
+        ],
+        [&json!(10_320), &json!(10_526), &json!(true)],
+        "{december}"
+    );
+    let blockers = december["blockers"].as_array().unwrap();
+    assert!(
+        !blockers.contains(&json!("MINIMUM_WAGE_BELOW_FLOOR")),
+        "{december}"
+    );
+    let floor = december["statutory_citations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["code"] == "MINIMUM_WAGE")
+        .unwrap();
+    assert_eq!(floor["effective_from"], "2026-01-01", "{december}");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_run_whose_period_ends_in_another_year_than_its_attribution_month_is_refused(
+    pool: PgPool,
+) {
     let keys = Keys::generate();
     let org = OrgId::one();
     seed_org(&pool, org).await;
@@ -190,22 +248,59 @@ async fn a_december_run_whose_period_ends_in_january_is_refused(pool: PgPool) {
     let token = keys.token(&pool, actor, org, "EXECUTIVE").await;
 
     // Employee premiums are assessed on the period end, employer premiums on the attribution
-    // month; across the year boundary they would read two years' rates for one run.
-    let straddling = (date!(2026 - 12 - 16), date!(2027 - 01 - 15));
-    let paid = calculate(&pool, &keys, &token, org, straddling, date!(2027 - 01 - 25)).await;
-    assert_eq!(
-        paid.status,
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "{}",
-        paid.detail
-    );
-    let message = paid.detail["error"]["message"].as_str().unwrap();
-    assert!(message.contains("ASSESSMENT_YEAR_SPLIT"), "{message}");
-    let stored: i64 =
-        sqlx::query_scalar("SELECT (SELECT count(*) FROM payroll_line_calculations WHERE run_id=$1) + (SELECT count(*) FROM payroll_wage_sources WHERE run_id=$1)")
-            .bind(paid.run)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(stored, 0);
+    // month; across the year boundary they would read two years' rates for one run. Both
+    // directions: a December run that ends in January, and a January run that covers December.
+    let cases = [
+        (
+            (
+                json!({"start_day": 16, "month_offset": 0}),
+                date!(2026 - 12 - 01),
+            ),
+            (date!(2026 - 12 - 16), date!(2027 - 01 - 15)),
+            "the base period ends 2027-01-15 but the attribution month is 2026-12",
+        ),
+        (
+            (first_of_month(-1), date!(2027 - 01 - 01)),
+            (date!(2026 - 12 - 01), date!(2026 - 12 - 31)),
+            "the base period ends 2026-12-31 but the attribution month is 2027-01",
+        ),
+    ];
+    for (group, period, mismatch) in cases {
+        let paid = calculate(
+            &pool,
+            &keys,
+            &token,
+            org,
+            group,
+            period,
+            date!(2027 - 01 - 25),
+        )
+        .await;
+        assert_eq!(
+            paid.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            paid.detail
+        );
+        assert_eq!(
+            paid.detail["error"]["message"],
+            format!(
+                "ASSESSMENT_YEAR_SPLIT: {mismatch}. Employee premiums are assessed on the period \
+                 end and employer premiums on the attribution month, so this run would mix two \
+                 years' rates. Set the pay group's base_period to end in the attribution month: \
+                 start_day FIRST with month_offset 0, or a numbered start_day with month_offset -1."
+            )
+        );
+        let stored: i64 =
+            sqlx::query_scalar("SELECT (SELECT count(*) FROM payroll_line_calculations WHERE run_id=$1) + (SELECT count(*) FROM payroll_wage_sources WHERE run_id=$1)")
+                .bind(paid.run)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(stored, 0);
+    }
+}
+
+fn first_of_month(month_offset: i8) -> Value {
+    json!({"start_day": "FIRST", "month_offset": month_offset})
 }
