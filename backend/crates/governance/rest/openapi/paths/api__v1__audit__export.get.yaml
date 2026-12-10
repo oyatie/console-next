@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
-x-console-authz: {"permission": "audit:export", "scope": "any"}
+x-console-authz: {"permission": "audit:export", "scope": "tenant"}
 tags:
   - audit
 operationId: exportAuditLog
 summary: Cursor-paginated SIEM export of audit log records (JSONL or CSV)
 description: Exports masked append-only audit records visible to the caller's branch scope in JSONL or RFC 4180 CSV
-  format with keyset cursor pagination (X-Next-Cursor) and filter preservation. Requires Audit Export authority and
-  records an audit.export event with row count, distinct subjects, and payload SHA-256 hash in the same transaction.
+  format with keyset cursor pagination (X-Next-Cursor) and filter preservation. Requires tenant-wide Audit Export
+  authority (narrower grants receive 403 scope_tenant_wide_only) and records an audit.export event with row count,
+  distinct subjects, and payload SHA-256 hash in the same transaction.
 security:
 - bearerAuth: []
 parameters:
