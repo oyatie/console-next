@@ -28132,11 +28132,8 @@ export interface components {
             memo?: string;
             /** @description Required with RETURNED. An active approval_return reason code; a code that requires a note takes the note from memo. */
             reason_code?: string;
-            /**
-             * @description The sole-holder path requires true, the decider's confirmation that they decide alone and the decision is reviewed later; otherwise 422 acknowledge_sole_holder.
-             * @default false
-             */
-            sole_holder_acknowledged: boolean;
+            /** @description Absent means false. The sole-holder path requires true, the decider's confirmation that they decide alone and the decision is reviewed later; otherwise 422 acknowledge_sole_holder. */
+            sole_holder_acknowledged?: boolean;
         };
         OrgChangeDetail: components["schemas"]["OrgChangeSummary"] & {
             /** @description Opaque version derived from this request and its stored step decisions. Send as expected_version when deciding. */
