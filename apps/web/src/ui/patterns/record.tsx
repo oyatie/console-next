@@ -46,7 +46,7 @@ export function RecordPattern({
     >
       {() => (
         <>
-          {shown(secNav) ? <div className={s.secNavBar}>{secNav}</div> : null}
+          {shown(secNav) ? <div className={s.secNavBar} data-pinned-bar>{secNav}</div> : null}
           <div className={s.body} data-has-spine={hasSpine || undefined}>
             <div className={s.main}>
               {notes}
