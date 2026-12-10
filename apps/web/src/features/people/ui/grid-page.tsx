@@ -84,7 +84,8 @@ function GridWorkspace() {
     header: fieldLabel(field.key),
     meta: t(`bulkGrid.tag.${field.cls}`),
     metaTone: field.cls === "second" ? "info" : "warn",
-    options: Object.values(words(field.key)),
+    // Sex and employment type take only their codes: Enter takes the first option typing narrows to.
+    options: Object.values(words(field.key)), listed: true,
     cell: (row, r) => {
       const cell = row.cells[c]!;
       const value = row.typed[c] ?? row.current[c] ?? "";
