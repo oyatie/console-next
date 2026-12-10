@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import type { AccessEffective } from "../../../reference/authz/api";
-import { token } from "../../../../../../e2e/mock/fixtures";
 import type { Finding } from "../api";
 
 vi.mock("react", async original => ({
@@ -48,7 +47,6 @@ async function loadWithToggles(enabled: string[]) {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled })));
   const i18n = await import("@console/i18n");
   await i18n.loadCatalog("ko");
-  const api = await import("@console/api");
   const toggles = await import("../../../lib/release-toggles");
   await toggles.releaseTogglesRead;
   const served = await import("../../../reference/authz/ui/use-documents-served");
@@ -57,7 +55,7 @@ async function loadWithToggles(enabled: string[]) {
   const authzApi = await import("../../../reference/authz/api");
   const record = await import("./finding-record");
   const page = await import("./findings");
-  return { i18n, api, served, nav, settings, authzApi, record, page };
+  return { i18n, served, nav, settings, authzApi, record, page };
 }
 
 test("integrity-findings toggle keeps /audit/findings and served_integrity_triage off by default and enables them when listed", async () => {
@@ -69,13 +67,11 @@ test("integrity-findings toggle keeps /audit/findings and served_integrity_triag
   expect(off.settings.settingsHostedLinks(Object.values(routes), noGrants, { findings: true }).map(l => l.to))
     .not.toContain("/audit/findings");
 
-  off.api.session.set(token());
   const clientOff = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   await clientOff.fetchQuery({ ...off.authzApi.authzQuery, queryFn: async () => ({ capabilities: caps }) });
   expect(renderToStaticMarkup(createElement(QueryClientProvider, { client: clientOff }, createElement(off.page.Findings)))).toBe("");
   expect(renderToStaticMarkup(createElement(QueryClientProvider, { client: clientOff }, createElement(off.record.FindingRecord, { row: finding }))))
     .not.toContain(off.i18n.t("audit.findings.triage"));
-  off.api.session.set(null);
   clientOff.clear();
 
   const on = await loadWithToggles(["integrity-findings"]);
@@ -86,11 +82,9 @@ test("integrity-findings toggle keeps /audit/findings and served_integrity_triag
   expect(on.settings.settingsHostedLinks(Object.values(routes), noGrants, { findings: true }).map(l => l.to))
     .toContain("/audit/findings");
 
-  on.api.session.set(token());
   const clientOn = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   await clientOn.fetchQuery({ ...on.authzApi.authzQuery, queryFn: async () => ({ capabilities: caps }) });
   expect(renderToStaticMarkup(createElement(QueryClientProvider, { client: clientOn }, createElement(on.record.FindingRecord, { row: finding }))))
     .toContain(on.i18n.t("audit.findings.triage"));
-  on.api.session.set(null);
   clientOn.clear();
 });
