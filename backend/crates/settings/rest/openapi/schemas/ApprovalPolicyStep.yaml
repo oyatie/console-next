@@ -18,9 +18,21 @@ properties:
     type: integer
     minimum: 1
   step_kind:
-    $ref: '#/components/schemas/ApprovalStepKind'
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - APPROVE
+    - AGREE
+    - REFERENCE
   resolver_kind:
-    $ref: '#/components/schemas/ApprovalResolverKind'
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - ORG_UNIT_HEAD
+    - PARENT_UNIT_HEAD
+    - WORKPLACE_HEAD
+    - GRANT_HOLDER
+    - NAMED_USER
   role_key:
     type: string
     nullable: true
@@ -35,4 +47,8 @@ properties:
   allow_acting_head:
     type: boolean
   co_head_rule:
-    $ref: '#/components/schemas/CoHeadRule'
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - ANY
+    - ALL

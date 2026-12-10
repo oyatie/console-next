@@ -26112,7 +26112,12 @@ paths:
         CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version;
         a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version.
         Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks.
-        through_step always returns 409 lifecycle.refuse.merge_not_allowed. Refusals write no business state.
+        through_step always returns 409 lifecycle.refuse.merge_not_allowed.
+        RETURNED returns 409 feature_not_released until returns are released, 422 approval_return_not_allowed when
+        the tenant policy forbids returns, and 422 reason_code_required without a reason code.
+        With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns
+        428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey.
+        Refusals write no business state.
       security:
       - bearerAuth: []
       parameters:
@@ -26153,6 +26158,12 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '428':
+          description: The tenant requires a fresh passkey step-up for this approval (passkey_step_up_required).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/org-changes/{id}/archive:
@@ -41029,7 +41040,17 @@ components:
           type: array
           nullable: true
           items:
-            $ref: '#/components/schemas/ApprovalDocClass'
+            type: string
+            description: Grows with the product; a client ignores a value it does not know.
+            x-extensible-enum:
+            - org_structure
+            - payroll_run
+            - leave
+            - attendance_close
+            - people_correction
+            - exit
+            - appointment
+            - general
         valid_from:
           type: string
           format: date
@@ -41397,12 +41418,26 @@ components:
           allOf: [{$ref: '#/components/schemas/Uuid'}]
           nullable: true
         doc_class:
-          $ref: '#/components/schemas/ApprovalDocClass'
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - org_structure
+          - payroll_run
+          - leave
+          - attendance_close
+          - people_correction
+          - exit
+          - appointment
+          - general
         version:
           type: integer
           minimum: 0
         due_mode:
-          $ref: '#/components/schemas/ApprovalDueMode'
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - LEGAL_DEADLINE
+          - BUSINESS_DAYS
         default_step_business_days:
           type: integer
           minimum: 1
@@ -41475,9 +41510,21 @@ components:
           type: integer
           minimum: 1
         step_kind:
-          $ref: '#/components/schemas/ApprovalStepKind'
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - APPROVE
+          - AGREE
+          - REFERENCE
         resolver_kind:
-          $ref: '#/components/schemas/ApprovalResolverKind'
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - ORG_UNIT_HEAD
+          - PARENT_UNIT_HEAD
+          - WORKPLACE_HEAD
+          - GRANT_HOLDER
+          - NAMED_USER
         role_key:
           type: string
           nullable: true
@@ -41492,7 +41539,11 @@ components:
         allow_acting_head:
           type: boolean
         co_head_rule:
-          $ref: '#/components/schemas/CoHeadRule'
+          type: string
+          description: Grows with the product; a client ignores a value it does not know.
+          x-extensible-enum:
+          - ANY
+          - ALL
     ApprovalPolicyStepInput:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -60377,6 +60428,14 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+        reason_code:
+          type: string
+          maxLength: 100
+          description: Required with RETURNED. An active approval_return reason code; a code that requires a note takes the note from memo.
+        sole_holder_acknowledged:
+          type: boolean
+          default: false
+          description: The sole-holder path requires true, the decider's confirmation that they decide alone and the decision is reviewed later; otherwise 422 acknowledge_sole_holder.
     OrgChangeDetail:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       allOf:

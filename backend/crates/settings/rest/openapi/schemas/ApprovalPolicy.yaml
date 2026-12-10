@@ -19,12 +19,26 @@ properties:
     allOf: [{$ref: '#/components/schemas/Uuid'}]
     nullable: true
   doc_class:
-    $ref: '#/components/schemas/ApprovalDocClass'
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - org_structure
+    - payroll_run
+    - leave
+    - attendance_close
+    - people_correction
+    - exit
+    - appointment
+    - general
   version:
     type: integer
     minimum: 0
   due_mode:
-    $ref: '#/components/schemas/ApprovalDueMode'
+    type: string
+    description: Grows with the product; a client ignores a value it does not know.
+    x-extensible-enum:
+    - LEGAL_DEADLINE
+    - BUSINESS_DAYS
   default_step_business_days:
     type: integer
     minimum: 1
