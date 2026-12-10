@@ -32,7 +32,8 @@ for (const { screen, path } of [
       window.fetch = (input, init) => {
         const request = input instanceof Request ? input : new Request(input, init);
         const path = new URL(request.url).pathname;
-        if (request.method === "GET" && path.startsWith("/api/v1/") && !path.startsWith("/api/v1/auth/")) log.push(path);
+        // The release list is unauthenticated deployment config read at boot; no stream event changes it.
+        if (request.method === "GET" && path.startsWith("/api/v1/") && !path.startsWith("/api/v1/auth/") && path !== "/api/v1/release-toggles") log.push(path);
         return original(input, init);
       };
     }, theme);
@@ -69,7 +70,8 @@ for (const theme of ["light", "dark"] as const) test(`sign-in opens the stream b
     window.fetch = (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
       const path = new URL(request.url).pathname;
-      if (request.method === "GET" && path.startsWith("/api/v1/") && !path.startsWith("/api/v1/auth/")) log.push(path);
+      // The release list is unauthenticated deployment config read at boot; no stream event changes it.
+      if (request.method === "GET" && path.startsWith("/api/v1/") && !path.startsWith("/api/v1/auth/") && path !== "/api/v1/release-toggles") log.push(path);
       return original(input, init);
     };
   });
