@@ -135,7 +135,7 @@ async fn approval_policy_versions_and_delegation_safety(pool: PgPool) {
         .unwrap();
     assert_eq!(org_pol.version, 2);
 
-    // Non-delegator actor cannot delegate someone else's authority to themselves.
+    // Nobody but the delegator delegates their authority, to themselves or anyone.
     let self_grant = create_delegation(
         &rt,
         org,
@@ -151,7 +151,7 @@ async fn approval_policy_versions_and_delegation_safety(pool: PgPool) {
         audit(),
     )
     .await;
-    assert_eq!(code(self_grant), "approval_delegation_self_grant");
+    assert_eq!(code(self_grant), "approval_delegation_not_delegator");
 
     // Backdated delegation is refused.
     let backdated = create_delegation(

@@ -9,8 +9,8 @@ use std::collections::HashSet;
 use time::{Date, OffsetDateTime, Time, UtcOffset, Weekday};
 use uuid::Uuid;
 
-/// Validates a substitute-approver delegation against actor safety, non-backdated start,
-/// and the tenant's max-days cap.
+/// Validates a substitute-approver delegation: made by the delegator, to someone else,
+/// not backdated, and within the tenant's max-days cap.
 pub fn validate_delegation(
     input: &ApprovalDelegationInput,
     actor_user_id: Uuid,
@@ -22,12 +22,14 @@ pub fn validate_delegation(
             .with_code("approval_delegation_self")
             .with_field("delegate_user_id"));
     }
-    if actor_user_id != input.delegator_user_id && actor_user_id == input.delegate_user_id {
+    // Approval authority is handed over by its holder alone: nobody, an administrator
+    // included, delegates another account's authority.
+    if actor_user_id != input.delegator_user_id {
         return Err(KernelError::forbidden(
-            "actor cannot grant themselves approval delegation on behalf of another user",
+            "only the delegator delegates their approval authority",
         )
-        .with_code("approval_delegation_self_grant")
-        .with_field("delegate_user_id"));
+        .with_code("approval_delegation_not_delegator")
+        .with_field("delegator_user_id"));
     }
     if input.valid_from < today_kst {
         return Err(KernelError::validation("valid_from cannot be in the past")

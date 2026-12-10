@@ -69,6 +69,7 @@ pub const SETTINGS_ROUTE_PATHS: &[&str] = &[
 pub struct SettingsRestState {
     store: PgSettingsStore,
     jwt_verifier: Option<JwtVerifier>,
+    approval_policies_released: bool,
 }
 
 impl SettingsRestState {
@@ -77,7 +78,16 @@ impl SettingsRestState {
         Self {
             store,
             jwt_verifier,
+            approval_policies_released: false,
         }
+    }
+
+    /// Accept approval policy and delegation writes. Off until no previous release,
+    /// which cannot read a policy-planned route, still serves this database.
+    #[must_use]
+    pub const fn with_approval_policies_released(mut self, released: bool) -> Self {
+        self.approval_policies_released = released;
+        self
     }
 }
 

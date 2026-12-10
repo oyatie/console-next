@@ -10,7 +10,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use console_kernel_core::KernelError;
 use console_platform_authz::Principal;
-use console_platform_authz::access::{NodeKind, NodeRef};
+use console_platform_authz::access::{NodeKind, NodeRef, parse_action_group};
 use console_platform_request_context::{Authorization, current_audit_context};
 use console_settings_adapter_postgres::{
     create_delegation, list_active_policies, list_delegations, revoke_delegation,
@@ -18,7 +18,7 @@ use console_settings_adapter_postgres::{
 };
 use console_settings_domain::approval_policy::{
     ApprovalDelegationInput, ApprovalDocClass, ApprovalDueMode, ApprovalPolicySpec,
-    ApprovalPolicyStepSpec,
+    ApprovalPolicyStepSpec, ApprovalResolverKind,
 };
 use serde::Deserialize;
 use time::Date;
@@ -101,6 +101,36 @@ async fn policy_access(
     Ok((can_view, can_manage))
 }
 
+fn require_released(state: &SettingsRestState) -> Result<(), KernelError> {
+    if state.approval_policies_released {
+        return Ok(());
+    }
+    Err(
+        KernelError::conflict("approval policies and delegations are not released yet")
+            .with_code("feature_not_released"),
+    )
+}
+
+/// A grant-holder step names an Access action group the catalog offers, which the
+/// deciding authority must hold when the step is decided.
+fn require_known_grants(steps: &[ApprovalPolicyStepSpec]) -> Result<(), KernelError> {
+    let unknown = steps.iter().any(|step| {
+        step.resolver_kind == ApprovalResolverKind::GrantHolder
+            && step
+                .role_key
+                .as_deref()
+                .is_none_or(|key| parse_action_group(key.trim()).is_none())
+    });
+    if unknown {
+        return Err(KernelError::validation(
+            "a grant-holder step names an access grant as domain::level, such as pay::approve",
+        )
+        .with_code("approval_policy_grant_unknown")
+        .with_field("steps"));
+    }
+    Ok(())
+}
+
 fn parse_iso_date(raw: &str, field: &'static str) -> Result<Date, KernelError> {
     Date::parse(raw.trim(), format_description!("[year]-[month]-[day]")).map_err(|_| {
         KernelError::validation(format!("{field} must be YYYY-MM-DD"))
@@ -132,10 +162,12 @@ async fn save_policy(
 ) -> Result<impl IntoResponse, ApiError> {
     let audit = current_audit_context()
         .ok_or_else(|| KernelError::internal("request audit context is missing"))?;
+    require_released(&state)?;
     if !policy_access(&state, &principal).await?.1 {
         return Err(KernelError::forbidden("not authorized to manage approval policies").into());
     }
     let doc_class: ApprovalDocClass = doc_class_raw.parse()?;
+    require_known_grants(&body.steps)?;
     let spec = ApprovalPolicySpec {
         doc_class,
         due_mode: body.due_mode,
@@ -176,17 +208,12 @@ async fn create_delegation_handler(
 ) -> Result<impl IntoResponse, ApiError> {
     let audit = current_audit_context()
         .ok_or_else(|| KernelError::internal("request audit context is missing"))?;
+    require_released(&state)?;
+    // Only the delegator hands over their own approval authority; the store refuses
+    // anyone else with approval_delegation_not_delegator.
     let delegator_user_id = body
         .delegator_user_id
         .unwrap_or_else(|| *principal.user_id.as_uuid());
-    if delegator_user_id != *principal.user_id.as_uuid()
-        && !policy_access(&state, &principal).await?.1
-    {
-        return Err(KernelError::forbidden(
-            "only a settings manager may create a delegation on behalf of another user",
-        )
-        .into());
-    }
     let valid_from = parse_iso_date(&body.valid_from, "valid_from")?;
     let valid_to = parse_iso_date(&body.valid_to, "valid_to")?;
     let created = create_delegation(

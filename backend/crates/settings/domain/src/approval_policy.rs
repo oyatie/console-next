@@ -198,6 +198,21 @@ pub fn validate_policy_spec(spec: &ApprovalPolicySpec) -> Result<(), KernelError
                 .with_field("default_step_business_days"),
         );
     }
+    // No steps keeps the built-in route; steps that only inform would route nobody.
+    if !spec.steps.is_empty()
+        && !spec.steps.iter().any(|s| {
+            matches!(
+                s.step_kind,
+                ApprovalStepKind::Approve | ApprovalStepKind::Agree
+            )
+        })
+    {
+        return Err(KernelError::validation(
+            "a policy with steps needs at least one APPROVE or AGREE step",
+        )
+        .with_code("approval_policy_no_decision_step")
+        .with_field("steps"));
+    }
     if spec.steps.len() > MAX_POLICY_STEPS {
         return Err(KernelError::validation(format!(
             "approval policy cannot exceed {MAX_POLICY_STEPS} steps"

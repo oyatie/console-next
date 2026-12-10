@@ -185,6 +185,26 @@ fn policy_validation_enforces_grant_holder_and_step_bounds() {
 }
 
 #[test]
+fn a_policy_whose_steps_decide_nothing_is_refused() {
+    let mut reference_only = ApprovalPolicySpec {
+        doc_class: ApprovalDocClass::OrgStructure,
+        due_mode: ApprovalDueMode::BusinessDays,
+        default_step_business_days: 3,
+        allow_return: true,
+        allow_delegation: true,
+        steps: vec![step(1, ApprovalResolverKind::OrgUnitHead, None, None)],
+    };
+    reference_only.steps[0].step_kind = ApprovalStepKind::Reference;
+    assert_eq!(
+        validate_policy_spec(&reference_only).unwrap_err().code,
+        Some("approval_policy_no_decision_step")
+    );
+    // No steps at all keeps the built-in route.
+    reference_only.steps.clear();
+    assert!(validate_policy_spec(&reference_only).is_ok());
+}
+
+#[test]
 fn delegation_validation_enforces_actor_safety_backdate_and_max_days() {
     let today = d(2026, 12, 10);
     let delegator = Uuid::new_v4();
@@ -200,12 +220,15 @@ fn delegation_validation_enforces_actor_safety_backdate_and_max_days() {
         reason: "Leave cover".into(),
     };
     assert!(validate_delegation(&base, delegator, today, DEFAULT_DELEGATION_MAX_DAYS).is_ok());
-    assert!(validate_delegation(&base, admin, today, DEFAULT_DELEGATION_MAX_DAYS).is_ok());
 
-    // Admin/actor cannot appoint themselves as delegate for someone else.
-    let self_grant =
-        validate_delegation(&base, delegate, today, DEFAULT_DELEGATION_MAX_DAYS).unwrap_err();
-    assert_eq!(self_grant.code, Some("approval_delegation_self_grant"));
+    // Only the delegator hands over their authority: an administrator acting on their
+    // behalf, or the delegate appointing themselves, is refused.
+    for actor in [admin, delegate] {
+        let refused =
+            validate_delegation(&base, actor, today, DEFAULT_DELEGATION_MAX_DAYS).unwrap_err();
+        assert_eq!(refused.code, Some("approval_delegation_not_delegator"));
+        assert_eq!(refused.kind, console_kernel_core::ErrorKind::Forbidden);
+    }
 
     // Backdated valid_from is refused.
     let mut backdated = base.clone();
