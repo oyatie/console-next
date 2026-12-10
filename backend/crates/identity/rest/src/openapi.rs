@@ -983,6 +983,15 @@ const PATHS: &[PathItem] = &[
         ],
     },
     PathItem {
+        path: "/api/v1/me/action-inbox/items/{id}/comments/{comment_id}",
+        operations: &[Operation {
+            method: "delete",
+            body: include_str!(
+                "../openapi/paths/api__v1__me__action-inbox__items__id__comments__commentId.delete.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/me/action-inbox/items/{id}/snooze",
         operations: &[
             Operation {

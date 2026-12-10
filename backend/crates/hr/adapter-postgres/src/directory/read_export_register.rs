@@ -39,46 +39,6 @@ pub enum ExportLayout {
 
 const REGISTER_HEADER: &str = "사번,성명,성별,생년월일,주소,전화번호,사업장,소속,종사 업무,고용일,갱신일,계약기간,마지막 근무일,퇴직일,퇴직(해고) 사유,이력,그 밖에 필요한 사항\r\n";
 
-macro_rules! register_select_tail_sql {
-    () => {
-        concat!(
-            "COALESCE( \
-              (SELECT c.start_date::TEXT || '~' || COALESCE(c.end_date::TEXT, '') \
-                 FROM employee_contracts c \
-                WHERE c.org_id = e.org_id AND c.employee_id = e.id \
-                  AND NOT EXISTS (SELECT 1 FROM employee_contracts s \
-                                   WHERE s.org_id = c.org_id AND s.supersedes_id = c.id) \
-                ORDER BY c.start_date DESC, c.created_at DESC LIMIT 1), \
-              CASE WHEN p.contract_start_date IS NOT NULL OR p.contract_end_date IS NOT NULL \
-                   THEN COALESCE(p.contract_start_date::TEXT, '') || '~' || COALESCE(p.contract_end_date::TEXT, '') END \
-            ) AS contract_term, \
-            to_char(e.exit_on, 'YYYY-MM-DD') AS exit_date, \
-            (SELECT f.sex FROM employee_register_facts f WHERE f.org_id = e.org_id AND f.employee_id = e.id) AS sex, \
-            (SELECT f.career_none FROM employee_register_facts f WHERE f.org_id = e.org_id AND f.employee_id = e.id) AS career_none, \
-            ",
-            exit_reason_code_sql!(),
-            " AS exit_reason_code, \
-            (SELECT f.register_note FROM employee_register_facts f WHERE f.org_id = e.org_id AND f.employee_id = e.id) AS register_note, \
-            (SELECT a.road_addr_part1 || COALESCE(', ' || a.detail, '') || COALESCE(' ' || a.road_addr_part2, '') \
-               FROM employee_register_facts f \
-               JOIN employee_addresses a ON a.org_id = f.org_id AND a.id = f.address_id \
-              WHERE f.org_id = e.org_id AND f.employee_id = e.id) AS address_line, \
-            (SELECT string_agg(concat_ws(' ', c.employer_name, \
-                      to_char(c.from_month, 'YYYY-MM') || '~' || COALESCE(to_char(c.to_month, 'YYYY-MM'), ''), \
-                      c.position, c.duty), '; ' ORDER BY c.seq) \
-               FROM employee_careers c \
-              WHERE c.org_id = e.org_id AND c.employee_id = e.id AND c.voided_at IS NULL) AS careers_line, \
-            (SELECT r.label_ko FROM reason_codes r \
-              WHERE r.org_id = e.org_id AND r.domain = 'exit_reason' AND r.code = ",
-            exit_reason_code_sql!(),
-            ") \
-              AS exit_reason_tenant_label"
-        )
-    };
-}
-
-pub(crate) const REGISTER_SELECT_TAIL: &str = register_select_tail_sql!();
-
 /// The register's row source; the correlated reads use the list's `e`, `p`
 /// and `ea`. The workplace is the assigned workplace's name today (E-S3a),
 /// else the imported worksite text; `workplace_id=` cuts one workplace's
@@ -97,8 +57,38 @@ pub(crate) const REGISTER_SELECT: &str = concat!(
       WHERE r.org_id = e.org_id AND r.employee_id = e.id \
         AND r.event_type = 'CONTRACT_RENEWAL' AND r.state = 'APPLIED' \
         AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id = r.org_id \
-          AND v.voids_event_id = r.id AND v.state = 'APPLIED')) AS renewed_on, ",
-    register_select_tail_sql!()
+          AND v.voids_event_id = r.id AND v.state = 'APPLIED')) AS renewed_on, \
+    COALESCE( \
+      (SELECT c.start_date::TEXT || '~' || COALESCE(c.end_date::TEXT, '') \
+         FROM employee_contracts c \
+        WHERE c.org_id = e.org_id AND c.employee_id = e.id \
+          AND NOT EXISTS (SELECT 1 FROM employee_contracts s \
+                           WHERE s.org_id = c.org_id AND s.supersedes_id = c.id) \
+        ORDER BY c.start_date DESC, c.created_at DESC LIMIT 1), \
+      CASE WHEN p.contract_start_date IS NOT NULL OR p.contract_end_date IS NOT NULL \
+           THEN COALESCE(p.contract_start_date::TEXT, '') || '~' || COALESCE(p.contract_end_date::TEXT, '') END \
+    ) AS contract_term, \
+    to_char(e.exit_on, 'YYYY-MM-DD') AS exit_date, \
+    (SELECT f.sex FROM employee_register_facts f WHERE f.org_id = e.org_id AND f.employee_id = e.id) AS sex, \
+    (SELECT f.career_none FROM employee_register_facts f WHERE f.org_id = e.org_id AND f.employee_id = e.id) AS career_none, \
+    ",
+    exit_reason_code_sql!(),
+    " AS exit_reason_code, \
+    (SELECT f.register_note FROM employee_register_facts f WHERE f.org_id = e.org_id AND f.employee_id = e.id) AS register_note, \
+    (SELECT a.road_addr_part1 || COALESCE(', ' || a.detail, '') || COALESCE(' ' || a.road_addr_part2, '') \
+       FROM employee_register_facts f \
+       JOIN employee_addresses a ON a.org_id = f.org_id AND a.id = f.address_id \
+      WHERE f.org_id = e.org_id AND f.employee_id = e.id) AS address_line, \
+    (SELECT string_agg(concat_ws(' ', c.employer_name, \
+              to_char(c.from_month, 'YYYY-MM') || '~' || COALESCE(to_char(c.to_month, 'YYYY-MM'), ''), \
+              c.position, c.duty), '; ' ORDER BY c.seq) \
+       FROM employee_careers c \
+      WHERE c.org_id = e.org_id AND c.employee_id = e.id AND c.voided_at IS NULL) AS careers_line, \
+    (SELECT r.label_ko FROM reason_codes r \
+      WHERE r.org_id = e.org_id AND r.domain = 'exit_reason' AND r.code = ",
+    exit_reason_code_sql!(),
+    ") \
+      AS exit_reason_tenant_label"
 );
 
 /// Each cell's source column or marker (`None` would be an empty cell).

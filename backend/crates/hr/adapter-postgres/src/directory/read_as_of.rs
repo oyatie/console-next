@@ -8,7 +8,9 @@
 use sqlx::{Postgres, QueryBuilder};
 use time::Date;
 
+use crate::HrError;
 use crate::directory::read_export_register::ExportLayout;
+use console_kernel_core::KernelError;
 
 const LIVE_EVENT: &str = "l.org_id = e.org_id AND l.employee_id = e.id \
     AND l.state IN ('APPLIED', 'SCHEDULED') AND l.event_type <> 'RESCIND'";
@@ -218,46 +220,54 @@ pub(crate) fn push_employee_row_select(builder: &mut QueryBuilder<Postgres>, as_
     ));
 }
 
+/// Stable validation error code when `as_of` is requested on the statutory register layout.
+pub(crate) const REGISTER_AS_OF_UNSUPPORTED: &str = "hr.export.register_as_of_unsupported";
+
+/// Refuses `as_of` on the statutory worker register layout (422) while allowing directory
+/// exports and non-as-of exports.
+pub(crate) fn validate_export_as_of(
+    layout: ExportLayout,
+    as_of: Option<Date>,
+) -> Result<(), HrError> {
+    if layout == ExportLayout::Register && as_of.is_some() {
+        return Err(HrError::from_kernel(
+            KernelError::validation(
+                "as_of is not supported for the statutory register export layout",
+            )
+            .with_code(REGISTER_AS_OF_UNSUPPORTED)
+            .with_field("as_of"),
+        ));
+    }
+    Ok(())
+}
+
 /// Pushes the `SELECT ...` projection for CSV exports (standard or register) on `as_of`.
 pub(crate) fn push_export_select(
     builder: &mut QueryBuilder<Postgres>,
     layout: ExportLayout,
     as_of: Option<Date>,
-) {
+) -> Result<(), HrError> {
+    validate_export_as_of(layout, as_of)?;
     let Some(date) = as_of else {
         builder.push(layout.select());
-        return;
+        return Ok(());
     };
     match layout {
         ExportLayout::Standard => {
             builder.push(
                 "SELECT e.company, e.name, e.employee_number, ao.org_unit, e.worksite_name, \
                  e.job, ao.position, to_char(e.hire_on, 'YYYY-MM-DD') AS hire_date, \
-                 to_char(e.exit_on, 'YYYY-MM-DD') AS exit_date, ao.status AS employment_status, \
+                 CASE WHEN e.exit_on <= ",
+            );
+            builder.push_bind(date);
+            builder.push(
+                "::date THEN to_char(e.exit_on, 'YYYY-MM-DD') ELSE NULL END AS exit_date, \
+                 ao.status AS employment_status, \
                  e.leave_remaining::TEXT AS leave_remaining",
             );
+            Ok(())
         }
-        ExportLayout::Register => {
-            builder.push(
-                "SELECT e.employee_number, e.name, e.birth_date::TEXT AS birth_date, \
-                 CASE WHEN console_employee_facts(e.org_id,e.id) ? 'phone' \
-                      THEN console_employee_facts(e.org_id,e.id)->>'phone' ELSE p.phone_e164 END AS phone_e164, \
-                 COALESCE((SELECT w.name FROM workplace_revisions w \
-                   WHERE w.org_id = e.org_id AND w.workplace_id = ea.workplace_id \
-                     AND w.effective_from <= ",
-            );
-            builder.push_bind(date);
-            builder.push("::date ORDER BY w.effective_from DESC, w.version DESC LIMIT 1), e.worksite_name) AS worksite_name, \
-                 ao.org_unit, e.job, to_char(e.hire_on, 'YYYY-MM-DD') AS hire_date, \
-                 (SELECT max(r.effective_date) FROM employee_lifecycle_events r \
-                   WHERE r.org_id = e.org_id AND r.employee_id = e.id \
-                     AND r.event_type = 'CONTRACT_RENEWAL' AND r.state = 'APPLIED' \
-                     AND entity_try_iso_date(r.effective_date) <= ");
-            builder.push_bind(date);
-            builder.push("::date AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v \
-                       WHERE v.org_id = r.org_id AND v.voids_event_id = r.id AND v.state = 'APPLIED')) AS renewed_on, ");
-            builder.push(crate::directory::read_export_register::REGISTER_SELECT_TAIL);
-        }
+        ExportLayout::Register => unreachable!("validated above"),
     }
 }
 
@@ -270,6 +280,43 @@ mod tests {
     };
     use crate::directory::read_from::push_filtered_from;
     use console_kernel_core::BranchScope;
+    use http::StatusCode;
+    use time::macros::date;
+
+    #[test]
+    fn register_export_refuses_as_of_with_422_and_directory_export_date_bounds_exit_on() {
+        let as_of = date!(2025 - 06 - 30);
+
+        let mut register_as_of = QueryBuilder::<Postgres>::new("");
+        let err = push_export_select(&mut register_as_of, ExportLayout::Register, Some(as_of))
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.code, REGISTER_AS_OF_UNSUPPORTED);
+
+        let mut directory_as_of = QueryBuilder::<Postgres>::new("");
+        push_export_select(&mut directory_as_of, ExportLayout::Standard, Some(as_of)).unwrap();
+        let dir_sql = directory_as_of.into_sql().as_str().to_owned();
+        assert!(
+            dir_sql.contains(
+                "CASE WHEN e.exit_on <= $1::date THEN to_char(e.exit_on, 'YYYY-MM-DD') ELSE NULL END AS exit_date"
+            ),
+            "directory as_of export must date-bound exit_on <= as_of: {dir_sql}"
+        );
+
+        let mut register_current = QueryBuilder::<Postgres>::new("");
+        push_export_select(&mut register_current, ExportLayout::Register, None).unwrap();
+        assert_eq!(
+            register_current.into_sql().as_str(),
+            ExportLayout::Register.select()
+        );
+
+        let mut directory_current = QueryBuilder::<Postgres>::new("");
+        push_export_select(&mut directory_current, ExportLayout::Standard, None).unwrap();
+        assert_eq!(
+            directory_current.into_sql().as_str(),
+            ExportLayout::Standard.select()
+        );
+    }
 
     #[test]
     fn as_of_roundtrips_and_evaluates_historical_joins() {

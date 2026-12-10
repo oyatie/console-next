@@ -20,3 +20,6 @@ properties:
   created_at:
     type: string
     format: date-time
+  redacted_at:
+    type: string
+    format: date-time

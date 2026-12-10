@@ -8,3 +8,7 @@ properties:
     type: string
     minLength: 1
     maxLength: 2000
+  idempotency_key:
+    type: string
+    minLength: 1
+    maxLength: 128

@@ -332,6 +332,9 @@
       "get",
       "post"
     ],
+    "/api/v1/me/action-inbox/items/{id}/comments/{comment_id}": [
+      "delete"
+    ],
     "/api/v1/me/action-inbox/items/{id}/snooze": [
       "delete",
       "post"

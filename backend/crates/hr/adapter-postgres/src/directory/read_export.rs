@@ -203,6 +203,7 @@ impl HrService {
         let mut filters =
             EmployeeListFilters::from_query(&query, &principal.branch_scope)?.with_reach(reach);
         let layout = ExportLayout::parse(purpose.layout.as_deref())?;
+        read_as_of::validate_export_as_of(layout, filters.as_of)?;
         // The register carries date of birth and the personal phone, which a
         // read-only reader never sees (`redact_for_reader`): its rows are the
         // people the reader both exports and edits.
@@ -288,7 +289,7 @@ async fn stream_rows(
 ) -> Result<(), HrError> {
     let mut chunk = format!("\u{feff}{}", layout.header());
     let mut query = sqlx::QueryBuilder::new("");
-    read_as_of::push_export_select(&mut query, layout, filters.as_of);
+    read_as_of::push_export_select(&mut query, layout, filters.as_of)?;
     push_filtered_from(&mut query, filters);
     query.push(" ORDER BY e.company ASC, e.name ASC, e.source_sheet ASC, e.source_row ASC");
     let mut rows = query.build().fetch(tx.as_mut());

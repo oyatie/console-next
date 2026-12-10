@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - me
+operationId: redactActionInboxItemComment
+summary: Redact an authored comment on an action inbox item
+description: Replaces the comment body with a redaction marker and stamps redacted_at for a comment authored by the caller.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  description: The item id as served by GET /api/v1/me/action-inbox (kind:uuid).
+  schema:
+    type: string
+- name: comment_id
+  in: path
+  required: true
+  description: The comment identifier to redact.
+  schema:
+    $ref: '#/components/schemas/Uuid'
+responses:
+  '200':
+    description: Comment redacted.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ActionInboxComment'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '503':
+    $ref: '#/components/responses/ServiceUnavailable'

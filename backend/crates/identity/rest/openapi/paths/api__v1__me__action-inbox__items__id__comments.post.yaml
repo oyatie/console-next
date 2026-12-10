@@ -13,6 +13,14 @@ parameters:
   description: The item id as served by GET /api/v1/me/action-inbox (kind:uuid).
   schema:
     type: string
+- name: Idempotency-Key
+  in: header
+  required: false
+  description: Optional idempotency key deduplicating comment submission retries.
+  schema:
+    type: string
+    minLength: 1
+    maxLength: 128
 requestBody:
   required: true
   content:
@@ -20,6 +28,12 @@ requestBody:
       schema:
         $ref: '#/components/schemas/CreateActionInboxCommentRequest'
 responses:
+  '200':
+    description: Existing comment returned on idempotent replay.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ActionInboxComment'
   '201':
     description: Comment recorded.
     content:
@@ -30,6 +44,8 @@ responses:
     $ref: '#/components/responses/Unauthorized'
   '404':
     $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
   '422':
     $ref: '#/components/responses/ValidationError'
   '503':
