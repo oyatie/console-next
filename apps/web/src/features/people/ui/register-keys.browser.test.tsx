@@ -65,7 +65,7 @@ test("in both catalogs the row save's name starts with the word it shows", async
 });
 
 // The Ctrl cap and the English word are the widest; the actions column is tightest at the table's least width, which 900 px reaches.
-const FIT_CASES = [1440, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run", "case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
+const FIT_CASES = [1440, 992, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run", "case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
 test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with either cap ($at)", async ({ width, at }) => {
   await page.setViewportSize({ width, height: 900 });
   const measure = async (platform: string) => {
@@ -85,7 +85,9 @@ test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with
       const outside = [...row.querySelectorAll("td")].flatMap(td => [...td.querySelectorAll("input, select, button, kbd")]
         .filter(control => !inside(control, td) || control.matches("kbd") && (!inside(control, control.closest("button")!) || control.scrollWidth > control.clientWidth))
         .map(control => control.outerHTML.slice(0, 80)));
-      return { cap: button.querySelector("kbd")!.textContent, outside, scroll: frame.scrollWidth - frame.clientWidth };
+      // 24 px is the least target size (WCAG 2.5.8); a field squeezed under it shows no text at all.
+      const narrow = [...row.querySelectorAll<HTMLElement>("input, select, button")].filter(control => control.offsetParent && control.getBoundingClientRect().width < 24).map(control => control.outerHTML.slice(0, 80));
+      return { cap: button.querySelector("kbd")!.textContent, outside, narrow, scroll: frame.scrollWidth - frame.clientWidth };
     });
   };
   const mac = await measure("MacIntel");
@@ -93,6 +95,7 @@ test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with
   expect([mac.cap, windows.cap]).toEqual(["⌘↵", "Ctrl+↵"]);
   expect(mac.outside).toEqual([]);
   expect(windows.outside).toEqual([]);
+  expect([...mac.narrow, ...windows.narrow]).toEqual([]);
   // At 900 px the frame is narrower than the table, so the columns are at their tightest.
   if (width === 900) expect(mac.scroll).toBeGreaterThan(0);
   expect(windows.scroll, `sideways scroll ${windows.scroll} px with Ctrl, ${mac.scroll} px with ⌘`).toBeLessThanOrEqual(mac.scroll);
