@@ -163,9 +163,10 @@ pub async fn draft(w: &World, drafter: UserId, unit: Option<Uuid>) -> Uuid {
         Some(unit) => ("ORG_UNIT", unit),
         None => {
             let region: Uuid = sqlx::query_scalar(
-                "INSERT INTO regions (org_id, name) VALUES ($1, 'Region A') RETURNING id",
+                "INSERT INTO regions (org_id, name) VALUES ($1, $2) RETURNING id",
             )
             .bind(*w.org.as_uuid())
+            .bind(format!("Region {}", Uuid::new_v4().simple()))
             .fetch_one(&w.pool)
             .await
             .unwrap();
