@@ -73,7 +73,7 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
         {closed ? <>
           <Link to="/people" search={{}}>{t("importRollback.openPeople")}</Link>
         </> : run.rollback.refusal_code ? <CommandError error={new ApiError(409, run.rollback.refusal_code, run.rollback.refusal_code)} own={importError} /> : canPreview ? <QueryState q={preview} own={importError}>
-          {(plan) => <Execute key={plan.preview_digest} plan={plan} send={send} />}
+          {(plan) => <Execute key={plan.preview_digest} plan={plan} command={send} />}
         </QueryState> : preview.error ? <QueryState q={{ ...preview, data: undefined }} own={importError}>{() => null}</QueryState> : null}
       </>}
       {run.rollback.job?.error && <CommandError error={new ApiError(run.rollback.job.error.status, run.rollback.job.error.code, run.rollback.job.error.message)} own={importError} />}
@@ -83,10 +83,12 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
   </>;
 }
 
-function Execute({ plan, send }: { plan: RollbackPreview; send: ReturnType<typeof useRollback> }) {
+function Execute({ plan, command }: { plan: RollbackPreview; command: ReturnType<typeof useRollback> }) {
   const reasons = useQuery({ ...rollbackReasonsQuery, enabled: plan.mode !== "SETUP" });
   const [reason, setReason] = useState<Reason>({ code: null, memo: "" });
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
+  // The panel's command, sent with this form's plan and answers.
+  const send = { ...command, mutate: (options?: Parameters<typeof command.mutate>[1]) => command.mutate({ plan, acknowledged: acknowledged.includes("acknowledged"), reason }, options) };
   if (send.error instanceof ApiError && send.error.status === 403) return <Denied error={send.error} />;
   const blocked = plan.blockers.length > 0;
   const reasonMissing = plan.mode !== "SETUP" && Boolean(reasonProblem(reason, OTHER));
@@ -116,6 +118,6 @@ function Execute({ plan, send }: { plan: RollbackPreview; send: ReturnType<typeo
       <Checks label={t("importRollback.acknowledge")} items={[{ id: "acknowledged", label: t("importRollback.acknowledged") }]} value={acknowledged} onChange={setAcknowledged} isDisabled={send.isPending} />
     </>}
     <CommandError error={send.error} own={importError} />
-    <div className={s.bar}><Button variant="primary" disabled={disabled} onClick={() => send.mutate({ plan, acknowledged: acknowledged.includes("acknowledged"), reason })}>{t(plan.basis === "SECOND_PERSON" ? "importRollback.request" : plan.basis === "STEP_UP" ? "importRollback.stepUp" : "importRollback.execute")}</Button></div>
+    <div className={s.bar}><Button variant="primary" disabled={disabled} onClick={() => send.mutate(undefined)}>{t(plan.basis === "SECOND_PERSON" ? "importRollback.request" : plan.basis === "STEP_UP" ? "importRollback.stepUp" : "importRollback.execute")}</Button></div>
   </>;
 }
