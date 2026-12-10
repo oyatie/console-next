@@ -13,6 +13,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use console_platform_access::AccessService;
 use console_platform_authz::access::Domain;
+use console_platform_request_context::RequestContextError as E;
 use serde_json::json;
 
 use crate::state::{AppState, DatabaseDependency};
@@ -152,19 +153,27 @@ pub(crate) fn with_release_gate(router: Router, state: &AppState) -> Router {
                     .is_some_and(|path| {
                         closed.contains(&(request.method().as_str(), path.as_str()))
                     });
-                // The route's own authentication answers a caller this cannot resolve.
-                if !gated
-                    || console_platform_request_context::resolve_principal(
-                        &verifier,
-                        &pool,
-                        request.headers(),
-                    )
-                    .await
-                    .is_err()
-                {
+                if !gated {
                     return next.run(request).await;
                 }
-                refusal()
+                let resolved = console_platform_request_context::resolve_principal(
+                    &verifier,
+                    &pool,
+                    request.headers(),
+                )
+                .await;
+                // An unauthenticated caller meets the route's own 401; any other
+                // failure stays closed.
+                match resolved {
+                    Err(
+                        E::MissingOrg
+                        | E::MissingBearer
+                        | E::InvalidToken
+                        | E::InvalidClaim(_)
+                        | E::WrongTokenTier,
+                    ) => next.run(request).await,
+                    _ => refusal(),
+                }
             }
         },
     ))
@@ -179,6 +188,7 @@ fn refusal() -> Response {
 mod tests {
     use super::{closed_writes, held_domains};
     use console_platform_authz::access::Domain;
+    use console_platform_request_context::RequestContextError as E;
 
     #[test]
     fn a_write_with_two_toggles_stays_open_while_either_is_on() {
