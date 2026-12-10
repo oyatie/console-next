@@ -135,9 +135,12 @@ Two values in the stylesheet are not tokens: the input's `10.5rem` minimum width
 set value, so one problem is never shown twice.
 
 A field shows one error. While the problem line is on screen and no date is set, `DateField` shows it in place of its
-error line (the caller's `error`, such as a missing date) and of a held `echo`: the refusal takes the line they used,
-so leaving the field moves nothing below it. When the problem line goes (the person types again, the text is cleared,
-a date is set, or new bounds let the text in), the error line or the held echo takes the line back in the same frame.
+error line (the caller's `error`, such as a missing date) and of a held `echo`: the refusal takes the line they used.
+At desktop width the echo and the problem line are both 12 px, so leaving the field moves nothing below it. At 390 px
+they are not: the echo is `--text-xs` (13 px) and the problem line `--text-sm` (14 px), so a refusal that takes a held
+echo's line grows the field by 1.5 px. Phone is deferred. When the problem line goes (the person types again, the text
+is cleared, a date is set, or new bounds let the text in), the error line or the held echo takes the line back in the
+same frame.
 `DateInput` reports the problem line through `onProblemShown` before paint. A caller whose error names the allowed
 window also passes it as `minReason` or `maxReason`, so a refused date still names the window.
 
@@ -248,7 +251,7 @@ What tests the family:
 | Test | Covers |
 |---|---|
 | `date-input.test.tsx` | When typed text is read, what is refused and with which message, `onInvalid`, `onDraftChange`, and that a calendar pick honours the bounds. |
-| `date-input.browser.test.tsx` | In a browser: the calendar's bounds and blocked days, arrow keys, Enter, and focus returning to the button. A `DateField` showing one error for refused text, at the height of the line it replaces, and showing its error again when a form sets a date and then clears it. |
+| `date-input.browser.test.tsx` | In a browser: the calendar's bounds and blocked days, arrow keys, Enter, and focus returning to the button. A `DateField` showing one error for refused text, at the height of the line it replaces at desktop width, and showing its error again when a form sets a date and then clears it. |
 | `days.test.ts` | Date arithmetic and how typed text is read. |
 | `date-gate.test.ts` | No native date input and no ad hoc locale date formatting in the web source; no ISO date written in a catalog message. |
 | `apps/web/src/ui/canonical.test.tsx` | What `DateField` puts in its one hint line, the error line for a blocked date that is set, and the problem line of `DateInput` as an alert that keeps the caller's description. |
@@ -261,14 +264,18 @@ skips itself on the served build, which is the one the workflows use. The comman
 
 ## Phone behaviour at 390 px
 
-Nothing in the family's own rules changes with the width of the screen. Its two stylesheets have no media query
-and no container query.
+Phone is deferred: this section records what the current build does at 390 px, not a target. The family has one
+phone rule of its own: in `date.module.css` the input's inline padding narrows to `--space-3` before the text and
+`--space-1` after it. Neither stylesheet has a container query. The phone type scale in
+`packages/tokens/experiences/console.css` also reaches the family.
 
 - The calendar popover is 332 px wide, or the viewport less 24 px when that is narrower. At 390 px it is 332 px.
 - The calendar button, the month buttons and the days are 44 px at every width: they read `--target-touch`. A
   quick pick stays at least 32 px high and the input stays 40 px high.
 - The quick picks, the input and the calendar button wrap: the row that holds them wraps, and so does the row
   inside `DateInput`. The input does not shrink below `10.5rem`.
+- The echo line is 13 px and the problem line 14 px, so a refusal that takes a held echo's line grows the field by
+  1.5 px. At desktop width both are 12 px and nothing moves.
 - In the Korean locale the input asks for the numeric keypad, and eight digits with no separator are read as a
   date. In other locales it asks for the text keyboard.
 
