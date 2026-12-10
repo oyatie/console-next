@@ -158,6 +158,28 @@ test("PayslipPage renders Console PhoneStatement with earnings, deductions, work
   expect(baselineHtml).toContain("3,141,755");
 });
 
+test("PayslipPage labels a deduction computed from a provisional rate and no other", () => {
+  const provisional = t("payslip.item.provisional");
+  const plain = renderPage({ listData: { items: [sampleDoc], next_cursor: null }, detailData: sampleDetail });
+  expect(plain).not.toContain(provisional);
+  const html = renderPage({
+    listData: { items: [sampleDoc], next_cursor: null },
+    detailData: {
+      ...sampleDetail,
+      payload: {
+        ...sampleDetail.payload,
+        deductions: [
+          { code: "NATIONAL_PENSION", label_ko: "국민연금", amount_won: 150_000 },
+          { code: "HEALTH_INSURANCE", label_ko: "건강보험", amount_won: 107_850 },
+        ],
+        provisional_rate_codes: ["HEALTH_INSURANCE"],
+      },
+    },
+  });
+  expect(html.split(provisional)).toHaveLength(2);
+  expect(html.indexOf(provisional)).toBeGreaterThan(html.indexOf(t("payslip.deduction.HEALTH_INSURANCE")));
+});
+
 test("PayslipPage renders empty, monthEmpty, 403 refusal, and 404 detail failure states cleanly", () => {
   const emptyHtml = renderPage({ listData: { items: [], next_cursor: null } });
   expect(emptyHtml).toContain(t("payslip.empty.title"));
