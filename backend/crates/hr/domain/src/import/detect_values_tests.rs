@@ -47,17 +47,17 @@ fn a_column_of_checked_registration_or_mobile_numbers_is_suggested_by_its_values
         registration("850315", 6, 2345, true),
     );
     let columns = plans(&[
-        &["이름", "번호", "", "기타"],
-        &["가상일", &a, "010-1234-5678", "x"],
-        &["가상이", &b, "01098765432", "y"],
+        &["Name", "Ref", "", "Other"],
+        &["Test One", &a, "010-1234-5678", "x"],
+        &["Test Two", &b, "01098765432", "y"],
     ]);
     assert_eq!(
         columns,
         [
-            ("이름".into(), Some("name"), MappingSource::Catalog),
-            ("번호".into(), Some("rrn"), MappingSource::Values),
+            ("Name".into(), Some("name"), MappingSource::Catalog),
+            ("Ref".into(), Some("rrn"), MappingSource::Values),
             (String::new(), Some("phone"), MappingSource::Values),
-            ("기타".into(), None, MappingSource::Catalog),
+            ("Other".into(), None, MappingSource::Catalog),
         ]
     );
 }
@@ -67,17 +67,17 @@ fn thirteen_digits_that_fail_the_check_digit_are_not_suggested() {
     let wrong: Vec<String> = (0..5)
         .map(|n| registration("900101", 1, 1000 + n, false))
         .collect();
-    let rows: Vec<Vec<&str>> = std::iter::once(vec!["이름", "번호"])
-        .chain(wrong.iter().map(|v| vec!["가상", v.as_str()]))
+    let rows: Vec<Vec<&str>> = std::iter::once(vec!["Name", "Ref"])
+        .chain(wrong.iter().map(|v| vec!["Test", v.as_str()]))
         .collect();
     let rows: Vec<&[&str]> = rows.iter().map(Vec::as_slice).collect();
     assert_eq!(
         plans(&rows)[1],
-        ("번호".into(), None, MappingSource::Catalog)
+        ("Ref".into(), None, MappingSource::Catalog)
     );
     // One stray value is enough to leave the column for a person to map.
     let good = registration("900101", 1, 1, true);
-    let columns = plans(&[&["이름", "번호"], &["가", &good], &["나", "미정"]]);
+    let columns = plans(&[&["Name", "Ref"], &["A", &good], &["B", "TBD"]]);
     assert_eq!(columns[1].1, None);
 }
 
@@ -85,15 +85,18 @@ fn thirteen_digits_that_fail_the_check_digit_are_not_suggested() {
 fn values_never_override_a_header_an_exclusion_or_a_taken_target() {
     let a = registration("900101", 2, 4321, true);
     // The header already names the target: a second column of the same shape stays unmapped.
-    let columns = plans(&[&["이름", "주민등록번호", "비고"], &["가상", &a, &a]]);
+    let columns = plans(&[
+        &["Name", "Resident registration no.", "Misc"],
+        &["Test", &a, &a],
+    ]);
     assert_eq!(
         columns.iter().map(|c| c.1).collect::<Vec<_>>(),
         [Some("name"), Some("rrn"), None]
     );
     // A column the tenant chose not to import stays out.
-    let memory = BTreeMap::from([(crate::import::detect::memory_key("번호"), None)]);
-    let columns = plans_with(&[&["이름", "번호"], &["가상", &a]], &memory);
-    assert_eq!(columns[1], ("번호".into(), None, MappingSource::Remembered));
+    let memory = BTreeMap::from([(crate::import::detect::memory_key("Ref"), None)]);
+    let columns = plans_with(&[&["Name", "Ref"], &["Test", &a]], &memory);
+    assert_eq!(columns[1], ("Ref".into(), None, MappingSource::Remembered));
 }
 
 #[test]

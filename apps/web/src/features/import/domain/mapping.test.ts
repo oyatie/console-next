@@ -111,28 +111,28 @@ describe("one confirmation for sheets the saved mapping covers", () => {
   const waiting = (name: string, sources: string[]): ImportSheet => ({
     name, status: "needs_mapping", needs_confirmation: true, rows: 3, header_row: 1,
     columns: [
-      { column: "A", label: "성명", target: "name", source: sources[0]! },
-      { column: "B", label: "부서명", target: "org_unit", source: sources[1]! },
-      { column: "C", label: "메모", target: null, source: sources[2]! },
+      { column: "A", label: "Name", target: "name", source: sources[0]! },
+      { column: "B", label: "Team", target: "org_unit", source: sources[1]! },
+      { column: "C", label: "Memo", target: null, source: sources[2]! },
     ],
   });
-  const saved = waiting("본사", ["remembered", "remembered", "remembered"]);
-  const form = waiting("명부", ["form", "form", "form"]);
-  const guessed = waiting("지점", ["remembered", "catalog", "remembered"]);
-  const byValues = waiting("신규", ["remembered", "values", "remembered"]);
+  const saved = waiting("HQ", ["remembered", "remembered", "remembered"]);
+  const form = waiting("Roster", ["form", "form", "form"]);
+  const guessed = waiting("Branch", ["remembered", "catalog", "remembered"]);
+  const byValues = waiting("New", ["remembered", "values", "remembered"]);
 
   it("offers only sheets every column of which a person already chose", () => {
-    expect(savedMappingSheets([saved, form, guessed, byValues, read, unread]).map((s) => s.name)).toEqual(["본사", "명부"]);
+    expect(savedMappingSheets([saved, form, guessed, byValues, read, unread]).map((s) => s.name)).toEqual(["HQ", "Roster"]);
     // A saved mapping without a name column is no confirmation to give.
     const nameless = { ...saved, columns: saved.columns!.map((c) => ({ ...c, target: c.target === "name" ? null : c.target })) };
     expect(savedMappingSheets([nameless])).toEqual([]);
   });
 
   it("confirms exactly what was read, every column with its target or left out, and keeps other answers", () => {
-    const before = { 기타: { skip: true } };
+    const before = { Other: { skip: true } };
     expect(confirmingSaved(before, [saved])).toEqual({
-      기타: { skip: true },
-      본사: { header_row: 1, columns: { A: "name", B: "org_unit", C: null } },
+      Other: { skip: true },
+      HQ: { header_row: 1, columns: { A: "name", B: "org_unit", C: null } },
     });
   });
 });

@@ -10,15 +10,15 @@ fn hashed(n: u8) -> Option<Vec<u8>> {
 
 #[test]
 fn an_alias_or_a_registration_number_alone_finds_the_person() {
-    let mut renumbered = person("S-1", "김일", "ACTIVE");
+    let mut renumbered = person("S-1", "Kim Il", "ACTIVE");
     renumbered.aliases = vec!["E-1".into()];
-    let mut sealed = person("E-2", "이이", "ACTIVE");
+    let mut sealed = person("E-2", "Lee Yi", "ACTIVE");
     sealed.rrn_hmac = hashed(2);
     let world = World::new(vec![renumbered, sealed]);
-    let by_alias = row("a", Some("E-1"), "김일");
-    let mut by_rrn = row("b", None, "이이");
+    let by_alias = row("a", Some("E-1"), "Kim Il");
+    let mut by_rrn = row("b", None, "Lee Yi");
     by_rrn.rrn_hmac = hashed(2);
-    let mut new_number = row("c", Some("X-9"), "이이");
+    let mut new_number = row("c", Some("X-9"), "Lee Yi");
     new_number.rrn_hmac = hashed(2);
     let plan = world.plan(&[by_alias, by_rrn], &Decisions::default());
     assert_eq!(
@@ -46,17 +46,17 @@ fn an_alias_or_a_registration_number_alone_finds_the_person() {
 
 #[test]
 fn a_registration_number_under_another_name_is_a_mismatch_for_the_operator() {
-    let mut sealed = person("E-2", "이이", "ACTIVE");
+    let mut sealed = person("E-2", "Lee Yi", "ACTIVE");
     sealed.rrn_hmac = hashed(2);
-    let mut other = person("E-3", "박삼", "ACTIVE");
+    let mut other = person("E-3", "Park Sam", "ACTIVE");
     other.rrn_hmac = hashed(3);
     let world = World::new(vec![sealed, other]);
     // A typo in the name, and two rows whose numbers were swapped.
-    let mut renamed = row("a", None, "이이삼");
+    let mut renamed = row("a", None, "Lee Yisam");
     renamed.rrn_hmac = hashed(2);
-    let mut swapped = row("b", None, "박삼");
+    let mut swapped = row("b", None, "Park Sam");
     swapped.rrn_hmac = hashed(2);
-    let mut swapped_back = row("c", None, "이이");
+    let mut swapped_back = row("c", None, "Lee Yi");
     swapped_back.rrn_hmac = hashed(3);
     let plan = world.plan(&[renamed, swapped, swapped_back], &Decisions::default());
     for (planned, person) in plan.iter().zip([0, 0, 1]) {
@@ -77,17 +77,17 @@ fn a_registration_number_under_another_name_is_a_mismatch_for_the_operator() {
 
 #[test]
 fn a_new_person_is_a_name_and_a_registration_number() {
-    let world = World::new(vec![person("E-1", "김일", "ACTIVE")]);
-    let mut bare = row("a", None, "박새");
+    let world = World::new(vec![person("E-1", "Kim Il", "ACTIVE")]);
+    let mut bare = row("a", None, "Park Sae");
     bare.rrn_hmac_v2 = None;
     // An employee number on file is still that person, with or without the number.
-    let mut known = row("b", Some("E-1"), "김일");
+    let mut known = row("b", Some("E-1"), "Kim Il");
     known.rrn_hmac_v2 = None;
     // A declared pending hire with no number issued yet is the one exception.
-    let mut pending = row("c", Some("E-7"), "최칠");
+    let mut pending = row("c", Some("E-7"), "Choi Chil");
     pending.rrn_hmac_v2 = None;
     pending.id_type = Some("NOT_ISSUED".into());
-    pending.status = Some("입사예정".into());
+    pending.status = Some("PRE_HIRE".into());
     pending.hire_date = Some("2026-11-02".into());
     let plan = world.plan(&[bare, known, pending], &Decisions::default());
     assert_eq!(
@@ -104,12 +104,12 @@ fn a_new_person_is_a_name_and_a_registration_number() {
 #[test]
 fn one_registration_number_on_two_rows_of_a_file_is_refused_on_both() {
     let world = World::new(vec![]);
-    let mut first = row("a", Some("E-1"), "김일");
+    let mut first = row("a", Some("E-1"), "Kim Il");
     first.rrn_hmac_v2 = hashed(7);
-    let mut second = row("b", Some("E-2"), "김이");
+    let mut second = row("b", Some("E-2"), "Kim Yi");
     second.rrn_hmac_v2 = hashed(7);
     let plan = world.plan(
-        &[first, second, row("c", Some("E-3"), "김삼")],
+        &[first, second, row("c", Some("E-3"), "Kim Sam")],
         &Decisions::default(),
     );
     for planned in &plan[..2] {
@@ -123,17 +123,17 @@ fn one_registration_number_on_two_rows_of_a_file_is_refused_on_both() {
 
 #[test]
 fn a_namesake_whose_stored_number_differs_is_someone_else() {
-    let mut first = person("E-1", "홍길동", "ACTIVE");
+    let mut first = person("E-1", "Hong Gildong", "ACTIVE");
     first.rrn_hmac_v2 = hashed(1);
-    let mut second = person("E-2", "홍길동", "ACTIVE");
+    let mut second = person("E-2", "Hong Gildong", "ACTIVE");
     second.rrn_hmac_v2 = hashed(2);
     let world = World::new(vec![first, second.clone()]);
-    let mut third = row("x", None, "홍길동");
+    let mut third = row("x", None, "Hong Gildong");
     third.rrn_hmac_v2 = hashed(3);
     let plan = &world.plan(std::slice::from_ref(&third), &Decisions::default())[0];
     assert_eq!((plan.outcome, plan.candidates.len()), ("insert", 0));
     // A namesake with no stored number may still be them: the operator decides.
-    let mut unsealed = person("E-3", "홍길동", "ACTIVE");
+    let mut unsealed = person("E-3", "Hong Gildong", "ACTIVE");
     unsealed.rrn_hmac_v2 = None;
     let world = World::new(vec![second, unsealed]);
     let plan = &world.plan(&[third], &Decisions::default())[0];
@@ -149,16 +149,20 @@ fn a_namesake_whose_stored_number_differs_is_someone_else() {
 
 #[test]
 fn the_same_file_imported_twice_updates_and_asks_nothing() {
-    let rows: Vec<_> = [("a", "김일"), ("b", "홍길동"), ("c", "홍길동")]
-        .iter()
-        .enumerate()
-        .map(|(i, (key, name))| {
-            let mut r = row(key, None, name);
-            r.rrn_hmac_v2 = hashed(10 + i as u8);
-            r.job = Some("인사".into());
-            r
-        })
-        .collect();
+    let rows: Vec<_> = [
+        ("a", "Kim Il"),
+        ("b", "Hong Gildong"),
+        ("c", "Hong Gildong"),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, (key, name))| {
+        let mut r = row(key, None, name);
+        r.rrn_hmac_v2 = hashed(10 + i as u8);
+        r.job = Some("HR".into());
+        r
+    })
+    .collect();
     let first = World::new(vec![]).plan(&rows, &Decisions::default());
     assert!(first.iter().all(|p| p.outcome == "insert"));
     // What the first apply created, as the second dry run finds it.
@@ -186,7 +190,7 @@ fn the_same_file_imported_twice_updates_and_asks_nothing() {
     }
     // An edited file updates the same people.
     let mut edited = rows.clone();
-    edited[1].job = Some("총무".into());
+    edited[1].job = Some("Admin".into());
     let third = world.plan(&edited, &Decisions::default());
     assert_eq!(
         (third[1].outcome, third[1].employee_id),
@@ -197,10 +201,10 @@ fn the_same_file_imported_twice_updates_and_asks_nothing() {
 
 #[test]
 fn a_hire_date_for_someone_on_file_without_one_is_a_correction_not_a_write() {
-    let mut undated = person("E-1", "김일", "ACTIVE");
+    let mut undated = person("E-1", "Kim Il", "ACTIVE");
     undated.period_starts = Vec::new();
     let world = World::new(vec![undated]);
-    let plan = &world.plan(&[row("a", Some("E-1"), "김일")], &Decisions::default())[0];
+    let plan = &world.plan(&[row("a", Some("E-1"), "Kim Il")], &Decisions::default())[0];
     assert_eq!(plan.outcome, "unchanged");
     assert_eq!(
         plan.deferred

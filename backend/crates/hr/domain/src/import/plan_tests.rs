@@ -191,9 +191,9 @@ fn a_new_person_without_a_hire_date_comes_in_flagged_and_still_bound_to_its_unit
     world.unit_workplaces.insert(unit, workplace);
     let mut undated = row("a", Some("E-1"), "김일");
     undated.hire_date = None;
-    let mut undated_pre_hire = row("p", Some("E-9"), "김예정");
+    let mut undated_pre_hire = row("p", Some("E-9"), "Kim Yejeong");
     undated_pre_hire.hire_date = None;
-    undated_pre_hire.status = Some("입사예정".into());
+    undated_pre_hire.status = Some("PRE_HIRE".into());
     let mut garbled = row("b", Some("E-2"), "김이");
     garbled.hire_date = Some("내년 봄".into());
     let mut elsewhere = row("c", Some("E-3"), "김삼");
@@ -213,7 +213,7 @@ fn a_new_person_without_a_hire_date_comes_in_flagged_and_still_bound_to_its_unit
         (Some(unit), Some(workplace))
     );
     assert_eq!(admitted.unplaced_reason, None);
-    let mut undated_former = row("f", Some("E-8"), "김전");
+    let mut undated_former = row("f", Some("E-8"), "Kim Jeon");
     undated_former.hire_date = None;
     undated_former.exit_date = Some("2025-12-31".into());
     let former = &world.plan(&[undated_former], &Decisions::default())[0];
