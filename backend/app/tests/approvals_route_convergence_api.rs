@@ -154,16 +154,23 @@ async fn bulk_decision_honors_single_bulk_setting_switch(pool: PgPool) {
     );
 
     // Enabling approval.bulk.org_structure unlocks bulk approval with no duplicate policy flag.
+    // Seed an already-effective loosened policy override (bypassing the 24h loosening delay).
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO tenant_setting_overrides \
-         (org_id, key, value, effective_from, set_by, reason_code, direction, onboarding_exempt) \
-         VALUES ($1, 'approval.bulk.org_structure', 'true'::jsonb, now(), $2, 'policy_update', 'loosen', true)",
+         (org_id, key, value, effective_from, set_by, reason_code, direction) \
+         VALUES ($1, 'approval.bulk.org_structure', 'true'::jsonb, now() - interval '1 day', $2, 'policy_update', 'loosen')",
     )
     .bind(org)
     .bind(maker.as_uuid())
-    .execute(&pool)
+    .execute(tx.as_mut())
     .await
     .unwrap();
+    tx.commit().await.unwrap();
 
     let (ok_status, ok_body) = ctx
         .call(
