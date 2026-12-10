@@ -45,7 +45,8 @@ macro_rules! eligible {
                            WHERE m.org_id = r.org_id AND m.request_id = r.id) \
           ORDER BY s.step_order LIMIT 1) AS waiting_role, \
          CASE \
-          WHEN r.drafted_by = $2 AND r.status IN ('DRAFT','PRECHECKED') AND $5 THEN 'org_change_draft' \
+          WHEN r.drafted_by = $2 AND r.status IN ('DRAFT','PRECHECKED','RETURNED') AND $5 \
+           THEN 'org_change_draft' \
           WHEN r.drafted_by = $2 AND r.status = 'REJECTED' AND $5 \
            AND NOT EXISTS (SELECT 1 FROM org_change_requests n WHERE n.org_id = r.org_id AND n.supersedes_id = r.id) \
            THEN 'org_change_rejected' \

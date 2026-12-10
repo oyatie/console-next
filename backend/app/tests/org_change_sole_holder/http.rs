@@ -40,7 +40,7 @@ async fn http_offers_bound_consent_and_persists_each_step_receipt(pool: PgPool) 
         assert!(consent.get("recipients").is_none());
         let command = command_for_consent(&pool, &mut w, consent.clone()).await;
         let url = format!("{path}/approval-steps/{step}/decision");
-        let body = json!({"decision":"APPROVED", "expected_version":consent["expected_version"], "step_up":command.step_up});
+        let body = json!({"decision":"APPROVED", "expected_version":consent["expected_version"], "step_up":command.step_up, "sole_holder_acknowledged":true});
         let key = Uuid::new_v4().to_string();
         let (status, done) = send(
             &rt,
@@ -87,7 +87,7 @@ async fn invalid_http_step_up_is_a_401_without_business_effects(pool: PgPool) {
     let before = business_snapshot(&pool, &w).await;
     for (language, expected) in [("en", "Verify again"), ("ko", "다시 본인 확인")] {
         let (status, body) = send_language(&rt, &keys, "POST", &format!("/api/v1/org-changes/{}/approval-steps/{}/decision",w.id,w.steps[0]), &token,
-            Some(json!({"decision":"APPROVED","expected_version":command.expected_version,"step_up":command.step_up})), Some(&Uuid::new_v4().to_string()), language).await;
+            Some(json!({"decision":"APPROVED","expected_version":command.expected_version,"step_up":command.step_up,"sole_holder_acknowledged":true})), Some(&Uuid::new_v4().to_string()), language).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
         assert_eq!(body["error"]["code"], "step_up_failed");
         assert!(

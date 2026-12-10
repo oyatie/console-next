@@ -97,6 +97,7 @@ async fn replay_wrong_step_binding_and_stale_consent_have_no_effects(pool: PgPoo
         "recipients",
         "merge",
         "reject",
+        "unacknowledged",
     ] {
         let mut body = command(&pool, &mut w).await;
         let step = if changed == "step" {
@@ -135,6 +136,7 @@ async fn replay_wrong_step_binding_and_stale_consent_have_no_effects(pool: PgPoo
             }
             "merge" => body.through_step = Some(w.steps[3]),
             "reject" => body.approved = false,
+            "unacknowledged" => body.sole_holder_acknowledged = false,
             _ => {}
         }
         let before = snapshot(&pool, &w).await;
@@ -148,6 +150,11 @@ async fn replay_wrong_step_binding_and_stale_consent_have_no_effects(pool: PgPoo
             assert!(
                 matches!(error,console_orgchange_adapter_postgres::PgOrgChangeError::Domain(ref e) if e.code==Some("step_up_failed")),
                 "{changed}"
+            );
+        } else if changed == "unacknowledged" {
+            assert!(
+                matches!(error,console_orgchange_adapter_postgres::PgOrgChangeError::Domain(ref e) if e.code==Some("acknowledge_sole_holder")),
+                "{error}"
             );
         } else if matches!(changed, "version" | "missing_version") {
             assert!(
@@ -171,6 +178,7 @@ async fn replay_wrong_step_binding_and_stale_consent_have_no_effects(pool: PgPoo
         approved: body.approved,
         expected_version: body.expected_version.clone(),
         step_up: body.step_up.clone(),
+        sole_holder_acknowledged: true,
         ..Default::default()
     };
     scope_org(

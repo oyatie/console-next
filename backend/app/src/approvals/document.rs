@@ -42,10 +42,11 @@ pub(super) async fn get(
     let Some(target) = source_key(&key) else {
         return Err(missing().into());
     };
+    let returns = state.org_changes.releases().returns;
     let loaded = console_platform_db::with_org_locking_snapshot::<_, _, crate::error::AppError>(
         &state.pool,
         principal.org_id,
-        move |tx| Box::pin(async move { Ok(read(tx, &principal, target).await) }),
+        move |tx| Box::pin(async move { Ok(read(tx, &principal, target, returns).await) }),
     )
     .await
     .map_err(db)??;
@@ -56,9 +57,10 @@ pub(super) async fn read(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     p: &Principal,
     target: SourceKey,
+    returns_released: bool,
 ) -> Result<Option<Loaded>, KernelError> {
     match target {
-        SourceKey::OrgChange(id) => read_org_change(tx, p, id).await,
+        SourceKey::OrgChange(id) => read_org_change(tx, p, id, returns_released).await,
     }
 }
 
@@ -66,6 +68,7 @@ async fn read_org_change(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     p: &Principal,
     id: Uuid,
+    returns_released: bool,
 ) -> Result<Option<Loaded>, KernelError> {
     let membership = org_change::visible(tx, p).await?;
     let matched = membership.into_iter().find(|row| row.id == id);
@@ -143,7 +146,7 @@ async fn read_org_change(
         None => "",
     });
     document["opinion_max"] = json!(if step.is_some() { OPINION_MAX } else { 0 });
-    let allow_ret = org_change::allow_return_in_tx(tx, p.org_id).await?;
+    let allow_ret = returns_released && org_change::allow_return_in_tx(tx, p.org_id).await?;
     document["my_actions"] = if step.is_some() {
         if allow_ret {
             json!({

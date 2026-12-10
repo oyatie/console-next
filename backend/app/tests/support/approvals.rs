@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+//! An org-change approval document, its two approvers and the router serving them.
+#![allow(dead_code)]
 use super::{grants, http, people};
 use console_kernel_core::UserId;
 use sqlx::PgPool;
@@ -28,13 +30,25 @@ pub async fn ctx(
     roles: &[&str],
     session: Option<&'static str>,
 ) -> http::Ctx {
+    released(pool, org, user, roles, session, "approvals").await
+}
+
+/// The router with `toggles` released (`CONSOLE_RELEASE_TOGGLES`).
+pub async fn released(
+    pool: &PgPool,
+    org: Uuid,
+    user: UserId,
+    roles: &[&str],
+    session: Option<&'static str>,
+    toggles: &str,
+) -> http::Ctx {
     let mut ctx = http::ctx(pool, org, user, roles, session).await;
     let keys = http::keys();
     let config = console_app::AppConfig::from_pairs([
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", keys.1.clone()),
         ("CONSOLE_JWT_ISSUER", "console-platform-auth".into()),
         ("CONSOLE_JWT_AUDIENCE", "console-api".into()),
-        ("CONSOLE_RELEASE_TOGGLES", "approvals".into()),
+        ("CONSOLE_RELEASE_TOGGLES", toggles.into()),
     ])
     .unwrap();
     ctx.token = http::token(pool, &keys, org, user, roles).await;

@@ -70,12 +70,19 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
     let reader = principal.clone();
     let expected_revision = item.revision;
     let item_decision = item.decision;
+    let returns = state.org_changes.releases().returns;
     let precheck = console_platform_db::with_org_locking_snapshot::<_, _, crate::error::AppError>(
         &state.pool,
         principal.org_id,
         move |tx| {
             Box::pin(async move {
-                Ok(precheck_item(tx, &reader, target, expected_revision, item_decision).await)
+                Ok(precheck_item(
+                    tx,
+                    &reader,
+                    target,
+                    (expected_revision, item_decision, returns),
+                )
+                .await)
             })
         },
     )
@@ -138,8 +145,7 @@ async fn precheck_item(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     principal: &Principal,
     target: SourceKey,
-    expected_revision: i64,
-    decision: Decision,
+    (expected_revision, decision, returns_released): (i64, Decision, bool),
 ) -> Result<Precheck, KernelError> {
     let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
         .fetch_one(tx.as_mut())
@@ -189,7 +195,7 @@ async fn precheck_item(
         }
     }
 
-    let Some(loaded) = read(tx, principal, target).await? else {
+    let Some(loaded) = read(tx, principal, target, returns_released).await? else {
         return Ok(Precheck::Refused {
             code: "not_found".into(),
             message: "approval document not found".into(),

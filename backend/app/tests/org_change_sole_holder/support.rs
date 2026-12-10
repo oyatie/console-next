@@ -93,6 +93,7 @@ pub(super) async fn command_for_consent(
         step_up: Some(
             json!({"binding":binding,"assertion":{"ceremony_id":start.ceremony_id,"credential":credential}}),
         ),
+        sole_holder_acknowledged: true,
         ..Default::default()
     }
 }

@@ -103,17 +103,19 @@ async fn decide(
     let target = source_key(&key).ok_or_else(|| DecisionErr::Kernel(missing()))?;
     let step_up = body.step_up.take();
     let reader = principal.clone();
+    let returns = state.org_changes.releases().returns;
     // Admit first so hidden/absent/stale documents return 404/409/422 before 428.
     let admitted = console_platform_db::with_org_locking_snapshot::<_, _, crate::error::AppError>(
         &state.pool,
         principal.org_id,
-        move |tx| Box::pin(async move { Ok(admit(tx, &reader, target, body).await) }),
+        move |tx| Box::pin(async move { Ok(admit(tx, &reader, target, body, returns).await) }),
     )
     .await
     .map_err(|error| DecisionErr::Kernel(db(error)))?
     .map_err(DecisionErr::Kernel)?;
 
-    if admitted.step_up_required() {
+    let verified = admitted.step_up_required();
+    if verified {
         verify_step_up(state, principal, step_up).await?;
     }
 
@@ -121,9 +123,10 @@ async fn decide(
         Admitted::OrgChange {
             request,
             step,
-            command,
+            mut command,
             ..
         } => {
+            command.step_up_verified = verified;
             let decision_str = if command.returned {
                 "RETURNED"
             } else if command.approved {
@@ -159,8 +162,11 @@ async fn admit(
     principal: &Principal,
     target: SourceKey,
     body: DecisionRequest,
+    returns_released: bool,
 ) -> Result<Admitted, KernelError> {
-    let loaded = read(tx, principal, target).await?.ok_or_else(missing)?;
+    let loaded = read(tx, principal, target, returns_released)
+        .await?
+        .ok_or_else(missing)?;
     if body.opinion.chars().count() > OPINION_MAX {
         return Err(KernelError::validation(format!(
             "opinion: at most {OPINION_MAX} characters"

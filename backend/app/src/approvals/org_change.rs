@@ -96,9 +96,11 @@ async fn active_delegator_in_tx(
     sqlx::query_as(
         "SELECT d.delegator_user_id, coalesce(u.display_name, '') \
          FROM approval_delegations d \
+         JOIN users a ON a.id = d.delegator_user_id AND a.org_id = d.org_id AND a.is_active \
          LEFT JOIN person_accounts_current u ON u.id = d.delegator_user_id AND u.org_id = d.org_id \
          WHERE d.org_id = $1 AND d.delegate_user_id = $2 \
-           AND d.valid_from <= CURRENT_DATE AND d.valid_to >= CURRENT_DATE \
+           AND d.valid_from <= (now() AT TIME ZONE 'Asia/Seoul')::date \
+           AND d.valid_to >= (now() AT TIME ZONE 'Asia/Seoul')::date \
            AND d.revoked_at IS NULL \
            AND (d.doc_classes IS NULL OR 'org_structure' = ANY(d.doc_classes)) \
          ORDER BY d.created_at DESC LIMIT 1",
