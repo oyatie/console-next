@@ -17,8 +17,9 @@ pub(crate) use crate::head_appointments_sync::{
     active_heads_for_targets_in_tx, sync_primary_appointment_in_tx,
 };
 use crate::head_appointments_sync::{
-    clear_legacy_if_matching, supersede_prior_primary, sync_legacy_primary, verify_writable_target,
+    clear_legacy_if_matching, sync_legacy_primary, verify_writable_target,
 };
+use crate::head_timeline::{lock_target, place_primary};
 use crate::org_details::head_available;
 use crate::org_tree::{self, Head};
 use crate::org_units::OrgUnitSetupWritePort;
@@ -109,6 +110,7 @@ pub async fn appoint_head_in_tx(
         today,
     )?;
     let unit_head = verify_writable_target(tx, target_kind, target_id).await?;
+    lock_target(tx, target_kind, target_id).await?;
     if !head_available(tx, cmd.employee_id).await? {
         return Err(Refusal::field("employee_id", "head_unavailable").into());
     }
@@ -149,25 +151,27 @@ pub async fn appoint_head_in_tx(
     .bind(*actor.user.as_uuid())
     .execute(tx.as_mut())
     .await?;
-    if valid.head_role == HeadRole::Primary {
-        supersede_prior_primary(tx, actor.org, target_kind, target_id, valid.valid_from, id)
-            .await?;
-        if is_active_on(valid.valid_from, valid.valid_to, None, today) {
-            sync_legacy_primary(
-                tx,
-                actor,
-                target_kind,
-                target_id,
-                unit_head,
-                Some((cmd.employee_id, valid.valid_from)),
-                today,
-                id,
-                org_units,
-            )
-            .await?;
-        }
+    if valid.head_role != HeadRole::Primary {
+        return fetch_appointment_in_tx(tx, actor.org, id, today).await;
     }
-    fetch_appointment_in_tx(tx, actor.org, id, today).await
+    place_primary(tx, target_kind, target_id, valid.valid_from, id).await?;
+    // Placed: a later PRIMARY may already cut it short of today.
+    let record = fetch_appointment_in_tx(tx, actor.org, id, today).await?;
+    if record.active {
+        sync_legacy_primary(
+            tx,
+            actor,
+            target_kind,
+            target_id,
+            unit_head,
+            Some((cmd.employee_id, valid.valid_from)),
+            today,
+            id,
+            org_units,
+        )
+        .await?;
+    }
+    Ok(record)
 }
 
 /// End an existing head appointment on `valid_to` (defaults to today KST).
@@ -182,6 +186,17 @@ pub async fn end_head_in_tx(
     actor: &Actor,
     org_units: Option<&dyn OrgUnitSetupWritePort>,
 ) -> Result<OrgUnitHeadAppointment, PgEntityError> {
+    let (kind, target): (String, Uuid) = sqlx::query_as(
+        "SELECT target_kind, target_id FROM org_unit_head_appointments WHERE org_id = $1 AND id = $2",
+    )
+    .bind(*org_id.as_uuid())
+    .bind(appointment_id)
+    .fetch_optional(tx.as_mut())
+    .await?
+    .ok_or_else(|| Refusal::not_found("head_appointment_not_found"))?;
+    if let Some(kind) = HeadTargetKind::parse(&kind) {
+        lock_target(tx, kind, target).await?;
+    }
     let row = sqlx::query(
         "SELECT target_kind, target_id, employee_id, head_role, valid_from, \
                 (SELECT s.valid_from FROM org_unit_head_appointments s \

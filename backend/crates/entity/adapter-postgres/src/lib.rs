@@ -35,6 +35,7 @@ mod governed;
 pub mod head_appointments;
 mod head_appointments_store;
 mod head_appointments_sync;
+mod head_timeline;
 mod history;
 mod history_diff;
 mod identifier_correction;

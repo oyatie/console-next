@@ -17,6 +17,7 @@ use time::Date;
 use uuid::Uuid;
 
 use crate::closure::per_record;
+use crate::head_timeline::{end_from, lock_target, place_primary};
 use crate::org_tree::{self, Head};
 use crate::org_units::{OrgUnitSetupWritePort, port_refusal};
 use crate::workplace::lock_workplace;
@@ -32,27 +33,17 @@ pub(crate) async fn sync_primary_appointment_in_tx(
     effective_on: Date,
     actor_id: Option<Uuid>,
 ) -> Result<(), PgEntityError> {
+    lock_target(tx, target_kind, target_id).await?;
     let Some(emp) = employee_id else {
-        sqlx::query(
-            "UPDATE org_unit_head_appointments \
-             SET valid_to = GREATEST(valid_from, ($4::date - INTERVAL '1 day')::date) \
-             WHERE org_id = $1 AND target_kind = $2 AND target_id = $3 \
-               AND head_role = 'PRIMARY' AND superseded_by IS NULL \
-               AND (valid_to IS NULL OR valid_to >= $4)",
-        )
-        .bind(*org_id.as_uuid())
-        .bind(target_kind.as_str())
-        .bind(target_id)
-        .bind(effective_on)
-        .execute(tx.as_mut())
-        .await?;
-        return Ok(());
+        return end_from(tx, target_kind, target_id, effective_on, false, false).await;
     };
     let active: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM org_unit_head_appointments \
-         WHERE org_id = $1 AND target_kind = $2 AND target_id = $3 \
-           AND head_role = 'PRIMARY' AND employee_id = $4 AND superseded_by IS NULL \
-           AND valid_from <= $5 AND (valid_to IS NULL OR valid_to >= $5))",
+        "SELECT EXISTS (SELECT 1 FROM org_unit_head_appointments a \
+         LEFT JOIN org_unit_head_appointments s ON s.id = a.superseded_by AND s.org_id = a.org_id \
+         WHERE a.org_id = $1 AND a.target_kind = $2 AND a.target_id = $3 \
+           AND a.head_role = 'PRIMARY' AND a.employee_id = $4 \
+           AND a.valid_from <= $5 AND (a.valid_to IS NULL OR a.valid_to >= $5) \
+           AND (a.superseded_by IS NULL OR s.valid_from > $5))",
     )
     .bind(*org_id.as_uuid())
     .bind(target_kind.as_str())
@@ -79,7 +70,7 @@ pub(crate) async fn sync_primary_appointment_in_tx(
     .bind(actor_id)
     .execute(tx.as_mut())
     .await?;
-    supersede_prior_primary(tx, org_id, target_kind, target_id, effective_on, id).await
+    place_primary(tx, target_kind, target_id, effective_on, id).await
 }
 
 /// Load active head appointments for a batch of targets on valid-time date `as_of`.
@@ -139,31 +130,6 @@ pub(crate) async fn active_heads_for_targets_in_tx(
             });
     }
     Ok(out)
-}
-
-pub(crate) async fn supersede_prior_primary(
-    tx: &mut Tx<'_>,
-    org_id: OrgId,
-    target_kind: HeadTargetKind,
-    target_id: Uuid,
-    new_valid_from: Date,
-    new_id: Uuid,
-) -> Result<(), PgEntityError> {
-    sqlx::query(
-        "UPDATE org_unit_head_appointments \
-         SET valid_to = GREATEST(valid_from, ($4::date - INTERVAL '1 day')::date), superseded_by = $5 \
-         WHERE org_id = $1 AND target_kind = $2 AND target_id = $3 \
-           AND id <> $5 AND head_role = 'PRIMARY' AND superseded_by IS NULL \
-           AND (valid_to IS NULL OR valid_to >= $4)",
-    )
-    .bind(*org_id.as_uuid())
-    .bind(target_kind.as_str())
-    .bind(target_id)
-    .bind(new_valid_from)
-    .bind(new_id)
-    .execute(tx.as_mut())
-    .await?;
-    Ok(())
 }
 
 pub(crate) async fn verify_writable_target(
