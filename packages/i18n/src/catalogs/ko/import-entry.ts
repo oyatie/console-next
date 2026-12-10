@@ -14,7 +14,6 @@ export const koImportEntry: Record<keyof typeof enImportEntry, string> = {
   "importEntry.ok": "준비됨",
   "importEntry.bad": "문제 {count, number}건",
   "importEntry.required": "필수인데 비어 있습니다",
-  "importEntry.notListed": "목록에 없는 값입니다",
   "importEntry.filter": "표시할 행",
   "importEntry.all": "전체 {count, number}",
   "importEntry.problems": "문제 있음 {count, number}",

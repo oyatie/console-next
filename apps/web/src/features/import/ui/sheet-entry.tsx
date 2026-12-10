@@ -37,7 +37,7 @@ type Props = {
 };
 type At = { r: number; c: number };
 
-const why = (p: Problem) => (p === "required" ? t("importEntry.required") : p === "choice" ? t("importEntry.notListed") : refusalLabel(p));
+const why = (p: Problem) => (p === "required" ? t("importEntry.required") : refusalLabel(p));
 const parsePaste = (text: string) => readDelimited(text, { delimiter: "\t" });
 
 /**

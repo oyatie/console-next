@@ -15,13 +15,13 @@ export type Sheet = { readonly rows: readonly SheetRow[]; readonly past: readonl
 export type Edit = { id: string; key: string; text: string };
 export type Problem =
   | "required" | "identity_number_required" | "rrn_invalid" | "rrn_mod11_invalid" | "invalid_date" | "two_digit_year"
-  | "id_type_invalid" | "status_unmapped" | "leave_type_unmapped" | "choice";
+  | "id_type_invalid";
 
 /** What an identity cell shows whatever it holds: the same for every number, so not even its length shows. */
 export const MASK = maskedRrn();
 const UNDO_STEPS = 100;
-// The importer's code for a choice it cannot read, where it has one.
-const CHOICE_CODE: Readonly<Record<string, Problem>> = { id_type: "id_type_invalid", employment_status: "status_unmapped", leave_type: "leave_type_unmapped" };
+// The identity types the importer reads beside the form's own options: its codes and their aliases, in any ASCII case.
+const ID_TYPES = new Set(["RRN", "ARC", "DOMESTIC_RESIDENCE", "NOT_ISSUED", "FOREIGNER_REG", "FOREIGNER", "ALIEN_REG"]);
 
 const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 const digits = (s: string) => /^\d+$/.test(s);
@@ -125,7 +125,8 @@ function cellProblem(c: FormColumn, v: string): Problem | null {
     const date = readDate(v);
     return date && "problem" in date ? date.problem : null;
   }
-  if (c.kind === "choice" && !c.options?.some((o) => o.value === v)) return CHOICE_CODE[c.key] ?? "choice";
+  // Any other choice goes as typed: the dry run's value map reads it or asks. An identity type has no map, so it is checked here.
+  if (c.key === "id_type" && !optionOf(c, v) && !ID_TYPES.has(v.replace(/[a-z]/g, (x) => x.toUpperCase()))) return "id_type_invalid";
   return null;
 }
 

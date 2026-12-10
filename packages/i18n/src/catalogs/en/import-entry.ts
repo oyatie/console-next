@@ -13,7 +13,6 @@ export const enImportEntry = {
   "importEntry.ok": "Ready",
   "importEntry.bad": "{count, plural, one {# problem} other {# problems}}",
   "importEntry.required": "Required, but empty",
-  "importEntry.notListed": "Not one of the list's values",
   "importEntry.filter": "Rows shown",
   "importEntry.all": "All {count, number}",
   "importEntry.problems": "With problems {count, number}",

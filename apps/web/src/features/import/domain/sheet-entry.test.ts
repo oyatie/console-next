@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
+import catalogForm from "../../../../../../packages/i18n/src/catalogs/employee-import-form.json" with { type: "json" };
 import spellings from "../../../../../../packages/i18n/src/catalogs/import-value-spellings.json" with { type: "json" };
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import { isAllowedTargetForHeader } from "./restricted";
@@ -99,10 +100,34 @@ test("a pending hire declared NOT_ISSUED needs no registration number, as the im
   expect(problems(at(s, 0))).toEqual({});
 });
 
-test("each cell is checked by its kind, and a choice takes its label or its value but nothing else", () => {
+test("each cell is checked by its kind: a choice keeps the value its label stands for, and only an identity type the importer cannot read is refused", () => {
   const s = typed(sheetOf(), 0, { name: "Casey Synthetic", rrn: "12", hire_date: "2024-02-30", employment_status: "ACTIVE label", employment_type: "regular", id_type: "Passport", org_unit: "Somewhere new" });
   expect(at(s, 0).cells).toMatchObject({ employment_status: "ACTIVE", employment_type: "REGULAR", id_type: "Passport" });
   expect(problems(at(s, 0))).toEqual({ rrn: "rrn_invalid", hire_date: "invalid_date", id_type: "id_type_invalid" });
+});
+
+test.each(["en", "ko"] as const)("no spelling the importer reads for a choice column is refused in the %s sheet, and each is sent as typed or as its code", (locale) => {
+  const choices = catalogForm.columns.flatMap((c) => ("options" in c && c.options ? [{ key: c.key, label: c.label, values: c.options.values }] : []));
+  const sheetForm: Form = {
+    ...form,
+    locale,
+    columns: [...form.columns.filter((c) => c.kind !== "choice"), ...choices.map((c) => ({
+      key: c.key, label: c.label[locale], header: c.label[locale], required: false, kind: "choice", format: "text",
+      options: c.values.map((o) => ({ value: o.code, label: o.label[locale] })),
+    }))],
+  };
+  const check = problemsOf(sheetForm);
+  const read = spellings as unknown as Record<string, string[]>;
+  for (const c of choices) {
+    const words = [...read[c.key]!, ...c.values.flatMap((o) => [o.code, o.label[locale]])];
+    expect(words.length, c.key).toBeGreaterThan(2 * c.values.length);
+    for (const word of words) {
+      const s = change(sheetForm, sheetOf(), [{ id: "row-0", key: "name", text: "Rowan Synthetic" }, { id: "row-0", key: "rrn", text: citizen("900101123456") }, { id: "row-0", key: c.key, text: word }]);
+      expect(check(at(s, 0)), `${c.key}: ${word}`).toEqual({});
+      const sent = readDelimited(uploadOf(sheetForm, s.rows).text, { delimiter: "\t" })[1]![sheetForm.columns.findIndex((f) => f.key === c.key)];
+      expect([word, c.values.find((o) => o.label[locale] === word)?.code ?? word.toUpperCase()], `${c.key}: ${word}`).toContain(sent);
+    }
+  }
 });
 
 test("the identity cell shows only the mask, and the mask written back (a copy or a fill-down) changes nothing", () => {
