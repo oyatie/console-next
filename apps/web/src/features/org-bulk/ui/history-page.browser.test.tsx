@@ -84,3 +84,41 @@ for (const width of [1040, 1280]) {
     await element(reset).toBeFocused();
   });
 }
+
+// A dropped filter can come back for one render after the reset, so these read the settled filters once.
+const afterReset = async () => {
+  const { page } = mounted;
+  await page.getByRole("button", { name: t("orgHistory.filter.reset"), exact: true }).click();
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  return {
+    from: await page.getByLabel(t("orgHistory.filter.from"), { exact: true }).inputValue(),
+    to: await page.getByLabel(t("orgHistory.filter.to"), { exact: true }).inputValue(),
+    tables: await page.locator("[data-pane-grid] table").count(),
+  };
+};
+
+test("resetting the filters clears both dates, so the list comes back", async () => {
+  const { page } = mounted;
+  await page.reload();
+  await element(page.locator("[data-pane-grid] table")).toBeVisible();
+  for (const [label, date] of [["orgHistory.filter.from", "2020-01-01"], ["orgHistory.filter.to", "2020-01-02"]] as const) {
+    await page.getByLabel(t(label), { exact: true }).fill(date);
+    await page.getByLabel(t(label), { exact: true }).blur();
+  }
+  await element(page.locator("[data-pane-grid] table")).toHaveCount(0);
+  expect(await afterReset()).toEqual({ from: "", to: "", tables: 1 });
+});
+
+test("resetting the filters clears an end date refused for coming before the start", async () => {
+  const { page } = mounted;
+  await page.reload();
+  await element(page.locator("[data-pane-grid] table")).toBeVisible();
+  const from = page.getByLabel(t("orgHistory.filter.from"), { exact: true });
+  const to = page.getByLabel(t("orgHistory.filter.to"), { exact: true });
+  await from.fill("2020-01-05");
+  await from.blur();
+  await to.fill("2020-01-01");
+  await to.blur();
+  await element(to).toHaveAttribute("aria-invalid", "true");
+  expect(await afterReset()).toEqual({ from: "", to: "", tables: 1 });
+});
