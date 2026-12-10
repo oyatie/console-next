@@ -2561,7 +2561,7 @@ export interface paths {
         };
         /**
          * Cursor-paginated SIEM export of audit log records (JSONL or CSV)
-         * @description Exports masked append-only audit records visible to the caller's branch scope in JSONL or RFC 4180 CSV format with keyset cursor pagination (X-Next-Cursor) and filter preservation. Requires Audit Export authority and records an audit.export event with row count, distinct subjects, and payload SHA-256 hash in the same transaction.
+         * @description Exports masked append-only audit records visible to the caller's branch scope in JSONL or RFC 4180 CSV format with keyset cursor pagination (X-Next-Cursor) and filter preservation. Requires tenant-wide Audit Export authority (narrower grants receive 403 scope_tenant_wide_only) and records an audit.export event with row count, distinct subjects, and payload SHA-256 hash in the same transaction.
          */
         get: operations["exportAuditLog"];
         put?: never;
@@ -5025,7 +5025,7 @@ export interface paths {
         };
         /**
          * List bulk employee lifecycle appointment batches
-         * @description Keyset-paginated list of bulk lifecycle event batches with per-status counts and void eligibility.
+         * @description Keyset-paginated list of bulk lifecycle event batches with per-status counts and void eligibility. Requires tenant-wide bulk_appointment authority.
          */
         get: operations["listBulkLifecycleBatches"];
         put?: never;
@@ -8969,7 +8969,7 @@ export interface paths {
         put?: never;
         /**
          * Serve a §61 annual leave use promotion (round 1 or 2)
-         * @description Requires `employee_directory_manage` in the target `branch_id` (which is validated against the actor's scope). Delivers a receipt-gated annual-leave-promotion notice into the target's personal inbox and records the push. The engine AP- run binds once the annual-leave-promotion submittable definition exists; until then the push carries `ap_submission: pending_engine_definition`. Idempotent per (target, round).
+         * @description Requires `employee_directory_manage` in the target `branch_id` (which is validated against the actor's scope). Delivers a receipt-gated annual-leave-promotion notice into the target's personal inbox and records the push. The engine AP- run binds once the annual-leave-promotion submittable definition exists; until then the push carries `ap_submission: pending_engine_definition`. Idempotent per (target, round, track, leave_period_end).
          */
         post: operations["pushLeavePromotion"];
         delete?: never;
@@ -8989,7 +8989,7 @@ export interface paths {
         put?: never;
         /**
          * Serve a refusal-to-accept-work notice (after a round-2 promotion)
-         * @description Requires `employee_directory_manage` in the target `branch_id`. Delivers a receipt-gated refusal-to-accept-work notice into the target's personal inbox and records the push. Same engine-binding semantics as promotions. Idempotent per target.
+         * @description Requires `employee_directory_manage` in the target `branch_id`. Delivers a receipt-gated refusal-to-accept-work notice into the target's personal inbox and records the push. Same engine-binding semantics as promotions. Idempotent per (target, track, leave_period_end).
          */
         post: operations["pushLeaveRefusalNotice"];
         delete?: never;
@@ -22587,7 +22587,7 @@ export interface components {
                     expected_return_date?: string;
                 };
                 /** Format: date */
-                hire_date: string;
+                hire_date: string | null;
                 /** Format: date */
                 exit_date?: string | null;
                 /** Format: date */
@@ -22606,10 +22606,12 @@ export interface components {
                 /** @description MR-7: the unit name that bound no unit, kept on the person (source_metadata). */
                 unresolved_org_unit?: string | null;
                 /**
-                 * @description W03: why a current person comes in as unplaced (absent: placed, or a former employee).
+                 * @description Why a current person comes in as unplaced (absent: placed, or a former employee).
                  * @enum {string}
                  */
-                unplaced_reason?: "unit_unknown" | "unit_ambiguous" | "unit_left_unplaced" | "workplace_unknown" | "no_place";
+                unplaced_reason?: "unit_unknown" | "unit_ambiguous" | "unit_left_unplaced" | "workplace_unknown" | "no_place" | "missing_hire_date";
+                /** @description Non-blocking data-health flags recorded for this planned row. */
+                data_health_flags?: string[];
                 /**
                  * @description r3:hire-16: the first worker register sex (the sex column, else the resident registration number's 7th digit).
                  * @enum {string}
@@ -40183,7 +40185,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description Forbidden (`scope_tenant_wide_only`, `audit.export.support_forbidden`, `audit.export.identity_mismatch`, `audit.export.scope_empty`, or `audit.export.forbidden`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Invalid format, limit, cursor, or timestamp range. */
             422: {
                 headers: {
@@ -44099,7 +44109,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            422: components["responses"]["ValidationError"];
+            /** @description Validation error (`validation`, `export_purpose_required`, or `hr.export.register_as_of_unsupported` when `layout=register` is combined with `as_of`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     getEmployeeFacets: {
@@ -53339,6 +53357,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description Conflict (`leave.promotion.period_slot_occupied`) when this round slot is already recorded for a different leave period. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Invalid round (§61 allows 1 or 2). */
             422: {
                 headers: {
@@ -53374,6 +53401,15 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description Conflict (`leave.promotion.period_slot_occupied`) when the refusal or prerequisite promotion slot is already recorded for a different leave period. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     listLeaveRequests: {
