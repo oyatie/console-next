@@ -169,3 +169,31 @@ test("typing for 30 minutes with no other request reports itself once a minute; 
   session.set(null);
   vi.useRealTimers();
 });
+
+test("a platform session reports its input on its own realm's route, never on the tenant one it is refused", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2030-01-01T00:00:00Z")); // past any report an earlier test's clock recorded
+  const handlers: Record<string, (e: Event) => void> = {};
+  vi.stubGlobal("document", { addEventListener: (type: string, h: (e: Event) => void) => void (handlers[type] = h) });
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+  const paths: string[] = [];
+  const ping = vi.spyOn(api, "GET").mockImplementation((async (path: string) => {
+    paths.push(path);
+    return {};
+  }) as never);
+  watchSession({ clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) } as unknown as QueryClient, vi.fn());
+  const vendor = `h.${btoa(JSON.stringify({ sub: "v1", org: "o1", roles: [], platform: true, read_only: false })).replace(/=+$/, "")}.s`;
+  session.set({ access_token: vendor, token_type: "Bearer", refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false });
+  vi.advanceTimersByTime(ACTIVITY_REPORT_MS);
+  handlers.pointerdown!({ isTrusted: true } as Event);
+  // A tenant route answers a platform token 401, and that 401 rotates the refresh token.
+  expect(paths).toEqual(["/api/platform/users/me"]);
+  session.set(null);
+  session.set(pair("u10"));
+  vi.advanceTimersByTime(ACTIVITY_REPORT_MS);
+  handlers.pointerdown!({ isTrusted: true } as Event);
+  expect(paths).toEqual(["/api/platform/users/me", "/api/v1/users/me"]);
+  ping.mockRestore();
+  session.set(null);
+  vi.useRealTimers();
+});

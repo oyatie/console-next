@@ -10,6 +10,9 @@ import { seedUnlockReview } from "./sole-unlock-fixture";
 
 test.beforeAll(() => loadCatalog("ko"));
 
+// A trace snapshots the page on its main thread at every step, which these timed paints would pay for.
+test.use({ trace: "off" });
+
 test("served 2,000-person Home and its inbox stay within 2 seconds under burst", { tag: ["@hr", "@performance"] }, async ({ browser }, info) => {
   test.skip(process.env.E2E_SERVED !== "1", "Requires the served production web build");
   test.setTimeout(600_000);
