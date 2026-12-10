@@ -72,48 +72,49 @@ async fn profile(
     Ok(done.rows_affected() == 1)
 }
 
-/// r3:hire-16: a new person's sex as the first worker register record, with
-/// its ledger row naming the run (once: a replayed settle writes nothing new).
-async fn first_sex(
+/// r3:hire-16: each new person's sex as their first worker register record,
+/// with its ledger row naming the run (once: a replayed settle writes nothing
+/// new). One statement per step for the whole chunk, not per person.
+async fn first_sexes(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    (org, actor, run, employee): (Uuid, Uuid, Uuid, Uuid),
-    person: &Value,
-) -> Result<bool, HrError> {
-    let Some(sex) = person["sex"].as_str() else {
-        return Ok(false);
-    };
-    let created: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO employee_register_facts (org_id, employee_id) VALUES ($1, $2) \
-         ON CONFLICT (org_id, employee_id) DO NOTHING RETURNING employee_id",
+    (org, actor, run): (Uuid, Uuid, Uuid),
+    people: &[(Uuid, &str)],
+) -> Result<usize, HrError> {
+    if people.is_empty() {
+        return Ok(0);
+    }
+    let (employees, sexes): (Vec<Uuid>, Vec<&str>) = people.iter().copied().unzip();
+    let created: Vec<(Uuid, String)> = sqlx::query_as(
+        "INSERT INTO employee_register_facts (org_id, employee_id, sex) \
+         SELECT $1, p.employee, p.sex FROM unnest($2::UUID[], $3::TEXT[]) AS p(employee, sex) \
+         ON CONFLICT (org_id, employee_id) DO NOTHING RETURNING employee_id, sex",
     )
     .bind(org)
-    .bind(employee)
-    .fetch_optional(tx.as_mut())
+    .bind(&employees)
+    .bind(&sexes)
+    .fetch_all(tx.as_mut())
     .await?;
-    if created.is_none() {
-        return Ok(false);
-    }
-    crate::register_facts::store::write_in_tx(
-        tx,
-        org,
-        employee,
-        &[("sex", Some(sex))],
-        actor,
-        None,
+    let facts: Vec<(Uuid, Uuid)> = created.iter().map(|(e, _)| (*e, *e)).collect();
+    super::effects::record_all(tx, org, run, "register_fact", &facts).await?;
+    let (employees, sexes): (Vec<Uuid>, Vec<String>) = created.into_iter().unzip();
+    let ledgered: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "INSERT INTO employee_corrections (org_id, employee_id, field, old_value, new_value, \
+           reason_code, corrected_by, import_run_id) \
+         SELECT $1, p.employee, 'sex', NULL, to_jsonb(p.sex), $4, $5, $6 \
+         FROM unnest($2::UUID[], $3::TEXT[]) AS p(employee, sex) \
+         ON CONFLICT (org_id, import_run_id, employee_id, field, reason_code) \
+         WHERE import_run_id IS NOT NULL DO NOTHING RETURNING employee_id, id",
     )
+    .bind(org)
+    .bind(&employees)
+    .bind(&sexes)
+    .bind(IMPORT_REASON)
+    .bind(actor)
+    .bind(run)
+    .fetch_all(tx.as_mut())
     .await?;
-    if created.is_some() {
-        super::effects::record(tx, org, run, employee, "register_fact", employee).await?;
-    }
-    ledger(
-        tx,
-        org,
-        actor,
-        run,
-        employee,
-        &json!({ "field": "sex", "from": null, "to": sex }),
-    )
-    .await
+    super::effects::record_all(tx, org, run, "ledger", &ledgered).await?;
+    Ok(ledgered.len())
 }
 
 /// One ledger row per changed field, once per run.
@@ -201,6 +202,7 @@ pub async fn record_import_facts(
     let phones = crate::import::phones::take(tx, org, run, keys).await?;
     let mut recorded = Recorded::default();
     let mut placing = Vec::new();
+    let mut sexes = Vec::new();
     for (source_key, employee, outcome, row) in &rows {
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
@@ -214,8 +216,8 @@ pub async fn record_import_facts(
                     .await?;
                 recorded.profiles += 1;
             }
-            if first_sex(tx, (org, actor, run, *employee), person).await? {
-                recorded.ledgered += 1;
+            if let Some(sex) = person["sex"].as_str() {
+                sexes.push((*employee, sex));
             }
             if person["workplace_id"].is_string() && person["status"] != "EXITED" {
                 placing.push((*employee, person));
@@ -236,6 +238,7 @@ pub async fn record_import_facts(
             }
         }
     }
+    recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
     recorded.placed = place(tx, (org, actor, run), &placing).await?;
     Ok(recorded)
 }
