@@ -7,10 +7,11 @@ import { Ledger, type LedgerRow } from "../../../ui/ledger/ledger";
 import type { ApprovalDocument, ApprovalRouteStep } from "../api";
 import { proposalDiffs } from "../present";
 
+// A full timestamp prints its Korean calendar day; cutting the UTC text would move late-evening decisions a day back.
 const day = (value: unknown) => fmtDate(value, { style: "locale" });
 
 function stepStatusText(step: ApprovalRouteStep): string {
-  const dateText = step.decided_at ? day(step.decided_at.slice(0, 10)) : null;
+  const dateText = step.decided_at ? day(step.decided_at) : null;
   const labelText =
     step.decision === "RETURNED"
       ? t("approvals.print.returned")
@@ -36,7 +37,7 @@ function buildStampRows(document: ApprovalDocument): LedgerRow[] {
       key: "slot-drafter",
       label: t("approvals.print.slotDrafter"),
       detail: document.requester?.name || "—",
-      amount: `${t("approvals.print.drafted")} · ${day(document.requested_at.slice(0, 10))}`,
+      amount: `${t("approvals.print.drafted")} · ${day(document.requested_at)}`,
     },
   ];
   const lastIndex = document.route.length - 1;
@@ -69,9 +70,9 @@ export function buildApprovalPrintHtml(document: ApprovalDocument): string {
     { key: "source", label: t("approvals.col.source"), value: document.source.label },
     { key: "status", label: t("approvals.col.status"), value: document.status.label },
     { key: "requester", label: t("approvals.field.requester"), value: document.requester?.name || "—" },
-    { key: "requested_at", label: t("approvals.field.requestedAt"), value: day(document.requested_at.slice(0, 10)) },
+    { key: "requested_at", label: t("approvals.field.requestedAt"), value: day(document.requested_at) },
     ...(document.due_at
-      ? [{ key: "due_at", label: t("approvals.field.dueAt"), value: day(document.due_at.slice(0, 10)) }]
+      ? [{ key: "due_at", label: t("approvals.field.dueAt"), value: day(document.due_at) }]
       : []),
     ...(document.effective_date
       ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: day(document.effective_date) }]

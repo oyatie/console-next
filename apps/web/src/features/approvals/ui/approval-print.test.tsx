@@ -107,6 +107,32 @@ test("buildApprovalPrintHtml keeps locale dates regardless of screen iso dateSty
   }
 });
 
+test("a late-evening UTC decision prints its Korean calendar day", () => {
+  i18n.set("ko");
+  const lateDoc: ApprovalDocument = {
+    ...orgApprovalDoc,
+    requested_at: "2026-11-19T23:30:00Z",
+    due_at: "2026-11-24T23:30:00Z",
+    effective_date: undefined,
+    route: [{ id: "step-1", label: "Executive", assignee: "Lee CEO", state: "done", decision: "APPROVED", decided_at: "2026-11-21T23:30:00Z" }],
+  };
+  const html = buildApprovalPrintHtml(lateDoc);
+  expect(html).toContain(`${t("approvals.print.drafted")} · 2026. 11. 20.`);
+  expect(html).toContain(`${t("approvals.print.approved")} · 2026. 11. 22.`);
+  expect(html).toContain("2026. 11. 25.");
+  expect(html).not.toContain("2026. 11. 19.");
+  expect(html).not.toContain("2026. 11. 21.");
+  expect(html).not.toContain("2026. 11. 24.");
+});
+
+test("English stamp slots name the role, not the outcome", () => {
+  i18n.set("en");
+  const html = buildApprovalPrintHtml(orgApprovalDoc);
+  expect(html).toContain(">Drafter<");
+  expect(html).toContain("Reviewer · HR");
+  expect(html).toContain("Approver · Executive");
+});
+
 test("printApprovalDocument mounts a hidden iframe, invokes print, and cleans up after print", () => {
   i18n.set("ko");
   const attrs = new Map<string, string>();

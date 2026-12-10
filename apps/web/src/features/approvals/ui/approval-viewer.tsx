@@ -5,6 +5,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
+import { chunk } from "../../../lib/chunk-guard";
 import { useCachedInfinitePages } from "../../../lib/react/cached-pages";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Banner } from "../../../ui/banner/banner";
@@ -30,7 +31,6 @@ import { approvalDocumentQuery, type ApprovalDocument } from "../api";
 import { approvalQueueContextFromPages, approvalRouteSteps, decisionRefusalText, proposalDiffs } from "../present";
 import { ApprovalDecisionPanel } from "./approval-decision-panel";
 export { ApprovalDecisionPanel };
-import { printApprovalDocument } from "./approval-print";
 import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
 import { SourceViewerLink } from "./source-viewer-link";
 
@@ -143,7 +143,7 @@ export function ApprovalViewerPage() {
         actions: d && <>
           <Link to="/approvals" search={{}} className={buttonClass("secondary", { size: "sm" })}>{t("approvals.title")}</Link>
           {allowReturnBulkPrint ? (
-            <Button size="sm" variant="secondary" onClick={() => printApprovalDocument(d)}>
+            <Button size="sm" variant="secondary" onClick={() => void chunk(import("./approval-print")).then(m => m.printApprovalDocument(d))}>
               <Printer size={14} aria-hidden="true" />
               {t("approvals.print.action")}
             </Button>
