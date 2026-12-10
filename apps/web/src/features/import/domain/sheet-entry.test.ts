@@ -171,6 +171,17 @@ test("the draft never holds a registration number, not even one typed into anoth
   expect(fromDraft(form, JSON.stringify([{ name: 3, rrn: number, unknown: "x" }])).rows.map((r) => r.cells)).toEqual([{}]);
 });
 
+test("a number typed with full-width digits or a Unicode dash stays out of the draft too, even one with no real birth date", () => {
+  const fullWidth = (n: string) => n.replace(/\d/g, (d) => String.fromCharCode(0xff10 + Number(d)));
+  const enDash = (n: string) => n.replace("-", "\u2013");
+  for (const number of [citizen("900101123456"), "901301-1234560"]) {
+    const cells = { name: "Parker Synthetic", employee_number: fullWidth(number), org_unit: enDash(number) };
+    const s = typed(sheetOf(), 0, cells);
+    expect(JSON.parse(draftText(form, s.rows)), number).toEqual([{ name: "Parker Synthetic" }]);
+    expect(fromDraft(form, JSON.stringify([cells])).rows[0]!.cells, number).toEqual({ name: "Parker Synthetic" });
+  }
+});
+
 test("the upload is the form's header row and one line per person, mapped column by column to its field", () => {
   const s = typed(sheetOf(), 0, { name: "Morgan \"Mo\" Synthetic", rrn: citizen("900101123456"), employee_number: "N\t1", org_unit: "Ops\nNorth" });
   const { text, columns, rows } = uploadOf(form, s.rows);

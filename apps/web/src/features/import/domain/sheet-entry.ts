@@ -226,7 +226,7 @@ export function uploadOf(form: Form, rows: readonly SheetRow[]) {
 }
 
 // Anything that reads as a registration number stays out of the draft, whichever column it was typed into.
-const numberLike = (v: string) => /\d{6}\s*-?\s*\d{7}/.test(v) || parseRrn(v) !== null;
+const numberLike = (v: string) => /\d{6}-?\d{7}/.test(numberText(v)) || parseRrn(v) !== null;
 
 /** The draft kept in the tab: every person's cells except registration numbers. */
 export function draftText(form: Form, rows: readonly SheetRow[]) {
