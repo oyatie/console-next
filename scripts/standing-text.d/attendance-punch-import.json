@@ -1,0 +1,15 @@
+{
+  "baseline": {
+    "apps/web/src/features/attendance/ui/punch-import-sheet.tsx#PunchImportSheet": 37
+  },
+  "newScreens": {
+    "apps/web/src/features/attendance/ui/punch-import-sheet.tsx#PunchImportSheet": {
+      "FACT": 15,
+      "REFUSAL": 20,
+      "EMPTY": 1,
+      "LEGAL": 0,
+      "RECEIPT": 1,
+      "EXPLANATION": 0
+    }
+  }
+}
