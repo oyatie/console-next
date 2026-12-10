@@ -153,7 +153,7 @@ async fn unauthenticated_and_forged_principal_extension_requests_are_rejected_wi
     )
     .with_tenant_ops(true);
 
-    let mut targets: Vec<(Method, &str)> = vec![
+    let targets: Vec<(Method, &str)> = vec![
         // identity-rest routes trusting Extension<Principal>
         (Method::GET, "/api/v1/users/me"),
         (Method::GET, "/api/v1/me/authz"),
@@ -176,16 +176,17 @@ async fn unauthenticated_and_forged_principal_extension_requests_are_rejected_wi
         (Method::POST, "/api/v1/policy/authorize/bulk"),
         (Method::POST, "/api/v1/policy/simulate"),
         (Method::GET, "/api/v1/policy/decisions"),
-    ];
-
-    #[cfg(feature = "governance")]
-    targets.extend([
+        #[cfg(feature = "governance")]
         (Method::POST, "/api/v1/governance/overrides"),
+        #[cfg(feature = "governance")]
         (Method::POST, "/api/v1/governance/approvals"),
+        #[cfg(feature = "governance")]
         (Method::POST, "/api/v1/governance/approvals/decide"),
+        #[cfg(feature = "governance")]
         (Method::POST, "/api/v1/governance/lifecycle/transitions"),
+        #[cfg(feature = "governance")]
         (Method::POST, "/api/v1/governance/lifecycle/preflight"),
-    ]);
+    ];
 
     for (method, path) in targets {
         for with_forged_extension in [false, true] {
