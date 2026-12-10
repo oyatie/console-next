@@ -72,6 +72,14 @@ async fn refresh_reuse_audit_is_denied(pool: PgPool) {
         )
         .await
         .unwrap();
+    // Past the reuse grace, which runs on the database clock.
+    sqlx::query(
+        "UPDATE auth_refresh_tokens SET used_at = used_at - interval '1 minute' WHERE family_id = $1",
+    )
+    .bind(issued.family_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let error = store
         .rotate(
             &pool,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-use super::{MIGRATOR, seed_user, successor_key};
+use super::{MIGRATOR, age_spends, seed_user, successor_key};
 use console_kernel_core::OrgId;
 use console_platform_auth::{RefreshTokenStore, RefreshTokenUseError};
 use sqlx::PgPool;
@@ -116,12 +116,13 @@ async fn legacy_v1_refresh_token_rotates_to_v2_and_detects_reuse(pool: PgPool) {
     .to_vec();
     assert_ne!(stored, v1_rep);
     // Past the reuse grace, so the replay is reuse and not a lost response.
+    age_spends(&pool, family_id).await;
     let reuse = RefreshTokenStore
         .rotate(
             &pool,
             &successor_key(),
             &v1_token,
-            now + Duration::minutes(1),
+            now + Duration::seconds(1),
             Duration::days(30),
             Duration::days(30),
         )
@@ -133,7 +134,7 @@ async fn legacy_v1_refresh_token_rotates_to_v2_and_detects_reuse(pool: PgPool) {
             &pool,
             &successor_key(),
             rotated.token.as_str(),
-            now + Duration::minutes(2),
+            now + Duration::seconds(2),
             Duration::days(30),
             Duration::days(30),
         )

@@ -507,7 +507,7 @@ impl RefreshTokenStore {
         .execute(tx.as_mut())
         .await?;
 
-        grace::spend(tx, family_id, token_id, replacement_id, &seed, now).await?;
+        grace::spend(tx, family_id, token_id, replacement_id, &seed).await?;
 
         insert_audit_in_tx(
             tx,

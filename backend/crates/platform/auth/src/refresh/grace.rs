@@ -79,19 +79,20 @@ pub(super) fn new_successor(
     Ok((successor(key, spent, &*seed), seed))
 }
 
-// Either side: app hosts stamp the spend with their own clock, which may lead.
+// Both instants are the database clock, so no host's skew moves the window;
+// either side, should that clock step back.
 fn within_grace(used_at: OffsetDateTime, now: OffsetDateTime) -> bool {
     (now - used_at).abs() <= REFRESH_REUSE_GRACE
 }
 
 /// Mark the token spent and keep only its seed, so an older token derives nothing.
+/// The spend is stamped with the database clock, the one the grace runs on.
 pub(super) async fn spend(
     tx: &mut Transaction<'_, Postgres>,
     family_id: Uuid,
     spent_id: Uuid,
     successor_id: Uuid,
     seed: &[u8; SEED_BYTES],
-    now: OffsetDateTime,
 ) -> Result<(), AuthError> {
     sqlx::query(
         "UPDATE auth_refresh_tokens SET successor_seed = NULL \
@@ -101,10 +102,10 @@ pub(super) async fn spend(
     .execute(tx.as_mut())
     .await?;
     sqlx::query(
-        "UPDATE auth_refresh_tokens SET used_at = $1, replaced_by = $2, successor_seed = $3 \
-          WHERE id = $4",
+        "UPDATE auth_refresh_tokens \
+            SET used_at = clock_timestamp(), replaced_by = $1, successor_seed = $2 \
+          WHERE id = $3",
     )
-    .bind(now)
     .bind(successor_id)
     .bind(seed.as_slice())
     .bind(spent_id)
@@ -123,7 +124,10 @@ pub(super) async fn replayable(
     used_at: Option<OffsetDateTime>,
     now: OffsetDateTime,
 ) -> Result<Option<Successor>, AuthError> {
-    if !used_at.is_some_and(|used_at| within_grace(used_at, now)) {
+    let db_now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(tx.as_mut())
+        .await?;
+    if !used_at.is_some_and(|used_at| within_grace(used_at, db_now)) {
         return Ok(None);
     }
     let row: Option<(Vec<u8>, Uuid, Vec<u8>, OffsetDateTime)> = sqlx::query_as(

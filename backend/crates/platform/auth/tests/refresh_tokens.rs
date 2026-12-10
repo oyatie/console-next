@@ -1,7 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use console_kernel_core::OrgId;
-use console_platform_auth::{RefreshSuccessorKey, RefreshTokenStore, RefreshTokenUseError};
+use console_platform_auth::{
+    REFRESH_REUSE_GRACE, RefreshSuccessorKey, RefreshTokenStore, RefreshTokenUseError,
+};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Row};
 use time::{Duration, OffsetDateTime};
@@ -114,6 +116,7 @@ async fn refresh_token_reuse_revokes_the_whole_family(pool: PgPool) {
         )
         .await
         .unwrap();
+    age_spends(&pool, first.family_id).await;
 
     let reuse = store
         .rotate(
@@ -243,6 +246,20 @@ async fn rotation_past_family_absolute_ttl_revokes_the_family(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(live_tokens, 0);
+}
+
+/// Move a family's spends back past the reuse grace, which runs on the database clock.
+async fn age_spends(pool: &PgPool, family: uuid::Uuid) {
+    let past = (REFRESH_REUSE_GRACE + Duration::seconds(1)).as_seconds_f64();
+    sqlx::query(
+        "UPDATE auth_refresh_tokens SET used_at = used_at - make_interval(secs => $2) \
+          WHERE family_id = $1 AND used_at IS NOT NULL",
+    )
+    .bind(family)
+    .bind(past)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 /// The server-held key successors are derived under, fixed for these tests.

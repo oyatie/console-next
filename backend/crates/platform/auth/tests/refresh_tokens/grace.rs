@@ -2,18 +2,17 @@
 //! A token replayed right after its rotation answers with that rotation's
 //! successor; every other replay still revokes the whole family.
 
-use super::{MIGRATOR, seed_user, successor_key};
+use super::{MIGRATOR, age_spends, seed_user, successor_key};
 use console_kernel_core::OrgId;
-use console_platform_auth::{
-    REFRESH_REUSE_GRACE, RefreshTokenIssue, RefreshTokenStore, RefreshTokenUseError,
-};
+use console_platform_auth::{RefreshTokenIssue, RefreshTokenStore, RefreshTokenUseError};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 const TTL: Duration = Duration::days(30);
 
-async fn rotate(
+/// A rotation on a host whose clock reads `now`.
+async fn rotate_at(
     pool: &PgPool,
     token: &RefreshTokenIssue,
     now: OffsetDateTime,
@@ -23,22 +22,26 @@ async fn rotate(
         .await
 }
 
-/// A family rotated once, and the stored spend time the window runs from.
-async fn rotated_once(pool: &PgPool) -> (RefreshTokenIssue, RefreshTokenIssue, OffsetDateTime) {
+async fn rotate(
+    pool: &PgPool,
+    token: &RefreshTokenIssue,
+) -> Result<RefreshTokenIssue, RefreshTokenUseError> {
+    rotate_at(pool, token, OffsetDateTime::now_utc()).await
+}
+
+async fn issue(pool: &PgPool) -> RefreshTokenIssue {
     let user = seed_user(pool).await;
-    let now = OffsetDateTime::now_utc();
-    let first = RefreshTokenStore
-        .issue_family(pool, user, OrgId::one(), now, TTL)
+    RefreshTokenStore
+        .issue_family(pool, user, OrgId::one(), OffsetDateTime::now_utc(), TTL)
         .await
-        .unwrap();
-    let second = rotate(pool, &first, now).await.unwrap();
-    // Read back: the spend time takes the database clock when it leads the host.
-    let used_at = sqlx::query_scalar("SELECT used_at FROM auth_refresh_tokens WHERE id = $1")
-        .bind(first.token_id)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-    (first, second, used_at)
+        .unwrap()
+}
+
+/// A family rotated once.
+async fn rotated_once(pool: &PgPool) -> (RefreshTokenIssue, RefreshTokenIssue) {
+    let first = issue(pool).await;
+    let second = rotate(pool, &first).await.unwrap();
+    (first, second)
 }
 
 /// The family's revocation reason, its token rows and its replay audit actions.
@@ -60,10 +63,8 @@ async fn family(pool: &PgPool, family: Uuid) -> (Option<String>, i64, Vec<String
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn replay_within_the_window_returns_the_same_successor(pool: PgPool) {
-    let (first, second, used_at) = rotated_once(&pool).await;
-    let replay = rotate(&pool, &first, used_at + Duration::seconds(1))
-        .await
-        .unwrap();
+    let (first, second) = rotated_once(&pool).await;
+    let replay = rotate(&pool, &first).await.unwrap();
     assert_eq!(replay.token, second.token);
     assert_eq!(
         (replay.token_id, replay.family_id),
@@ -74,17 +75,28 @@ async fn replay_within_the_window_returns_the_same_successor(pool: PgPool) {
         family(&pool, first.family_id).await,
         (None, 2, vec!["auth.refresh.grace_replay".to_owned()])
     );
-    rotate(&pool, &second, used_at + Duration::seconds(2))
-        .await
-        .unwrap();
+    rotate(&pool, &second).await.unwrap();
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_host_clock_ahead_of_the_database_does_not_move_the_window(pool: PgPool) {
+    let first = issue(&pool).await;
+    // The host that rotates runs a minute ahead; the reload lands on one in step.
+    let ahead = OffsetDateTime::now_utc() + Duration::minutes(1);
+    let second = rotate_at(&pool, &first, ahead).await.unwrap();
+    assert_eq!(rotate(&pool, &first).await.unwrap().token, second.token);
+    // The other way round: the replaying host is the one ahead.
+    let ahead = OffsetDateTime::now_utc() + Duration::minutes(1);
+    let replay = rotate_at(&pool, &first, ahead).await.unwrap();
+    assert_eq!(replay.token, second.token);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn replay_after_the_window_revokes_the_family(pool: PgPool) {
-    let (first, second, used_at) = rotated_once(&pool).await;
-    let late = used_at + REFRESH_REUSE_GRACE + Duration::seconds(1);
+    let (first, second) = rotated_once(&pool).await;
+    age_spends(&pool, first.family_id).await;
     assert_eq!(
-        rotate(&pool, &first, late).await.unwrap_err(),
+        rotate(&pool, &first).await.unwrap_err(),
         RefreshTokenUseError::ReuseDetected
     );
     assert_eq!(
@@ -96,17 +108,15 @@ async fn replay_after_the_window_revokes_the_family(pool: PgPool) {
         )
     );
     assert_eq!(
-        rotate(&pool, &second, late).await.unwrap_err(),
+        rotate(&pool, &second).await.unwrap_err(),
         RefreshTokenUseError::FamilyRevoked
     );
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_token_two_rotations_back_revokes_the_family(pool: PgPool) {
-    let (first, second, used_at) = rotated_once(&pool).await;
-    let third = rotate(&pool, &second, used_at + Duration::seconds(1))
-        .await
-        .unwrap();
+    let (first, second) = rotated_once(&pool).await;
+    let third = rotate(&pool, &second).await.unwrap();
     // Only the latest spent token keeps a seed, so no older token derives its successor.
     let seeds: (bool, Vec<Uuid>) = sqlx::query_as(
         "SELECT (SELECT successor_seed IS NULL FROM auth_refresh_tokens WHERE id = $1), \
@@ -120,9 +130,7 @@ async fn a_token_two_rotations_back_revokes_the_family(pool: PgPool) {
     .unwrap();
     assert_eq!(seeds, (true, vec![second.token_id]));
     assert_eq!(
-        rotate(&pool, &first, used_at + Duration::seconds(2))
-            .await
-            .unwrap_err(),
+        rotate(&pool, &first).await.unwrap_err(),
         RefreshTokenUseError::ReuseDetected
     );
     assert_eq!(
@@ -130,23 +138,16 @@ async fn a_token_two_rotations_back_revokes_the_family(pool: PgPool) {
         Some("reuse_detected")
     );
     assert_eq!(
-        rotate(&pool, &third, used_at + Duration::seconds(3))
-            .await
-            .unwrap_err(),
+        rotate(&pool, &third).await.unwrap_err(),
         RefreshTokenUseError::FamilyRevoked
     );
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn concurrent_replays_in_the_window_share_one_successor(pool: PgPool) {
-    let user = seed_user(&pool).await;
-    let now = OffsetDateTime::now_utc();
-    let first = RefreshTokenStore
-        .issue_family(&pool, user, OrgId::one(), now, TTL)
-        .await
-        .unwrap();
+    let first = issue(&pool).await;
     // Each future holds its own connection; the family lock orders them.
-    let (a, b) = tokio::join!(rotate(&pool, &first, now), rotate(&pool, &first, now));
+    let (a, b) = tokio::join!(rotate(&pool, &first), rotate(&pool, &first));
     let (a, b) = (a.unwrap(), b.unwrap());
     assert_eq!((a.token.clone(), a.token_id), (b.token.clone(), b.token_id));
     let (revoked, tokens, _) = family(&pool, first.family_id).await;
