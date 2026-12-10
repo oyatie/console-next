@@ -134,6 +134,21 @@ test("a platform session's own reads, its own passkeys and the published terms s
   expect(refused).not.toHaveBeenCalled();
 });
 
+test("a 401 that lands after another principal signed in renews nothing: the new session's refresh family is left alone", async () => {
+  configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => "rt", save: async () => {} } });
+  session.set(signedIn(false));
+  const operator = signedIn(true);
+  const server = renewingServer(true);
+  // An operator signs in while the tenant reader's request is out; its expired token then answers 401.
+  server.fetch.mockImplementationOnce(async () => {
+    session.set(operator);
+    return json(401, { error: { code: "unauthorized", message: "expired" } });
+  });
+  expect((await api.GET("/api/v1/users/me")).response.status).toBe(401);
+  expect(server.fetch).toHaveBeenCalledTimes(1);
+  expect(session.token).toBe(operator.access_token);
+});
+
 test("native logout sends the stored refresh token so the server revokes its family", async () => {
   let stored: string | null = "rt-9";
   configure({ baseUrl: "https://console.example", passkeys, refresh: { kind: "body", load: async () => stored, save: async (t) => void (stored = t) } });

@@ -59,7 +59,9 @@ export async function authFetch(input: Request): Promise<Response> {
     let res = await send(request);
     noteServerDate(res);
     const stepUp = res.status === 401 && ApiError.fromBody(res, await res.clone().json().catch(() => null)).code.includes("step_up");
-    if (res.status === 401 && !stepUp && !NO_REFRESH.some((p) => path.startsWith(p))) {
+    // A 401 for a principal who has since been replaced says nothing about the current session: renewing would rotate
+    // the new session's refresh family for a request it never sent.
+    if (res.status === 401 && !stepUp && !NO_REFRESH.some((p) => path.startsWith(p)) && session.principal === principal) {
       const renewed = await refresh().catch((error: unknown) => {
         if (!writable) throw error;
         // The write was refused; an unreachable renewal cannot make its outcome uncertain.
