@@ -22645,8 +22645,8 @@ export interface components {
                 column: string;
                 label: string;
                 target?: string | null;
-                /** @enum {string} */
-                source: "catalog" | "remembered" | "operator";
+                /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; confirmed like any other suggestion. */
+                source: string;
             }[];
             /** @description needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like cells only. */
             header_candidates?: {
