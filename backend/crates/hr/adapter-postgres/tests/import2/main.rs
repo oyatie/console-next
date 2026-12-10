@@ -13,6 +13,7 @@ mod field_reveal;
 #[path = "../emp_create/fixture.rs"]
 mod fixture;
 mod flow;
+mod form_lists;
 mod harness;
 mod identity;
 mod memory;
