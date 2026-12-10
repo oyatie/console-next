@@ -56,10 +56,24 @@ async fn the_same_file_twice_finds_everyone_and_asks_nothing(pool: PgPool) {
     assert_eq!(outcomes, [("unchanged", Some("rrn")); 3]);
     assert_eq!((again.review.blocking, again.insert_candidates), (0, 0));
     assert!(again.rows.iter().all(|r| r.candidates.is_empty()));
+    let report = i.apply(run, &again.dry_run_digest).await.unwrap();
+    assert_eq!((report.inserted, report.updated), (0, 0));
     let people = i
         .count("SELECT count(*) FROM employees WHERE org_id = $1")
         .await;
-    assert_eq!(people, 3, "a re-import never duplicates");
+    let numbers = i
+        .count("SELECT count(*) FROM employee_rrn WHERE org_id = $1")
+        .await;
+    let effects = i
+        .count(&format!(
+            "SELECT count(*) FROM import_run_effects WHERE org_id = $1 AND run_id = '{run}'"
+        ))
+        .await;
+    assert_eq!(
+        (people, numbers, effects),
+        (3, 3, 0),
+        "an applied re-import never duplicates and writes nothing"
+    );
     // The numbers swapped between the namesakes: a mismatch for a person to settle, never a merge.
     let swapped = roster(&[["Hong Gildong", &c, HR, HQ], ["Test One", &b, HR, HQ]]);
     let run = i
