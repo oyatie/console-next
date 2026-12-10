@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The employee numbers of a plan's new people.
 
 use super::numbering::Numbering;

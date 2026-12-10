@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import { Card } from "../../../ui/card/card";
 import { Table } from "../../../ui/table";

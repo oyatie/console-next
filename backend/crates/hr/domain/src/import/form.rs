@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The standardized employee import form: one description, the shared catalog
 //! `packages/i18n/src/catalogs/employee-import-form.json`, that the server writes as a workbook, the web spreadsheet draws as its columns and
 //! the importer reads back. A workbook carrying the form's marker sheet maps every

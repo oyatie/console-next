@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The embedded form against the importer's own readers (no workbook needed).
 #![allow(clippy::unwrap_used, clippy::panic)]
 

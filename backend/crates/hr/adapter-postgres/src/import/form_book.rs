@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The standardized import form as the server serves it: the one description in
 //! the requester's language with the tenant's units and workplaces, and the
 //! workbook written from it. Every cell is a typed string (no formula), and the

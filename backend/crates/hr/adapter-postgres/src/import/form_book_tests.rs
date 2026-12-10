@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The written form read back with the spreadsheet library: what a person opening
 //! it in Excel gets. Unit and workplace names are synthetic.
 #![allow(clippy::unwrap_used)]

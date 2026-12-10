@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Identity: a person is a name and a registration number. Matching by employee number, alias or
 //! registration number; a mismatch is the operator's; a re-import of the same file asks nothing.
 

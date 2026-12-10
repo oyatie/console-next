@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 description: One column of the employee import form.
 required: [key, label, header, required, kind, format]

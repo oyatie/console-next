@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Suggestions from the shape of a column's values, never from its header: a
 //! column the header names nothing for, whose sampled values all read as a
 //! registration number with its check digit or as a mobile number, is

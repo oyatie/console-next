@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
 description: The standardized employee import form in the requester's language (Accept-Language), from one server
   description that the workbook download writes, the web spreadsheet draws and the importer reads back.

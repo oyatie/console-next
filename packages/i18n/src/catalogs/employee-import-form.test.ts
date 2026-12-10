@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 // The import form's words are read by the server from employee-import-form.json; the screens read the catalogs.
 // Both must name a field and a value the same way, in both languages.
 import { expect, test } from "vitest";

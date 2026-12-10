@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! The standardized form, written by the server, filled in the way a person
 //! would, and read back by the importer's own reader and parser. People and
 //! registration numbers are synthetic (generated with their check digit).

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import { saveFile } from "../../../lib/download";
 import { useCommand } from "../../../lib/react/command";

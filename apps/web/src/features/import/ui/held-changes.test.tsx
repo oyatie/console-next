@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { t } from "@console/i18n";

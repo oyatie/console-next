@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 //! Value-shape suggestions over synthetic columns. Every registration number
 //! here is generated: a made-up birth date and serial with its check digit.
 #![allow(clippy::unwrap_used)]
