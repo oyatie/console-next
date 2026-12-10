@@ -177,6 +177,13 @@ async fn consent_snapshot_database_fault_fails_rotation(owner: PgPool) {
     .await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{fault}");
     assert!(fault.get("access_token").is_none());
+    // Rolled back: one unspent token and no rotation audit. A committed rotation
+    // would also pass the retry below, which then gets its hidden successor back.
+    let rotation = "auth.refresh";
+    assert_eq!(
+        family_state(&owner, family.family_id, rotation).await,
+        (1, 0, 0)
+    );
     sqlx::query("ALTER TABLE unavailable_documents RENAME TO terms_documents")
         .execute(&owner)
         .await
@@ -191,4 +198,24 @@ async fn consent_snapshot_database_fault_fails_rotation(owner: PgPool) {
     .await;
     assert_eq!(status, StatusCode::OK, "{recovered}");
     assert_eq!(recovered["privacy_consent_accepted"], false);
+    // A fresh rotation, not a replay of one the fault had committed.
+    let replay = "auth.refresh.grace_replay";
+    assert_eq!(
+        family_state(&owner, family.family_id, replay).await,
+        (2, 1, 0)
+    );
+}
+
+/// The family's token rows, how many are spent, and its audit rows of `action`.
+async fn family_state(owner: &PgPool, family: Uuid, action: &str) -> (i64, i64, i64) {
+    sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE used_at IS NOT NULL), \
+                (SELECT count(*) FROM audit_events WHERE target_id = $1::text AND action = $2) \
+           FROM auth_refresh_tokens WHERE family_id = $1",
+    )
+    .bind(family)
+    .bind(action)
+    .fetch_one(owner)
+    .await
+    .unwrap()
 }
