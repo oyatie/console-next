@@ -109,8 +109,6 @@ for (const width of [1440, 390]) for (const phase of ["SETUP", "OPERATING"] as c
         const panel = page.getByRole("complementary", { name: parent.name, exact: true });
         const add = panel.locator("#act-dept-add");
         await expect(add).toHaveAccessibleName(t(parent === workplace ? "orgUnit.add.action" : "orgUnit.add.child"));
-        // Held member rows still swap for the read rows; a click before they land can miss the moving opener.
-        await expect(panel.locator('[aria-busy="true"]')).toHaveCount(0);
         const name = panel.getByRole("textbox", { name: new RegExp(`^${t("orgUnit.add.label", { parent: parent.name })}`) });
         for (const cancel of ["click", "escape"] as const) {
           await add.click();
