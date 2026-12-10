@@ -169,8 +169,8 @@ test("PayslipPage labels a deduction computed from a provisional rate and no oth
       payload: {
         ...sampleDetail.payload,
         deductions: [
-          { code: "NATIONAL_PENSION", label_ko: "국민연금", amount_won: 150_000 },
-          { code: "HEALTH_INSURANCE", label_ko: "건강보험", amount_won: 107_850 },
+          { code: "NATIONAL_PENSION", amount_won: 150_000 },
+          { code: "HEALTH_INSURANCE", amount_won: 107_850 },
         ],
         provisional_rate_codes: ["HEALTH_INSURANCE"],
       },
