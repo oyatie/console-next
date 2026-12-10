@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+- entity
+operationId: appointWorkplaceHead
+summary: Appoint a primary, co-head, or dated acting head for a workplace
+security:
+- bearerAuth: []
+parameters:
+- name: Idempotency-Key
+  in: header
+  required: true
+  description: A UUID per user intent.
+  schema:
+    type: string
+    format: uuid
+- name: workplaceId
+  in: path
+  required: true
+  schema:
+    type: string
+    format: uuid
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/AppointHeadRequest'
+responses:
+  '201':
+    description: Workplace head appointment recorded.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/OrgUnitHeadAppointment'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Not permitted.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '404':
+    description: Workplace not found in this tenant.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '409':
+    description: Conflict (workplace_closed, workplace_voided, or idempotency_key_reused).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: Field validation refusal.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

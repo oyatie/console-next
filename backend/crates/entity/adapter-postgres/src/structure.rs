@@ -101,6 +101,7 @@ pub(crate) async fn compose(
                 workplace_kind: w.kind_code.clone(),
                 code: w.code.clone(),
                 head: w.head.clone(),
+                heads: w.heads.clone(),
                 headcount: counts.workplaces.get(&w.id).map_or(0, |n| n.0),
                 direct_headcount: site.map_or(0, |s| tree.units[s].direct),
                 dispatched_headcount: counts.workplaces.get(&w.id).map_or(0, |n| n.1),
@@ -138,6 +139,7 @@ pub(crate) async fn compose(
             workplace_kind: None,
             code: None,
             head: None,
+            heads: Vec::new(),
             headcount: unplaced + wp_nodes.iter().map(|w| w.headcount).sum::<i64>(),
             direct_headcount: unplaced,
             dispatched_headcount: unplaced_dispatched

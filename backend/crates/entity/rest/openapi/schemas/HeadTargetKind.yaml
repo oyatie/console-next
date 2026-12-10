@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: string
+description: Known leadership appointment target scopes; clients must tolerate values they do not recognize.
+x-extensible-enum:
+- ORG_UNIT
+- WORKPLACE

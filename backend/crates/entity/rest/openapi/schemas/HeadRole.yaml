@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: string
+description: Known leadership appointment roles; clients must tolerate values they do not recognize.
+x-extensible-enum:
+- PRIMARY
+- CO_HEAD
+- ACTING

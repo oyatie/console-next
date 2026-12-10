@@ -14,6 +14,7 @@ pub mod codes;
 pub mod correction;
 pub mod cross_entity;
 pub mod document;
+pub mod head_appointments;
 pub mod insurance;
 pub mod insurance_change;
 pub mod legal_entity;

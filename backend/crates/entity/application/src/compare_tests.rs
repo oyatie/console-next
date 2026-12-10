@@ -39,6 +39,7 @@ fn node(id: u128, name: &str, children: Vec<OrgStructureNode>) -> OrgStructureNo
         workplace_kind: None,
         code: None,
         head: None,
+        heads: vec![],
         headcount: 3,
         direct_headcount: 3,
         dispatched_headcount: 0,

@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: Active leadership appointment as of the read date.
+required:
+- id
+- employee_id
+- head_role
+- valid_from
+- concurrent
+properties:
+  id:
+    type: string
+    format: uuid
+  employee_id:
+    type: string
+    format: uuid
+  employee_name:
+    type:
+    - string
+    - 'null'
+  head_role:
+    $ref: '#/components/schemas/HeadRole'
+  valid_from:
+    type: string
+    format: date
+  valid_to:
+    type:
+    - string
+    - 'null'
+    format: date
+  acting_for_appointment_id:
+    type:
+    - string
+    - 'null'
+    format: uuid
+  concurrent:
+    type: boolean
