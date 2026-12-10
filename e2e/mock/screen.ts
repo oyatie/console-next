@@ -35,6 +35,8 @@ export async function mockEventStream(page: Page) {
 /** The shell's own reads, answered alike on a mocked screen and on every page mockNavigate opens. */
 export async function mockShellReads(target: Page | BrowserContext) {
   await target.route("**/api/v1/client-errors", route => route.fulfill({ status: 204 }));
+  // The app reads its release toggles at boot; a spec that releases one registers its own answer after this.
+  await mockRoute(target, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: [] } });
   await target.route("**/api/v1/users/me/employee-link", route => route.request().method() === "GET"
     ? route.fulfill({ json: { attestation: null } }) : route.fallback());
   await mockRoute(target, "get", "/api/v1/access/granters", { status: 200, json: { count: 1, names: ["김권한담당"] } });
@@ -54,7 +56,6 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
     await route.fulfill({ status: 501, json: failure("unmocked_request") });
   });
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: token() });
-  await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: [] } });
   await mockShellReads(page);
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: user });
   await mockRoute(page, "post", "/api/v1/users/me/employee-link/prepare", { status: 403, json: failure("account_link.refuse.solo_ineligible") });
