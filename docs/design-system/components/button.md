@@ -306,8 +306,8 @@ row's rules for a button inside them. The focus outline is a global rule and is 
 
 | Token | Read by |
 | --- | --- |
-| `--border` | `border`, `border-color` |
-| `--control-border` | `border-color` |
+| `--border` | `border-color` |
+| `--control-border` | `border`, `border-color` |
 | `--control-h` | `min-height`, `width` |
 | `--control-h-lg` | `min-height`, `width` |
 | `--control-text` | `font-size` |
@@ -324,7 +324,6 @@ row's rules for a button inside them. The focus outline is a global rule and is 
 | `--primary-hover` | `background` |
 | `--primary-soft` | `background` |
 | `--radius` | `border-radius` |
-| `--radius-lg` | `border-radius` |
 | `--space-1` | `border-radius`, `gap`, `min-height` |
 | `--space-2` | `gap`, `padding`, `padding-inline` |
 | `--space-3` | `padding` |
@@ -364,9 +363,8 @@ The `link` variant:
 | `--radius-sm` | `border-radius` |
 | `--space-1` | `height` |
 | `--space-1-5` | `gap` |
-| `--space-2` | `gap`, `width` |
+| `--space-2` | `width` |
 | `--space-3` | `height`, `width` |
-| `--space-6` | `height`, `width` |
 | `--space-half` | `height`, `transform`, `width` |
 | `--surface` | `background` |
 | `--target` | `height`, `min-height`, `width` |
@@ -393,7 +391,6 @@ The `link` variant:
 | `--ring-in` | `box-shadow` |
 | `--space-1` | `gap` |
 | `--space-2` | `padding` |
-| `--space-3` | `padding` |
 | `--target` | `min-height` |
 | `--text-sm` | `font-size` |
 | `--warn-tx` | `color` |

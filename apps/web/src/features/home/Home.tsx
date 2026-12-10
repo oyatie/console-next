@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useContext, type ComponentProps, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useContext, type ReactNode } from "react";
 import { t } from "@console/i18n";
-import { Page } from "../../ui/page/page";
-import { meQuery } from "./api";
-import { InboxQueue } from "./ui/inbox-queue";
 import { InboxRead } from "./ui/inbox-read";
 import { InboxReadContext } from "./ui/use-inbox-read";
 import { WorklistConsole, type WorklistConsoleProps } from "./ui/worklist-console";
 
-type HomeProps = Pick<NonNullable<ComponentProps<typeof InboxQueue>>, "setup" | "setupPending" | "action"> &
-  Pick<
-    WorklistConsoleProps,
-    "inlineRowAction" | "recordBody" | "recordFooter" | "orgNeed" | "canOrgStructure"
-  > & { receipt?: ReactNode };
+type HomeProps = Pick<
+  WorklistConsoleProps,
+  "setup" | "setupPending" | "action" | "inlineRowAction" | "recordBody" | "recordFooter" | "orgNeed" | "canOrgStructure"
+> & { receipt?: ReactNode };
 
 export function Home({
   receipt,
@@ -24,7 +19,6 @@ export function Home({
   canOrgStructure,
   ...props
 }: HomeProps = {}) {
-  const me = useQuery(meQuery);
   const read = useContext(InboxReadContext);
   const content = (
     <WorklistConsole
@@ -40,12 +34,6 @@ export function Home({
       recordFooter={recordFooter}
       orgNeed={orgNeed}
       canOrgStructure={canOrgStructure}
-      baseline={() => (
-        <Page floorplan="P-03" head={{ title: t("home.inbox.title"), titleId: "home-title", sub: me.data ? t("home.greeting", { name: me.data.display_name }) : <br aria-hidden="true" /> }}>
-          {receipt}
-          <InboxQueue {...props} preview />
-        </Page>
-      )}
     />
   );
   return read ? content : <InboxRead preview>{content}</InboxRead>;

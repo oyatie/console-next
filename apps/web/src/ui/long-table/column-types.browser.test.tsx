@@ -92,7 +92,7 @@ for (const long of [false, true]) for (const theme of ["light", "dark"]) {
         });
         expect(style.align, type).toBe(numeric.has(type) ? "end" : "start");
         expect(style.figures, type).toContain("tabular-nums");
-        if (type === "code" && element === cell) expect(style.font).toContain("monospace");
+        if (type === "code" && element === cell) expect(style.font).not.toContain("monospace");
       }
     }
     if (!long) {
@@ -105,17 +105,13 @@ for (const long of [false, true]) for (const theme of ["light", "dark"]) {
   });
 }
 
-for (const long of [false, true]) test(`${long ? "virtual" : "native"} code cells on Console read in the body face with tabular figures, and warm-clear keeps the code face`, async () => {
+for (const long of [false, true]) test(`${long ? "virtual" : "native"} code cells read in the body face with tabular figures`, async () => {
   await open(long ? "long" : "");
-  await page.locator("html").evaluate(el => { el.dataset.experience = "console"; });
   const code = long ? page.locator('[role="row"][data-row-id] [role="gridcell"][data-type="code"]').first() : page.locator('tbody td[data-type="code"]').first();
   const [cell, body] = await code.evaluate(el => [getComputedStyle(el), getComputedStyle(document.body)].map(s => ({ font: s.fontFamily, figures: s.fontVariantNumeric })));
   expect(cell!.font).not.toContain("monospace");
   expect(cell!.font).toBe(body!.font);
   expect(cell!.figures).toContain("tabular-nums");
-  // Warm-clear keeps the code face.
-  await page.locator("html").evaluate(el => { el.dataset.experience = "warm-clear"; });
-  expect(await code.evaluate(el => getComputedStyle(el).fontFamily)).toContain("monospace");
 });
 
 test("native and virtual tables use the same width presets and preserve explicit widths", async () => {
@@ -207,7 +203,7 @@ test("typed compact virtual rows stay bounded at 2,000 rows", async () => {
   await open("long&large&density=compact");
   const rows = page.locator('[role="row"][data-row-id]:visible');
   await visible(rows.first().locator('[role="gridcell"]')).toHaveCount(types.length - 1);
-  await visible(rows.first().locator('[role="gridcell"]').first()).toHaveCSS("height", "32px");
+  await visible(rows.first().locator('[role="gridcell"]').first()).toHaveCSS("height", "28px");
   expect(await rows.count()).toBeLessThanOrEqual(40);
   expect(await rows.count()).toBeGreaterThan(1);
   const grid = page.getByRole("grid");

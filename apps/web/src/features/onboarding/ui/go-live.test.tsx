@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import type { GoLiveItem } from "@console/api/pending";
@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   readError: null as unknown, commandError: null as unknown, updated: 100, submitted: 200,
   fetching: false, fetched: true, mutate: vi.fn(),
   acknowledgedDigest: "preview" as string | null,
+  ackHookUsed: false,
   data: {
     phase: "SETUP", digest: "preview", line_digests: {}, blockers: [] as GoLiveItem[],
     warnings: [{ code: "sole_holder", count: 0, remedy: null, records: [] }], becomes_governed: [] as string[],
@@ -22,7 +23,17 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
-  return { ...react, useState: (initial: unknown) => initial === false ? [true, vi.fn()] : initial === null ? [state.acknowledgedDigest, vi.fn()] : react.useState(initial) };
+  return {
+    ...react,
+    useState: (initial: unknown) => {
+      if (initial === false) return [true, vi.fn()];
+      if (initial === null && !state.ackHookUsed) {
+        state.ackHookUsed = true;
+        return [state.acknowledgedDigest, vi.fn()];
+      }
+      return react.useState(initial);
+    },
+  };
 });
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}), useQuery: (opts: { queryFn?: unknown }) => opts.queryFn === goLiveReceiptQuery.queryFn ? {
   data: state.receiptError ? undefined : { go_live_at: "2026-11-04T09:00:00Z", preview_digest: "recorded-digest", facts_snapshot: state.snapshot, facts_snapshot_version: state.snapshot ? 1 : null },
@@ -34,10 +45,19 @@ vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}), useQuery: 
 vi.mock("../../../lib/react/command", async (original) => ({ ...(await original<typeof import("../../../lib/react/command")>()), useCommand: () => ({
   error: state.commandError, isPending: false, submittedAt: state.submitted, mutate: state.mutate,
 }) }));
-beforeAll(() => Promise.all([loadCatalog("ko"), loadCatalog("en")]));
+beforeAll(async () => {
+  await Promise.all([loadCatalog("ko"), loadCatalog("en")]);
+  // Resolve the lazy Console view once so synchronous SSR renders test the live Console screen.
+  state.ackHookUsed = false;
+  const stream = await renderToReadableStream(<RouterContextProvider router={router}><GoLive /></RouterContextProvider>);
+  await stream.allReady;
+});
 afterEach(() => { i18n.set("ko"); state.readError = null; state.commandError = null; state.updated = 100; state.fetching = false; state.fetched = true; state.receiptError = null; state.snapshot = { entities: 7, workplaces: 3, staffed_workplaces_without_registration: 0, empty_workplaces_without_registration: 0, org_units: 8, employees: 42, employees_starting_later: 0, setup_writes: 9 }; state.data.phase = "SETUP"; state.data.digest = "preview"; state.data.blockers = []; state.data.becomes_governed = []; state.data.facts.org_units = 2; state.mutate.mockClear(); });
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/setup/go-live"] }) });
-const render = () => renderToStaticMarkup(<RouterContextProvider router={router}><GoLive /></RouterContextProvider>);
+const render = () => {
+  state.ackHookUsed = false;
+  return renderToStaticMarkup(<RouterContextProvider router={router}><GoLive /></RouterContextProvider>);
+};
 
 test.each(["ko", "en"] as const)("a missing registration names one entity and one remedy in %s", (locale) => {
   i18n.set(locale);

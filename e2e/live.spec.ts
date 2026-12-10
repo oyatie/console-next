@@ -236,14 +236,14 @@ test("no tenant principal chooses a screen style or sets the kill switch, and th
   }
   expect((await (await api("/console/rollout")).json() as { legacy_kill_switch_enabled: boolean }).legacy_kill_switch_enabled).toBe(false);
 
-  // Each screen of the organization opens in Classic from its next workspace read, and in Console once it is cleared.
+  // The operator kill switch is reported on the rollout card while every screen stays in Console.
   const org = (JSON.parse(Buffer.from(bearer().replace(/^Bearer /, "").split(".")[1]!, "base64url").toString()) as { org: string }).org;
   operatorKillSwitch(org, true);
   try {
     await reader.reload();
-    await expect(reader.locator("html")).toHaveAttribute("data-experience", "baseline");
+    await expect(reader.locator("html")).toHaveAttribute("data-experience", "console");
     await admin.reload();
-    await expect(admin.locator("html")).toHaveAttribute("data-experience", "baseline");
+    await expect(admin.locator("html")).toHaveAttribute("data-experience", "console");
     await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchActive"));
     await expect(rollout.getByRole("button")).toHaveCount(0);
   } finally {

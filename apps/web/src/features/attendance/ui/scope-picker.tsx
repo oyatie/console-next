@@ -1,8 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { Field } from "../../../ui/field/field";
-import { SelectInput } from "../../../ui/field/select-input";
-import { ExperienceSwitch } from "../../../ui/patterns/experience-switch";
 import { branchesQuery } from "../../../reference/org/api";
 import { treeQuery } from "../api";
 import { ScopePickerConsole } from "./scope-picker-console";
@@ -34,40 +31,16 @@ export function ScopePicker({ value, onChange, compact }: { value?: string; onCh
     { id: ALL_KEY, label: allLabel },
     ...places,
   ];
-  const select = (props: Record<string, unknown>) => (
-    <SelectInput {...props} value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)}>
-      {value && !places.some(n => n.id === value) && <option value={value} disabled>{t(tree.isPending ? "common.loading" : "attendanceRecords.scope.unavailable")}</option>}
-      <option value="">{allLabel}</option>
-      {places.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
-    </SelectInput>
-  );
-  const consoleSelect = (
-    <ScopePickerConsole
-      compact={compact}
-      value={value}
-      allKey={ALL_KEY}
-      allLabel={allLabel}
-      options={consoleOptions}
-      onChange={onChange}
-    />
-  );
   return (
-    <ExperienceSwitch
-      baseline={() =>
-        compact ? (
-          <div className={s.scopeCompact}>
-            {select({ "aria-label": t("attendanceRecords.scope.label") })}
-          </div>
-        ) : (
-          <div className={s.scopeSelect}>
-            <Field label={t("attendanceRecords.scope.label")} required={null}>
-              {(p) => select(p)}
-            </Field>
-          </div>
-        )
-      }
-    >
-      {() => <div className={compact ? s.scopeCompact : s.scopeSelect}>{consoleSelect}</div>}
-    </ExperienceSwitch>
+    <div className={compact ? s.scopeCompact : s.scopeSelect}>
+      <ScopePickerConsole
+        compact={compact}
+        value={value}
+        allKey={ALL_KEY}
+        allLabel={allLabel}
+        options={consoleOptions}
+        onChange={onChange}
+      />
+    </div>
   );
 }

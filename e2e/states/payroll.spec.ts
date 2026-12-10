@@ -2,7 +2,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
-import { experienceState } from "../experience";
 import { mockScreen } from "../mock/screen";
 import { id } from "../mock/fixtures";
 import { mockPayroll, payGroups, rate } from "../mock/payroll";
@@ -185,54 +184,27 @@ test("payroll home paginates over 100 runs with server pay_group_id filter @ui-s
   } finally { await page.close(); fixture.release(); }
 });
 
-for (const width of [1440, 390]) test(`the Classic payroll home draws every pay group's card with its runs at ${width}px @baseline`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 900 });
+// The payroll home and the reference page are not drawn on a board, so these values are the Console render's.
+test("the Console payroll home shows one pay group at a time, the first chosen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await mockScreen(page, payrollScreens[0], "populated");
   try {
     await page.goto("/payroll");
-    for (const group of payGroups.items) {
-      const card = page.getByRole("main").getByRole("region", { name: group.name, exact: true });
-      await expect(card).toBeVisible();
-      if (group === payGroups.items[2]) await expect(card.getByRole("grid", { name: t("payroll.runs", { name: group.name }), exact: true })).toBeVisible();
-    }
+    const main = page.getByRole("main");
+    const groups = main.getByRole("navigation", { name: t("payroll.home.groups"), exact: true }).getByRole("button");
+    await expect(groups).toHaveText(payGroups.items.map(group => `${group.name} · ${entityOf(group)}`));
+    await expect(groups.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(main.getByRole("region", { name: payGroups.items[0]!.name, exact: true })).toBeVisible();
+    for (const group of payGroups.items.slice(1)) await expect(main.getByRole("region", { name: group.name, exact: true })).toHaveCount(0);
     expect(fixture.unexpected).toEqual([]);
   } finally { await page.close(); fixture.release(); }
 });
 
-test("the Classic reference page asks for an entity before it reads any rates @baseline", async ({ page }) => {
+test("the Console reference page opens on the first entity", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const fixture = await mockScreen(page, payrollScreens[1], "populated");
   await page.goto(payrollScreens[1].path);
-  const main = page.getByRole("main");
-  await expect(main.getByText(t("payroll.reference.pick"), { exact: true }).last()).toBeVisible();
-  await expect(main.getByText(rate.value, { exact: true })).toHaveCount(0);
+  const entities = page.getByRole("main").getByRole("navigation", { name: t("payroll.reference.entities"), exact: true }).getByRole("button");
+  await expect(entities.and(page.locator('[aria-pressed="true"]'))).toHaveText([payGroups.legal_entities[0]!.name!]);
   expect(fixture.unexpected).toEqual([]);
-});
-
-// The payroll home and the reference page are not drawn on a board, so these values are the Console render's.
-test.describe("console payroll home and reference", () => {
-  test.use({ storageState: experienceState("console") });
-
-  test("the Console payroll home shows one pay group at a time, the first chosen", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const fixture = await mockScreen(page, payrollScreens[0], "populated");
-    try {
-      await page.goto("/payroll");
-      const main = page.getByRole("main");
-      const groups = main.getByRole("navigation", { name: t("payroll.home.groups"), exact: true }).getByRole("button");
-      await expect(groups).toHaveText(payGroups.items.map(group => `${group.name} · ${entityOf(group)}`));
-      await expect(groups.first()).toHaveAttribute("aria-pressed", "true");
-      await expect(main.getByRole("region", { name: payGroups.items[0]!.name, exact: true })).toBeVisible();
-      for (const group of payGroups.items.slice(1)) await expect(main.getByRole("region", { name: group.name, exact: true })).toHaveCount(0);
-      expect(fixture.unexpected).toEqual([]);
-    } finally { await page.close(); fixture.release(); }
-  });
-
-  test("the Console reference page opens on the first entity", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const fixture = await mockScreen(page, payrollScreens[1], "populated");
-    await page.goto(payrollScreens[1].path);
-    const entities = page.getByRole("main").getByRole("navigation", { name: t("payroll.reference.entities"), exact: true }).getByRole("button");
-    await expect(entities.and(page.locator('[aria-pressed="true"]'))).toHaveText([payGroups.legal_entities[0]!.name!]);
-    expect(fixture.unexpected).toEqual([]);
-  });
 });

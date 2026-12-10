@@ -129,7 +129,6 @@ test("the screens drawn through built patterns declare them, and no other route 
     "/benefits": "settings",
     "/audit/findings": "worklist",
     "/payroll": "list-record",
-    "/payroll/outlook": "register-totals",
     "/payroll/setup": "wizard",
     "/payroll/setup/members": "wizard",
     "/payroll/runs/new": "wizard",

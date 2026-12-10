@@ -15,7 +15,18 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ refetchQueries: state.refetch, setQueriesData: state.setQueriesData }),
-  useQuery: () => ({ data: { digest: "preview", line_digests: {} }, isPending: true, isFetching: false, isFetchedAfterMount: true }),
+  useQuery: () => ({
+    data: {
+      phase: "SETUP", digest: "preview", line_digests: {}, blockers: [], warnings: [], becomes_governed: [],
+      breakdown: [], roles_becoming_active: [], access_admin_holders: [], hr_accounts_with_no_grant: [],
+      facts: {
+        entities: 0, workplaces: 0, staffed_workplaces_without_registration: 0, empty_workplaces_without_registration: 0,
+        org_units: 0, employees: 0, employees_starting_later: 0, setup_writes: 0, prepared_grants: 0,
+        grants_effective_in_setup: 0, hr_accounts_invited: 0, hr_accounts_enrolled: 0,
+      },
+    },
+    isPending: true, isFetching: false, isFetchedAfterMount: true,
+  }),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => state.nav, useRouter: () => state.router, Link: () => null }));
 vi.mock("../../../lib/react/query-state", () => ({ QueryState: () => null }));

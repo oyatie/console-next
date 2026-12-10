@@ -1,5 +1,5 @@
 import type { ChangeEvent, MouseEvent, ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
@@ -49,7 +49,20 @@ const outcome = (over: Partial<Outcome> = {}): Outcome => ({
   inputs_masked: { secret_input: "private input" }, result: null, refusal_code: null,
   masked: false, touched: [], ...over,
 });
-beforeAll(() => loadCatalog("ko"));
+beforeAll(async () => {
+  await loadCatalog("ko");
+  view.query = { isPending: false, error: null, data: outcome(), refetch: view.refetch };
+  for (const Component of [RequestLookup, RequestPage]) {
+    const root = createRootRoute({ component: () => <Component /> });
+    const lookup = createRoute({ getParentRoute: () => root, path: "/requests" });
+    const request = createRoute({ getParentRoute: () => root, path: "/requests/$id" });
+    const person = createRoute({ getParentRoute: () => root, path: "/people/$id" });
+    const router = createRouter({ routeTree: root.addChildren([lookup, request, person]), history: createMemoryHistory({ initialEntries: ["/"] }) });
+    await router.load();
+    const stream = await renderToReadableStream(<RouterProvider router={router} />);
+    await stream.allReady;
+  }
+});
 beforeEach(() => {
   vi.clearAllMocks();
   view.key = ""; view.buttons = []; view.input = undefined; view.options = undefined;

@@ -44,13 +44,6 @@ const WORD: Readonly<Record<string, string>> = {
   "/settings": "shell.link.settings",
 };
 
-test("a calculator-only reader can reach the outlook when the payroll module is ready", () => {
-  const nav = (payrollOutlook: boolean) => top(tenantNav(noGrants, routes, false, { ...live(), payrollOutlook }));
-  expect(nav(true)).toContain("/payroll/outlook");
-  expect(nav(false)).not.toContain("/payroll/outlook");
-  expect(nav(true)).not.toContain("/payroll");
-});
-
 test("a findings-only reader can enter the authorized review queue from Audit", () => {
   const nav = top(tenantNav(noGrants, routes, false, { ...live(), findings: true }));
   expect(nav).toContain("/audit/findings");

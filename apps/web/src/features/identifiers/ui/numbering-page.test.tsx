@@ -12,7 +12,10 @@ import { queryDefaults } from "../../../lib/react/query-defaults";
 import { rulesQuery } from "../api";
 import { NumberingPage } from "./numbering-page";
 
-vi.mock("../../../reference/authz/ui/access-gate", () => ({ AccessGate: ({ children }: { children: ReactNode }) => children }));
+vi.mock("../../../reference/authz/ui/access-gate", async original => ({
+  ...await original<typeof import("../../../reference/authz/ui/access-gate")>(),
+  AccessGate: ({ children }: { children: ReactNode }) => children,
+}));
 beforeAll(() => loadCatalog("ko"));
 
 async function markup(phase: "SETUP" | "OPERATING" | "loading" | "failed") {
@@ -39,7 +42,7 @@ async function markup(phase: "SETUP" | "OPERATING" | "loading" | "failed") {
 
 test("a pending phase uses the shared loading state without claiming go-live or offering a form", async () => {
   const html = await markup("loading");
-  expect(html).toContain('data-read-layout="form"');
+  expect(html).toContain('data-read-layout="record"');
   expect(html).toContain(t("common.loading"));
   expect(html).not.toContain(t("identifiers.renumber.whyAfter"));
   expect(html).not.toContain(t("identifiers.renumber.preview"));

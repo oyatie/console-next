@@ -9,7 +9,6 @@ export const proposeEvidenceAccess = { servedCapability: "served_compliance_evid
 export const evidenceBindingsAccess = { servedCapability: "served_compliance_evidence" } as const;
 export const complianceCatalogAccess = { servedCapability: "served_compliance_catalog" } as const;
 export const manageComplianceAccess = { servedCapability: "served_compliance_catalog_manage" } as const;
-export const payrollOutlookAccess = { servedCapability: "analytics_projection" } as const;
 export const recordLifecycleAccess = { servedCapability: "lifecycle_manage" } as const;
 export const workOrderAccess = { servedCapability: "served_work_orders" } as const;
 export const workPlanAccess = { servedCapability: "served_work_plans" } as const;
@@ -46,7 +45,6 @@ export const servedRouteReads = {
   "/compliance/evidence": { access: evidenceBindingsAccess, reads: ["/api/v1/compliance/evidence-bindings"] },
   "/compliance": { access: complianceCatalogAccess, reads: ["/api/v1/compliance/frameworks", "/api/v1/compliance/obligations"] },
   "/compliance/new": { access: manageComplianceAccess, reads: ["/api/v1/me/authz"] },
-  "/payroll/outlook": { access: payrollOutlookAccess, reads: ["/api/v1/analytics/projection"], method: "post" },
   "/audit/lifecycles/$objectType/$objectId": { access: recordLifecycleAccess, reads: ["/api/v1/lifecycles/{objectType}/{objectId}"] },
   "/work-orders": { access: workOrderAccess, reads: ["/api/v1/work-orders"] },
   "/work-orders/$workOrderId": { access: workOrderAccess, reads: ["/api/v1/work-orders/{workOrderId}"] },

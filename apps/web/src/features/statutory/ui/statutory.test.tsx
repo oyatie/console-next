@@ -14,22 +14,15 @@ vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   useSearch: () => ({}), useNavigate: () => () => {},
 }));
-const style = vi.hoisted(() => ({ console: false }));
-vi.mock("../../../experience/dom", async original => {
-  const dom = await original<typeof import("../../../experience/dom")>();
-  return { ...dom, useActiveExperienceId: () => (style.console ? "console" : dom.useActiveExperienceId()) };
-});
 import { FilingWindow } from "./filing-deadline";
 
 beforeAll(() => loadCatalog("ko"));
 test("Console holds the to-do count's place while the filings read is out, so the controls beside it stay put", async () => {
-  style.console = true;
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   const root = createRootRoute({ component: StatutoryPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
-  style.console = false;
   client.clear();
   expect(html).toMatch(new RegExp(`${t("statutory.pending")}<span class="btn__count"[^>]*></span>`));
 });
@@ -39,10 +32,12 @@ test("a held workplace read reserves the statutory page layout", async () => {
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  expect(html).toContain('data-pattern="list-record"');
   expect(html).toContain('data-read-layout="list"');
   expect(html).toContain("<h1");
   expect(html).toContain(t("statutory.title"));
-  expect(html).toContain('role="tablist"');
+  expect(html).toContain(`aria-label="${t("statutory.title")}"`);
+  expect(html).toContain('aria-current="page"');
   expect(html).toContain('aria-busy="true"');
   client.clear();
 });

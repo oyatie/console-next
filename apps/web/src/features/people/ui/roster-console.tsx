@@ -132,6 +132,8 @@ export function RosterConsole({
   const rangeEnd = displayedRows.length > 0 ? effectiveOffset + displayedRows.length : 0;
   const rangeTotal = hasClientFilter ? displayedRows.length : (total ?? displayedRows.length);
   const missingViewCount = displayedRows.filter(e => e.register_review_required || e.identity_review_required || !e.employment_type).length;
+  const empTypeCount = (code: EmpType) =>
+    empTypes.size > 0 && !empTypes.has(code) ? 0 : displayedRows.filter(e => e.employment_type === code).length;
   const openPerson = open ? (sourceRows.find(e => e.id === open) ?? r.rows.find(e => e.id === open)) : undefined;
   const listQ = needsFullRoster && fullRoster.isError ? { ...r.list, error: fullRoster.error, data: undefined } : r.list;
   const order = toOrderField(sort);
@@ -232,9 +234,9 @@ export function RosterConsole({
           <ListSummaryFooter
             start={
               <>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "REGULAR"), count: displayedRows.filter(e => e.employment_type === "REGULAR").length })}</bdi>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "CONTRACT"), count: displayedRows.filter(e => e.employment_type === "CONTRACT").length })}</bdi>
-                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "PART_TIME"), count: displayedRows.filter(e => e.employment_type === "PART_TIME").length })}</bdi>
+                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "REGULAR"), count: empTypeCount("REGULAR") })}</bdi>
+                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "CONTRACT"), count: empTypeCount("CONTRACT") })}</bdi>
+                <bdi>{t("people.foot.typeCount", { label: label(EMPLOYMENT_TYPE, "PART_TIME"), count: empTypeCount("PART_TIME") })}</bdi>
                 {r.changed ? <Button size="sm" variant="ghost" onClick={() => void r.list.refetch()}>{t("roster.changed")}</Button> : null}
               </>
             }

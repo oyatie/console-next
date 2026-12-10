@@ -11,15 +11,12 @@ import { CHANGE_REQUEST_STATUS, EMPLOYEE_STATUS, codeText, labeled } from "../..
 import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { readGroup } from "../../../lib/react/query-view";
-import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
 import { LongTable } from "../../../ui/long-table/long-table";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import { RecordSection } from "../../../ui/record/record-section";
 import {
@@ -273,23 +270,6 @@ export function MeDeskPage() {
     </div>
   );
 
-  const baseline = () => (
-    <main className="page" data-floorplan="P-05">
-      <PageHead title={t("me.desk.title")} />
-      <PageReadGate q={primary}>
-        <QueryState q={primary} layout="record">
-          {() => (
-            <div className={s.baselineWrap}>
-              {summary ? <Card title={t("me.desk.stat.label")}>{summary}</Card> : null}
-              <Card title={t("me.desk.links.title")}>{viewsNav}</Card>
-              {panel}
-            </div>
-          )}
-        </QueryState>
-      </PageReadGate>
-    </main>
-  );
-
   return (
     <SettingsPattern
       q={primary}
@@ -308,7 +288,6 @@ export function MeDeskPage() {
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

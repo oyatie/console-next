@@ -63,13 +63,10 @@ test("a cold support fault shows one error and one retry, then recovers immediat
     await page.setViewportSize({ width: 390, height: 900 });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(server.resolvedUrls!.local[0]!);
-    await page.getByRole("button", { name: t("shell.menu"), exact: true }).click();
     await element(page.getByRole("alert")).toHaveCount(1);
     await element(page.getByRole("button", { name: t("common.retry"), exact: true })).toHaveCount(1);
-    await page.keyboard.press("Escape");
     failed = false;
     await page.getByRole("button", { name: t("common.retry"), exact: true }).click();
-    await page.getByRole("button", { name: t("shell.menu"), exact: true }).click();
     await element(page.getByRole("navigation", { name: t("shell.nav") }).getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
     await element(page.getByRole("alert")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

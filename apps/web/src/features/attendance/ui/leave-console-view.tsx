@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
@@ -33,7 +33,7 @@ import s from "./attendance-console.module.css";
 
 type FilterMode = "all" | "promote";
 
-export function LeaveConsoleView({ baseline }: { baseline: () => ReactNode }) {
+export function LeaveConsoleView() {
   const access = useQuery(myAccessQuery);
   const canManage = Boolean(access.data && accessRefusal(access.data, { domain: "hr_basic", level: "edit" }) === null);
   const canReadDirectory = Boolean(access.data && accessRefusal(access.data, { domain: "hr_basic", level: "view" }) === null);
@@ -102,7 +102,6 @@ export function LeaveConsoleView({ baseline }: { baseline: () => ReactNode }) {
   return (
     <RegisterTotals
       q={q}
-      baseline={baseline}
       tabs={<AttendanceTabNav tab="leave" />}
       head={{
         title: t("attendance.title"),

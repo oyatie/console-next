@@ -85,7 +85,8 @@ test("InboxPage places as-of in the page head and never mounts a headless card h
   const ready = html();
   const timeAt = ready.indexOf("<time");
   expect(timeAt).toBeGreaterThan(-1);
-  expect(timeAt).toBeLessThan(ready.indexOf("<section"));
+  expect(timeAt).toBeLessThan(ready.indexOf("</header>"));
+  expect(timeAt).toBeLessThan(ready.indexOf("data-pane-grid"));
   expect(ready).not.toContain(cardCss.head);
 
   view.list = { ...view.list, isPending: true, data: undefined };

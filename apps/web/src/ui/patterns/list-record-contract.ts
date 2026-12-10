@@ -35,5 +35,4 @@ export type ListRecordProps = Pick<ComponentProps<typeof FlexibleColumns>, "list
   statusSegments?: Parameters<typeof useScreenStatusBar>[0];
   /** Beside the retry when the list read fails: what that failure stops, such as the primary's reason. */
   failedActions?: ReactNode;
-  baseline?: () => ReactNode;
 } & Partial<Record<"tabs" | "views" | "find" | "filters" | "tools" | "stats" | "rail" | "indexBar" | "notes" | "foot" | "facts" | "overlays", ReactNode>>;

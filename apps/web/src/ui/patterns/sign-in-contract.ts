@@ -32,6 +32,4 @@ export type SignInPatternProps = {
   facts?: ReactNode;
   /** Optional modal or sheet overlays mounted inside the standalone landmark. */
   overlays?: ReactNode;
-  /** Temporary Classic (`baseline`) fallback renderer kept until Phase 7. */
-  baseline?: () => ReactNode;
 };

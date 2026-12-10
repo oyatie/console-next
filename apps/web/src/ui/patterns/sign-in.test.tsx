@@ -4,7 +4,7 @@ import { signInOptionalRegions } from "./sign-in-contract";
 import { SignInPattern } from "./sign-in";
 import { mark, renderPatternMarkup } from "./pattern-test-helpers";
 
-test("SignInPattern renders standalone landmark, single h1, busy state, loading control withholding, and baseline fallback", async () => {
+test("SignInPattern renders standalone landmark, single h1, busy state, and loading control withholding", async () => {
   expect(signInOptionalRegions).toEqual(["facts"]);
 
   const html = await renderPatternMarkup(
@@ -32,7 +32,6 @@ test("SignInPattern renders standalone landmark, single h1, busy state, loading 
   expect(html).not.toContain('data-contract-region="facts"');
 
   const submitText = "Submit";
-  const baselineText = "Baseline";
   const loadingHtml = await renderPatternMarkup(
     <SignInPattern
       title={mark("title")}
@@ -48,14 +47,4 @@ test("SignInPattern renders standalone landmark, single h1, busy state, loading 
   expect(loadingHtml).not.toContain("<button");
   expect(loadingHtml).not.toContain('data-contract-region="secondary"');
   expect(loadingHtml).not.toContain('data-contract-region="foot"');
-
-  const baselineHtml = await renderPatternMarkup(
-    <SignInPattern
-      title={mark("title")}
-      body={mark("body")}
-      baseline={() => <main data-baseline-fallback="true">{baselineText}</main>}
-    />,
-  );
-  expect(baselineHtml).toContain('data-baseline-fallback="true"');
-  expect(baselineHtml).not.toContain('data-pattern="sign-in"');
 });

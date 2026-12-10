@@ -1381,10 +1381,37 @@ export function saeonOrgUnits() {
   );
 }
 
+const CHOSUNG_INITIALS: Record<number, readonly number[]> = {
+  0x3131: [0, 1],
+  0x3134: [2],
+  0x3137: [3, 4],
+  0x3139: [5],
+  0x3141: [6],
+  0x3142: [7, 8],
+  0x3145: [9, 10],
+  0x3147: [11],
+  0x3148: [12, 13],
+  0x314a: [14],
+  0x314b: [15],
+  0x314c: [16],
+  0x314d: [17],
+  0x314e: [18],
+};
+
+function matchesChosung(name: string, chosung: string): boolean {
+  const allowed = CHOSUNG_INITIALS[chosung.charCodeAt(0)];
+  if (!allowed) return true;
+  const first = name.trim().charCodeAt(0);
+  if (first < 0xac00 || first > 0xd7a3) return false;
+  return allowed.includes(Math.floor((first - 0xac00) / 588));
+}
+
 export function saeonFilterEmployees(params: URLSearchParams): S["EmployeePage"] {
   const ids = params.getAll("ids").flatMap(v => v.split(",")).filter(Boolean);
   const numbers = params.getAll("employee_number").flatMap(v => v.split(",")).filter(Boolean);
   const statuses = params.getAll("status").filter(Boolean);
+  const employmentTypes = params.getAll("employment_type").flatMap(v => v.split(",")).filter(Boolean);
+  const chosung = (params.get("chosung") ?? "").trim();
   const search = (params.get("search") ?? "").trim().toLowerCase();
   const legalEntityId = params.get("legal_entity_id");
   const workplaceId = params.get("workplace_id");
@@ -1428,6 +1455,8 @@ export function saeonFilterEmployees(params: URLSearchParams): S["EmployeePage"]
   const isUnfilteredBoard =
     limit <= 100 &&
     !search &&
+    employmentTypes.length === 0 &&
+    !chosung &&
     !legalEntityId &&
     !workplaceId &&
     !registerReview &&
@@ -1446,6 +1475,8 @@ export function saeonFilterEmployees(params: URLSearchParams): S["EmployeePage"]
   }
 
   let matched = all.filter(row => {
+    if (employmentTypes.length > 0 && !employmentTypes.includes(row.employmentTypeCode)) return false;
+    if (chosung && !matchesChosung(row.name, chosung)) return false;
     if (legalEntityId && row.entityId !== legalEntityId) return false;
     if (workplaceId && (row.place === "" || row.workplaceId !== workplaceId)) return false;
     if (registerReview && !row.missingCode) return false;

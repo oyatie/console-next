@@ -71,7 +71,6 @@ export const koMe: Record<keyof typeof enMe, string> = {
   "me.desk.stat.requests": "진행 중인 요청",
   "me.desk.stat.requestsUnavailable": "확인할 수 없음",
   "me.desk.stat.requestsValue": "{count, number}건",
-  "me.desk.links.title": "바로가기",
   "me.desk.links.profile": "내 정보 · 수정",
   "me.desk.links.attendance": "내 근태 자세히 보기",
   "me.desk.links.fullSchedule": "전체 월 일정 보기",

@@ -8,18 +8,14 @@ import { t } from "@console/i18n";
 import { BIZ_KIND, label } from "../../../lib/labels";
 import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { QueryState } from "../../../lib/react/query-state";
-import { PageReadGate } from "../../../reference/authz/ui/access-gate";
 import { orgStructureAt } from "../../../reference/entity/api";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { todayKst } from "../../../lib/pure/today";
-import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { EnumValue } from "../../../ui/enum-value";
 import { ENTITY_LIFECYCLE, RECORD_STATUS } from "../../../lib/labels";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { PagePhase } from "../../../ui/page/page-scope";
 import { Crumbs } from "../../../ui/page-head/crumbs";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { RecordPattern } from "../../../ui/patterns/record";
 import { Tabs } from "../../../ui/tabs/tabs";
 import { entityDocumentsQuery, entityHistoryQuery, entityQuery } from "../api";
@@ -172,27 +168,27 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
       history: hist.data?.items.length ?? "",
     };
     const reissuing = reissue ? e.registrations.find((r) => r.id === reissue && !r.closed_on) : undefined;
-    const renderTab = (selected: string, flat: boolean) => (
+    const renderTab = (selected: string) => (
       <>
         {selected === "overview" && (
           <div className={s.col}>
-            {e.founding && <FoundingCard e={e} flat={flat} />}
-            {primary ? <CertCard e={e} r={primary} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} verbsPending={verbsPending} flat={flat} /> : <NoCertificate e={e} flat={flat} />}
-            <RegistryCard e={e} act={act} flat={flat} />
-            <WorkplacesCard e={e} flat={flat} />
-            <VatCard e={e} act={act} flat={flat} />
+            {e.founding && <FoundingCard e={e} flat />}
+            {primary ? <CertCard e={e} r={primary} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} verbsPending={verbsPending} flat /> : <NoCertificate e={e} flat />}
+            <RegistryCard e={e} act={act} flat />
+            <WorkplacesCard e={e} flat />
+            <VatCard e={e} act={act} flat />
           </div>
         )}
         {selected === "certificates" && (
           <div className={s.wide}>
-            {e.registrations.map((r) => <CertCard showCheck key={r.id} e={e} r={r} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} verbsPending={verbsPending} flat={flat} />)}
-            {e.registrations.length === 0 && <NoCertificate e={e} flat={flat} />}
+            {e.registrations.map((r) => <CertCard showCheck key={r.id} e={e} r={r} act={act} operating={operating} onOriginal={docs?.length ? () => setTab("documents") : undefined} verbsPending={verbsPending} flat />)}
+            {e.registrations.length === 0 && <NoCertificate e={e} flat />}
           </div>
         )}
-        {selected === "workplaces" && <div className={s.wide}><WorkplacesTab e={e} selected={workplace} flat={flat} /></div>}
-        {selected === "officers" && <div className={s.wide}><OfficersTab e={e} act={act} flat={flat} /></div>}
-        {selected === "documents" && <div className={s.wide}><QueryState q={docsQ}>{data => <DocumentsTab docs={data.items} flat={flat} />}</QueryState></div>}
-        {selected === "history" && <div className={s.wide}><HistoryTab e={e} flat={flat} /></div>}
+        {selected === "workplaces" && <div className={s.wide}><WorkplacesTab e={e} selected={workplace} flat /></div>}
+        {selected === "officers" && <div className={s.wide}><OfficersTab e={e} act={act} flat /></div>}
+        {selected === "documents" && <div className={s.wide}><QueryState q={docsQ}>{data => <DocumentsTab docs={data.items} flat />}</QueryState></div>}
+        {selected === "history" && <div className={s.wide}><HistoryTab e={e} flat /></div>}
       </>
     );
     const overlays = (
@@ -204,98 +200,48 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
     return { readOnly, act, docs, counts, renderTab, overlays };
   };
 
-  const renderBaselineHead = (e: LegalEntity, tabs: ReactNode) => {
-    const { lock, meta, secondaryTools, notes } = buildHeaderParts(e);
-    return (
-      <PageHead band
-        title={<EntityName entity={e} />}
-        crumbs={<Crumbs items={[<Link key="entities" to="/org/entities" search={point}>{t("entity.list.title")}</Link>]} current={entityName(e)} />}
-        meta={meta}
-        tools={<>
-          {secondaryTools}
-          {(!lock || lock === "loading") && <Button variant="primary" disabled={lock === "loading"} onClick={() => setTab("certificates")}><PencilLine size={16} aria-hidden /> {t("entityRecord.action.editByCert")}</Button>}
-        </>}
-        sub={notes}
-        tabs={tabs}
-      />
-    );
-  };
-
-  const renderBaseline = () => (
-    <div className={s.page}><PageReadGate q={q} title={t("entity.list.title")} back={back} removed={removed}>{band}
-    <QueryState q={activeQ} back={back} removed={removed} layout="record">
-      {(e) => {
-        const { lock } = buildHeaderParts(e);
-        const { readOnly, act, docs, counts, renderTab, overlays } = buildBodyState(e);
-        return (
-          <RecordLockProvider key={id} value={lock}>
-          <>
-            <Tabs label={t("entityRecord.tabs")} selected={tab} onSelect={next => setTab(next as Tab)} renderList={tabs => renderBaselineHead(e, tabs)} items={TABS.map(x => ({ id: x, label: t(`entityRecord.tab.${x}`), count: x === "overview" ? undefined : counts[x] }))}>
-              {selected => (
-                <div className={s.body}>
-                  {renderTab(selected, false)}
-                  {selected === "overview" && <RecordAside e={e} phase={phase} depts={depts} docs={docs} act={act} onTab={setTab} />}
-                </div>
-              )}
-            </Tabs>
-            {!readOnly && <HeldRegister e={e} tab={tab} />}
-            {overlays}
-          </>
-          </RecordLockProvider>
-        );
-      }}
-    </QueryState>
-    </PageReadGate></div>
-  );
-
+  const e = activeQ.data;
+  if (!e) return <RecordPattern q={activeQ} head={{ title: t("entity.list.title"), asOf: band }} back={back} removed={removed} sections={null} />;
+  const { lock, meta, secondaryTools, notes } = buildHeaderParts(e);
+  const { readOnly, act, docs, counts, renderTab, overlays } = buildBodyState(e);
   return (
-    <ExperienceSwitch baseline={renderBaseline}>
-      {() => {
-        const e = activeQ.data;
-        if (!e) return <RecordPattern q={activeQ} head={{ title: t("entity.list.title"), asOf: band }} back={back} removed={removed} sections={null} />;
-        const { lock, meta, secondaryTools, notes } = buildHeaderParts(e);
-        const { readOnly, act, docs, counts, renderTab, overlays } = buildBodyState(e);
-        return (
-          <RecordLockProvider key={id} value={lock}>
-            <Tabs label={t("entityRecord.tabs")} selected={tab} onSelect={next => setTab(next as Tab)}
-              items={TABS.map(x => ({ id: x, label: t(`entityRecord.tab.${x}`), count: x === "overview" ? undefined : counts[x] }))}
-              renderLayout={(list, panels) => (
-                <RecordPattern
-                  q={activeQ}
-                  back={back}
-                  removed={removed}
-                  head={{
-                    title: t("entity.list.title"), recordTitle: <EntityName entity={e} />,
-                    crumbs: <Crumbs items={[<Link key="entities" to="/org/entities" search={point}>{t("entity.list.title")}</Link>]} current={entityName(e)} />,
-                    asOf: band,
-                    meta,
-                    tools: secondaryTools,
-                    primary: (!lock || lock === "loading") ? {
-                      id: "edit-by-cert",
-                      label: t("entityRecord.action.editByCert"),
-                      icon: <PencilLine size={16} aria-hidden />,
-                      disabled: lock === "loading",
-                      onAction: () => setTab("certificates"),
-                    } : undefined,
-                    tabs: list,
-                  }}
-                  notes={notes}
-                  sections={panels}
-                  spine={tab === "overview" ? <RecordAside e={e} phase={phase} depts={depts} docs={docs} act={act} onTab={setTab} flat /> : undefined}
-                  foot={!readOnly ? <HeldRegister e={e} tab={tab} /> : undefined}
-                  overlays={overlays}
-                  statusSegments={[
-                    { id: "entity", tone: "strong", content: entityName(e) },
-                    { id: "workplaces", content: t("entity.count.workplaces", { count: e.workplaces.length }) },
-                    { id: "people", content: t("entity.count.people", { count: headcount(e) }) },
-                  ]}
-                />
-              )}>
-              {selected => renderTab(selected, true)}
-            </Tabs>
-          </RecordLockProvider>
-        );
-      }}
-    </ExperienceSwitch>
+    <RecordLockProvider key={id} value={lock}>
+      <Tabs label={t("entityRecord.tabs")} selected={tab} onSelect={next => setTab(next as Tab)}
+        items={TABS.map(x => ({ id: x, label: t(`entityRecord.tab.${x}`), count: x === "overview" ? undefined : counts[x] }))}
+        renderLayout={(list, panels) => (
+          <RecordPattern
+            q={activeQ}
+            back={back}
+            removed={removed}
+            head={{
+              title: t("entity.list.title"), recordTitle: <EntityName entity={e} />,
+              crumbs: <Crumbs items={[<Link key="entities" to="/org/entities" search={point}>{t("entity.list.title")}</Link>]} current={entityName(e)} />,
+              asOf: band,
+              meta,
+              tools: secondaryTools,
+              primary: (!lock || lock === "loading") ? {
+                id: "edit-by-cert",
+                label: t("entityRecord.action.editByCert"),
+                icon: <PencilLine size={16} aria-hidden />,
+                disabled: lock === "loading",
+                onAction: () => setTab("certificates"),
+              } : undefined,
+              tabs: list,
+            }}
+            notes={notes}
+            sections={panels}
+            spine={tab === "overview" ? <RecordAside e={e} phase={phase} depts={depts} docs={docs} act={act} onTab={setTab} flat /> : undefined}
+            foot={!readOnly ? <HeldRegister e={e} tab={tab} /> : undefined}
+            overlays={overlays}
+            statusSegments={[
+              { id: "entity", tone: "strong", content: entityName(e) },
+              { id: "workplaces", content: t("entity.count.workplaces", { count: e.workplaces.length }) },
+              { id: "people", content: t("entity.count.people", { count: headcount(e) }) },
+            ]}
+          />
+        )}>
+        {selected => renderTab(selected)}
+      </Tabs>
+    </RecordLockProvider>
   );
 }

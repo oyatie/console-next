@@ -4,8 +4,8 @@
 .find { position: relative; display: flex; align-items: center; min-width: calc(var(--panel-w) / 1.6); }
 .sort { display: flex; align-items: center; gap: var(--space-2); }
 .find :global(.field__input) { flex: 1; padding-right: var(--space-6); }
-:where([data-experience]:not([data-experience="baseline"])) .find { min-width: min(100%, calc(var(--panel-w) / 1.6)); }
-:where([data-experience]:not([data-experience="baseline"])) .find :global(.field__input) { min-width: 0; }
+.find { min-width: min(100%, calc(var(--panel-w) / 1.6)); }
+.find :global(.field__input) { min-width: 0; }
 .find input::-webkit-search-cancel-button { display: none; }
 .kbd { position: absolute; right: var(--space-2); padding: 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--steel); }
 .selection { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--primary-soft); color: var(--primary); font-size: var(--text-sm); font-weight: var(--fw-medium); }
@@ -22,10 +22,10 @@
 .row[data-hovered] { background: var(--muted); }
 .row[data-selected] { background: var(--primary-soft); }
 /* A checked row and the open row share one tint; only the open row adds the start bar and semibold text. */
-:where([data-experience]:not([data-experience="baseline"])) .row[data-selected] { background: var(--surface-selected); }
-:where([data-experience]:not([data-experience="baseline"])) .row[data-active-row] { background: var(--surface-selected); box-shadow: var(--selected-bar); font-weight: var(--fw-semibold); }
+.row[data-selected] { background: var(--surface-selected); }
+.row[data-active-row] { background: var(--surface-selected); box-shadow: var(--selected-bar); font-weight: var(--fw-semibold); }
 /* A link or medium-weight text sets its own weight, so the open row's semibold names it too. */
-:where([data-experience]:not([data-experience="baseline"])) .row[data-active-row] .td :is(a, :global(.t-medium)) { font-weight: var(--fw-semibold); }
+.row[data-active-row] .td :is(a, :global(.t-medium)) { font-weight: var(--fw-semibold); }
 .row[data-focus-visible], .th[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: -2px; }
 .td { display: flex; align-items: center; height: 100%; padding: 0 var(--space-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; outline: none; }
 .rowMeasure { position: absolute; width: 0; visibility: hidden; pointer-events: none; }
@@ -52,7 +52,7 @@
 .hints { font-size: var(--text-xs); color: var(--steel); white-space: nowrap; }
 [data-density="compact"] .table { max-height: min(70dvh, calc(var(--space-6) * 20)); scroll-padding-top: var(--space-6); }
 [data-density="compact"] .td { font-size: var(--text-sm); }
-:where([data-experience]:not([data-experience="baseline"])) [data-density="compact"] :is(.th, .td) { padding-inline: var(--space-2); }
+[data-density="compact"] :is(.th, .td) { padding-inline: var(--space-2); }
 .skeleton { display: flex; flex-direction: column; }
 /* display.skeleton_delay (data-display §9): bars appear only after 200 ms. */
 @keyframes skeleton-show { to { visibility: visible; } }

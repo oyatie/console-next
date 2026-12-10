@@ -27,7 +27,7 @@ const TONES = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "neutral" } a
 const hoursLabel = (value?: number | null) =>
   value == null ? t("attendance.overtime.notReported") : t("attendance.hours", { hours: value });
 
-export function OvertimeConsoleView({ baseline }: { baseline: () => React.ReactNode }) {
+export function OvertimeConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const date = search.date ?? todayKst();
@@ -193,7 +193,6 @@ export function OvertimeConsoleView({ baseline }: { baseline: () => React.ReactN
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

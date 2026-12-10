@@ -5,7 +5,6 @@ import { t } from "@console/i18n";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
-import { ExperienceSwitch } from "../../ui/patterns/pattern-shell";
 import { ApiError, authzQuery, granted, myAccessQuery } from "../../reference/authz/api";
 import { PeopleHead, type PeopleView } from "./ui/people-head";
 import { RosterPage } from "./ui/roster-page";
@@ -38,7 +37,7 @@ export function People() {
   const { exitStatus, view } = route.useSearch();
   const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
-  const baselinePage = (
+  const accountsPage = (
     <Page floorplan="P-01" head={{ title: t("roster.head.title"), titleId: "people-title" }}>
       <PageTabs {...tabs} label={t("roster.head.title")} items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}>
         {selected => (
@@ -60,34 +59,28 @@ export function People() {
     />
   );
 
-  return (
-    <ExperienceSwitch baseline={() => baselinePage}>
-      {() =>
-        currentTab === "roster" && view === "accounts" ? (
-          baselinePage
-        ) : (
-          <div className={s.tabHost} data-page-view={currentTab}>
-            <Suspense fallback={<ReadSkeleton layout="list" />}>
-              {currentTab === "roster" && (
-                <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
-                  <PeopleDirectory tabs={pageTabs} />
-                </ConsoleTabGate>
-              )}
-              {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
-              {currentTab === "exits" && (
-                <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
-                  <ExitCaseListContent
-                    tabs={pageTabs}
-                    status={exitStatus}
-                    onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
-                  />
-                </ConsoleTabGate>
-              )}
-            </Suspense>
-          </div>
-        )
-      }
-    </ExperienceSwitch>
+  return currentTab === "roster" && view === "accounts" ? (
+    accountsPage
+  ) : (
+    <div className={s.tabHost} data-page-view={currentTab}>
+      <Suspense fallback={<ReadSkeleton layout="list" />}>
+        {currentTab === "roster" && (
+          <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
+            <PeopleDirectory tabs={pageTabs} />
+          </ConsoleTabGate>
+        )}
+        {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
+        {currentTab === "exits" && (
+          <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
+            <ExitCaseListContent
+              tabs={pageTabs}
+              status={exitStatus}
+              onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
+            />
+          </ConsoleTabGate>
+        )}
+      </Suspense>
+    </div>
   );
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useState } from "react";
 import { type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -100,7 +100,6 @@ export function AccessReviewConsole({
   statItems,
   selected,
   onSelect,
-  baseline,
 }: {
   grants: UseQueryResult<{ items: AccessGrant[] }>;
   phase?: "SETUP" | "OPERATING";
@@ -111,7 +110,6 @@ export function AccessReviewConsole({
   statItems: { key: string; label: string; value: string; active: boolean; onPress: () => void }[];
   selected: AccessGrant | null;
   onSelect: (grant: AccessGrant | null) => void;
-  baseline: () => ReactNode;
 }) {
   const isDesktop = useIsDesktop();
   const [dismissedAuto, setDismissedAuto] = useState(false);
@@ -207,7 +205,6 @@ export function AccessReviewConsole({
             }
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

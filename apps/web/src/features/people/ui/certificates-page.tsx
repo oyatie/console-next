@@ -9,11 +9,8 @@ import { QueryState } from "../../../lib/react/query-state";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
-import { Card } from "../../../ui/card/card";
 import { FileDrop } from "../../../ui/file-drop/file-drop";
 import { Field, TextInput } from "../../../ui/field/field";
-import { Crumbs } from "../../../ui/page-head/crumbs";
-import { PageHead } from "../../../ui/page-head/page-head";
 import { Composer } from "../../../ui/composer/composer";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
@@ -25,7 +22,6 @@ import { entityNameText } from "../../../reference/entity/present";
 import { entitiesRef } from "../../../reference/entity/api";
 import { EmptyState } from "../../../ui/empty-state";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { WorklistSearchField, WorklistSegmentBar } from "../../../ui/patterns/worklist-parts";
 import { Table, type Column } from "../../../ui/table";
 import { certificateSettingsQuery, setCertificateSettings, certificateError, type CertificateSettings } from "../api/certificates";
@@ -58,13 +54,13 @@ export function CertificatesPage() {
   });
   const listQ = { ...q, refetch: () => (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch()) };
   const empty = <EmptyState title={t("empDoc.certificate.empty")} reason={t("empDoc.certificate.start")} />;
-  const makeColumns = (compact: boolean): Column<CertificateSummary>[] => [
+  const columns: Column<CertificateSummary>[] = [
     { header: t("empDoc.certificate.numberLabel"), cell: (c) => c.certificate_no, card: "title" },
     { header: t("empDoc.cert.item.name"), cell: (c) => c.name, card: "fact" },
     { header: t("empDoc.cert.kind"), cell: (c) => t(KIND_LABEL[c.kind] as "empDoc.cert.kind.EMPLOYMENT"), card: "fact" },
     { header: t("empDoc.certificate.issuedAt"), cell: (c) => fmtDateTime(c.issued_at), card: "omit" },
     { header: t("empDoc.certificate.state"), cell: (c) => t(c.voided_at ? "empDoc.certificate.voided" : "empDoc.certificate.issued"), card: "status" },
-    ...(compact ? [{
+    {
       header: "",
       fit: true,
       card: "action" as const,
@@ -75,22 +71,21 @@ export function CertificatesPage() {
           </Button>
         </div>
       ),
-    }] : []),
+    },
   ];
-  const table = (compact: boolean) => {
-    const inner = (
+  const table = (
+    <div className={s.tableWrap}>
       <Table
         label={t("empDoc.certificate.register")}
-        rows={compact ? filtered : items}
+        rows={filtered}
         rowId={(c) => c.id}
-        density={compact ? "compact" : undefined}
-        mobileLayout={compact ? "compact" : undefined}
+        density="compact"
+        mobileLayout="compact"
         onSelect={(id) => void nav({ to: "/people/certificates/$certificateId", params: { certificateId: id } })}
-        columns={makeColumns(compact)}
+        columns={columns}
       />
-    );
-    return compact ? <div className={s.tableWrap}>{inner}</div> : inner;
-  };
+    </div>
+  );
   const more = q.hasNextPage ? (
     <Button aria-disabled={q.isFetchingNextPage} onClick={() => { if (!q.isFetchingNextPage) void q.fetchNextPage(); }}>
       {t("empDoc.certificate.more")}
@@ -102,20 +97,6 @@ export function CertificatesPage() {
     </Button>
   ) : undefined;
   const settingsModal = configure && canManage ? <Settings onClose={() => setConfigure(false)} /> : undefined;
-
-  const renderBaseline = () => (
-    <div className="page">
-      <PageHead title={t("empDoc.certificate.register")} crumbs={<Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} />}
-        tools={canManage && <Button id="certificate-settings" onClick={() => setConfigure(!configure)}>{t("empDoc.certificate.settings")}</Button>} />
-      {employee && <p><Link to="/people/$id" params={{ id: employee }} search={{}}>{t("empDoc.certificate.employee")}</Link> · <Link to="/people/certificates" search={{}}>{t("empDoc.certificate.all")}</Link></p>}
-      {settingsModal}
-      <Card label={t("empDoc.certificate.register")} flush>
-        <QueryState q={listQ} own={certificateError} empty={(d) => d.pages.every((p) => p.items.length === 0) ? empty : null}>
-          {() => <>{table(false)}{more}</>}
-        </QueryState>
-      </Card>
-    </div>
-  );
 
   const kindItems = [
     { id: "ALL" as const, label: t("empDoc.certificate.kind.ALL") },
@@ -134,21 +115,17 @@ export function CertificatesPage() {
   ) : undefined;
 
   return (
-    <ExperienceSwitch baseline={renderBaseline}>
-      {() => (
-        <ListRecord
-          q={listQ}
-          head={{ title: t("empDoc.certificate.register"), actions: <>{settingsBtn}{issueBtn}</> }}
-          views={<WorklistSegmentBar phoneSelect label={t("empDoc.cert.kind")} items={kindItems} value={kindFilter} onChange={setKindFilter} />}
-          find={<WorklistSearchField className={s.findField} label={t("empDoc.certificate.find")} value={qText} onChange={setQText} />}
-          overlays={settingsModal}
-          notes={employee ? <div className={s.bar}><Link to="/people/$id" params={{ id: employee }} search={{}}>{t("empDoc.certificate.employee")}</Link><Link to="/people/certificates" search={{}}>{t("empDoc.certificate.all")}</Link></div> : undefined}
-          list={q.data ? (filtered.length === 0 ? empty : table(true)) : null}
-          foot={more}
-          statusSegments={q.data ? [{ id: "scope", tone: "strong", content: t("empDoc.certificate.register") }, { id: "count", content: t("empDoc.certificate.count", { count: filtered.length }) }] : null}
-        />
-      )}
-    </ExperienceSwitch>
+    <ListRecord
+      q={listQ}
+      head={{ title: t("empDoc.certificate.register"), actions: <>{settingsBtn}{issueBtn}</> }}
+      views={<WorklistSegmentBar phoneSelect label={t("empDoc.cert.kind")} items={kindItems} value={kindFilter} onChange={setKindFilter} />}
+      find={<WorklistSearchField className={s.findField} label={t("empDoc.certificate.find")} value={qText} onChange={setQText} />}
+      overlays={settingsModal}
+      notes={employee ? <div className={s.bar}><Link to="/people/$id" params={{ id: employee }} search={{}}>{t("empDoc.certificate.employee")}</Link><Link to="/people/certificates" search={{}}>{t("empDoc.certificate.all")}</Link></div> : undefined}
+      list={q.data ? (filtered.length === 0 ? empty : table) : null}
+      foot={more}
+      statusSegments={q.data ? [{ id: "scope", tone: "strong", content: t("empDoc.certificate.register") }, { id: "count", content: t("empDoc.certificate.count", { count: filtered.length }) }] : null}
+    />
   );
 }
 function Settings({ onClose }: { onClose: () => void }) {

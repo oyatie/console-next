@@ -16,7 +16,8 @@ declare global {
   interface Window { __refetchChecklist: () => Promise<void>; refetchNavModules: () => Promise<void>; refetchNavDecisions: () => Promise<void>; switchNavPrincipal: () => void; navigateNav: (to: string) => Promise<void>; __navFacts: { phase?: string; state?: string } }
 }
 
-export async function navFixture(engine = chromium, style: "baseline" | "console" = "baseline") {
+export async function navFixture(engine = chromium, style: "console" = "console") {
+  void style;
   const errors: string[] = [];
   const server = await createServer({ configFile: false, cacheDir: ".cache/nav-shell-test", logLevel: "error", define: { "process.env.VIRT_ON": "true" },
     optimizeDeps: browserTestOptimizeDeps, resolve: { dedupe: ["react", "react-dom"] },
@@ -28,8 +29,8 @@ export async function navFixture(engine = chromium, style: "baseline" | "console
         import {createRootRoute,createRoute,createRouter,RouterProvider,Link} from '@tanstack/react-router';
         import {configure,refresh,session} from '@console/api'; import {webPlatform} from '@console/api/web';
         import {loadCatalog} from '@console/i18n';
-        ${style === "console" ? "import {ConsoleShell as Shell} from '/apps/web/src/shell/console/shell.tsx'; document.documentElement.dataset.experience='console';"
-          : "import Shell from '/apps/web/src/shell/baseline/shell.tsx';"}
+        import {ConsoleShell as Shell} from '/apps/web/src/shell/console/shell.tsx';
+        document.documentElement.dataset.experience='console';
         import {PageHead} from '/apps/web/src/ui/page-head/page-head.tsx';
         import {GoLive} from '/apps/web/src/features/onboarding/ui/go-live.tsx';
         import {meQuery} from '/apps/web/src/features/account/api.ts';

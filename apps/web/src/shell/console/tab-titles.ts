@@ -80,7 +80,6 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/payroll": "shell.link.payroll",
   "/payroll/runs/new": "shellRoutes.payrollRunNew",
   "/payroll/setup": "shellRoutes.payrollSetup",
-  "/payroll/outlook": "payrollOutlook.title",
   "/payroll/reference": "shellRoutes.payrollReference",
   "/access": "shellRoutes.accessRoles",
   "/access/roles": "shellRoutes.accessRoles",

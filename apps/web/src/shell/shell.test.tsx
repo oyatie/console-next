@@ -11,7 +11,7 @@ import { PLATFORM_NAV } from "./nav";
 import { myAccessQuery } from "../reference/authz/api";
 import { activeSupportQuery } from "../reference/support-access/api";
 import { read } from "../lib/query";
-import Shell from "./baseline/shell";
+import { ConsoleShell as Shell } from "./console/shell";
 import { AccountLink, LogoutButton, SearchTrigger, ThemeToggle } from "./frame/controls";
 import { LocaleSelect } from "./frame/locale-select";
 import type { ShellLayoutProps } from "./frame/shell-frame";
@@ -37,7 +37,6 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("./theme", () => ({ useTheme: () => ["light", vi.fn()] }));
 vi.mock("./session-recovery", () => ({ SessionRecovery: ({ children }: { children: ReactNode }) => children }));
 vi.mock("./phase-band", () => ({ PhaseBand: ({ children }: { children: ReactNode }) => children }));
-vi.mock("../ui/live/live-status", () => ({ LiveStatus: () => null }));
 vi.mock("../ui/live/change-notice", () => ({ ChangeNotice: () => null }));
 vi.mock("../ui/live/held-notice", () => ({ HeldNotice: () => null }));
 vi.mock("../auth/domain-notice", () => ({ DomainNotice: () => null }));
@@ -56,30 +55,40 @@ test("go-live invalidates the cached tenant phase used by the shell", async () =
   } finally { client.clear(); }
 });
 
+const navHtml = (html: string) => {
+  const nav = html.match(new RegExp(`<nav\\b[^>]*aria-label="${t("shell.nav")}"[\\s\\S]*?<\\/nav>`))?.[0] ?? "";
+  const alert = html.match(/<div[^>]*role="alert"[\s\S]*?<\/div>/)?.[0] ?? "";
+  return `${nav}${alert}`;
+};
+
+const navLinks = (html: string) => [...navHtml(html).matchAll(/href="([^"#][^"]*)"/g)].map(([, path]) => path);
+const settleRestore = (client: QueryClient) => client.fetchQuery(read("/api/v1/auth/token/refresh", async () => null));
+
 test.each(["neither", "access", "support", "both"])("navigation waits for both decisions: %s ready", async ready => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  await settleRestore(client);
   await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
   await client.fetchQuery({ ...navigationRead(meQuery), queryFn: async () => ({ tenant: { phase: "OPERATING" } }) });
   if (ready === "access" || ready === "both") await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: true, entries: [] }) });
   if (ready === "support" || ready === "both") await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: true }) });
   try {
-    const rail = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).split("</nav>")[0]!;
-    const links = [...rail.matchAll(/href="([^"]+)"/g)].map(([, path]) => path).filter(path => path !== "#main");
-    expect(links).toEqual(ready === "both" ? ["/", "/people/requests", "/people", "/audit/support-access"] : []);
+    const html = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>);
+    expect(navLinks(html)).toEqual(ready === "both" ? ["/", "/people/requests", "/people", "/audit/support-access"] : []);
   } finally { client.clear(); }
 });
 
 test.each(["blocked", "todo"])("the shell projects the server's %s employees step", async state => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  await settleRestore(client);
   await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
   await client.fetchQuery({ ...navigationRead(meQuery), queryFn: async () => ({ tenant: { phase: "SETUP" } }) });
   await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: true, entries: [] }) });
   await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: false }) });
   await client.fetchQuery({ ...checklistQuery, queryFn: async () => ({ steps: [{ state, action: "register_employee" }] }) });
   try {
-    const rail = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).split("</nav>")[0]!;
-    expect(rail.includes('href="/people"')).toBe(state !== "blocked");
-    expect(rail).not.toContain('href="/people/requests"');
+    const nav = navHtml(renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>));
+    expect(nav.includes('href="/people"')).toBe(state !== "blocked");
+    expect(nav).not.toContain('href="/people/requests"');
   } finally { client.clear(); }
 });
 
@@ -92,14 +101,16 @@ test.each([
 ])("SETUP rail only waits for a held checklist read: $kind", async ({ is_ops, entries, enabled }) => {
   const client = new QueryClient();
   await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops, entries }) });
-  await client.fetchQuery({ ...navigationRead(meQuery), queryFn: async () => ({ tenant: { phase: "SETUP" } }) });
+  for (const q of [navigationRead(meQuery), meQuery]) {
+    await client.fetchQuery({ ...q, queryFn: async () => ({ tenant: { phase: "SETUP" } }) });
+  }
   await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: false }) });
   await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
   try {
     session.set(token());
-    const rail = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).split("</nav>")[0]!;
+    const nav = navHtml(renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>));
     expect(client.getQueryCache().find(checklistQuery)?.options).toMatchObject({ subscribed: enabled });
-    expect(rail.includes('href="/"')).toBe(!enabled);
+    expect(nav.includes('href="/"')).toBe(!enabled);
   } finally { session.set(null); client.clear(); }
 });
 
@@ -121,24 +132,22 @@ test("the top bar waits for the restored identity instead of painting a temporar
     session.set(null);
     const pending = render().match(/<header[\s\S]*?<\/header>/)![0];
     expect(pending).toContain('aria-busy="true"');
-    expect(pending).not.toContain(t("shell.logout"));
     expect(pending).not.toContain(t("account.name.unset"));
     session.set({ access_token: `h.${Buffer.from(JSON.stringify({ sub: "operator", org: "tenant", name: "김담당", platform: true })).toString("base64url")}.s`, token_type: "Bearer", refresh_expires_at: "2099-01-01T00:00:00Z", requires_passkey_setup: false });
     const ready = render().match(/<header[\s\S]*?<\/header>/)![0];
     expect(ready).not.toContain('aria-busy="true"');
     expect(ready).toContain("김담당");
-    expect(ready).toContain(t("shell.logout"));
   } finally { session.set(null); client.clear(); }
 });
 
-test("a failed session restore keeps the navigation and device controls available", async () => {
+test("a failed session restore keeps the navigation and account controls available", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   try {
     session.set(null);
     await expect(client.fetchQuery(read("/api/v1/auth/token/refresh", () => Promise.reject(new Error("unavailable"))))).rejects.toThrow("unavailable");
     const header = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).match(/<header[\s\S]*?<\/header>/)![0];
-    expect(header).not.toContain('aria-busy="true"');
-    for (const key of ["shell.menu", "shell.locale", "shell.theme.toDark", "shell.logout", "account.name.unset"] as const) expect(header).toContain(t(key));
+    expect(header.match(/^<header[^>]*>/)![0]).not.toContain('aria-busy="true"');
+    for (const key of ["shell.nav", "account.name.unset"] as const) expect(header).toContain(t(key));
   } finally { session.set(null); client.clear(); }
 });
 
@@ -146,6 +155,7 @@ for (const secondary of ["modules", "support", "me"] as const) for (const cached
   test(`${secondary} 403 resolves the rail with ${cached ? "cached" : "no previous"} secondary data`, async () => {
     const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
     try {
+      await settleRestore(client);
       await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: true, entries: [] }) });
       if (cached || secondary !== "modules") await client.fetchQuery({ ...modulesQuery, queryFn: async () => secondary === "modules" ? modules["not-ready"] : modules.ready });
       if (cached || secondary !== "support") await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: true }) });
@@ -154,11 +164,12 @@ for (const secondary of ["modules", "support", "me"] as const) for (const cached
       const query = secondary === "modules" ? modulesQuery : secondary === "support" ? activeSupportQuery : navigationRead(meQuery);
       const refusal = new ApiError(403, "forbidden", "", []);
       await expect(client.fetchQuery({ ...query, staleTime: 0, queryFn: async () => { throw refusal; } })).rejects.toBe(refusal);
-      const rail = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).split("</nav>")[0]!;
-      expect(rail.includes('href="/people"')).toBe(secondary !== "me");
-      expect(rail.includes('href="/audit/support-access"')).toBe(secondary === "modules");
-      if (secondary === "me") expect(rail).toContain(t("common.failed.permanent", { status: "403" }));
-      expect(rail).not.toContain('aria-busy="true"');
+      const header = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).match(/<header[\s\S]*?<\/header>/)![0];
+      const nav = navHtml(header);
+      expect(nav.includes('href="/people"')).toBe(secondary !== "me");
+      expect(nav.includes('href="/audit/support-access"')).toBe(secondary === "modules");
+      if (secondary === "me") expect(header).toContain(t("common.failed.permanent", { status: "403" }));
+      expect(header).not.toContain('aria-busy="true"');
     } finally { client.clear(); }
   });
 }
@@ -167,16 +178,17 @@ for (const secondary of ["support", "me"] as const) for (const fault of [new Api
   test(`${secondary} ${fault.name} fault shows a cold rail read error`, async () => {
     const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
     try {
+      await settleRestore(client);
       await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: true, entries: [] }) });
       await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
       await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: true }) });
       await client.fetchQuery({ ...navigationRead(meQuery), queryFn: async () => ({ tenant: { phase: "OPERATING" } }) });
       const query = secondary === "support" ? activeSupportQuery : navigationRead(meQuery);
       await expect(client.fetchQuery({ ...query, staleTime: 0, queryFn: async () => { throw fault; } })).rejects.toBe(fault);
-      const rail = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).split("</nav>")[0]!;
-      expect(rail).not.toContain('aria-busy="true"');
-      expect(rail).toContain(t(secondary === "support" ? "shell.nav.failed" : "common.retry"));
-      expect(rail).not.toContain('href="/people"');
+      const header = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).match(/<header[\s\S]*?<\/header>/)![0];
+      expect(header).not.toContain('aria-busy="true"');
+      expect(header).toContain(t(secondary === "support" ? "shell.nav.failed" : "common.retry"));
+      expect(navHtml(header)).not.toContain('href="/people"');
     } finally { client.clear(); }
   });
 }
@@ -184,31 +196,33 @@ for (const secondary of ["support", "me"] as const) for (const fault of [new Api
 test.each([new ApiError(503, "unavailable", "", []), new TypeError("Failed to fetch")])("a cold modules %s leaves independent, authorized rail links and one retry", async fault => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   try {
+    await settleRestore(client);
     await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: true, entries: [] }) });
     await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: false }) });
     await client.fetchQuery({ ...navigationRead(meQuery), queryFn: async () => ({ tenant: { phase: "OPERATING" } }) });
     await expect(client.fetchQuery({ ...modulesQuery, queryFn: async () => { throw fault; } })).rejects.toBe(fault);
-    const rail = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).split("</nav>")[0]!;
-    expect([...rail.matchAll(/href="([^"]+)"/g)].map(([, path]) => path).filter(path => path !== "#main")).toEqual(["/", "/people/requests"]);
-    expect(rail.match(/role="alert"/g)).toHaveLength(1);
-    expect(rail).toContain(t("common.retry"));
-    expect(rail).not.toContain('aria-busy="true"');
+    const header = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).match(/<header[\s\S]*?<\/header>/)![0];
+    expect(navLinks(header)).toEqual(["/", "/people/requests"]);
+    expect(header.match(/role="alert"/g)).toHaveLength(1);
+    expect(header).toContain(t("common.retry"));
+    expect(header).not.toContain('aria-busy="true"');
   } finally { client.clear(); }
 });
 
 test("a cold checklist fault keeps independent rail links without a rail error", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   try {
+    await settleRestore(client);
     await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ is_ops: true, entries: [] }) });
     await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: false }) });
     await client.fetchQuery({ ...navigationRead(meQuery), queryFn: async () => ({ tenant: { phase: "SETUP" } }) });
     await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
     await expect(client.fetchQuery({ ...checklistQuery, queryFn: async () => { throw new TypeError("Failed to fetch"); } })).rejects.toThrow("Failed to fetch");
-    const rail = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).split("</nav>")[0]!;
-    expect(rail).toContain('href="/"');
-    expect(rail).not.toContain('aria-busy="true"');
-    expect(rail).not.toContain('role="alert"');
-    expect(rail).not.toContain(t("shell.nav.failed"));
+    const header = renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>).match(/<header[\s\S]*?<\/header>/)![0];
+    expect(navHtml(header)).toContain('href="/"');
+    expect(header).not.toContain('aria-busy="true"');
+    expect(header).not.toContain('role="alert"');
+    expect(header).not.toContain(t("shell.nav.failed"));
   } finally { client.clear(); }
 });
 
@@ -252,8 +266,7 @@ test("platform sessions place platform navigation without tenant search or inbox
     const header = html.match(/<header[\s\S]*?<\/header>/)![0];
     expect(header).not.toContain(t("shell.jump"));
     expect(header).not.toContain('data-task-menu="true"');
-    const links = [...html.split("</nav>")[0]!.matchAll(/href="([^"#][^"]*)"/g)].map(([, href]) => href);
-    expect(links).toEqual(PLATFORM_NAV.flatMap(hub => hub.links.map(link => link.to)));
+    expect(navLinks(header)).toEqual(PLATFORM_NAV.flatMap(hub => hub.links.map(link => link.to)));
     expect(html).toContain('data-console-scope="' + t("shell.hub.platform") + '"');
   } finally { session.set(null); client.clear(); }
 });
@@ -267,50 +280,24 @@ test("ConsoleShell trims whitespace-only profile fields before composing display
     await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
     await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: false }) });
     await client.fetchQuery({ ...checklistQuery, queryFn: async () => ({ steps: [] }) });
-    await client.fetchQuery({
-      ...meQuery,
-      queryFn: async () => ({
-        display_name: "   ",
-        employee_org_unit: "HR Team",
-        employee_position: "Manager",
-        tenant: { name: "Corp", phase: "OPERATING" },
-      }),
-    });
+    await client.fetchQuery({ ...meQuery, queryFn: async () => ({ display_name: "   ", employee_org_unit: "HR Team", employee_position: "Manager", tenant: { name: "Corp", phase: "OPERATING" } }) });
     vi.stubGlobal("document", { documentElement: { dataset: { experience: "console" } } });
     const ConsolePack = (await loadPack()).default;
     vi.unstubAllGlobals();
+    const renderPack = (label: string) => renderToStaticMarkup(<QueryClientProvider client={client}><ConsolePack><h1>{label}</h1></ConsolePack></QueryClientProvider>);
 
-    const whitespaceNameHtml = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <ConsolePack><h1>{t("app.name")}</h1></ConsolePack>
-      </QueryClientProvider>,
-    );
+    const whitespaceNameHtml = renderPack(t("app.name"));
     expect(whitespaceNameHtml).toContain(t("account.name.unset"));
     expect(whitespaceNameHtml).not.toContain(`${t("account.name.unset")} · HR Team`);
 
-    await client.fetchQuery({
-      ...meQuery,
-      staleTime: 0,
-      queryFn: async () => ({
-        display_name: "Seoyeon Moon",
-        employee_org_unit: "   ",
-        employee_position: "  ",
-        tenant: { name: "Corp", phase: "OPERATING" },
-      }),
-    });
-    const whitespaceRoleHtml = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <ConsolePack><h1>{t("app.name")}</h1></ConsolePack>
-      </QueryClientProvider>,
-    );
+    await client.fetchQuery({ ...meQuery, staleTime: 0, queryFn: async () => ({ display_name: "Seoyeon Moon", employee_org_unit: "   ", employee_position: "  ", tenant: { name: "Corp", phase: "OPERATING" } }) });
+    const whitespaceRoleHtml = renderPack(t("app.name"));
     expect(whitespaceRoleHtml).toContain(">Seoyeon Moon</bdi>");
     expect(whitespaceRoleHtml).not.toContain("Seoyeon Moon ·");
     locationState.pathname = "/account";
-    const acctConsole = renderToStaticMarkup(<QueryClientProvider client={client}><ConsolePack><h1>{t("shell.profile")}</h1></ConsolePack></QueryClientProvider>);
-    const statusArea = acctConsole.split(`aria-label="${t("shell.status.label")}"`)[1] ?? "";
+    const statusArea = renderPack(t("shell.profile")).split(`aria-label="${t("shell.status.label")}"`)[1] ?? "";
     expect(statusArea).toContain(t("shell.profile"));
     expect(statusArea).not.toContain(t("shell.account"));
-    expect(renderToStaticMarkup(<QueryClientProvider client={client}><Shell /></QueryClientProvider>)).toContain(t("shell.account"));
   } finally {
     locationState.pathname = "/people";
     vi.stubGlobal("document", origDocument);

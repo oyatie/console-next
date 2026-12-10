@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -23,12 +23,8 @@ afterAll(async () => {
 test("long-label non-block buttons clamp inside 320px viewports while compact Korean buttons stay single-line nowrap", async () => {
   const tokens = new URL("../../../../../packages/tokens/", import.meta.url);
   const read = (file: string, base: URL | string = import.meta.url) => readFileSync(new URL(file, base), "utf8");
-  const experiences = readdirSync(new URL("experiences/", tokens))
-    .filter(file => file.endsWith(".css"))
-    .map(file => read(`experiences/${file}`, tokens));
   const css = [
     read("tokens.css", tokens),
-    ...experiences,
     read("../../app.css").replace(/@import[^;]+;/g, ""),
     ".probe-wrap { padding: 8px; width: 100%; }",
   ]
@@ -87,15 +83,11 @@ test("long-label non-block buttons clamp inside 320px viewports while compact Ko
   }
 });
 
-test("disabled primary buttons use solid muted surfaces in console while leaving baseline unaltered", async () => {
+test("disabled primary buttons use solid muted surfaces in console", async () => {
   const tokens = new URL("../../../../../packages/tokens/", import.meta.url);
   const read = (file: string, base: URL | string = import.meta.url) => readFileSync(new URL(file, base), "utf8");
-  const experiences = readdirSync(new URL("experiences/", tokens))
-    .filter(file => file.endsWith(".css"))
-    .map(file => read(`experiences/${file}`, tokens));
   const css = [
     read("tokens.css", tokens),
-    ...experiences,
     read("../../app.css").replace(/@import[^;]+;/g, ""),
     ".probe-wrap { padding: 8px; display: flex; gap: 8px; }",
   ]
@@ -193,11 +185,4 @@ test("disabled primary buttons use solid muted surfaces in console while leaving
     expect(ghostHover.bg).toBe("rgba(0, 0, 0, 0)");
     expect(ghostHover.borderColor).toBe("rgba(0, 0, 0, 0)");
   }
-
-  // Baseline remains unaltered
-  await page.evaluate(() => {
-    delete document.documentElement.dataset.experience;
-  });
-  const baselineStyle = await page.evaluate(() => getComputedStyle(document.getElementById("aria-disabled-primary")!).borderTopStyle);
-  expect(baselineStyle).toBe("dashed");
 });

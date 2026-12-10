@@ -35,7 +35,7 @@ const ACCEPT: readonly Accept[] = [
 const MAX_BYTES = 16 * 1024 * 1024;
 type KpiFilter = "all" | "error" | "duplicate" | "missing" | "ambiguous";
 
-export function ImportConsoleView({ baseline }: { baseline: () => React.ReactNode }) {
+export function ImportConsoleView() {
   const today = todayKst();
   const summary = useQuery(attendanceImportSummaryQuery());
   const [file, setFile] = useState<File | null>(null);
@@ -270,7 +270,6 @@ export function ImportConsoleView({ baseline }: { baseline: () => React.ReactNod
           </div>
         )
       }
-      baseline={baseline}
     />
   );
 }
