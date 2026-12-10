@@ -315,3 +315,91 @@ fn a_pick_among_the_people_a_number_names_settles_the_row() {
         );
     }
 }
+
+/// The word the Korean form's list writes for `code` in the `key` column.
+fn korean_word(key: &str, code: &str) -> String {
+    use crate::import::form::{form_columns, form_spec};
+    let spec = form_spec().columns.iter().find(|c| c.key == key).unwrap();
+    let at = spec
+        .options
+        .iter()
+        .flat_map(|o| &o.values)
+        .position(|o| o.code == code)
+        .unwrap();
+    form_columns(true)
+        .into_iter()
+        .find(|c| c.key == key)
+        .unwrap()
+        .options[at]
+        .value
+        .clone()
+}
+
+#[test]
+fn every_word_the_korean_form_writes_plans_as_its_code() {
+    use crate::import::form::form_spec;
+    let world = World::new(vec![]);
+    let plan_with = |key: &str, text: &str| {
+        let mut r = row("a", None, "Kim Il");
+        match key {
+            // A pending hire whose number is not issued: no number, a birth date, no hire date.
+            "id_type" => {
+                r.rrn_hmac_v2 = None;
+                r.hire_date = None;
+                r.status = Some("PRE_HIRE".into());
+                r.birth_date = Some("1994-01-01".into());
+            }
+            "leave_type" => {
+                r.status = Some("ON_LEAVE".into());
+                r.leave_start_date = Some("2025-01-02".into());
+                r.leave_return_date = Some("2025-12-31".into());
+            }
+            _ => {}
+        }
+        let slot = match key {
+            "id_type" => &mut r.id_type,
+            "employment_status" => &mut r.status,
+            "employment_type" => &mut r.employment_type,
+            "leave_type" => &mut r.leave_type,
+            other => panic!("no slot for {other}"),
+        };
+        *slot = Some(text.to_owned());
+        world.plan(&[r], &Decisions::default()).remove(0)
+    };
+    let mut planned = 0;
+    for column in form_spec().columns.iter().filter(|c| c.options.is_some()) {
+        for option in column.options.iter().flat_map(|o| &o.values) {
+            let word = korean_word(&column.key, &option.code);
+            assert_eq!(
+                plan_with(&column.key, &word),
+                plan_with(&column.key, &option.code),
+                "{word}"
+            );
+            planned += 1;
+        }
+    }
+    assert!(planned > 20);
+    // The codes plan as meant: the pending hire comes in without a number, the leave is typed.
+    let pending = plan_with("id_type", &korean_word("id_type", "NOT_ISSUED"));
+    assert_eq!(
+        (
+            pending.outcome,
+            pending
+                .new_person
+                .as_ref()
+                .and_then(|p| p.id_type.as_deref())
+        ),
+        ("insert", Some("NOT_ISSUED")),
+        "{pending:?}"
+    );
+    let injury = plan_with("leave_type", &korean_word("leave_type", "WORK_INJURY"));
+    assert_eq!(
+        injury
+            .new_person
+            .as_ref()
+            .and_then(|p| p.leave.as_ref())
+            .map(|l| l.leave_type),
+        Some("WORK_INJURY"),
+        "{injury:?}"
+    );
+}
