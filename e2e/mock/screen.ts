@@ -57,6 +57,7 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: token() });
   await mockShellReads(page);
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: user });
+  await mockRoute(page, "get", "/api/platform/users/me", { status: 200, json: user });
   await mockRoute(page, "post", "/api/v1/users/me/employee-link/prepare", { status: 403, json: failure("account_link.refuse.solo_ineligible") });
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: authz });
   let workspaceLayout: Record<string, unknown> = {};

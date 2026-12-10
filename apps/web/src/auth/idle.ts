@@ -44,7 +44,9 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
     if (!e.isTrusted) return;
     const now = Date.now();
     touch(now);
-    if (session.token && session.stage === "app" && !session.lost && now - lastReported() >= ACTIVITY_REPORT_MS) void api.GET("/api/v1/users/me").catch(() => undefined);
+    // Each tier reports to its own route: a tenant route refuses a platform token and records nothing.
+    if (session.token && session.stage === "app" && !session.lost && now - lastReported() >= ACTIVITY_REPORT_MS)
+      void (session.claims?.platform ? api.GET("/api/platform/users/me") : api.GET("/api/v1/users/me")).catch(() => undefined);
     if (now - shared < SHARE_EVERY_MS) return;
     shared = now;
     try {

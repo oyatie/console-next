@@ -147,3 +147,23 @@ test("typing for 30 minutes with no other request reports itself once a minute; 
   session.set(null);
   vi.useRealTimers();
 });
+
+test("an operator's input reports itself on the platform tier, where a tenant route would only refuse the token", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.now() + 365 * 24 * 60 * MIN);
+  const handlers: Record<string, (e: Event) => void> = {};
+  vi.stubGlobal("document", { addEventListener: (type: string, h: (e: Event) => void) => void (handlers[type] = h) });
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
+  const paths: string[] = [];
+  const ping = vi.spyOn(api, "GET").mockImplementation((async (path: string) => void paths.push(path)) as never);
+  watchSession({ clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) } as unknown as QueryClient, vi.fn());
+  for (const platform of [true, false]) {
+    session.set({ ...pair("op"), access_token: `h.${btoa(JSON.stringify({ sub: "op", org: "o1", roles: [], platform, read_only: false }))}.s` });
+    handlers.keydown!({ isTrusted: true } as Event);
+    vi.advanceTimersByTime(ACTIVITY_REPORT_MS);
+  }
+  expect(paths).toEqual(["/api/platform/users/me", "/api/v1/users/me"]);
+  ping.mockRestore();
+  session.set(null);
+  vi.useRealTimers();
+});
