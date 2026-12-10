@@ -54960,7 +54960,7 @@
       ],
       "layer": "build/tooling",
       "alternatives": "Wait for an ExcelJS release that requires a fixed unzipper; replace ExcelJS",
-      "reason": "Scoped remediation of GHSA-2756-j7rr-9464: 0.12.5 is the first release whose code fixes the path traversal, although the advisory range reads <=0.12.3. Nothing in the repository reaches unzipper.",
+      "reason": "Scoped remediation of GHSA-2756-j7rr-9464: 0.12.5 is the first release whose code fixes the path traversal, although the advisory range reads <=0.12.3. ExcelJS's Node entry requires its streaming workbook reader, so every Node import of ExcelJS loads unzipper; only that reader calls unzipper.Parse, and nothing in the repository uses it.",
       "license": "MIT",
       "exitPlan": "Remove with ExcelJS, or once ExcelJS requires unzipper >=0.12.5 and the lockfile and audits pass without the override.",
       "securityProcess": "Upstream advisory and the patched registry tarball verified",
