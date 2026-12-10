@@ -98,7 +98,7 @@ test("the trunk rail keeps registration, imports, skips, passkey recovery and th
   for (const href of ["/org/entities/new", "/org/entities", "/org", "/org/paste", "/org/import", "/people/new", "/people/import", "/access/roles/new", "/setup/go-live"]) {
     expect(html, href).toContain(`href="${href}"`);
   }
-  for (const href of ["/org/entities/bulk?mode=paste", "/org/entities/bulk?mode=import", "/people/import?mode=paste"]) expect(html).toContain(`href="${href}"`);
+  for (const href of ["/org/entities/bulk?mode=paste", "/org/entities/bulk?mode=import", "/people/import", "/people/import?mode=sheet"]) expect(html).toContain(`href="${href}"`);
   for (const text of ["법인 등록", "사업장 등록", "부서 없이 진행", "직원은 나중에", "미배치 18", "법인 미정 3", "패스키", "일괄 작업", "이용약관 동의"]) {
     expect(html, text).toContain(text);
   }

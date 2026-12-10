@@ -21,6 +21,7 @@ import { StepLine } from "../../../ui/step-line/step-line";
 import type { ApplyJob } from "../domain/contract";
 import { importError } from "../present";
 import { DoneStep } from "./done-step";
+import { FormDownload } from "./form-download";
 import type { DryRunConsoleParts } from "./dryrun-step";
 import { ImportConsoleInspector } from "./import-console-inspector";
 import { JobStep } from "./job-step";
@@ -31,11 +32,13 @@ import { IMPORT_STEPS, useImportWorkspace } from "./use-import-workspace";
 import s from "./import-console.module.css";
 
 const DryRunStep = lazy(() => chunk(import("./dryrun-step")).then((m) => ({ default: m.DryRunStep })));
+const SheetEntry = lazy(() => chunk(import("./sheet-entry")).then((m) => ({ default: m.SheetEntry })));
 const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refetch: () => Promise.resolve() };
 
 export function ImportConsole() {
   const ws = useImportWorkspace();
-  const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, report, jobRun, setJobRun, expired, setExpired, step, at, reread, restart, toSheets, onApplied, onJobFailed, startPreview, closeWorkspace } = ws;
+  const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, report, jobRun, setJobRun, expired, setExpired, step, at, reread, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, setMode, closeWorkspace } = ws;
+  const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
     body: ReactNode; aside?: ReactNode; asideLabel?: string; consequence?: ReactNode; notice?: ReactNode; actions: ReactNode; stickyActions?: boolean;
@@ -86,6 +89,7 @@ export function ImportConsole() {
         onDryRun={setDry}
         onExpired={() => setExpired(true)}
         onRestart={restart}
+        restartLabel={backLabel}
         consoleShell={(parts: PreviewConsoleParts) =>
           renderWizard({ body: parts.body, aside: parts.aside, asideLabel: t("import.columns"), notice: parts.notice, actions: parts.actions })
         }
@@ -107,6 +111,7 @@ export function ImportConsole() {
           onExpired={() => setExpired(true)}
           onSheets={toSheets}
           onRestart={restart}
+          restartLabel={backLabel}
           consoleShell={(parts: DryRunConsoleParts) =>
             renderWizard({
               body: <><div className={s.triageSticky}>{parts.summary}</div>{parts.body}</>,
@@ -163,7 +168,17 @@ export function ImportConsole() {
         <QueryState q={references} layout="form" own={() => t("import.reference.failed", { name: failedName })}>
           {() => (
             <>
-              <UploadStep paste={mode === "paste"} onPreview={startPreview} />
+              {/* Three ways in, side by side: the form to fill in, any file, or the sheet right here. */}
+              <div role="group" aria-label={t("setup.paste.source")} className="row wrap">
+                <FormDownload />
+                <Button aria-pressed={mode !== "sheet"} onClick={() => mode === "sheet" && setMode()}>{t("importEntry.upload")}</Button>
+                <Button aria-pressed={mode === "sheet"} onClick={() => setMode("sheet")}>{t("importEntry.open")}</Button>
+              </div>
+              {mode === "sheet" ? (
+                <Suspense fallback={<ReadSkeleton layout="grid" />}>
+                  <SheetEntry sheet={sheet} onSheet={setSheet} onPreview={startPreview} />
+                </Suspense>
+              ) : <UploadStep paste={mode === "paste"} onPreview={startPreview} />}
               <RecentRuns />
             </>
           )}

@@ -1,10 +1,13 @@
 import { decodeSheetText, readDelimited } from "./sheet-file";
 
+/** The one sheet a pasted workbook holds, by the name a column mapping refers to it. */
+export const PASTED_SHEET = "Roster";
+
 /** Keep pasted cell text literal; the existing roster preview owns mapping, validation and apply. */
 export async function pastedWorkbook(text: string, name: string, delimiter?: "," | "\t"): Promise<File> {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet("Roster");
+  const sheet = workbook.addWorksheet(PASTED_SHEET);
   sheet.addRows(readDelimited(text, { delimiter }));
   const bytes = await workbook.xlsx.writeBuffer();
   return new File([new Uint8Array(bytes)], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
