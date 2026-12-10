@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
+import { servesPlatform } from "../../packages/api/src/tier-routes";
 import { screens } from "../states/registry";
 import { failure, token, user } from "./fixtures";
 import { mockRoute } from "./route";
@@ -15,8 +16,8 @@ test("a platform session reads no tenant route: the tabs, a refused platform rea
   await mockRoute(page, "get", "/api/platform/ops", { status: 403, json: failure("forbidden") });
   await mockRoute(page, "get", "/api/platform/users/me", { status: 200, json: { ...user, id: ME_ID, display_name: OPERATOR_NAME } });
   await mockRoute(page, "get", "/api/v1/auth/passkeys", { status: 200, json: [] });
-  const reads: string[] = [];
-  page.on("request", (request) => void reads.push(new URL(request.url()).pathname));
+  const sent: { method: string; path: string }[] = [];
+  page.on("request", (request) => void sent.push({ method: request.method(), path: new URL(request.url()).pathname }));
   await page.goto("/platform");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: t("tenants.title"), level: 1 })).toBeVisible({ timeout: 15_000 });
@@ -28,11 +29,17 @@ test("a platform session reads no tenant route: the tabs, a refused platform rea
   }
   await page.goto("/account");
   await expect(page.getByRole("main").getByText(OPERATOR_NAME).first()).toBeVisible({ timeout: 15_000 });
-  expect(reads).toContain("/api/platform/orgs");
-  // Sign-in, the published terms and the error beacon serve both tiers; any other /api/v1 route refuses a platform token.
-  const bothTiers = (path: string) => path.startsWith("/api/v1/auth/") || ["/api/v1/onboarding/terms", "/api/v1/client-errors"].includes(path);
-  expect(reads.filter((path) => path.startsWith("/api/v1/") && !bothTiers(path))).toEqual([]);
+  // No request is proved absent while the page may still send one: a late read, or the beacon of one refused unsent.
+  await page.waitForLoadState("networkidle");
+  expect(sent.map(({ path }) => path)).toContain("/api/platform/orgs");
+  // The client refuses a tenant route unsent, so only what bypasses that guard reaches the network (the event stream,
+  // the error beacon): each /api/v1 request sent must be one a platform token may send.
+  expect(sent.filter(({ method, path }) => path.startsWith("/api/v1/") && !servesPlatform(method, path))).toEqual([]);
+  // A tenant request the client refused unsent reaches only the error beacon, which mockScreen records as unexpected.
   expect(fixture.unexpected).toEqual([]);
+  // That record works in this browser: a refusal the page reports now is caught.
+  await page.evaluate(() => (window as unknown as { consoleErrorBeacon: { refused(name: string, path: string): void } }).consoleErrorBeacon.refused("PlatformTenantRequest", "/api/v1/users/me"));
+  await expect.poll(() => fixture.unexpected).toEqual(["refused /api/v1/users"]);
 });
 
 test("the operator's own read answers a platform token only: a tenant session asking for it is an unexpected request", async ({ page }) => {
