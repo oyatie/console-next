@@ -37,6 +37,8 @@ pub use webauthn::{
     PasskeyRegistrationCredential, PasskeyRegistrationStart, PasskeyService, RegistrationCeremony,
     StoredPasskey, WebauthnSettings, user_has_passkey,
 };
+/// Shared fresh passkey step-up assertion payload across REST surfaces.
+pub type StepUpAssertionRequest = MobilePasskeyStepUpAssertion;
 pub use well_known::{
     AndroidAssetLinksConfig, AppleAppSiteAssociationConfig, WELL_KNOWN_AASA_PATH,
     WELL_KNOWN_ASSETLINKS_PATH, android_assetlinks_json, apple_app_site_association_json,
