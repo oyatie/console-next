@@ -215,12 +215,13 @@ test.describe("one state contract across console routes", () => {
     await main.getByText("이유 보기", { exact: true }).click();
     await expect(main.getByText("forbidden", { exact: true })).toBeVisible();
     await expect(main.getByText(reference, { exact: true })).toBeVisible();
+    const request = main.getByRole("button", { name: "권한 요청", exact: true });
     if (path === "/platform") {
       // An operator holds no tenant grants, so there are none to list or request.
-      await expect(main.getByRole("button", { name: "권한 요청", exact: true })).toHaveCount(0);
+      await expect(request).toHaveCount(0);
       await expect(main.getByText(bootKo["common.denied.granters.unavailable"])).toHaveCount(0);
     } else {
-      await expect(main.getByRole("button", { name: "권한 요청", exact: true })).toBeVisible();
+      await expect(request).toBeVisible();
       await expect(main.getByText("권한을 부여할 수 있는 담당자").first()).toBeVisible();
     }
     await expect(page.getByText("일치하는 계정이 없습니다", { exact: true })).toHaveCount(0);
