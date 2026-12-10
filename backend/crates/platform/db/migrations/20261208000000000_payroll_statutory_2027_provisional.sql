@@ -59,8 +59,11 @@ CREATE TABLE payroll_statutory_rate_provenance (
         ON DELETE CASCADE
 );
 
-REVOKE ALL ON payroll_statutory_rate_provenance FROM PUBLIC;
+-- The owner's default privileges grant the runtime role full DML on every new
+-- table, so read-only must be restated here, and on the register it revises.
+REVOKE ALL ON payroll_statutory_rate_provenance FROM PUBLIC, console_rt;
 GRANT SELECT ON payroll_statutory_rate_provenance TO console_rt;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON payroll_statutory_rates FROM console_rt;
 
 COMMENT ON TABLE payroll_statutory_rate_provenance IS
     'pd:none — insert-only provenance and provisional-status revisions for payroll_statutory_rates';
