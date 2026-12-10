@@ -9,16 +9,6 @@ import { employeeRecord, pinned, versionToSend } from "../../lib/record-versions
 import type { PatchOp } from "./domain/facts";
 
 export type LifecycleEvent = components["schemas"]["EmployeeLifecycleEvent"];
-/** Employee directory query parameters including additive probation and address-gap filters. */
-export type EmployeeDirectoryQuery = NonNullable<paths["/api/v1/employees"]["get"]["parameters"]["query"]> & {
-  in_probation?: boolean;
-  address_missing?: boolean;
-};
-/** Employee facet review counts including additive probation and address-gap totals. */
-export type EmployeeReviewFacetCounts = components["schemas"]["EmployeeFacets"]["review"] & {
-  in_probation?: number;
-  address_missing?: number;
-};
 type Case = components["schemas"]["EmployeeExitCase"];
 type Status = Case["status"];
 
@@ -460,12 +450,7 @@ export async function reportExits(people: { id: string; name: string }[], date: 
       key,
     );
     for (const item of res.results) {
-      out.push({
-        id: item.employee_id,
-        name: names.get(item.employee_id) ?? "",
-        ok: item.ok,
-        code: item.ok ? undefined : (item.code || "failed"),
-      });
+      out.push({ id: item.employee_id, name: names.get(item.employee_id) ?? "", ok: item.ok, code: item.ok ? undefined : (item.code || "failed") });
     }
   }
   return out;

@@ -10,7 +10,8 @@ import { Table } from "../../../ui/table";
 import { Card as Surface } from "../../../ui/card/card";
 import type { LifecycleEvent } from "../api";
 import type { VerbState } from "../domain/lifecycle";
-import { commentText, describeEvent, eventField, eventWhat } from "../present";
+import { commentText, describeEvent, eventField, eventWhat, reasonText } from "../present";
+import { correctionFieldLabel, correctionValueText } from "./correction-ledger-format";
 import { AccountLinkCard } from "./account-link-card";
 import { PersonHistory } from "./person-history";
 import type { Done } from "./person-act";
@@ -40,13 +41,12 @@ export function CardTabs({ c, tab, verbs, today, done, onAct, onDismiss }: { c: 
 }
 
 /**
- * change history (E2-history): recorded date (when it was written) apart from effective date (when it holds), newest written first. The personnel action
- * record and the section rows are served; field corrections (MR-8 ledger) and read rows are not readable yet, which
- * the head says instead of showing a short history as if it were whole.
+ * change history (E2-history): recorded date (when it was written) apart from effective date (when it holds), newest written first.
  */
 function Ledger({ c, onAct }: { c: Card; onAct: (act: string) => void }) {
   const [only, setOnly] = useState<Kind | "all">("all");
   const events = c.events.data?.items ?? [];
+  const corrections = c.corrections?.data?.items ?? [];
   const byId = (id: string) => events.find((x) => x.id === id);
   const rows: Row[] = [
     ...events.filter((x) => x.state !== "CANCELLED").map((x): Row => {
@@ -57,6 +57,19 @@ function Ledger({ c, onAct }: { c: Card; onAct: (act: string) => void }) {
       const what = eventWhat(x, c.title) || (x.event_type === "RETURN_FROM_LEAVE" ? t("empCard.ledger.returned") : "");
       return { id: x.id, at: x.created_at, from: x.effective_date, kind, what: field ?? title, change: field && what ? what : detail, how: t(x.batch_id ? "empCard.ledger.batch" : "empCard.ledger.sheet"), who: actor(x.created_by_name), why: commentText(x.comment, x.comment_code), event: x };
     }),
+    ...corrections.map((x): Row => ({
+      id: `cor:${x.id}`,
+      at: x.recorded_at,
+      kind: "fix",
+      what: correctionFieldLabel(x.field),
+      change: t("empCard.spine.arrow", {
+        from: correctionValueText(x.field, x.before, c.title),
+        to: correctionValueText(x.field, x.after, c.title),
+      }),
+      how: t(x.import_run_id ? "empCard.ledger.import" : x.batch_id ? "empCard.ledger.batch" : "empCard.ledger.card"),
+      who: actor(x.actor_name),
+      why: [reasonText(x.reason_code), x.note].filter(Boolean).join(" · "),
+    })),
     ...(c.records.data?.items ?? []).map((x): Row => ({ id: x.id, at: x.created_at, kind: "first", what: tx(`empRec.${x.section.toLowerCase()}`), change: t(x.voided ? "empCard.ledger.voided" : "empCard.ledger.added"), how: t(x.source === "IMPORT" ? "empCard.ledger.import" : "empCard.ledger.card"), who: "—", why: "" })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const shown = only === "all" ? rows : rows.filter((r) => r.kind === only);

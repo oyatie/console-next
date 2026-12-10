@@ -26,6 +26,7 @@ fn rows() -> Vec<crate::import::plan::ImportRow> {
     rows.push(birth);
     let mut none = row("none", Some("E-8"), "김팔");
     none.hire_date = None;
+    none.status = Some("입사예정".into());
     rows.push(none);
     rows
 }

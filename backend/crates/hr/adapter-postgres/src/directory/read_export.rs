@@ -17,9 +17,10 @@ use uuid::Uuid;
 use crate::authz::{HrReach, Tier, hr_reach_in};
 use crate::clock::today_kst;
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
+use crate::directory::read_as_of;
 use crate::directory::read_export_register::ExportLayout;
 use crate::directory::read_filters::{
-    EmployeeListFilters, EmployeeListQuery, counted_employees, filtered_employees,
+    EmployeeListFilters, EmployeeListQuery, counted_employees, push_filtered_from,
 };
 use crate::{HrError, HrService};
 
@@ -263,10 +264,11 @@ impl HrService {
                 )
                 .await?;
                 let me = actor_employee_id(tx, &principal).await?;
-                let event = access_event(
-                    &principal, DirectoryAccess::Download, &subjects, me,
-                    json!({ "export_purpose": purpose, "row_count": rows, "export_log_id": log_id }),
-                )?;
+                let mut details = json!({ "export_purpose": purpose, "row_count": rows, "export_log_id": log_id });
+                if let Some(as_of) = logged.as_of {
+                    details["as_of"] = json!(as_of.to_string());
+                }
+                let event = access_event(&principal, DirectoryAccess::Download, &subjects, me, details)?;
                 Ok(((), vec![event]))
             })
         }).await?;
@@ -285,7 +287,9 @@ async fn stream_rows(
     mut sender: mpsc::Sender<Result<String, HrError>>,
 ) -> Result<(), HrError> {
     let mut chunk = format!("\u{feff}{}", layout.header());
-    let mut query = filtered_employees(layout.select(), filters);
+    let mut query = sqlx::QueryBuilder::new("");
+    read_as_of::push_export_select(&mut query, layout, filters.as_of);
+    push_filtered_from(&mut query, filters);
     query.push(" ORDER BY e.company ASC, e.name ASC, e.source_sheet ASC, e.source_row ASC");
     let mut rows = query.build().fetch(tx.as_mut());
     while let Some(row) = rows.try_next().await? {

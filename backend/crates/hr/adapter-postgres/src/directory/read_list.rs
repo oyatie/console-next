@@ -9,10 +9,11 @@ use uuid::Uuid;
 
 use crate::authz::{Tier, hr_reach_in};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
-use crate::directory::read_from::{cursor_employees, push_page_details};
+use crate::directory::read_as_of;
+use crate::directory::read_from::{cursor_employees, push_filtered_from, push_page_details};
 use crate::directory::read_sort::{RosterCursor, RosterPaging};
 use crate::directory::types::{
-    EmployeeFailedEvent, EmployeeNextEvent, EmployeePage, EmployeeResponse,
+    EmployeeFailedEvent, EmployeeListItem, EmployeeNextEvent, EmployeePage, EmployeeResponse,
 };
 use crate::metrics::record_hr_read;
 use crate::paging::{DEFAULT_LIMIT, MAX_LIMIT};
@@ -120,7 +121,9 @@ impl HrService {
 
             let (mut rows, keyset) = match &paging {
                 RosterPaging::Offset(offset) => {
-                    let mut rows = filtered_employees(EMPLOYEE_ROW_SELECT, &filters);
+                    let mut rows = sqlx::QueryBuilder::new("");
+                    read_as_of::push_employee_row_select(&mut rows, filters.as_of);
+                    push_filtered_from(&mut rows, &filters);
                     rows.push(" ORDER BY e.company ASC, e.name ASC, e.source_sheet ASC, e.source_row ASC, e.id ASC LIMIT ");
                     rows.push_bind(limit);
                     rows.push(" OFFSET ");
@@ -133,7 +136,11 @@ impl HrService {
                         && filters.search.is_none()
                         && filters.chosung_range.is_none()
                         && filters.register_review_required.is_none();
-                    let expression = if lookup_name { "person.name" } else { sort.expr() };
+                    let expression = if lookup_name {
+                        "person.name"
+                    } else {
+                        sort.expr_for(filters.as_of.is_some())
+                    };
                     let select = format!("WITH page AS MATERIALIZED (SELECT e.org_id, e.id, {expression} AS sort_value");
                     let mut rows = cursor_employees(&select, &filters, lookup_name);
                     if let Some(after) = after {
@@ -144,9 +151,9 @@ impl HrService {
                     rows.push(" LIMIT ");
                     rows.push_bind(limit + 1);
                     rows.push(") ");
-                    rows.push(EMPLOYEE_ROW_SELECT);
+                    read_as_of::push_employee_row_select(&mut rows, filters.as_of);
                     rows.push(", page.sort_value");
-                    push_page_details(&mut rows);
+                    push_page_details(&mut rows, filters.as_of);
                     sort.push_order(&mut rows);
                     (rows.build().fetch_all(tx.as_mut()).await?, Some(*sort))
                 }
@@ -160,13 +167,33 @@ impl HrService {
                 }
                 _ => None,
             };
-            let items = rows
+            let employees = rows
                 .into_iter()
                 .map(employee_from_row)
                 .collect::<Result<Vec<_>, _>>()?;
-            let subjects = items.iter().map(|item| item.id).collect::<Vec<_>>();
+            let subjects = employees.iter().map(|item| item.id).collect::<Vec<_>>();
+            let mut custom_fields = crate::roster_field::values::load_employee_custom_fields_batch(
+                tx,
+                *org.as_uuid(),
+                &subjects,
+            )
+            .await?;
+            let items = employees
+                .into_iter()
+                .map(|employee| {
+                    let fields = custom_fields.remove(&employee.id).unwrap_or_default();
+                    EmployeeListItem {
+                        employee,
+                        custom_fields: fields,
+                    }
+                })
+                .collect::<Vec<_>>();
             let me = actor_employee_id(tx, &principal).await?;
-            let event = access_event(&principal, DirectoryAccess::List, &subjects, me, json!({}))?;
+            let meta = match filters.as_of {
+                Some(as_of) => json!({ "as_of": as_of.to_string() }),
+                None => json!({}),
+            };
+            let event = access_event(&principal, DirectoryAccess::List, &subjects, me, meta)?;
             Ok(((items, total, next_cursor), vec![event]))
         })
     })

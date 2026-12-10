@@ -2128,6 +2128,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "console-compliance-adapter-postgres",
+ "console-contracts",
  "console-hr-adapter-postgres",
  "console-hr-domain",
  "console-identity-adapter-postgres",

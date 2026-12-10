@@ -200,9 +200,6 @@ fn new_person(
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> PlannedRow {
-    let Some(hire) = hire else {
-        return refused(base, "hire_date_required", "hire_date");
-    };
     // r3:hire-16: the profile's dated ends, as typed dates or refused.
     let mut ends = [None, None];
     for (slot, (field, raw)) in ends.iter_mut().zip([
@@ -211,7 +208,7 @@ fn new_person(
     ]) {
         if let Some(raw) = raw {
             match parse_plan_date(raw, field) {
-                Ok(date) if date >= hire => *slot = Some(date.to_string()),
+                Ok(date) if hire.is_none_or(|h| date >= h) => *slot = Some(date.to_string()),
                 Err((code, f)) => return refused(base, code, f),
                 _ => return refused(base, "invalid_date", field),
             }
@@ -259,12 +256,16 @@ fn new_person(
             at.named,
         )
     };
+    let mut data_health_flags = Vec::new();
+    if hire.is_none() {
+        data_health_flags.push("missing_hire_date");
+    }
     PlannedRow {
         new_person: Some(NewPerson {
             employee_number: row.employee_number.clone(),
             employee_number_source: row.employee_number.as_ref().map(|_| "file"),
             status,
-            hire_date: hire.to_string(),
+            hire_date: hire.map(|d| d.to_string()),
             exit_date: exit.map(|d| d.to_string()),
             birth_date: birth.map(|d| d.to_string()),
             org_unit,
@@ -276,6 +277,8 @@ fn new_person(
             leave,
             unplaced_reason: if left {
                 Some("unit_left_unplaced")
+            } else if status != "EXITED" && hire.is_none() && workplace.is_some() {
+                Some("missing_hire_date")
             } else {
                 (status != "EXITED")
                     .then(|| {
@@ -287,6 +290,7 @@ fn new_person(
             contract_end_date,
             probation_end_date,
             id_type,
+            data_health_flags,
         }),
         unit_name: if left { None } else { unresolved },
         workplace_name,

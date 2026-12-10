@@ -22,6 +22,7 @@ mod data_health_types;
 mod employee_number;
 pub mod home_branch;
 pub mod normalize;
+pub(crate) mod read_as_of;
 pub mod read_detail;
 pub mod read_export;
 pub mod read_export_register;

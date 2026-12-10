@@ -10,6 +10,7 @@ import { EMPLOYEE_STATUS, EMPLOYMENT_TYPE, label, labeled } from "../../../lib/l
 import { entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { unitPath } from "../../../reference/org/present";
+import { rosterFieldsQuery } from "../api";
 import { daysBetween, nextItems, retentionEnd, SORTS, type RosterSort } from "../domain/roster";
 import type { RosterOrder } from "../domain/roster-order";
 import type { ColumnId } from "../domain/columns";
@@ -19,7 +20,7 @@ import { missingLabel } from "./roster-console-data";
 import s from "./roster.module.css";
 import { Muted } from "../../../ui/muted/muted";
 
-type Employee = components["schemas"]["Employee"];
+type Employee = components["schemas"]["Employee"] & { custom_fields?: Record<string, string> };
 
 export function StatusChip({ status }: { status?: string | null }) {
   const st = labeled(EMPLOYEE_STATUS, status ?? "UNKNOWN");
@@ -69,6 +70,15 @@ function useColumns(
   rowIndex: (e: Employee) => number,
   rows: readonly Employee[],
 ): LongColumn<Employee>[] {
+  const customDefs = useQuery({ ...rosterFieldsQuery, retry: false }).data?.items.filter((f) => Boolean(f.active) && typeof f.label === "string") ?? [];
+  const customCols: LongColumn<Employee>[] = customDefs.map((field) => ({
+    id: `rf:${field.id}`,
+    card: "fact",
+    header: field.label,
+    cell: (e) => <bdi>{e.custom_fields?.[field.id] ?? "—"}</bdi>,
+    width: 108,
+    minWidth: 72,
+  }));
   const units = useQuery({ ...unitsQuery, enabled: rows.some(e => e.workplace_id && e.org_unit_id) }).data?.items ?? [];
   const entities = useQuery({ ...entitiesRef, enabled: rows.some(e => e.legal_entity_id) }).data?.items ?? [];
   const entity = (e: Employee) => entities.find((x) => x.id === e.legal_entity_id);
@@ -147,6 +157,7 @@ function useColumns(
       nameCol,
       numCol,
       ...consoleOptional.filter(col => col.id === "role" ? shown.includes("position") : shown.includes(col.id as ColumnId)),
+      ...customCols,
     ];
   }
   const base: LongColumn<Employee>[] = [
@@ -174,7 +185,7 @@ function useColumns(
   ];
   // Exited people (E9-exited): the 3-year retention replaces placement details and what comes next.
   if (exited) return [...base.slice(0, 4), ...kept];
-  return [...base.slice(0, 2), ...shown.flatMap((id) => base.filter((c) => c.id === id))];
+  return [...base.slice(0, 2), ...shown.flatMap((id) => base.filter((c) => c.id === id)), ...customCols];
 }
 
 /** What remains of the 3-year retention: a bar and the days; overdue rows say so and are never deleted on their own. */

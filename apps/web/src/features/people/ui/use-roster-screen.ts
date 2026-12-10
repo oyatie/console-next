@@ -64,6 +64,7 @@ export function useRosterScreen() {
   const [rescinding, setRescinding] = useState(false);
   const [empTypes, setEmpTypesState] = useState<Set<EmpType>>(() => new Set());
   const [activeChosung, setActiveChosungState] = useState<string | null>(null);
+  const [asOf, setAsOfState] = useState<string | undefined>(undefined);
   // The rescission sheet's reasons, read before its button shows, so nothing lands under the pointer when it opens.
   const rescindReady = useReasonCodesReady(batch ? "lifecycle_cancel" : null);
   const employmentTypes = empTypes.size > 0 ? [...empTypes].sort() : undefined;
@@ -79,6 +80,7 @@ export function useRosterScreen() {
       sort,
       employmentTypes,
       chosung: activeChosung ?? undefined,
+      asOf,
     },
     soonDays,
     !contractWindow.isPending,
@@ -96,6 +98,11 @@ export function useRosterScreen() {
     if (sel.kind === "all") setSel(NO_SELECTION);
     setRecorded(undefined);
     setActiveChosungState(next);
+  };
+  const setAsOf = (next: string | undefined) => {
+    if (sel.kind === "all") setSel(NO_SELECTION);
+    setRecorded(undefined);
+    setAsOfState(next && next !== today ? next : undefined);
   };
 
   const setFilter = (f: {
@@ -140,6 +147,7 @@ export function useRosterScreen() {
     setSel(NO_SELECTION);
     setEmpTypesState(new Set());
     setActiveChosungState(null);
+    setAsOfState(undefined);
     find("");
     setFilter({ status: "current", review: [], inProbation: false, addressMissing: false, unit: null, ids: null });
     focusSoon("people-title");
@@ -210,12 +218,13 @@ export function useRosterScreen() {
 
   const onRowFocus = (id: string) => remember(key, q, { row: id });
 
-  const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung);
-  const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || inProbation || addressMissing || empTypes.size > 0 || activeChosung);
+  const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
+  const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
   // People who share a name keep it as written: said once, and told apart by number, placement and dates.
   const sameName = q && r.rows.length > 1 && r.rows.every((e) => e.name === r.rows[0]!.name) ? r.rows.length : 0;
   return {
-    contractWindow, soonDays, search, navigate, today, status, review, inProbation, addressMissing, unit, ids,
+    contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate: asOf ?? today,
+    status, review, inProbation, addressMissing, unit, ids,
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated, full, expand, restore, unitTrigger, unitItems, selectedUnit,
     sort, q, exitView, setExitView, findSlot, setFindSlot, sel, setSel,

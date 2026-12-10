@@ -182,7 +182,7 @@ fn a_row_without_a_number_waits_for_the_operator_when_a_namesake_exists() {
 }
 
 #[test]
-fn a_new_person_needs_a_date_and_one_unit() {
+fn a_new_person_without_hire_date_is_admitted_with_data_health_flag() {
     let world = World::new(vec![]);
     let mut undated = row("a", Some("E-1"), "김일");
     undated.hire_date = None;
@@ -194,7 +194,11 @@ fn a_new_person_needs_a_date_and_one_unit() {
         &[undated, garbled, elsewhere.clone()],
         &Decisions::default(),
     );
-    assert_eq!(plan[0].refusal_code, Some("hire_date_required"));
+    assert_eq!(plan[0].outcome, "insert");
+    let admitted = plan[0].new_person.as_ref().unwrap();
+    assert_eq!(admitted.hire_date, None);
+    assert_eq!(admitted.status, "ACTIVE");
+    assert_eq!(admitted.data_health_flags, vec!["missing_hire_date"]);
     assert_eq!(
         (plan[1].refusal_code, plan[1].refusal_field),
         (Some("invalid_date"), Some("hire_date"))

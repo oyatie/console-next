@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- body
+additionalProperties: false
+properties:
+  body:
+    type: string
+    minLength: 1
+    maxLength: 2000

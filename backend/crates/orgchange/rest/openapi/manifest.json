@@ -14,6 +14,9 @@
     "/api/v1/approvals": [
       "get"
     ],
+    "/api/v1/approvals/bulk-decision": [
+      "post"
+    ],
     "/api/v1/approvals/{id}": [
       "get"
     ],
@@ -130,6 +133,7 @@
       "post"
     ],
     "/api/v1/employees/lifecycle-events/bulk": [
+      "get",
       "post"
     ],
     "/api/v1/employees/lifecycle-events/bulk/jobs/{job_id}": [
@@ -431,6 +435,8 @@
     "AppointmentNoticeLine",
     "AppointmentNoticePage",
     "AppointmentNoticeSummary",
+    "ApprovalBulkDecisionRequest",
+    "ApprovalBulkDecisionResponse",
     "ApprovalDecisionReceipt",
     "ApprovalDecisionRequest",
     "ApprovalDocument",
@@ -652,6 +658,7 @@
     "ActorKind",
     "AddressSource",
     "AuditLastChange",
+    "BulkLifecycleBatchPage",
     "Date",
     "EndOffer",
     "ErrorBody",
