@@ -11750,7 +11750,7 @@ export interface paths {
         put?: never;
         /**
          * Decide one approval step
-         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. Refusals write no business state.
+         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. RETURNED returns 409 feature_not_released until returns are released, 422 approval_return_not_allowed when the tenant policy forbids returns, and 422 reason_code_required without a reason code. With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns 428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey. Refusals write no business state.
          */
         post: operations["decideOrgChangeApprovalStep"];
         delete?: never;
@@ -17805,7 +17805,7 @@ export interface components {
             delegator_name: string | null;
             delegate_user_id: components["schemas"]["Uuid"];
             delegate_name: string | null;
-            doc_classes: components["schemas"]["ApprovalDocClass"][] | null;
+            doc_classes: string[] | null;
             /** Format: date */
             valid_from: string;
             /** Format: date */
@@ -17994,9 +17994,11 @@ export interface components {
         };
         ApprovalPolicy: {
             id: components["schemas"]["Uuid"] | null;
-            doc_class: components["schemas"]["ApprovalDocClass"];
+            /** @description Grows with the product; a client ignores a value it does not know. */
+            doc_class: string;
             version: number;
-            due_mode: components["schemas"]["ApprovalDueMode"];
+            /** @description Grows with the product; a client ignores a value it does not know. */
+            due_mode: string;
             default_step_business_days: number;
             allow_return: boolean;
             allow_delegation: boolean;
@@ -18020,13 +18022,16 @@ export interface components {
         ApprovalPolicyStep: {
             id: components["schemas"]["Uuid"];
             step_order: number;
-            step_kind: components["schemas"]["ApprovalStepKind"];
-            resolver_kind: components["schemas"]["ApprovalResolverKind"];
+            /** @description Grows with the product; a client ignores a value it does not know. */
+            step_kind: string;
+            /** @description Grows with the product; a client ignores a value it does not know. */
+            resolver_kind: string;
             role_key: string | null;
             user_id: components["schemas"]["Uuid"] | null;
             business_days_override: number | null;
             allow_acting_head: boolean;
-            co_head_rule: components["schemas"]["CoHeadRule"];
+            /** @description Grows with the product; a client ignores a value it does not know. */
+            co_head_rule: string;
         };
         ApprovalPolicyStepInput: {
             step_order: number;
@@ -28125,6 +28130,13 @@ export interface components {
             /** @enum {string} */
             decision: "APPROVED" | "REJECTED" | "RETURNED";
             memo?: string;
+            /** @description Required with RETURNED. An active approval_return reason code; a code that requires a note takes the note from memo. */
+            reason_code?: string;
+            /**
+             * @description The sole-holder path requires true, the decider's confirmation that they decide alone and the decision is reviewed later; otherwise 422 acknowledge_sole_holder.
+             * @default false
+             */
+            sole_holder_acknowledged: boolean;
         };
         OrgChangeDetail: components["schemas"]["OrgChangeSummary"] & {
             /** @description Opaque version derived from this request and its stored step decisions. Send as expected_version when deciding. */
@@ -60067,6 +60079,15 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+            /** @description The tenant requires a fresh passkey step-up for this approval (passkey_step_up_required). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             503: components["responses"]["ServiceUnavailable"];
         };
     };
