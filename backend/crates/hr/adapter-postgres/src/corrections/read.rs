@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! `GET /api/v1/employees/{id}/corrections`: field-level master-data correction ledger read.
 
+use console_hr_domain::profile::mask::RevealField;
 use console_kernel_core::KernelError;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
@@ -10,7 +11,7 @@ use sqlx::Row;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::authz::{authorize_hr_person, hr_may_person, hr_reach};
+use crate::authz::{authorize_hr_org_wide, authorize_hr_person, hr_may_person, hr_reach};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::metrics::record_hr_read;
 use crate::{HrError, HrService};
@@ -20,16 +21,87 @@ pub const DEFAULT_CORRECTIONS_PAGE: i64 = 50;
 /// Maximum number of correction rows per page.
 pub const MAX_CORRECTIONS_PAGE: i64 = 200;
 
-/// Fields holding restricted personal data or wages that non-managers cannot inspect.
-const SENSITIVE_FIELDS: &[&str] = &[
+/// Directory fields visible on `GET /employees/{id}` to any `EmployeeDirectoryRead` caller.
+const DIRECTORY_READ_FIELDS: &[&str] = &[
+    "name",
+    "employee_number",
+    "job",
+    "work_email",
+    "hire_date",
+    "exit_date",
+    "employment_type",
+    "position_id",
+    "position",
+    "worksite_name",
+    "worksite_address",
+    "grade_id",
+    "job_title_id",
+    "position_kind_id",
+    "job_id",
+    "job_family_id",
+];
+
+/// Personal and employment-fact fields whose dedicated reads require person-scoped
+/// `EmployeeDirectoryManage` (`employment_facts`, `personal_facts`, manager detail view).
+const PERSON_MANAGE_FIELDS: &[&str] = &[
+    "id_type",
     "base_pay",
     "pay_unit",
+    "probation_end_date",
     "phone",
     "birth_date",
-    "address",
+    "name_hanja",
+    "name_en",
+    "nationality",
     "personal_email",
     "emergency_contacts",
+    "photo",
+    "group_service_start_date",
+    "bank_account_registered",
 ];
+
+/// Worker-register fields whose dedicated read (`register_facts`) requires org-wide
+/// `EmployeeDirectoryManage`.
+const ORG_WIDE_MANAGE_FIELDS: &[&str] =
+    &["sex", "address", "careers", "exit_reason", "register_note"];
+
+/// Caller access tiers for the corrections ledger, keyed to each field's dedicated-read gate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CorrectionsReadAccess {
+    /// Holds `EmployeeDirectoryManage` over this employee.
+    pub person_manage: bool,
+    /// Holds org-wide `EmployeeDirectoryManage`.
+    pub org_wide_manage: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FieldGate {
+    DirectoryRead,
+    PersonManage,
+    OrgWideManage,
+}
+
+fn field_gate(field: &str) -> Option<FieldGate> {
+    if DIRECTORY_READ_FIELDS.contains(&field) {
+        Some(FieldGate::DirectoryRead)
+    } else if PERSON_MANAGE_FIELDS.contains(&field) {
+        Some(FieldGate::PersonManage)
+    } else if ORG_WIDE_MANAGE_FIELDS.contains(&field) {
+        Some(FieldGate::OrgWideManage)
+    } else {
+        None
+    }
+}
+
+fn mask_reveal_value(reveal: RevealField, value: Value) -> Value {
+    if value.is_null() {
+        return value;
+    }
+    let text = value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned);
+    Value::String(reveal.masked(&text))
+}
 
 #[derive(Debug, Default, Deserialize)]
 pub struct EmployeeCorrectionsQuery {
@@ -103,13 +175,30 @@ fn parse_page(
     Ok((limit, before))
 }
 
-fn redact_for_reader(mut item: EmployeeCorrectionItem) -> EmployeeCorrectionItem {
-    if SENSITIVE_FIELDS.contains(&item.field.as_str()) {
+/// Filters a correction entry against the caller's dedicated-read access tier.
+/// Any field outside the caller's allow-list (or unknown to the allow-list) is redacted;
+/// reveal-governed fields are served as their display masks.
+pub(crate) fn project_for_access(
+    mut item: EmployeeCorrectionItem,
+    access: CorrectionsReadAccess,
+) -> EmployeeCorrectionItem {
+    let allowed = match field_gate(&item.field) {
+        Some(FieldGate::DirectoryRead) => true,
+        Some(FieldGate::PersonManage) => access.person_manage,
+        Some(FieldGate::OrgWideManage) => access.person_manage && access.org_wide_manage,
+        None => false,
+    };
+    if !allowed {
         if item.before.is_some() {
             item.before = Some(json!(null));
         }
         item.after = json!(null);
         item.note = None;
+        return item;
+    }
+    if let Some(reveal) = RevealField::from_column(&item.field) {
+        item.before = item.before.map(|value| mask_reveal_value(reveal, value));
+        item.after = mask_reveal_value(reveal, item.after);
     }
     item
 }
@@ -129,13 +218,15 @@ impl HrService {
         let org_uuid = *org.as_uuid();
         let reader = principal.clone();
 
-        let (mut items, manager) = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
+        let (mut items, access) = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 authorize_hr_person(tx, &reader, Feature::EmployeeDirectoryRead, employee_id)
                     .await?;
-                let manager =
+                let person_manage =
                     hr_may_person(tx, &reader, Feature::EmployeeDirectoryManage, employee_id)
                         .await?;
+                let org_wide_manage = person_manage
+                    && authorize_hr_org_wide(&reader, Feature::EmployeeDirectoryManage).is_ok();
                 let exists: bool = sqlx::query_scalar(
                     "SELECT EXISTS (SELECT 1 FROM employees WHERE org_id = $1 AND id = $2)",
                 )
@@ -195,7 +286,11 @@ impl HrService {
                     me,
                     json!({ "surface": "corrections_ledger" }),
                 )?;
-                Ok(((items, manager), vec![event]))
+                let access = CorrectionsReadAccess {
+                    person_manage,
+                    org_wide_manage,
+                };
+                Ok(((items, access), vec![event]))
             })
         })
         .await?;
@@ -209,71 +304,14 @@ impl HrService {
         } else {
             None
         };
-        if !manager {
-            items = items.into_iter().map(redact_for_reader).collect();
-        }
+        items = items
+            .into_iter()
+            .map(|item| project_for_access(item, access))
+            .collect();
         Ok(EmployeeCorrectionPage { items, next_cursor })
     }
 }
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-    use super::*;
-
-    #[test]
-    fn cursor_round_trips_and_clamps_limits() {
-        let at = OffsetDateTime::from_unix_timestamp_nanos(1_790_000_000_555_000_000).unwrap();
-        let id = Uuid::from_u128(42);
-        let q = EmployeeCorrectionsQuery {
-            limit: Some(999),
-            cursor: Some(encode_corrections_cursor(at, id)),
-        };
-        let (limit, before) = parse_page(&q).unwrap();
-        assert_eq!(limit, MAX_CORRECTIONS_PAGE);
-        assert_eq!(before, Some((at, id)));
-
-        let bad = EmployeeCorrectionsQuery {
-            limit: None,
-            cursor: Some("malformed".into()),
-        };
-        assert!(parse_page(&bad).is_err());
-    }
-
-    #[test]
-    fn reader_redaction_clears_sensitive_fields_only() {
-        let at = OffsetDateTime::UNIX_EPOCH;
-        let base_pay = EmployeeCorrectionItem {
-            id: Uuid::nil(),
-            employee_id: Uuid::nil(),
-            field: "base_pay".into(),
-            before: Some(json!("3000000")),
-            after: json!("3500000"),
-            reason_code: "PAY_FIX".into(),
-            note: Some("private note".into()),
-            actor_id: Uuid::nil(),
-            actor_name: Some("HR".into()),
-            change_request_id: None,
-            review_required: false,
-            batch_id: None,
-            import_run_id: None,
-            recorded_at: at,
-        };
-        let redacted = redact_for_reader(base_pay);
-        assert_eq!(redacted.before, Some(json!(null)));
-        assert_eq!(redacted.after, json!(null));
-        assert_eq!(redacted.note, None);
-
-        let name = EmployeeCorrectionItem {
-            field: "name".into(),
-            before: Some(json!("Old")),
-            after: json!("New"),
-            note: Some("typo".into()),
-            ..redacted
-        };
-        let kept = redact_for_reader(name);
-        assert_eq!(kept.before, Some(json!("Old")));
-        assert_eq!(kept.after, json!("New"));
-        assert_eq!(kept.note.as_deref(), Some("typo"));
-    }
-}
+#[path = "read_tests.rs"]
+mod tests;
