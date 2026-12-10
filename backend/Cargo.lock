@@ -944,6 +944,7 @@ dependencies = [
  "console-platform-crypto",
  "console-platform-db",
  "console-platform-email",
+ "console-platform-excel",
  "console-platform-jobs",
  "console-platform-provisioning",
  "console-platform-push",
@@ -1068,6 +1069,7 @@ name = "console-attendance-rest"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "console-attendance-adapter-postgres",
  "console-attendance-application",
  "console-attendance-domain",
@@ -1075,6 +1077,7 @@ dependencies = [
  "console-kernel-core",
  "console-platform-auth",
  "console-platform-authz",
+ "console-platform-excel",
  "console-platform-request-context",
  "metrics",
  "serde",
@@ -3416,6 +3419,7 @@ dependencies = [
 name = "console-platform-excel"
 version = "0.1.0"
 dependencies = [
+ "calamine",
  "tempfile",
  "umya-spreadsheet",
 ]

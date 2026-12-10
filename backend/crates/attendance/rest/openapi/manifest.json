@@ -1,6 +1,9 @@
 {
   "source": "console-attendance-rest",
   "paths": {
+    "/api/v1/attendance/batches/import": [
+      "post"
+    ],
     "/api/v1/attendance/batches/{batch_id}/undo": [
       "post"
     ],
@@ -176,8 +179,12 @@
     "AttendancePatternList",
     "AttendancePersonMonth",
     "AttendancePlan",
+    "AttendancePlannedVsActual",
     "AttendancePreviewInput",
     "AttendancePublicHoliday",
+    "AttendancePunchBatchImportReceipt",
+    "AttendancePunchBatchImportRequest",
+    "AttendancePunchImportRowError",
     "AttendanceReasonInput",
     "AttendanceRecognition",
     "AttendanceRefusal",

@@ -120,6 +120,17 @@ export function MonthTab() {
       recognisedMinutes: serverSummary.recognised_minutes,
       outsideMinutes: serverSummary.outside_minutes,
       unapprovedMinutes: serverSummary.unapproved_minutes,
+      ...(serverSummary.scheduled_minutes !== undefined
+        ? {
+            hasPlannedVsActual: true,
+            scheduledMinutes: serverSummary.scheduled_minutes,
+            actualWorkedMinutes: serverSummary.recognised_minutes,
+            overtimeMinutes: serverSummary.overtime_minutes ?? local.overtimeMinutes,
+            nightMinutes: serverSummary.night_minutes ?? local.nightMinutes,
+            holidayMinutes: serverSummary.holiday_minutes ?? local.holidayMinutes,
+            varianceMinutes: serverSummary.variance_minutes ?? local.varianceMinutes,
+          }
+        : {}),
       blockingCount: serverSummary.blocking_count,
       decisionCount: serverSummary.decision_count,
       overtimePeopleCount: serverSummary.overtime_people_count,

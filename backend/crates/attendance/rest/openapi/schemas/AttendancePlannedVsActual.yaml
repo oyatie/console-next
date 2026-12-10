@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [scheduled_minutes, actual_worked_minutes, overtime_minutes, night_minutes, holiday_minutes, variance_minutes, source_provenance]
+properties:
+  scheduled_minutes: { type: integer }
+  actual_worked_minutes: { type: integer }
+  overtime_minutes: { type: integer }
+  night_minutes: { type: integer }
+  holiday_minutes: { type: integer }
+  variance_minutes: { type: integer }
+  source_provenance: { type: string }

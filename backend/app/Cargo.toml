@@ -262,6 +262,7 @@ console-docs-rest = { workspace = true, optional = true }
 console-platform-request-context = { workspace = true }
 console-platform-db = { workspace = true }
 console-platform-email = { workspace = true }
+console-platform-excel = { workspace = true }
 console-platform-jobs = { workspace = true }
 console-platform-provisioning = { path = "../crates/platform/provisioning" }
 console-platform-rest = { path = "../crates/platform/platform-rest" }

@@ -17,7 +17,7 @@ import type { SidePaneSpec } from "../../../ui/pane-grid/pane-grid-side";
 import type { Range } from "../../../ui/sheet-grid/range";
 import { treeQuery, type GridRow } from "../api";
 import { hours } from "../domain/day";
-import { duration } from "../domain/minutes";
+import { duration, signedDuration } from "../domain/minutes";
 import type { PageState } from "../domain/month-state";
 import { refusalText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
@@ -280,6 +280,25 @@ export function MonthConsoleView({
                 { key: "scheduled", label: t("attendanceRecords.card.scheduledDays"), value: t("attendanceRecords.card.days", { count: summary.scheduledDays }) },
                 { key: "holidays", label: t("attendance.monthConsole.summary.weekdayHolidays"), value: t("attendanceRecords.card.days", { count: summary.weekdayHolidays }) },
                 { key: "recognised", label: t("attendanceRecords.total.recognised"), value: summary.recognisedMinutes ? duration(summary.recognisedMinutes) : "–" },
+                ...(summary.hasPlannedVsActual
+                  ? [
+                      {
+                        key: "plannedVsActual",
+                        label: t("attendance.pva.summaryLabel"),
+                        value: t("attendance.pva.pair", {
+                          actual: duration(summary.actualWorkedMinutes),
+                          scheduled: duration(summary.scheduledMinutes),
+                        }),
+                        meta: t("attendance.pva.breakdown", {
+                          variance: signedDuration(summary.varianceMinutes),
+                          overtime: duration(summary.overtimeMinutes),
+                          night: duration(summary.nightMinutes),
+                          holiday: duration(summary.holidayMinutes),
+                        }),
+                        tone: (summary.varianceMinutes < 0 ? "warn" : undefined) as "warn" | undefined,
+                      },
+                    ]
+                  : []),
                 {
                   key: "outside",
                   label: t("attendanceRecords.total.approved"),

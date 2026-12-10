@@ -7,8 +7,11 @@
 //! T4.1 promotes the spike into a small descriptor-driven template-fill engine.
 
 use std::collections::BTreeSet;
-use std::fmt;
-use std::io::Cursor;
+use std::{fmt, io::Cursor};
+
+pub mod guard;
+mod reader;
+pub use reader::{WorkbookCaps, WorkbookReadError, WorkbookRow, read_first_sheet_bounded};
 
 /// Re-export the underlying spreadsheet engine so callers need not add it as a
 /// direct dependency.
@@ -619,8 +622,6 @@ fn write_cell(worksheet: &mut Worksheet, cell: &CellWrite, target_row: u32) {
         CellValue::Bool(value) => {
             target.set_value_bool(*value);
         }
-        CellValue::Blank => {
-            target.set_value("");
-        }
+        CellValue::Blank => _ = target.set_value(""),
     }
 }

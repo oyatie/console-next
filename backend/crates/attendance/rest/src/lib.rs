@@ -43,6 +43,8 @@ use week52::week52;
 mod auth;
 mod error;
 mod overtime;
+mod punch_import;
+mod punch_parse;
 mod records;
 mod schedule;
 use auth::{idempotency, principal};
@@ -98,6 +100,7 @@ pub const ATTENDANCE_ROUTE_PATHS: &[&str] = &[
     records::ENTRIES_PREVIEW_PATH,
     records::ENTRIES_PATH,
     records::BATCH_UNDO_PATH,
+    punch_import::BATCH_IMPORT_PATH,
     records::ENTRY_CORRECT_PATH,
     records::ENTRY_VOID_PATH,
 ];
@@ -146,8 +149,8 @@ fn record_read(surface: &'static str) {
 
 #[derive(Clone)]
 pub struct AttendanceRestState {
-    store: PgAttendanceStore,
-    jwt: Option<JwtVerifier>,
+    pub(crate) store: PgAttendanceStore,
+    pub(crate) jwt: Option<JwtVerifier>,
 }
 impl AttendanceRestState {
     #[must_use]
@@ -200,8 +203,9 @@ pub fn router(state: AttendanceRestState) -> Router {
             state.clone(),
             audit::read_refusal,
         ))
-        .with_state(state);
+        .with_state(state.clone());
     console_platform_request_context::with_request_context(r, verifier, pool)
+        .merge(punch_import::mounted_router(state))
 }
 
 fn require_for_branch(
@@ -1316,9 +1320,10 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            13 + 13 + 8 + 1,
-            "13 manager paths, 13 근무 일정 (ATT S1) and 8 근태 기록 paths (ATT S2) and one overtime decision resource; some host two operations"
+            13 + 13 + 9 + 1,
+            "13 manager paths, 13 schedule paths, 9 record/import paths, and 1 overtime decision resource"
         );
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_EXCEPTION_DETAIL_PATH));

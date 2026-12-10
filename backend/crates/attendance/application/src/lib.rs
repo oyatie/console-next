@@ -16,6 +16,7 @@ pub use week52::{Week52Limits, Week52Read, Week52Tone, validate_week52_start, we
 pub mod calendar;
 mod inputs;
 pub mod overtime;
+pub mod punch_import;
 pub mod records;
 pub mod records_read;
 pub mod schedule;
