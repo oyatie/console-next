@@ -5,7 +5,8 @@ import { t } from "@console/i18n";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
-import { ApiError, authzQuery, granted, myAccessQuery } from "../../reference/authz/api";
+import { ApiError, myAccessQuery } from "../../reference/authz/api";
+import { operationAccess } from "../../reference/authz/domain/operation-access";
 import { PeopleHead, type PeopleView } from "./ui/people-head";
 import { RosterPage } from "./ui/roster-page";
 import s from "./ui/roster.module.css";
@@ -96,35 +97,36 @@ function ConsoleTabGate({ tabs, need, children }: { tabs: ReactNode; need: Acces
   return <>{children}</>;
 }
 
-/** Employees (the roster) or accounts, with their existing server capability decisions. */
+/**
+ * Employees (the roster) or accounts, decided by the server's effective access read: the one the page's gate admitted
+ * the reader with, re-read on every open. The capability list cached at sign-in can predate a grant.
+ */
 export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
   const { view: asked, sel } = route.useSearch();
+  const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
-  const authz = useQuery(authzQuery);
-  const can = granted(authz.data?.capabilities);
-  // BW-22: a full directory read on any branches lists that reader's branches; a user manager without one has the
-  // accounts view only.
-  const directory = authz.isPending || can("employee_directory_read", "branch");
-  const scoped = !can("employee_directory_read", "all");
-  const view = directory ? (asked ?? "employees") : "accounts";
+  const access = useQuery(myAccessQuery);
+  const code = access.data ? accessRefusal(access.data, peopleAccess.roster) : null;
+  const manage = Boolean(access.data && accessRefusal(access.data, operationAccess["POST /api/v1/employees"]) === null);
+  const view = asked ?? "employees";
   const onView = (v: PeopleView) => void navigate({ search: (prev) => ({ ...prev, view: v === "accounts" ? v : undefined, sel: undefined, sel2: undefined }), replace: true });
-  const head = (actions?: ReactNode, available = true) => <PeopleHead view={view} directory={directory && available} onView={onView}>{actions}</PeopleHead>;
+  const head = (actions?: ReactNode, available = true) => <PeopleHead view={view} directory={available} onView={onView}>{actions}</PeopleHead>;
   // Not before the permissions land (a fresh load): the roster's select column and its commands would appear
   // after its rows and push every column aside.
-  const denied = authz.isSuccess && !directory && !can("user_manage");
-  const state = denied ? { ...authz, error: new ApiError(403, "access_denied", "", [], undefined, false) } : authz;
+  const reference = access.error instanceof ApiError ? access.error.operationId : undefined;
+  const state = code ? { ...access, error: new ApiError(403, code, "", [], reference, false) } : access;
   return (
     <>
       {tabs && (state.isPending || state.error) ? tabs : null}
-      <QueryState q={state} layout="list">{() => {
-      const switcher = directory && (
+      <QueryState q={state} layout="list" need={peopleAccess.roster}>{() => {
+      const switcher = (
         <div role="group" aria-label={t("people.tabs")} className="row">
           {(["employees", "accounts"] as const).map((v) => (
             <ToggleButton key={v} pressed={view === v} onClick={() => onView(v)}>{t(v === "employees" ? "people.tab.employees" : "people.tab.accounts")}</ToggleButton>
           ))}
         </div>
       );
-      if (view === "employees") return <Directory manage={can("employee_directory_manage", "all")} scoped={scoped} switcher={switcher} tabs={tabs} />;
+      if (view === "employees") return <Directory manage={manage} switcher={switcher} tabs={tabs} />;
       return <div className="page"><Accounts head={(available, search) => head(search, available)} sel={sel} /></div>;
       }}</QueryState>
     </>
