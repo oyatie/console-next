@@ -94,23 +94,23 @@ pub async fn integrity_module_enabled_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
 ) -> Result<bool, sqlx::Error> {
-    let enrolled: Option<bool> = sqlx::query_scalar(
-        "SELECT enabled FROM tenant_module_enrollments \
+    let enrollment: Option<(bool, OffsetDateTime)> = sqlx::query_as(
+        "SELECT enabled, now() FROM tenant_module_enrollments \
          WHERE org_id = $1 AND module_key = 'integrity' \
          ORDER BY revision DESC LIMIT 1",
     )
     .bind(*org.as_uuid())
     .fetch_optional(tx.as_mut())
     .await?;
-    if enrolled != Some(true) {
+    let Some((true, as_of)) = enrollment else {
         return Ok(false);
-    }
+    };
     let settings = crate::settings_read::resolve_in_tx(
         tx.as_mut(),
         org,
         &[crate::settings_read::SettingKey::ModuleIntegrityEnabled],
         None,
-        OffsetDateTime::now_utc(),
+        as_of,
     )
     .await
     .map_err(|err| sqlx::Error::Protocol(format!("integrity module setting read failed: {err}")))?;
