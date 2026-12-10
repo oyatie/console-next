@@ -94,8 +94,12 @@ fn parse_work_date(raw: &str) -> Option<Date> {
 }
 
 /// Parses `HH:MM`, `HH:MM:SS`, `YYYY-MM-DD HH:MM[:SS]`, or RFC3339 timestamps into
-/// integer KST minutes relative to `work_date` (`0..=2880`).
-pub(crate) fn parse_kst_minutes(raw: &str, work_date: Date, is_out: bool) -> Option<u16> {
+/// `(kst_minutes_from_work_date_midnight, has_explicit_date_or_offset)`.
+pub(crate) fn parse_kst_minutes_detail(
+    raw: &str,
+    work_date: Date,
+    is_out: bool,
+) -> Option<(u16, bool)> {
     let s = raw.trim();
     if s.is_empty() {
         return None;
@@ -106,10 +110,13 @@ pub(crate) fn parse_kst_minutes(raw: &str, work_date: Date, is_out: bool) -> Opt
         let mins = (0..=1)
             .contains(&diff)
             .then_some(diff * 1440 + i64::from(local.hour()) * 60 + i64::from(local.minute()))?;
-        return u16::try_from(mins).ok().filter(|&m| m <= 2880);
+        return u16::try_from(mins)
+            .ok()
+            .filter(|&m| m <= 2880)
+            .map(|m| (m, true));
     }
 
-    let (mut day_offset, mut time_part) = (0i64, s);
+    let (mut day_offset, mut time_part, mut has_explicit_date) = (0i64, s, false);
     if let Some((d, rest)) = s
         .split_once([' ', 'T'])
         .and_then(|(date_part, rest)| Some((parse_work_date(date_part)?, rest)))
@@ -118,6 +125,7 @@ pub(crate) fn parse_kst_minutes(raw: &str, work_date: Date, is_out: bool) -> Opt
         if !(0..=1).contains(&day_offset) {
             return None;
         }
+        has_explicit_date = true;
         time_part = rest;
     }
 
@@ -135,7 +143,8 @@ pub(crate) fn parse_kst_minutes(raw: &str, work_date: Date, is_out: bool) -> Opt
     } else {
         return None;
     };
-    (total <= 2880).then_some(total)
+    let explicit = has_explicit_date || next_day_flag || hour >= 24;
+    (total <= 2880).then_some((total, explicit))
 }
 
 fn parse_data_row(
@@ -174,8 +183,8 @@ fn parse_data_row(
     }
     let work_date = parse_work_date(cell(cols.work_date))
         .ok_or_else(|| fail("invalid_work_date", "work_date must be YYYY-MM-DD"))?;
-    let clock_in_minutes =
-        parse_kst_minutes(cell(cols.clock_in), work_date, false).ok_or_else(|| {
+    let (clock_in_minutes, _) = parse_kst_minutes_detail(cell(cols.clock_in), work_date, false)
+        .ok_or_else(|| {
             fail(
                 "invalid_clock_in",
                 "clock_in must be HH:MM or KST ISO timestamp",
@@ -184,13 +193,20 @@ fn parse_data_row(
     let clock_out_minutes = match cell(cols.clock_out) {
         "" => None,
         out_raw => {
-            let mut out = parse_kst_minutes(out_raw, work_date, true).ok_or_else(|| {
-                fail(
-                    "invalid_clock_out",
-                    "clock_out must be HH:MM or KST ISO timestamp",
-                )
-            })?;
+            let (mut out, explicit_out) = parse_kst_minutes_detail(out_raw, work_date, true)
+                .ok_or_else(|| {
+                    fail(
+                        "invalid_clock_out",
+                        "clock_out must be HH:MM or KST ISO timestamp",
+                    )
+                })?;
             if out <= clock_in_minutes {
+                if explicit_out {
+                    return Err(fail(
+                        "invalid_clock_out",
+                        "clock_out must be after clock_in when an explicit date or offset is given",
+                    ));
+                }
                 out = out.saturating_add(1440);
             }
             if out > 2880 || out <= clock_in_minutes {
@@ -279,121 +295,5 @@ pub(crate) fn parse_punch_bytes(
 }
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-    use super::*;
-    use console_platform_excel::umya_spreadsheet;
-    use time::macros::date;
-
-    #[test]
-    fn parses_csv_with_kst_timestamps_and_overnight_shift() {
-        let csv = "employee_number,work_date,clock_in,clock_out\n\
-                   E-101,2026-10-15,09:05,18:20\n\
-                   E-102,2026-10-15,2026-10-15T22:00:00+09:00,2026-10-16T06:00:00+09:00\n\
-                   E-103,2026-10-15,08:50,\n";
-        let (rows, errs) = parse_punch_bytes("punches.csv", csv.as_bytes()).unwrap();
-        assert!(errs.is_empty());
-        assert_eq!(rows.len(), 3);
-        assert_eq!(rows[0].row_number, 2);
-        assert_eq!(rows[0].clock_in_minutes, 545);
-        assert_eq!(rows[0].clock_out_minutes, Some(1100));
-        assert_eq!(rows[1].row_number, 3);
-        assert_eq!(rows[1].work_date, date!(2026 - 10 - 15));
-        assert_eq!(rows[1].clock_in_minutes, 1320);
-        assert_eq!(rows[1].clock_out_minutes, Some(1800));
-        assert_eq!(rows[2].row_number, 4);
-        assert_eq!(rows[2].clock_in_minutes, 530);
-        assert_eq!(rows[2].clock_out_minutes, None);
-    }
-
-    #[test]
-    fn blank_line_csv_preserves_exact_1_based_physical_line_numbers() {
-        let csv = "\n\
-                   employee_number,work_date,clock_in,clock_out\n\
-                   \n\
-                   E-101,2026-10-15,09:00,18:00\n\
-                   \n\
-                   E-102,not-a-date,09:00,18:00\n";
-        let (rows, errs) = parse_punch_bytes("spaced.csv", csv.as_bytes()).unwrap();
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].row_number, 4);
-        assert_eq!(errs.len(), 1);
-        assert_eq!(errs[0].row_number, 6);
-        assert_eq!(errs[0].source_rows, vec![6]);
-        assert_eq!(errs[0].code, "invalid_work_date");
-    }
-
-    #[test]
-    fn rejects_wide_csv_lines_and_oversized_files() {
-        let wide_header = format!(
-            "employee_number,work_date,clock_in{}",
-            ",x".repeat(MAX_IMPORT_COLS)
-        );
-        let err = parse_punch_bytes("wide.csv", wide_header.as_bytes()).unwrap_err();
-        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(err.code, excel_codes::GRID_TOO_LARGE);
-
-        let oversized = vec![b'a'; MAX_IMPORT_BYTES + 1];
-        let err = parse_punch_bytes("huge.csv", &oversized).unwrap_err();
-        assert_eq!(err.status, StatusCode::PAYLOAD_TOO_LARGE);
-        assert_eq!(err.code, "payload_too_large");
-        assert!(err.message.contains("8 MiB"));
-    }
-
-    #[test]
-    fn parses_xlsx_workbook_bytes_via_bounded_streaming_reader() {
-        let mut book = umya_spreadsheet::new_file();
-        let sheet = book.sheet_mut(0).unwrap();
-        let data = [
-            ["employee_number", "work_date", "clock_in", "clock_out"],
-            ["E-201", "2026-10-16", "09:00", "19:30"],
-        ];
-        for (r, row) in data.iter().enumerate() {
-            for (c, val) in row.iter().enumerate() {
-                sheet
-                    .cell_mut((u32::try_from(c + 1).unwrap(), u32::try_from(r + 1).unwrap()))
-                    .set_value_string(*val);
-            }
-        }
-        let mut bytes = Vec::new();
-        umya_spreadsheet::writer::xlsx::write_writer(&book, &mut bytes).unwrap();
-        let (rows, errs) = parse_punch_bytes("device.xlsx", &bytes).unwrap();
-        assert!(errs.is_empty());
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].row_number, 2);
-        assert_eq!(rows[0].employee_number.as_deref(), Some("E-201"));
-        assert_eq!(rows[0].clock_in_minutes, 540);
-        assert_eq!(rows[0].clock_out_minutes, Some(1170));
-    }
-
-    #[test]
-    fn rejects_ole2_protected_workbook_with_stable_code() {
-        let mut ole2 = OLE2_MAGIC.to_vec();
-        ole2.extend_from_slice(&[0u8; 32]);
-        let err = parse_punch_bytes("locked.xlsx", &ole2).unwrap_err();
-        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(err.code, excel_codes::PROTECTED);
-    }
-
-    #[test]
-    fn rejects_aliased_and_non_canonical_headers() {
-        let aliased_cases = [
-            "empno,date,in_time,out_time\nE-101,2026-10-15,09:00,18:00\n",
-            "emp_id,work_date,clock_in,clock_out\n00000000-0000-0000-0000-000000000001,2026-10-15,09:00,18:00\n",
-            "사번,근무일,출근시각,퇴근시각\nE-101,2026-10-15,09:00,18:00\n",
-            "Employee_Number,Work_Date,Clock_In,Clock_Out\nE-101,2026-10-15,09:00,18:00\n",
-            "employee number,work date,clock in,clock out\nE-101,2026-10-15,09:00,18:00\n",
-        ];
-        for csv in aliased_cases {
-            let err = parse_punch_bytes("aliased.csv", csv.as_bytes()).unwrap_err();
-            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
-            assert_eq!(err.code, "validation");
-        }
-
-        let bom_canonical =
-            "\u{feff}employee_number,work_date,clock_in,clock_out\nE-101,2026-10-15,09:00,18:00\n";
-        let (rows, errs) = parse_punch_bytes("canonical.csv", bom_canonical.as_bytes()).unwrap();
-        assert!(errs.is_empty());
-        assert_eq!(rows.len(), 1);
-    }
-}
+#[path = "punch_parse_tests.rs"]
+mod tests;
