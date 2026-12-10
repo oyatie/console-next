@@ -56,8 +56,7 @@ pub use audit_tx::{
 pub use code_issuance::issue_code;
 pub use error::{DbError, watch_pool_timeouts};
 pub use governance_finding::{
-    OpenFinding, run_best_effort_finding_tx, upsert_open_finding_best_effort_tx,
-    upsert_open_finding_tx,
+    OpenFinding, integrity_module_enabled_in_tx, run_best_effort_finding_tx, upsert_open_finding_tx,
 };
 pub use period_lock::{
     PERIOD_LOCKED, PeriodLockDomain, assert_employee_payroll_period_open, assert_period_open,

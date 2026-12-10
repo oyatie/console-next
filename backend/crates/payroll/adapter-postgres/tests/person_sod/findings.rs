@@ -7,6 +7,7 @@ async fn decider_own_payroll_line_raises_finding_and_finding_failure_never_block
 ) {
     let org = OrgId::from_uuid(Uuid::new_v4());
     let maker = seed_org_and_super_admin(&pool, *org.as_uuid(), "payroll-own-line").await;
+    enroll_integrity(&pool, org).await;
     let (maker_emp, _) = person_fixtures::bind_user_to_distinct_person(&pool, maker).await;
     let approver = seed_active_user(&pool, *org.as_uuid(), "ADMIN", "approver").await;
     let (approver_emp, approver_person) =
@@ -119,4 +120,23 @@ async fn decider_own_payroll_line_raises_finding_and_finding_failure_never_block
     approve(read_fail_run).await;
     assert_eq!(snapshot(&pool, read_fail_run).await.0["status"], "APPROVED");
     assert_eq!(finding_count(read_fail_run).await, 0);
+
+    // Tenant opted out via module.integrity.enabled = false writes zero findings.
+    sqlx::raw_sql("GRANT SELECT ON payroll_run_exceptions TO console_rt;")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO tenant_setting_overrides (org_id, key, value, set_by, reason_code) \
+         VALUES ($1, 'module.integrity.enabled', 'false'::jsonb, $2, 'TEST')",
+    )
+    .bind(org.as_uuid())
+    .bind(maker.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let optout_run = seed_run("2026-10-01", approver_emp, "opt-out").await;
+    approve(optout_run).await;
+    assert_eq!(snapshot(&pool, optout_run).await.0["status"], "APPROVED");
+    assert_eq!(finding_count(optout_run).await, 0);
 }

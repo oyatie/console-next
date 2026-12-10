@@ -129,6 +129,10 @@ pub(crate) async fn record_if_self_prepared(
         &entity_id,
         |sp| {
             Box::pin(async move {
+                let org = OrgId::from_uuid(org_id);
+                if !console_platform_db::integrity_module_enabled_in_tx(sp, org).await? {
+                    return Ok(());
+                }
                 let created_by_self = same_actor_or_person(sp, org_id, actor, created_by).await?;
                 let attested_close_by_self =
                     same_actor_or_person(sp, org_id, actor, attested_by).await?;

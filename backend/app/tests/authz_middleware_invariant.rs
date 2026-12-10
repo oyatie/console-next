@@ -16,7 +16,7 @@ use axum::body::Body;
 use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router};
 use console_kernel_core::{BranchScope, OrgId, UserId};
 use console_platform_authz::{Principal, Role};
-use http::{Request, StatusCode};
+use http::{Method, Request, StatusCode};
 use p256::ecdsa::SigningKey;
 use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
@@ -26,41 +26,59 @@ use tower::ServiceExt;
 /// Authenticated endpoints that verify bearer tokens inside the handler (NOT via
 /// `Extension<Principal>`) so Axum's `Json<T>` or `WebSocketUpgrade` extractor
 /// rejects an empty `{}`/non-WS probe with 422/400 before the handler runs.
-/// None of these live in an `Extension<Principal>` crate.
-const EXTRACTOR_FIRST_NON_PRINCIPAL_PATHS: &[(&str, StatusCode)] = &[
+/// Keyed by `(Method, path, StatusCode)`. None live in an `Extension<Principal>` crate.
+const EXTRACTOR_FIRST_NON_PRINCIPAL_PATHS: &[(Method, &str, StatusCode)] = &[
     (
+        Method::POST,
         "/api/v1/auth/admin/credential-reset",
         StatusCode::UNPROCESSABLE_ENTITY,
     ),
     (
+        Method::POST,
         "/api/v1/auth/admin/otp/issue",
         StatusCode::UNPROCESSABLE_ENTITY,
     ),
     (
+        Method::POST,
         "/api/v1/auth/device-login/approve",
         StatusCode::UNPROCESSABLE_ENTITY,
     ),
     (
+        Method::POST,
         "/api/v1/auth/device-login/approve-session",
         StatusCode::UNPROCESSABLE_ENTITY,
     ),
     (
+        Method::POST,
+        "/api/v1/auth/passkey/register/finish",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    (
+        Method::POST,
         "/api/v1/auth/passkey/step-up/start",
         StatusCode::UNPROCESSABLE_ENTITY,
     ),
     (
+        Method::POST,
         "/api/v1/auth/privacy-consent/accept",
         StatusCode::UNPROCESSABLE_ENTITY,
     ),
     (
+        Method::PUT,
+        "/api/v1/auth/recovery/contact",
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ),
+    (
+        Method::POST,
         "/api/v1/group-admin/tenant-context",
         StatusCode::UNPROCESSABLE_ENTITY,
     ),
     (
+        Method::POST,
         "/api/v1/group-admin/tenant-context/exit",
         StatusCode::UNPROCESSABLE_ENTITY,
     ),
-    ("/api/v1/ws", StatusCode::BAD_REQUEST),
+    (Method::GET, "/api/v1/ws", StatusCode::BAD_REQUEST),
 ];
 
 #[test]
@@ -211,18 +229,34 @@ async fn every_non_public_route_rejects_unauthenticated_and_forged_principal_req
         "expected full OpenAPI route sweep (>= 900 ops), got {}",
         ops.len()
     );
+    for (method, path) in openapi_ops::PUBLIC_OPERATIONS {
+        let op = ops
+            .iter()
+            .find(|op| op.method == *method && op.path == *path)
+            .unwrap_or_else(|| {
+                panic!("PUBLIC_OPERATIONS entry {method} {path} is not present in OpenAPI")
+            });
+        assert!(
+            !op.requires_bearer_auth,
+            "PUBLIC_OPERATIONS entry {method} {path} declares bearerAuth in OpenAPI"
+        );
+    }
 
     let mut rejected_401 = 0_usize;
     let mut violations = Vec::new();
-    for (method, template) in ops {
-        if openapi_ops::PUBLIC_PATHS.contains(&template.as_str()) {
+    for op in ops {
+        let (method, template) = (op.method, op.path);
+        if openapi_ops::PUBLIC_OPERATIONS
+            .iter()
+            .any(|(m, p)| *m == method && *p == template.as_str())
+        {
             continue;
         }
         let uri = openapi_ops::materialize_path(&template);
         let expected_extractor_reject = EXTRACTOR_FIRST_NON_PRINCIPAL_PATHS
             .iter()
-            .find(|(p, _)| *p == template.as_str())
-            .map(|(_, code)| *code);
+            .find(|(m, p, _)| *m == method && *p == template.as_str())
+            .map(|(_, _, code)| *code);
         for with_forged in [false, true] {
             let mut req = Request::builder()
                 .method(method.clone())
@@ -251,7 +285,7 @@ async fn every_non_public_route_rejects_unauthenticated_and_forged_principal_req
 
     assert!(
         violations.is_empty(),
-        "non-public routes bypassed 401 auth rejection ({} violation(s)):\n{}",
+        "non-public routes did not answer 401 ({} violation(s)):\n{}",
         violations.len(),
         violations.join("\n")
     );

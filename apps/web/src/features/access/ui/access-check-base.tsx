@@ -169,7 +169,7 @@ export function AccessCheckBaseWorkspace() {
                   setAction(v as StandardAction);
                   clearVerdicts();
                 }}
-                options={STANDARD_ACTIONS.map((a) => ({ id: a, label: a }))}
+                options={STANDARD_ACTIONS.map((a) => ({ id: a, label: t(`accessCheck.action.${a}`) }))}
               />
             </div>
           </Card>
@@ -205,7 +205,7 @@ export function AccessCheckBaseWorkspace() {
                 rowId={(r) => r.action}
                 density="compact"
                 columns={[
-                  { header: t("accessCheck.action"), card: "title", cell: (r) => r.action },
+                  { header: t("accessCheck.action"), card: "title", cell: (r) => t(`accessCheck.action.${r.action}`) },
                   {
                     header: t("accessCheck.resultTitle"),
                     card: "status",

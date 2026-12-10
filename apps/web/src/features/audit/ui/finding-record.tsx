@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { useReleaseToggle } from "../../../lib/release-toggles";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useServedCapability } from "../../../reference/authz/ui/use-documents-served";
@@ -18,7 +17,7 @@ import { findingCode } from "../present";
 const outcomes = ["REVIEWED", "DISMISSED", "ESCALATED"] as const;
 
 export function FindingRecord({ row }: { row: Finding }) {
-  const allowed = useReleaseToggle("integrity-findings") && useServedCapability("served_integrity_triage");
+  const allowed = useServedCapability("served_integrity_triage");
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<Triage["status"] | "">("");
   const [memo, setMemo] = useState("");

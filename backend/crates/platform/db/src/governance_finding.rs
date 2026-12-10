@@ -85,6 +85,44 @@ pub async fn upsert_open_finding_tx(
     Ok(())
 }
 
+/// Check inside an already-armed tenant transaction (or savepoint) whether the
+/// tenant is enrolled in the `integrity` release module and has not opted out
+/// via `module.integrity.enabled`. Mirrors `TenantModule::Integrity` so
+/// self-approval detectors perform zero detection queries and write zero
+/// findings for tenants that have not enabled integrity review.
+pub async fn integrity_module_enabled_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+) -> Result<bool, sqlx::Error> {
+    let enrollment: Option<(bool, OffsetDateTime)> = sqlx::query_as(
+        "SELECT enabled, now() FROM tenant_module_enrollments \
+         WHERE org_id = $1 AND module_key = 'integrity' \
+         ORDER BY revision DESC LIMIT 1",
+    )
+    .bind(*org.as_uuid())
+    .fetch_optional(tx.as_mut())
+    .await?;
+    let Some((true, as_of)) = enrollment else {
+        return Ok(false);
+    };
+    let settings = crate::settings_read::resolve_in_tx(
+        tx.as_mut(),
+        org,
+        &[crate::settings_read::SettingKey::ModuleIntegrityEnabled],
+        None,
+        as_of,
+    )
+    .await
+    .map_err(|err| sqlx::Error::Protocol(format!("integrity module setting read failed: {err}")))?;
+    Ok(matches!(
+        settings
+            .get(&crate::settings_read::SettingKey::ModuleIntegrityEnabled)
+            .and_then(|res| res.as_ref().ok())
+            .map(|resolved| resolved.value),
+        Some(crate::settings_read::SettingValue::Bool(true))
+    ))
+}
+
 /// Run best-effort governance finding detection reads and upsert inside a
 /// PostgreSQL `SAVEPOINT` so neither detection reads nor the finding write can
 /// ever refuse, abort, or fail the enclosing decision transaction.
@@ -142,56 +180,4 @@ pub async fn run_best_effort_finding_tx<F>(
             );
         }
     }
-}
-
-/// Best-effort variant of [`upsert_open_finding_tx`] isolated inside a
-/// PostgreSQL `SAVEPOINT` so a finding write can never refuse or fail the
-/// enclosing decision transaction. Callers that also perform detection reads
-/// should use [`run_best_effort_finding_tx`] so both reads and writes run
-/// inside the same savepoint.
-pub async fn upsert_open_finding_best_effort_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    finding: OpenFinding<'_>,
-) -> Result<(), sqlx::Error> {
-    let detector_id = finding.detector_id;
-    let entity_type = finding.entity_type;
-    let entity_id = finding.entity_id;
-    let mut savepoint = match tx.begin().await {
-        Ok(sp) => sp,
-        Err(err) => {
-            tracing::warn!(
-                %err,
-                detector_id,
-                entity_type,
-                entity_id,
-                "failed to open governance_findings savepoint; decision proceeds"
-            );
-            return Ok(());
-        }
-    };
-    match upsert_open_finding_tx(&mut savepoint, org, finding).await {
-        Ok(()) => {
-            if let Err(err) = savepoint.commit().await {
-                tracing::warn!(
-                    %err,
-                    detector_id,
-                    entity_type,
-                    entity_id,
-                    "failed to release governance_findings savepoint; decision proceeds"
-                );
-            }
-        }
-        Err(err) => {
-            let _ = savepoint.rollback().await;
-            tracing::warn!(
-                %err,
-                detector_id,
-                entity_type,
-                entity_id,
-                "governance_findings upsert failed; rolled back savepoint so decision commits"
-            );
-        }
-    }
-    Ok(())
 }

@@ -130,6 +130,17 @@ async fn unbound_maker_or_checker_has_its_own_refusal(pool: PgPool) {
     }
 }
 
+async fn enroll_integrity(pool: &PgPool, org: OrgId) {
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \
+         VALUES ($1, 'integrity', true, 'test-integrity') ON CONFLICT DO NOTHING",
+    )
+    .bind(org.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn self_prepared_payroll_approval_raises_idempotent_finding(pool: PgPool) {
     let org = OrgId::from_uuid(Uuid::new_v4());
@@ -138,6 +149,47 @@ async fn self_prepared_payroll_approval_raises_idempotent_finding(pool: PgPool) 
     person_fixtures::bind_user_to_distinct_person(&pool, creator_approver).await;
     let submitter = seed_active_user(&pool, *org.as_uuid(), "ADMIN", "submitter").await;
     person_fixtures::bind_user_to_distinct_person(&pool, submitter).await;
+    let rt = runtime_role_pool(&pool).await;
+
+    // Unenrolled tenant: self-prepared approval commits with zero findings.
+    let unenrolled_run: Uuid = sqlx::query_scalar(
+        "INSERT INTO payroll_draft_runs (org_id,period_start,period_end,source_label,status,created_by,submitted_by) \
+         VALUES ($1,'2026-03-01','2026-03-31',$2,'SUBMITTED',$3,$4) RETURNING id",
+    )
+    .bind(org.as_uuid())
+    .bind(Uuid::new_v4().to_string())
+    .bind(creator_approver.as_uuid())
+    .bind(submitter.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut tx = rt.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org',$1,true)")
+        .bind(org.to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    decide_run_in_tx(
+        &mut tx,
+        unenrolled_run,
+        *creator_approver.as_uuid(),
+        "APPROVE",
+        None,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let unenrolled_findings: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM governance_findings WHERE org_id=$1 AND entity_id=$2",
+    )
+    .bind(org.as_uuid())
+    .bind(unenrolled_run.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unenrolled_findings, 0);
+
+    enroll_integrity(&pool, org).await;
     let run: Uuid = sqlx::query_scalar(
         "INSERT INTO payroll_draft_runs (org_id,period_start,period_end,source_label,status,created_by,submitted_by) \
          VALUES ($1,'2026-04-01','2026-04-30',$2,'SUBMITTED',$3,$4) RETURNING id",
@@ -150,7 +202,6 @@ async fn self_prepared_payroll_approval_raises_idempotent_finding(pool: PgPool) 
     .await
     .unwrap();
 
-    let rt = runtime_role_pool(&pool).await;
     let mut tx = rt.begin().await.unwrap();
     sqlx::query("SELECT set_config('app.current_org',$1,true)")
         .bind(org.to_string())
