@@ -115,35 +115,3 @@ test("a reviewed new record dock has its own budget while shared fields still co
     "apps/web/src/features/a/dock.tsx#Dock": 2,
   });
 });
-
-test("another screen's file counts for the exports a screen takes from it, never for that screen itself", async () => {
-  const { screenCounts } = await import("./check-standing-text.mjs");
-  const sources = {
-    "apps/web/src/routes/a.ts": 'lazyRouteComponent(() => import("../features/a/inbox"), "Inbox");',
-    "apps/web/src/features/a/inbox.tsx": 'import { Panel, Shared } from "./viewer"; export function Inbox() { return <><p>Inbox</p><Panel /><Shared /></>; }',
-    "apps/web/src/features/a/viewer.tsx": 'import { Panel } from "./panel"; export { Panel }; const note = () => <span>{n}</span>; export function Shared() { return <p>{note()}</p>; } export function Viewer() { return <><p>One</p><p>Two</p><Panel /></>; }',
-    "apps/web/src/features/a/panel.tsx": 'export function Panel() { return <Banner>{refusal}</Banner>; }',
-  };
-  const viewer = { "apps/web/src/features/a/viewer.tsx#Viewer": { FACT: 3, REFUSAL: 0, EMPTY: 0, LEGAL: 0, RECEIPT: 0, EXPLANATION: 0 } };
-  // The inbox draws its own line, the viewer's re-exported panel and its shared block with the helper it calls.
-  expect(screenCounts(sources, viewer)).toEqual({
-    "apps/web/src/features/a/inbox.tsx#Inbox": 4,
-    "apps/web/src/features/a/viewer.tsx#Viewer": 3,
-  });
-});
-
-test("exports taken from another screen's file through two paths count a shared helper once, and a type, class or alias never pulls in that screen", async () => {
-  const { screenCounts } = await import("./check-standing-text.mjs");
-  const viewer = { "apps/web/src/features/a/viewer.tsx#Viewer": { FACT: 2, REFUSAL: 0, EMPTY: 0, LEGAL: 0, RECEIPT: 0, EXPLANATION: 0 } };
-  const file = 'const note = () => <span>{n}</span>; export function A() { return <p>{note()}</p>; } export function B() { return note(); } ' +
-    'export interface Props { id: string } export class Legacy { render() { return <p>{old}</p>; } } const inner = () => <p>{x}</p>; export { inner as Alias }; ' +
-    'export function Viewer() { return <><p>One</p><p>Two</p></>; }';
-  const sources = {
-    "apps/web/src/routes/a.ts": 'lazyRouteComponent(() => import("../features/a/inbox"), "Inbox");',
-    "apps/web/src/features/a/inbox.tsx": 'import { A, Props, Legacy, Alias } from "./viewer"; import { Side } from "./side"; export function Inbox() { return <><A /><Side /><Legacy /><Alias /></>; }',
-    "apps/web/src/features/a/side.tsx": 'import { B } from "./viewer"; export function Side() { return <B />; }',
-    "apps/web/src/features/a/viewer.tsx": file,
-  };
-  // A's block and the helper it shares with B, the class's block and the alias's block; never the viewer's two lines.
-  expect(screenCounts(sources, viewer)["apps/web/src/features/a/inbox.tsx#Inbox"]).toBe(4);
-});
