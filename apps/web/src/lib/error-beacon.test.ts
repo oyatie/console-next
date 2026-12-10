@@ -27,7 +27,7 @@ function page({ path = "/people", entry = "/assets/index-AbC_12-x.js", beacon = 
     sent.push({ url, body: JSON.parse(init.body) });
     return Promise.resolve({ ok: true, json: () => Promise.resolve({ support_ref: reference }) });
   };
-  const window: { addEventListener: (t: string, f: (e: unknown) => void) => void; consoleErrorBeacon?: { reference(token?: string): Promise<{support_ref: string} | null> } } = { addEventListener: (t, f) => { listeners[t] = f; } };
+  const window: { addEventListener: (t: string, f: (e: unknown) => void) => void; consoleErrorBeacon?: { reference(token?: string): Promise<{support_ref: string} | null>; refused(name: string, path: string): void } } = { addEventListener: (t, f) => { listeners[t] = f; } };
   const location = { pathname: path, search: "?q=secret", hash: "#also-secret" };
   runInNewContext(SRC, { window, document, navigator, fetch, location, WeakSet, JSON, setTimeout: (f: () => void) => timers.push(f) });
   const fire = () => timers.splice(0).forEach((f) => f());
@@ -54,6 +54,18 @@ test("ids are collapsed: numbers, UUIDs, long tokens and encoded or non-ASCII se
   expect(route("/structure/workplace-close")).toBe("/structure/workplace-close");
   expect(route("/")).toBe("/");
   expect(route("/a".repeat(50)).length).toBe(64);
+});
+
+test("a request the app refused unsent is reported once per API path, in the body the server accepts", () => {
+  const p = page({ path: "/platform" });
+  for (const id of ["123e4567-e89b-12d3-a456-426614174000", "223e4567-e89b-12d3-a456-426614174000"]) p.beaconAPI!.refused("PlatformTenantRequest", `/api/v1/employees/${id}/record`);
+  p.beaconAPI!.refused("PlatformTenantRequest", "/api/v1/access/granters");
+  p.beaconAPI!.refused("PlatformTenantRequest", "/api/v1/access/granters");
+  const beacon = (route: string) => ({ url: "/api/v1/client-errors", body: { kind: "error", build: "AbC_12-x", release: "AbC_12-x", route, name: "PlatformTenantRequest" } });
+  expect(p.sent).toEqual([beacon("/api/v1/employees/:id/record"), beacon("/api/v1/access/granters")]);
+  // backend/app/src/http/client_errors.rs refuses any other key, and a route outside these characters or past 64 of them.
+  p.beaconAPI!.refused("PlatformTenantRequest", `/api/v1/${"segment/".repeat(12)}`);
+  expect(p.sent[2]!.body.route).toMatch(/^\/[A-Za-z0-9_\-/:.]{0,63}$/);
 });
 
 test("kinds: rejection, preload, resource (module script, modulepreload, stylesheet); other resources are ignored", () => {

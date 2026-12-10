@@ -56,6 +56,12 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   });
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: token() });
   await mockShellReads(page);
+  // A request the client refused unsent (a tenant route from a platform session) reaches only the error beacon: fail it here.
+  await page.route("**/api/v1/client-errors", route => {
+    const beacon = route.request().postDataJSON() as { name?: string; route?: string } | null;
+    if (beacon?.name === "PlatformTenantRequest") unexpected.push(`refused ${beacon.route}`);
+    return route.fulfill({ status: 204 });
+  });
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: user });
   await mockRoute(page, "get", "/api/platform/users/me", { status: 200, json: user });
   await mockRoute(page, "post", "/api/v1/users/me/employee-link/prepare", { status: 403, json: failure("account_link.refuse.solo_ineligible") });
