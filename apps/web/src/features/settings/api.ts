@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, unwrap } from "@console/api";
+import type { components } from "@console/api/schema";
 import { get } from "../../lib/query";
 
 export const APPROVAL_DOC_CLASSES = [
@@ -24,66 +25,18 @@ export type ApprovalResolverKind =
   | "NAMED_USER";
 export type CoHeadRule = "ANY" | "ALL";
 
-type ApprovalPolicyStep = {
-  id: string;
-  step_order: number;
-  step_kind: ApprovalStepKind;
-  resolver_kind: ApprovalResolverKind;
-  role_key: string | null;
-  user_id: string | null;
-  business_days_override: number | null;
-  allow_acting_head: boolean;
-  co_head_rule: CoHeadRule;
-};
+type Schemas = components["schemas"];
 
-export type ApprovalPolicyStepInput = {
-  step_order: number;
-  step_kind: ApprovalStepKind;
-  resolver_kind: ApprovalResolverKind;
-  role_key: string | null;
-  user_id: string | null;
-  business_days_override: number | null;
-  allow_acting_head: boolean;
-  co_head_rule: CoHeadRule;
-};
+// Responses may carry a class, kind, mode or rule added after this client was built: they are plain strings.
+export type ApprovalPolicy = Schemas["ApprovalPolicy"];
+export type ApprovalDelegation = Schemas["ApprovalDelegation"];
 
-export type ApprovalPolicy = {
-  id: string | null;
-  doc_class: ApprovalDocClass;
-  version: number;
-  due_mode: ApprovalDueMode;
-  default_step_business_days: number;
-  allow_return: boolean;
-  allow_delegation: boolean;
-  active: boolean;
-  configured: boolean;
-  created_by: string | null;
-  created_at: string | null;
-  steps: ApprovalPolicyStep[];
-};
+/** A step as edited: the server's values, kept as given even where this client does not know them. */
+export type ApprovalPolicyStepInput = Omit<Schemas["ApprovalPolicyStep"], "id">;
 
-type SaveApprovalPolicyRequest = {
-  due_mode: ApprovalDueMode;
-  default_step_business_days: number;
-  allow_return: boolean;
-  allow_delegation: boolean;
+type SaveApprovalPolicyRequest = Omit<Schemas["SaveApprovalPolicyRequest"], "due_mode" | "steps"> & {
+  due_mode: string;
   steps: ApprovalPolicyStepInput[];
-};
-
-export type ApprovalDelegation = {
-  id: string;
-  delegator_user_id: string;
-  delegator_name: string | null;
-  delegate_user_id: string;
-  delegate_name: string | null;
-  doc_classes: ApprovalDocClass[] | null;
-  valid_from: string;
-  valid_to: string;
-  reason: string;
-  revoked_at: string | null;
-  revoked_by: string | null;
-  created_by: string;
-  created_at: string;
 };
 
 type CreateApprovalDelegationRequest = {
@@ -102,8 +55,15 @@ export const approvalPoliciesQuery = {
   retry: false,
 };
 
-export const saveApprovalPolicy = (docClass: ApprovalDocClass, body: SaveApprovalPolicyRequest) =>
-  unwrap(api.PUT("/api/v1/approval-policies/{doc_class}", { params: { path: { doc_class: docClass } }, body }));
+/**
+ * A value this client does not know came from the server and goes back unchanged, so saving never rewrites it;
+ * the server validates every value against the set it accepts.
+ */
+export const saveApprovalPolicy = (docClass: string, body: SaveApprovalPolicyRequest) =>
+  unwrap(api.PUT("/api/v1/approval-policies/{doc_class}", {
+    params: { path: { doc_class: docClass as ApprovalDocClass } },
+    body: body as Schemas["SaveApprovalPolicyRequest"],
+  }));
 
 export const approvalDelegationsQuery = {
   ...get("/api/v1/approval-delegations"),
@@ -113,6 +73,9 @@ export const approvalDelegationsQuery = {
 /** People the caller may see, searched by name or employee number; an id is a user (account) id. */
 export const approverSearchQuery = (search: string) =>
   get("/api/v1/directory/people", { params: { query: { ...(search ? { search } : {}), limit: 20, include_inactive: false } } });
+
+/** The Access catalog: its grantable domains and their levels are the permissions a permission-holder step routes to. */
+export const accessCatalogQuery = get("/api/v1/access/catalog");
 
 /** One saved approver, to name a stored user id that the first search page does not hold. */
 export const approverQuery = (id: string) => ({ ...get("/api/v1/users/{id}", { params: { path: { id } } }), retry: false });

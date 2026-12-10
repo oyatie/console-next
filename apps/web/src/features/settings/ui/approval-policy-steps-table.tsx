@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useId } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { domainText, levelText } from "../../../reference/authz/present";
 import { ToggleButton } from "../../../ui/button/button";
 import { Button } from "../../../ui/button/button-base";
-import { TextInput } from "../../../ui/field/text-input";
 import { NumberField } from "../../../ui/number-field/number-field";
 import { SelectField, type SelectOption } from "../../../ui/select/select-field";
 import { Table } from "../../../ui/table";
@@ -13,6 +13,8 @@ import type {
   ApprovalStepKind,
   CoHeadRule,
 } from "../api";
+import { accessCatalogQuery } from "../api";
+import { grantKeys } from "../domain/approval-rules";
 import { ApproverPick } from "./approver-pick";
 import s from "./settings-hub.module.css";
 
@@ -45,7 +47,6 @@ export function ApprovalPolicyStepsTable({
   onMoveStep: (index: number, delta: -1 | 1) => void;
   onRemoveStep: (localId: string) => void;
 }) {
-  const grantHelpId = useId();
   const stepKindOptions: SelectOption[] = STEP_KINDS.map((kind) => ({
     id: kind,
     label: t(`settingsHub.approvalPolicy.stepKind.${kind}`),
@@ -59,6 +60,11 @@ export function ApprovalPolicyStepsTable({
     label: t(`settingsHub.approvalPolicy.coHead.${rule}`),
   }));
 
+  const catalog = useQuery(accessCatalogQuery);
+  const grantOptions: SelectOption[] = (catalog.data ? grantKeys(catalog.data) : []).map((g) => ({ id: g.key, label: `${domainText(g.domain)} · ${levelText(g.level)}` }));
+  // A saved key the catalog no longer offers stays visible as written, so the server's refusal has something to point at.
+  const grantChoices = (key: string | null | undefined) => (key && !grantOptions.some((o) => o.id === key) ? [...grantOptions, { id: key, label: key }] : grantOptions);
+
   if (steps.length === 0) {
     return <div className="muted"><bdi>{t("settingsHub.approvalPolicy.emptySteps")}</bdi></div>;
   }
@@ -66,7 +72,7 @@ export function ApprovalPolicyStepsTable({
   return (
     <>
       {steps.some((step) => step.resolver_kind === "GRANT_HOLDER") && (
-        <div id={grantHelpId} className="muted"><bdi>{t("settingsHub.approvalPolicy.grantKeyHelp")}</bdi></div>
+        <div className="muted"><bdi>{t("settingsHub.approvalPolicy.grantKeyHelp")}</bdi></div>
       )}
       <Table<DraftStep>
         label={t("settingsHub.approvalPolicy.stepsTitle")}
@@ -126,14 +132,14 @@ export function ApprovalPolicyStepsTable({
             card: "fact",
             cell: (step) =>
               step.resolver_kind === "GRANT_HOLDER" ? (
-                <TextInput
-                  aria-label={t("settingsHub.approvalPolicy.grantKeyLabel")}
-                  aria-describedby={grantHelpId}
-                  placeholder="org::approve"
-                  translate="no"
-                  disabled={!canManage}
-                  value={step.role_key ?? ""}
-                  onChange={(e) => onPatchStep(step.localId, { role_key: e.target.value })}
+                <SelectField
+                  label={t("settingsHub.approvalPolicy.grantKeyLabel")}
+                  hideLabel
+                  options={grantChoices(step.role_key)}
+                  value={step.role_key || null}
+                  onChange={(next) => { if (canManage) onPatchStep(step.localId, { role_key: next }); }}
+                  placeholder={t("settingsHub.approvalPolicy.grantKeyLabel")}
+                  error={catalog.isError ? t("settingsHub.approvalPolicy.grantKeysFailed") : undefined}
                 />
               ) : step.resolver_kind === "NAMED_USER" ? (
                 <ApproverPick

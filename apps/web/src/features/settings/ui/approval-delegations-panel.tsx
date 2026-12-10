@@ -35,7 +35,7 @@ const ownError = (code: string) => {
   return isMessageId(id) ? t(id) : undefined;
 };
 
-function docClassLabel(docClass: ApprovalDocClass): string {
+function docClassLabel(docClass: string): string {
   const id = `settingsHub.approvalPolicy.docClass.${docClass}`;
   return isMessageId(id) ? t(id) : docClass;
 }

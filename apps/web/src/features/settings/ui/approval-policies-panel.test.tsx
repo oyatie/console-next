@@ -8,7 +8,8 @@ import {
   type ApprovalDelegation,
   type ApprovalPolicy,
 } from "../api";
-import { delegationStatus, MAX_POLICY_STEPS } from "../domain/approval-rules";
+import { delegationStatus, grantKeys, MAX_POLICY_STEPS } from "../domain/approval-rules";
+import { accessCatalogQuery } from "../api";
 import {
   ApprovalDelegationsPanel,
   ApprovalDelegationsView,
@@ -86,6 +87,14 @@ const SAMPLE_DELEGATIONS: ApprovalDelegation[] = [
   },
 ];
 
+const CATALOG = {
+  domains: [
+    { domain: "org", grantable: true, levels: ["view", "approve"], operations: [] },
+    { domain: "discipline", grantable: false, levels: ["view"], operations: [] },
+  ],
+  levels: [], scope_kinds: [], reason_domain: "role_change",
+};
+
 function renderWithQuery(node: React.ReactElement): string {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   try {
@@ -115,9 +124,27 @@ test("ApprovalPoliciesEditor renders version, return/delegation flags without al
   ]);
   expect(html).toContain("#1");
   expect(html).toContain("#2");
-  expect(html).toContain('value="org::approve"');
   expect(html).toContain(t("settingsHub.approvalPolicy.grantKeyHelp"));
   expect(html).not.toContain(t("settingsHub.approvalPolicy.stepsCap", { max: MAX_POLICY_STEPS }));
+});
+
+test("a permission-holder step offers the Access catalog's grantable permissions, not free text", async () => {
+  expect(grantKeys(CATALOG as never).map((g) => g.key)).toEqual(["org::view", "org::approve"]);
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  await client.fetchQuery({ ...accessCatalogQuery, queryFn: async () => CATALOG as never });
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><ApprovalPoliciesEditor items={SAMPLE_POLICIES} canManage /></QueryClientProvider>);
+  client.clear();
+  // The saved key is a choice of the select (its options open only in a browser), never a typed value.
+  expect(html).toContain('data-form-value="org::approve"');
+  expect(html).not.toContain('placeholder="org::approve"');
+  expect(html).not.toContain(t("settingsHub.approvalPolicy.grantKeysFailed"));
+});
+
+test("a step kind or rule this client does not know stays as the server gave it", () => {
+  const step = { ...SAMPLE_POLICIES[0]!.steps[0]!, step_kind: "COUNTERSIGN", co_head_rule: "MAJORITY" };
+  const html = renderWithQuery(<ApprovalPoliciesEditor items={[{ ...SAMPLE_POLICIES[0]!, steps: [step] }]} canManage />);
+  expect(html).toContain('data-form-value="COUNTERSIGN"');
+  expect(html).toContain('data-form-value="MAJORITY"');
 });
 
 test("Add step stops at the server's route limit and says so", () => {

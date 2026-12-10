@@ -27,7 +27,7 @@ import s from "./settings-hub.module.css";
 const DUE_MODES: readonly ApprovalDueMode[] = ["BUSINESS_DAYS", "LEGAL_DEADLINE"];
 
 type PolicyDraft = {
-  due_mode: ApprovalDueMode;
+  due_mode: string;
   default_step_business_days: number;
   allow_return: boolean;
   allow_delegation: boolean;
@@ -63,7 +63,7 @@ const ownError = (code: string) => {
   return isMessageId(id) ? t(id) : undefined;
 };
 
-function docClassLabel(docClass: ApprovalDocClass): string {
+function docClassLabel(docClass: string): string {
   const id = `settingsHub.approvalPolicy.docClass.${docClass}`;
   return isMessageId(id) ? t(id) : docClass;
 }
@@ -88,14 +88,14 @@ export function ApprovalPoliciesEditor({
 }) {
   const daysFieldId = useId();
   const [selectedClass, setSelectedClass] = useState<ApprovalDocClass>("org_structure");
-  const [drafts, setDrafts] = useState<Partial<Record<ApprovalDocClass, PolicyDraft>>>({});
+  const [drafts, setDrafts] = useState<Partial<Record<string, PolicyDraft>>>({});
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [stepSeq, setStepSeq] = useState(1);
 
   const activePolicy = items.find((item) => item.doc_class === selectedClass) ?? items[0];
   const currentClass = activePolicy?.doc_class ?? selectedClass;
   const draft = drafts[currentClass] ?? (activePolicy ? policyToDraft(activePolicy) : {
-    due_mode: "BUSINESS_DAYS" as ApprovalDueMode,
+    due_mode: "BUSINESS_DAYS",
     default_step_business_days: 3,
     allow_return: true,
     allow_delegation: true,
