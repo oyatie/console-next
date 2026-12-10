@@ -134,7 +134,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.error.step_up_required": "기준을 완화하려면 패스키 본인 확인이 필요합니다.",
   "settingsHub.error.reason_domain_closed": "이 사유 분류에는 자체 사유 코드를 추가할 수 없습니다.",
   "settingsHub.layer.department": "부서에서 정함", "settingsHub.layer.person": "개인별 지정",
-  "settingsHub.code.recorded": "기록 기준", "settingsHub.section.rollout": "화면 출시 · 전환",
+  "settingsHub.code.recorded": "기록 기준",
   "settingsHub.summary.total": "전체 · 보는 중", "settingsHub.summary.tenantSet": "전체가 정한 값",
   "settingsHub.summary.scopedSet": "법인 · 사업장 · 부서별 값", "settingsHub.summary.scheduled": "예정된 변경",
   "settingsHub.summary.undeclared": "정할 값", "settingsHub.undeclaredBanner": "아직 정하지 않은 필수 항목이 {count, number}건 있습니다.",
@@ -147,6 +147,4 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.error.setting_scope_not_allowed": "이 설정은 선택한 하위 범위에서 재정의할 수 없습니다.",
   "settingsHub.error.setting_tenant_root_disallowed": "연장근로 인정 기준은 전체 기본값에서 승인 기준으로만 둘 수 있습니다.",
   "settingsHub.error.setting_person_disfavorable": "개인별 재정의는 상위 기준보다 근로자에게 불리하게 정할 수 없습니다.",
-  "settingsHub.rollout.title": "화면 스타일 출시 · 긴급 전환", "settingsHub.rollout.killSwitchTitle": "기존 화면 긴급 전환",
-  "settingsHub.rollout.killSwitchActive": "긴급 전환 활성화됨", "settingsHub.rollout.killSwitchInactive": "정상 운영 중",
 };

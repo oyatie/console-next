@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { execFileSync } from "node:child_process";
 import { loadCatalog, t } from "@console/i18n";
 import { expect, test, type Browser, type Page, type Request } from "@playwright/test";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
@@ -13,8 +12,6 @@ import { addDepartments } from "./structure-flows";
 import { hrAct } from "./record";
 import { expectStreamBack, expectStreamDown } from "./helpers/stream";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
-import { PORTS } from "./slot";
-import { readDevSecrets } from "../scripts/dev-secrets";
 
 // Decision #27 (FE-RT-7 subset): what one session changes reaches another session's open screen through the shell's
 // one event stream, with no reload and no timed re-read; a stream cut mid-use shows its outage and catches up when it
@@ -193,23 +190,7 @@ test("a sheet holds a change made elsewhere to the record under it, and closing 
   await expect(exitPanel(b.page)).toContainText("보고됨", { timeout: 15_000 });
 });
 
-/**
- * The operator's Classic kill switch, set the way the deploy runbook says, in the organization's own database row.
- * No screen or tenant request can set it any more, so this stands in for the operator.
- */
-function operatorKillSwitch(org: string, enabled: boolean) {
-  execFileSync("psql", ["-X", "-q", "--set", "ON_ERROR_STOP=1", "--set", `org=${org}`, "--set", `enabled=${enabled}`, "--dbname", "console_dev"], {
-    env: { ...process.env, PGHOST: "127.0.0.1", PGPORT: String(PORTS.pg), PGUSER: "console_app", PGPASSWORD: readDevSecrets().postgresAppPassword },
-    input: `BEGIN;
-SELECT set_config('app.current_org', :'org', true);
-INSERT INTO org_runtime_flags (org_id, flag_key, enabled, rollout_note) VALUES (:'org', 'console_legacy_kill_switch', :'enabled', 'live test')
-  ON CONFLICT (org_id, flag_key) DO UPDATE SET enabled = EXCLUDED.enabled, rollout_note = EXCLUDED.rollout_note, set_by = NULL;
-COMMIT;`,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-}
-
-test("no tenant principal chooses a screen style or sets the kill switch, and the operator's switch reaches every screen", { tag: "@live" }, async ({ browser }) => {
+test("no tenant principal chooses a screen style or sets the kill switch, and settings reports no Classic fallback", { tag: "@live" }, async ({ browser }) => {
   test.setTimeout(180_000);
   await loadCatalog("ko");
   const admin = await openTenant(browser, "style-live", "Display Style Company");
@@ -221,10 +202,9 @@ test("no tenant principal chooses a screen style or sets the kill switch, and th
     await expect(page.getByRole("button", { name: t("account.name.edit"), exact: true })).toBeVisible();
     await expect(page.locator('select:has(option[value="baseline"]), select:has(option[value="console"])')).toHaveCount(0);
   }
-  const rollout = admin.getByRole("main").getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
+  // A saved link to the retired rollout section opens the overview.
   await go(admin, "/settings?section=rollout");
-  await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchInactive"));
-  await expect(rollout.getByRole("button")).toHaveCount(0);
+  await expect(admin.getByRole("main").getByRole("region", { name: t("settingsHub.approval"), exact: true })).toBeVisible();
   await expect(admin.getByRole("main").getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
 
   // The founding administrator holds every grant, and the route still refuses to set or clear the switch.
@@ -234,22 +214,5 @@ test("no tenant principal chooses a screen style or sets the kill switch, and th
     expect(refused.status()).toBe(403);
     expect(await codeOf(refused)).toBe("forbidden");
   }
-  expect((await (await api("/console/rollout")).json() as { legacy_kill_switch_enabled: boolean }).legacy_kill_switch_enabled).toBe(false);
-
-  // The operator kill switch is reported on the rollout card while every screen stays in Console.
-  const org = (JSON.parse(Buffer.from(bearer().replace(/^Bearer /, "").split(".")[1]!, "base64url").toString()) as { org: string }).org;
-  operatorKillSwitch(org, true);
-  try {
-    await reader.reload();
-    await expect(reader.locator("html")).toHaveAttribute("data-experience", "console");
-    await admin.reload();
-    await expect(admin.locator("html")).toHaveAttribute("data-experience", "console");
-    await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchActive"));
-    await expect(rollout.getByRole("button")).toHaveCount(0);
-  } finally {
-    operatorKillSwitch(org, false);
-  }
-  await reader.reload();
-  await expect(reader.locator("html")).toHaveAttribute("data-experience", "console");
 });
 

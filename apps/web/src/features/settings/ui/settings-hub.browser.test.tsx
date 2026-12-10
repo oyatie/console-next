@@ -145,7 +145,7 @@ test("the domain waits for identity while other summaries are ready", async () =
   } finally { release(); await page.unroute("**/api/v1/users/me"); }
 });
 
-test("an administrator who may change settings gets no screen style choice and no kill switch control", async () => {
+test("an administrator who may change settings gets no screen style choice and no kill switch status or control", async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const styleEntry = {
     key: "display.experience",
@@ -162,21 +162,16 @@ test("an administrator who may change settings gets no screen style choice and n
   const writes: string[] = [];
   await page.route("**/api/v1/**", route => {
     const { pathname } = new URL(route.request().url());
-    if (route.request().method() !== "GET") writes.push(`${route.request().method()} ${pathname}`);
+    if (route.request().method() !== "GET" || pathname.endsWith("/console/rollout")) writes.push(`${route.request().method()} ${pathname}`);
     const json = pathname.endsWith("/settings") ? { can_change: true, items: [
       { key: "approval.policy.org_structure", kind: { type: "code", allowed: ["none", "route"] }, value: "none", governance: "tenant", source: { layer: "tenant" }, scheduled: [] },
       styleEntry,
     ] }
-      : pathname.endsWith("/console/rollout") ? {
-        flag_key: "console_carbon_copy", org_enabled: true, org_rollout_enabled: true, user_opted_in: true, legacy_kill_switch_enabled: true,
-        kill_switch_active: true, effective_new_console: false, effective_route: "legacy",
-        effective_route_for_opted_in_user: "legacy", effective_route_for_opted_out_user: "legacy", overrides_individual_toggles: true,
-      }
       : { items: [] };
     return route.fulfill({ json });
   });
   try {
-    for (const section of ["overview", "operations", "rollout"]) {
+    for (const section of ["overview", "operations"]) {
       await page.goto(`${server.resolvedUrls!.local[0]}settings-test?section=${section}`);
       const main = page.getByRole("main");
       await expect(main.getByRole("heading", { level: 1, name: t("shell.link.settings"), exact: true })).toBeVisible();
@@ -186,20 +181,11 @@ test("an administrator who may change settings gets no screen style choice and n
         await expect(main.getByRole("region", { name: t("settingsHub.key.display.experience"), exact: true })).toHaveCount(0);
         continue;
       }
-      if (section === "operations") {
-        // The stored style sorts into this section, where the generic policy editor would give it a row and an edit.
-        await expect(main.getByText(t("settingsHub.policy.emptySection"), { exact: true })).toBeVisible();
-        await expect(main).not.toContainText(t("settingsHub.key.display.experience"));
-        continue;
-      }
-      // The rollout card still reports an operator-set kill switch and offers no control.
-      const rollout = main.getByRole("region", { name: t("settingsHub.rollout.title"), exact: true });
-      await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchTitle"));
-      await expect(rollout).toContainText(t("settingsHub.rollout.killSwitchActive"));
-      await expect(rollout.getByRole("button")).toHaveCount(0);
-      await expect(rollout.getByRole("textbox")).toHaveCount(0);
-      await expect(main.getByRole("region")).toHaveCount(1);
+      // The stored style sorts into this section, where the generic policy editor would give it a row and an edit.
+      await expect(main.getByText(t("settingsHub.policy.emptySection"), { exact: true })).toBeVisible();
+      await expect(main).not.toContainText(t("settingsHub.key.display.experience"));
     }
+    // Neither writes, and the retired Classic fallback status is not even read.
     expect(writes).toEqual([]);
   } finally {
     await page.unroute("**/api/v1/**");

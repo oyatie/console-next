@@ -8149,6 +8149,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/console/rollout:
     get:
+      deprecated: true
       tags:
         - console
       operationId: getConsoleRollout

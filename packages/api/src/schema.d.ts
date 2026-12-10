@@ -4144,7 +4144,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the current user's new-console rollout state */
+        /**
+         * Read the current user's new-console rollout state
+         * @deprecated
+         */
         get: operations["getConsoleRollout"];
         put?: never;
         post?: never;
