@@ -28,8 +28,9 @@ async fn calculate(
     let group: Uuid = sqlx::query_scalar("INSERT INTO pay_groups (org_id,id,legal_entity_id,name,pay_date_rule,base_period,variable_period,proration,channel,sensitive,pay_basis_allowed) VALUES ($1,gen_random_uuid(),$2,'Monthly pay','{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}',$3,'{\"start_day\":16,\"month_offset\":-1}','CALENDAR_DAYS','ATTESTATION_ONLY',false,ARRAY['MONTHLY']) RETURNING id")
         .bind(org.as_uuid()).bind(entity).bind(base_period).fetch_one(pool).await.unwrap();
     // rls-arming: ok owner seeds a run past attendance close, paid after the year boundary;
-    // a pay group's roster comes from employment records this fixture does not build.
-    let run: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label,status) VALUES ($1,$2,'REGULAR',$6,$4,$3,$5,$3,$5,'statutory-2027','ATTENDANCE_CLOSED') RETURNING id")
+    // a pay group's roster comes from employment records this fixture does not build. The label
+    // names the group: two runs over one period in one org may not share a source label.
+    let run: Uuid = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label,status) VALUES ($1,$2,'REGULAR',$6,$4,$3,$5,$3,$5,'statutory-2027-'||$2,'ATTENDANCE_CLOSED') RETURNING id")
         .bind(org.as_uuid()).bind(group).bind(period.0).bind(pay_date).bind(period.1).bind(attribution).fetch_one(pool).await.unwrap();
     sqlx::query(
         "INSERT INTO payroll_draft_lines (org_id,run_id,employee_id,employee_source_key,
