@@ -205,6 +205,25 @@ fn a_policy_whose_steps_decide_nothing_is_refused() {
 }
 
 #[test]
+fn an_org_change_policy_names_no_reader_it_would_never_tell() {
+    let mut mixed = ApprovalPolicySpec {
+        doc_class: ApprovalDocClass::OrgStructure,
+        due_mode: ApprovalDueMode::BusinessDays,
+        default_step_business_days: 3,
+        allow_return: true,
+        allow_delegation: true,
+        steps: vec![
+            step(1, ApprovalResolverKind::OrgUnitHead, None, None),
+            step(2, ApprovalResolverKind::OrgUnitHead, None, None),
+        ],
+    };
+    mixed.steps[1].step_kind = ApprovalStepKind::Reference;
+    let refused = validate_policy_spec(&mixed).unwrap_err();
+    assert_eq!(refused.code, Some("approval_policy_step_kind_invalid"));
+    assert_eq!(refused.field.as_deref(), Some("steps"));
+}
+
+#[test]
 fn delegation_validation_enforces_actor_safety_backdate_and_max_days() {
     let today = d(2026, 12, 10);
     let delegator = Uuid::new_v4();

@@ -237,6 +237,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.approvalPolicy.stepsCap": "결재선은 최대 {max, number}단계까지 둘 수 있습니다.",
   "settingsHub.error.approval_policy_steps_invalid": "결재선은 최대 20단계까지 둘 수 있습니다. 단계를 줄인 뒤 다시 저장하십시오.",
   "settingsHub.error.approval_policy_no_decision_step": "승인 또는 합의 단계를 하나 이상 추가하십시오. 참조 단계만으로는 결정할 사람이 없습니다.",
+  "settingsHub.error.approval_policy_step_kind_invalid": "조직 변경 결재선에는 결정하는 사람만 둡니다. 참조 단계의 참조자에게는 알림이 가지 않으니 승인 또는 합의 단계로 변경하거나 빼십시오.",
   "settingsHub.error.approval_policy_grant_unknown": "없는 접근 권한입니다. org::approve, pay::approve처럼 도메인::수준으로 입력하십시오.",
   "settingsHub.error.approval_delegation_reason_too_long": "사유는 최대 500자까지 입력할 수 있습니다.",
   "settingsHub.error.approval_delegation_already_revoked": "이미 해제된 대결입니다.",

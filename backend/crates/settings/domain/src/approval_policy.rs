@@ -233,6 +233,16 @@ pub fn validate_policy_spec(spec: &ApprovalPolicySpec) -> Result<(), KernelError
                     .with_field("steps"),
             );
         }
+        // An org change routes deciders only: nothing would ever tell a reader on its route.
+        if spec.doc_class == ApprovalDocClass::OrgStructure
+            && matches!(step.step_kind, ApprovalStepKind::Reference)
+        {
+            return Err(KernelError::validation(
+                "org-change routes take no REFERENCE step; nothing would tell its reader",
+            )
+            .with_code("approval_policy_step_kind_invalid")
+            .with_field("steps"));
+        }
         if let Some(days) = step.business_days_override
             && !(MIN_STEP_BUSINESS_DAYS..=MAX_STEP_BUSINESS_DAYS).contains(&days)
         {

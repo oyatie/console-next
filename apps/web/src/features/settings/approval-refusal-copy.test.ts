@@ -8,6 +8,7 @@ import { failureText } from "../../lib/refusal";
 const settingsCodes = [
   "approval_policy_steps_invalid",
   "approval_policy_no_decision_step",
+  "approval_policy_step_kind_invalid",
   "approval_policy_grant_required",
   "approval_policy_grant_unknown",
   "approval_policy_user_required",

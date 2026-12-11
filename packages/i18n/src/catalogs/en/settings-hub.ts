@@ -235,6 +235,7 @@ export const enSettingsHub = {
   "settingsHub.approvalPolicy.stepsCap": "A route has at most {max, number} steps.",
   "settingsHub.error.approval_policy_steps_invalid": "A route has at most 20 steps. Remove a step and save again.",
   "settingsHub.error.approval_policy_no_decision_step": "Add at least one Approve or Agree step: Reference steps alone leave no one to decide.",
+  "settingsHub.error.approval_policy_step_kind_invalid": "Org changes route only people who decide: nothing would tell a Reference step’s reader. Make it an Approve or Agree step, or remove it.",
   "settingsHub.error.approval_policy_grant_unknown": "That Access permission does not exist. Write it as domain::level, such as org::approve or pay::approve.",
   "settingsHub.error.approval_delegation_reason_too_long": "The reason can be at most 500 characters.",
   "settingsHub.error.approval_delegation_already_revoked": "This delegation was already revoked.",

@@ -37,17 +37,20 @@ function formatStepOrder(order: number): string {
 export function ApprovalPolicyStepsTable({
   steps,
   canManage,
+  readers = true,
   onPatchStep,
   onMoveStep,
   onRemoveStep,
 }: {
   steps: readonly DraftStep[];
   canManage: boolean;
+  /** Whether the route can name a Reference step (an org change routes deciders only). */
+  readers?: boolean;
   onPatchStep: (localId: string, patch: Partial<DraftStep>) => void;
   onMoveStep: (index: number, delta: -1 | 1) => void;
   onRemoveStep: (localId: string) => void;
 }) {
-  const stepKindOptions: SelectOption[] = STEP_KINDS.map((kind) => ({
+  const stepKindOptions: SelectOption[] = STEP_KINDS.filter((kind) => readers || kind !== "REFERENCE").map((kind) => ({
     id: kind,
     label: t(`settingsHub.approvalPolicy.stepKind.${kind}`),
   }));

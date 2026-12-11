@@ -271,7 +271,7 @@ export function ApprovalPoliciesEditor({
           <div className="muted" data-steps-cap=""><bdi>{t("settingsHub.approvalPolicy.stepsCap", { max: MAX_POLICY_STEPS })}</bdi></div>
         )}
 
-        <ApprovalPolicyStepsTable steps={draft.steps} canManage={canManage} onPatchStep={patchStep} onMoveStep={moveStep} onRemoveStep={removeStep} />
+        <ApprovalPolicyStepsTable steps={draft.steps} canManage={canManage} readers={currentClass !== "org_structure"} onPatchStep={patchStep} onMoveStep={moveStep} onRemoveStep={removeStep} />
 
         <CommandError error={saveCmd.error} own={ownError} />
         {savedNotice && <div role="status"><bdi>{savedNotice}</bdi></div>}
