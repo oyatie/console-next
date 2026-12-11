@@ -296,6 +296,9 @@ mod import2;
 #[path = "plan_identity_tests.rs"]
 mod identity;
 
+#[path = "plan_form_words_tests.rs"]
+mod form_words;
+
 #[path = "summary_tests.rs"]
 mod summary;
 
