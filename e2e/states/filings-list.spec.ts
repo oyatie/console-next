@@ -69,6 +69,10 @@ async function filingRow(page: Page, insurer: string, kind: string, employee: st
   }
   await row.scrollIntoViewIfNeeded();
   await expect(row).toBeInViewport();
+  // A scrolled virtual grid leaves its drawn rows out of page order and moves them back into order once scrolling
+  // settles; a press that spans that move loses its click. Act on the row only once the drawn rows stand in order.
+  await expect.poll(() => filings(page).getByRole("row").evaluateAll(rows => rows.every((row, index) =>
+    !index || Number(row.getAttribute("aria-rowindex")) >= Number(rows[index - 1]!.getAttribute("aria-rowindex"))))).toBe(true);
   return row;
 }
 
