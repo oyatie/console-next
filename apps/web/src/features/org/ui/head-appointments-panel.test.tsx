@@ -280,7 +280,7 @@ test("workplace targets query workplace head endpoints and ending triggers end m
   expect(confirm).toContain("Dana Choi");
   expect(confirm).toContain(t("org.heads.endConfirm.consequence", { name: "Dana Choi", role: t("org.heads.role.PRIMARY"), date: fmtDate(todayKst()) }));
   state.clicks.get(t("org.heads.endConfirm.action"))?.();
-  expect(state.mutated).toEqual(["wp-head-1"]);
+  expect(state.mutated).toEqual([state.heads[0]]);
 });
 
 test.each(["pending", "failed", "denied"] as const)("a %s heads read is never drawn as an empty list", (read) => {

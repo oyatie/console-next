@@ -16,7 +16,8 @@ const state = vi.hoisted(() => ({
   clicks: new Map<string, () => void>(),
   // useCommand calls in render order: the appoint command, then the end command.
   commandCursor: 0,
-  commands: [] as { onSuccess?: () => void }[],
+  commands: [] as { onSuccess?: () => void; run?: (input: HeadAppointment, key: string) => Promise<unknown> }[],
+  ended: [] as unknown[][],
   commandErrors: [] as unknown[],
   focused: [] as string[],
 }));
@@ -57,6 +58,14 @@ vi.mock("../../../lib/react/command", async (original) => ({
     const slot = state.commandCursor++;
     state.commands[slot] = opts;
     return { isPending: false, error: state.commandErrors[slot] ?? null, mutate: () => undefined };
+  },
+}));
+
+vi.mock("../api", async (original) => ({
+  ...(await original<typeof import("../api")>()),
+  endOrgHeadAppointment: (...args: unknown[]) => {
+    state.ended.push(args);
+    return Promise.resolve({});
   },
 }));
 
@@ -106,6 +115,7 @@ beforeEach(() => {
   state.commands = [];
   state.commandErrors = [];
   state.focused = [];
+  state.ended = [];
 });
 
 test.each([
@@ -160,4 +170,26 @@ test("after a head appointment is ended, focus goes to the panel heading instead
   expect(after).not.toContain('role="dialog"');
   expect(headingId(after)).toBeDefined();
   expect(state.focused).toEqual([headingId(after)]);
+});
+
+test("a head scheduled by mistake is withdrawn before it starts, and history says so", async () => {
+  const later = appt({ id: "appt-9", valid_from: "2999-01-01", active: false });
+  state.heads = [later];
+  renderPanel();
+  state.clicks.get(t("org.heads.withdraw"))?.();
+  const confirm = renderPanel();
+  expect(confirm).toContain(t("org.heads.withdrawConfirm.title"));
+  expect(confirm).toContain(t("org.heads.withdrawConfirm.action"));
+  await state.commands[1]?.run?.(later, "key-1");
+  // No end date: the server withdraws an appointment that has not started.
+  expect(state.ended).toEqual([["key-1", "appt-9", {}]]);
+
+  state.values = [];
+  state.heads = [{ ...later, valid_to: later.valid_from, superseded_by: later.id }];
+  renderPanel();
+  state.clicks.get(t("org.heads.historyToggle", { count: 1 }))?.();
+  const history = renderPanel();
+  expect(history).not.toContain(t("org.heads.withdraw") + "<");
+  expect(history).toContain(t("org.heads.withdrawn"));
+  expect(history).not.toContain(t("org.heads.superseded"));
 });

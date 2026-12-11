@@ -63,12 +63,13 @@ function formatWindow(validFrom: string, validTo?: string | null): string {
   return validTo ? `${start} – ${fmtDate(validTo)}` : `${start} – ${t("org.heads.ongoing")}`;
 }
 
-/** Current appointments first, then those that start later, then (collapsed) the ended and superseded ones. */
+/** Current appointments first, then those that start later, then (collapsed) the ended, superseded and withdrawn ones. */
 function splitHeads(items: readonly HeadAppointment[], day: string) {
+  const later = (item: HeadAppointment) => !item.active && item.valid_from > day && item.superseded_by !== item.id;
   return {
     active: items.filter((item) => item.active),
-    scheduled: items.filter((item) => !item.active && item.valid_from > day),
-    history: items.filter((item) => !item.active && item.valid_from <= day),
+    scheduled: items.filter(later),
+    history: items.filter((item) => !item.active && !later(item)),
   };
 }
 
@@ -136,11 +137,12 @@ export function HeadAppointmentsPanel({
   });
 
   const endCmd = useCommand({
-    run: (appointmentId: string, key: string) =>
-      endOrgHeadAppointment(key, appointmentId, { valid_to: today }),
+    // One that has not started is withdrawn: sent without an end date, it never takes effect.
+    run: (item: HeadAppointment, key: string) =>
+      endOrgHeadAppointment(key, item.id, item.valid_from > today ? {} : { valid_to: today }),
     invalidates: STRUCTURE_READS,
     awaitFirstRead: true,
-    announce: () => t("org.heads.ended"),
+    announce: (_, item) => t(item.valid_from > today ? "org.heads.withdrawnNotice" : "org.heads.ended"),
     // The ended row leaves with its End button, where the closing dialog would hand focus back.
     onSuccess: () => { setEnding(null); focusSoon(id); },
   });
@@ -210,30 +212,29 @@ export function HeadAppointmentsPanel({
         <QueryState q={headsQuery} inline own={headRefusal}>
           {(data) => {
             const split = splitHeads(data.items, data.as_of ?? asOf ?? today);
+            const row = (item: HeadAppointment, tone: ReturnType<typeof roleTone> | "outline") => (
+              <li key={item.id}>
+                <div className={`${s.row} ${s.grow}`}>
+                  <Chip tone={tone}>{roleLabel(item.head_role)}</Chip>
+                  <bdi>{item.employee_name ?? item.employee_id}</bdi>
+                  <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>
+                  {item.note && <bdi>{item.note}</bdi>}
+                </div>
+                {effectiveCanManage && (
+                  <div className={s.end}>
+                    <Button variant="ghost" size="sm" disabled={endCmd.isPending} onClick={() => setEnding(item)}>
+                      {t(item.valid_from > today ? "org.heads.withdraw" : "org.heads.end")}
+                    </Button>
+                  </div>
+                )}
+              </li>
+            );
             return (
               <>
                 {split.active.length === 0 ? (
                   <div><bdi>{t("org.heads.empty")}</bdi></div>
                 ) : (
-                  <ul className={css.list}>
-                    {split.active.map((item) => (
-                      <li key={item.id}>
-                        <div className={`${s.row} ${s.grow}`}>
-                          <Chip tone={roleTone(item.head_role)}>{roleLabel(item.head_role)}</Chip>
-                          <bdi>{item.employee_name ?? item.employee_id}</bdi>
-                          <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>
-                          {item.note && <bdi>{item.note}</bdi>}
-                        </div>
-                        {effectiveCanManage && (
-                          <div className={s.end}>
-                            <Button variant="ghost" size="sm" disabled={endCmd.isPending} onClick={() => setEnding(item)}>
-                              {t("org.heads.end")}
-                            </Button>
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                  <ul className={css.list}>{split.active.map((item) => row(item, roleTone(item.head_role)))}</ul>
                 )}
 
                 {effectiveCanManage && adding && (
@@ -272,19 +273,7 @@ export function HeadAppointmentsPanel({
                 {split.scheduled.length > 0 && (
                   <div className={s.history} data-heads="scheduled">
                     <bdi>{t("org.heads.scheduled", { count: split.scheduled.length })}</bdi>
-                    <ul className={css.list}>
-                      {/* Ending today would end before the start, which the server refuses: a scheduled row has no End. */}
-                      {split.scheduled.map((item) => (
-                        <li key={item.id}>
-                          <div className={s.row}>
-                            <Chip tone="outline">{roleLabel(item.head_role)}</Chip>
-                            <bdi>{item.employee_name ?? item.employee_id}</bdi>
-                            <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>
-                            {item.note && <bdi>{item.note}</bdi>}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                    <ul className={css.list}>{split.scheduled.map((item) => row(item, "outline"))}</ul>
                   </div>
                 )}
 
@@ -305,7 +294,7 @@ export function HeadAppointmentsPanel({
                               <Chip tone="neutral">{roleLabel(item.head_role)}</Chip>
                               <bdi>{item.employee_name ?? item.employee_id}</bdi>
                               <bdi className={css.nowrap}>{formatWindow(item.valid_from, item.valid_to)}</bdi>
-                              {item.superseded_by && <Chip tone="outline">{t("org.heads.superseded")}</Chip>}
+                              {item.superseded_by && <Chip tone="outline">{t(item.superseded_by === item.id ? "org.heads.withdrawn" : "org.heads.superseded")}</Chip>}
                             </div>
                           </li>
                         ))}
@@ -323,9 +312,10 @@ export function HeadAppointmentsPanel({
         <HeadEndConfirm
           name={ending.employee_name ?? ending.employee_id}
           role={roleLabel(ending.head_role)}
-          today={today}
+          date={ending.valid_from > today ? ending.valid_from : today}
+          withdraw={ending.valid_from > today}
           command={endCmd}
-          onConfirm={() => endCmd.mutate(ending.id)}
+          onConfirm={() => endCmd.mutate(ending)}
           onClose={() => setEnding(null)}
         />
       )}
