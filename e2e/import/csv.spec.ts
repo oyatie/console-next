@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { go } from "../flows";
 import { tenantInSetup } from "../setup-flows";
 import { apiOf, bearerOf } from "../helpers/api";
+import { rrnFor } from "../helpers/import-layouts";
 
 test("a CP949 roster reaches preview, apply and employee search without conversion @hr @regression", async ({ browser }) => {
   test.setTimeout(240_000);
@@ -12,7 +13,13 @@ test("a CP949 roster reaches preview, apply and employee search without conversi
   await go(admin, "/people/import");
   const chooser = admin.waitForEvent("filechooser");
   await admin.getByRole("button", { name: "파일 선택", exact: true }).click();
-  await (await chooser).setFiles({ name: "명부.csv", mimeType: "text/csv", buffer: Buffer.from("bbe7b9f82cbcbab8ed2cc0d4bbe7c0cf2cb0edbfebc7fcc5c20d0a4353562d303030312c8c63b0a1b3aa2c323032342d30332d30342cc1a4b1d4c1f70d0a", "hex") });
+  // A CP949 header (employee number, name, hire date, employment type, registration number) and one row, whose
+  // made-up registration number is written at run time.
+  const csv = Buffer.concat([
+    Buffer.from("bbe7b9f82cbcbab8ed2cc0d4bbe7c0cf2cb0edbfebc7fcc5c22cc1d6b9ceb5eeb7cfb9f8c8a30d0a4353562d303030312c8c63b0a1b3aa2c323032342d30332d30342cc1a4b1d4c1f72c", "hex"),
+    Buffer.from(`${rrnFor("CSV-0001")}\r\n`),
+  ]);
+  await (await chooser).setFiles({ name: "명부.csv", mimeType: "text/csv", buffer: csv });
   await admin.getByRole("button", { name: "명부 미리보기", exact: true }).click();
   await confirmImportColumns(admin);
   await admin.getByRole("button", { name: "모의 반영 실행", exact: true }).click();
