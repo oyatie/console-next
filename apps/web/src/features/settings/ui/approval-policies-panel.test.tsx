@@ -19,7 +19,7 @@ import {
   ApprovalPoliciesEditor,
   ApprovalPoliciesPanel,
 } from "./approval-policies-panel";
-import { policyDraft, policySaveBody } from "./approval-policy-draft";
+import { policyDraft, policySaveBody } from "../domain/approval-policy-draft";
 
 const toggleState = vi.hoisted(() => ({ enabled: false }));
 vi.mock("../../../lib/release-toggles", () => ({

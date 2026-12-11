@@ -22,7 +22,7 @@ import type { SelectOption } from "../../../ui/select/select-field";
 import css from "../../../reference/org/ui/structure.module.css";
 import { HeadAppointmentForm } from "./head-appointments-form";
 import { HeadEndConfirm } from "./head-end-confirm";
-import { headRefusal } from "./head-refusal";
+import { headRefusal } from "../present";
 import s from "./head-appointments-panel.module.css";
 import {
   appointOrgUnitHead,

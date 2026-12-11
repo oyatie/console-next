@@ -22,8 +22,8 @@ import {
   type ApprovalPolicy,
 } from "../api";
 import { MAX_POLICY_STEPS } from "../domain/approval-rules";
-import { policyDraft, policySaveBody, reindexSteps, type PolicyDraft } from "./approval-policy-draft";
-import { ApprovalPolicyStepsTable, type DraftStep } from "./approval-policy-steps-table";
+import { policyDraft, policySaveBody, reindexSteps, type DraftStep, type PolicyDraft } from "../domain/approval-policy-draft";
+import { ApprovalPolicyStepsTable } from "./approval-policy-steps-table";
 import s from "./settings-hub.module.css";
 
 const DUE_MODES: readonly ApprovalDueMode[] = ["BUSINESS_DAYS", "LEGAL_DEADLINE"];

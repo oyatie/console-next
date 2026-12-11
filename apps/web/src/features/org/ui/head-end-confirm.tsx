@@ -4,7 +4,7 @@ import { fmtDate } from "@console/i18n/format";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { Dialog } from "../../../ui/dialog";
-import { headRefusal } from "./head-refusal";
+import { headRefusal } from "../present";
 
 /**
  * Ending a head appointment asks first and says what ending does: it stops today and cannot be reopened. One that has

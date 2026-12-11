@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ApprovalPolicy, SaveApprovalPolicyRequest } from "../api";
-import type { DraftStep } from "./approval-policy-steps-table";
+import type { ApprovalPolicy, ApprovalPolicyStepInput, SaveApprovalPolicyRequest } from "../api";
+
+/** A route step as the editor holds it: the server's values and a key for the row. */
+export type DraftStep = ApprovalPolicyStepInput & { localId: string };
 
 export type PolicyDraft = {
   due_mode: string;

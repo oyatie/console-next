@@ -8,17 +8,16 @@ import { NumberField } from "../../../ui/number-field/number-field";
 import { SelectField, type SelectOption } from "../../../ui/select/select-field";
 import { Table } from "../../../ui/table";
 import type {
-  ApprovalPolicyStepInput,
   ApprovalResolverKind,
   ApprovalStepKind,
   CoHeadRule,
 } from "../api";
 import { accessCatalogQuery } from "../api";
+import type { DraftStep } from "../domain/approval-policy-draft";
 import { grantKeys } from "../domain/approval-rules";
 import { ApproverPick } from "./approver-pick";
 import s from "./settings-hub.module.css";
 
-export type DraftStep = ApprovalPolicyStepInput & { localId: string };
 
 const STEP_KINDS: readonly ApprovalStepKind[] = ["APPROVE", "AGREE", "REFERENCE"];
 const RESOLVER_KINDS: readonly ApprovalResolverKind[] = [

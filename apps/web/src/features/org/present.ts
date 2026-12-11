@@ -1,12 +1,13 @@
 // How an org change reads: its title, its operations, its history, its rail and the next step it asks of the viewer.
 // changeTitle may move to reference/org/present.ts when the tree (W0) needs it too.
 import type { components } from "@console/api/schema";
-import { t } from "@console/i18n";
+import { isMessageId, t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, ORG_CHANGE_KIND, ORG_CHANGE_STATUS, actor, label, labeled } from "../../lib/labels";
 import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-title";
 import { todayKst } from "../../lib/pure/today";
 import { addDays, daysBetween, nextWeekday } from "../../ui/date/days";
+import { ownRefusal } from "../../reference/crud/present";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Summary = components["schemas"]["OrgChangeSummary"];
@@ -216,3 +217,9 @@ export function submitWords(d: Pick<Detail, "effectiveDate">, routed: boolean, t
     consequence: [later ? t("orgPropose.consequence.directDated", { date: fmtDate(d.effectiveDate) }) : t("orgPropose.consequence.direct"), t("orgPropose.consequence.directUndo")].join(" "),
   };
 }
+
+/** CommandError's `own` for appointing and ending heads: the server's refusals in this panel's words, else the shared end refusals. */
+export const headRefusal = (code: string) => {
+  const id = `org.heads.refused.${code}`;
+  return isMessageId(id) ? t(id) : ownRefusal(code);
+};
