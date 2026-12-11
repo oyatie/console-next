@@ -1147,6 +1147,33 @@ test("restore uses the compatible runs that exist and each spec's median over th
   assert.deepEqual(restored.runIds, [3, 2, 1]);
 });
 
+// Five runs at 10, 12, 11, 11 and 11 seconds per test; downloads after the first `served` answer 503.
+const outageRuns = Object.fromEntries([[5, 20], [4, 24], [3, 22], [2, 22], [1, 22]]
+  .map(([id, seconds]) => [id, { workers: settings.workers, specs: { "mock/a.spec.ts": { seconds, tests: 2 } } }]));
+const slowCache = { workers: settings.workers, specs: { "mock/a.spec.ts": { seconds: 40, tests: 2 } } };
+const failAfter = served => {
+  const serve = devArtifacts(outageRuns);
+  let downloads = 0;
+  return async url => url.endsWith("/zip") && ++downloads > served ? new Response("unavailable", { status: 503 }) : serve(url);
+};
+
+test("an artifact API failure after three compatible runs plans from their median and names the partial window", async t => {
+  const { restoreDevTimings } = await load();
+  const warning = t.mock.method(console, "warn", () => {});
+  const restored = await restoreDevTimings(capacitySettings, { ...config, cachedTimings: slowCache, summary: null }, failAfter(3));
+  assert.deepEqual(restored.timings, outageRuns[3]);
+  assert.deepEqual(restored.runIds, [5, 4, 3]);
+  assert.match(warning.mock.calls[0].arguments[0], /HTTP 503.*partial window of 3 of 5 dev runs \(5, 4, 3\)/);
+});
+
+test("an artifact API failure after fewer than three compatible runs still falls back to the cache", async t => {
+  const { restoreDevTimings } = await load();
+  const warning = t.mock.method(console, "warn", () => {});
+  const restored = await restoreDevTimings(capacitySettings, { ...config, cachedTimings: slowCache, summary: null }, failAfter(1));
+  assert.deepEqual(restored, { timings: slowCache });
+  assert.match(warning.mock.calls[0].arguments[0], /HTTP 503.*using cached dev timings/);
+});
+
 test("restoration scales the newest trusted artifact when workers change", async () => {
   const { restoreDevTimings, planStates } = await load();
   const request = async url => devRun(url) ?? new Response(url.endsWith("/zip")

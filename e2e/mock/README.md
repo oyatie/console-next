@@ -43,8 +43,10 @@ the log names the runs. Artifact lookup examines at most five pages of 100 entri
 If no compatible artifact exists, the newest trusted artifact is scaled by
 `measured workers / configured workers`, with a warning. If none exists, the configured
 four worker-seconds per test bootstrap the suite, also with a warning. When the
-artifact API is unavailable, plans use the last complete dev timing cache with matching
-workers. Dev pushes save it before capacity checks; PRs only restore it. A cache miss
+artifact API fails after at least three compatible runs were read, plans use the
+median of those runs and warn with the partial window's size and run ids. When it fails
+earlier, plans use the last complete dev timing cache with matching workers. Dev
+pushes save it before capacity checks; PRs only restore it. A cache miss
 uses the bootstrap floor, which may exceed capacity as the suite grows.
 Partial, failed, duplicate or worker-mismatched reports cannot refresh measurements.
 CI never overwrites the committed settings.
