@@ -154,15 +154,20 @@ pub async fn review_of(
         let Some(person) = &plan.new_person else {
             continue;
         };
-        let (Some(workplace), Some(raw_hire)) = (person.workplace_id, person.hire_date.as_deref())
-        else {
+        let Some(workplace) = person.workplace_id else {
             continue;
         };
         let opened: Option<time::Date> = sqlx::query_scalar("SELECT entity_workplace_opens_on($1)")
             .bind(workplace)
             .fetch_one(tx.as_mut())
             .await?;
-        let hire = console_hr_domain::text::parse_yyyy_mm_dd(raw_hire)?;
+        // An undated person is placed from the day of the apply, as the settle does.
+        let hire = person
+            .hire_date
+            .as_deref()
+            .map(console_hr_domain::text::parse_yyyy_mm_dd)
+            .transpose()?
+            .unwrap_or_else(crate::clock::today_kst);
         if let Some(opened) = opened.filter(|opened| hire < *opened) {
             queue
                 .items

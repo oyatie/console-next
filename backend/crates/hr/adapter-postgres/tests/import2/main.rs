@@ -30,6 +30,7 @@ mod r3_answers;
 mod r3_cap;
 mod r3_facts;
 mod r3_import;
+mod r3_opening;
 mod reconcile;
 mod restricted_remap;
 mod rollback;
