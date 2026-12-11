@@ -4548,7 +4548,7 @@ paths:
       tags: [settings]
       operationId: saveApprovalPolicy
       summary: Save a new active approval policy version for a document class
-      description: Deactivates the prior policy version and inserts version + 1 with ordered route steps. Returns 403 feature_not_released until approval policies are released on this deployment.
+      description: Deactivates the prior policy version and inserts version + 1 with ordered route steps. With expected_version, refuses 409 stale_revision when another version became active after the editor opened that one. Returns 403 feature_not_released until approval policies are released on this deployment.
       security:
         - bearerAuth: []
       parameters:
@@ -4574,6 +4574,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409': { $ref: '#/components/responses/Conflict' }
         '422':
           description: Validation refusal
   /api/v1/approvals:
@@ -26504,6 +26505,7 @@ paths:
       - entity
       operationId: endOrgHeadAppointment
       summary: End an active org-unit or workplace head appointment
+      description: Ends the appointment on valid_to (today when omitted). An appointment that has not started, ended with no valid_to, is withdrawn instead - it never takes effect, and the head it was to cut short keeps its place.
       security:
       - bearerAuth: []
       parameters:
@@ -41173,12 +41175,13 @@ components:
             name: {type: string}
         effective_date: {type: string, format: date}
         requested_at: {type: string, format: date-time}
-        due_at: {type: string, format: date-time, nullable: true}
+        due_at: {type: string, format: date-time, nullable: true, description: "When the current step is due. In the approvals list it is omitted until the returns release is on."}
         revision: {type: integer}
         step_up_required: {type: boolean}
         delegated_from:
           type: object
           nullable: true
+          description: The delegator whose authority the viewer decides under. In the approvals list it is omitted until the returns release is on.
           required: [id, name]
           properties:
             id: {type: string, format: uuid}
@@ -69227,6 +69230,10 @@ components:
           maxItems: 20
           items:
             $ref: '#/components/schemas/ApprovalPolicyStepInput'
+        expected_version:
+          type: integer
+          minimum: 0
+          description: The version the editor opened (0 when none was saved). When given and another version is active by now, the save is refused with 409 stale_revision and nothing is written.
     SaveEvaluationReviewRequest:
       type: object
       additionalProperties: false
