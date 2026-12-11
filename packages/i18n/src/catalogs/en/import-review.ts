@@ -1,6 +1,8 @@
 export const enImportReview = {
   "importReview.reason.workplace_not_open_on_date": "Hire date precedes the workplace or employer opening date",
   "importReview.info.workplace_not_open_on_date": "Placement starts on {date}. The original hire date is retained.",
+  "importReview.reason.workplace_not_open_on_date_undated": "The workplace or employer has not opened yet",
+  "importReview.info.workplace_not_open_on_date_undated": "Placement starts on {date}, when the workplace opens.",
   "importReview.title": "To check: {count, number}",
   "importReview.none": "Nothing to check. You can apply.",
   "importReview.caption": "{shown, number} of {count, number}",
