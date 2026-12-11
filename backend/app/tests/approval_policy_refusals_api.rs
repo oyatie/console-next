@@ -113,3 +113,28 @@ async fn without_settings_authority_no_policy_is_saved_and_no_one_elses_delegati
     .unwrap();
     assert_eq!((rows(&pool, org).await, revoked), ((0, 1), 0));
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_policy_saved_from_a_stale_version_is_refused(pool: PgPool) {
+    let (org, maker, _) = fixtures::setup(&pool).await;
+    let ctx = fixtures::released(&pool, org, maker, &["SUPER_ADMIN"], None, POLICIES).await;
+    let opened_at = |version: i64| {
+        let mut body = policy("org::approve");
+        body["expected_version"] = json!(version);
+        body
+    };
+    let (status, body) = ctx.call("PUT", POLICY, Some(opened_at(0))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["version"], 1);
+    // A second editor opened the policy before the first save.
+    let (status, body) = ctx.call("PUT", POLICY, Some(opened_at(0))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "stale_revision");
+    assert_eq!(rows(&pool, org).await, (1, 0));
+    let (status, body) = ctx.call("PUT", POLICY, Some(opened_at(1))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // A client that names no version saves as before.
+    let (status, body) = ctx.call("PUT", POLICY, Some(policy("org::approve"))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["version"], 3);
+}

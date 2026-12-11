@@ -3,7 +3,7 @@ x-console-authz: {"permissions": ["settings:edit"], "scope": "tenant"}
 tags: [settings]
 operationId: saveApprovalPolicy
 summary: Save a new active approval policy version for a document class
-description: Deactivates the prior policy version and inserts version + 1 with ordered route steps. Returns 403 feature_not_released until approval policies are released on this deployment.
+description: Deactivates the prior policy version and inserts version + 1 with ordered route steps. With expected_version, refuses 409 stale_revision when another version became active after the editor opened that one. Returns 403 feature_not_released until approval policies are released on this deployment.
 security:
   - bearerAuth: []
 parameters:
@@ -29,5 +29,6 @@ responses:
     $ref: '#/components/responses/Unauthorized'
   '403':
     $ref: '#/components/responses/Forbidden'
+  '409': { $ref: '#/components/responses/Conflict' }
   '422':
     description: Validation refusal

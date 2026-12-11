@@ -188,6 +188,7 @@ export const enSettingsHub = {
   "settingsHub.approvalPolicy.moveDown": "Move down",
   "settingsHub.approvalPolicy.removeStep": "Remove",
   "settingsHub.approvalPolicy.save": "Save approval policy",
+  "settingsHub.approvalPolicy.reload": "Discard my changes and load the latest policy",
   "settingsHub.approvalPolicy.saved": "Saved {docClass} policy (version {version, number}).",
   "settingsHub.approvalPolicy.emptySteps": "No route steps configured yet.",
   "settingsHub.delegation.title": "Approval delegations",

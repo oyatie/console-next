@@ -66,6 +66,7 @@ async fn approval_policy_versions_and_delegation_safety(pool: PgPool) {
                 },
             ],
         },
+        None,
         audit(),
     )
     .await
@@ -123,6 +124,7 @@ async fn approval_policy_versions_and_delegation_safety(pool: PgPool) {
             allow_delegation: true,
             steps: vec![],
         },
+        None,
         audit(),
     )
     .await

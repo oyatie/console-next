@@ -23,3 +23,7 @@ properties:
     maxItems: 20
     items:
       $ref: '#/components/schemas/ApprovalPolicyStepInput'
+  expected_version:
+    type: integer
+    minimum: 0
+    description: The version the editor opened (0 when none was saved). When given and another version is active by now, the save is refused with 409 stale_revision and nothing is written.

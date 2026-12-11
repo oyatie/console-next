@@ -145,6 +145,7 @@ pub async fn save_policy_version(
     org: OrgId,
     actor: UserId,
     spec: ApprovalPolicySpec,
+    expected_version: Option<i32>,
     (trace, request): (TraceContext, AuditRequestContext),
 ) -> Result<ApprovalPolicyView, PgSettingsError> {
     validate_policy_spec(&spec)?;
@@ -160,6 +161,26 @@ pub async fn save_policy_version(
                 .await
                 .map_err(DbError::Sqlx)?;
 
+            // An editor names the version they opened (0: none saved yet); saving over a later
+            // one would drop another editor's change unseen.
+            if let Some(expected) = expected_version {
+                let active: i32 = sqlx::query_scalar(
+                    "SELECT COALESCE(MAX(version), 0) FROM approval_policies
+                      WHERE org_id = $1 AND doc_class = $2 AND active = true",
+                )
+                .bind(org.as_uuid())
+                .bind(spec.doc_class.as_str())
+                .fetch_one(tx.as_mut())
+                .await
+                .map_err(DbError::Sqlx)?;
+                if active != expected {
+                    return Err(KernelError::conflict(
+                        "the approval policy changed after it was opened; reload it and save again",
+                    )
+                    .with_code("stale_revision")
+                    .into());
+                }
+            }
             let current_max: i32 = sqlx::query_scalar(
                 "SELECT COALESCE(MAX(version), 0) FROM approval_policies
                   WHERE org_id = $1 AND doc_class = $2",

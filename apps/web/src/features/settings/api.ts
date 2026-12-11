@@ -34,7 +34,7 @@ export type ApprovalDelegation = Schemas["ApprovalDelegation"];
 /** A step as edited: the server's values, kept as given even where this client does not know them. */
 export type ApprovalPolicyStepInput = Omit<Schemas["ApprovalPolicyStep"], "id">;
 
-type SaveApprovalPolicyRequest = Omit<Schemas["SaveApprovalPolicyRequest"], "due_mode" | "steps"> & {
+export type SaveApprovalPolicyRequest = Omit<Schemas["SaveApprovalPolicyRequest"], "due_mode" | "steps"> & {
   due_mode: string;
   steps: ApprovalPolicyStepInput[];
 };

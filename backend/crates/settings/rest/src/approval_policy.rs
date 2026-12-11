@@ -60,6 +60,9 @@ struct SavePolicyRequest {
     allow_delegation: bool,
     #[serde(default)]
     steps: Vec<ApprovalPolicyStepSpec>,
+    /// The version the editor opened; omitted, the save replaces whatever is active.
+    #[serde(default)]
+    expected_version: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -181,6 +184,7 @@ async fn save_policy(
         principal.org_id,
         principal.user_id,
         spec,
+        body.expected_version,
         (audit.trace, audit.request),
     )
     .await?;

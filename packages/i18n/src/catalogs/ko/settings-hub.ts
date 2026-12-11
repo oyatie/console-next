@@ -190,6 +190,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.approvalPolicy.moveDown": "아래로",
   "settingsHub.approvalPolicy.removeStep": "삭제",
   "settingsHub.approvalPolicy.save": "결재 정책 저장",
+  "settingsHub.approvalPolicy.reload": "내 변경을 버리고 최신 정책 불러오기",
   "settingsHub.approvalPolicy.saved": "{docClass} 정책을 저장했습니다 (버전 {version, number}).",
   "settingsHub.approvalPolicy.emptySteps": "설정된 결재 단계가 없습니다.",
   "settingsHub.delegation.title": "대결 관리",

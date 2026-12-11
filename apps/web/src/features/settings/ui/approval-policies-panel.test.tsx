@@ -17,6 +17,8 @@ import {
 import {
   ApprovalPoliciesEditor,
   ApprovalPoliciesPanel,
+  policyDraft,
+  policySaveBody,
 } from "./approval-policies-panel";
 
 const toggleState = vi.hoisted(() => ({ enabled: false }));
@@ -205,4 +207,10 @@ test("buildDelegationRequest maps scope and trims optional fields", () => {
     valid_to: "2026-12-15",
     reason: "Coverage",
   });
+});
+
+test("a save names the policy version its draft was opened from", () => {
+  const opened = policyDraft(SAMPLE_POLICIES[0]!);
+  expect(policySaveBody(opened).expected_version).toBe(2);
+  expect(policySaveBody(policyDraft(undefined)).expected_version).toBe(0);
 });
