@@ -106,7 +106,7 @@ fn require_released(state: &SettingsRestState) -> Result<(), KernelError> {
         return Ok(());
     }
     Err(
-        KernelError::conflict("approval policies and delegations are not released yet")
+        KernelError::forbidden("approval policies and delegations are not released yet")
             .with_code("feature_not_released"),
     )
 }

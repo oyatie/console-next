@@ -3,7 +3,7 @@ x-console-authz: {"permissions": ["settings:edit"], "scope": "tenant"}
 tags: [settings]
 operationId: saveApprovalPolicy
 summary: Save a new active approval policy version for a document class
-description: Deactivates the prior policy version and inserts version + 1 with ordered route steps.
+description: Deactivates the prior policy version and inserts version + 1 with ordered route steps. Returns 403 feature_not_released until approval policies are released on this deployment.
 security:
   - bearerAuth: []
 parameters:

@@ -2,7 +2,7 @@
 tags: [settings]
 operationId: createApprovalDelegation
 summary: Create an approval delegation
-description: Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user (but not to themselves). Bounded by approval.delegation.max_days and policy allow_delegation.
+description: Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user (but not to themselves). Bounded by approval.delegation.max_days and policy allow_delegation. Returns 403 feature_not_released until approval policies are released on this deployment.
 security:
   - bearerAuth: []
 requestBody:

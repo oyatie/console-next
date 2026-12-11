@@ -57,11 +57,11 @@ async fn policies_and_delegations_wait_for_their_release(pool: PgPool) {
     let (org, maker, checker) = fixtures::setup(&pool).await;
     let ctx = fixtures::ctx(&pool, org, maker, &["SUPER_ADMIN"], None).await;
     let (status, body) = ctx.call("PUT", POLICY, Some(policy("org::approve"))).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "feature_not_released");
     let body = delegation(None, *checker.as_uuid());
     let (status, body) = ctx.call("POST", DELEGATIONS, Some(body)).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "feature_not_released");
     assert_eq!(rows(&pool, org).await, (0, 0));
 }

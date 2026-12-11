@@ -55,7 +55,7 @@ async fn a_return_waits_for_its_release_on_both_routes(pool: PgPool) {
 
     let body = json!({ "decision": "RETURNED", "reason_code": "NEEDS_SUPPLEMENT" });
     let (status, refused) = ctx.call("POST", &native(id, step), Some(body)).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
     assert_eq!(refused["error"]["code"], "feature_not_released");
 
     let uri = format!("/api/v1/approvals/org_change:{id}");

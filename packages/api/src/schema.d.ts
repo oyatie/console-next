@@ -1778,7 +1778,7 @@ export interface paths {
         put?: never;
         /**
          * Create an approval delegation
-         * @description Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user (but not to themselves). Bounded by approval.delegation.max_days and policy allow_delegation.
+         * @description Any signed-in member may delegate their own approval authority; settings managers may delegate on behalf of another user (but not to themselves). Bounded by approval.delegation.max_days and policy allow_delegation. Returns 403 feature_not_released until approval policies are released on this deployment.
          */
         post: operations["createApprovalDelegation"];
         delete?: never;
@@ -1857,7 +1857,7 @@ export interface paths {
         get?: never;
         /**
          * Save a new active approval policy version for a document class
-         * @description Deactivates the prior policy version and inserts version + 1 with ordered route steps.
+         * @description Deactivates the prior policy version and inserts version + 1 with ordered route steps. Returns 403 feature_not_released until approval policies are released on this deployment.
          */
         put: operations["saveApprovalPolicy"];
         post?: never;
@@ -11790,7 +11790,7 @@ export interface paths {
         put?: never;
         /**
          * Decide one approval step
-         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. RETURNED returns 409 feature_not_released until returns are released, 422 approval_return_not_allowed when the tenant policy forbids returns, and 422 reason_code_required without a reason code. With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns 428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey. Refusals write no business state.
+         * @description IN_APPROVAL only. Cedar checks live tenant-wide approval authority and distinct natural persons in the locked decision transaction; the drafter and any person who decided another step cannot decide. The sole-holder exception requires the viewer-specific GET offer, expected_version and a bound step_up. A successful solo decision returns sole_holder_exception and, when another step remains, the next offer. Invalid step-up returns 401 step_up_failed. The review period and notice audience are fingerprinted. Steps decide strictly in order and a rejection ends the request as REJECTED. CANCELLED returns 409 lifecycle.refuse.withdrawn before checking expected_version; a mismatch returns 409 lifecycle.refuse.stale_version with error.details.current_version. Missing or expired approval authority returns 403 org_change.refuse.missing_grant, before document-version checks. through_step always returns 409 lifecycle.refuse.merge_not_allowed. RETURNED returns 403 feature_not_released until returns are released, 422 approval_return_not_allowed when the tenant policy forbids returns, and 422 reason_code_required without a reason code. With approval.step_up.org_structure on, APPROVED (other than the sole-holder path) returns 428 passkey_step_up_required: approve from the approvals inbox, which takes the passkey. Refusals write no business state.
          */
         post: operations["decideOrgChangeApprovalStep"];
         delete?: never;

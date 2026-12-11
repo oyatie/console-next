@@ -51,7 +51,7 @@ impl PgOrgChangeStore {
         if command.returned && !self.releases.returns {
             // A previous release still reading this database cannot parse RETURNED.
             return Err(
-                KernelError::conflict("returning a request is not released yet")
+                KernelError::forbidden("returning a request is not released yet")
                     .with_code("feature_not_released")
                     .into(),
             );

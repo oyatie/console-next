@@ -43,7 +43,9 @@ for (const locale of ["ko", "en"] as const) {
       if (!isMessageId(key)) throw new Error(key);
       const text = t(key);
       expect(hangul.test(text)).toBe(locale === "ko");
-      expect(failureText(new ApiError(409, code, "internal basis", [], undefined, true))).toBe(text);
+      // An unreleased feature is refused 403 like the release gate; the rest are state conflicts.
+      const status = code === "feature_not_released" ? 403 : 409;
+      expect(failureText(new ApiError(status, code, "internal basis", [], undefined, true))).toBe(text);
     } finally { i18n.set("ko"); }
   });
 }
