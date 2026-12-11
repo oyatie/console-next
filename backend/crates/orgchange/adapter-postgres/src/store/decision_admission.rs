@@ -112,8 +112,10 @@ pub(super) async fn decision_rules(
     }
     if command.step_up.is_some() {
         if !command.sole_holder_acknowledged {
+            // A client released before the acknowledgement has no control for it: the
+            // message, which it shows, tells it to reload.
             return Err(KernelError::validation(
-                "sole_holder_acknowledged: deciding alone needs your acknowledgement",
+                "deciding alone needs your acknowledgement; reload the page, confirm it and decide again",
             )
             .with_code("acknowledge_sole_holder")
             .with_field("sole_holder_acknowledged")

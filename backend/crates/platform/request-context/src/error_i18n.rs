@@ -33,6 +33,10 @@ const MESSAGES: &[&[(&str, &str)]] = &[
 /// Per-code fallback when the exact message is not in [`MESSAGES`].
 const CODES: &[(&str, &str)] = &[
     (
+        "acknowledge_sole_holder",
+        "혼자 결재한다는 확인이 필요합니다. 화면을 새로 고친 뒤 확인하고 다시 결정하십시오.",
+    ),
+    (
         "nationality_unknown",
         "국가 목록에 없는 코드입니다. 목록에서 국가를 선택하십시오. 영국의 국가 코드는 GB입니다.",
     ),
@@ -407,6 +411,11 @@ mod tests {
         assert_eq!(
             korean_message("validation", "unknown role \"WIZARD\""),
             "알 수 없는 역할입니다: \"WIZARD\""
+        );
+        // A client released before the acknowledgement shows this sentence as it is.
+        assert_ne!(
+            korean_message("acknowledge_sole_holder", "anything"),
+            korean_message("no_such_code", "anything")
         );
     }
 

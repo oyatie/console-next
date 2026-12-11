@@ -101,6 +101,44 @@ async fn invalid_http_step_up_is_a_401_without_business_effects(pool: PgPool) {
     }
 }
 
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_released_client_without_the_acknowledgement_reads_why_it_was_refused(pool: PgPool) {
+    let mut w = world(&pool).await;
+    let keys = Keys::generate();
+    let token = keys.token(&pool, w.actor, w.org, &["SUPER_ADMIN"]).await;
+    let rt = runtime_role_pool(&pool).await;
+    let command = command(&pool, &mut w).await;
+    let before = business_snapshot(&pool, &w).await;
+    // The released client's body, verbatim: it predates the acknowledgement.
+    let body = json!({"decision":"APPROVED","expected_version":command.expected_version,"step_up":command.step_up});
+    let url = format!(
+        "/api/v1/org-changes/{}/approval-steps/{}/decision",
+        w.id, w.steps[0]
+    );
+    let (status, refused) = send_language(
+        &rt,
+        &keys,
+        "POST",
+        &url,
+        &token,
+        Some(body),
+        Some(&Uuid::new_v4().to_string()),
+        "ko",
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(refused["error"]["code"], "acknowledge_sole_holder");
+    // That client has no copy for the code and shows the message: a specific one.
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("새로 고친"),
+        "{refused}"
+    );
+    assert_eq!(business_snapshot(&pool, &w).await, before);
+}
+
 async fn send(
     pool: &PgPool,
     keys: &Keys,
