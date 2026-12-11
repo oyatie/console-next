@@ -66,6 +66,7 @@ import { koNotice } from "./ko/notice";
 import { koRenew } from "./ko/renew";
 import { koImportChanges } from "./ko/import-changes";
 import { koImportValues } from "./ko/import-values";
+import { koImportEntry } from "./ko/import-entry";
 import { koImportJob } from "./ko/import-job";
 import { koImportReconcile } from "./ko/import-reconcile";
 import { koIdentifiers } from "./ko/identifiers";
@@ -197,6 +198,7 @@ export const ko: Record<ScreenMessageId, string> = {
   ...koRenew,
   ...koImportChanges,
   ...koImportValues,
+  ...koImportEntry,
   ...koImportJob,
   ...koImportReconcile,
   ...koIdentifiers,

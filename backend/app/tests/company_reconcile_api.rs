@@ -12,6 +12,8 @@ use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
+#[path = "../../crates/hr/adapter-postgres/tests/support/mirror_vault.rs"]
+mod mirror_vault;
 #[path = "support/http.rs"]
 mod support;
 use support::{add_user, count, ctx, tenant};
@@ -30,6 +32,8 @@ async fn company_evidence_and_confirmation_refuse_other_tenants_and_lower_grants
         ("사번", "E-1"),
         ("입사일", "2024-03-04"),
         ("고용형태", "정규직"),
+        // Made up, failing the check digit (citizen numbers are not held to one).
+        ("주민등록번호", "900101-1000012"),
     ];
     let grid = GridSheet {
         name: "roster".into(),
@@ -56,11 +60,11 @@ async fn company_evidence_and_confirmation_refuse_other_tenants_and_lower_grants
         &SheetContext {
             filename: "company.xlsx",
             org,
-            vault: None,
+            vault: Some(&mirror_vault::MirrorVault),
         },
         &[grid],
         &std::collections::BTreeMap::new(),
-        &serde_json::from_value::<WorkbookMappingRequest>(serde_json::json!({"sheets": {"roster": {"header_row": 1, "columns": {"A": "company", "B": "name", "C": "employee_number", "D": "hire_date", "E": "employment_type"}}}})).unwrap(),
+        &serde_json::from_value::<WorkbookMappingRequest>(serde_json::json!({"sheets": {"roster": {"header_row": 1, "columns": {"A": "company", "B": "name", "C": "employee_number", "D": "hire_date", "E": "employment_type", "F": "rrn"}}}})).unwrap(),
     )
     .unwrap();
     let principal = Principal::new(

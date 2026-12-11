@@ -170,6 +170,7 @@
       "src/features/import/ui/dryrun-step.tsx",
       "src/features/import/ui/import-console.tsx",
       "src/features/import/ui/import-page.tsx",
+      "src/features/import/ui/sheet-entry.tsx",
       "src/features/leave/ui/leave-request-page.tsx",
       "src/features/onboarding/ui/go-live-console.tsx",
       "src/features/onboarding/ui/go-live.tsx",

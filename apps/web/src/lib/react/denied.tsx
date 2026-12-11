@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ApiError } from "@console/api";
 import { t } from "@console/i18n";
-import { grantersQuery, myAccessQuery } from "../../reference/authz/api";
+import { authzApplies, grantersQuery, myAccessQuery } from "../../reference/authz/api";
 import { grantLines, requirementText } from "../../reference/authz/present";
 import { orgStructureRef } from "../../reference/entity/api";
 import { chunk } from "../chunk-guard";
@@ -56,12 +56,24 @@ function RequestAccess({ screen }: { screen: string }) {
   );
 }
 
+/** The reader's grants, their granters and an access request: all tenant reads, which a platform session cannot make. */
+function TenantAccess({ screen }: { screen: string }) {
+  const mineId = useId();
+  const granters = useQuery(grantersQuery);
+  return <>
+    <section className={css.mine} aria-labelledby={mineId}>
+      <strong id={mineId}>{t("common.denied.mine")}</strong>
+      <Mine />
+    </section>
+    <span className="muted">{granters.data ? t("common.denied.granters", { count: granters.data.count, names: granters.data.names.join(", ") }) : t("common.denied.granters.unavailable")}</span>
+    <RequestAccess screen={screen} />
+  </>;
+}
+
 export type ReadBack = { to: LinkProps["to"]; search?: LinkProps["search"]; label: string };
 
 /** One route refusal; the refused page and its controls never render beside it. */
 export function Denied({ screen, error, title, reason, back, need }: { screen?: string; error?: unknown; title?: string; reason?: string; back?: ReadBack; need?: AccessRequirement }) {
-  const mineId = useId();
-  const granters = useQuery(grantersQuery);
   const code = error instanceof ApiError ? error.code : undefined;
   const why = code === "out_of_scope" ? "common.denied.scope" : code === "scope_tenant_wide_only" ? "common.denied.tenantWide" : "common.denied.reason";
   const path = typeof window === "undefined" ? "/" : window.location.pathname;
@@ -72,12 +84,7 @@ export function Denied({ screen, error, title, reason, back, need }: { screen?: 
       <div className={css.row}>
         <Link to={back?.to ?? "/"} search={back?.search} className={buttonClass("ghost")}>{back?.label ?? t("common.denied.back")}</Link>
       </div>
-      <section className={css.mine} aria-labelledby={mineId}>
-        <strong id={mineId}>{t("common.denied.mine")}</strong>
-        <Mine />
-      </section>
-      <span className="muted">{granters.data ? t("common.denied.granters", { count: granters.data.count, names: granters.data.names.join(", ") }) : t("common.denied.granters.unavailable")}</span>
-      <RequestAccess screen={path} />
+      {authzApplies() && <TenantAccess screen={path} />}
       <details>
         <summary>{t("common.denied.why")}</summary>
         <p>{reason ?? t(why)}</p>

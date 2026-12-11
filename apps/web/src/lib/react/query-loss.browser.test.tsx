@@ -17,7 +17,7 @@ let responseStatus = 200;
 beforeAll(async () => {
   server = await createServer({
     configFile: false, cacheDir: ".cache/vite-query-loss-test",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/lib/react/query-loss.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
   });
   await server.listen();

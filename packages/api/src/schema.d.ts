@@ -4806,6 +4806,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/import/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The standardized employee import form's columns, lists and file name
+         * @description The one description of the form, in the requester's language (Accept-Language ko, else English) — the workbook download writes it and the web spreadsheet draws its columns from it. Only name and the registration number are required. 403 without org-wide employee_directory_manage.
+         */
+        get: operations["getEmployeeImportForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/import/form/workbook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The standardized employee import form as an .xlsx workbook
+         * @description The form in the requester's language: a roster sheet with one header row (required columns marked *, header frozen, registration number, phone and employee number formatted as text, dates as dates with input help, a list for every fixed-value column and, when the tenant has any, for departments and workplaces), an instructions sheet, and hidden list and marker sheets. An upload that still carries the marker and the header row as written maps every column by field key (source form), confirmed once by a person; a changed header row is detected like any other sheet. No people are written into it. 403 without org-wide employee_directory_manage.
+         */
+        get: operations["downloadEmployeeImportForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/import/preview": {
         parameters: {
             query?: never;
@@ -4906,7 +4946,7 @@ export interface paths {
         /**
          * Plan every candidate row against the live roster without writing employees
          * @description BW-10 6: one planned row per candidate row — insert, update (field diff), unchanged, excluded (BW-07 import_exclude reason), refused (refusal_code, refusal_field) or unresolved_identity (candidates). Identity is the employee number only; a row without one that resembles people on file waits for an identity pick. MR-7: a unit name that binds no unit is never a question that blocks apply: the person comes in as unplaced (unit_name keeps the name); a new current person is placed at the workplace of their unit, else of the workplace text (workplace_name when it names none; a unit and a text that disagree are refused workplace_conflict); the employment type creates the employment profile (a code as is, a label through employment_type_map; unmapped is deferred value_map) and fills an empty one of a person on file (a different one is deferred correction). Apply records every change to a person on file in the BW-18 correction ledger (reason_code IMPORT_APPLY, import_run_id), and a replayed apply completes what an interrupted one left, never twice. Call again with decisions until unsettled_rows is 0; each call replaces the stored plan and its dry_run_digest.
-         *     IMPORT-2 (decisions #25, #26): identity is the employee number (or an alias of an earlier employee number), then the resident registration number keyed hash, then namesakes as candidates only (matched_by); an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
+         *     Identity is the employee number (or an alias of an earlier employee number), then the resident or alien registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are candidates only when their stored number does not differ; an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file (field rrn). The hire date is optional: a new person without one comes in flagged (new_person.data_health_flags missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file's hire date is deferred to a correction. A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
          *     BE-MIG (walkthrough W02, W03, W05) — employment type labels with one meaning map without asking (정규/정규직/상용 → REGULAR, 계약/계약직/기간제 → CONTRACT, 일용 → DAILY …; listed in auto_mapped, overridable); any other label is a blocking employment_type_unmapped item (choices — the likely code first, then every code; null leaves it empty, counted in employment_type_empty_rows). A unit or workplace text that binds nothing exactly gets candidates (whitespace, width, separators, 공장/지점 (factory/branch)-style suffixes, the last segment of a path) — offered, never bound; the people come in as unplaced, counted in unplaced. Dates also read 2011년 4월 10일. A group_exclusions answer leaves out every row with that refusal (review.groups lists them). 409 apply_in_progress while the run's apply job runs; 422 import_row_limit over import.apply.max_rows.
          */
         post: operations["dryRunEmployeeImport"];
@@ -22534,6 +22574,41 @@ export interface components {
             /** @description W12: rows whose mobile phone is not stored — a new person with no employment type (the phone lives on the employment profile), or a person on file (their phone is changed on the personnel card). */
             phone_unstored_rows: number;
         };
+        /** @description The standardized employee import form in the requester's language (Accept-Language), from one server description that the workbook download writes, the web spreadsheet draws and the importer reads back. */
+        EmployeeImportForm: {
+            /** @description The form's version, written into the workbook's marker sheet. */
+            version: number;
+            locale: string;
+            /** @description The workbook's file name in the requester's language. */
+            filename: string;
+            /** @description The roster columns in order. */
+            columns: components["schemas"]["EmployeeImportFormColumn"][];
+            /** @description The tenant's current department names (site, department and team units), for the department list. */
+            units: string[];
+            /** @description The tenant's open workplace names, for the workplace list. */
+            workplaces: string[];
+        };
+        /** @description One column of the employee import form. */
+        EmployeeImportFormColumn: {
+            /** @description The import field the column fills. */
+            key: string;
+            /** @description The field's name in the requester's language. */
+            label: string;
+            /** @description The header cell as the workbook writes it; a required column ends with " *". */
+            header: string;
+            /** @description Only the name and the registration number are required. */
+            required: boolean;
+            /** @description identity — a resident or alien registration number; choice — one of options; unit and workplace — one of the form's units or workplaces when the tenant has any, else free text. */
+            kind: string;
+            format: string;
+            /** @description choice only — the values a cell takes, each read by the importer as its code without a question. */
+            options?: {
+                /** @description What the cell holds. */
+                value: string;
+                /** @description The value's words in the requester's language. */
+                label: string;
+            }[];
+        };
         EmployeeImportNameCandidate: {
             id: components["schemas"]["Uuid"];
             name: string;
@@ -22586,7 +22661,10 @@ export interface components {
                     /** Format: date */
                     expected_return_date?: string;
                 };
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @description null: the file gave none; the person comes in flagged missing_hire_date (data_health_flags).
+                 */
                 hire_date: string | null;
                 /** Format: date */
                 exit_date?: string | null;
@@ -22609,9 +22687,7 @@ export interface components {
                  * @description Why a current person comes in as unplaced (absent: placed, or a former employee).
                  * @enum {string}
                  */
-                unplaced_reason?: "unit_unknown" | "unit_ambiguous" | "unit_left_unplaced" | "workplace_unknown" | "no_place" | "missing_hire_date";
-                /** @description Non-blocking data-health flags recorded for this planned row. */
-                data_health_flags?: string[];
+                unplaced_reason?: "unit_unknown" | "unit_ambiguous" | "unit_left_unplaced" | "workplace_unknown" | "no_place";
                 /**
                  * @description r3:hire-16: the first worker register sex (the sex column, else the resident registration number's 7th digit).
                  * @enum {string}
@@ -22632,6 +22708,8 @@ export interface components {
                  * @enum {string}
                  */
                 id_type?: "RRN" | "ARC" | "DOMESTIC_RESIDENCE" | "NOT_ISSUED";
+                /** @description Non-blocking gaps the person comes in with, to fill in later. */
+                data_health_flags?: string[];
             };
             refusal_code?: string;
             refusal_field?: string;
@@ -22951,8 +23029,8 @@ export interface components {
                 column: string;
                 label: string;
                 target?: string | null;
-                /** @enum {string} */
-                source: "catalog" | "remembered" | "operator";
+                /** @description Where the target came from. values — suggested from the shape of the column's values (a registration number with its check digit, a mobile number), never from its header; form — our own form's marker, whose header row reads exactly as written; both are confirmed like any other suggestion. */
+                source: string;
             }[];
             /** @description needs_mapping only, in the response only (never stored) — the likeliest header rows, label-like cells only. */
             header_candidates?: {
@@ -44206,6 +44284,50 @@ export interface operations {
             };
         };
     };
+    getEmployeeImportForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeImportForm"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    downloadEmployeeImportForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workbook; Content-Disposition names it in the requester's language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     previewEmployeeImport: {
         parameters: {
             query?: never;
@@ -44435,6 +44557,13 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            /** @description import_rrn_unavailable — the upload could not encrypt the file's registration numbers, so none were kept; read the file again once encryption is available. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getEmployeeImportReconcile: {

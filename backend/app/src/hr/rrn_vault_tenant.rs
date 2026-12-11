@@ -52,7 +52,8 @@ pub(crate) fn from_env_logged_for_pool(pool: PgPool) -> Option<Arc<dyn RrnVault>
         )),
         Ok(None) => {
             tracing::info!(
-                "{MASTER_KEY_ENV}/{HMAC_KEY_ENV} unset: imports drop RRN cells and reveal answers 503"
+                "{KEYRING_ENV}/{MASTER_KEY_ENV} and {HMAC_KEYRING_ENV}/{HMAC_KEY_ENV} unset: imports keep \
+                 no registration numbers and refuse the dry run (503 import_rrn_unavailable); reveal answers 503"
             );
             None
         }

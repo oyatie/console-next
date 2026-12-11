@@ -5,9 +5,11 @@ import { expect as dom, type Browser, type Page, type Route } from "@playwright/
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, settleFonts } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
+const RECEIPT = "3 people transferred as of 2026-12-11";
+type ReceiptStore = { bulkReceipt: { peek: () => unknown; clear: () => void } };
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
@@ -29,8 +31,12 @@ beforeAll(async () => {
         import { RosterSavedViews } from '/apps/web/src/features/people/ui/roster-saved-views';
         import { OPTIONAL_COLUMNS as DEFAULT_COLUMNS } from '/apps/web/src/features/people/domain/columns';
         import { Button, ToggleButton } from '/apps/web/src/ui/button/button';
+        import { bulkReceipt } from '/apps/web/src/features/people/api/bulk-receipt';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
+        // ?receipt: a bulk appointment recorded on the appointments tab, handed to the roster before it mounts.
+        window.bulkReceipt = bulkReceipt;
+        if (new URLSearchParams(location.search).has('receipt')) bulkReceipt.hand(${JSON.stringify(RECEIPT)}, { id: 'batch', count: 3 });
         configure({ baseUrl:location.origin, refresh:{kind:'cookie'}, passkeys:{get:async()=>null,create:async()=>null} });
         const client = new QueryClient({ defaultOptions:{queries:{retry:false}} });
         function Fixture() {
@@ -109,7 +115,7 @@ test.each([1012, 1172, 760, 390].flatMap(width => ["light", "dark"].map(theme =>
   await page.setViewportSize({ width: width === 390 ? width : 1280, height: 900 });
   await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?width=${width}px`);
   await dom(page.getByRole("button", { name: t("roster.scope.open", { scope: t("roster.scope.all") }), exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
+  await settleFonts(page);
   await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
   const filters = page.getByRole("group", { name: t("people.filter.label"), exact: true });
   const controls = filters.getByRole("button");
@@ -155,7 +161,7 @@ test.each([1012, 880, 390].flatMap(width => ["light", "dark"].map(theme => ({ wi
     await requested;
     const search = page.getByRole("searchbox", { name: t("roster.find"), exact: true });
     await dom(search).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
+    await settleFonts(page);
     await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
     const head = page.locator("header:has(#people-title)");
     const headBefore = await head.boundingBox();
@@ -172,5 +178,17 @@ test.each([1012, 880, 390].flatMap(width => ["light", "dark"].map(theme => ({ wi
   } finally {
     release();
     await page.unroute("**/api/v1/**", respond);
+  }
+});
+
+test("a bulk receipt handed to the roster shows there and is taken once the roster has mounted", async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?unit=department&receipt`);
+    await dom(page.getByRole("status").filter({ hasText: RECEIPT })).toBeVisible();
+    // Left waiting, it would show again on the next roster this tab opens.
+    await expect.poll(() => page.evaluate(() => (window as unknown as ReceiptStore).bulkReceipt.peek())).toBeNull();
+  } finally {
+    await page.evaluate(() => (window as unknown as ReceiptStore).bulkReceipt?.clear());
   }
 });

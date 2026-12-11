@@ -336,6 +336,22 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/employees/import/form",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__employees__import__form.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/import/form/workbook",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__employees__import__form__workbook.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/employees/import/preview",
         operations: &[Operation {
             method: "post",
@@ -1609,6 +1625,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeImportDecisions",
         body: include_str!("../openapi/schemas/EmployeeImportDecisions.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportForm",
+        body: include_str!("../openapi/schemas/EmployeeImportForm.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeImportFormColumn",
+        body: include_str!("../openapi/schemas/EmployeeImportFormColumn.yaml"),
     },
     NamedYaml {
         name: "EmployeeImportDryRunSummary",

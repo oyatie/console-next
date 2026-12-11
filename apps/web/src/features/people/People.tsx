@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { QueryState } from "../../lib/react/query-state";
-import { queryView } from "../../lib/react/query-view";
+import { queryView, type ReadState } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
-import { ApiError, authzQuery, granted, myAccessQuery } from "../../reference/authz/api";
+import { ApiError, authzQuery, myAccessQuery } from "../../reference/authz/api";
+import { operationAccess } from "../../reference/authz/domain/operation-access";
 import { useReleaseToggle } from "../../lib/release-toggles";
 import { PeopleHead } from "./ui/people-head";
 import { RosterPage } from "./ui/roster-page";
@@ -19,6 +20,7 @@ import { PeoplePageTabs } from "./ui/people-page-tabs";
 import { ReadSkeleton } from "../../ui/skeleton/skeleton";
 import { AccessGate } from "../../reference/authz/ui/access-gate";
 import { accessRefusal, type AccessRequirement } from "../../reference/authz/domain/access";
+import { joinLate } from "../../lib/query";
 
 type PeopleView = "employees" | "accounts";
 
@@ -117,38 +119,39 @@ function ConsoleTabGate({ tabs, need, children }: { tabs: ReactNode; need: Acces
   return <>{children}</>;
 }
 
-/** Employees (the roster) or accounts, with their existing server capability decisions. */
+/**
+ * Employees (the roster) or accounts, decided by the server's effective access read: the one the page's gate admitted
+ * the reader with, re-read on every open. The capability list cached at sign-in can predate a grant.
+ */
 export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
   const { view: asked, sel } = route.useSearch();
+  const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
   const accountsD = useReleaseToggle("people-accounts-d");
   const authz = useQuery(authzQuery);
-  const can = granted(authz.data?.capabilities);
-  // BW-22: a full directory read on any branches lists that reader's branches; a user manager without one has the
-  // accounts view only.
-  const directory = authz.isPending || can("employee_directory_read", "branch");
-  const scoped = !can("employee_directory_read", "all");
-  const view = directory ? (asked ?? "employees") : "accounts";
+  const access = useQuery(myAccessQuery);
+  const code = access.data ? accessRefusal(access.data, peopleAccess.roster) : null;
+  const manage = Boolean(access.data && accessRefusal(access.data, operationAccess["POST /api/v1/employees"]) === null);
+  const view = asked ?? "employees";
   const onView = (v: PeopleView) => void navigate({ search: (prev) => ({ ...prev, view: v === "accounts" ? v : undefined, sel: undefined, sel2: undefined }), replace: true });
-  const head = (actions?: ReactNode, available = true) => <PeopleHead view={view} directory={directory && available} onView={onView}>{actions}</PeopleHead>;
-  // Not before the permissions land (a fresh load): the roster's select column and its commands would appear
-  // after its rows and push every column aside.
-  const canManageUsers = can("user_manage");
-  const denied = authz.isSuccess && !directory && !canManageUsers;
-  const state = denied ? { ...authz, error: new ApiError(403, "access_denied", "", [], undefined, false) } : authz;
+  const head = (actions?: ReactNode, available = true) => <PeopleHead view={view} directory={available} onView={onView}>{actions}</PeopleHead>;
+  // Not before both reads land (a fresh load): the roster's select column and its commands (some still read the
+  // capability list) would appear after its rows and push every column aside.
+  const reference = access.error instanceof ApiError ? access.error.operationId : undefined;
+  const state: ReadState = code ? { ...access, error: new ApiError(403, code, "", [], reference, false) } : [access, authz].find(q => q.isPending || q.error) ?? access;
   return (
     <>
       {tabs && (state.isPending || state.error) ? tabs : null}
-      <QueryState q={state} layout="list">{() => {
-      const switcher = directory && (
+      <QueryState q={state} layout="list" need={peopleAccess.roster}>{() => {
+      const switcher = (
         <div role="group" aria-label={t("people.tabs")} className="row">
           {(["employees", "accounts"] as const).map((v) => (
             <ToggleButton key={v} pressed={view === v} onClick={() => onView(v)}>{t(v === "employees" ? "people.tab.employees" : "people.tab.accounts")}</ToggleButton>
           ))}
         </div>
       );
-      if (view === "employees") return <Directory manage={can("employee_directory_manage", "all")} scoped={scoped} switcher={switcher} tabs={tabs} />;
-      if (accountsD) return <AccountsConsole tabs={tabs} switcher={switcher} sel={sel} admin={canManageUsers} />;
+      if (view === "employees") return <Directory manage={manage} switcher={switcher} tabs={tabs} />;
+      if (accountsD) return <AccountsConsole tabs={tabs} switcher={switcher} sel={sel} />;
       return <div className="page"><Accounts head={(available, search) => head(search, available)} sel={sel} /></div>;
       }}</QueryState>
     </>
@@ -158,7 +161,7 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
 function Directory({ tabs, ...props }: Parameters<typeof RosterPage>[0]) {
   const { peopleAccess } = route.useRouteContext();
   const unplaced = route.useSearch().placement === "unplaced";
-  const access = useQuery({ ...myAccessQuery, enabled: unplaced });
+  const access = useQuery({ ...myAccessQuery, enabled: joinLate(unplaced) });
   const refused = access.data && accessRefusal(access.data, peopleAccess.unplaced) !== null;
   if (unplaced && !refused) {
     return (

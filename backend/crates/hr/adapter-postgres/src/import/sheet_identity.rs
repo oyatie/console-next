@@ -78,9 +78,10 @@ pub(super) fn extract_row_identity(
                     }),
                     _ if !*unavailable => {
                         *unavailable = true;
+                        // Blocking: the dry run refuses a run that kept none of these numbers.
                         out.notes.push(Note {
                             reason: "rrn_unavailable",
-                            blocking: false,
+                            blocking: true,
                             sheet: sheet_name.to_owned(),
                             row: None,
                             cell: None,

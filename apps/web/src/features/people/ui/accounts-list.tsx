@@ -11,6 +11,10 @@ import { AccountPanel } from "./account-panel";
 import { AccountsEmptyState, AccountsOverlays, AccountsSearchField } from "./accounts-shared";
 import { useAccountsModel } from "./use-accounts-model";
 
+/** May the reader invite accounts? Both accounts views read it from the capability list, here. */
+// oxlint-disable-next-line react/only-export-components -- The classic list and the accounts console share this one decision.
+export const useAccountsAdmin = () => useCan()("user_manage");
+
 /**
  * Accounts: a server-searched list (deactivated accounts behind a toggle), loaded a page at a time; the selected
  * account's panel; and the invite sheet, opened by `act` so Back closes it. `q` is the page's search box (a name or
@@ -18,7 +22,7 @@ import { useAccountsModel } from "./use-accounts-model";
  * the panel links to Access for what it may do.
  */
 export function Accounts({ sel, head }: { sel?: string; head?: (available: boolean, search?: ReactNode) => ReactNode }) {
-  const admin = useCan()("user_manage");
+  const admin = useAccountsAdmin();
   const model = useAccountsModel(sel);
   const searchField = <AccountsSearchField model={model} sel={sel} />;
 

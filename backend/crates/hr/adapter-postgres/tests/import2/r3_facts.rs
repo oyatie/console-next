@@ -40,7 +40,7 @@ async fn regression_register_facts_come_in_as_first_records(pool: PgPool) {
             "2024-03-04",
             "계약직",
             "여",
-            "",
+            "880505-2345671",
             "대리",
             "G3",
             "생산 관리",

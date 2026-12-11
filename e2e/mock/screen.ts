@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { REALTIME } from "../../apps/web/src/lib/freshness";
 import { installFaultClock } from "../states/fault-clock";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Page, Request } from "@playwright/test";
 import { attendanceBoardReads } from "./attendance-board";
 import { attendanceBoardScreens } from "../states/attendance";
 import { mockRoute } from "./route";
@@ -46,6 +46,12 @@ export async function mockShellReads(target: Page | BrowserContext) {
   await target.route("**/api/v1/me/employee-views", route => route.fulfill({ status: 404, json: failure("not_found") }));
 }
 
+/** Whether the request carries a platform operator's token, by the claims the client itself decodes from it. */
+const platformBearer = (request: Request) => {
+  const claims = /^Bearer [^.]*\.([^.]+)\./.exec(request.headers().authorization ?? "")?.[1];
+  return claims !== undefined && JSON.parse(Buffer.from(claims, "base64url").toString()).platform === true;
+};
+
 /** Complete, isolated shell + screen. Any unregistered API request fails the test instead of hitting a server. */
 export async function mockScreen(page: Page, screen: Screen, state: State | OrgChangeState | PayrollState, modulesState: keyof typeof modules | "refused" = "ready") {
   if (state === "failed") await installFaultClock(page);
@@ -57,7 +63,16 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   });
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: token() });
   await mockShellReads(page);
+  // A request the client refused unsent (a tenant route from a platform session) reaches only the error beacon: fail it here.
+  await page.route("**/api/v1/client-errors", route => {
+    const beacon = route.request().postDataJSON() as { name?: string; route?: string } | null;
+    if (beacon?.name === "PlatformTenantRequest") unexpected.push(`refused ${beacon.route}`);
+    return route.fulfill({ status: 204 });
+  });
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: user });
+  // The operator's own read answers a platform token only; a tenant session asking for it falls through to `unexpected`.
+  await page.route(url => url.pathname === "/api/platform/users/me", route =>
+    route.request().method() === "GET" && platformBearer(route.request()) ? route.fulfill({ json: user }) : route.fallback());
   await mockRoute(page, "post", "/api/v1/users/me/employee-link/prepare", { status: 403, json: failure("account_link.refuse.solo_ineligible") });
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: authz });
   let workspaceLayout: Record<string, unknown> = {};

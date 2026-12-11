@@ -140,6 +140,7 @@ pub struct NewPerson {
     /// `None`: the next tenant number is assigned at apply.
     pub employee_number: Option<String>,
     pub status: &'static str,
+    /// `None`: the file gave no hire date; the person comes in flagged `missing_hire_date`.
     pub hire_date: Option<String>,
     pub exit_date: Option<String>,
     pub birth_date: Option<String>,

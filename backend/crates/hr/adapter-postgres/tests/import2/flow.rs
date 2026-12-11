@@ -39,7 +39,7 @@ fn sheets() -> Vec<console_hr_domain::import::grid::GridSheet> {
         "육아휴직",
         "2027-03-01",
     ];
-    let park: &[&str] = &["", "박다", "", "2025-02-03", "", "", "", ""];
+    let park: &[&str] = &["", "박다", "950203-1234561", "2025-02-03", "", "", "", ""];
     let roster = table("명부", 0, &[header, kim, lee, park]);
     let mut titled = table(
         "2공장",
@@ -73,7 +73,7 @@ async fn three_layouts_import_once_the_unrecognised_sheet_is_answered(pool: PgPo
         .unwrap();
     assert_eq!(
         (preview.sheets_needing_mapping, preview.sealed_identities),
-        (1, 2)
+        (1, 4)
     );
     assert_eq!(
         i.count("SELECT count(*) FROM data_import_rows WHERE org_id = $1 AND raw_row::text LIKE '%234567%'")
@@ -144,7 +144,7 @@ async fn three_layouts_import_once_the_unrecognised_sheet_is_answered(pool: PgPo
     assert_eq!(
         i.count("SELECT count(*) FROM employee_rrn WHERE org_id = $1")
             .await,
-        2
+        4
     );
     let staged: Vec<uuid::Uuid> =
         sqlx::query_scalar("SELECT run_id FROM data_import_row_identities WHERE org_id = $1")
@@ -158,7 +158,7 @@ async fn three_layouts_import_once_the_unrecognised_sheet_is_answered(pool: PgPo
         !staged.contains(&run),
         "staged identities leave with the apply"
     );
-    assert_eq!(staged.len(), 2);
+    assert_eq!(staged.len(), 4);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

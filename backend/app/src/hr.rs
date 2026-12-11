@@ -3377,8 +3377,9 @@ mod tests {
     /// BW-26. A workbook and a CSV carrying resident registration number, pay, bank
     /// account and phone
     /// columns plus RRN-shaped values under innocuous headers go through
-    /// preview, dry-run and apply; afterwards no text/json column of any table
-    /// in the database holds an RRN-shaped value or a planted restricted value.
+    /// preview, dry-run and apply under a synthetic RRN vault; afterwards no
+    /// text, json or bytea column of any table in the database holds an
+    /// RRN-shaped value or a planted restricted value in plain text.
     #[cfg(feature = "test-postgres")]
     #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
     async fn imports_never_persist_restricted_columns_or_rrn_values(
@@ -3447,7 +3448,12 @@ mod tests {
             )),
         )
         .with_leave_command_pool(pool.clone());
-        let state = HrState::new(runtime, None).with_leave_command_store(command_store);
+        // A synthetic vault, as production has one: the registration numbers are kept only sealed.
+        let key = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, [7u8; 32]);
+        let vault = crate::EnvRrnVault::from_keys(&key, &key)?;
+        let state = HrState::new(runtime, None)
+            .with_leave_command_store(command_store)
+            .with_rrn_vault(Some(std::sync::Arc::new(vault)));
         let principal = Principal::new(
             UserId::from_uuid(actor_id),
             OrgId::from_uuid(org_id),
@@ -3684,20 +3690,25 @@ mod tests {
         .map_err(|error| format!("attendance apply failed: {error:?}"))?;
         assert_eq!(applied.inserted, 1);
 
-        // Every text/json column of every table: one count per column, run
-        // server-side so the identifiers are quoted by format(%I).
+        // Every text, json and bytea column of every table: one count per column,
+        // run server-side so the identifiers are quoted by format(%I). A bytea value
+        // is read through encode(escape), which leaves printable bytes as they are,
+        // so a plain-text number inside ciphertext columns is found too.
         let hits = |pattern: &'static str, needles: Vec<String>| {
             sqlx::query_scalar::<_, String>(
                 "SELECT c.table_schema || '.' || c.table_name || '.' || c.column_name \
                  FROM information_schema.columns c \
                  JOIN information_schema.tables t \
                    ON t.table_schema = c.table_schema AND t.table_name = c.table_name \
+                 CROSS JOIN LATERAL (SELECT CASE WHEN c.udt_name = 'bytea' \
+                   THEN format('encode(%I, ''escape'')', c.column_name) \
+                   ELSE format('%I::text', c.column_name) END AS expr) v \
                  WHERE t.table_type = 'BASE TABLE' \
                    AND c.table_schema NOT IN ('pg_catalog', 'information_schema') \
-                   AND c.udt_name IN ('text','varchar','bpchar','json','jsonb','_text','_varchar','citext') \
+                   AND c.udt_name IN ('text','varchar','bpchar','json','jsonb','_text','_varchar','citext','bytea') \
                    AND (xpath('/row/n/text()', query_to_xml(format( \
-                        'SELECT count(*) AS n FROM %I.%I WHERE %I::text ~ %L OR %I::text LIKE ANY (%L::text[])', \
-                        c.table_schema, c.table_name, c.column_name, $1, c.column_name, $2), \
+                        'SELECT count(*) AS n FROM %I.%I WHERE %s ~ %L OR %s LIKE ANY (%L::text[])', \
+                        c.table_schema, c.table_name, v.expr, $1, v.expr, $2), \
                         false, true, '')))[1]::text::bigint > 0 \
                  ORDER BY 1",
             )
@@ -3719,6 +3730,23 @@ mod tests {
                 "scan missed {expected}: {control:?}"
             );
         }
+        // The encrypted path ran: the imported person's number is held, sealed.
+        let sealed: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM employee_rrn WHERE org_id = $1 AND octet_length(ciphertext) > 0",
+        )
+        .bind(org_id)
+        .fetch_one(&pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        assert_eq!(sealed, 1, "the imported registration number was not sealed");
+        // Positive control for bytea: the scan reads the sealed column itself.
+        let read = hits(".", Vec::new())
+            .await
+            .map_err(|error| error.to_string())?;
+        assert!(
+            read.contains(&"public.employee_rrn.ciphertext".to_owned()),
+            "scan missed bytea columns: {read:?}"
+        );
         let leaks = hits(
             r"(^|[^0-9A-Za-z])[0-9]{6}-?[1-8][0-9]{6}([^0-9A-Za-z]|$)",
             PLANTED.iter().map(|value| format!("%{value}%")).collect(),

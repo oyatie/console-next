@@ -15,7 +15,7 @@ const TOKEN = {
 const OPERATOR = { ...TOKEN, access_token: `h.${Buffer.from(JSON.stringify({ sub: "operator", org: "platform", platform: true })).toString("base64url")}.s` };
 
 export type Held = { asked: () => void; done: Promise<void> };
-type PhoneShellOptions = { restore?: Held; held?: Held & { path: string }; refused?: string; width?: number; operator?: boolean; inbox?: { total: number; exact: boolean }; profile?: Record<string, unknown> };
+type PhoneShellOptions = { restore?: Held; held?: Held & { path: string }; refused?: string; width?: number; operator?: boolean; inbox?: { total: number; exact: boolean }; profile?: Record<string, unknown>; released?: readonly string[] };
 
 /** Serves the Console shell over a stub screen and opens it in one browser page, which every test of a file shares. */
 export async function phoneShellFixture() {
@@ -50,8 +50,12 @@ export async function phoneShellFixture() {
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         // ?cold opens with no session, as a reload does, so the shell restores it through the refresh the test answers.
-        // ?operator opens as a platform operator.
-        if (location.search.includes('cold')) configure(webPlatform); else session.set(location.search.includes('operator') ? ${JSON.stringify(OPERATOR)} : ${JSON.stringify(TOKEN)});
+        // ?operator opens as a platform operator, through the web adapter as the app does: a tenant request the client
+        // refuses unsent goes to the page's error beacon, which records it in refusedTenantReads.
+        const operator = location.search.includes('operator');
+        if (operator) window.consoleErrorBeacon = { refused: (name, path) => (window.refusedTenantReads ??= []).push(path) };
+        if (operator || location.search.includes('cold')) configure(webPlatform);
+        if (!location.search.includes('cold')) session.set(operator ? ${JSON.stringify(OPERATOR)} : ${JSON.stringify(TOKEN)});
         const h = React.createElement;
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         function Screen({ title }) {
@@ -80,7 +84,7 @@ export async function phoneShellFixture() {
         const mk = (path, title) => createRoute({ getParentRoute: () => root, path, staticData: { access: 'signed-in' }, component: () => h(Screen, { title }) });
         const router = createRouter({
           routeTree: root.addChildren([mk('/', 'Home'), mk('/account', 'Account'), mk('/leave', 'Leave'), mk('/payslips', 'Payslips'),
-            mk('/me/attendance', 'MyAttendance'), mk('/account/privacy', 'Privacy'),
+            mk('/me/attendance', 'MyAttendance'), mk('/account/privacy', 'Privacy'), mk('/notifications', 'Notifications'),
             createRoute({ getParentRoute: () => root, path: '/people/$id', staticData: { access: 'signed-in' }, component: Person })]),
           history: createMemoryHistory({ initialEntries: ['/account'] }),
         });
@@ -96,7 +100,7 @@ export async function phoneShellFixture() {
    * `restore` opens cold: the page starts with no session, and the refresh that restores it waits for `restore.done`.
    * `held` holds the read at `held.path` until `held.done`; `refused` refuses the read at that path, once its hold ends.
    */
-  async function open(link: "LINKED" | "UNLINKED" = "LINKED", { restore, held, refused, width = 390, operator = false, inbox, profile }: PhoneShellOptions = {}) {
+  async function open(link: "LINKED" | "UNLINKED" = "LINKED", { restore, held, refused, width = 390, operator = false, inbox, profile, released = [] }: PhoneShellOptions = {}) {
     const apiMocks: Record<string, unknown> = {
       "/api/v1/users/me": {
         id: "u1", display_name: "Hajun", employee_name: "Hajun", employee_id: link === "LINKED" ? "e1" : null,
@@ -109,6 +113,7 @@ export async function phoneShellFixture() {
       "/api/v1/onboarding/checklist": { phase: "OPERATING", steps: [] },
       "/api/v1/me/action-inbox": { items: [], next_cursor: null, counts: { turn: { total: inbox?.total ?? 0, total_is_exact: inbox?.exact ?? true } }, attention_filters: [] },
       "/api/v1/auth/passkeys": [],
+      "/api/v1/release-toggles": { enabled: released },
       "/api/v1/employees/p1": { employee: { name: "Minji Kim" } },
       // The reader's own choice keeps the page in Console once the shell syncs the style.
       "/api/v1/me/workspace": { layout: { experience: "console" } },

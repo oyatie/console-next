@@ -18,6 +18,8 @@ pub(super) fn row(key: &str, number: Option<&str>, name: &str) -> ImportRow {
         hire_date: Some("2024-03-04".into()),
         org_unit: Some("인사팀".into()),
         position: Some("사원".into()),
+        // Every new person needs a registration number: a distinct one per row key.
+        rrn_hmac_v2: Some(format!("rrn:{key}").into_bytes()),
         ..ImportRow::default()
     }
 }
@@ -182,18 +184,16 @@ fn a_row_without_a_number_waits_for_the_operator_when_a_namesake_exists() {
 }
 
 #[test]
-fn a_new_person_without_hire_date_is_admitted_with_data_health_flag() {
-    let world = World::new(vec![]);
+fn a_new_person_without_a_hire_date_comes_in_flagged_and_still_bound_to_its_unit() {
+    let mut world = World::new(vec![]);
+    let unit = world.units["인사팀"][0];
+    let workplace = Uuid::new_v4();
+    world.unit_workplaces.insert(unit, workplace);
     let mut undated = row("a", Some("E-1"), "김일");
     undated.hire_date = None;
-    let mut undated_pre_hire = row("p", Some("E-9"), "PreHire");
+    let mut undated_pre_hire = row("p", Some("E-9"), "Kim Yejeong");
     undated_pre_hire.hire_date = None;
-    let pre_hire_label: String = [0xC785u32, 0xC0AC, 0xC608, 0xC815]
-        .into_iter()
-        .filter_map(char::from_u32)
-        .collect();
-    undated_pre_hire.status = Some(pre_hire_label);
-    undated_pre_hire.rrn_hmac = Some("rrn-prehire".into());
+    undated_pre_hire.status = Some("PRE_HIRE".into());
     let mut garbled = row("b", Some("E-2"), "김이");
     garbled.hire_date = Some("내년 봄".into());
     let mut elsewhere = row("c", Some("E-3"), "김삼");
@@ -207,10 +207,14 @@ fn a_new_person_without_hire_date_is_admitted_with_data_health_flag() {
     assert_eq!(admitted.hire_date, None);
     assert_eq!(admitted.status, "ACTIVE");
     assert_eq!(admitted.data_health_flags, vec!["missing_hire_date"]);
-    assert_eq!(plan[1].outcome, "insert");
+    // Still bound to its department and placed at the department's workplace.
+    assert_eq!(
+        (admitted.org_unit_id, admitted.workplace_id),
+        (Some(unit), Some(workplace))
+    );
+    assert_eq!(admitted.unplaced_reason, None);
     let pre_hire = plan[1].new_person.as_ref().unwrap();
-    assert_eq!(pre_hire.hire_date, None);
-    assert_eq!(pre_hire.status, "PRE_HIRE");
+    assert_eq!((plan[1].outcome, pre_hire.status), ("insert", "PRE_HIRE"));
     assert_eq!(pre_hire.data_health_flags, vec!["missing_hire_date"]);
     assert_eq!(
         (plan[2].refusal_code, plan[2].refusal_field),
@@ -260,6 +264,8 @@ fn a_former_employee_without_a_hire_date_is_refused_at_the_dry_run() {
     undated_former.exit_date = Some("2025-12-31".into());
     let mut stated_former = undated_former.clone();
     stated_former.source_key = "g".into();
+    // A second person has their own registration number; a shared one is a duplicate in the file.
+    stated_former.rrn_hmac_v2 = Some(b"rrn:g".to_vec());
     stated_former.employee_number = Some("E-7".into());
     stated_former.status = Some("EXITED".into());
     for former in world.plan(&[undated_former, stated_former], &Decisions::default()) {
@@ -298,6 +304,12 @@ mod place;
 
 #[path = "plan_import2_tests.rs"]
 mod import2;
+
+#[path = "plan_identity_tests.rs"]
+mod identity;
+
+#[path = "plan_form_words_tests.rs"]
+mod form_words;
 
 #[path = "summary_tests.rs"]
 mod summary;

@@ -10,7 +10,7 @@ export type RollbackPreview = components["schemas"]["EmployeeImportRollbackPrevi
 type RollbackRequest = components["schemas"]["EmployeeImportRollbackRequest"];
 import { HEAD_BYTES, workbookKind } from "./domain/workbook";
 
-export { ApiError, assertBoundPasskey } from "@console/api";
+export { ApiError, assertBoundPasskey, session } from "@console/api";
 
 const idem = (key: string) => ({ header: { "Idempotency-Key": key } });
 
@@ -34,6 +34,11 @@ export const changedRows = (e: unknown) =>
   e instanceof ApiError && (e.code === "rows_changed_since_preview" || e.code === "dry_run_digest_mismatch") ? Math.max(1, e.refusals.length) : 0;
 /** 409 on a dry run or apply of a run older than import.staged_identity.ttl_days: its sealed rows are gone; upload again. */
 export const runExpired = (e: unknown) => e instanceof ApiError && e.code === "import_run_expired";
+
+/** The form's columns, lists and file name in the reader's language: what the web sheet draws its columns from. */
+export const formQuery = get("/api/v1/employees/import/form");
+/** The standardized import form, written by the server in the reader's language with this company's lists. */
+export const formWorkbook = () => unwrap(api.GET("/api/v1/employees/import/form/workbook", { parseAs: "blob" })) as Promise<Blob>;
 
 /** What a chosen file is, read from its first bytes before any upload. */
 export const sniff = async (file: Blob) => workbookKind(new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer()));

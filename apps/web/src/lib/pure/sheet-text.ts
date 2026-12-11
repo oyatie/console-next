@@ -28,6 +28,9 @@ function recordDelimiter(text: string, start: number): "\t" | "," {
   return ",";
 }
 
+/** One cell of tab-separated text, quoted only when a tab, line break or quote would otherwise split or change it. */
+export const tsvCell = (value: string) => (/["\t\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
+
 /** CSV or TSV text with complete RFC 4180 quoted cells; other quotes stay literal. A caller may fix the delimiter or preserve mixed appointment rows. */
 export function readDelimited(text: string, { delimiter }: { delimiter?: "\t" | "," | "mixed" } = {}): string[][] {
   const first = text.split(/\r?\n/, 1)[0] ?? "";

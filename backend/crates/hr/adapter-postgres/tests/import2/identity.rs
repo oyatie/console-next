@@ -1,7 +1,6 @@
-//! The employee number identifies; an RRN is review evidence, and
-//! contradictions block import.
+//! The employee number identifies, and so does a registration number one person
+//! on file holds; contradictions block import.
 
-use console_hr_domain::import::plan::IdentityPick;
 use sqlx::PgPool;
 
 use crate::harness::{decisions, importer, table};
@@ -15,9 +14,17 @@ async fn import_writer_rechecks_blind_index_claims_after_planning(pool: PgPool) 
             "명부",
             0,
             &[
-                &["사번", "성명", "주민등록번호", "입사일"],
-                &["1001", "김가", "900101-1234567", "2024-01-02"],
-                &["1002", "김나", "", "2024-01-02"],
+                &[
+                    "employee_number",
+                    "name",
+                    "rrn",
+                    "hire_date",
+                    "id_type",
+                    "employment_status",
+                ],
+                &["1001", "김가", "900101-1234567", "2024-01-02", "", ""],
+                // On file without a number: a pending hire whose number is not issued yet.
+                &["1002", "김나", "", "2099-01-02", "NOT_ISSUED", "PRE_HIRE"],
             ],
         )],
         decisions(),
@@ -67,7 +74,7 @@ async fn import_writer_rechecks_blind_index_claims_after_planning(pool: PgPool) 
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_later_file_reviews_rrn_candidates_and_questions_contradictions(pool: PgPool) {
+async fn a_later_file_finds_a_person_by_rrn_and_questions_contradictions(pool: PgPool) {
     let i = importer(pool).await;
     let header: &[&str] = &["사번", "성명", "주민번호", "입사일"];
     let first: &[&str] = &["1001", "김가", "900101-1234567", "2024-03-04"];
@@ -83,11 +90,17 @@ async fn a_later_file_reviews_rrn_candidates_and_questions_contradictions(pool: 
         .unwrap()
         .run_id;
     let plan = i.dry_run(run, decisions()).await;
-    assert_eq!(plan.rows[0].matched_by, None);
-    assert_eq!(plan.rows[0].employee_id, None);
-    assert_eq!(plan.rows[0].outcome, "unresolved_identity");
-    assert_eq!(plan.rows[0].candidates[0].employee_id, kim);
-    assert_eq!(plan.rows[0].candidates[0].basis, "rrn");
+    // The number alone is that person: no question.
+    assert_eq!(
+        (
+            plan.rows[0].matched_by,
+            plan.rows[0].employee_id,
+            plan.rows[0].outcome
+        ),
+        (Some("rrn"), Some(kim), "unchanged")
+    );
+    assert!(plan.rows[0].candidates.is_empty());
+    // The person's employee number with another number is a contradiction for a person to settle.
     assert_eq!(
         (plan.rows[1].refusal_code, plan.rows[1].refusal_field),
         (Some("identity_mismatch"), Some("rrn"))
@@ -99,17 +112,6 @@ async fn a_later_file_reviews_rrn_candidates_and_questions_contradictions(pool: 
         .unwrap();
     assert!(item.blocking);
     assert_eq!(item.cell.as_deref(), Some("C3"));
-    let mut picked = decisions();
-    picked.identity.insert(
-        plan.rows[0].source_key.clone(),
-        IdentityPick {
-            employee_id: Some(kim),
-        },
-    );
-    let picked = i.dry_run(run, picked).await;
-    assert_eq!(picked.rows[0].matched_by, Some("pick"));
-    assert_eq!(picked.rows[0].employee_id, Some(kim));
-    assert_eq!(picked.rows[0].outcome, "unchanged");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

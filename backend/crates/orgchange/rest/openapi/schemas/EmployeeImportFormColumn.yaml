@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: One column of the employee import form.
+required: [key, label, header, required, kind, format]
+properties:
+  key:
+    type: string
+    description: The import field the column fills.
+  label:
+    type: string
+    description: The field's name in the requester's language.
+  header:
+    type: string
+    description: The header cell as the workbook writes it; a required column ends with " *".
+  required:
+    type: boolean
+    description: Only the name and the registration number are required.
+  kind:
+    type: string
+    x-extensible-enum: [text, identity, date, phone, choice, unit, workplace]
+    description: identity — a resident or alien registration number; choice — one of options; unit and workplace —
+      one of the form's units or workplaces when the tenant has any, else free text.
+  format:
+    type: string
+    x-extensible-enum: [text, iso_date, decimal_days, decimal_hours, catalogue_label, e164, business_registration_number,
+      resident_registration_number]
+  options:
+    type: array
+    description: choice only — the values a cell takes, each read by the importer as its code without a question.
+    items:
+      type: object
+      required: [value, label]
+      properties:
+        value:
+          type: string
+          description: What the cell holds.
+        label:
+          type: string
+          description: The value's words in the requester's language.

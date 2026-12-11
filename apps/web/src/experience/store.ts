@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { get } from "../lib/query";
+import { get, joinLate } from "../lib/query";
 import { settingsQuery } from "../reference/settings/api";
 import {
   applyDomExperience,
@@ -35,8 +35,10 @@ export function useExperienceSync(enabled: boolean): void {
   useEffect(() => {
     void clearLegacyRollback();
   }, []);
+  // Workspace has one reader and no Retry, so a failed read comes back on the next route load. Settings is shared:
+  // the shell turns it on again after every route load, and a failed read must not restart for every screen reading it.
   const workspace = useQuery({ ...workspaceQuery, enabled });
-  const settings = useQuery({ ...settingsQuery, enabled });
+  const settings = useQuery({ ...settingsQuery, enabled: joinLate(enabled) });
   useEffect(() => {
     if (!enabled) return;
     if (!workspace.isSuccess && !settings.isSuccess) return;

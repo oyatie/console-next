@@ -1009,6 +1009,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "umya-spreadsheet",
+ "unicode-normalization",
  "url",
  "uuid",
  "webauthn-authenticator-rs",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import rules from "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json" with { type: "json" };
+import form from "../../../../../../packages/i18n/src/catalogs/employee-import-form.json" with { type: "json" };
 import {
   allowedRestrictedTarget,
   allowedTargetsForHeader,
@@ -89,4 +90,22 @@ test("draftProblem flags disallowed restricted column bindings", () => {
       ],
     }),
   ).toBeNull();
+});
+
+test("our own form's restricted columns keep their target in both languages, with or without the required mark", () => {
+  const restricted = form.columns.filter((c) => c.key === "rrn" || c.key === "phone");
+  expect(Object.fromEntries(restricted.map((c) => [c.key, [c.label.ko, c.label.en]]))).toEqual(rules.formLabels);
+  for (const c of restricted) {
+    for (const header of [c.label.ko, c.label.en].flatMap((l) => [l, `${l} *`])) {
+      expect(allowedRestrictedTarget(header), header).toBe(c.key);
+      expect(isAllowedTargetForHeader(header, c.key), header).toBe(true);
+      expect(isAllowedTargetForHeader(header, "name"), header).toBe(false);
+    }
+  }
+  // Every column of the form keeps its own field, so a filled form is confirmed with nothing dropped.
+  for (const c of form.columns) {
+    for (const header of [c.label.ko, c.label.en].flatMap((l) => [l, `${l} *`])) expect(isAllowedTargetForHeader(header, c.key), header).toBe(true);
+  }
+  // The mark is read only on the form's labels, as the server reads it: another registration-number header stays unmapped.
+  expect(restrictedKind(`${rules.rrnAliases[1]} *`)).toBe("unmapped");
 });

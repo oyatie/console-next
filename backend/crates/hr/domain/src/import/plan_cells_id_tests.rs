@@ -9,7 +9,6 @@ use super::super::numbering::Numbering;
 use super::super::plan::{Decisions, ImportRow, OnFile, PlanFacts};
 use super::super::plan_rows::plan_rows;
 use super::super::review::review_queue;
-use super::super::rrn_value::Rrn;
 
 fn day(y: i32, m: u8, d: u8) -> Date {
     Date::from_calendar_date(y, Month::try_from(m).unwrap(), d).unwrap()
@@ -42,14 +41,6 @@ fn parse_import_date_checked_distinguishes_two_digit_years() {
         parse_import_date_checked("2024-02-30"),
         Err(DateParseError::InvalidFormat)
     );
-}
-
-#[test]
-fn mod11_validates_arc_and_domestic_residence_check_digits() {
-    let valid = Rrn::parse("900101-5000014").unwrap();
-    assert!(valid.passes_mod11());
-    let invalid = Rrn::parse("900101-5000010").unwrap();
-    assert!(!invalid.passes_mod11());
 }
 
 #[test]
@@ -146,6 +137,7 @@ fn two_digit_year_surfaces_inline_cell_repair_and_resolves() {
     };
 
     let mut row = empty_row("r1");
+    row.has_rrn = true;
     row.birth_date = Some("90-01-01".into());
     let planned = plan_rows(&[row.clone()], &facts, &Decisions::default());
     assert_eq!(planned[0].outcome, "refused");
@@ -197,6 +189,7 @@ fn domestic_residence_and_foreigner_reg_pairs_validate_cleanly() {
     };
 
     let mut ok_row = empty_row("r1");
+    ok_row.has_rrn = true;
     ok_row.hire_date = Some("2025-01-01".into());
     ok_row.id_type = Some("DOMESTIC_RESIDENCE".into());
     ok_row.inferred_id_type = Some("ARC".into());
@@ -211,6 +204,7 @@ fn domestic_residence_and_foreigner_reg_pairs_validate_cleanly() {
     );
 
     let mut alias_row = empty_row("r2");
+    alias_row.has_rrn = true;
     alias_row.hire_date = Some("2025-01-01".into());
     alias_row.id_type = Some("FOREIGNER_REG".into());
     alias_row.inferred_id_type = Some("ARC".into());

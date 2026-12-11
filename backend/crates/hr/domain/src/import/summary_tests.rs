@@ -49,13 +49,8 @@ fn regression_labels_and_unplaced_people_are_counted() {
         .into_iter()
         .map(|a| (a.value, a.code, a.rows))
         .collect();
-    assert_eq!(
-        mapped,
-        [
-            ("계약".into(), "CONTRACT", 1),
-            ("정규직".into(), "REGULAR", 2)
-        ]
-    );
+    // The form's own word for REGULAR is exact and not listed; another label is.
+    assert_eq!(mapped, [("계약".into(), "CONTRACT", 1)]);
     // The "post-retirement contract" label answered `null` and the row with no cell.
     assert_eq!(employment_type_empty_rows(&plan), 2);
     let u = unplaced(&plan);

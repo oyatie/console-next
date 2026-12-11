@@ -3,7 +3,7 @@ import { expectAccessible } from "../a11y";
 import { go } from "../flows";
 import { tenantInSetup } from "../setup-flows";
 import { confirmImportColumns, chooseWorkbook } from "../helpers/import";
-import { workbook } from "../helpers/import-layouts";
+import { workbook, withRrn } from "../helpers/import-layouts";
 import { apiOf, bearerOf } from "../helpers/api";
 
 // regression (r3:hire-19): a conflict pattern could only be excluded row by row; 재직 with a future 입사일 had no
@@ -14,7 +14,7 @@ test("import conflict answers: 재직 with a future 입사일 comes in 입사 �
   const api = apiOf(admin, bearerOf(admin));
   const lines = [["사번", "성명", "입사일", "재직상태"], ["CA-0001", "고미래", "2099-03-02", "재직"], ["CA-0002", "나미래", "2099-04-01", "재직"]];
   await go(admin, "/people/import");
-  await chooseWorkbook(admin, "명부.xlsx", await workbook([{ name: "재직자", lines }]));
+  await chooseWorkbook(admin, "명부.xlsx", await workbook([{ name: "재직자", lines: withRrn(lines) }]));
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
   await confirmImportColumns(admin);
   await admin.getByRole("button", { name: "모의 반영 실행" }).click();

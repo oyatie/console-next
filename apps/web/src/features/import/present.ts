@@ -26,8 +26,13 @@ export const leaveTypeLabel = (code: string) => known(`import.leaveType.${code}`
 export const matchedLabel = (m: NonNullable<ImportRow["matched_by"]>) => known(`import.matched.${m}`, m);
 export const numberSourceLabel = (s: string) => known(`import.numberSource.${s}`, s);
 
+/** The opening-date review of a new person without a hire date: placed from the apply day, so no hire date is named. */
+export const undatedOpening = (i: ReviewItem, row?: ImportRow) =>
+  i.reason === "workplace_not_open_on_date" && row?.new_person != null && !row.new_person.hire_date;
+
 /** A needs-review reason: a queue reason, else a refusal code worded as one. */
-export const reviewReasonLabel = (i: ReviewItem) => {
+export const reviewReasonLabel = (i: ReviewItem, row?: ImportRow) => {
+  if (undatedOpening(i, row)) return t("importReview.reason.workplace_not_open_on_date_undated");
   const id = `importReview.reason.${i.reason}`;
   return isMessageId(id) ? t(id) : refusalLabel(i.reason);
 };

@@ -17,6 +17,7 @@ import { LOCK_READS, settingsQuery, unlockPeriod, type PeriodLock, type UnlockOu
 import { lastUnlockDay, relockAt } from "../domain/period";
 import { dayText, domainText, periodText } from "../present";
 import s from "./period-locks.module.css";
+import { joinLate } from "../../../lib/query";
 
 const NOTE_MAX = 1000;
 /** The server's own bound when the settings read is unavailable (period_lock.unlock_max_days default). */
@@ -33,7 +34,7 @@ export function UnlockDialog({ lock, onClose, onDone }: { lock: PeriodLock | nul
   const [until, setUntil] = useState("");
   const [pressed, setPressed] = useState(false);
   const today = todayKst();
-  const settings = useQuery({ ...settingsQuery, enabled: lock !== null });
+  const settings = useQuery({ ...settingsQuery, enabled: joinLate(lock !== null) });
   const max = Number(settings.data?.items.find((x) => x.key === "period_lock.unlock_max_days")?.value ?? FALLBACK_MAX_DAYS);
   const last = lastUnlockDay(today, max);
   const needsNote = useNeedsNote("period_unlock", code);

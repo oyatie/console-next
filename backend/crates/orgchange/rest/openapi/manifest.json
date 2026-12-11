@@ -98,6 +98,12 @@
     "/api/v1/employees/import": [
       "post"
     ],
+    "/api/v1/employees/import/form": [
+      "get"
+    ],
+    "/api/v1/employees/import/form/workbook": [
+      "get"
+    ],
     "/api/v1/employees/import/preview": [
       "post"
     ],
@@ -521,6 +527,8 @@
     "EmployeeImportCompanySummary",
     "EmployeeImportDecisions",
     "EmployeeImportDryRunSummary",
+    "EmployeeImportForm",
+    "EmployeeImportFormColumn",
     "EmployeeImportNameCandidate",
     "EmployeeImportPlannedRow",
     "EmployeeImportPreviewResponse",

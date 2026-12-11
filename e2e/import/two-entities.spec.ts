@@ -7,7 +7,7 @@ import { registerEntity, registerWorkplace, SECOND, SETUP_DEPARTMENT, setupCompa
 import { apiOf, bearerOf, codeOf, headcount, stepUpAssertion } from "../helpers/api";
 import { openTenant } from "../helpers/tenant";
 import { activatePendingGrants, letGrantsAge } from "../second-person-fixture";
-import { workbook } from "../helpers/import-layouts";
+import { workbook, withRrn } from "../helpers/import-layouts";
 import { addDepartments, leaveScreen } from "../structure-flows";
 import { confirmImportColumns, chooseWorkbook, payPeriod, people, protectedWorkbook, rosterWorkbook, type Person } from "../helpers/import";
 import { gridRow, openItem, openRow, panel, queue, rowsGrid, settled } from "../helpers/import-queue";
@@ -49,7 +49,7 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   await setupCompany(admin, "가람", "가람 본점");
   await twoEntities(admin);
   await leaveScreen(admin);
-  const g = people("GR", 180, ["인사팀", "영업팀"], ["가람 본점"], ["정규직", "계약직"]);
+  const g = people("GR", 180, ["인사팀", "영업팀"], ["가람 본점"], ["상용직", "기간제"]);
   // 누리's sheet: half its people are in a 부서 the tenant does not have (품질팀) and work at a customer site.
   const n = people("NR", 120, ["생산팀", "품질팀"], ["누리 공장", "A고객사 현장"]);
 
@@ -73,7 +73,7 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   await expect(step(admin)).toHaveText("모의 반영", { timeout: 30_000 });
   await expect(await gridRow(queue(admin), "품질팀")).toContainText("60");
   await expect(await gridRow(queue(admin), "A고객사 현장")).toContainText("60");
-  await expect(await gridRow(queue(admin), "계약직")).toContainText("90");
+  await expect(await gridRow(queue(admin), "기간제")).toContainText("90");
   // Unplaced values never block: those people would come in 미배치. Each is answered once for every row, and each
   // answer runs the dry run again at once.
   await expect(button(admin, "명부 반영: 신규 300명 · 갱신 0명")).toBeEnabled();
@@ -85,10 +85,11 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   const workplaceBound = admin.waitForResponse(r => r.request().method() === "POST" && /\/import\/[^/]+\/dry-run$/.test(new URL(r.url()).pathname));
   await panel(admin).getByRole("radiogroup", { name: /A고객사 현장/ }).getByText("사업장이 아닌 고객 현장입니다").click();
   expect((await workplaceBound).status()).toBe(200);
-  for (const type of ["정규직", "계약직"]) {
+  // The form's own words read exactly; these other accepted spellings are matched by name and confirmed once.
+  for (const [type, meant] of [["상용직", "정규직"], ["기간제", "계약직"]] as const) {
     await openItem(admin, type);
     const typeBound = admin.waitForResponse(r => r.request().method() === "POST" && /\/import\/[^/]+\/dry-run$/.test(new URL(r.url()).pathname));
-    await panel(admin).getByLabel(new RegExp(`${type}에 해당하는 고용 형태`)).selectOption({ label: type });
+    await panel(admin).getByLabel(new RegExp(`${type}에 해당하는 고용 형태`)).selectOption({ label: meant });
     expect((await typeBound).status()).toBe(200);
   }
   await settled(admin);
@@ -119,7 +120,7 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
 
   // 2. Second load of the same roster, as HR edits it: a promotion (an update), a 부서 move (never written by import:
   //    it goes to 발령), a renamed person (refused), a hire date no calendar has (refused), and a row without a 사번
-  //    that carries the 주민등록번호 of a person on file (offered by it for explicit confirmation).
+  //    that carries the 주민등록번호 of a person on file (that person, with no question: the apply adds nobody).
   const g2: Person[] = g.map((p) => ({ ...p }));
   g2[0]!.position = "부장";
   g2[1]!.unit = g2[1]!.unit === "인사팀" ? "영업팀" : "인사팀";
@@ -139,15 +140,9 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   await expect(await openRow(admin, g2[1]!.number)).toContainText("발령으로 처리합니다");
   await expect(await openRow(admin, g2[2]!.number)).toContainText("같은 사번의 직원과 다릅니다");
   await expect(await openRow(admin, g2[3]!.number)).toContainText("날짜로 읽을 수 없습니다");
-  // Confirm identity even when a sealed identifier names one candidate.
   await expect(button(admin, /^명부 반영/)).toHaveAttribute("aria-disabled", "true");
-  await expect(admin.getByText(/반영을 막는 확인 필요 항목 3개를 처리하십시오/)).toBeVisible();
-  await openItem(admin, "누구인지 확인(동명이인)");
-  const identified = admin.waitForResponse(r => r.request().method() === "POST" && /\/import\/[^/]+\/dry-run$/.test(new URL(r.url()).pathname));
-  await panel(admin).getByRole("button", { name: `이 사람입니다 (${n[5]!.number})`, exact: true }).click();
-  expect((await identified).status()).toBe(200);
-  await settled(admin);
   await expect(admin.getByText(/반영을 막는 확인 필요 항목 2개를 처리하십시오/)).toBeVisible();
+  await expect(queue(admin).getByText("누구인지 확인(동명이인)")).toHaveCount(0);
   await expectAccessible(admin, "import: second dry run, items that block");
 
   for (const [what, why] of [["같은 사번의 직원과 다릅니다", "중복"], ["날짜로 읽을 수 없습니다", "형식 오류"]] as const) {
@@ -257,10 +252,10 @@ test("a second person rolls an applied import back within its configured window"
   const before = await headcount(api);
   const previewed = await admin.request.post("/api/v1/employees/import/preview", {
     headers: { authorization: adminToken() },
-    multipart: { mapping: JSON.stringify({ sheets: { 명부: { header_row: 1, columns: { A: "employee_number", B: "name", C: "hire_date", D: "employment_type" } } } }), file: { name: "확인할명부.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: await workbook([{ name: "명부", lines: [
+    multipart: { mapping: JSON.stringify({ sheets: { 명부: { header_row: 1, columns: { A: "employee_number", B: "name", C: "hire_date", D: "employment_type", E: "rrn" } } } }), file: { name: "확인할명부.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: await workbook([{ name: "명부", lines: withRrn([
       ["사번", "성명", "입사일", "고용형태"],
       ["RB-SECOND", "가져온직원", kstDate(-10), "정규직"],
-    ] }]) } },
+    ]) }]) } },
   });
   expect(previewed.status(), await previewed.text()).toBe(200);
   const { run_id: run } = await previewed.json() as components["schemas"]["EmployeeImportPreviewResponse"];

@@ -11,6 +11,7 @@ use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
 use console_platform_excel::guard::zip::{check_dimensions, open_xlsx_checked};
 use console_platform_excel::guard::{CellBudget, WorkbookCaps, check_workbook_signature, codes};
 use http::StatusCode;
+use unicode_normalization::UnicodeNormalization;
 
 use super::HrError;
 
@@ -25,7 +26,8 @@ fn refused(code: &'static str, message: &str) -> HrError {
 }
 
 fn cell(value: &DataRef<'_>) -> Option<Cell> {
-    let text = |s: &str| (!s.trim().is_empty()).then(|| Cell::Text(s.to_owned()));
+    // Composed (NFC): a name a file wrote decomposed matches the one a person typed.
+    let text = |s: &str| (!s.trim().is_empty()).then(|| Cell::Text(s.nfc().collect()));
     match value {
         DataRef::Empty => None,
         DataRef::Int(v) => Some(Cell::Int(*v)),
@@ -141,3 +143,7 @@ pub async fn read_workbook_blocking(
 #[cfg(test)]
 #[path = "workbook_read_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "import_form_tests.rs"]
+mod form_tests;

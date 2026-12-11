@@ -12,7 +12,9 @@ import { excludeReasonsQuery, preview as upload } from "../api";
 import type { ImportDryRun, ImportPreview, ImportReport } from "../domain/contract";
 import { keptJob } from "../domain/job";
 import { mappingJson, type Mapping } from "../domain/mapping";
+import type { Sheet } from "../domain/sheet-entry";
 import { initialPicks, type Picks } from "../domain/steps";
+import { clearSheetDraft } from "./use-sheet-draft";
 import type { Source } from "./upload-step";
 
 const route = getRouteApi("/app/people/import");
@@ -37,6 +39,11 @@ export function useImportWorkspace() {
   const [report, setReport] = useState<ImportReport | null>(null);
   const [jobRun, setJobRun] = useState<string | null>(() => (run ? null : keptJob()?.runId ?? null));
   const [expired, setExpired] = useState(false);
+  // The web sheet's rows live here, not in the sheet: the preview and dry run replace it on screen, and going back
+  // must find every row as typed, registration numbers included (those are never written to the draft).
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  // The sent file's row the dry run was on when it went back: the sheet opens on that person.
+  const [land, setLand] = useState<number>();
   const step = report || run ? "done" : jobRun ? "job" : dry ? "dryrun" : preview ? "preview" : "upload";
   const first = useRef(true);
   useEffect(() => {
@@ -48,15 +55,22 @@ export function useImportWorkspace() {
     run: (m: Mapping) => upload(source!.file, source!.start, source!.end, mappingJson(m)),
     onSuccess: (p: ImportPreview, m) => (setMapping(m), setPreview(p), setDry(null), setExpired(false)),
   });
-  const restart = () => (setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset());
+  const restart = (row?: number) => (setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset());
   const toSheets = () => setDry(null);
   const navigate = useNavigate();
   const onApplied = useCallback((r: ImportReport) => {
     setReport(r);
+    // The people typed into the sheet are in: the sheet is done with, its draft too. A file's apply leaves both.
+    if (mode === "sheet") {
+      clearSheetDraft();
+      setSheet(null);
+    }
     void navigate({ to: "/people/import", search: { run: jobRun ?? preview!.run_id }, replace: true });
-  }, [navigate, jobRun, preview]);
+  }, [navigate, jobRun, preview, mode]);
   const onJobFailed = useCallback(() => setJobRun(null), []);
-  const startPreview = (p: ImportPreview, file: Source) => (setSource(file), setPreview(p), setPicks(initialPicks()));
+  // A sheet's upload comes with the mapping it was read by, so reading the same file again binds the same columns.
+  const startPreview = (p: ImportPreview, file: Source, m: Mapping = {}) => (setSource(file), setMapping(m), setPreview(p), setPicks(initialPicks()));
+  const setMode = (m?: "sheet") => void navigate({ to: "/people/import", search: m ? { mode: m } : {}, replace: true });
 
   return {
     references,
@@ -83,6 +97,10 @@ export function useImportWorkspace() {
     onApplied,
     onJobFailed,
     startPreview,
+    sheet,
+    setSheet,
+    land,
+    setMode,
     closeWorkspace: () => void navigate({ to: "/people", search: {} }),
   };
 }

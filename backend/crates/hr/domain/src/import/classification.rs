@@ -45,14 +45,18 @@ pub fn employee_import_field_for_header(
     header: &str,
 ) -> Option<&'static EmployeeImportFieldDefinition<'static>> {
     let key = import_header_match_key(header);
-    employee_import_field_for_target(header).or_else(|| {
-        EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter().find(|field| {
-            field
-                .aliases
-                .iter()
-                .any(|alias| import_header_match_key(alias) == key)
+    employee_import_field_for_target(header)
+        .or_else(|| {
+            EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter().find(|field| {
+                field
+                    .aliases
+                    .iter()
+                    .any(|alias| import_header_match_key(alias) == key)
+            })
         })
-    })
+        .or_else(|| {
+            super::form::form_target_for_header(header).and_then(employee_import_field_for_target)
+        })
 }
 
 pub fn employee_import_field_for_target(

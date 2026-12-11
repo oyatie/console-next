@@ -172,6 +172,7 @@ mod tests {
             name: "김민수".into(),
             hire_date: Some("2026-01-01".into()),
             company: "김예시,박예시".into(),
+            has_rrn: true,
             ..ImportRow::default()
         };
         let empty = std::collections::BTreeMap::new();

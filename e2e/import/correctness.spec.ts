@@ -4,7 +4,7 @@ import { expectAccessible } from "../a11y";
 import { go } from "../flows";
 import { tenantInSetup } from "../setup-flows";
 import { confirmImportColumns, chooseWorkbook } from "../helpers/import";
-import { workbook } from "../helpers/import-layouts";
+import { workbook, withRrn } from "../helpers/import-layouts";
 import { gridRow, openItem, panel, queue, rowsGrid, settled } from "../helpers/import-queue";
 import { apiOf, bearerOf, codeOf, headcount } from "../helpers/api";
 import { addDepartments } from "../structure-flows";
@@ -16,9 +16,9 @@ import { addDepartments } from "../structure-flows";
 
 const HEAD = ["사번", "성명", "부서", "직위", "입사일", "고용형태", "휴대전화"];
 const ROWS = [
-  ["CR-01", "가나다", "생산 1팀", "사원", "2020-03-02", "정규직", "010-1234-5678"],
+  ["CR-01", "가나다", "생산 1팀", "사원", "2020-03-02", "상용직", "010-1234-5678"],
   ["CR-02", "라마바", "생산 1팀", "사원", "2021-04-01", "촉탁", "010-1234-0001"],
-  ["CR-03", "사아자", "", "대리", "2019-01-02", "정규직", ""],
+  ["CR-03", "사아자", "", "대리", "2019-01-02", "상용직", ""],
   ["합계", "", "", "", "", "", "3명"],
 ];
 
@@ -31,7 +31,7 @@ test("import correctness: an unknown 고용형태 blocks until answered, a near 
   await addDepartments(admin, "정확 본점", ["생산1팀"]);
 
   await go(admin, "/people/import");
-  await chooseWorkbook(admin, "인사기록.xlsx", await workbook([{ name: "본사", lines: [HEAD, ...ROWS] }]));
+  await chooseWorkbook(admin, "인사기록.xlsx", await workbook([{ name: "본사", lines: withRrn([HEAD, ...ROWS]) }]));
   // No pay period: the roster takes none (both or neither).
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
   const confirmed = await confirmImportColumns(admin);
@@ -45,8 +45,8 @@ test("import correctness: an unknown 고용형태 blocks until answered, a near 
   const digest = ((await (await dryRun).json()) as { dry_run_digest: string }).dry_run_digest;
   await settled(admin);
 
-  // 정규직 is matched without asking, and said so; 촉탁 is a question that blocks, CONTRACT offered first.
-  await expect(await gridRow(queue(admin), "정규직")).toContainText("이름 같음 · 자동");
+  // 상용직 is matched without asking, and said so (the form's own word would read exactly); 촉탁 is a question that blocks.
+  await expect(await gridRow(queue(admin), "상용직")).toContainText("이름 같음 · 자동");
   await expect(await gridRow(queue(admin), "촉탁")).toContainText("반영 막음");
   await expect(admin.getByRole("button", { name: /^명부 반영/ })).toHaveAttribute("aria-disabled", "true");
   const early = await api(`/employees/import/${runId}/apply`, "POST", { dry_run_digest: digest });

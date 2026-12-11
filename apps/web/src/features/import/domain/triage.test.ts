@@ -5,6 +5,7 @@ import {
   filterTriageRows,
   firstActionableRowKey,
   hasMappedSexColumn,
+  itemRemediationHintKey,
   rowRemediationHintKey,
   rowTriageBucket,
   triageCounts,
@@ -55,4 +56,16 @@ test("detects whether sex was explicitly mapped in preview columns for derived-s
   const withSex = { columns: [{ source_header: "sex", normalized_header: "sex", target: "sex", classification: "canonical", preview_allowed: true }] } as ImportPreview;
   expect(hasMappedSexColumn(withoutSex)).toBe(false);
   expect(hasMappedSexColumn(withSex)).toBe(true);
+});
+
+test("an identity mismatch hint says how the person on file was found", () => {
+  const mismatch = (matched_by: ImportRow["matched_by"]) =>
+    mkRow({ outcome: "refused", refusal_code: "identity_mismatch", refusal_field: "name", matched_by });
+  expect(rowRemediationHintKey(mismatch("rrn"))).toBe("importReview.hint.identity_mismatch.rrn");
+  expect(rowRemediationHintKey(mismatch("employee_number"))).toBe("importReview.hint.identity_mismatch.employee_number");
+  expect(rowRemediationHintKey(mismatch("alias"))).toBe("importReview.hint.identity_mismatch.employee_number");
+  expect(rowRemediationHintKey(mismatch("pick"))).toBe("importReview.hint.identity_mismatch.pick");
+  // The queue item for that row takes the same words.
+  expect(itemRemediationHintKey("identity_mismatch", mismatch("rrn"))).toBe("importReview.hint.identity_mismatch.rrn");
+  expect(itemRemediationHintKey("invalid_date")).toBe("importReview.hint.invalid_date");
 });

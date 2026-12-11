@@ -126,7 +126,8 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.route.rehire": "재입사로 등록합니다",
   "import.route.correction": "정보 정정으로 바로잡습니다",
   "import.route.value_map": "값을 연결하면 반영합니다",
-  "import.refusal.duplicate_in_file": "파일 안에 같은 사번이 또 있습니다",
+  "import.refusal.duplicate_in_file": "파일의 다른 행과 같은 사람입니다",
+  "import.refusal.identity_number_required": "주민등록번호·외국인등록번호가 없습니다",
   "import.refusal.invalid_date": "날짜로 읽을 수 없습니다",
   "import.refusal.identity_mismatch": "같은 사번의 직원과 다릅니다. 반영하지 않으니 직원 정보 정정으로 바로잡으십시오",
   "import.refusal.hire_date_required": "입사일이 없습니다",
@@ -149,6 +150,10 @@ export const koImport: Record<keyof typeof enImport, string> = {
 
   // Done
   "import.done.title": "명부를 반영했습니다",
+  "import.done.held": "반영하지 않음: 가져오기가 쓰지 않는 변경 {count, number}건",
+  "import.done.held.field": "항목",
+  "import.done.held.change": "파일 내용",
+  "import.done.held.route": "처리 방법",
   "import.done.announce": "명부를 반영했습니다. 신규 {inserted, number}명, 갱신 {updated, number}명",
   "import.summary": "신규 {inserted, number}명 · 갱신 {updated, number}명 · 건너뜀 {skipped, number}명",
   "import.again": "다른 명부 가져오기",
@@ -218,6 +223,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.refusal.leave_start_required": "휴직자인데 휴직 시작일이 없습니다",
   "import.refusal.leave_type_unmapped": "휴직 유형을 읽지 못했습니다",
   "import.refusal.leave_return_required": "육아휴직·출산전후휴가는 복직 예정일이 있어야 합니다",
+  "import.error.import_rrn_unavailable": "이 파일의 등록번호를 암호화하지 못해 하나도 보관하지 않았습니다. 암호화가 가능해지면 파일을 다시 읽으십시오.",
   "import.error.apply_in_progress": "이 가져오기를 지금 반영하는 중입니다. 끝나면 결과가 이 화면에 나옵니다 · 다시 누르지 않아도 됩니다.",
   "import.error.import_apply_busy": "지금 반영하는 가져오기가 많습니다. 아무것도 쓰지 않았습니다 · 15초 뒤에 다시 반영할 수 있습니다.",
   "import.error.import_row_limit": "한 번에 반영할 수 있는 재직자 수를 넘었습니다. 퇴직자는 세지 않습니다 · 재직자 행을 나누어 올리십시오 · 설정의 「가져오기 한 번 최대 행」을 따릅니다.",
@@ -294,4 +300,6 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.apply.partial": "명부 부분 반영: 신규 {insert, number}명 · 갱신 {update, number}명 (제외 {skipped, number}건)",
   "import.downloadUnresolvedCsv": "미해결 행 CSV 내려받기 ({count, number}건)",
   "import.downloadSkippedCsv": "제외된 행 CSV 내려받기 ({count, number}건)",
+  "import.form.download": "가져오기 양식 내려받기",
+  "import.form.file": "직원_가져오기_양식.xlsx",
 };

@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { t } from "@console/i18n";
+import { saveFile } from "../../../lib/download";
+import { useCommand } from "../../../lib/react/command";
+import { CommandError } from "../../../lib/react/command-error";
+import { Button } from "../../../ui/button/button";
+import { formWorkbook } from "../api";
+
+/**
+ * The standardized import form as an .xlsx in the reader's language: required columns marked, a list for every fixed
+ * value and for this company's departments and workplaces. An upload that keeps its header row maps every column.
+ */
+export function FormDownload() {
+  const download = useCommand({ run: formWorkbook, forget: true, onSuccess: (blob) => saveFile(blob, t("import.form.file")) });
+  return <>
+    <Button disabled={download.isPending} onClick={() => download.mutate(undefined)}>{t("import.form.download")}</Button>
+    {download.error && <CommandError error={download.error} read />}
+  </>;
+}
