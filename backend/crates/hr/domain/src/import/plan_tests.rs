@@ -213,14 +213,6 @@ fn a_new_person_without_a_hire_date_comes_in_flagged_and_still_bound_to_its_unit
         (Some(unit), Some(workplace))
     );
     assert_eq!(admitted.unplaced_reason, None);
-    let mut undated_former = row("f", Some("E-8"), "Kim Jeon");
-    undated_former.hire_date = None;
-    undated_former.exit_date = Some("2025-12-31".into());
-    let former = &world.plan(&[undated_former], &Decisions::default())[0];
-    assert_eq!(
-        (former.refusal_code, former.refusal_field),
-        (Some("hire_date_required"), Some("hire_date"))
-    );
     let pre_hire = plan[1].new_person.as_ref().unwrap();
     assert_eq!((plan[1].outcome, pre_hire.status), ("insert", "PRE_HIRE"));
     assert_eq!(pre_hire.data_health_flags, vec!["missing_hire_date"]);
@@ -262,6 +254,26 @@ fn future_and_former_people_get_their_status() {
     world.former_load_open = false;
     let plan = world.plan(&[former], &Decisions::default());
     assert_eq!(plan[0].refusal_code, Some("former_load_closed"));
+}
+
+#[test]
+fn a_former_employee_without_a_hire_date_is_refused_at_the_dry_run() {
+    let world = World::new(vec![]);
+    let mut undated_former = row("f", Some("E-8"), "Kim Jeon");
+    undated_former.hire_date = None;
+    undated_former.exit_date = Some("2025-12-31".into());
+    let mut stated_former = undated_former.clone();
+    stated_former.source_key = "g".into();
+    // A second person has their own registration number; a shared one is a duplicate in the file.
+    stated_former.rrn_hmac_v2 = Some(b"rrn:g".to_vec());
+    stated_former.employee_number = Some("E-7".into());
+    stated_former.status = Some("EXITED".into());
+    for former in world.plan(&[undated_former, stated_former], &Decisions::default()) {
+        assert_eq!(
+            (former.refusal_code, former.refusal_field),
+            (Some("hire_date_required"), Some("hire_date"))
+        );
+    }
 }
 
 #[test]

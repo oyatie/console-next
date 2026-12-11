@@ -77,3 +77,9 @@ test("a refusal fixed by one mapped cell is repaired in place, and a missing reg
   expect(canRecordRowIdentifier({ ...base, reason: "identity_number_required", field: "rrn" }, row)).toBe(true);
   expect(canRecordRowIdentifier(undefined, row)).toBe(true);
 });
+
+test("a former employee refused for a missing hire date has that cell repaired in place", () => {
+  const item: ReviewItem = { id: "f", reason: "hire_date_required", blocking: true, sheet: "S1", row: 3, field: "hire_date", rows: 1,
+    resolution: { decision: "exclusions", key: "S1:3", choices: [] } };
+  expect(repairableCellField(item)).toBe("hire_date");
+});
