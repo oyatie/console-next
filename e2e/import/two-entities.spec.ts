@@ -49,7 +49,7 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   await setupCompany(admin, "가람", "가람 본점");
   await twoEntities(admin);
   await leaveScreen(admin);
-  const g = people("GR", 180, ["인사팀", "영업팀"], ["가람 본점"], ["정규직", "계약직"]);
+  const g = people("GR", 180, ["인사팀", "영업팀"], ["가람 본점"], ["상용직", "기간제"]);
   // 누리's sheet: half its people are in a 부서 the tenant does not have (품질팀) and work at a customer site.
   const n = people("NR", 120, ["생산팀", "품질팀"], ["누리 공장", "A고객사 현장"]);
 
@@ -73,7 +73,7 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   await expect(step(admin)).toHaveText("모의 반영", { timeout: 30_000 });
   await expect(await gridRow(queue(admin), "품질팀")).toContainText("60");
   await expect(await gridRow(queue(admin), "A고객사 현장")).toContainText("60");
-  await expect(await gridRow(queue(admin), "계약직")).toContainText("90");
+  await expect(await gridRow(queue(admin), "기간제")).toContainText("90");
   // Unplaced values never block: those people would come in 미배치. Each is answered once for every row, and each
   // answer runs the dry run again at once.
   await expect(button(admin, "명부 반영: 신규 300명 · 갱신 0명")).toBeEnabled();
@@ -85,10 +85,11 @@ test("an HR admin imports 300 people across two legal entities, answers each unp
   const workplaceBound = admin.waitForResponse(r => r.request().method() === "POST" && /\/import\/[^/]+\/dry-run$/.test(new URL(r.url()).pathname));
   await panel(admin).getByRole("radiogroup", { name: /A고객사 현장/ }).getByText("사업장이 아닌 고객 현장입니다").click();
   expect((await workplaceBound).status()).toBe(200);
-  for (const type of ["정규직", "계약직"]) {
+  // The form's own words (정규직, 계약직) read exactly; these spellings are matched by name and confirmed once.
+  for (const [type, meant] of [["상용직", "정규직"], ["기간제", "계약직"]] as const) {
     await openItem(admin, type);
     const typeBound = admin.waitForResponse(r => r.request().method() === "POST" && /\/import\/[^/]+\/dry-run$/.test(new URL(r.url()).pathname));
-    await panel(admin).getByLabel(new RegExp(`${type}에 해당하는 고용 형태`)).selectOption({ label: type });
+    await panel(admin).getByLabel(new RegExp(`${type}에 해당하는 고용 형태`)).selectOption({ label: meant });
     expect((await typeBound).status()).toBe(200);
   }
   await settled(admin);
