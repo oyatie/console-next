@@ -15,6 +15,7 @@ mod people;
 use ::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 /// Bulk decisions ship with the returns release.
 const BULK: &str = "approvals,approvals-return-bulk-print";
@@ -191,4 +192,133 @@ async fn bulk_decision_honors_single_bulk_setting_switch(pool: PgPool) {
     assert_eq!(ok_status, StatusCode::OK, "{ok_body}");
     assert_eq!(ok_body["results"][0]["status"], "DECIDED");
     assert_eq!(ok_body["results"][0]["decision"], "APPROVED");
+}
+
+/// Bulk decisions for org changes, switched on as an already-effective loosening.
+async fn enable_bulk(pool: &PgPool, org: Uuid, setter: console_kernel_core::UserId) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO tenant_setting_overrides \
+         (org_id, key, value, effective_from, set_by, reason_code, direction) \
+         VALUES ($1, 'approval.bulk.org_structure', 'true'::jsonb, now() - interval '1 day', $2, 'policy_update', 'loosen')",
+    )
+    .bind(org)
+    .bind(setter.as_uuid())
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn bulk(ctx: &http::Ctx, items: Value) -> (StatusCode, Value) {
+    let body = json!({ "items": items });
+    ctx.call("POST", "/api/v1/approvals/bulk-decision", Some(body))
+        .await
+}
+
+async fn revision(ctx: &http::Ctx, id: Uuid) -> Value {
+    let (status, doc) = ctx
+        .call("GET", &format!("/api/v1/approvals/org_change:{id}"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{doc}");
+    doc["revision"].clone()
+}
+
+async fn steps(pool: &PgPool, id: Uuid) -> Value {
+    sqlx::query_scalar(
+        "SELECT jsonb_agg(to_jsonb(s) ORDER BY s.round, s.step_order) \
+         FROM org_change_approval_steps s WHERE s.request_id = $1",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn bulk_refuses_a_document_that_changed_after_it_was_read(pool: PgPool) {
+    let (org, maker, checker) = fixtures::setup(&pool).await;
+    let stale = fixtures::document(&pool, org, maker, "OC-2026-0010").await;
+    let fresh = fixtures::document(&pool, org, maker, "OC-2026-0011").await;
+    enable_bulk(&pool, org, maker).await;
+    let ctx = fixtures::released(&pool, org, checker, &["EXECUTIVE"], None, BULK).await;
+    let (stale_seen, fresh_seen) = (revision(&ctx, stale).await, revision(&ctx, fresh).await);
+    // Someone acts on one document after the approver read it.
+    sqlx::query(
+        "INSERT INTO org_change_events (org_id, request_id, actor, action) VALUES ($1, $2, $3, 'edit')",
+    )
+    .bind(org)
+    .bind(stale)
+    .bind(maker.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = steps(&pool, stale).await;
+    let item = |id: Uuid, seen: &Value| json!({"id": format!("org_change:{id}"), "revision": seen, "decision": "APPROVE"});
+    let (status, body) = bulk(
+        &ctx,
+        json!([item(stale, &stale_seen), item(fresh, &fresh_seen)]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["results"][0]["status"], "REFUSED", "{body}");
+    assert_eq!(
+        body["results"][0]["error_code"],
+        "approval_document_changed"
+    );
+    assert_eq!(body["results"][1]["status"], "DECIDED", "{body}");
+    assert_eq!(
+        steps(&pool, stale).await,
+        before,
+        "the stale item wrote nothing"
+    );
+
+    // A batch holds 1 to 50 documents.
+    for count in [0, 51] {
+        let items: Vec<Value> = (0..count).map(|_| item(fresh, &fresh_seen)).collect();
+        let (status, body) = bulk(&ctx, json!(items)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{count}: {body}");
+    }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn bulk_leaves_a_decision_alone_to_the_document_itself(pool: PgPool) {
+    let (org, maker, checker) = fixtures::setup(&pool).await;
+    sqlx::query(
+        "INSERT INTO tenant_setting_overrides (org_id, key, value, set_by, reason_code) \
+         VALUES ($1, 'approval.policy.org_structure', '\"route\"', $2, 'TEST')",
+    )
+    .bind(org)
+    .bind(maker.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    enable_bulk(&pool, org, maker).await;
+    // The maker drafted it and the checker has left: only a sole-holder decision is left.
+    let own = fixtures::document(&pool, org, maker, "OC-2026-0012").await;
+    sqlx::query(
+        "UPDATE users SET is_active = (id = $1), is_tenant_ops = (id = $1) WHERE id IN ($1, $2)",
+    )
+    .bind(maker.as_uuid())
+    .bind(checker.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let ctx = fixtures::released(&pool, org, maker, &["SUPER_ADMIN"], None, BULK).await;
+    let seen = revision(&ctx, own).await;
+    let before = steps(&pool, own).await;
+    let items =
+        json!([{"id": format!("org_change:{own}"), "revision": seen, "decision": "APPROVE"}]);
+    let (status, body) = bulk(&ctx, items).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["results"][0]["status"], "REFUSED", "{body}");
+    assert_eq!(
+        body["results"][0]["error_code"], "step_up_required",
+        "{body}"
+    );
+    assert_eq!(steps(&pool, own).await, before);
 }
