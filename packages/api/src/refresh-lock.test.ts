@@ -9,8 +9,10 @@ afterEach(() => {
 });
 
 /**
- * The refresh endpoint with the browser's shared cookie jar. Like the real server it rotates on use and,
- * when an already-rotated token comes back, treats it as reuse and revokes the whole family.
+ * The refresh endpoint with the browser's shared cookie jar. It rotates on use like the real server, which gives
+ * an already-rotated token the same successor back within REFRESH_REUSE_GRACE (10 s) of the rotation while that
+ * successor is unused, and revokes the whole family for any later re-run or one after the successor has been used.
+ * This fake applies no grace: every already-rotated token that comes back revokes the whole family.
  */
 function fakeServer() {
   let jar = "rt-1";
@@ -67,7 +69,7 @@ test("two tabs restored together both stay signed in: the second waits and sends
   expect(names).toEqual(["console-refresh", "console-refresh"]);
 });
 
-test("without the lock the same restore trips reuse detection and signs a tab out (the bug)", async () => {
+test("without the lock, against a server that applies no grace, the second tab's re-sent cookie signs it out", async () => {
   vi.stubGlobal("navigator", {});
   const server = fakeServer();
   const [a, b] = [await openTab(), await openTab()];

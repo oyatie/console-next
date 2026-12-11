@@ -20,11 +20,16 @@ pub use format::*;
 pub(crate) const PLATFORM_INVITE_TOKEN_PREFIX: &str = "cop_";
 const PLATFORM_INVITE_HASH_DOMAIN: &[u8] = b"console.platform_operator_invite.v1\0";
 const PLATFORM_INVITE_RANDOM_BYTES: usize = 32;
-const BOOTSTRAP_OTP_HASH_DOMAIN: &[u8] = b"console.bootstrap_otp.v2\0";
+pub(crate) const BOOTSTRAP_OTP_HASH_DOMAIN: &[u8] = b"console.bootstrap_otp.v2\0";
 const OTP_HMAC_KEY_LEN: usize = 32;
 
 /// Keyed HMAC-SHA256 pepper for bootstrap OTPs (`CONSOLE_OTP_HMAC_KEY`,
 /// optional `CONSOLE_OTP_HMAC_KEY_PREV` for zero-downtime key rotation).
+///
+/// The same key also peppers ops recovery codes and challenges and keys the
+/// refresh-successor derivation. Every use must start its HMAC message with its
+/// own `console.<name>.vN` domain, and no domain may be a prefix of another, so
+/// no input of one use can equal an input of another. The token tests pin this.
 pub struct OtpHmacKey {
     active: SecretBox<[u8; OTP_HMAC_KEY_LEN]>,
     previous: Option<SecretBox<[u8; OTP_HMAC_KEY_LEN]>>,

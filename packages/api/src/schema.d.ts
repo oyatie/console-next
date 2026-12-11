@@ -3319,7 +3319,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate refresh token
-         * @description Rotates an opaque refresh token; reuse of an old token revokes the whole family and returns 401. Rate-limited per refresh family (one signed-in session), 60 rotations per minute, never per client IP, so a whole office behind one NAT address is never limited together. A 429 leaves the presented token unspent; retry it later.
+         * @description Rotates an opaque refresh token. The token a rotation spent, presented again within 10 seconds while that rotation's successor is still unused (a lost response), gets that same successor back; any other reuse of an old token revokes the whole family and returns 401. Rate-limited per refresh family (one signed-in session), 60 rotations per minute, never per client IP, so a whole office behind one NAT address is never limited together. A 429 leaves the presented token unspent; retry it later.
          */
         post: {
             parameters: {

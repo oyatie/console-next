@@ -37,7 +37,9 @@ export function HistoryPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [actorId, setActorId] = useState("");
-  const reset = () => { setSource("all"); setUndoable(false); setFrom(""); setTo(""); setActorId(""); };
+  // A date field keeps a refused date as text the form never took; a reset starts the fields over so none comes back.
+  const [resets, setResets] = useState(0);
+  const reset = () => { setSource("all"); setUndoable(false); setFrom(""); setTo(""); setActorId(""); setResets((n) => n + 1); };
   const filtered = source !== "all" || undoable || from || to || actorId;
   const all = readGroup([org, entity, changes, tree]);
   const names = useMemo(() => unitNames(tree.data?.entities ?? []), [tree.data]);
@@ -63,11 +65,11 @@ export function HistoryPage() {
         <Check checked={undoable} onChange={setUndoable}>{t("orgHistory.filter.undoable")}</Check>
         <div className={s.who}>
           <label htmlFor={`${dateId}-from`}>{t("orgHistory.filter.from")}</label>
-          <DateInput id={`${dateId}-from`} required={false} value={from} onChange={setFrom} today={today} max={to || today} />
+          <DateInput key={resets} id={`${dateId}-from`} required={false} value={from} onChange={setFrom} today={today} max={to || today} />
         </div>
         <div className={s.who}>
           <label htmlFor={`${dateId}-to`}>{t("orgHistory.filter.to")}</label>
-          <DateInput id={`${dateId}-to`} required={false} value={to} onChange={setTo} today={today} min={from || undefined} max={today} />
+          <DateInput key={resets} id={`${dateId}-to`} required={false} value={to} onChange={setTo} today={today} min={from || undefined} max={today} />
         </div>
         <Field label={t("orgHistory.filter.actor")} required={null}>
           {p => <SelectInput {...p} value={actorId} onChange={e => setActorId(e.target.value)}>

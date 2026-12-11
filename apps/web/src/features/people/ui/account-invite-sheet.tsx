@@ -132,7 +132,8 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
             </Button>
           )}
         </div>
-        {who && linked.isFetching && <span className="muted" role="status">{t("accounts.invite.checking")}</span>}
+        {/* A re-check while the alert is shown draws no line above it, so the alert's button stays where it was. */}
+        {who && linked.isFetching && !existing && <span className="muted" role="status">{t("accounts.invite.checking")}</span>}
         {existing && (
           <div className="alert" role="alert">
             {t("accounts.invite.exists")}

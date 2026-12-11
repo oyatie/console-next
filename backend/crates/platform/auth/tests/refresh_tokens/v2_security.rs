@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 
-use super::{MIGRATOR, seed_user};
+use super::{MIGRATOR, age_spends, seed_user, successor_key};
 use console_kernel_core::OrgId;
 use console_platform_auth::{RefreshTokenStore, RefreshTokenUseError};
 use sqlx::PgPool;
@@ -84,6 +84,7 @@ async fn legacy_v1_refresh_token_rotates_to_v2_and_detects_reuse(pool: PgPool) {
     let rotated = RefreshTokenStore
         .rotate(
             &pool,
+            &successor_key(),
             &v1_token,
             now,
             Duration::days(30),
@@ -114,9 +115,12 @@ async fn legacy_v1_refresh_token_rotates_to_v2_and_detects_reuse(pool: PgPool) {
     .as_ref()
     .to_vec();
     assert_ne!(stored, v1_rep);
+    // Past the reuse grace, so the replay is reuse and not a lost response.
+    age_spends(&pool, family_id).await;
     let reuse = RefreshTokenStore
         .rotate(
             &pool,
+            &successor_key(),
             &v1_token,
             now + Duration::seconds(1),
             Duration::days(30),
@@ -128,6 +132,7 @@ async fn legacy_v1_refresh_token_rotates_to_v2_and_detects_reuse(pool: PgPool) {
     let after = RefreshTokenStore
         .rotate(
             &pool,
+            &successor_key(),
             rotated.token.as_str(),
             now + Duration::seconds(2),
             Duration::days(30),
@@ -189,7 +194,14 @@ async fn cross_domain_hash_collision_rejected(pool: PgPool) {
     .await
     .unwrap();
     let err = RefreshTokenStore
-        .rotate(&pool, &raw, now, Duration::days(30), Duration::days(30))
+        .rotate(
+            &pool,
+            &successor_key(),
+            &raw,
+            now,
+            Duration::days(30),
+            Duration::days(30),
+        )
         .await
         .unwrap_err();
     assert_eq!(err, RefreshTokenUseError::InvalidToken);

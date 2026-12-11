@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
+import { retryOutages, signatureRefusal } from './cosign-retry.mjs';
 import { readEnvironment } from './environment.mjs';
 import { attemptJobs, calledSuite, candidateRuns, collectSuiteRuns, devNightly, jobNames, missingRun, rerunGate } from './gates.mjs';
 import gatesPolicy from '../gates.json' with {type:'json'};
@@ -242,7 +243,9 @@ const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {
 
 // Resolve mutable tags once, then verify and pull only that digest.
 export async function publishEnvironment({github, proof, environment, predicate, runUrl, directory,
-  root = '.', candidateRoot = root, now = Date.now()}, execute = executeTool) {
+  root = '.', candidateRoot = root, now = Date.now(), sleep}, tool = executeTool) {
+  // A cosign sign or attest tried again adds a signature or attestation the checks below accept beside any earlier one.
+  const execute = retryOutages(tool, sleep);
   validatePredicate(predicate, proof.sha, runUrl);
   assertPromotion(proof, root);
   const {channel} = readEnvironment(environment, root);
@@ -275,7 +278,6 @@ export async function publishEnvironment({github, proof, environment, predicate,
   const issuer = '--certificate-oidc-issuer=https://token.actions.githubusercontent.com';
   const identity = workflow => `--certificate-identity=https://github.com/${proof.repository}/.github/workflows/${workflow}.yml@refs/heads/dev`;
   const type = 'https://cosskorea.com/attestations/console-gates/v1';
-  const signatureRefusal = /no (matching )?signatures?|none of the expected identities matched|certificate.*(identity|subject)/i;
   const resolve = (tag, optional = false) => {
     let result;
     try { result = execute('buildx', ['imagetools', 'inspect', `${deploy}:${tag}`, '--format', '{{json .Manifest}}']); }

@@ -2,7 +2,9 @@
 //! SET ROLE is an enforcement fixture, not proof of password isolation.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use console_kernel_core::OrgId;
-use console_platform_auth::{RefreshTokenStore, RefreshTokenUseError};
+use console_platform_auth::{
+    RefreshSuccessorKey, RefreshTokenIssue, RefreshTokenStore, RefreshTokenUseError,
+};
 use sqlx::{PgPool, Postgres, Transaction, postgres::PgPoolOptions};
 use time::{Duration, OffsetDateTime};
 use tokio::time::{sleep, timeout};
@@ -76,6 +78,20 @@ async fn issue(pool: &PgPool, user: Uuid) -> console_platform_auth::RefreshToken
         .await
         .unwrap()
 }
+async fn rotate(pool: &PgPool, token: &str) -> Result<RefreshTokenIssue, RefreshTokenUseError> {
+    let key = RefreshSuccessorKey::derive(&[7; 32]);
+    let now = OffsetDateTime::now_utc();
+    RefreshTokenStore
+        .rotate(
+            pool,
+            &key,
+            token,
+            now,
+            Duration::minutes(10),
+            Duration::days(1),
+        )
+        .await
+}
 async fn token_and_family_unlocked(owner: &PgPool, token: Uuid, family: Uuid) {
     let mut probe = owner.begin().await.unwrap();
     sqlx::query("SELECT id FROM auth_refresh_token_families WHERE id=$1 FOR UPDATE NOWAIT")
@@ -128,17 +144,7 @@ async fn rotation_waits_before_locking_family_and_token(owner: PgPool) {
     let (held, pid) = account(&owner, user).await;
     let family = first.family_id;
     let token = first.token_id;
-    let task = tokio::spawn(async move {
-        RefreshTokenStore
-            .rotate(
-                &rt,
-                first.token.as_str(),
-                OffsetDateTime::now_utc(),
-                Duration::minutes(10),
-                Duration::days(1),
-            )
-            .await
-    });
+    let task = tokio::spawn(async move { rotate(&rt, first.token.as_str()).await });
     blocked(&owner, "rotate-account", pid).await;
     token_and_family_unlocked(&owner, token, family).await;
     held.rollback().await.unwrap();
@@ -158,17 +164,7 @@ async fn rotation_expired_during_account_wait_has_no_replacement(owner: PgPool) 
     sqlx::query("UPDATE auth_refresh_tokens SET expires_at=clock_timestamp()+interval '2 seconds' WHERE id=$1")
         .bind(token).execute(&owner).await.unwrap();
     let (held, pid) = account(&owner, user).await;
-    let task = tokio::spawn(async move {
-        RefreshTokenStore
-            .rotate(
-                &rt,
-                first.token.as_str(),
-                OffsetDateTime::now_utc(),
-                Duration::minutes(10),
-                Duration::days(1),
-            )
-            .await
-    });
+    let task = tokio::spawn(async move { rotate(&rt, first.token.as_str()).await });
     blocked(&owner, "rotate-account-expiry", pid).await;
     timeout(WAIT, async {
         loop {
@@ -251,16 +247,7 @@ async fn session_owner_mutex_allows_child_fk_key_share(owner: PgPool) {
         .await
         .unwrap();
     let first = issue(&rt, user).await;
-    let next = RefreshTokenStore
-        .rotate(
-            &rt,
-            first.token.as_str(),
-            OffsetDateTime::now_utc(),
-            Duration::minutes(10),
-            Duration::days(1),
-        )
-        .await
-        .unwrap();
+    let next = rotate(&rt, first.token.as_str()).await.unwrap();
     RefreshTokenStore
         .revoke_family_for_logout(&rt, next.token.as_str(), OffsetDateTime::now_utc())
         .await
@@ -290,16 +277,7 @@ async fn refresh_locator_replacement_does_not_switch_locked_account(owner: PgPoo
                     .revoke_family_for_logout(&rt, first.token.as_str(), OffsetDateTime::now_utc())
                     .await
             } else {
-                RefreshTokenStore
-                    .rotate(
-                        &rt,
-                        first.token.as_str(),
-                        OffsetDateTime::now_utc(),
-                        Duration::minutes(10),
-                        Duration::days(1),
-                    )
-                    .await
-                    .map(|_| ())
+                rotate(&rt, first.token.as_str()).await.map(|_| ())
             }
         });
         blocked(&owner, "refresh-locator-rebind", pid).await;
@@ -356,46 +334,17 @@ async fn different_families_serialize_per_account_without_global_lock(owner: PgP
         .fetch_one(&mut *held)
         .await
         .unwrap();
-    let task1 = tokio::spawn(async move {
-        RefreshTokenStore
-            .rotate(
-                &rt1,
-                first.token.as_str(),
-                OffsetDateTime::now_utc(),
-                Duration::minutes(10),
-                Duration::days(1),
-            )
-            .await
-    });
+    let task1 = tokio::spawn(async move { rotate(&rt1, first.token.as_str()).await });
     let first_pid = blocked(&owner, "session-family-one", pid).await;
     let sibling_token = sibling.token_id;
     let sibling_family = sibling.family_id;
-    let task2 = tokio::spawn(async move {
-        RefreshTokenStore
-            .rotate(
-                &rt2,
-                sibling.token.as_str(),
-                OffsetDateTime::now_utc(),
-                Duration::minutes(10),
-                Duration::days(1),
-            )
-            .await
-    });
+    let task2 = tokio::spawn(async move { rotate(&rt2, sibling.token.as_str()).await });
     blocked(&owner, "session-family-two", first_pid).await;
     token_and_family_unlocked(&owner, sibling_token, sibling_family).await;
-    let rotated_other = timeout(
-        WAIT,
-        RefreshTokenStore.rotate(
-            &independent,
-            other.token.as_str(),
-            OffsetDateTime::now_utc(),
-            Duration::minutes(10),
-            Duration::days(1),
-        ),
-    )
-    .await
-    .unwrap()
-    .unwrap();
+    let rotated_other = timeout(WAIT, rotate(&independent, other.token.as_str()))
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(rotated_other.user_id, b);
     held.rollback().await.unwrap();
     assert_eq!(
@@ -418,6 +367,8 @@ async fn different_families_serialize_per_account_without_global_lock(owner: PgP
     );
 }
 
+#[path = "session_locking/grace.rs"]
+mod grace;
 #[path = "session_locking/recovery.rs"]
 mod recovery;
 

@@ -92,6 +92,7 @@ test("module links replace history and preserve copyable URLs, filters and Back"
   await page.goBack();
   await expect(page).toHaveURL(/scope=previous$/);
   await page.goForward();
+  await routeReady(page);
   await expect(selected).toHaveAccessibleName("조직도");
 });
 
@@ -135,6 +136,7 @@ for (const width of [1440, 390]) {
       await expect(popup).toBeHidden();
       await expect(long.locator('[aria-current="page"]')).toHaveText(lastName!);
       await page.reload();
+      await routeReady(page);
       await expect(long.locator('[aria-current="page"]')).toHaveText(lastName!);
       if (width === 390) await page.keyboard.press("Escape");
       await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);

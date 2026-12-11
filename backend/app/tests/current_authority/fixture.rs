@@ -114,3 +114,16 @@ impl Fixture {
             .execute(&self.owner).await.unwrap();
     }
 }
+
+/// One rotation as the API makes it, under a fixed server-held successor key.
+pub(super) async fn rotate(
+    pool: &PgPool,
+    token: &str,
+    now: OffsetDateTime,
+    absolute_ttl: Duration,
+) -> Result<console_platform_auth::RefreshTokenIssue, console_platform_auth::RefreshTokenUseError> {
+    let key = console_platform_auth::RefreshSuccessorKey::derive(&[7; 32]);
+    console_platform_auth::RefreshTokenStore
+        .rotate(pool, &key, token, now, Duration::hours(1), absolute_ttl)
+        .await
+}

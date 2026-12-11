@@ -16,7 +16,7 @@
 use console_identity_adapter_postgres::PgOrgStore;
 use console_identity_application::DeactivateUserCommand;
 use console_kernel_core::{OrgId, TraceContext, UserId};
-use console_platform_auth::{RefreshTokenStore, RefreshTokenUseError};
+use console_platform_auth::{RefreshSuccessorKey, RefreshTokenStore, RefreshTokenUseError};
 use console_platform_request_context::CURRENT_ORG;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -191,6 +191,7 @@ async fn deactivate_revokes_passkeys_and_sessions_as_runtime_role(owner_pool: Pg
     let rotate = RefreshTokenStore
         .rotate(
             &rt_pool,
+            &RefreshSuccessorKey::derive(&[7; 32]),
             family.token.as_str(),
             now + Duration::minutes(1),
             Duration::days(30),

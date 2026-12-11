@@ -250,7 +250,7 @@ jobs:
           jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]' .tmp/index.json
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
           echo "name=${IMAGE}" >> "${GITHUB_OUTPUT}"
-          cosign sign --yes "${IMAGE}@${digest}"
+          node deploy/ci/cosign-retry.mjs cosign sign --yes "${IMAGE}@${digest}"
           # Runtime image SBOM: only the two shipped multi-arch container images. Workspace lockfiles stay out of it;
           # ci.yml's supply-chain job audits them before merge (npm audit, cargo deny and cargo audit).
           syft "registry:${IMAGE}@${digest}" --platform linux/amd64 -o spdx-json=.tmp/sbom-amd64.json
@@ -287,7 +287,7 @@ jobs:
           flux push artifact "oci://${DEPLOY}:shadow-${GITHUB_SHA}" --path=.tmp/bundle \
             --source="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" --revision="${GITHUB_SHA}" --output=json > .tmp/artifact.json
           digest="$(jq -er '.digest' .tmp/artifact.json)"
-          cosign sign --yes "${DEPLOY}@${digest}"
+          node deploy/ci/cosign-retry.mjs cosign sign --yes "${DEPLOY}@${digest}"
           flux tag artifact "oci://${DEPLOY}@${digest}" --tag=shadow
           echo "reference=oci://${DEPLOY}@${digest}" >> "${GITHUB_OUTPUT}"
 
