@@ -114,6 +114,7 @@ export const enCommon = {
   "common.failed.code.reason_code_invalid": "The chosen reason is not offered for this action. Choose another reason, then try again.",
   "common.failed.code.approval_step_assigned_elsewhere": "This step is now assigned to someone else. Reopen the document to see who decides it.",
   "common.failed.code.acknowledge_sole_holder": "Confirm that you are deciding as the only person who can approve, then decide again.",
+  "common.failed.code.approval_step_undecidable": "A step on this route can be decided by nobody but you. Give someone else approval rights, or change the approval route, then submit again.",
   "common.failed.code.leave.promotion.period_slot_occupied": "A statutory leave notice for another leave period is already recorded for this round.",
   "common.failed.code.hr.export.register_as_of_unsupported": "The worker register export is only available for today’s current state, not for a past date.",
   "common.failed.code.audit.export.support_forbidden": "Support sessions cannot export audit logs.",
