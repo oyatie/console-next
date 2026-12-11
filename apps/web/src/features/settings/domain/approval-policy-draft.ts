@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ApprovalPolicy, ApprovalPolicyStepInput, SaveApprovalPolicyRequest } from "../api";
+import type { components } from "@console/api/schema";
+
+type Schemas = components["schemas"];
+type ApprovalPolicy = Schemas["ApprovalPolicy"];
+
+/** A step as edited: the server's values, kept as given even where this client does not know them. */
+type ApprovalPolicyStepInput = Omit<Schemas["ApprovalPolicyStep"], "id">;
+
+export type SaveApprovalPolicyRequest = Omit<Schemas["SaveApprovalPolicyRequest"], "due_mode" | "steps"> & {
+  due_mode: string;
+  steps: ApprovalPolicyStepInput[];
+};
 
 /** A route step as the editor holds it: the server's values and a key for the row. */
 export type DraftStep = ApprovalPolicyStepInput & { localId: string };

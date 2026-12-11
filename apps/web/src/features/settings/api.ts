@@ -2,6 +2,7 @@
 import { api, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { get } from "../../lib/query";
+import type { SaveApprovalPolicyRequest } from "./domain/approval-policy-draft";
 
 export const APPROVAL_DOC_CLASSES = [
   "org_structure",
@@ -31,14 +32,6 @@ type Schemas = components["schemas"];
 export type ApprovalPolicy = Schemas["ApprovalPolicy"];
 export type ApprovalDelegation = Schemas["ApprovalDelegation"];
 export { ApiError } from "@console/api";
-
-/** A step as edited: the server's values, kept as given even where this client does not know them. */
-export type ApprovalPolicyStepInput = Omit<Schemas["ApprovalPolicyStep"], "id">;
-
-export type SaveApprovalPolicyRequest = Omit<Schemas["SaveApprovalPolicyRequest"], "due_mode" | "steps"> & {
-  due_mode: string;
-  steps: ApprovalPolicyStepInput[];
-};
 
 type CreateApprovalDelegationRequest = {
   delegate_user_id: string;
