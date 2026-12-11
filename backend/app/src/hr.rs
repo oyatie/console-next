@@ -3739,6 +3739,14 @@ mod tests {
         .await
         .map_err(|error| error.to_string())?;
         assert_eq!(sealed, 1, "the imported registration number was not sealed");
+        // Positive control for bytea: the scan reads the sealed column itself.
+        let read = hits(".", Vec::new())
+            .await
+            .map_err(|error| error.to_string())?;
+        assert!(
+            read.contains(&"public.employee_rrn.ciphertext".to_owned()),
+            "scan missed bytea columns: {read:?}"
+        );
         let leaks = hits(
             r"(^|[^0-9A-Za-z])[0-9]{6}-?[1-8][0-9]{6}([^0-9A-Za-z]|$)",
             PLANTED.iter().map(|value| format!("%{value}%")).collect(),
