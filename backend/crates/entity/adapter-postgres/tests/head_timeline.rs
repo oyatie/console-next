@@ -297,6 +297,35 @@ async fn a_scheduled_head_heads_the_chart_once_its_day_comes(owner: PgPool) {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_scheduled_head_is_withdrawn_before_it_starts(owner: PgPool) {
+    let u = unit(&owner, "heads-withdrawn").await;
+    let (a, b, c) = (
+        u.person("a").await,
+        u.person("b").await,
+        u.person("c").await,
+    );
+    let kind = HeadTargetKind::OrgUnit;
+    let (t, d) = (u.today, Duration::days);
+    let a_id = u.primary(kind, u.unit, a, t - d(30)).await;
+    let b_id = u.primary(kind, u.unit, b, t + d(30)).await;
+    let c_id = u.primary(kind, u.unit, c, t + d(60)).await;
+    // Ending a head that has not started, with no date, withdraws it; twice changes nothing.
+    for _ in 0..2 {
+        let withdraw = console_entity_application::EndHeadRequest { valid_to: None };
+        let withdrawn = u
+            .store
+            .end_head_appointment(&cmd(&u.actor), b_id, withdraw, Some(port()))
+            .await
+            .unwrap();
+        assert_eq!(withdrawn.superseded_by, Some(b_id), "never takes effect");
+        assert_eq!(u.row(a_id).await, (Some(t + d(59)), Some(c_id)));
+    }
+    assert_eq!(u.heads_on(kind, u.unit, t + d(30)).await, vec![a]);
+    assert_eq!(u.heads_on(kind, u.unit, t + d(60)).await, vec![c]);
+    assert_eq!(u.legacy_unit_head().await, Some(a.to_string()));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_dissolved_department_leaves_no_head_in_office(owner: PgPool) {
     let u = unit(&owner, "heads-dissolved").await;
     // The heads belong to another department, so this one has nobody to move out first.

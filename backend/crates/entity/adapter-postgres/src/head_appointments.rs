@@ -175,7 +175,8 @@ pub async fn appoint_head_in_tx(
     Ok(record)
 }
 
-/// End an existing head appointment on `valid_to` (defaults to today KST).
+/// End an existing head appointment on `valid_to` (defaults to today KST), or, with no
+/// `valid_to`, withdraw one that has not started.
 ///
 /// # Errors
 /// `head_appointment_not_found`, `valid_to: valid_to_before_valid_from`, or database faults.
@@ -219,6 +220,28 @@ pub async fn end_head_in_tx(
     let valid_from: Date = row.try_get("valid_from")?;
     let superseded_on: Option<Date> = row.try_get("superseded_on")?;
     let today = today_kst(tx).await?;
+    if valid_to.is_none() && valid_from > today {
+        // Not started: withdrawn, it never takes effect, and the head it was to cut short keeps
+        // its place in the timeline. The legacy head moves only for today's head, never this one.
+        sqlx::query(
+            "UPDATE org_unit_head_appointments p SET valid_to = w.valid_to, superseded_by = w.superseded_by \
+             FROM org_unit_head_appointments w \
+             WHERE w.org_id = $1 AND w.id = $2 AND p.org_id = $1 AND p.superseded_by = $2 AND p.id <> $2",
+        )
+        .bind(*org_id.as_uuid())
+        .bind(appointment_id)
+        .execute(tx.as_mut())
+        .await?;
+        sqlx::query(
+            "UPDATE org_unit_head_appointments SET valid_to = valid_from, superseded_by = id \
+             WHERE org_id = $1 AND id = $2",
+        )
+        .bind(*org_id.as_uuid())
+        .bind(appointment_id)
+        .execute(tx.as_mut())
+        .await?;
+        return fetch_appointment_in_tx(tx, org_id, appointment_id, today).await;
+    }
     let end_date = valid_to.unwrap_or(today);
     validate_end_date(valid_from, end_date)?;
     sqlx::query(

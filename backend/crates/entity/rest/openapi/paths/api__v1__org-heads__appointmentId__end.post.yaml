@@ -3,6 +3,7 @@ tags:
 - entity
 operationId: endOrgHeadAppointment
 summary: End an active org-unit or workplace head appointment
+description: Ends the appointment on valid_to (today when omitted). An appointment that has not started, ended with no valid_to, is withdrawn instead - it never takes effect, and the head it was to cut short keeps its place.
 security:
 - bearerAuth: []
 parameters:
