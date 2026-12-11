@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
-import { i18n, loadCatalog } from "@console/i18n";
+import { i18n, loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { parsePayslipPayload } from "../domain/payslip";
 import { buildPayslipPrintHtml } from "./payslip-print";
@@ -42,6 +42,25 @@ test("buildPayslipPrintHtml escapes hostile strings and formats payslip tables c
   expect(html).toContain("3,567,000");
   expect(html).toContain("425,245");
   expect(html).toContain('href="/payslip-print.css"');
+});
+
+test("the printed payslip labels each deduction computed from a provisional rate", () => {
+  const provisional = t("payslip.item.provisional");
+  const plain = buildPayslipPrintHtml(parsePayslipPayload(slip)!, "2026-10");
+  expect(plain).not.toContain(provisional);
+  const html = buildPayslipPrintHtml(
+    parsePayslipPayload({
+      ...slip,
+      deductions: [
+        { code: "NATIONAL_PENSION", amount_won: 150_000 },
+        { code: "EMPLOYMENT_INSURANCE", amount_won: 27_000 },
+      ],
+      provisional_rate_codes: ["EMPLOYMENT_INSURANCE"],
+    })!,
+    "2027-01",
+  );
+  expect(html.split(provisional)).toHaveLength(2);
+  expect(html.indexOf(provisional)).toBeGreaterThan(html.indexOf(t("payslip.deduction.EMPLOYMENT_INSURANCE")));
 });
 
 test("the printed payslip keeps the locale date form whatever day style the screen draws", () => {

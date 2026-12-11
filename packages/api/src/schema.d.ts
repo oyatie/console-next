@@ -12212,7 +12212,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated */
+        /**
+         * Per-line draft calculation (ATTENDANCE_CLOSED only); a line without a verified gross + NTS source row stays blocked with truthful blockers, income tax is never estimated
+         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month).
+         */
         post: operations["calculatePayrollRun"];
         delete?: never;
         options?: never;
@@ -12421,7 +12424,10 @@ export interface paths {
         /** Read an employee’s current itemized overtime settlement for this run. */
         get: operations["listPayrollOvertimeReceipts"];
         put?: never;
-        /** Verify run members’ wage sources and calculate draft payroll in one transaction. */
+        /**
+         * Verify run members’ wage sources and calculate draft payroll in one transaction.
+         * @description Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month).
+         */
         post: operations["verifyPayrollWageSources"];
         delete?: never;
         options?: never;
@@ -28374,6 +28380,8 @@ export interface components {
             requires_agency_amount: boolean;
             /** Format: uri */
             statutory_source: string;
+            /** @description True when the rate is carried forward into a year whose decree or tariff notice is not yet issued. */
+            provisional?: boolean;
         };
         PayrollException: {
             id: components["schemas"]["Uuid"];
@@ -28644,6 +28652,13 @@ export interface components {
              * @description Always null when `employer_only` is true — industrial accident insurance has no employee line.
              */
             employee_won: number | null;
+            /**
+             * Format: int64
+             * @description The employer's half of a 50/50 premium: the total less the employee's half truncated to 10 won. Null unless the premium is split 50/50 and computed.
+             */
+            employer_won?: number | null;
+            /** @description True when a provisional rate or premium band went into this amount, including long-term care's health-premium basis. */
+            provisional?: boolean;
             /** @description True for industrial accident insurance alone (Insurance Premium Collection Act Article 13(5)). The absence of an employee line is STATED here rather than left silent. */
             employer_only: boolean;
             /** @description The unresolved question id that withheld this amount, if any. */
@@ -28921,6 +28936,8 @@ export interface components {
             /** Format: date */
             retrieved_on: string;
             provenance_ko: string;
+            /** @description True while the row is the instrument in force carried into a period whose announced change is not yet promulgated. The latest insert-only provenance revision can set or clear it. */
+            provisional?: boolean;
         };
         /** @description The document that actually sets a number. The version anchor is the promulgation number (statute) or issuance number (public notice) together with `enforced_on` — never a `flSeq` file handle, three of which serve byte-identical Annex 2 content. */
         PayrollStatutoryInstrument: {
@@ -60546,6 +60563,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     closePayrollRunAttendance: {

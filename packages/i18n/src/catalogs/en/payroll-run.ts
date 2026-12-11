@@ -74,5 +74,6 @@ export const enPayrollRun = {
   "payrollRun.error.exceptions_open": "Resolve all open payroll exceptions before submitting.",
   "payrollRun.error.nothing_calculated": "This run has no calculated pay, so there is nothing to submit.",
   "payrollRun.error.preflight_blocked": "Resolve all hard preflight blockers before closing attendance.",
+  "payrollRun.error.assessment_year_split": "This run's base period ends in a different year from its attribution month, so its employee and employer premiums would use two years' rates. Set the pay group's base pay period to start on the 1st of the current month, or on a day from the 2nd to the 28th of the previous month, so the period ends in the attribution month. The change applies only to runs created afterwards; this run keeps its period.",
   "payrollRun.error.payroll.refuse.identity_unbound": "Your sign-in account must be linked to an employee record to run payroll actions.",
 } as const;

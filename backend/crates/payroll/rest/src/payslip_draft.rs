@@ -41,8 +41,7 @@ use console_payroll_adapter_postgres::payslip_draft::{
     statutory_citations_for_assessment_in_tx,
 };
 use console_payroll_domain::{
-    Instrument, StatutoryComponent, StatutoryInsuranceInput,
-    build_statutory_insurance_draft_for_assessment,
+    StatutoryInsuranceInput, build_statutory_insurance_draft_for_assessment,
 };
 use console_platform_authz::Feature;
 use console_platform_db::with_audits;
@@ -52,6 +51,7 @@ use time::Date;
 use uuid::Uuid;
 
 use crate::access::require_pay_action_in_tx;
+use crate::payslip_component::{component_json, instrument_json};
 use crate::{PayrollRestState, RestError, principal_from_headers};
 
 pub const PAYROLL_EMPLOYEE_PAYSLIP_DRAFT_PATH_TEMPLATE: &str =
@@ -197,7 +197,7 @@ async fn get_payslip_draft(
                 let name = employee_display_name_in_tx(tx, employee_id)
                     .await
                     .map_err(RestError::from_store)?;
-                let wage = contract_wage_in_force_in_tx(tx, employee_id, pay_date)
+                let wage = contract_wage_in_force_in_tx(tx, employee_id, period_end)
                     .await
                     .map_err(RestError::from_store)?;
                 let attendance =
@@ -404,37 +404,6 @@ fn attendance_blocker(attendance: &AttendanceSummary) -> Option<String> {
         ));
     }
     None
-}
-
-fn component_json(component: &StatutoryComponent) -> Value {
-    json!({
-        "code": format!("{:?}", component.code),
-        "label_ko": component.label_ko,
-        "basis_kind": format!("{:?}", component.basis),
-        "basis_won": component.basis_won,
-        "rate_num": component.rate_num,
-        "rate_den": component.rate_den,
-        "total_won": component.total_won,
-        "employee_won": component.employee_won,
-        "employer_only": component.employer_only,
-        "blocked_by": component.blocked_by,
-        "total_rounding": component.total_rounding_unit,
-        "employee_rounding": component.employee_rounding_unit,
-        "instrument": instrument_json(&component.instrument),
-        "share_instrument": component.share_instrument.as_ref().map(instrument_json),
-        "provenance_ko": component.provenance,
-    })
-}
-
-fn instrument_json(instrument: &Instrument) -> Value {
-    json!({
-        "name_ko": instrument.name_ko,
-        "article_ko": instrument.article_ko,
-        "promulgation_ko": instrument.promulgation_ko,
-        "enforced_on": instrument.enforced_on.to_string(),
-        "url": instrument.url,
-        "retrieved_on": instrument.retrieved_on.to_string(),
-    })
 }
 
 #[cfg(test)]

@@ -11,7 +11,7 @@ const ANNEX_TITLE: &str = "소득세법 시행령 별표 2 (근로소득 간이�
 /// Decree 36129 applies the February 27 Annex revision from March 1.
 #[must_use]
 pub fn simplified_withholding_table_instruments() -> Vec<(EffectivePeriod, Instrument)> {
-    vec![
+    let mut instruments = vec![
         (
             EffectivePeriod::new(date!(2026 - 01 - 01), Some(date!(2026 - 01 - 02))),
             Instrument {
@@ -84,7 +84,18 @@ pub fn simplified_withholding_table_instruments() -> Vec<(EffectivePeriod, Instr
                 retrieved_on: date!(2026 - 11 - 29),
             },
         ),
-    ]
+    ];
+    // The 2026-12-03 and 2027-01-01 slices carry a byte-identical Annex 2 file, so the October
+    // Annex stays in force into 2027.
+    let in_force = instruments[instruments.len() - 1].1;
+    instruments.push((
+        EffectivePeriod::new(date!(2027 - 01 - 01), Some(date!(2028 - 01 - 01))),
+        Instrument {
+            retrieved_on: date!(2026 - 12 - 11),
+            ..in_force
+        },
+    ));
+    instruments
 }
 
 pub fn withholding_table_instrument_on(day: Date) -> Result<Instrument, KernelError> {

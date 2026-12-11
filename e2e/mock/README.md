@@ -11,7 +11,7 @@ npm run e2e:states -- --grep 'people: loading at 390'
 ```
 
 CI plans duration-balanced shards before running this suite with Chromium headless
-shell. `timings.json` owns the ten-minute target, six-shard cap, startup allowance,
+shell. `timings.json` owns the ten-minute target, five-shard cap, startup allowance,
 worker count and per-test bootstrap floor. It contains no per-spec measurements.
 The planner stretches the target only within the execution limit:
 `min(timeoutSeconds, floor(runLimitSeconds / RUN_HEADROOM))` (currently 1500 seconds).
@@ -24,24 +24,29 @@ The browser cache uses the exact installed Playwright version, OS and architectu
 Only dev pushes save it; PRs restore without publishing. `--with-deps` still runs
 on cache hits because browser archives do not include the OS fonts needed by screenshots.
 
-Six state runners plus the other PR workflows stay within the 20-runner allowance;
+Five state runners plus the other PR workflows stay within the 20-runner allowance;
 `scripts/ci-backend.test.mjs` checks the combined fan-out. `states-plan` lists runnable
 specs and packs whole files longest first. Every matrix job downloads that exact plan
 and runs its file list; `ci-ok` requires the planner and every shard.
 A spec exceeding the execution limit fails with `STATES_SPEC_OVER_BUDGET` and its path.
-If six shards cannot fit, planning fails with `STATES_TIMEOUT_LIMIT`. Missing
+If five shards cannot fit, planning fails with `STATES_TIMEOUT_LIMIT`. Missing
 measurements are named in the error; optimize or split oversized specs rather than
 adding a committed timing row.
 
 Dev pushes publish per-spec wall durations and the measurement's worker count as
-`states-timings`. Plans restore the latest unexpired artifact with matching workers
-from this repository's CI pushes on dev's history, whether or not the run passed.
-Artifact lookup examines at most five pages of 100 entries. If no compatible
-artifact exists, the newest trusted artifact is scaled by
+`states-timings`. Plans restore the most recent `headroomRuns` (currently five) distinct
+unexpired artifacts with matching workers from this repository's completed CI pushes on
+dev's history, whether or not the run passed, and price each spec at its median seconds
+per test across the runs that measured it, scaled to the newest of those runs' test
+count. One slow runner therefore cannot refuse a plan; fewer runs use what exists, and
+the log names the runs. Artifact lookup examines at most five pages of 100 entries.
+If no compatible artifact exists, the newest trusted artifact is scaled by
 `measured workers / configured workers`, with a warning. If none exists, the configured
 four worker-seconds per test bootstrap the suite, also with a warning. When the
-artifact API is unavailable, plans use the last complete dev timing cache with matching
-workers. Dev pushes save it before capacity checks; PRs only restore it. A cache miss
+artifact API fails after at least three compatible runs were read, plans use the
+median of those runs and warn with the partial window's size and run ids. When it fails
+earlier, plans use the last complete dev timing cache with matching workers. Dev
+pushes save it before capacity checks; PRs only restore it. A cache miss
 uses the bootstrap floor, which may exceed capacity as the suite grows.
 Partial, failed, duplicate or worker-mismatched reports cannot refresh measurements.
 CI never overwrites the committed settings.

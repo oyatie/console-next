@@ -123,6 +123,30 @@ describe("payslip domain", () => {
     });
   });
 
+  test("parsePayslipPayload marks exactly the deductions the backend computed from provisional rows", () => {
+    // The shape the payroll issuance writes: deduction codes plus provisional_rate_codes.
+    const issued = {
+      pay_date: "2027-01-25",
+      gross_won: 3_000_000,
+      deductions: [
+        { code: "NATIONAL_PENSION", amount_won: 150_000, source_url: "https://www.law.go.kr/" },
+        { code: "HEALTH_INSURANCE", amount_won: 107_850, source_url: "https://www.law.go.kr/" },
+        { code: "LONG_TERM_CARE", amount_won: 14_170, source_url: "https://www.law.go.kr/" },
+        { code: "EMPLOYMENT_INSURANCE", amount_won: 27_000, source_url: "https://www.law.go.kr/" },
+        { code: "INCOME_TAX", amount_won: 74_350, source_url: "https://www.law.go.kr/" },
+      ],
+      total_deductions_won: 373_370,
+      net_won: 2_626_630,
+      provisional_rate_codes: ["HEALTH_INSURANCE", "LONG_TERM_CARE", "EMPLOYMENT_INSURANCE"],
+    };
+    const marked = (payload: unknown) =>
+      parsePayslipPayload(payload)!.deductions.filter(d => d.provisional).map(d => d.code);
+    expect(marked(issued)).toEqual(["HEALTH_INSURANCE", "LONG_TERM_CARE", "EMPLOYMENT_INSURANCE"]);
+    const { provisional_rate_codes: _, ...beforeTheField } = issued;
+    expect(marked(beforeTheField)).toEqual([]);
+    expect(marked({ ...issued, provisional_rate_codes: "HEALTH_INSURANCE" })).toEqual([]);
+  });
+
   test("legacy payslips without itemized earnings fall back cleanly without fabricating 0s", () => {
     const legacy = parsePayslipPayload({
       gross_won: 3_200_000,
@@ -170,7 +194,7 @@ describe("payslip domain", () => {
     expect(withNegOptionals!.mealAllowanceWon).toBeNull();
     expect(withNegOptionals!.taxableWon).toBeNull();
     expect(withNegOptionals!.deductions).toEqual([
-      { code: "HEALTH_INSURANCE", labelKo: null, amountWon: 100_000 },
+      { code: "HEALTH_INSURANCE", labelKo: null, amountWon: 100_000, provisional: false },
     ]);
     expect(buildEarningLines(withNegOptionals!)).toEqual([
       { kind: "gross_fallback", amountWon: 3_000_000 },

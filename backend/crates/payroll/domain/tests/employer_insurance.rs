@@ -69,8 +69,46 @@ fn every_2026_industry_and_commuting_component_match_notice_2025_91() -> Result<
         commuting_covered: false,
     };
     assert!(unknown.premium(day).is_err());
-    assert_eq!(W::Exempt.premium(day)?.amount_won, Some(0));
-    assert!(W::Exempt.premium(date!(2027 - 01 - 01)).is_err());
+    let exempt = W::Exempt.premium(day)?;
+    assert_eq!(exempt.amount_won, Some(0));
+    assert!(!exempt.provisional);
+    assert!(W::Exempt.premium(date!(2028 - 01 - 01)).is_err());
+    Ok(())
+}
+
+#[test]
+fn employer_insurance_marks_2027_rated_premiums_provisional_and_rejects_2028()
+-> Result<(), KernelError> {
+    let day = date!(2027 - 01 - 01);
+    let employment = E::Published {
+        assessment_base_won: 3_000_000,
+        employer_class: C::Below150,
+    };
+    let january = employment.premium(day)?;
+    assert_eq!(january.amount_won, Some(7_500));
+    assert!(january.provisional);
+    assert!(!employment.premium(date!(2026 - 12 - 01))?.provisional);
+    assert!(employment.premium(date!(2028 - 01 - 01)).is_err());
+
+    let accident = W::Published {
+        assessment_base_won: 1_000_000,
+        industry_code: "907".into(),
+        commuting_covered: true,
+    }
+    .premium(day)?;
+    assert_eq!(
+        (accident.rate_ppm, accident.amount_won),
+        (Some(6_600), Some(6_600))
+    );
+    assert!(accident.provisional);
+
+    // An agency's own figure and an exemption are not computed from a carried-forward rate.
+    let agency = E::AgencyAmount {
+        assessed_amount_won: 12_340,
+    }
+    .premium(day)?;
+    assert!(!agency.provisional);
+    assert!(!W::Exempt.premium(day)?.provisional);
     Ok(())
 }
 
@@ -121,4 +159,16 @@ fn employer_classes_and_fractional_assessments_keep_their_evidence() -> Result<(
         .is_err()
     );
     Ok(())
+}
+
+/// The carried-forward 2027 tariffs have no register row, so the statutory coverage watches
+/// cannot see them; this holds them to the same deadline as the employee employment insurance watch.
+#[test]
+fn the_carried_forward_2027_employer_tariffs_are_reverified_by_the_watch_deadline() {
+    let today = time::OffsetDateTime::now_utc().date();
+    assert!(
+        today < date!(2027 - 01 - 29),
+        "EXPIRED: re-read the 2027 employment and accident insurance tariff notices, then settle \
+         the carried-forward rates in employer_insurance.rs or extend this watch"
+    );
 }

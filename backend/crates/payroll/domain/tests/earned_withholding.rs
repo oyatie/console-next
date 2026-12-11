@@ -101,5 +101,16 @@ fn incomplete_inconsistent_or_undated_declarations_are_refused() {
     ] {
         assert!(earned_withholding(date!(2026 - 11 - 29), f).is_err());
     }
-    assert!(earned_withholding(date!(2027 - 01 - 01), facts(3_000_000, 1, 0)).is_err());
+    assert!(earned_withholding(date!(2028 - 01 - 01), facts(3_000_000, 1, 0)).is_err());
+}
+
+#[test]
+fn a_2027_pay_date_withholds_from_the_annex_still_in_force() -> Result<(), KernelError> {
+    for (wage, family, children) in [(3_000_000, 1, 0), (5_000_000, 4, 2), (12_000_000, 3, 1)] {
+        let december = earned_withholding(date!(2026 - 12 - 31), facts(wage, family, children))?;
+        let january = earned_withholding(date!(2027 - 01 - 25), facts(wage, family, children))?;
+        assert_eq!(january, december, "{wage}");
+        assert_eq!(january.table_version, "KR-ANNEX2-2026-10-01");
+    }
+    Ok(())
 }

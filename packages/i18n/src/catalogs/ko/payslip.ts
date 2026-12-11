@@ -20,6 +20,7 @@ export const koPayslip: Record<keyof typeof enPayslip, string> = {
   "payslip.item.overtimeHours": "승인 {hours}시간",
   "payslip.item.mealAllowance": "식대",
   "payslip.item.taxExempt": "비과세",
+  "payslip.item.provisional": "잠정",
   "payslip.item.grossFallback": "지급 총액",
   "payslip.deduction.NATIONAL_PENSION": "국민연금",
   "payslip.deduction.HEALTH_INSURANCE": "건강보험",

@@ -4,6 +4,7 @@ tags:
 - payroll
 operationId: verifyPayrollWageSources
 summary: Verify run members’ wage sources and calculate draft payroll in one transaction.
+description: Refused with 422 assessment_year_split when the run's base period ends in another year than its attribution month (error.details.period_end, error.details.attribution_month).
 security:
 - bearerAuth: []
 parameters:

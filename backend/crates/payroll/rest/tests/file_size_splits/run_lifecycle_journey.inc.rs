@@ -4,6 +4,8 @@ mod pay_view;
 mod run_detail_assertions;
 #[path = "../support/run_overtime_settlement.rs"]
 mod run_overtime_settlement;
+#[path = "../support/run_statutory_2027.rs"]
+mod run_statutory_2027;
 #[path = "../support/run_wage_sources.rs"]
 mod run_wage_sources;
 
