@@ -49,6 +49,9 @@ export async function restoreDevTimings(settings, { apiUrl, repository, reposito
     return Buffer.from(await response.arrayBuffer().catch(networkError));
   };
   const json = async url => JSON.parse((await get(url)).toString());
+  const runs = [];
+  const fromMedian = () => ({ runIds: runs.map(run => run.runId), timings: { workers: settings.workers, specs: Object.fromEntries(
+    [...perTestMedians(runs)].map(([file, { tests, perTest }]) => [file, { tests, seconds: tests * perTest }])) } });
   try {
     const artifacts = [];
     for (let page = 1; page <= 5; page++) {
@@ -59,7 +62,6 @@ export async function restoreDevTimings(settings, { apiUrl, repository, reposito
     }
     const api = route => json(`${apiUrl}/repos/${repository}/${route}`);
     let fallback;
-    const runs = [];
     for await (const artifact of trustedArtifacts(artifacts, api, repositoryId, "ci.yml", ["push"], { anyConclusion: true })) {
       if (runs.some(run => run.runId === artifact.workflow_run.id)) continue;
       const response = await get(`${apiUrl}/repos/${repository}/actions/artifacts/${artifact.id}/zip`);
@@ -82,8 +84,7 @@ export async function restoreDevTimings(settings, { apiUrl, repository, reposito
       if (runs.length === settings.headroomRuns) break;
     }
     if (history) return { runs };
-    if (runs.length) return { runIds: runs.map(run => run.runId), timings: { workers: settings.workers, specs: Object.fromEntries(
-      [...perTestMedians(runs)].map(([file, { tests, perTest }]) => [file, { tests, seconds: tests * perTest }])) } };
+    if (runs.length) return fromMedian();
     if (fallback) {
       console.warn(`::warning::No compatible dev timings; scaling run ${fallback.runId} from ${fallback.timings.workers} to ${settings.workers} workers`);
       return { runId: fallback.runId, timings: { workers: settings.workers, specs: Object.fromEntries(
@@ -94,8 +95,12 @@ export async function restoreDevTimings(settings, { apiUrl, repository, reposito
     return restored;
   } catch (error) {
     if (!(error instanceof Unavailable)) throw error;
-    const restored = history ? { runs: [] } : fallbackTimings();
-    const message = `Dev timings unavailable: ${error.message}; ${history ? "Insufficient history; headroom not judged" : Object.keys(restored.timings.specs).length ? "using cached dev timings" : "using the configured bootstrap floor"}.`;
+    // Three or more runs already read are a sturdier estimate than the one cached run; history still needs its whole window.
+    const partial = !history && runs.length >= MIN_HEADROOM_RUNS;
+    const restored = history ? { runs: [] } : partial ? fromMedian() : fallbackTimings();
+    const message = `Dev timings unavailable: ${error.message}; ${history ? "Insufficient history; headroom not judged"
+      : partial ? `planning from the per-test median of a partial window of ${runs.length} of ${settings.headroomRuns} dev runs (${restored.runIds.join(", ")})`
+        : Object.keys(restored.timings.specs).length ? "using cached dev timings" : "using the configured bootstrap floor"}.`;
     console.warn(`::warning::${message}`);
     if (summary) appendFileSync(summary, `\n${message}\n`);
     return restored;
