@@ -90,6 +90,7 @@ test("module links replace history and preserve copyable URLs, filters and Back"
   await page.goBack();
   await expect(page).toHaveURL(/scope=previous$/);
   await page.goForward();
+  await routeReady(page);
   await expect(selected).toHaveAccessibleName("조직도");
 });
 
