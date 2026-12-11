@@ -48,9 +48,12 @@
   .consolePhoneMeta { display: inline; }
   .consoleDesktopSource { display: none; }
 }
+/* The requester and request date give way first; the due column, once released, sits just before them. */
 @container list-table (481px <= width < 920px) {
-  .consoleTable:not([data-selectable="true"]) :is(th, td):is(:nth-child(7), :nth-child(8)) { display: none; }
-  .consoleTable[data-selectable="true"] :is(th, td):is(:nth-child(8), :nth-child(9)) { display: none; }
+  .consoleTable:not([data-selectable="true"], [data-due]) :is(th, td):is(:nth-child(6), :nth-child(7)) { display: none; }
+  .consoleTable[data-selectable="true"]:not([data-due]) :is(th, td):is(:nth-child(7), :nth-child(8)),
+  .consoleTable[data-due]:not([data-selectable="true"]) :is(th, td):is(:nth-child(7), :nth-child(8)) { display: none; }
+  .consoleTable[data-selectable="true"][data-due] :is(th, td):is(:nth-child(8), :nth-child(9)) { display: none; }
 }
 @container list-table (481px <= width < 720px) {
   .consoleTable:not([data-selectable="true"]) :is(th, td):is(:nth-child(2), :nth-child(5)) { display: none; }

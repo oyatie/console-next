@@ -230,7 +230,7 @@ export function ConsoleApprovalsTable({
   ];
 
   return (
-    <div ref={ref} className={s.consoleTable} data-selectable={selectable && onToggleCheck && onToggleAll ? "true" : undefined}>
+    <div ref={ref} className={s.consoleTable} data-selectable={selectable && onToggleCheck && onToggleAll ? "true" : undefined} data-due={proposed || undefined}>
       {selectable && checkedIds.length > 0 && onBulkApprove ? (
         <ActionBar
           consequence={<>
