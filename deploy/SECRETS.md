@@ -13,6 +13,9 @@ cold-start sign-in. Never use the published development value in a deployment.
 Set `CONSOLE_OTP_HMAC_KEY` to a 32-byte key (base64 or 64-char hex) for keyed
 HMAC-SHA256 hashing of bootstrap OTPs (required for `api` in non-development
 builds); `CONSOLE_OTP_HMAC_KEY_PREV` is optionally accepted during key rotation.
+The API also derives the refresh-token successor key from the active key: a
+lost-response refresh replayed across a key change counts as reuse and signs that
+session out, which only affects the 10 seconds around the change.
 Keep `CONSOLE_COOKIE_SECURE` enabled for HTTPS deployments.
 
 Set the API secret `CONSOLE_RECOVERY_CONTACT_KEYRING` to an independent JSON keyring

@@ -17,8 +17,8 @@ use crate::{
 };
 
 pub const RECOVERY_CODE_COUNT: usize = 10;
-const RECOVERY_CODE_DOMAIN: &[u8] = b"console.ops_recovery_code.v1\0";
-const RECOVERY_CHALLENGE_DOMAIN: &[u8] = b"console.ops_recovery_challenge.v1\0";
+pub(crate) const RECOVERY_CODE_DOMAIN: &[u8] = b"console.ops_recovery_code.v1\0";
+pub(crate) const RECOVERY_CHALLENGE_DOMAIN: &[u8] = b"console.ops_recovery_challenge.v1\0";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct RecoveryCodesSummary {

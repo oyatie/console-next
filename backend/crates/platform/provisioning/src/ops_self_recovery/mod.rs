@@ -3,7 +3,7 @@
 //! single-use HMAC recovery batch generation, and pre-auth recovery sign-in.
 
 mod challenge;
-mod codes;
+pub(crate) mod codes;
 mod contact_store;
 mod crypto;
 mod redeem;
