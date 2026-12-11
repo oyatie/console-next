@@ -5,7 +5,7 @@ import { t } from "@console/i18n";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView, type ReadState } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
-import { ApiError, authzQuery, granted, myAccessQuery } from "../../reference/authz/api";
+import { ApiError, authzQuery, myAccessQuery } from "../../reference/authz/api";
 import { operationAccess } from "../../reference/authz/domain/operation-access";
 import { useReleaseToggle } from "../../lib/release-toggles";
 import { PeopleHead } from "./ui/people-head";
@@ -139,8 +139,6 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
   // capability list) would appear after its rows and push every column aside.
   const reference = access.error instanceof ApiError ? access.error.operationId : undefined;
   const state: ReadState = code ? { ...access, error: new ApiError(403, code, "", [], reference, false) } : [access, authz].find(q => q.isPending || q.error) ?? access;
-  // The accounts console decides its commands as the classic accounts list does, from the capability list.
-  const canManageUsers = granted(authz.data?.capabilities)("user_manage");
   return (
     <>
       {tabs && (state.isPending || state.error) ? tabs : null}
@@ -153,7 +151,7 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
         </div>
       );
       if (view === "employees") return <Directory manage={manage} switcher={switcher} tabs={tabs} />;
-      if (accountsD) return <AccountsConsole tabs={tabs} switcher={switcher} sel={sel} admin={canManageUsers} />;
+      if (accountsD) return <AccountsConsole tabs={tabs} switcher={switcher} sel={sel} />;
       return <div className="page"><Accounts head={(available, search) => head(search, available)} sel={sel} /></div>;
       }}</QueryState>
     </>

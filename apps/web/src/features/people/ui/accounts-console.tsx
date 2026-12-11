@@ -8,6 +8,7 @@ import { LongTable } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { accountColumns } from "./account-columns";
 import { AccountPanel } from "./account-panel";
+import { useAccountsAdmin } from "./accounts-list";
 import { AccountsEmptyState, AccountsOverlays, AccountsSearchField } from "./accounts-shared";
 import { useAccountsModel } from "./use-accounts-model";
 
@@ -15,7 +16,8 @@ import { useAccountsModel } from "./use-accounts-model";
  * Design D restyled Accounts screen (`people-accounts-d` release toggle): server-searched list in a ListRecord frame
  * with an embedded detail pane and invite sheet.
  */
-export function AccountsConsole({ sel, tabs, switcher, admin }: { sel?: string; tabs?: ReactNode; switcher?: ReactNode; admin: boolean }) {
+export function AccountsConsole({ sel, tabs, switcher }: { sel?: string; tabs?: ReactNode; switcher?: ReactNode }) {
+  const admin = useAccountsAdmin();
   const model = useAccountsModel(sel);
 
   return (
