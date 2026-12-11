@@ -163,7 +163,7 @@ test("a pasted roster flags only the bad alien number; fixed in place, it comes 
     line({ name: "Emery Sheetpaste", rrn: badAlien, hire_date: "2022-01-10" }),
   ].join("\n"));
 
-  // Exactly the alien number with the wrong check digit; the empty 입사일 is fine.
+  // Exactly the alien number with the wrong check digit; the empty hire date is fine.
   await expect(admin.locator("[data-bad]")).toHaveCount(1);
   await expect(cell(admin, 3, col("rrn"))).toHaveAttribute("data-bad", "true");
   await admin.getByRole("button", { name: t("importEntry.problems", { count: 1 }) }).click();

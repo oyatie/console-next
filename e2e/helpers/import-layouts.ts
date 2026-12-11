@@ -15,7 +15,7 @@ export function rrn(birth: string, gender: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8, serial
 }
 
 /**
- * A synthetic 주민등록번호 drawn from `seed` (a made-up birth date, gender digit and serial with a valid check digit):
+ * A synthetic resident registration number drawn from `seed` (a made-up birth date, gender digit and serial with a valid check digit):
  * the same seed always gives the same number, so a re-import finds the same person. A new person is a name and a
  * registration number, so every builder gives each person one unless the row says otherwise (`rrn: ""`).
  */
@@ -23,34 +23,39 @@ export function rrnFor(seed: string, birth?: string) {
   let h = 0x811c9dc5; // FNV-1a offset basis
   for (const c of seed) h = Math.imul(h ^ c.codePointAt(0)!, 16777619) >>> 0;
   const year = 1960 + (h % 40), month = 1 + ((h >>> 6) % 12), day = 1 + ((h >>> 10) % 28);
-  // A row's own 생년월일 leads, so the number never disagrees with it.
+  // A row's own birth date leads, so the number never disagrees with it.
   const born = birth && /^\d{4}-\d\d-\d\d$/.test(birth) ? birth : `${year}-${pad(month, 2)}-${pad(day, 2)}`;
   return rrn(born, ((born >= "2000" ? 3 : 1) + ((h >>> 15) % 2)) as 1 | 2 | 3 | 4, (h >>> 16) % 100000);
 }
 
 /**
- * The number a builder gives a row that names none: seeded by its 사번 when it has one (a corrected name keeps it),
+ * The number a builder gives a row that names none: seeded by its employee number when it has one (a corrected name keeps it),
  * else by its name. shortcut: two numberless namesakes in one file share a number; give them `rrn` yourself.
  */
 export const rowRrn = (r: { number?: string; name: string; birth?: string }) => rrnFor(r.number || `name:${r.name}`, r.birth);
 
+// The header words of the sheets these builders write: name, employee number, birth date, registration number.
+const [NAME, NUMBER, BIRTH, RRN] = ["성명", "사번", "생년월일", "주민등록번호"];
+
 /**
- * `lines` with a 주민등록번호 column after the header's last (the row naming 성명), one made-up number per person
- * (`rowRrn`, from the row's 사번, 성명 and 생년월일). Lines with a number column already are returned as they are.
+ * `lines` with a registration number column after the header's last (the row naming the name column), one made-up
+ * number per person (`rowRrn`, from the row's employee number, name and birth date). Lines with a number column
+ * already are returned as they are.
  */
 export function withRrn(lines: readonly (readonly unknown[])[]): unknown[][] {
-  const at = lines.findIndex((line) => line.includes("성명"));
+  const at = lines.findIndex((line) => line.includes(NAME));
   const head = lines[at];
-  if (!head || head.some((cell) => String(cell).includes("주민"))) return lines.map((line) => [...line]);
+  // Either spelling of a registration number header (the short and the long) starts with the same two letters.
+  if (!head || head.some((cell) => String(cell).includes(RRN.slice(0, 2)))) return lines.map((line) => [...line]);
   const col = (label: string) => head.indexOf(label);
   const text = (line: readonly unknown[], c: number) => (c < 0 || line[c] == null ? undefined : String(line[c]));
-  return lines.map((line, i) => i < at ? [...line] : i === at ? [...line, "주민등록번호"]
+  return lines.map((line, i) => i < at ? [...line] : i === at ? [...line, RRN]
     : [...line.slice(0, head.length), ...Array(Math.max(0, head.length - line.length)).fill(""),
-      // A line with no 성명 (a 합계 line) is no person and gets no number.
-      text(line, col("성명")) ? rowRrn({ number: text(line, col("사번")), name: text(line, col("성명"))!, birth: text(line, col("생년월일")) }) : ""]);
+      // A line with no name (a totals line) is no person and gets no number.
+      text(line, col(NAME)) ? rowRrn({ number: text(line, col(NUMBER)), name: text(line, col(NAME))!, birth: text(line, col(BIRTH)) }) : ""]);
 }
 
-/** One person as a 인사 명부 row carries them. Empty strings are empty cells; `rrn: ""` leaves the number out. */
+/** One person as a roster row carries them. Empty strings are empty cells; `rrn: ""` leaves the number out. */
 export type Row = {
   number?: string;
   name: string;

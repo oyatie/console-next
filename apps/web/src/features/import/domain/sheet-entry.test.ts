@@ -85,7 +85,8 @@ test("a date written in Korean words is left as typed for the importer, which re
 });
 
 test("text typed or pasted in decomposed form (as a macOS file name holds it) is kept composed", () => {
-  const decomposed = "\u1100\u1175\u11AF", composed = "\uAE38";
+  // Any decomposed text shows it; a Hangul name saved by macOS is the case met in practice.
+  const decomposed = "Rene\u0301e", composed = "Ren\u00e9e";
   expect(decomposed).not.toBe(composed);
   expect(typed(sheetOf(), 0, { name: decomposed }).rows[0]!.cells.name).toBe(composed);
   expect(pasteRows(form, sheetOf(), sheetOf().rows, [[decomposed, "", "", decomposed]], 0, 0).rows[0]!.cells).toEqual({ name: composed, employee_number: composed });

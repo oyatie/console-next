@@ -17,12 +17,12 @@ type Form = components["schemas"]["EmployeeImportForm"];
 type Preview = components["schemas"]["EmployeeImportPreviewResponse"];
 
 // The form the server writes, filled in Excel's place and uploaded as it came: every column is the form's, read by its
-// key, and one action confirms the sheet. A person without 입사일 still comes in.
+// key, and one action confirms the sheet. A person without a hire date still comes in.
 
 test("the import form downloads in Korean, comes back filled with every column mapped, and one action confirms it", { tag: ["@hr"] }, async ({ browser }) => {
   test.setTimeout(240_000);
   await loadCatalog("ko");
-  const { admin } = await tenantInSetup(browser, "importform", "양식상사", false, "양식 본점");
+  const { admin } = await tenantInSetup(browser, "importform", "Form Trading Co", false, "Form Trading HQ");
   const bearer = bearerOf(admin);
   const api = apiOf(admin, bearer);
   await go(admin, "/people/import");
@@ -41,8 +41,8 @@ test("the import form downloads in Korean, comes back filled with every column m
   expect((roster.getRow(1).values as unknown[]).slice(1)).toEqual(form.columns.map((c) => c.header));
   const at = (key: string) => form.columns.findIndex((c) => c.key === key) + 1;
   const people = [
-    { name: "양식일", number: "FM-0001", hired: "2024-03-04" },
-    { name: "양식이", number: "FM-0002", hired: "" },
+    { name: "Faye Form", number: "FM-0001", hired: "2024-03-04" },
+    { name: "Finn Form", number: "FM-0002", hired: "" },
   ];
   people.forEach((p, i) => {
     const row = roster.getRow(i + 2);
@@ -55,7 +55,7 @@ test("the import form downloads in Korean, comes back filled with every column m
 
   await chooseWorkbook(admin, ko["import.form.file"], Buffer.from(await book.xlsx.writeBuffer()));
   const read = admin.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/employees/import/preview"));
-  await admin.getByRole("button", { name: "명부 미리보기" }).click();
+  await admin.getByRole("button", { name: ko["import.preview"] }).click();
   const first = (await (await read).json()) as Preview;
   // Only the roster is offered; the instructions and the form's own sheets are not.
   expect(first.sheets.map((s) => s.name)).toEqual([roster.name]);
@@ -66,13 +66,13 @@ test("the import form downloads in Korean, comes back filled with every column m
   const confirmed = admin.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/employees/import/preview"));
   await confirm.click();
   expect((await confirmed).ok()).toBe(true);
-  await admin.getByRole("button", { name: "모의 반영 실행" }).click();
+  await admin.getByRole("button", { name: ko["import.dryRun"] }).click();
   await settled(admin);
   await expect(await gridRow(queue(admin), ko["importReview.reason.missing_hire_date"])).not.toContainText(ko["importReview.blocking"]);
-  const apply = admin.getByRole("button", { name: "명부 반영: 신규 2명 · 갱신 0명" });
+  const apply = admin.getByRole("button", { name: t("import.apply", { insert: 2, update: 0 }) });
   await expect(apply).toBeEnabled();
   await apply.click();
-  await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible({ timeout: 60_000 });
+  await expect(admin.getByRole("heading", { name: ko["import.done.title"] })).toBeVisible({ timeout: 60_000 });
   const undated = ((await (await api("/employees?employee_number=FM-0002")).json()) as { items: { hire_date?: string | null }[] }).items[0]!;
   expect(undated.hire_date ?? null).toBeNull();
 });
