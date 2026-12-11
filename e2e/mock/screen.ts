@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { REALTIME } from "../../apps/web/src/lib/freshness";
 import { installFaultClock } from "../states/fault-clock";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Page, Request } from "@playwright/test";
 import { attendanceBoardReads } from "./attendance-board";
 import { attendanceBoardScreens } from "../states/attendance";
 import { mockRoute } from "./route";
-import { classicKillSwitch, guardClassicLeg } from "../experience";
 import { AT, authz, checklist, employees, facets, failure, id, inbox, modules, screenAccess, structure, token, user } from "./fixtures";
 import { orgChange, orgChanges } from "./org-changes";
 import { mockOrgChangeCounts } from "./org-changes-web";
@@ -36,6 +35,8 @@ export async function mockEventStream(page: Page) {
 /** The shell's own reads, answered alike on a mocked screen and on every page mockNavigate opens. */
 export async function mockShellReads(target: Page | BrowserContext) {
   await target.route("**/api/v1/client-errors", route => route.fulfill({ status: 204 }));
+  // The app reads its release toggles at boot; a spec that releases one registers its own answer after this.
+  await mockRoute(target, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: [] } });
   await target.route("**/api/v1/users/me/employee-link", route => route.request().method() === "GET"
     ? route.fulfill({ json: { attestation: null } }) : route.fallback());
   await mockRoute(target, "get", "/api/v1/access/granters", { status: 200, json: { count: 1, names: ["김권한담당"] } });
@@ -44,6 +45,12 @@ export async function mockShellReads(target: Page | BrowserContext) {
   }));
   await target.route("**/api/v1/me/employee-views", route => route.fulfill({ status: 404, json: failure("not_found") }));
 }
+
+/** Whether the request carries a platform operator's token, by the claims the client itself decodes from it. */
+const platformBearer = (request: Request) => {
+  const claims = /^Bearer [^.]*\.([^.]+)\./.exec(request.headers().authorization ?? "")?.[1];
+  return claims !== undefined && JSON.parse(Buffer.from(claims, "base64url").toString()).platform === true;
+};
 
 /** Complete, isolated shell + screen. Any unregistered API request fails the test instead of hitting a server. */
 export async function mockScreen(page: Page, screen: Screen, state: State | OrgChangeState | PayrollState, modulesState: keyof typeof modules | "refused" = "ready") {
@@ -56,13 +63,20 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   });
   await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 200, json: token() });
   await mockShellReads(page);
+  // A request the client refused unsent (a tenant route from a platform session) reaches only the error beacon: fail it here.
+  await page.route("**/api/v1/client-errors", route => {
+    const beacon = route.request().postDataJSON() as { name?: string; route?: string } | null;
+    if (beacon?.name === "PlatformTenantRequest") unexpected.push(`refused ${beacon.route}`);
+    return route.fulfill({ status: 204 });
+  });
   await mockRoute(page, "get", "/api/v1/users/me", { status: 200, json: user });
+  // The operator's own read answers a platform token only; a tenant session asking for it falls through to `unexpected`.
+  await page.route(url => url.pathname === "/api/platform/users/me", route =>
+    route.request().method() === "GET" && platformBearer(route.request()) ? route.fulfill({ json: user }) : route.fallback());
   await mockRoute(page, "post", "/api/v1/users/me/employee-link/prepare", { status: 403, json: failure("account_link.refuse.solo_ineligible") });
   await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: authz });
   let workspaceLayout: Record<string, unknown> = {};
-  const classicLeg = await guardClassicLeg(page);
-  const classic = await classicKillSwitch(page, JSON.stringify([authz.org_id, user.id]));
-  await mockRoute(page, "get", "/api/v1/me/workspace", async () => ({ status: 200, json: { layout: workspaceLayout, ...(await classic() && { legacy_kill_switch_enabled: true }) } }));
+  await mockRoute(page, "get", "/api/v1/me/workspace", () => ({ status: 200, json: { layout: workspaceLayout } }));
   await mockRoute(page, "put", "/api/v1/me/workspace", request => {
     const body = request.postDataJSON() as { layout?: Record<string, unknown> };
     workspaceLayout = body?.layout ?? {};
@@ -268,5 +282,5 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
   await mockPayroll(page, screen, state, held);
   const boardScreen = attendanceBoardScreens.find(candidate => candidate.key === screen.key);
   const board = boardScreen ? await attendanceBoardReads(page, boardScreen, state as "populated" | "empty" | "failed" | "refused" | "loading") : null;
-  return { unexpected, release: () => { release(); counts.release(); board?.release(); classicLeg(); }, count, operationId: id(99), ...(screen.key === "numbering" ? await numberingReads(page, "operating") : {}) };
+  return { unexpected, release: () => { release(); counts.release(); board?.release(); }, count, operationId: id(99), ...(screen.key === "numbering" ? await numberingReads(page, "operating") : {}) };
 }

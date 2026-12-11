@@ -3,7 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
-import { experienceState } from "../experience";
 import { screens } from "../states/registry";
 import { mockScreen } from "./screen";
 import { mockRoute } from "./route";
@@ -136,21 +135,14 @@ test("2,000-person detail restores folded rows within the 2s page budget", async
   expect(fixture.unexpected).toEqual([]);
 });
 
-// How each style states the day's population: Classic's ledger sentence; Console's term and count, as the month
-// board draws its population (no board draws the day view).
-for (const style of ["baseline", "console"] as const) test.describe(`${style} day population`, () => {
-  test.use({ storageState: experienceState(style) });
-  for (const detail of [false, true]) test(`the day${detail ? " detail" : ""} states its population in ${style}'s words`, style === "baseline" ? { tag: "@baseline" } : {}, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const fixture = await setup(page, 5);
-    await page.goto(`/attendance?tab=day&date=2026-10-06${detail ? "&detail=true" : ""}`);
-    if (style === "baseline") await expect(page.getByText(t("attendanceRecords.board.ledgerHead", { people: 5 }))).toBeVisible();
-    else {
-      const scope = page.getByRole("term").filter({ hasText: new RegExp(`^${t("attendance.monthConsole.summary.scope")}$`) });
-      await expect(scope.locator("xpath=following-sibling::dd[1]")).toHaveText(t("attendance.people", { count: 5 }));
-    }
-    expect(fixture.unexpected).toEqual([]);
-  });
+// Console states the day's population with its summary term and count.
+for (const detail of [false, true]) test(`the day${detail ? " detail" : ""} states its population in console's words`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await setup(page, 5);
+  await page.goto(`/attendance?tab=day&date=2026-10-06${detail ? "&detail=true" : ""}`);
+  const scope = page.getByRole("term").filter({ hasText: new RegExp(`^${t("attendance.monthConsole.summary.scope")}$`) });
+  await expect(scope.locator("xpath=following-sibling::dd[1]")).toHaveText(t("attendance.people", { count: 5 }));
+  expect(fixture.unexpected).toEqual([]);
 });
 
 test("an upgraded tab never restores a previous account's owner-less attendance cells", async ({ page }) => {

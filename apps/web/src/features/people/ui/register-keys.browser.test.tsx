@@ -15,7 +15,7 @@ let page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({ configFile: false, cacheDir: ".cache/vite-register-keys-test", logLevel: "error",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/features/people/ui/register-keys.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
   });
   await server.listen();
@@ -34,13 +34,6 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 
 // Both chords take Command or Control; each hint names the key this system's keyboard has.
 const SYSTEMS = [{ platform: "Win32", next: "Ctrl+↵", close: "Ctrl+⇧↵" }, { platform: "MacIntel", next: "⌘↵", close: "⌘⇧↵" }];
-
-test.each(SYSTEMS)("on $platform the registration sheet shows $next to register and go on, and $close to register and close", async ({ platform, next, close }) => {
-  await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet&platform=${platform}`);
-  const sheet = page.getByRole("dialog", { name: t("register.title"), exact: true });
-  await element(sheet.getByRole("button", { name: commitLabel({ kind: "ONBOARD", mode: "apply", count: 1, continuation: "next" }), exact: true }).locator("kbd")).toHaveText(next);
-  await element(sheet.getByRole("button", { name: commitLabel({ kind: "ONBOARD", mode: "apply", count: 1 }), exact: true }).locator("kbd")).toHaveText(close);
-});
 
 test.each(SYSTEMS)("on $platform the run's entry row shows $next to save and go on, and is named with the word it shows", async ({ platform, next }) => {
   await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=table&platform=${platform}`);
@@ -65,7 +58,7 @@ test("in both catalogs the row save's name starts with the word it shows", async
 });
 
 // The Ctrl cap and the English word are the widest; the actions column is tightest at the table's least width, which 900 px reaches.
-const FIT_CASES = [1440, 992, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run", "case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
+const FIT_CASES = [1440, 992, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
 test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with either cap ($at)", async ({ width, at }) => {
   await page.setViewportSize({ width, height: 900 });
   const measure = async (platform: string) => {
@@ -102,16 +95,7 @@ test.each(FIT_CASES)("at $width px the entry row's controls fit their cells with
   await page.setViewportSize({ width: 1280, height: 720 });
 }, 30_000);
 
-// The finish button shows once a person is in the run.
-test.each(SYSTEMS)("on $platform the run page's finish button shows $close once a person is registered", async ({ platform, close }) => {
-  await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=run&platform=${platform}`);
-  await page.locator('[data-run="name"]').fill("Hong Gildong");
-  await page.getByLabel(t("register.run.cell", { n: 1, field: t("register.run.col.hire") }), { exact: true }).fill("2026-11-19");
-  await page.keyboard.press("Control+Enter");
-  await element(page.getByRole("button", { name: t("register.run.finish"), exact: true }).locator("kbd")).toHaveText(close);
-});
-
-// The Console look draws its own register buttons; each names the key this system's keyboard has.
+// The sheet draws its own register button; each names the key this system's keyboard has.
 test.each(SYSTEMS)("Console look: on $platform the registration sheet's register button shows $next", async ({ platform, next }) => {
   await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet&look=console&platform=${platform}`);
   const sheet = page.getByRole("dialog", { name: t("register.title"), exact: true });
@@ -135,7 +119,7 @@ test("Console look: the register button says its verb with create-more off and o
   await element(sheet.getByRole("button", { name: commitLabel({ kind: "ONBOARD", mode: "apply", count: 1 }) })).toHaveCount(0);
 });
 
-// Both looks reach the run page from the sheet by one name; the Console link follows the import link, drawn the same way.
+// The Console run link follows the import link, drawn the same way.
 test("Console look: the registration sheet links to the run page beside the import link", async () => {
   await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet&look=console`);
   const sheet = page.getByRole("dialog", { name: t("register.title"), exact: true });
@@ -145,13 +129,13 @@ test("Console look: the registration sheet links to the run page beside the impo
   expect(await run.getAttribute("class")).toBe(await sheet.getByRole("link", { name: t("register.manyShort"), exact: true }).getAttribute("class"));
 });
 
-// Each look's foot actions are their own chunk. The sheet waits for them, so its foot never grows under the form
+// The foot actions are their own chunk. The sheet waits for them, so its foot never grows under the form
 // (pushing the fields up) when a slow chunk lands.
-test.each([{ look: "console", file: "register-console-footer" }, { look: "classic", file: "register-classic-footer" }])("$look look: the registration sheet opens with its foot actions in place", async ({ look, file }) => {
-  const slow = `**/${file}.tsx*`;
+test("Console look: the registration sheet opens with its foot actions in place", async () => {
+  const slow = "**/register-console-footer.tsx*";
   await page.route(slow, async route => { await new Promise(done => setTimeout(done, 1000)); await route.fallback(); });
   try {
-    await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet${look === "console" ? "&look=console" : ""}`);
+    await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet&look=console`);
     // The first frame that draws the sheet already has the foot's link to the run page.
     const first = await page.waitForFunction(() => {
       const sheet = document.querySelector('[role="dialog"]');
@@ -184,7 +168,7 @@ test.each(SYSTEMS)("Console look: on $platform the run page shows $next to regis
 
 // The Control caps are wider than the Command ones; each stays inside its button and the page does not scroll sideways.
 // One page load per case, so each stays well inside the test budget.
-const CAP_CASES = [390, 1440].flatMap(width => ["case=sheet", "case=sheet&look=console", "case=run", "case=run&look=console"].map(at => ({ width, at })));
+const CAP_CASES = [390, 1440].flatMap(width => ["case=sheet&look=console", "case=run&look=console"].map(at => ({ width, at })));
 test.each(CAP_CASES)("the wider caps fit their buttons at $width px ($at)", async ({ width, at }) => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?${at}&platform=Win32`);

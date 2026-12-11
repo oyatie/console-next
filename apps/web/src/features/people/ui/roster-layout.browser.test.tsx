@@ -5,7 +5,7 @@ import { expect as dom, type Browser, type Page, type Route } from "@playwright/
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { browserEngine, browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, settleFonts } from "../../../lib/browser-test";
 
 let server: ViteDevServer, browser: Browser, page: Page;
 beforeAll(async () => {
@@ -26,7 +26,6 @@ beforeAll(async () => {
         import { RosterPage } from '/apps/web/src/features/people/ui/roster-page';
         import { RosterFilters } from '/apps/web/src/features/people/ui/roster-filters';
         import { RosterTable } from '/apps/web/src/features/people/ui/roster-table';
-        import { RosterColumns } from '/apps/web/src/features/people/ui/roster-columns';
         import { RosterSavedViews } from '/apps/web/src/features/people/ui/roster-saved-views';
         import { OPTIONAL_COLUMNS as DEFAULT_COLUMNS } from '/apps/web/src/features/people/domain/columns';
         import { Button, ToggleButton } from '/apps/web/src/ui/button/button';
@@ -47,7 +46,7 @@ beforeAll(async () => {
               h(RosterFilters,{status:'current',review:[],soonDays:60,
                 counts:{status:{totals:{ACTIVE:0,ON_LEAVE:0,PRE_HIRE:0,EXITED:0},failed:[]},review:{totals:{contractSoon:0},failed:[]}},
                 onChange:noop,findSlot:setSlot,density:'regular',onDensity:noop,
-                tools:h('span',{style:{display:'contents'}},h(RosterColumns,{shown:DEFAULT_COLUMNS,onChange:noop,density:'regular',onDensity:noop}),h(RosterSavedViews,{filters:{},onApply:noop}))}),
+                tools:h('span',{style:{display:'contents'}},h(Button,{onClick:noop},t('roster.columns.title')),h(RosterSavedViews,{filters:{},onApply:noop}))}),
               table && h(RosterTable,{rows:[],today:'2026-01-01',shown:DEFAULT_COLUMNS,density:'regular',label:t('people.table'),hasMore:false,onLoadMore:noop,empty:null,loading:true,find:{label:t('roster.find'),onFind:noop},findSlot:slot})));
         }
         const root = createRootRoute(), app = createRoute({getParentRoute:()=>root,id:'app'});
@@ -110,7 +109,7 @@ test.each([1012, 1172, 760, 390].flatMap(width => ["light", "dark"].map(theme =>
   await page.setViewportSize({ width: width === 390 ? width : 1280, height: 900 });
   await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?width=${width}px`);
   await dom(page.getByRole("button", { name: t("roster.scope.open", { scope: t("roster.scope.all") }), exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
+  await settleFonts(page);
   await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
   const filters = page.getByRole("group", { name: t("people.filter.label"), exact: true });
   const controls = filters.getByRole("button");
@@ -154,27 +153,21 @@ test.each([1012, 880, 390].flatMap(width => ["light", "dark"].map(theme => ({ wi
     const requested = page.waitForRequest(request => new URL(request.url()).pathname === "/api/v1/employees" && new URL(request.url()).searchParams.get("org_unit_id") === "department");
     await page.goto(`${server.resolvedUrls!.local[0]}roster-layout-test?width=${width}px&unit=department`);
     await requested;
-    const reset = page.getByRole("button", { name: t("people.filter.reset"), exact: true });
-    await dom(reset).toHaveCount(1);
-    await dom(page.getByRole("button", { name: t("roster.scope.open", { scope: t("roster.scope.all") }), exact: true })).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
+    const search = page.getByRole("searchbox", { name: t("roster.find"), exact: true });
+    await dom(search).toBeVisible();
+    await settleFonts(page);
     await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
-    const filters = page.getByRole("group", { name: t("people.filter.label"), exact: true });
-    await dom(filters).not.toHaveAttribute("data-pending", "true");
-    const before = await filters.boundingBox();
-    const density = page.getByRole("group", { name: t("roster.columns.density"), exact: true });
-    const densityBefore = await density.boundingBox();
-    const resetBefore = await reset.boundingBox();
+    const head = page.locator("header:has(#people-title)");
+    const headBefore = await head.boundingBox();
+    const searchBefore = await search.boundingBox();
     release();
     await dom(page.getByRole("heading", { name: t("people.noMatch.title"), exact: true })).toBeVisible();
-    await dom(page.getByRole("searchbox", { name: t("roster.find"), exact: true })).toBeVisible();
-    expect(await filters.boundingBox()).toEqual(before);
-    await dom(reset).toHaveCount(1);
-    expect(await density.boundingBox()).toEqual(densityBefore);
-    expect(await reset.boundingBox()).toEqual(resetBefore);
+    expect(await head.boundingBox()).toEqual(headBefore);
+    expect(await search.boundingBox()).toEqual(searchBefore);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const reset = page.getByRole("button", { name: t("people.filter.reset"), exact: true });
+    await dom(reset).toBeVisible();
     await reset.click();
-    await dom(page.getByRole("button", { name: t("people.filter.anyUnit"), exact: true })).toHaveCount(0);
     await dom(reset).toHaveCount(0);
   } finally {
     release();

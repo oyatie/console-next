@@ -28,6 +28,16 @@ test("DeadlineStrip renders overdue, today, upcoming, and undated headers and st
   expect(html).toContain(t("uiWorklist.operationalLane"));
   expect(html).toContain('aria-pressed="true"');
   expect(html).toContain('aria-label="S1 · Statutory item"');
+  // Single undated header spanning both thead rows (no duplicate header text).
+  const undatedText = t("uiWorklist.undated");
+  expect(html.split(undatedText)).toHaveLength(2);
+  expect(html).toContain('rowSpan="2"');
+  // Today column marks both header and both body lane cells.
+  expect(html.match(/data-today="true"/g)).toHaveLength(3);
+  // Selected entry exposes full-text metadata in the strip header without native title tooltips.
+  expect(html).toContain('data-strip-detail=""');
+  expect(html).toContain("S1 · Statutory item");
+  expect(html).not.toContain("title=");
 });
 
 test("DeadlineStrip prevents partial-token WCAG 2.5.3 label mismatches and avoids nested identical regions", () => {

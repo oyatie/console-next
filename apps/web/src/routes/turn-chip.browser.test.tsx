@@ -46,7 +46,6 @@ beforeAll(async () => {
       };
       await loadCatalog('ko');
       configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
-      document.documentElement.dataset.experience = 'console';
       createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
         h('main', null,
           h('section', { 'data-body': 'change' }, h(OrgChangeWorklistBody, { id: 'oc-1' })),
@@ -59,32 +58,27 @@ afterAll(async () => {
   await mounted?.close();
 });
 
-const turnChips = (experience: string) => mounted.page.evaluate(([style, names]) => {
-  const root = document.documentElement;
-  if (style) root.dataset.experience = style;
-  else delete root.dataset.experience;
+const turnChips = (theme: "light" | "dark") => mounted.page.evaluate(([mode, names]) => {
+  document.documentElement.dataset.theme = mode;
   return names.map(name => {
     const chip = document.querySelector(`[data-body="${name}"] .chip`);
     if (!chip) return null;
     const s = getComputedStyle(chip);
     return { text: chip.textContent, tone: chip.className, fill: s.backgroundColor, border: s.borderTopColor, color: s.color, weight: s.fontWeight };
   });
-}, [experience, bodies] as const);
+}, [theme, bodies] as const);
 
-// The style switch reaches the chip through an observer and a render, so each read waits for the expected tone.
-async function settle(experience: string, tone: string) {
-  await expect.poll(async () => (await turnChips(experience)).map(chip => chip?.tone)).toEqual(bodies.map(() => `chip chip--${tone}`));
-  return turnChips(experience);
-}
-
-test("the turn tag is the tinted accent tag in Console and keeps the info tag in the other styles", async () => {
+test("the turn tag renders as the tinted accent tag in light and dark themes", async () => {
   const [before, after] = t("orgChange.turn", { role: "|" }).split("|");
-  const consoleChips = await settle("console", "accent");
-  for (const chip of consoleChips) {
-    expect(chip!.text!.startsWith(before!) && chip!.text!.endsWith(after!), chip!.text!).toBe(true);
-    expect(chip).toMatchObject({ fill: "rgb(223, 240, 242)", border: "rgba(0, 0, 0, 0)", color: "rgb(8, 86, 96)", weight: "700" });
+  const expected = {
+    light: { tone: "chip chip--accent", fill: "rgb(223, 240, 242)", border: "rgba(0, 0, 0, 0)", color: "rgb(8, 86, 96)", weight: "700" },
+    dark: { tone: "chip chip--accent", fill: "rgb(22, 56, 63)", border: "rgba(0, 0, 0, 0)", color: "rgb(156, 229, 236)", weight: "700" },
+  } as const;
+  for (const theme of ["light", "dark"] as const) {
+    const chips = await turnChips(theme);
+    for (const chip of chips) {
+      expect(chip!.text!.startsWith(before!) && chip!.text!.endsWith(after!), `${theme}: ${chip!.text!}`).toBe(true);
+      expect(chip, theme).toMatchObject(expected[theme]);
+    }
   }
-  await settle("warm-clear", "info");
-  const today = await settle("", "info");
-  for (const chip of today) expect(chip).toMatchObject({ fill: "rgb(239, 246, 255)", border: "rgb(147, 197, 253)", color: "rgb(30, 64, 175)", weight: "600" });
 });

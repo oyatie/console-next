@@ -30,7 +30,7 @@
 /* A long hint wraps; the key chip beside it keeps its label inside its border. */
 .in > kbd { flex: none; }
 .grow { flex: 1; }
-:where([data-experience]:not([data-experience="baseline"])) {
+{
   .keys { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--panel-w) * 0.75)), 1fr)); }
   @media (--small) {
     .in:has(.keyFind) { flex-wrap: wrap; padding-block: var(--space-2); }

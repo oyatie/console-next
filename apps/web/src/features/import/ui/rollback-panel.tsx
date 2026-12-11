@@ -39,13 +39,17 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
     ...rollbackPreviewQuery(run.id), enabled: canPreview, retry: false,
     staleTime: 0, refetchOnMount: "always",
   });
-  const pending = run.status === "ROLLBACK_REQUESTED" || run.status === "ROLLBACK_RUNNING" || Boolean(run.rollback.pending_request);
+  // The answer stands until the run reads again: a plan re-read that is refused or changed would otherwise drop the
+  // form, and the answer with it, while the run still reads applied.
+  const [answer, setAnswer] = useState<{ status: ImportRun["status"]; run: ImportRun } | null>(null);
+  const answered = answer?.run === run ? answer.status : undefined;
+  const pending = Boolean(answered) || run.status === "ROLLBACK_REQUESTED" || run.status === "ROLLBACK_RUNNING" || Boolean(run.rollback.pending_request);
   const closed = run.rollback.refusal_code === "import_rollback_window_closed" || (preview.error instanceof ApiError && preview.error.code === "import_rollback_window_closed");
   return <>
     <section className="card panel form" aria-labelledby="import-rollback">
       <h2 id="import-rollback" className="panel__title">{t("importRollback.title")}</h2>
       <p className="muted">{t("importRollback.kept")}</p>
-      {run.status === "ROLLED_BACK" || pending ? <RollbackStatus status={run.status} run={run} /> : <>
+      {run.status === "ROLLED_BACK" || pending ? <RollbackStatus status={answered ?? run.status} run={run} /> : <>
         {(closed || run.rollback.window_until) && <p>
           {closed && t("importRollback.closed")}
           {run.rollback.window_until && <> {t("importRollback.until", { until: fmtZonedDateTime(run.rollback.window_until), days: run.rollback.window_days })}</>}
@@ -53,7 +57,7 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
         {closed ? <>
           <Link to="/people" search={{}}>{t("importRollback.openPeople")}</Link>
         </> : run.rollback.refusal_code ? <CommandError error={new ApiError(409, run.rollback.refusal_code, run.rollback.refusal_code)} own={importError} /> : canPreview ? <QueryState q={preview} own={importError}>
-          {(plan) => <Execute key={plan.preview_digest} run={run} plan={plan} onChanged={onChanged} />}
+          {(plan) => <Execute key={plan.preview_digest} run={run} plan={plan} onChanged={onChanged} onAnswered={(status) => setAnswer({ status, run })} />}
         </QueryState> : preview.error ? <QueryState q={{ ...preview, data: undefined }} own={importError}>{() => null}</QueryState> : null}
       </>}
       {run.rollback.job?.error && <CommandError error={new ApiError(run.rollback.job.error.status, run.rollback.job.error.code, run.rollback.job.error.message)} own={importError} />}
@@ -63,7 +67,7 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
   </>;
 }
 
-function Execute({ run, plan, onChanged }: { run: ImportRun; plan: RollbackPreview; onChanged: () => void }) {
+function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: RollbackPreview; onChanged: () => void; onAnswered: (status: ImportRun["status"]) => void }) {
   const reasons = useQuery({ ...rollbackReasonsQuery, enabled: plan.mode !== "SETUP" });
   const [reason, setReason] = useState<Reason>({ code: null, memo: "" });
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
@@ -79,9 +83,11 @@ function Execute({ run, plan, onChanged }: { run: ImportRun; plan: RollbackPrevi
     },
     invalidates: ["/api/v1/employee-import-runs"],
     announce: (out) => t(out.status === "ROLLED_BACK" ? "importRollback.done" : out.status === "ROLLBACK_RUNNING" ? "importRollback.running" : "importRollback.wait"),
-    onSuccess: onChanged,
+    onSuccess: (out) => {
+      onAnswered(out.status);
+      onChanged();
+    },
   });
-  if (send.data) return <RollbackStatus status={send.data.status} />;
   if (send.error instanceof ApiError && send.error.status === 403) return <Denied error={send.error} />;
   const blocked = plan.blockers.length > 0;
   const reasonMissing = plan.mode !== "SETUP" && Boolean(reasonProblem(reason, OTHER));

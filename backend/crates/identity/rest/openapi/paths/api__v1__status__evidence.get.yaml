@@ -13,5 +13,15 @@ responses:
           properties:
             schema: {type: integer, const: 1}
             worker_age_seconds: {type: [integer, 'null']}
+  '429':
+    description: Rate limit exceeded for this client IP or device; retry after the indicated delay
+    headers:
+      Retry-After:
+        description: Seconds until the current fixed rate-limit window resets
+        schema: {type: integer}
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
   '503':
     description: Evidence unavailable; no internal names or database errors

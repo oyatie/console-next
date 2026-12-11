@@ -86,7 +86,7 @@ pub(super) async fn seed_user_console_opt_in(
     Ok(())
 }
 
-/// The deploy runbook's statement: the operator's row, with no tenant user in `set_by`.
+/// A row with no tenant user in `set_by`, as a direct database statement leaves it.
 pub(super) async fn operator_kill_switch(pool: &PgPool, enabled: bool) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT set_config('app.current_org', $1, true)")

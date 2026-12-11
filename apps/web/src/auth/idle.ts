@@ -2,6 +2,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { api, lastReported, lastTouch, session, touch } from "@console/api";
 import { syncDraftPrincipal } from "../lib/react/draft-owner";
+import { clearRecentDestinations } from "../shell/recent-destinations";
 
 export const IDLE_KEY = "auth.idle_timeout_minutes";
 /** The server remains authoritative for expiry. */
@@ -31,7 +32,7 @@ export function idleCutoff(last: number | null, timeoutMs: number | null, now: n
   return now >= at ? "ended" : now >= at - lead ? at : null;
 }
 
-/** Keep the same user's drafts after expiry; reload after another user signs in so cached data cannot cross accounts. */
+/** Keep the same user's drafts after expiry; reload after another user signs in so cached data and recent destinations cannot cross accounts. */
 export function watchSession(qc: QueryClient, signedOut: () => void) {
   const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("console.session") : null;
   channel?.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
@@ -44,7 +45,9 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
     if (!e.isTrusted) return;
     const now = Date.now();
     touch(now);
-    if (session.token && session.stage === "app" && !session.lost && now - lastReported() >= ACTIVITY_REPORT_MS) void api.GET("/api/v1/users/me").catch(() => undefined);
+    // Each tier reports to its own route: a tenant route refuses a platform token and records nothing.
+    if (session.token && session.stage === "app" && !session.lost && now - lastReported() >= ACTIVITY_REPORT_MS)
+      void (session.claims?.platform ? api.GET("/api/platform/users/me") : api.GET("/api/v1/users/me")).catch(() => undefined);
     if (now - shared < SHARE_EVERY_MS) return;
     shared = now;
     try {
@@ -69,6 +72,8 @@ export function watchSession(qc: QueryClient, signedOut: () => void) {
       const replaced = principal !== null && next !== null;
       principal = next;
       qc.clear();
+      // The palette's recent screens can name another person's records; they end with the account.
+      clearRecentDestinations();
       if (replaced) return location.assign(session.claims?.platform ? "/platform" : "/");
       if (!next) signedOut();
     } else if (resumed && next) void qc.invalidateQueries();

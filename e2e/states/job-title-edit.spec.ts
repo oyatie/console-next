@@ -8,7 +8,6 @@ import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
 import { screens } from "./registry";
 import { failure, id } from "../mock/fixtures";
-import { experienceState, seededExperience } from "../experience";
 
 const { minimum, maximum } = jobTitleSchemas.update.properties.grade_rank;
 const labelMax = jobTitleSchemas.update.properties.label.maxLength;
@@ -104,26 +103,17 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
   }
 }
 
-// Where the edit form opens is the style's: Classic opens it in the row's action card, Console in the record pane. No
-// board draws the job titles, so the Console value is the render's, and at 390 it owes only the invariants.
-for (const experience of ["baseline", "console"] as const) test.describe(() => {
-  test.use({ storageState: experienceState(experience) });
-  for (const width of experience === "baseline" ? [1440, 390] : [1440]) {
-    test(`job title edit opens ${experience === "baseline" ? "in the row's action card" : "in the record pane"} at ${width}px in ${experience} @ui-state${experience === "baseline" ? " @baseline" : ""}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      const fixture = await mockScreen(page, screens.find(s => s.key === "people")!, "populated");
-      const entry = { id: id(101), kind: "JOB" as const, label: "Developer", grade_rank: null, active: true };
-      await mockRoute(page, "get", "/api/v1/job-titles", { status: 200, json: { can_manage: true, items: [entry] } });
-      try {
-        await page.goto("/people/job-titles");
-        await page.getByRole("button", { name: t("titles.edit", { label: entry.label }), exact: true }).click();
-        const form = page.getByRole("form", { name: t("titles.edit.title", { label: entry.label }), exact: true });
-        if (experience === "baseline") await expect(form.locator("..")).toHaveAttribute("data-card", "action");
-        else await expect(page.getByRole("complementary", { name: t("titles.edit.title", { label: entry.label }), exact: true }).getByRole("form")).toBeVisible();
-        expect(fixture.unexpected).toEqual([]);
-      } finally { await page.close(); fixture.release(); }
-    });
-  }
+test("job title edit opens in the record pane at 1440px in console @ui-state", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockScreen(page, screens.find(s => s.key === "people")!, "populated");
+  const entry = { id: id(101), kind: "JOB" as const, label: "Developer", grade_rank: null, active: true };
+  await mockRoute(page, "get", "/api/v1/job-titles", { status: 200, json: { can_manage: true, items: [entry] } });
+  try {
+    await page.goto("/people/job-titles");
+    await page.getByRole("button", { name: t("titles.edit", { label: entry.label }), exact: true }).click();
+    await expect(page.getByRole("complementary", { name: t("titles.edit.title", { label: entry.label }), exact: true }).getByRole("form")).toBeVisible();
+    expect(fixture.unexpected).toEqual([]);
+  } finally { await page.close(); fixture.release(); }
 });
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
@@ -204,7 +194,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     } finally { await page.close(); fixture.release(); }
   });
 
-  test(`full length job title actions fit ${width} ${theme} @ui-state`, async ({ page, storageState }, info) => {
+  test(`full length job title actions fit ${width} ${theme} @ui-state`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
     const fixture = await mockScreen(page, screens.find(s => s.key === "people")!, "populated");
@@ -218,12 +208,6 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
         const header = page.getByRole("columnheader", { name: t(`titles.col.${column}`), exact: true });
         await expect(header).toBeVisible();
         expect((await header.boundingBox())!.width).toBeGreaterThan(100);
-      }
-      if (width === 1440 && seededExperience(storageState) === "baseline") {
-        const labelHeader = page.getByRole("columnheader", { name: t("titles.col.label"), exact: true });
-        const actionHeader = page.getByRole("columnheader", { name: t("titles.col.actions"), exact: true });
-        // Repeated-label actions need more room than the display-only label.
-        expect((await actionHeader.boundingBox())!.width - (await labelHeader.boundingBox())!.width).toBeGreaterThan(1);
       }
       const toggle = page.getByRole("button", { name: t("titles.deactivate", { label: entry.label }), exact: true });
       for (const action of [edit, toggle]) {

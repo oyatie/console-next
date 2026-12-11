@@ -10,6 +10,9 @@ beforeAll(() => loadCatalog("ko"));
 test("support approval changes only on navigation, including revocation", async () => {
   const { server, browser, page, errors } = await navFixture(browserEngine());
   let approved = false;
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: {
+    account_id: "00000000-0000-0000-0000-000000000010", is_ops: false, phase: "OPERATING", as_of: "2026-10-01T00:00:00Z", entries: [],
+  } }));
   await page.route("**/api/v1/support-sessions/active", route => route.fulfill({ json: {
     sessions: [], pending_count: 0, pending_approvals: [], can_approve: approved,
   } }));
@@ -63,13 +66,10 @@ test("a cold support fault shows one error and one retry, then recovers immediat
     await page.setViewportSize({ width: 390, height: 900 });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(server.resolvedUrls!.local[0]!);
-    await page.getByRole("button", { name: t("shell.menu"), exact: true }).click();
     await element(page.getByRole("alert")).toHaveCount(1);
     await element(page.getByRole("button", { name: t("common.retry"), exact: true })).toHaveCount(1);
-    await page.keyboard.press("Escape");
     failed = false;
     await page.getByRole("button", { name: t("common.retry"), exact: true }).click();
-    await page.getByRole("button", { name: t("shell.menu"), exact: true }).click();
     await element(page.getByRole("navigation", { name: t("shell.nav") }).getByRole("link", { name: t("shell.link.people"), exact: true })).toBeVisible();
     await element(page.getByRole("alert")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

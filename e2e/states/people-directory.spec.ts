@@ -6,7 +6,6 @@ import { employees, facets } from "../mock/fixtures";
 import { mockRoute } from "../mock/route";
 import { mockScreen } from "../mock/screen";
 import { screens } from "./registry";
-import { experienceState } from "../experience";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -37,85 +36,6 @@ async function directory(page: Page, holdSort = false) {
 }
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
-  // Classic's views, review chips and foot note. Console has none of them (it filters from its rail), so these server
-  // filter steps have no Console leg; the paging, search and sort read are shared in the tests below.
-  test(`directory filters replace server pages and stay removable ${width} ${theme} @ui-state @baseline`, async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
-    const fixture = await directory(page);
-    await page.goto("/people");
-    const grid = page.getByRole("grid", { name: t("people.table"), exact: true });
-    const foot = page.getByRole("note", { name: t("roster.foot.label") });
-    const filters = page.getByRole("group", { name: t("people.filter.label"), exact: true });
-    const reset = page.getByRole("button", { name: t("people.filter.reset"), exact: true });
-    await expect(foot).toContainText(t("roster.foot.range", { shown: 100, total: fixture.count }));
-    await expect(reset).toHaveCount(0);
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    expect(await grid.getByRole("row").count()).toBeLessThan(60);
-    await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
-    await expect(foot).toContainText(t("roster.foot.range", { shown: 200, total: fixture.count }));
-    const firstPageCursor = fixture.requests.find(query => query.has("cursor"))!.get("cursor");
-    expect(firstPageCursor).toBeTruthy();
-
-    await page.getByRole("button", { name: t("roster.view.contractSoon"), exact: true }).click();
-    await expect(reset).toHaveCount(0);
-    await expect.poll(() => fixture.requests.some(query => query.has("contract_ending_before"))).toBe(true);
-    const filtered = fixture.requests.find(query => query.has("contract_ending_before"))!;
-    expect(filtered.has("cursor")).toBe(false);
-    expect(filtered.has("offset")).toBe(false);
-    await expect(grid.getByRole("rowheader").filter({ hasText: /UI-\d+/ })).toHaveCount(0);
-    await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
-    await expect(grid.getByText(t("uiLongTable.loadingMore"), { exact: true })).toHaveCount(0);
-    expect(fixture.requests.filter(query => query.has("contract_ending_before") && query.has("cursor"))).toHaveLength(0);
-    const active = filters.getByRole("button", { name: new RegExp(t("roster.review.contractSoon", { days: 60 })) });
-    await expect(active).toHaveCount(0);
-    await filters.getByRole("button", { name: new RegExp(t("roster.review.identity")) }).click();
-    await expect(active).toHaveAttribute("aria-pressed", "true");
-    fixture.release();
-    await expect(foot).toContainText(t("roster.foot.range", { shown: 100, total: 250 }));
-    await fits(page, `active directory filters ${width} ${theme}`);
-    await expectAxe(page, `active directory filters ${width} ${theme}`);
-    await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
-    await expect(foot).toContainText(t("roster.foot.range", { shown: 200, total: 250 }));
-    const next = fixture.requests.find(query => query.has("contract_ending_before") && query.has("cursor"))!;
-    expect(next.get("cursor")).not.toBe(firstPageCursor);
-    expect(next.get("sort")).toBe("name");
-    expect(next.get("contract_ending_before")).toBe(filtered.get("contract_ending_before"));
-    expect(next.getAll("status")).toEqual(filtered.getAll("status"));
-    expect(next.has("offset")).toBe(false);
-    expect(await grid.getByRole("row").count()).toBeLessThan(60);
-    await active.focus();
-    await active.press("Enter");
-    await expect(page).toHaveURL(/review=identity/);
-    await expect(active).toHaveCount(0);
-    await reset.click();
-    await expect(page).not.toHaveURL(/review=/);
-    await expect(foot).toContainText(t("roster.foot.range", { shown: 200, total: fixture.count }));
-
-    await page.getByRole("button", { name: t("roster.view.gaps"), exact: true }).click();
-    await expect(foot).toContainText(t("roster.foot.range", { shown: 100, total: 250 }));
-    await expect(filters.getByRole("button", { name: new RegExp(t("roster.review.register")) })).toHaveCount(0);
-    await expect(reset).toHaveCount(0);
-    await page.getByRole("button", { name: t("roster.view.current"), exact: true }).click();
-    await expect(page).not.toHaveURL(/review=/);
-    await expect(reset).toHaveCount(0);
-
-    const find = page.getByRole("searchbox", { name: t("roster.find") });
-    await find.fill("없는 직원");
-    await find.press("Enter");
-    await expect(page.getByText(t("roster.empty.q", { q: "없는 직원" }), { exact: true })).toBeVisible();
-    await expect(page).not.toHaveURL(/없는|search=/);
-    await expect(reset).toHaveCount(1);
-    await reset.click();
-    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-    await expect(find).toHaveValue("");
-    await expect(foot).toContainText(t("roster.foot.range", { shown: 200, total: fixture.count }));
-    await fits(page, `directory filters ${width} ${theme}`);
-    await expectAxe(page, `directory filters ${width} ${theme}`);
-    expect(fixture.unexpected).toEqual([]);
-  });
-
   test(`directory search stays out of the address and reset clears it ${width} ${theme} @ui-state`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
@@ -147,7 +67,6 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
     expect(fixture.unexpected).toEqual([]);
   });
 
-  // The count readout is the style's: Classic's foot note is pinned in the filters test above, Console's readout below.
   test(`directory keeps rows during a sort read ${width} ${theme} @ui-state`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
@@ -181,16 +100,13 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
   });
 }
 
-// Console counts the rows read in the index bar's range readout, as d-people draws it at 1440, not in Classic's foot note.
-test.describe(() => {
-  test.use({ storageState: experienceState("console") });
-  test("directory range readout counts the first server page at 1440 in console @ui-state", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const fixture = await directory(page);
-    await page.goto("/people");
-    await expect(page.getByRole("grid", { name: t("people.table"), exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: t("people.index.label"), exact: true })).toContainText(t("people.index.range", { start: 1, end: 100, total: fixture.count }));
-    await expect(page.getByRole("note", { name: t("roster.foot.label") })).toHaveCount(0);
-    expect(fixture.unexpected).toEqual([]);
-  });
+// Console counts the rows read in the index bar's range readout, as d-people draws it at 1440.
+test("directory range readout counts the first server page at 1440 in console @ui-state", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await directory(page);
+  await page.goto("/people");
+  await expect(page.getByRole("grid", { name: t("people.table"), exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: t("people.index.label"), exact: true })).toContainText(t("people.index.range", { start: 1, end: 100, total: fixture.count }));
+  await expect(page.getByRole("note", { name: t("roster.foot.label") })).toHaveCount(0);
+  expect(fixture.unexpected).toEqual([]);
 });

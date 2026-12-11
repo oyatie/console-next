@@ -10,7 +10,7 @@ let browser: Browser;
 let page: Page;
 beforeAll(async () => {
   server = await createServer({ configFile: false, cacheDir: ".cache/dirty-guard-test", logLevel: "error",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/experience/dirty-guard.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd()] } },
   });
   await server.listen();
@@ -30,6 +30,26 @@ test("a committed value changed by a press elsewhere in its form is unsaved inpu
   await load();
   await page.getByRole("button", { name: "Move everyone" }).click();
   await element(page.locator("[data-form-value]")).toHaveAttribute("data-form-value", "move");
+  expect(await unsaved()).toBe(true);
+});
+
+test("a committed value changed without focusin or pointerdown inside its form is unsaved input", async () => {
+  await load();
+  await page.getByRole("button", { name: "External move" }).click();
+  await element(page.locator("[data-form-value]").first()).toHaveAttribute("data-form-value", "move");
+  expect(await unsaved()).toBe(true);
+  await page.getByRole("button", { name: "External restore" }).click();
+  await element(page.locator("[data-form-value]").first()).toHaveAttribute("data-form-value", "keep");
+  expect(await unsaved()).toBe(false);
+});
+
+test("a form mounted after page load records its starting value from first render", async () => {
+  await load();
+  await page.getByRole("button", { name: "Mount late form" }).click();
+  await element(page.locator("#late-plan")).toHaveAttribute("data-form-value", "parent");
+  expect(await unsaved()).toBe(false);
+  await page.getByRole("button", { name: "External late change" }).click();
+  await element(page.locator("#late-plan")).toHaveAttribute("data-form-value", "other");
   expect(await unsaved()).toBe(true);
 });
 

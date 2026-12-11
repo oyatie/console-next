@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useNavigate: () => vi.fn(), useRouteContext: () => ({ peopleAccess: { unplaced: { domain: "hr_basic", level: "edit", tenant: true } } }) }), useNavigate: () => vi.fn(),
 }));
 vi.mock("./roster-scope", () => ({ RosterScope: () => null }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, error: null, data: { items: [], entities: [], entries: [], phase: "SETUP", capabilities: [{ feature: "employee_directory_manage", permission: "allow", org_wide: true }] } }) }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, error: null, refetch: () => {}, data: { items: [], entities: [], entries: [], phase: "SETUP", capabilities: [{ feature: "employee_directory_manage", permission: "allow", org_wide: true }] } }) }));
 vi.mock("./use-register", () => ({ useRegister: () => ({ mutate: vi.fn() }), useUndoRegister: () => ({ mutate: vi.fn() }) }));
 vi.mock("./register-toast", () => ({ RegisterToast: () => null }));
 beforeAll(() => loadCatalog("ko"));
@@ -62,7 +62,9 @@ test("the roster header withholds the contract view until its window is known", 
   expect(html).not.toContain(t("directoryViews.contractSoon", { days: "—" }));
 });
 
-test("an empty registration run has one heading and no completion command", () => {
+test("an empty registration run has one heading and no completion command", async () => {
+  const stream = await renderToReadableStream(<RegisterRun />);
+  await stream.allReady;
   const html = renderToStaticMarkup(<RegisterRun />);
   expect(html.match(/<h1\b/g)).toHaveLength(1);
   expect(html).not.toContain(">완료");

@@ -9,7 +9,6 @@ export const enOrgHistory = {
   "orgHistory.filter.source.entity": "Entities and workplaces",
   "orgHistory.filter.source.change": "Org change",
   "orgHistory.filter.undoable": "Only what can be undone",
-  "orgHistory.filter.scope": "Search the loaded recent records",
   "orgHistory.filter.from": "Recorded from",
   "orgHistory.filter.to": "Recorded through",
   "orgHistory.filter.actor": "Who",

@@ -16,7 +16,8 @@ declare global {
   interface Window { __refetchChecklist: () => Promise<void>; refetchNavModules: () => Promise<void>; refetchNavDecisions: () => Promise<void>; switchNavPrincipal: () => void; navigateNav: (to: string) => Promise<void>; __navFacts: { phase?: string; state?: string } }
 }
 
-export async function navFixture(engine = chromium, style: "baseline" | "console" = "baseline") {
+export async function navFixture(engine = chromium, style: "console" = "console") {
+  void style;
   const errors: string[] = [];
   const server = await createServer({ configFile: false, cacheDir: ".cache/nav-shell-test", logLevel: "error", define: { "process.env.VIRT_ON": "true" },
     optimizeDeps: browserTestOptimizeDeps, resolve: { dedupe: ["react", "react-dom"] },
@@ -28,8 +29,8 @@ export async function navFixture(engine = chromium, style: "baseline" | "console
         import {createRootRoute,createRoute,createRouter,RouterProvider,Link} from '@tanstack/react-router';
         import {configure,refresh,session} from '@console/api'; import {webPlatform} from '@console/api/web';
         import {loadCatalog} from '@console/i18n';
-        ${style === "console" ? "import {ConsoleShell as Shell} from '/apps/web/src/shell/console/shell.tsx'; document.documentElement.dataset.experience='console';"
-          : "import Shell from '/apps/web/src/shell/baseline/shell.tsx';"}
+        import {ConsoleShell as Shell} from '/apps/web/src/shell/console/shell.tsx';
+        document.documentElement.dataset.experience='console';
         import {PageHead} from '/apps/web/src/ui/page-head/page-head.tsx';
         import {GoLive} from '/apps/web/src/features/onboarding/ui/go-live.tsx';
         import {meQuery} from '/apps/web/src/features/account/api.ts';
@@ -39,7 +40,7 @@ export async function navFixture(engine = chromium, style: "baseline" | "console
         import '/apps/web/src/app.css';
         configure({...webPlatform,passkeys:{get:async()=>({id:'test-passkey'}),create:async()=>null}}); await refresh(); await loadCatalog('ko');
         const root=createRootRoute({component:Shell});
-        const paths=['/','/people','/people/exits','/people/period-locks','/people/requests','/org','/org/entities','/org/history','/access','/attendance','/statutory','/settings','/audit/support-access'];
+        const paths=['/','/people','/people/exits','/people/period-locks','/people/requests','/org','/org/entities','/org/history','/access','/attendance','/statutory','/notifications','/settings','/audit/support-access'];
         function Fixture(){
           useQuery(checklistQuery);
           const me=useQuery(navigationRead(meQuery));
@@ -47,7 +48,7 @@ export async function navFixture(engine = chromium, style: "baseline" | "console
           const complete=useCommand({run:()=>skipStep('org'),invalidates:SETUP_READS});
           return React.createElement(React.Fragment,null,React.createElement(PageHead,{title:'Setup'}),React.createElement(Link,{to:'/setup/go-live'},'Start operations'),React.createElement(Link,{to:'/people/period-locks'},'Period locks'),React.createElement('button',{onClick:()=>complete.mutate()},'Complete setup'));
         }
-        const routes=paths.map(path=>createRoute({getParentRoute:()=>root,path,staticData:{access:'signed-in'},component:Fixture}));
+        const routes=paths.map(path=>createRoute({getParentRoute:()=>root,path,staticData:{access:path==='/settings'?{domain:'settings',level:'view'}:'signed-in'},component:Fixture}));
         const router=createRouter({routeTree:root.addChildren([...routes,createRoute({getParentRoute:()=>root,path:'/setup/go-live',staticData:{access:'signed-in'},component:GoLive})])});
         const client=new QueryClient({defaultOptions:{queries:{retry:false,retryOnMount:false,staleTime:Infinity}}});
         window.switchNavPrincipal=()=>{
@@ -69,7 +70,7 @@ export async function navFixture(engine = chromium, style: "baseline" | "console
   await page.route(url => url.pathname.startsWith("/api/"), route => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/v1/onboarding/modules") return route.fulfill({ json: navModules(user.tenant!.phase) });
-    const json = path.endsWith("/token/refresh") ? token() : path === "/api/v1/users/me" ? user :
+    const json = path.endsWith("/token/refresh") ? token() : path === "/api/v1/release-toggles" ? { enabled: [] } : path === "/api/v1/users/me" ? user :
       path === "/api/v1/onboarding/checklist" ? operatingChecklist :
       path === "/api/v1/access/me" ? { account_id: user.id, is_ops: true, phase: user.tenant!.phase, as_of: user.created_at, entries: [] } :
       path === "/api/v1/me/authz" ? { capabilities: [] } :

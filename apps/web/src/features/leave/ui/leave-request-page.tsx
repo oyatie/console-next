@@ -44,7 +44,6 @@ import {
   LeaveHistorySection,
   LeaveStatusBanners,
 } from "./leave-history-section";
-import { LeaveRequestBaseline } from "./leave-request-baseline";
 import s from "./leave-request-page.module.css";
 
 /** Self-service annual / half-day leave filing page (`P7` `FormPattern` at `/leave`). */
@@ -282,35 +281,6 @@ export function LeaveRequestPage() {
       actions={submitButton}
       onSubmit={handleSubmit}
       noValidate
-      baseline={() => (
-        <LeaveRequestBaseline
-          q={read}
-          statItems={balanceStatItems}
-          meter={meterData}
-          legendItems={legendItems}
-          notes={notes}
-          kind={kind}
-          onKindChange={handleKindChange}
-          kindItems={kindItems}
-          spanMode={spanMode}
-          onSpanModeChange={handleSpanModeChange}
-          spanItems={spanItems}
-          startDate={startDate}
-          endDate={endDate}
-          onStartChange={handleStartChange}
-          onEndChange={handleEndChange}
-          onStartInvalid={setStartInvalid}
-          onEndInvalid={setEndInvalid}
-          startError={startError}
-          endError={endError}
-          today={today}
-          consequenceItems={consequenceItems}
-          notice={submitNotice}
-          actions={submitButton}
-          history={historySection}
-          onSubmit={handleSubmit}
-        />
-      )}
     />
   );
 }

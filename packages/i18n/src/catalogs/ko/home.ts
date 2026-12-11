@@ -109,7 +109,6 @@ export const koHome: Record<keyof typeof enHome, string> = {
 
   // Home
   "home.title": "할 일",
-  "home.greeting": "{name}님",
   "home.review.identity": "신원 확인 필요",
   "home.review.unplaced": "미배치",
   "home.failed.review": "사유 확인",

@@ -10,7 +10,7 @@ import { employees, failure, id } from "../../../../../../e2e/mock/fixtures";
 const [fixture] = Object.values(import.meta.glob<string>("./dept-details.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let server: ViteDevServer, browser: Browser, page: Page;
 beforeAll(async () => {
-  server = await createServer({ configFile: false, cacheDir: ".cache/vite-dept-details-test", optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/features/org/ui/dept-details.browser-fixture.tsx"] }, server: { host: "127.0.0.1", port: 0, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } } });
+  server = await createServer({ configFile: false, cacheDir: ".cache/vite-dept-details-test", optimizeDeps: browserTestOptimizeDeps, server: { host: "127.0.0.1", port: 0, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } } });
   await server.listen();
   browser = await chromium.launch();
   page = await browser.newPage();

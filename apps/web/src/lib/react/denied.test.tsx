@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
-import { ApiError } from "@console/api";
+import { ApiError, session } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Denied } from "./denied";
@@ -59,4 +59,16 @@ test("the way back can carry the page's selection, so a refused record returns t
     </QueryClientProvider>,
   );
   expect(markup).toContain('<a href="/people?sel=person-1">person card</a>');
+});
+
+test("a platform session's refusal reads nothing from the tenant API, whose answer to an operator is only another refusal", () => {
+  const reads = (claims: object) => {
+    session.set({ access_token: `h.${btoa(JSON.stringify({ sub: "u1", org: "o1", roles: [], read_only: false, ...claims }))}.s`, token_type: "Bearer", refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false });
+    const client = new QueryClient();
+    renderToStaticMarkup(<QueryClientProvider client={client}><Denied error={new ApiError(403, "forbidden", "")} /></QueryClientProvider>);
+    session.set(null);
+    return client.getQueryCache().findAll().map(q => q.queryHash).filter(hash => hash.includes("/api/v1/"));
+  };
+  expect(reads({ platform: false })).not.toEqual([]);
+  expect(reads({ platform: true })).toEqual([]);
 });

@@ -36,6 +36,10 @@ test("RecordPattern satisfies placement, refusal, loading, and failure contracts
   );
   expect(minimal).toContain('data-contract-region="sections"');
   expect(minimal).not.toContain('data-has-spine');
+  // The sticky section nav is a pinned bar: an accessibility scan releases it so it covers no target it scans.
+  const nav = await renderPatternMarkup(<RecordPattern q={readyRead} head={{ title: mark("head") }} secNav={mark("secNav")} sections={mark("sections")} />);
+  expect(nav).toMatch(/<div class="[^"]*" data-pinned-bar="true"><bdi data-contract-region="secNav"/);
+  expect(minimal).not.toContain("data-pinned-bar");
 });
 
 test("a placeholder read keeps the head's read controls and withholds the record's identity and commands", async () => {

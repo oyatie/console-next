@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../../../reference/authz/api";
 import { loadCatalog, t } from "@console/i18n";
@@ -100,14 +101,15 @@ test("CrewsView hides its create action when the crews read fails", () => {
 });
 
 test("CloseTab combines closes and branches into one stale or failed read region", () => {
+  const renderClose = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><CloseTab /></QueryClientProvider>);
   state.closeBoard = "stale";
   state.closeBranches = "stale";
-  const stale = renderToStaticMarkup(<CloseTab />);
+  const stale = renderClose();
   expect(stale.match(/다시 불러오기/g)).toHaveLength(1);
 
   state.closeBoard = "error";
   state.closeBranches = "error";
-  const failed = renderToStaticMarkup(<CloseTab />);
+  const failed = renderClose();
   expect(failed.match(/role="alert"/g)).toHaveLength(1);
 });
 

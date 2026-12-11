@@ -26,7 +26,6 @@ export function MonthGridPattern({
   back,
   own,
   removed,
-  baseline,
   ...panes
 }: MonthGridPatternProps) {
   return (
@@ -45,7 +44,6 @@ export function MonthGridPattern({
       back={back}
       own={own}
       removed={removed}
-      baseline={baseline}
     >
       {() => (
         <>

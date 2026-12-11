@@ -54,18 +54,18 @@ export function EvaluationTasks() {
         { key: "due", label: t("me.evaluation.due"), value: fmtDate(current.due_date) },
         { key: "status", label: t("requestOutcome.myHistory.col.state"), value: status(current) },
        ]} />
-      <Link to="/evaluation/subjects/$subjectId" params={{ subjectId: current.subject_id }} search={{ kind: current.kind }}>
+      <Link to={"/evaluation/subjects/$subjectId" as never} params={{ subjectId: current.subject_id } as never} search={{ kind: current.kind } as never}>
         {t("evaluation.openReview")}
       </Link></> }} />;
 }
 
-const route = getRouteApi("/app/evaluation/subjects/$subjectId");
+const route = getRouteApi("/app/evaluation/subjects/$subjectId" as never);
 const grades = ["S", "A", "B", "C", "D"] as const;
-const back = () => ({ to: "/me/evaluations" as const, label: t("me.evaluation.title") });
+const back = () => ({ to: "/me/evaluations" as never, label: t("me.evaluation.title") });
 
 export function EvaluationSubject() {
-  const { subjectId } = route.useParams();
-  const { kind } = route.useSearch();
+  const { subjectId } = route.useParams() as { subjectId: string };
+  const { kind } = route.useSearch() as { kind?: "SELF" | "MANAGER" };
   const tasks = useQuery(evaluationTasksQuery);
   const task = tasks.data?.items.find(item => item.subject_id === subjectId && (!kind || item.kind === kind));
   const subject = useQuery({ ...subjectQuery(subjectId), enabled: Boolean(task) });
@@ -80,7 +80,7 @@ export function EvaluationSubject() {
   return <FormPattern q={done ? tasks : q} head={{ title: t("evaluation.reviewTitle"), titleId: "evaluation-review" }} back={back()}
     sections={done ? <Receipt state="recorded" message={t("evaluation.sent")} /> :
       <EmptyState title={t("evaluation.noAssignment")} reason={null} />}
-    actions={<Link to="/me/evaluations">{t("me.evaluation.title")}</Link>} onSubmit={() => {}} />;
+    actions={<Link to={"/me/evaluations" as never}>{t("me.evaluation.title")}</Link>} onSubmit={() => {}} />;
 }
 
 function ReviewForm({ q, subject, kind, onSubmitted }: {

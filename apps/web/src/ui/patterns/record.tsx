@@ -4,6 +4,16 @@ import { PatternShell } from "./pattern-shell";
 import type { RecordProps } from "./record-contract";
 import s from "./record.module.css";
 
+// The sticky nav's height, as --record-sticky on its container: jumped-to sections and keyboard focus stop below it.
+const holdClear = (bar: HTMLDivElement | null) => {
+  if (!bar) return;
+  const host = bar.parentElement;
+  const ro = new ResizeObserver(() => host?.style.setProperty("--record-sticky", `${bar.offsetHeight + 16}px`));
+  ro.observe(bar);
+  // A record that drops its nav (another tab) gives its sections back their own margin.
+  return () => { ro.disconnect(); host?.style.removeProperty("--record-sticky"); };
+};
+
 /**
  * Record (`P3`) arrangement: `PageHead`, optional sticky `secNav`, optional `strip`, ordered `sections`,
  * and an optional sticky right-hand `spine` timeline.
@@ -25,7 +35,6 @@ export function RecordPattern({
   back,
   own,
   removed,
-  baseline,
 }: RecordProps) {
   const hasSpine = shown(spine);
   return (
@@ -42,11 +51,10 @@ export function RecordPattern({
       back={back}
       own={own}
       removed={removed}
-      baseline={baseline}
     >
       {() => (
         <>
-          {shown(secNav) ? <div className={s.secNavBar}>{secNav}</div> : null}
+          {shown(secNav) ? <div ref={holdClear} className={s.secNavBar} data-pinned-bar>{secNav}</div> : null}
           <div className={s.body} data-has-spine={hasSpine || undefined}>
             <div className={s.main}>
               {notes}

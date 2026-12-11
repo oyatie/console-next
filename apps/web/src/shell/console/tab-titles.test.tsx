@@ -61,6 +61,7 @@ test("resolveRouteTabMeta returns distinct sub-route titles in Korean and Englis
       ["/people/exits", undefined, t("shellRoutes.peopleExits")],
       ["/people/certificates", undefined, t("shellRoutes.peopleCertificates")],
       ["/people/grid", undefined, t("shellRoutes.peopleGrid")],
+      ["/people/appointments", undefined, t("shellRoutes.peopleAppointments")],
       ["/people/new", undefined, t("shellRoutes.peopleNew")],
       ["/people/data-health", undefined, t("shellRoutes.peopleDataHealth")],
       ["/org", undefined, t("shellRoutes.orgChart")],
@@ -76,6 +77,7 @@ test("resolveRouteTabMeta returns distinct sub-route titles in Korean and Englis
       ["/access/roles", undefined, t("shellRoutes.accessRoles")],
       ["/access/grants/bulk", undefined, t("shellRoutes.accessGrantsBulk")],
       ["/access/review", undefined, t("accessReview.title")],
+      ["/access/check", undefined, t("accessCheck.title")],
       ["/audit", undefined, t("shellRoutes.auditLog")],
       ["/audit/access-log", undefined, t("shellRoutes.auditAccessLog")],
       ["/requests/req-1", undefined, t("shellRoutes.requestDetail")],
@@ -93,6 +95,15 @@ test("resolveRouteTabMeta returns distinct sub-route titles in Korean and Englis
 
 test("an unmatched tenant path keeps the home title", () => {
   expect(resolveRouteTabMeta({ pathname: "/unknown", allLinks: SAMPLE_LINKS, platform: false }).title).toBe(t("shell.link.home"));
+});
+
+test("a retired module's page has no title of its own, as any other page the app does not serve", () => {
+  for (const pathname of ["/reports/kpi", "/reports/work-diary", "/notices", "/settings/mail", "/polls", "/support", "/support/request",
+    "/work-orders", "/work-plans", "/equipment", "/equipment/import", "/equipment-3r/units", "/equipment-3r/rental-cases", "/inspections",
+    "/me/inspections", "/evaluation", "/evaluation/new", "/evaluation/subjects/s1", "/me/evaluations", "/compliance/new",
+    "/compliance/evidence/new", "/me/dispatch-offers", "/calendar", "/consulting/engagements/e1"]) {
+    expect(resolveRouteTabMeta({ pathname, allLinks: SAMPLE_LINKS, platform: false }).title, pathname).toBe(t("shell.link.home"));
+  }
 });
 
 function Probe({ pathname, searchStr = "" }: { pathname: string; searchStr?: string }) {

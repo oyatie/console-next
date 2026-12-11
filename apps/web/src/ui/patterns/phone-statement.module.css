@@ -55,13 +55,13 @@
   background: var(--surface);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .column {
+.column {
   border-inline: 1px solid var(--border);
   border-block-end: 1px solid var(--border);
 }
 
 @media (--phone) {
-  :where([data-experience]:not([data-experience="baseline"])) .column {
+  .column {
     max-width: 100%;
     border-inline: 0;
     border-block-end: 0;

@@ -191,24 +191,12 @@ function renderMe(shellOwnsH1 = false) {
   return html;
 }
 
-test("MePage keeps baseline Card rendering unaltered and switches to PhoneHub in Console mode", () => {
-  state.experience = "baseline";
-  const baselineHtml = renderMe(false);
-  expect(baselineHtml).toContain('data-href="/requests"');
-  expect(baselineHtml).not.toContain('data-pattern="phone-hub"');
-  expect(baselineHtml).toContain(`>${t("account.title")}</h1>`);
-
-  state.experience = "console";
+test("MePage renders PhoneHub in Console mode with profile, leave, payslip, self-edit, and access log", () => {
   const consoleDesktop = renderMe(false);
   expect(consoleDesktop).toContain('data-pattern="phone-hub"');
   expect(consoleDesktop).toContain('data-href="/requests"');
   expect(consoleDesktop).toContain(`>${t("shell.profile")}</h1>`);
-  // Neither layout offers a screen style choice.
-  for (const html of [baselineHtml, consoleDesktop]) {
-    for (const style of ["account.experience.baseline", "account.experience.warmClear"] as const) expect(html).not.toContain(t(style));
-    // The row itself, not only its options: where it stood, its label named the chooser.
-    expect(html).not.toContain('for="account-experience"');
-  }
+  expect(consoleDesktop).not.toContain('for="account-experience"');
   expect(consoleDesktop).toContain("Hajun Yun");
   expect(consoleDesktop).toContain(t("enum.employeeStatus.ACTIVE"));
   expect(consoleDesktop).toContain("Senior Staff · Lead");
@@ -284,8 +272,6 @@ test.each([true, false])("personal destinations stay personal when staff access 
   expect(account).toContain('data-href="/leave"');
   expect(account).toContain('data-href="/payslips"');
   expect(account).toContain('data-href="/me/desk"');
-  state.experience = "baseline";
-  expect(renderMe(false)).toContain('data-href="/me/desk"');
   state.me.employee_link_status = "UNLINKED";
   expect(renderMe(false)).not.toContain('data-href="/me/desk"');
 });

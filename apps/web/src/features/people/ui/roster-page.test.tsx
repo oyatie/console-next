@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { ApiError, myAccessQuery } from "../../../reference/authz/api";
 import { RosterPage } from "./roster-page";
-import { baselineRosterLayout } from "./use-roster-layout";
+import { consoleRosterLayout } from "./use-roster-layout";
 import { rosterWindowQuery } from "../api/roster";
 import { VIEWS } from "../domain/roster";
 
@@ -44,7 +44,7 @@ vi.mock("./use-roster", async original => ({ ...await original<typeof import("./
   list: { data: state.refused ? undefined : { pages: [{ items: [], total: 1 }] }, isPending: false, hasNextPage: true, error: state.refused ? new ApiError(403, "access_denied", "") : null, refetch: vi.fn() },
   rows: state.empty || state.firstRun ? [] : [{ id: "person", name: "가상직원" }], total: state.firstRun ? 0 : 1, loading: state.loading, status: { totals: { all: state.firstRun ? 0 : 1 }, failed: [] }, review: { totals: {}, failed: [] }, query: {},
 }); } }));
-beforeAll(() => Promise.all([loadCatalog("ko"), baselineRosterLayout.preload()]));
+beforeAll(() => Promise.all([loadCatalog("ko"), consoleRosterLayout.preload()]));
 beforeEach(() => { state.refused = false; state.settingsFailed = false; state.staleWindow = undefined; state.org = false; state.loading = false; state.empty = false; state.firstRun = false; state.voided = false; state.search = {}; table.mockClear(); rosterRead.mockClear(); arrangement.mockClear(); });
 const render = () => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
@@ -93,25 +93,29 @@ test("the filtered empty state offers exactly one reset", () => {
   expect(render().split(t("people.filter.reset"))).toHaveLength(2);
 });
 
-test("a unit-filtered empty roster keeps its reset above the stats", () => {
+test("a unit-filtered empty roster offers one empty-state reset and an enabled rail clear", () => {
   state.search = { unit: "department" };
   state.empty = true;
   const html = render();
   expect(html.split(t("people.filter.reset"))).toHaveLength(2);
-  expect(html.indexOf(t("people.filter.reset"))).toBeLessThan(html.indexOf(`aria-label="${t("people.filter.label")}"`));
+  expect(html).toContain(`aria-label="${t("people.filter.label")}"`);
+  expect(html).toContain(t("people.rail.clear"));
+  expect(html).not.toMatch(new RegExp(`<button[^>]*disabled=""[^>]*>${t("people.rail.clear")}`));
 });
 
-test.each(VIEWS.filter(view => view.id !== "current"))("the $id view uses the current tab to reset and keeps a reset for extra filters or empty results", (view) => {
+test.each(VIEWS.filter(view => view.id !== "current"))("the $id view enables rail clear and adds an empty-state reset only when extra filters are active", (view) => {
   state.search = { status: view.status, review: view.review?.join(","), sort: "hire_date" };
   for (const loading of [false, true]) {
     state.loading = loading;
-    expect(render()).not.toContain(t("people.filter.reset"));
+    const html = render();
+    expect(html).not.toContain(t("people.filter.reset"));
+    expect(html).toContain(t("people.rail.clear"));
+    expect(html).not.toMatch(new RegExp(`<button[^>]*disabled=""[^>]*>${t("people.rail.clear")}`));
   }
-  state.search.unit = "department";
-  expect(render().split(t("people.filter.reset"))).toHaveLength(2);
-  state.search.unit = undefined;
   state.loading = false;
   state.empty = true;
+  expect(render()).not.toContain(t("people.filter.reset"));
+  state.search.unit = "department";
   expect(render().split(t("people.filter.reset"))).toHaveLength(2);
 });
 
@@ -131,10 +135,9 @@ test("the product roster renders the list-record arrangement", () => {
   state.search = { sel: "person", sel2: "department" };
   expect(render()).toContain('data-pattern="list-record"');
   const props = arrangement.mock.calls[0]![0];
-  for (const region of ["head", "views", "filters", "notes", "list", "record", "related", "foot"]) expect(props[region], region).toBeTruthy();
-  expect(props.overlays).toBeFalsy();
-  expect(props.head.title).toBe(t("roster.page.roster"));
- });
+  for (const region of ["head", "find", "tools", "stats", "rail", "indexBar", "notes", "list", "record", "related", "foot", "overlays"]) expect(props[region], region).toBeTruthy();
+  expect(props.head.title).toBe(t("roster.head.title"));
+});
 
 test.each(["first-run", "voided"])("%s ignores stale selected-pane URLs", kind => {
   state.firstRun = kind === "first-run";

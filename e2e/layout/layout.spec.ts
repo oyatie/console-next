@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { mockNavigate } from "../mock/navigation";
 import { expect, test, type Page } from "@playwright/test";
-import { classicKillSwitch, experienceState } from "../experience";
 
 async function openGallery(page: Page, width: number, theme: string) {
   await page.setViewportSize({ width, height: width === 1280 ? 720 : 1080 });
   await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
-  // The gallery has no session or workspace read, so a Classic seed paints through the kill switch's tab cache alone.
-  await classicKillSwitch(page, "gallery");
   // Other gallery entries may read access facts; no live API participates in this component proof.
   await page.route("**/api/**", route => route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "" } } }));
   await mockNavigate(page, "/_gallery");
@@ -21,15 +18,12 @@ async function openGallery(page: Page, width: number, theme: string) {
   return (name: string) => page.locator(`[data-column-contract="${name}"]`);
 }
 
-// Desk row height is a look: Classic's 32 px rows (one more for the rule); Console's 28 px, the board's grid row.
-for (const [style, rows] of [["baseline", 32], ["console", 28]] as const) test.describe(`${style} table rows`, () => {
-  test.use({ storageState: experienceState(style) });
-  for (const width of [1280, 1440, 1920]) test(`table rows are ${rows}px in ${style} at ${width}px`, style === "baseline" ? { tag: "@baseline" } : {}, async ({ page }) => {
-    const state = await openGallery(page, width, "light");
-    const height = await state("populated").getByRole("grid").locator("tbody tr").first().evaluate(el => el.getBoundingClientRect().height);
-    expect(height).toBeGreaterThanOrEqual(rows);
-    expect(height).toBeLessThanOrEqual(rows + 1);
-  });
+// Desk row height in Console is 28 px (one more for the rule).
+for (const width of [1280, 1440, 1920]) test(`table rows are 28px in console at ${width}px`, async ({ page }) => {
+  const state = await openGallery(page, width, "light");
+  const height = await state("populated").getByRole("grid").locator("tbody tr").first().evaluate(el => el.getBoundingClientRect().height);
+  expect(height).toBeGreaterThanOrEqual(28);
+  expect(height).toBeLessThanOrEqual(29);
 });
 
 for (const width of [390, 1280, 1440, 1920]) for (const theme of ["light", "dark"]) {

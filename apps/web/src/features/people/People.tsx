@@ -5,7 +5,6 @@ import { t } from "@console/i18n";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
-import { ExperienceSwitch } from "../../ui/patterns/pattern-shell";
 import { ApiError, authzQuery, granted, myAccessQuery } from "../../reference/authz/api";
 import { PeopleHead, type PeopleView } from "./ui/people-head";
 import { RosterPage } from "./ui/roster-page";
@@ -15,9 +14,11 @@ import type { ExitFilter } from "./api";
 import { useTabSearch } from "../../lib/react/use-tab-search";
 import { Page } from "../../ui/page/page";
 import { PageTabs } from "../../ui/tabs/page-tabs";
+import { PeoplePageTabs } from "./ui/people-page-tabs";
 import { ReadSkeleton } from "../../ui/skeleton/skeleton";
 import { AccessGate } from "../../reference/authz/ui/access-gate";
 import { accessRefusal, type AccessRequirement } from "../../reference/authz/domain/access";
+import { joinLate } from "../../lib/query";
 
 const AppointmentsContent = lazy(() => import("./ui/appointments-content").then(module => ({ default: module.AppointmentsContent })));
 const ExitCaseListContent = lazy(() => import("./ui/exit-list").then(module => ({ default: module.ExitCaseListContent })));
@@ -38,7 +39,7 @@ export function People() {
   const { exitStatus, view } = route.useSearch();
   const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
-  const baselinePage = (
+  const accountsPage = (
     <Page floorplan="P-01" head={{ title: t("roster.head.title"), titleId: "people-title" }}>
       <PageTabs {...tabs} label={t("roster.head.title")} items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}>
         {selected => (
@@ -52,42 +53,30 @@ export function People() {
     </Page>
   );
   const currentTab: PeopleTab = tabs.selected === "appointments" || tabs.selected === "exits" ? tabs.selected : "roster";
-  const pageTabs = (
-    <PageTabs
-      {...tabs}
-      label={t("roster.head.title")}
-      items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}
-    />
-  );
+  const pageTabs = <PeoplePageTabs current={currentTab} onRoute="/people" />;
 
-  return (
-    <ExperienceSwitch baseline={() => baselinePage}>
-      {() =>
-        currentTab === "roster" && view === "accounts" ? (
-          baselinePage
-        ) : (
-          <div className={s.tabHost} data-page-view={currentTab}>
-            <Suspense fallback={<ReadSkeleton layout="list" />}>
-              {currentTab === "roster" && (
-                <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
-                  <PeopleDirectory tabs={pageTabs} />
-                </ConsoleTabGate>
-              )}
-              {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
-              {currentTab === "exits" && (
-                <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
-                  <ExitCaseListContent
-                    tabs={pageTabs}
-                    status={exitStatus}
-                    onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
-                  />
-                </ConsoleTabGate>
-              )}
-            </Suspense>
-          </div>
-        )
-      }
-    </ExperienceSwitch>
+  return currentTab === "roster" && view === "accounts" ? (
+    accountsPage
+  ) : (
+    <div className={s.tabHost} data-page-view={currentTab}>
+      <Suspense fallback={<ReadSkeleton layout="list" />}>
+        {currentTab === "roster" && (
+          <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
+            <PeopleDirectory tabs={pageTabs} />
+          </ConsoleTabGate>
+        )}
+        {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} routePath="/people" />}
+        {currentTab === "exits" && (
+          <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
+            <ExitCaseListContent
+              tabs={pageTabs}
+              status={exitStatus}
+              onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
+            />
+          </ConsoleTabGate>
+        )}
+      </Suspense>
+    </div>
   );
 }
 
@@ -146,7 +135,7 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
 function Directory({ tabs, ...props }: Parameters<typeof RosterPage>[0]) {
   const { peopleAccess } = route.useRouteContext();
   const unplaced = route.useSearch().placement === "unplaced";
-  const access = useQuery({ ...myAccessQuery, enabled: unplaced });
+  const access = useQuery({ ...myAccessQuery, enabled: joinLate(unplaced) });
   const refused = access.data && accessRefusal(access.data, peopleAccess.unplaced) !== null;
   if (unplaced && !refused) {
     return (

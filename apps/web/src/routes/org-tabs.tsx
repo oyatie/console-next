@@ -7,10 +7,8 @@ import { OrgHeadSlotContext } from "../features/structure/ui/use-org-head-slot";
 import { chunk } from "../lib/chunk-guard";
 import { screen } from "../lib/fonts";
 import { useTabSearch } from "../lib/react/use-tab-search";
-import { Page } from "../ui/page/page";
 import { PageHead } from "../ui/page-head/page-head";
 import { PageHeadingLevel, PageScope } from "../ui/page/page-scope";
-import { ExperienceSwitch } from "../ui/patterns/pattern-shell";
 import { PageTabs } from "../ui/tabs/page-tabs";
 import { ToggleButton } from "../ui/button/button";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
@@ -61,14 +59,6 @@ function OrgTabsContent({ current }: { current: string }) {
   );
 }
 
-function OrgTabsBaseline({ tabs, current }: { tabs: ReactNode; current: string }) {
-  return (
-    <Page floorplan="canvas" head={{ title: t("structure.title"), titleId: "structure-title", tabs }}>
-      <OrgTabsContent current={current} />
-    </Page>
-  );
-}
-
 function OrgTabsConsole({ tabs, current }: { tabs: ReactNode; current: string }) {
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);
@@ -111,9 +101,5 @@ export function OrgTabs() {
     onSelect={id => void navigate({ search: search(id), replace: true, resetScroll: false })}>
     {() => null}
   </PageTabs>;
-  return (
-    <ExperienceSwitch baseline={() => <OrgTabsBaseline tabs={tabs} current={current} />}>
-      {() => <OrgTabsConsole tabs={tabs} current={current} />}
-    </ExperienceSwitch>
-  );
+  return <OrgTabsConsole tabs={tabs} current={current} />;
 }

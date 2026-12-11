@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { t } from "@console/i18n";
 import { PaneHead } from "../pane-grid/pane-grid";
 import s from "./deadline-strip.module.css";
@@ -61,10 +61,21 @@ export function DeadlineStrip({
   /** Invoked when a badge inside the strip is pressed. */
   onSelect?: (id: string) => void;
 }) {
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const overCount = days.filter(d => d.bucket === "over").length;
   const todayCount = days.filter(d => d.bucket === "today").length;
   const upcomingCount = days.filter(d => d.bucket === "upcoming").length;
   const titleText = t("uiWorklist.schedule");
+  const activeEntry = entries.find(entry => entry.id === (previewId ?? selectedId));
+  const activeDetail = activeEntry ? stripAccessibleName(activeEntry.shortLabel, activeEntry.fullLabel) : null;
+  const headMeta = activeDetail ? (
+    <>
+      {meta != null ? <>{meta} · </> : null}
+      <bdi className={s.activeMeta} data-strip-detail="">{activeDetail}</bdi>
+    </>
+  ) : (
+    meta
+  );
 
   const renderCell = (lane: "statutory" | "operational", date: string | null) => {
     const matching = entries.filter(entry => entry.lane === lane && entry.date === date);
@@ -83,6 +94,10 @@ export function DeadlineStrip({
               data-selected={selectedId === entry.id || undefined}
               aria-pressed={onSelect ? selectedId === entry.id : undefined}
               aria-label={accessibleName}
+              onFocus={() => setPreviewId(entry.id)}
+              onBlur={() => setPreviewId(current => (current === entry.id ? null : current))}
+              onMouseEnter={() => setPreviewId(entry.id)}
+              onMouseLeave={() => setPreviewId(current => (current === entry.id ? null : current))}
               onClick={() => onSelect?.(entry.id)}
             >
               {entry.shortLabel}
@@ -95,7 +110,7 @@ export function DeadlineStrip({
 
   return (
     <div className={s.strip} data-deadline-strip="">
-      <PaneHead title={titleText} meta={meta} level={3} />
+      <PaneHead title={titleText} meta={headMeta} level={3} />
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Wide day-column schedule must remain keyboard-scrollable (WCAG 2.1.1). */}
       <div className={s.scroller} tabIndex={0} role="region" aria-label={titleText}>
         <table className={s.table}>
@@ -117,7 +132,7 @@ export function DeadlineStrip({
                   {t("uiWorklist.upcoming")}
                 </th>
               ) : null}
-              <th scope="col" className={`${s.bandUpcoming} ${s.undatedCol}`}>
+              <th scope="col" rowSpan={2} className={`${s.bandUpcoming} ${s.undatedCol}`}>
                 {t("uiWorklist.undated")}
               </th>
             </tr>
@@ -130,9 +145,6 @@ export function DeadlineStrip({
                   {day.dayLabel}
                 </th>
               ))}
-              <th scope="col" className={`${s.dayCell} ${s.undatedCol}`}>
-                {t("uiWorklist.undated")}
-              </th>
             </tr>
           </thead>
           <tbody>
@@ -141,7 +153,9 @@ export function DeadlineStrip({
                 {t("uiWorklist.statutoryLane")}
               </th>
               {days.map(day => (
-                <td key={day.date}>{renderCell("statutory", day.date)}</td>
+                <td key={day.date} data-today={day.bucket === "today" || undefined}>
+                  {renderCell("statutory", day.date)}
+                </td>
               ))}
               <td className={s.undatedCol}>{renderCell("statutory", null)}</td>
             </tr>
@@ -150,7 +164,9 @@ export function DeadlineStrip({
                 {t("uiWorklist.operationalLane")}
               </th>
               {days.map(day => (
-                <td key={day.date}>{renderCell("operational", day.date)}</td>
+                <td key={day.date} data-today={day.bucket === "today" || undefined}>
+                  {renderCell("operational", day.date)}
+                </td>
               ))}
               <td className={s.undatedCol}>{renderCell("operational", null)}</td>
             </tr>

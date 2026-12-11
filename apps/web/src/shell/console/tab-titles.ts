@@ -16,33 +16,12 @@ export function canonicalTabTarget(pathname: string, searchStr = ""): string {
 }
 
 const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
-  "/reports/kpi": "reports.kpi",
-  "/reports/work-diary": "reports.diary",
   "/inbox": "shellRoutes.inbox",
   "/leave": "leave.title",
   "/payslips": "shell.title.payslip",
   "/me/attendance": "shell.link.meAttendance",
-  "/notices": "bulletin.title",
-  "/settings/mail": "mailSettings.title",
   "/notifications": "notificationCenter.title",
-  "/polls": "polls.title",
-  "/support": "desk.title",
-  "/support/request": "desk.intake",
-  "/work-orders": "workOps.orders",
-  "/work-plans": "workOps.plans",
-  "/equipment": "equipment.register",
-  "/equipment/import": "equipment.import",
-  "/equipment-3r/units": "equipment.units",
-  "/equipment-3r/rental-cases": "equipment.cases",
-  "/inspections": "inspection.title",
-  "/me/inspections": "inspection.mine",
-  "/evaluation": "evaluation.title",
-  "/compliance/evidence/new": "compliance.propose",
-  "/compliance/new": "compliance.create",
-  "/evaluation/new": "evaluation.create",
-  "/me/evaluations": "me.evaluation.title",
   "/me/desk": "shell.link.meDesk",
-  "/me/dispatch-offers": "shellRoutes.dispatchOffers",
   "/team": "shell.link.team",
   "/account": "shell.profile",
   "/account/location": "shellRoutes.locationConsent",
@@ -66,6 +45,7 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/people/data-health": "shellRoutes.peopleDataHealth",
   "/people/grid": "shellRoutes.peopleGrid",
   "/people/bulk": "shellRoutes.peopleBulk",
+  "/people/appointments": "shellRoutes.peopleAppointments",
   "/people/run": "shellRoutes.peopleRun",
   "/people/renew": "shellRoutes.peopleRenew",
   "/people/notices": "shellRoutes.peopleNotices",
@@ -80,7 +60,6 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/payroll": "shell.link.payroll",
   "/payroll/runs/new": "shellRoutes.payrollRunNew",
   "/payroll/setup": "shellRoutes.payrollSetup",
-  "/payroll/outlook": "payrollOutlook.title",
   "/payroll/reference": "shellRoutes.payrollReference",
   "/access": "shellRoutes.accessRoles",
   "/access/roles": "shellRoutes.accessRoles",
@@ -89,9 +68,9 @@ const STATIC_ROUTES: Readonly<Record<string, MessageId>> = {
   "/access/grants/bulk": "shellRoutes.accessGrantsBulk",
   "/access/ready": "shellRoutes.accessReady",
   "/access/review": "accessReview.title",
+  "/access/check": "accessCheck.title",
   "/audit/restricted": "audit.restricted.title",
   "/audit/location-consents": "audit.consents.title",
-  "/calendar": "internalCalendar.title",
   "/benefits": "benefits.title",
   "/audit/findings": "audit.findings.title",
   "/audit/evidence": "audit.vault.title",
@@ -168,7 +147,6 @@ export function resolveRouteTabMeta({
   }
   const viewTitle = resolveQueryViewTitle(path, searchStr);
   if (viewTitle) return typeof viewTitle === "string" ? { title: viewTitle, isFallback: false, recordSpec: null } : viewTitle;
-  if (/^\/evaluation\/subjects\/[^/]+$/.test(path)) return { title: t("me.evaluation.title"), isFallback: false, recordSpec: null };
   const exact = STATIC_ROUTES[path];
   if (exact) return { title: t(exact), isFallback: false, recordSpec: null };
   const dynamic = resolveDynamicRouteMeta(path);
@@ -223,7 +201,7 @@ export function useResolvedTabTitle({
   searchStr?: string;
   allLinks: readonly NavLink[];
   platform: boolean;
-}): { title: string; isFallback: boolean; tabTarget: string } {
+}): { title: string; genericTitle: string; isFallback: boolean; tabTarget: string } {
   const locale = useSyncExternalStore(i18n.subscribe, () => i18n.locale, () => i18n.locale);
   const tabTarget = useMemo(() => canonicalTabTarget(pathname, searchStr), [pathname, searchStr]);
   const meta = useMemo(
@@ -234,6 +212,7 @@ export function useResolvedTabTitle({
   const title = namedTab(meta, cached, locale);
   return {
     title: title ?? meta.title,
+    genericTitle: meta.title,
     isFallback: !title && cached !== unavailableRecord && meta.isFallback,
     tabTarget,
   };

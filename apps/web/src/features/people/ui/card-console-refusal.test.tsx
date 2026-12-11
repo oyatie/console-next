@@ -70,7 +70,7 @@ describe("CardConsole print refusal guard", () => {
     };
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
-        <CardConsole id="emp-1" detail={detail} loading={false} opened="emp-1" baseline={() => <div data-baseline="" />} />
+        <CardConsole id="emp-1" detail={detail} loading={false} opened="emp-1" />
       </QueryClientProvider>,
     );
     expect(html).toContain(t(status === 403 ? "common.denied.title.plain" : "common.read.notFound.title"));
@@ -90,7 +90,7 @@ describe("CardConsole print refusal guard", () => {
     };
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
-        <CardConsole id="emp-1" detail={detail} loading={false} opened="emp-1" baseline={() => <div data-baseline="" />} />
+        <CardConsole id="emp-1" detail={detail} loading={false} opened="emp-1" />
       </QueryClientProvider>,
     );
     expect(html).toContain(t("peopleJump.keys.group.roster"));
@@ -108,7 +108,7 @@ describe("CardConsole print refusal guard", () => {
     };
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
-        <CardConsole id="emp-1" detail={detail} loading={false} opened="emp-1" baseline={() => <div data-baseline="" />} />
+        <CardConsole id="emp-1" detail={detail} loading={false} opened="emp-1" />
       </QueryClientProvider>,
     );
     expect(html).not.toContain(t("common.denied.title.plain"));

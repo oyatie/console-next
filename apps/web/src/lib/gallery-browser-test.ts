@@ -4,12 +4,25 @@ import { dirname, resolve } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog } from "@console/i18n";
-import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Browser, type BrowserContext, type Page } from "./browser-test";
+import { browserEngine, browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type BrowserContext, type Page } from "./browser-test";
 
 export type MountedGallery = {
   page: Page;
   close: () => Promise<void>;
 };
+
+/** Serves one fixture page (its `?url` import) at `/<name>-test` from a throwaway dev server, open in Chromium at desktop width. */
+export async function serveFixturePage(name: string, fixture: string, title: string) {
+  const server = await createServer({ configFile: false, cacheDir: `.cache/${name}-test`, logLevel: "error",
+    optimizeDeps: browserTestOptimizeDeps,
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
+  });
+  await server.listen();
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.route(url => url.pathname.endsWith(`/${name}-test`), route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>${title}</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
+  return { server, browser, page };
+}
 
 export async function mountBrowserModule({
   slug,
