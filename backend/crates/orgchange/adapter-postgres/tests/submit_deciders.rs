@@ -78,3 +78,99 @@ async fn a_solo_administrator_submits_to_decide_alone_unless_the_tenant_refuses_
     assert_eq!(code(result), Some("approval_step_undecidable"));
     assert_eq!(snapshot(&pool, refused).await, before);
 }
+
+/// Under the `refuse` mode each step is checked alone, so a route with more steps than
+/// other deciders still submits and stops once its one approver has decided a step; its
+/// drafter withdraws it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_route_with_more_steps_than_deciders_stalls_and_its_drafter_withdraws_it(pool: PgPool) {
+    let w = world(&pool, "refuse-stall", RELEASED).await;
+    without_admin(&w).await;
+    setting(
+        &pool,
+        w.org,
+        w.admin,
+        "authz.sole_holder.mode",
+        json!("refuse"),
+    )
+    .await;
+    let (drafter, _) = person(&w, "drafter", DRAFTS).await;
+    let (approver, _) = person(&w, "approver", APPROVES).await;
+    let id = draft(&w, drafter, None).await;
+    let submitted = scope_org(w.org, w.store.submit(drafter, id)).await.unwrap();
+    let steps = &submitted.approval_steps;
+    assert!(
+        steps.len() > 1,
+        "the built-in chain has more steps than approvers"
+    );
+    scope_org(
+        w.org,
+        w.store.decide_step(approver, id, steps[0].id, true, None),
+    )
+    .await
+    .unwrap();
+    let stalled = scope_org(
+        w.org,
+        w.store.decide_step(approver, id, steps[1].id, true, None),
+    )
+    .await;
+    assert_eq!(code(stalled), Some("org_change_sod_violation"));
+
+    let withdrawn = scope_org(
+        w.org,
+        w.store.cancel(drafter, id, "No second approver".into()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(withdrawn.summary.status, OrgChangeStatus::Cancelled);
+}
+
+async fn set_active(pool: &PgPool, user: console_kernel_core::UserId, active: bool) {
+    sqlx::query("UPDATE users SET is_active = $2 WHERE id = $1")
+        .bind(*user.as_uuid())
+        .bind(active)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// A head assigned a step who leaves after submit drops out, and the step falls to every
+/// approver; with no approver left nobody can decide it, and its drafter withdraws it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_whose_assigned_approver_left_is_withdrawn_by_its_drafter(pool: PgPool) {
+    let w = world(&pool, "assigned-left", RELEASED).await;
+    without_admin(&w).await;
+    let (drafter, _) = person(&w, "drafter", DRAFTS).await;
+    let (head, head_emp) = person(&w, "head", APPROVES).await;
+    let unit = unit(&w, Some(head_emp), None).await;
+    policy(&w, &[("ORG_UNIT_HEAD", None, None)]).await;
+    let submit = async || {
+        let id = draft(&w, drafter, Some(unit)).await;
+        let submitted = scope_org(w.org, w.store.submit(drafter, id)).await.unwrap();
+        assert_eq!(
+            submitted.approval_steps[0].assigned_user_id,
+            Some(*head.as_uuid())
+        );
+        (id, submitted.approval_steps[0].id)
+    };
+    let (id, step) = submit().await;
+    set_active(&pool, head, false).await;
+    let stalled = scope_org(w.org, w.store.decide_step(head, id, step, true, None)).await;
+    assert!(stalled.is_err(), "a head who has left decided: {stalled:?}");
+    let withdrawn = scope_org(
+        w.org,
+        w.store.cancel(drafter, id, "The head has left".into()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(withdrawn.summary.status, OrgChangeStatus::Cancelled);
+
+    let (approver, _) = person(&w, "approver", APPROVES).await;
+    set_active(&pool, head, true).await;
+    let (id, step) = submit().await;
+    set_active(&pool, head, false).await;
+    let decided = scope_org(w.org, w.store.decide_step(approver, id, step, true, None))
+        .await
+        .unwrap();
+    assert_eq!(decided.summary.status, OrgChangeStatus::Approved);
+}
