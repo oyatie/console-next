@@ -248,6 +248,14 @@ mod tests {
         for word in [&option.code, &option.label.ko, &option.label.en] {
             assert!(not_issued.contains(word), "{word}");
         }
+        // And the other way: every listed identity type the reader takes as NOT_ISSUED is listed.
+        for word in &id_types {
+            if crate::profile::identity::parse_id_type_import(word)
+                == Some(crate::profile::enums::IdType::NotIssued)
+            {
+                assert!(not_issued.contains(word), "{word}");
+            }
+        }
     }
 
     #[test]
