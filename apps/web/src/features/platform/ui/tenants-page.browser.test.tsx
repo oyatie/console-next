@@ -52,22 +52,24 @@ test.each([1440, 390].flatMap(width => [0, 9].map(initial => ({ width, initial }
     status: "ACTIVE", created_at: AT, updated_at: AT,
   })) }));
   await page.route("**/api/platform/ops", route => route.fulfill({ json: { tenants: [], notices: [] } }));
+  await page.route("**/api/platform/groups", route => route.fulfill({ json: [] }));
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}tenants-test`);
     const rows = page.locator("#tenants-list tbody tr");
     await element(page.locator("#tenants-list")).toBeVisible();
     await element(rows).toHaveCount(count);
     await page.evaluate(() => document.fonts.ready);
-    const search = page.getByRole("search").getByRole("textbox");
+    const search = page.getByRole("searchbox", { name: t("tenants.search"), exact: true });
+    const stats = page.getByLabel(t("tenants.stat.label"), { exact: true });
     if (initial === 0) {
       await element(search).toHaveCount(0);
-      await element(page.getByRole("group", { name: t("tenants.views"), exact: true })).toHaveCount(0);
+      await element(stats).toHaveCount(0);
       await element(page.locator("#tenants-list").getByRole("button", { name: t("tenants.create"), exact: true })).toBeEnabled();
     } else {
       await element(search).toBeVisible();
       await search.focus();
     }
-    const controls = page.locator('.page__head button, .page__head input');
+    const controls = page.locator('[data-list-find] input, header:has(#tenants-title) button');
     const before = await controls.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()));
     count = 48;
     await page.evaluate(() => (window as unknown as { refetchTenants: () => Promise<void> }).refetchTenants());
@@ -76,7 +78,7 @@ test.each([1440, 390].flatMap(width => [0, 9].map(initial => ({ width, initial }
       expect(await controls.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()))).toEqual(before);
       await element(search).toBeFocused();
     }
-    await element(page.getByRole("group").getByRole("button").first()).toContainText(String(count));
+    await element(stats).toContainText(String(count));
     // Newly mounted view labels can request font subsets after the empty list's font wait.
     await page.evaluate(() => document.fonts.ready);
     const populated = await controls.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()));
@@ -96,15 +98,15 @@ test.each([1440, 390].flatMap(width => [0, 9].map(initial => ({ width, initial }
     await page.evaluate(() => (window as unknown as { refetchTenants: () => Promise<void> }).refetchTenants());
     await element(rows).toHaveCount(0);
     await element(search).toHaveCount(0);
-    await element(page.getByRole("group", { name: t("tenants.views"), exact: true })).toHaveCount(0);
+    await element(stats).toHaveCount(0);
     await element(page.locator("#tenants-list").getByRole("button", { name: t("tenants.create"), exact: true })).toBeEnabled();
     await element(create).toHaveCount(1);
     failed = true;
     await page.evaluate(() => (window as unknown as { refetchTenants: () => Promise<void> }).refetchTenants());
     await element(search).toHaveCount(0);
-    await element(page.getByRole("group", { name: t("tenants.views"), exact: true })).toHaveCount(0);
+    await element(stats).toHaveCount(0);
     await element(create).toBeEnabled();
     await element(create).not.toHaveAttribute("aria-disabled", "true");
     await element(page.getByText(t("tenants.create.unavailable"), { exact: true })).toHaveCount(0);
-  } finally { await page.unroute("**/api/platform/orgs"); await page.unroute("**/api/platform/ops"); }
+  } finally { await page.unroute("**/api/platform/orgs"); await page.unroute("**/api/platform/ops"); await page.unroute("**/api/platform/groups"); }
 }, 60_000);

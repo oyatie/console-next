@@ -835,5 +835,15 @@ if (args[0] === 'metadata') {
     assert.ok(existsSync(path.join(depsDir, "libapp.rmeta")));
     assert.ok(existsSync(path.join(depsDir, "app.d")));
     assert.ok(existsSync(path.join(depsDir, ".fingerprint", "pkg")));
+
+    writeFileSync(path.join(depsDir, "non_db_test-9999888877776666"), "exe");
+    writeFileSync(path.join(root, "result-featured.xml"), junit([["example::mixed", "ordinary"]]));
+    const nonDb = spawnSync(process.execPath, [new URL("./backend-tests.mjs", import.meta.url).pathname], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${root}/bin`, FIXTURE_ROOT: root },
+    });
+    assert.equal(nonDb.status, 0, nonDb.stdout + nonDb.stderr);
+    assert.ok(!existsSync(path.join(depsDir, "non_db_test-9999888877776666")), "non-database runs must prune extensionless executables before cache collection");
+    assert.ok(existsSync(path.join(depsDir, "libapp.rlib")));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

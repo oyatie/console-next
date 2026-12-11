@@ -10,7 +10,6 @@ import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { EmptyState } from "../../../ui/empty-state";
 import { Kbd } from "../../../ui/kbd/kbd";
-import { StatRow } from "../../../ui/key-value/key-value";
 import { MonthGridPattern } from "../../../ui/patterns/month-grid";
 import type { GridFooterRow } from "../../../ui/person-day-grid/person-day-grid";
 import type { SidePaneSpec } from "../../../ui/pane-grid/pane-grid-side";
@@ -23,10 +22,11 @@ import { refusalText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { MonthConsoleBottom } from "./month-console-bottom";
+import { MonthConsoleSummary } from "./month-console-summary";
 import { summarizeDailyFooter, type MonthFilter, type OpenIssueRow, type summarizeMonth } from "../domain/month-console-summary";
 import { MonthGridView, type GridAct } from "./month-grid-view";
 import { PeriodStepper } from "./period-stepper";
-import { ScopePicker } from "./scope-picker";
+import { ScopePicker, type ScopeSelection } from "./scope-picker";
 import type { useDrafts } from "./use-drafts";
 import s from "./records.module.css";
 import type { ReadState } from "../../../lib/react/query-view";
@@ -35,6 +35,7 @@ type Props = {
   grid: ReadState;
   month: string;
   wp?: string;
+  entityId?: string;
   empty: boolean;
   rows: readonly GridRow[];
   filteredRows: readonly GridRow[];
@@ -65,14 +66,14 @@ type Props = {
   selectedDayKey?: string;
   record: SidePaneSpec | null;
   overlays: ReactNode;
-  baseline: () => ReactNode;
 };
 
-/** Console `P5` (`MonthGridPattern`) presentation for `/attendance` Month, preserving `baseline` via fallback. */
+/** Console `P5` (`MonthGridPattern`) presentation for `/attendance` Month. */
 export function MonthConsoleView({
   grid,
   month,
   wp,
+  entityId,
   empty,
   rows,
   filteredRows,
@@ -103,9 +104,7 @@ export function MonthConsoleView({
   selectedDayKey,
   record,
   overlays,
-  baseline,
 }: Props) {
-  const totalIssues = summary.blockingCount + summary.decisionCount;
   const closeWhy = summary.blockingCount > 0
     ? t("attendance.monthConsole.closeBlocked.blocking", { count: summary.blockingCount })
     : monthState.state === "CLOSED"
@@ -147,14 +146,40 @@ export function MonthConsoleView({
     </Button>
   );
 
-  useQuery(treeQuery());
+  const tree = useQuery(treeQuery());
+  const treeNodes = Array.isArray(tree.data?.nodes) ? tree.data.nodes : [];
+  const entityNodes = treeNodes.filter((n) => n.kind === "LEGAL_ENTITY");
+  const workplaceNodes = treeNodes.filter((n) => n.kind === "WORKPLACE");
+  const selectedEntity = entityId
+    ? entityNodes.find((n) => n.id === entityId)
+    : wp
+      ? entityNodes.find((n) => n.id === workplaceNodes.find((w) => w.id === wp)?.parent_id)
+      : undefined;
+  const selectScope = (scope: ScopeSelection) =>
+    onGo(
+      scope.kind === "LEGAL_ENTITY"
+        ? { wp: undefined, kind: "LEGAL_ENTITY", id: scope.id, unit: undefined }
+        : scope.kind === "WORKPLACE"
+          ? { wp: scope.id, kind: undefined, id: undefined, unit: undefined }
+          : { wp: undefined, kind: undefined, id: undefined, unit: undefined },
+    );
   const phaseLine = useAttendancePhaseLine();
   return (
     <MonthGridPattern
       q={grid}
       own={refusalText}
       tabs={<AttendanceTabNav tab="month" />}
-      recovery={wp ? <ScopePicker value={wp} onChange={(nextWp) => onGo({ wp: nextWp, unit: undefined })} /> : undefined}
+      recovery={
+        wp || entityId ? (
+          <ScopePicker
+            includeEntities
+            value={wp}
+            entityId={entityId}
+            onChange={(nextWp) => onGo({ wp: nextWp, kind: undefined, id: undefined, unit: undefined })}
+            onSelectScope={selectScope}
+          />
+        ) : undefined
+      }
       head={{
         title: t("attendance.title"),
         titleId: "attendance-month-title",
@@ -163,7 +188,14 @@ export function MonthConsoleView({
           <>
             <div className={s.filterPair}>
               <PeriodStepper unit="month" variant="boxed" value={month} onChange={(m) => onGo({ month: m })} />
-              <ScopePicker compact value={wp} onChange={(nextWp) => onGo({ wp: nextWp, unit: undefined })} />
+              <ScopePicker
+                compact
+                includeEntities
+                value={wp}
+                entityId={entityId}
+                onChange={(nextWp) => onGo({ wp: nextWp, kind: undefined, id: undefined, unit: undefined })}
+                onSelectScope={selectScope}
+              />
             </div>
             <Segmented
               label={t("attendance.monthConsole.filter.label")}
@@ -222,32 +254,15 @@ export function MonthConsoleView({
       }}
       summary={
         rows.length > 0 ? (
-          <StatRow
-            label={t("attendance.title")}
-            items={[
-              {
-                key: "scope",
-                label: t("attendance.monthConsole.summary.scope"),
-                value: t("attendance.people", { count: summary.total }),
-                meta: workPatternSummary ?? undefined,
-              },
-              { key: "scheduled", label: t("attendanceRecords.card.scheduledDays"), value: t("attendanceRecords.card.days", { count: summary.scheduledDays }) },
-              { key: "holidays", label: t("attendance.monthConsole.summary.weekdayHolidays"), value: t("attendanceRecords.card.days", { count: summary.weekdayHolidays }) },
-              { key: "recognised", label: t("attendanceRecords.total.recognised"), value: summary.recognisedMinutes ? duration(summary.recognisedMinutes) : "–" },
-              {
-                key: "outside",
-                label: t("attendanceRecords.total.approved"),
-                value: summary.outsideMinutes ? duration(summary.outsideMinutes) : "–",
-                meta: summary.unapprovedMinutes > 0 ? t("attendance.monthConsole.summary.unapprovedMeta", { duration: duration(summary.unapprovedMinutes) }) : undefined,
-              },
-              {
-                key: "issues",
-                label: t("attendance.monthConsole.summary.openIssues"),
-                value: t("attendance.count", { count: openIssues.length }),
-                meta: totalIssues > 0 ? t("attendance.monthConsole.summary.issueMeta", { blocking: summary.blockingCount, decision: summary.decisionCount }) : undefined,
-                tone: summary.blockingCount > 0 ? "danger" : openIssues.length > 0 ? "warn" : undefined,
-              },
-            ]}
+          <MonthConsoleSummary
+            entityNodes={entityNodes}
+            entityId={entityId}
+            wp={wp}
+            selectedEntity={selectedEntity}
+            summary={summary}
+            workPatternSummary={workPatternSummary}
+            openIssues={openIssues}
+            onSelectScope={selectScope}
           />
         ) : undefined
       }
@@ -284,7 +299,6 @@ export function MonthConsoleView({
         ...(activeRow ? [{ id: "selected", tone: "strong" as const, content: t("attendance.monthConsole.status.selected", { name: activeRow.name, code: activeRow.employee_number ?? "", recognised: activeRow.totals.recognised ? duration(activeRow.totals.recognised) : "–" }) }] : []),
         ...(openIssues.length > 0 ? [{ id: "issues", tone: "attention" as const, content: t("attendance.monthConsole.status.issues", { count: openIssues.length }) }] : []),
       ] : undefined}
-      baseline={baseline}
     />
   );
 }

@@ -1,7 +1,7 @@
 // The tenant's setup phase (design §5, §6): the server-computed checklist, its few direct commands, and the
 // one-way start of operations (backend branch hard/entity-depth; packages/api/src/pending).
 export { ApiError } from "@console/api";
-import { api, assertPasskey, registerPasskey, session, unwrap } from "@console/api";
+import { api, assertPasskey, registerPasskey, session, unwrap, type components, type paths } from "@console/api";
 import { get, type PathPrefix } from "../../lib/query";
 import { landed } from "../../lib/react/landed";
 
@@ -17,6 +17,21 @@ export const termsQuery = { ...get("/api/v1/onboarding/terms"), staleTime: 0, re
 export const SETUP_READS: PathPrefix[] = ["/api/v1/onboarding", "/api/v1/users/me", "/api/v1/legal-entities", "/api/v1/org-structure", "/api/v1/org-units", "/api/v1/employment-assignments", "/api/v1/lifecycle-case-templates", "/api/v1/lifecycle-cases", "/api/v1/employees", "/api/v1/statutory", "/api/v1/me/action-inbox"];
 
 export const skipStep = (step: "org" | "employees" | "roles" | "overtime") => unwrap(api.POST("/api/v1/onboarding/steps/{step}/skip", { params: { path: { step } } }));
+
+export type SetupStepOwner = components["schemas"]["SetupStepOwner"];
+export type SetupStepKey = paths["/api/v1/onboarding/steps/{key}/owner"]["put"]["parameters"]["path"]["key"];
+
+/** Tenant active accounts eligible to be assigned as setup step owners. */
+export const setupAccountsQuery = get("/api/v1/users", { params: { query: { limit: 100 } } });
+
+/** Assigns or clears the persisted owner account for one setup step. */
+export const setStepOwner = (key: SetupStepKey, ownerUserId: string | null) =>
+  unwrap(
+    api.PUT("/api/v1/onboarding/steps/{key}/owner", {
+      params: { path: { key } },
+      body: { owner_user_id: ownerUserId },
+    }),
+  );
 /** The contracting admin accepts the service terms for the tenant (decision #3), bound to the exact document reviewed. */
 export const acceptTerms = (version: string, sha256: string) => unwrap(api.POST("/api/v1/onboarding/terms", { body: { version, sha256 } }));
 export const recordContact = (body: { role: "REPRESENTATIVE" | "CPO" | "SELF"; name: string; email: string }) => unwrap(api.POST("/api/v1/onboarding/security-contact", { body }));

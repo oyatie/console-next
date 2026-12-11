@@ -11,7 +11,7 @@ import "../../../app.css";
 
 await loadCatalog("ko");
 const query = new URLSearchParams(location.search);
-if (query.get("look") !== "baseline") document.documentElement.dataset.experience = "console";
+document.documentElement.dataset.experience = "console";
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
 await client.fetchQuery({ ...treeQuery(), queryFn: async () => ({ date: "2026-12-01", nodes: [{ kind: "WORKPLACE" as const, id: "00000000-0000-4000-8000-0000000000a1", name: "Head office", people: 2 }], people_total: 2, people_unscheduled: 0, holidays_loaded: true }) });
 // `?today`: the tab opens on the browser clock's month, the only one read yet, as on a person's first visit.

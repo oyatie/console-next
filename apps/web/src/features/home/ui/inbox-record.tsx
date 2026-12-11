@@ -2,6 +2,7 @@
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, label } from "../../../lib/labels";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { DeadlineChip } from "../../../ui/deadline-chip/deadline-chip";
@@ -9,10 +10,12 @@ import { EmptyState } from "../../../ui/empty-state";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 import { InboxActivity } from "./inbox-activity";
+import { InboxComments } from "./inbox-comments";
 import { Subject, reasonLines, recordAction, taskTitleKey, type RowAction } from "./grouped-queue";
 
 /** Item facts come from the loaded queue; opening a column reads only the item's own activity. */
 export function InboxRecord({ item, action, extra, focusAfter, onBack }: { item?: AttentionInboxItem; action?: RowAction; extra?: RowAction; focusAfter?: string; onBack: () => void }) {
+  const commentsEnabled = useReleaseToggle("inbox-comments");
   if (!item) return <EmptyState title={t("common.read.notFound.title")} reason={t("common.read.notFound.reason")} actions={<Button onClick={onBack}>{t("home.inbox.record.back")}</Button>} />;
   const facts = [
     { key: "subject", label: t("home.inbox.column.subject"), value: <Subject item={item} /> },
@@ -31,5 +34,6 @@ export function InboxRecord({ item, action, extra, focusAfter, onBack }: { item?
     <KeyValue items={facts} />
     <div className="row">{action?.(item, focusAfter)}{recordAction(item, undefined, "home.inbox.record.original", focusAfter)}{extra?.(item)}</div>
     <InboxActivity id={item.id} />
+    {commentsEnabled ? <InboxComments id={item.id} /> : null}
   </>;
 }

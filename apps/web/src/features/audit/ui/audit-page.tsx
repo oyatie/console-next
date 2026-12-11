@@ -3,10 +3,14 @@ import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { saveFile } from "../../../lib/download";
 import { codeText } from "../../../lib/labels";
+import { announce } from "../../../lib/react/announce";
+import { useCommand } from "../../../lib/react/command";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
+import { failureText } from "../../../lib/refusal";
+import { useReleaseToggle } from "../../../lib/release-toggles";
 import { AuditTabs } from "../../../reference/audit/ui/audit-tabs";
-import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
@@ -14,8 +18,15 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { auditAttestationQuery, auditLogQuery, type AuditRecord } from "../api";
+import {
+  auditAttestationQuery,
+  auditLogQuery,
+  exportAuditLog,
+  type AuditExportFormat,
+  type AuditRecord,
+} from "../api";
 import { AuditDetailPane } from "./audit-detail-pane";
+import { AuditAttestationBanner, AuditExportActions } from "./audit-export-actions";
 import s from "./audit.module.css";
 
 const PAGE_LIMIT = 50;
@@ -26,6 +37,7 @@ function recordKey(row: AuditRecord, index: number): string {
 
 export function AuditPage() {
   const isDesktop = useIsDesktop();
+  const auditExportEnabled = useReleaseToggle("audit-export");
   const [targetTypeInput, setTargetTypeInput] = useState("");
   const [targetIdInput, setTargetIdInput] = useState("");
   const [actorInput, setActorInput] = useState("");
@@ -34,6 +46,20 @@ export function AuditPage() {
   const [offset, setOffset] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dismissedAuto, setDismissedAuto] = useState(false);
+  const [exportState, setExportState] = useState<{ format: AuditExportFormat; nextCursor: string | null; count: number } | null>(null);
+
+  const exportCmd = useCommand({
+    run: (input: { format: AuditExportFormat; cursor?: string }) =>
+      exportAuditLog({ ...applied, format: input.format, cursor: input.cursor, limit: 1000 }),
+    forget: true,
+    onSuccess: (result, input) => {
+      saveFile(result.blob, result.filename);
+      setExportState({ format: input.format, nextCursor: result.nextCursor, count: result.count });
+      announce(
+        t(result.nextCursor ? "audit.log.export.moreAvailable" : "audit.log.export.done", { count: result.count }),
+      );
+    },
+  });
 
   const q = useQuery({
     ...auditLogQuery({ limit: PAGE_LIMIT, offset, ...applied }),
@@ -64,6 +90,8 @@ export function AuditPage() {
     setOffset(0);
     setSelectedId(null);
     setDismissedAuto(false);
+    setExportState(null);
+    exportCmd.reset();
     setApplied({
       target_type: targetTypeInput.trim() || undefined,
       target_id: targetIdInput.trim() || undefined,
@@ -80,23 +108,12 @@ export function AuditPage() {
     setOffset(0);
     setSelectedId(null);
     setDismissedAuto(false);
+    setExportState(null);
+    exportCmd.reset();
     setApplied({});
   };
 
-  const attestationBanner = attestation.data ? (
-    attestation.data.ok ? (
-      <Banner
-        tone={attestation.data.unsealed_tail ? "warn" : "ok"}
-        title={t(attestation.data.unsealed_tail ? "audit.attestation.unsealed" : "audit.attestation.ok")}
-      />
-    ) : (
-      <Banner tone="danger" title={t("audit.attestation.tampered", { kind: attestation.data.kind })}>
-        {attestation.data.first_bad_seq != null
-          ? t("audit.attestation.seq", { seq: attestation.data.first_bad_seq })
-          : undefined}
-      </Banner>
-    )
-  ) : undefined;
+  const attestationBanner = attestation.data ? <AuditAttestationBanner attestation={attestation.data} /> : undefined;
 
   return (
     <ListRecord
@@ -105,6 +122,13 @@ export function AuditPage() {
       head={{
         title: t("audit.log.title"),
         titleId: "audit-log-title",
+        actions: auditExportEnabled ? (
+          <AuditExportActions
+            pending={exportCmd.isPending}
+            nextBatch={exportState?.nextCursor ? { format: exportState.format, cursor: exportState.nextCursor } : null}
+            onExport={(format, cursor) => exportCmd.mutate({ format, cursor })}
+          />
+        ) : undefined,
       }}
       filters={
         <div className={s.filters}>
@@ -136,7 +160,16 @@ export function AuditPage() {
           )}
         </div>
       }
-      notes={attestationBanner}
+      notes={
+        attestationBanner || (auditExportEnabled && exportCmd.error) ? (
+          <>
+            {attestationBanner}
+            {auditExportEnabled && exportCmd.error && (
+              <div role="alert" className="t-sm">{failureText(exportCmd.error)}</div>
+            )}
+          </>
+        ) : undefined
+      }
       stats={
         <StatRow
           label={t("audit.log.title")}

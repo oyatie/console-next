@@ -34,15 +34,15 @@ export function IndexBar({
         <bdi className={s.label}>{label}</bdi>
         <div className={s.letters} role="group" aria-label={label}>
           {items.map(item => {
-            const pressed = active === item.id;
+            const current = active === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 className={s.letter}
-                aria-pressed={pressed}
+                aria-pressed={current}
                 disabled={item.disabled}
-                onClick={() => onSelect(pressed ? null : item.id)}
+                onClick={() => onSelect(current ? null : item.id)}
               >
                 {item.label}
               </button>

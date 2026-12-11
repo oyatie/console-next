@@ -38,7 +38,7 @@ fn new_person(number: Option<&str>) -> NewPerson {
     NewPerson {
         employee_number: number.map(Into::into),
         status: "ACTIVE",
-        hire_date: "2024-01-01".into(),
+        hire_date: Some("2024-01-01".into()),
         exit_date: None,
         birth_date: None,
         org_unit: None,
@@ -54,6 +54,7 @@ fn new_person(number: Option<&str>) -> NewPerson {
         contract_end_date: None,
         probation_end_date: None,
         id_type: None,
+        data_health_flags: Vec::new(),
     }
 }
 
@@ -144,4 +145,24 @@ fn every_item_names_its_reason_cell_and_resolution_and_values_are_grouped() {
     assert_eq!(status.resolution.as_ref().unwrap().decision, "status_map");
     let ids: std::collections::BTreeSet<_> = queue.items.iter().map(|i| &i.id).collect();
     assert_eq!(ids.len(), queue.count, "ids are unique");
+}
+
+#[test]
+fn missing_hire_date_produces_non_blocking_review_finding() {
+    let mut row = plan("u", "insert", None, None);
+    let mut person = new_person(Some("E-99"));
+    person.hire_date = None;
+    person.data_health_flags.push("missing_hire_date");
+    row.new_person = Some(person);
+    let rows = [ImportRow {
+        source_key: "u".into(),
+        ..ImportRow::default()
+    }];
+    let queue = review_queue(&rows, &[row], &[], &|k, f| Some(format!("{k}:{f}")));
+    assert_eq!(queue.blocking, 0);
+    assert_eq!(queue.count, 1);
+    assert_eq!(queue.items[0].reason, "missing_hire_date");
+    assert!(!queue.items[0].blocking);
+    assert_eq!(queue.items[0].field, Some("hire_date"));
+    assert_eq!(queue.items[0].expected_format, Some("YYYY-MM-DD"));
 }

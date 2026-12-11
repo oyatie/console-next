@@ -81,6 +81,7 @@ mod registration_check_schedule;
 mod workplace_close_schedule;
 
 pub use crate::audit_api::AUDIT_ATTESTATION_ROUTE_PATH;
+pub use crate::audit_api::AUDIT_EXPORT_ROUTE_PATH;
 pub use crate::audit_api::AUDIT_ROUTE_PATH;
 pub use crate::audit_api::AUDIT_ROUTE_PATHS;
 pub use crate::config::AppConfig;
@@ -93,6 +94,7 @@ pub use crate::config::role::AppRole;
 pub use crate::crypto_reseal_cli::run_crypto_cli;
 pub use crate::error::AppError;
 pub use crate::http::metrics::install_metrics_recorder;
+pub use crate::http::release_gate::{GATED_ROUTES, RELEASE_GATE_CODE};
 pub use crate::routes::build_router;
 pub use crate::run::healthcheck::healthcheck;
 use crate::run::migrate::MIGRATOR;

@@ -8,15 +8,12 @@ import { ORG_CHANGE_STATUS, actor, labeled } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { Button, Check, ToggleButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { SectionHead } from "../../../ui/card/section-head";
 import { Chip } from "../../../ui/chip";
 import { DateInput } from "../../../ui/date/date-input";
 import { Field } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { Table, type Column } from "../../../ui/table";
-import { QueryState } from "../../../lib/react/query-state";
 import { readGroup } from "../../../lib/react/query-view";
 import { changesQuery, entityBatchesQuery, me, orgBatchesQuery, structureQuery } from "../api";
 import { feedRows, filterRows, scheduled, unitNames, type FeedRow } from "../domain/feed";
@@ -92,39 +89,16 @@ export function HistoryPage() {
     const footText = <p className="muted">{t("orgHistory.foot", { count: rows.length })}</p>;
     return { nextBanner, filterControls, listContent, footText };
   };
+  const v = org.data && entity.data && changes.data && tree.data ? buildView() : null;
   return (
-    <ExperienceSwitch
-      baseline={() => (
-        <QueryState q={all}>
-          {() => {
-            const v = buildView();
-            return (
-              <>
-                {v.nextBanner}
-                <SectionHead level={2}>{t("orgHistory.filter.scope")}</SectionHead>
-                {v.filterControls}
-                {v.listContent}
-                {v.footText}
-              </>
-            );
-          }}
-        </QueryState>
-      )}
-    >
-      {() => {
-        const v = org.data && entity.data && changes.data && tree.data ? buildView() : null;
-        return (
-          <ListRecord
-            q={all}
-            head={{ title: t("orgHistory.title") }}
-            filters={v?.filterControls}
-            notes={v?.nextBanner}
-            list={v?.listContent}
-            foot={v?.footText}
-          />
-        );
-      }}
-    </ExperienceSwitch>
+    <ListRecord
+      q={all}
+      head={{ title: t("orgHistory.title") }}
+      filters={v?.filterControls}
+      notes={v?.nextBanner}
+      list={v?.listContent}
+      foot={v?.footText}
+    />
   );
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
@@ -26,7 +26,7 @@ const route = getRouteApi("/app/attendance");
 type Open = { assign: AssignTarget[] } | { pattern: true } | { cancel: Layer } | null;
 const VIEWS: readonly View[] = ["calendar", "types", "crews", "holidays", "public"];
 
-export function ScheduleConsoleView({ baseline }: { baseline: () => ReactNode }) {
+export function ScheduleConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const view = search.view ?? "calendar";
@@ -173,7 +173,6 @@ export function ScheduleConsoleView({ baseline }: { baseline: () => ReactNode })
             ]
           : undefined
       }
-      baseline={baseline}
     />
   );
 }

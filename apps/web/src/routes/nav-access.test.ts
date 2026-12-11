@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRouter } from "@tanstack/react-router";
+import { ShieldCheck, Wallet } from "lucide-react";
 import { expect, test } from "vitest";
 import type { AccessEffective } from "../reference/authz/api";
 import { accessRefusal } from "../reference/authz/domain/access";
@@ -44,16 +45,9 @@ const WORD: Readonly<Record<string, string>> = {
   "/settings": "shell.link.settings",
 };
 
-test("a calculator-only reader can reach the outlook when the payroll module is ready", () => {
-  const nav = (payrollOutlook: boolean) => top(tenantNav(noGrants, routes, false, { ...live(), payrollOutlook }));
-  expect(nav(true)).toContain("/payroll/outlook");
-  expect(nav(false)).not.toContain("/payroll/outlook");
-  expect(nav(true)).not.toContain("/payroll");
-});
-
-test("a findings-only reader can enter the authorized review queue from Audit", () => {
+test("a findings-only reader stays hidden from /audit/findings until the integrity-findings release toggle is enabled", () => {
   const nav = top(tenantNav(noGrants, routes, false, { ...live(), findings: true }));
-  expect(nav).toContain("/audit/findings");
+  expect(nav).not.toContain("/audit/findings");
   expect(nav).not.toContain("/audit");
   expect(nav).not.toContain("/audit/evidence");
 });
@@ -67,25 +61,25 @@ test("an evidence-only reader can enter Audit through the served vault", () => {
 
 test.each([
   { viewer: "a full admin", held: admin, at: live(),
-    bar: ["/", "/people/requests", "/approvals", "/org", "/team", "/people", "/attendance", "/payroll", "/statutory", "/access", "/audit", "/settings"] },
+    bar: ["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/settings"] },
   { viewer: "an HR reader at DEPARTMENT", held: access("hr_basic", "view", "DEPARTMENT"), at: live(),
-    bar: ["/", "/people/requests", "/approvals", "/team", "/people", "/settings"] },
+    bar: ["/", "/people", "/approvals", "/settings"] },
   { viewer: "a tenant-wide pay reader", held: access("pay", "view"), at: live(),
-    bar: ["/", "/people/requests", "/approvals", "/payroll"] },
+    bar: ["/", "/payroll", "/approvals"] },
   { viewer: "an approver, employee or unlinked account with no grants", held: noGrants, at: live(),
-    bar: ["/", "/people/requests", "/approvals"] },
+    bar: ["/", "/approvals"] },
   { viewer: "a support approver with no grants", held: noGrants, support: true, at: live(),
-    bar: ["/", "/people/requests", "/approvals", "/audit/support-access"] },
+    bar: ["/", "/approvals", "/audit/support-access"] },
   { viewer: "an admin in SETUP with checklist targets", held: admin, at: live("SETUP", ["/org/entities/new", "/access/roles/new"]),
     bar: ["/", "/org", "/access"] },
   { viewer: "an admin in SETUP with the default targets", held: admin, at: live("SETUP"),
-    bar: ["/", "/org", "/people", "/access"] },
+    bar: ["/", "/people", "/org", "/access"] },
   { viewer: "an admin in SETUP with no targets", held: admin, at: live("SETUP", []),
     bar: ["/"] },
   { viewer: "a full admin whose modules read is refused", held: admin, at: context(),
-    bar: ["/", "/people/requests", "/org", "/team", "/people", "/attendance", "/statutory", "/access", "/audit", "/settings"] },
+    bar: ["/", "/people", "/org", "/attendance", "/statutory", "/settings"] },
   { viewer: "a full admin whose modules read faulted", held: admin, at: { ...context(), modules: null },
-    bar: ["/", "/people/requests", "/audit", "/settings"] },
+    bar: ["/", "/settings"] },
 ])("navigation entries per viewer: $viewer", ({ held, support = false, at, bar }) => {
   expect(tenantNav(held, routes, support, at).flatMap(g => g.links.map(({ to, label }) => ({ to, label }))))
     .toEqual(bar.map(to => ({ to, label: WORD[to] })));
@@ -95,30 +89,44 @@ test("server readiness hides unusable modules and keeps destination permissions 
   const modules: NonNullable<Parameters<typeof tenantNav>[3]>["modules"] = [{ key: "people", ready: false, unblock: "create_workplace" }, { key: "org", ready: true, unblock: null }];
   for (const path of ["/people", "/attendance", "/statutory"]) expect(top(tenantNav(admin, routes, false, { ...context(), modules }))).not.toContain(path);
   expect(top(tenantNav(admin, routes, false, { ...context(), modules }))).toContain("/org");
-  expect(top(tenantNav({ is_ops: false, entries: [] } as unknown as AccessEffective, routes, false, { ...context(), modules }))).toEqual(["/", "/people/requests"]);
+  expect(top(tenantNav({ is_ops: false, entries: [] } as unknown as AccessEffective, routes, false, { ...context(), modules }))).toEqual(["/"]);
 });
 
-test("an unavailable modules read retains S1 setup and operating behavior", () => {
+test("an unavailable modules read retains setup and operating behavior", () => {
   expect(top(tenantNav(admin, routes, false, { ...context(), modules: undefined }))).toEqual(top(menu()));
   expect(top(tenantNav(admin, routes, false, { ...context("/", "SETUP", ["/org", "/access"]), modules: undefined }))).toEqual(["/", "/org", "/access"]);
 });
 
 test("SETUP follows non-blocked checklist targets, with safe destinations on a refused read", () => {
-  expect(top(menu("/", "SETUP", ["/org", "/people", "/access"]))).toEqual(["/", "/org", "/people", "/access"]);
+  expect(top(menu("/", "SETUP", ["/org", "/people", "/access"]))).toEqual(["/", "/people", "/org", "/access"]);
   expect(top(menu("/", "SETUP", ["/org/entities/new", "/access/roles/new"]))).toEqual(["/", "/org", "/access"]);
   expect(top(menu("/", "SETUP", undefined, access("org", "view")))).toEqual(["/", "/org"]);
-  expect(top(menu("/", "SETUP", undefined))).toEqual(["/", "/org", "/people", "/access"]);
+  expect(top(menu("/", "SETUP", undefined))).toEqual(["/", "/people", "/org", "/access"]);
   expect(top(menu("/", "SETUP", []))).toEqual(["/"]);
 });
 
-test("OPERATING has at most ten entries, distinct icons and no standalone subviews", () => {
-  const groups = menu();
-  expect(top(groups)).toEqual(["/", "/people/requests", "/org", "/team", "/people", "/attendance", "/statutory", "/access", "/audit", "/settings"]);
+test("OPERATING uses one group in board order with distinct icons and no standalone subviews", () => {
+  const groups = tenantNav(admin, routes, false, live());
+  expect(top(groups)).toEqual(["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/settings"]);
   expect(top(groups).length).toBeLessThanOrEqual(10);
-  expect(groups.length).toBeLessThanOrEqual(3);
-  const icons = groups.flatMap(g => g.links.map(l => l.icon));
+  expect(groups).toHaveLength(1);
+  const entries = groups[0]!.links;
+  const icons = entries.map(l => l.icon);
   expect(new Set(icons).size).toBe(icons.length);
-  expect(top(tenantNav(admin, routes, true, context()))).toHaveLength(10);
+  expect(entries.find(l => l.to === "/payroll")?.icon).toBe(Wallet);
+  const auditFallback = tenantNav(noGrants, routes, true, live()).flatMap(g => g.links).find(l => l.to === "/audit/support-access");
+  expect(auditFallback?.icon).toBe(ShieldCheck);
+  expect(top(tenantNav(admin, routes, true, context()))).toHaveLength(6);
+});
+
+test("the notification center enters the bar only when released and served, and stays out of setup", () => {
+  const released = new Set(["notification-center"]);
+  const served = ["served_notification_center"] as const;
+  expect(top(tenantNav(admin, routes, false, { ...live(), served }))).not.toContain("/notifications");
+  expect(top(tenantNav(admin, routes, false, { ...live(), releases: released }))).not.toContain("/notifications");
+  expect(top(tenantNav(admin, routes, false, { ...live(), served, releases: released })))
+    .toEqual(["/", "/people", "/org", "/attendance", "/payroll", "/approvals", "/statutory", "/notifications", "/settings"]);
+  expect(top(tenantNav(admin, routes, false, { ...live("SETUP"), served, releases: released }))).not.toContain("/notifications");
 });
 
 test.each([{ targets: undefined }, { targets: [] }, { targets: ["/org", "/people", "/access"] }])("a no-grant SETUP account sees only home with targets $targets", ({ targets }) => {
@@ -128,8 +136,19 @@ test.each([{ targets: undefined }, { targets: [] }, { targets: ["/org", "/people
 
 test.each([
   ["/people/exits/x", "/people"],
+  ["/people/appointments", "/people"],
+  ["/team", "/people"],
+  ["/people/requests", "/"],
+  ["/inbox", "/"],
   ["/org/entities/x", "/org"],
   ["/org/history", "/org"],
+  ["/access", "/settings"],
+  ["/access/roles", "/settings"],
+  ["/audit", "/settings"],
+  ["/audit/support-access", "/settings"],
+  ["/audit/evidence", "/settings"],
+  ["/audit/findings", "/settings"],
+  ["/audit/location-consents", "/settings"],
 ])("%s keeps its module current without expanding the rail", (pathname, current) => {
   const entries = menu(pathname).flatMap(g => g.links);
   expect(entries.every(l => !("children" in l))).toBe(true);
@@ -137,14 +156,25 @@ test.each([
   expect(top(menu(pathname))).toEqual(top(menu()));
 });
 
-test("a no-grant requester keeps their own requests until the inbox has a requester tab", () => {
+test.each([
+  ["/access", "/access"],
+  ["/access/roles", "/access"],
+  ["/access/roles/new", "/access"],
+  ["/people/requests", "/"],
+  ["/people/period-locks", "/settings"],
+  ["/settings/company-domain", "/settings"],
+  ["/org/entities/new", "/org"],
+])("in SETUP, %s lights %s while Access and Settings share the bar", (pathname, current) => {
+  const entries = menu(pathname, "SETUP", ["/org", "/people", "/access", "/settings/company-domain"]).flatMap(g => g.links);
+  expect(entries.map(l => l.to)).toEqual(["/", "/people", "/org", "/access", "/settings"]);
+  expect(activeLink(pathname, entries)).toBe(current);
+});
+
+test("a no-grant requester reaches requests under home without a standalone requests bar entry", () => {
   const held = { is_ops: false, entries: [] } as unknown as AccessEffective;
-  expect(top(menu("/", "OPERATING", undefined, held))).toEqual(["/", "/people/requests"]);
-  const tree = { ...routes };
-  tree["/inbox"] = { options: { staticData: { access: "signed-in" } } };
-  expect(top(menu("/people/requests", "OPERATING", undefined, held, tree))).toEqual(["/", "/people/requests"]);
-  delete tree["/inbox"];
-  expect(top(menu("/", "OPERATING", undefined, held, tree))).toEqual(["/", "/people/requests"]);
+  const entries = menu("/", "OPERATING", undefined, held).flatMap(g => g.links);
+  expect(entries.map(l => l.to)).toEqual(["/"]);
+  expect(activeLink("/people/requests", entries)).toBe("/");
 });
 
 test("only served modules appear, including the support approval exception", () => {
@@ -165,16 +195,16 @@ test("loading links stay a fixed prefix when access and support finish in either
   for (const held of roleFixtures) for (const support of [false, true]) {
     const ready = links(held, support);
     expect(ready.slice(0, pending.length)).toEqual(pending);
-    expect(ready).toContain("/people/requests");
   }
 });
 
 test.each(["TENANT", "LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT"])("HR readers at %s see only directory destinations their reads admit", kind => {
-  expect(links(access("hr_basic", "view", kind), false, "/people")).toEqual(["/", "/people/requests", "/team", "/people", ...(kind !== "DEPARTMENT" ? ["/attendance"] : []), "/settings"]);
+  expect(links(access("hr_basic", "view", kind), false, "/people")).toEqual(["/", "/people", ...(kind !== "DEPARTMENT" ? ["/attendance"] : []), "/settings"]);
 });
 
-test("an account manager without a directory grant cannot reach people", () => {
-  expect(links(access("access", "edit"))).toEqual(["/", "/people/requests", "/access"]);
+test("an account manager or audit reader reaches settings without a directory grant", () => {
+  expect(links(access("access", "edit"))).toEqual(["/", "/settings"]);
+  expect(links(access("audit", "view"))).toEqual(["/", "/settings"]);
 });
 
 test.each(["attendance", "exit"])("a %s writer does not get a directory read link the server refuses", domain => {

@@ -1,7 +1,7 @@
 # Backend build profiles
 
 `backend/app/Cargo.toml` owns the feature lists. The default `mvp` profile includes
-the always-on organisation and HR core plus attendance, leave, payroll, inbox, benefits, internal sales, evaluation, calendar, consulting, inspections, notices and the compliance catalog.
+the always-on organisation and HR core plus attendance, leave, payroll, inbox, notifications, benefits, internal sales, evaluation, calendar, consulting, inspections, integrity, notices and the compliance catalog.
 The `equipment-console` feature mounts the equipment register, imports, cost and quote endpoints and 3R rental operations. Provision the tenant’s equipment release module, then assign scoped access roles. The tenant setting can disable the module. Purchasing retains its separate build and permission requirements.
 The default work-order profile serves enrolled tenants at `/work-orders` and `/work-plans`. Scoped grants distinguish branch-wide reads, assigned work, intake, assignment, review and planning. P1 alert delivery and employee responses run with the dispatch worker. The dispatcher queue, candidate search and forced assignment require the separate `dispatch` profile.
 Inspection scheduling and mechanic rounds require tenant enrollment. Branch grants control who can manage schedules, and only the assigned active prevention mechanic can complete a round.
@@ -31,6 +31,12 @@ Before promoting a module into `mvp`, review its feature dependencies, route mou
 worker loops and state initialization; test its routes and isolation, and confirm
 the default build still excludes unrelated modules. `dev-auth` remains opt-in and
 is excluded from `default`, `mvp` and `full`.
+
+## Release toggles
+
+`CONSOLE_RELEASE_TOGGLES` lists the screens released on a deployment; an unlisted or misspelt name stays off. While a toggle is off, the server also refuses the routes its release gate lists under that toggle with `403 feature_not_released`, after authentication, so an anonymous request still gets `401`. Routes the gate does not list answer as usual.
+
+Two toggles also hold role-line domains: `integrity-findings` (the integrity domain) and `leave-approval-grants` (the leave domain). Until a toggle is on, no role can be granted its domain. Turn either toggle on only once the release that came before these domains is no longer a rollback target: that release fails the whole role list when a role holds a line in a domain it does not know.
 
 ## Tenant activation for additional modules
 
@@ -73,6 +79,35 @@ and neither module introduces any periodic loop in `run/worker.rs` or `run/serve
 `console-gate-dev-auth-absence`), and `mvp_build_surface` verifies `leave` and
 `inbox` route availability in `mvp` alongside unrelated-module 404s and
 `--no-default-features` compiled-out isolation.
+
+Integrity promotion review (2026-12-09): `integrity` enables only the existing
+`console-integrity` dependency, mounting `/api/v1/integrity/findings` and
+`/api/v1/integrity/findings/{id}/triage` under `cfg(feature = "integrity")` with
+no periodic worker loops. Admission requires tenant enrollment in
+`release_modules` (`integrity`) and an enabled `module.integrity.enabled`
+tenant opt-out setting (`TenantModule::Integrity`). Access is granted solely
+through Cedar `integrity` domain/level tags (`integrity::view` and
+`integrity::approve`) scoped by branch or tenant-wide (fixed role titles no
+longer confer implicit access), and reviewers are always excluded from seeing or
+triaging findings about themselves. Self-approval detection writes idempotently and best-effort inside a savepoint
+via `run_best_effort_finding_tx` across org-change sole-holder approvals,
+self-prepared attendance month closes, and self-prepared or own-line payroll
+approvals so finding writes never block or fail a decision.
+
+Notifications promotion review (2026-12-10): `notifications` enables only the
+existing `console-notifications-rest` dependency (`console-notifications-adapter-postgres`,
+`console-notifications-application`, and `console-notifications-domain` were
+already non-optional for HR and workflow sinks), mounting the nine
+`/api/v1/me/notification*` endpoints under `cfg(feature = "notifications")` with
+no periodic worker loops. Admission requires tenant enrollment in
+`release_modules` (`notifications`) and an enabled `module.notifications.enabled`
+tenant opt-out setting (`TenantModule::Notifications`): unenrolled or opted-out
+tenants receive `403 module_disabled` on `/api/v1/me/notification*` and
+`/api/v1/me/authz` omits `served_notification_center`. Every route binds the
+recipient strictly from the authenticated principal so users only list, read,
+mark, or configure mute policies for their own notifications. `mvp_build_surface`
+verifies unenrolled `403 module_disabled`, enrolled `200`, and `--no-default-features`
+compiled-out `404` isolation.
 
 ## Optional module enrollment
 

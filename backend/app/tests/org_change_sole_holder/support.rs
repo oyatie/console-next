@@ -12,6 +12,18 @@ pub(super) struct World {
     pub(super) key: SoftKey,
 }
 
+#[allow(dead_code)]
+pub(super) async fn enroll_integrity(pool: &PgPool, org: OrgId) {
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \
+         VALUES ($1, 'integrity', true, 'test-integrity') ON CONFLICT DO NOTHING",
+    )
+    .bind(org.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 pub(super) async fn world(pool: &PgPool) -> World {
     world_with_route(pool, true).await
 }

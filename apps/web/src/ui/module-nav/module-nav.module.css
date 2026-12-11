@@ -39,6 +39,7 @@
   align-items: center;
   inline-size: calc(6ch + var(--space-3));
   font-size: var(--text-xs);
+  font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums;
 }
 
@@ -63,7 +64,7 @@
   text-decoration: none;
 }
 
-.link[aria-current="page"] {
+.link:is([aria-current="page"], [data-current="page"]) {
   background: var(--primary-soft);
   color: var(--ink);
   font-weight: var(--fw-strong);

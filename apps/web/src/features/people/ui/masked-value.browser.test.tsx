@@ -124,9 +124,9 @@ test("reveal response is forgotten by the mutation and query caches", async () =
 // The Console look sets values in the body face, where a bullet and a digit differ in width: the number swapped for its
 // mask grew the reveal and moved what follows it in the row. On a phone the person card's value column is narrower than
 // the number, its timer and its button together, so the reveal wraps there: masked and shown, it must wrap alike.
-test.each([["", 1440, ""], ["", 390, ""], ["console", 1440, ""], ["console", 390, "260px"]])("%s %spx reveal keeps its place and size, and its timer and hide button on one line", async (look, width, column) => {
-  await page.setViewportSize({ width: Number(width), height: 844 });
-  await page.evaluate(({ experience, cell }) => { if (experience) document.documentElement.dataset.experience = experience; document.getElementById("root")!.style.width = cell; }, { experience: String(look), cell: String(column) });
+test.each([[1440, ""], [390, ""], [390, "260px"]] as const)("%spx (%s) reveal keeps its place and size, and its timer and hide button on one line", async (width, column) => {
+  await page.setViewportSize({ width, height: 844 });
+  await page.evaluate((cell) => { document.getElementById("root")!.style.width = cell; }, column);
   await page.route("**/api/v1/employees/person/rrn/reveal", (route) => route.fulfill({ json: { employee_id: "person", rrn: secret, display_seconds: 60 } }));
   const parts = () => page.locator("#root > span, #root > span > :first-child").evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   const masked = await parts();
@@ -276,9 +276,9 @@ test.each([1440, 390])("%spx record sheet is accessible in both themes and fits 
 });
 
 test("masked reveal keeps 보기 next to its value, before the reserved timer space", async () => {
-  const mask = await page.getByText("••••••-•••••••", { exact: true }).boundingBox();
-  const show = await page.getByRole("button", { name: /주민등록번호 보기/ }).boundingBox();
-  expect(show!.x - (mask!.x + mask!.width)).toBeLessThan(16);
+  const [slot, show, timer] = await Promise.all([page.locator("#root > span > :first-child").boundingBox(), page.getByRole("button", { name: /주민등록번호 보기/ }).boundingBox(), page.locator("#root output").boundingBox()]);
+  expect(show!.x - (slot!.x + slot!.width)).toBeLessThan(16);
+  expect(timer!.x).toBeGreaterThanOrEqual(show!.x + show!.width);
 });
 
 test("390px birth-date mask stays whole in a narrow card cell", async () => {

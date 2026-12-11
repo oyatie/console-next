@@ -12,12 +12,10 @@ use console_app::{AppConfig, AppRole, AppState, DatabaseDependency, build_router
 use console_kernel_core::{OrgId, UserId};
 use console_platform_auth::{AccessTokenInput, JwtIssuer, JwtSettings};
 use http::{Request, StatusCode, header};
-use p256::ecdsa::SigningKey;
-use p256::elliptic_curve::Generate;
 use p256::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
+use p256::{ecdsa::SigningKey, elliptic_curve::Generate};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -61,8 +59,13 @@ async fn notification_routing_is_isolated_over_http_as_runtime_role(pool: PgPool
     // B: one row on the SAME approval object (must never fold into A's group).
     seed_notification(&pool, user_b, "결재", approval_link).await;
 
-    let service =
-        build_router(app_state(runtime_role_pool(&pool).await, keys.public_pem.clone()).unwrap());
+    let service = build_router(
+        app_state(
+            console_platform_test_support::runtime_role_pool(&pool).await,
+            keys.public_pem.clone(),
+        )
+        .unwrap(),
+    );
     let token_a = bearer(&pool, &keys, user_a, OrgId::one()).await;
     let token_b = bearer(&pool, &keys, user_b, OrgId::one()).await;
     let token_outsider = bearer(&pool, &keys, outsider, OrgId::from_uuid(OTHER_ORG)).await;
@@ -333,21 +336,14 @@ async fn seed_user(pool: &PgPool, user_id: UserId, org: Uuid) {
         .execute(pool)
         .await
         .unwrap();
-}
-
-async fn runtime_role_pool(owner_pool: &PgPool) -> PgPool {
-    let options = owner_pool.connect_options().as_ref().clone();
-    PgPoolOptions::new()
-        .max_connections(4)
-        .after_connect(|conn, _meta| {
-            Box::pin(async move {
-                sqlx::query("SET ROLE console_rt").execute(conn).await?;
-                Ok(())
-            })
-        })
-        .connect_with(options)
-        .await
-        .unwrap()
+    sqlx::query(
+        "INSERT INTO tenant_module_enrollments (org_id, module_key, enabled, change_ref) \
+         VALUES ($1, 'notifications', true, 'test-notifications') ON CONFLICT DO NOTHING",
+    )
+    .bind(org)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_app::AppError> {
@@ -357,6 +353,7 @@ fn app_state(pool: PgPool, public_key_pem: String) -> Result<AppState, console_a
         ("CONSOLE_JWT_ISSUER", TEST_ISSUER.to_owned()),
         ("CONSOLE_JWT_AUDIENCE", TEST_AUDIENCE.to_owned()),
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", public_key_pem),
+        ("CONSOLE_RELEASE_TOGGLES", "notification-center".to_owned()),
     ])?;
     AppState::new(config, DatabaseDependency::Postgres(pool))
 }

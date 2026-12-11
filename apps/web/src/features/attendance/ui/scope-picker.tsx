@@ -1,19 +1,38 @@
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { Field } from "../../../ui/field/field";
-import { SelectInput } from "../../../ui/field/select-input";
-import { ExperienceSwitch } from "../../../ui/patterns/experience-switch";
 import { branchesQuery } from "../../../reference/org/api";
 import { treeQuery } from "../api";
 import { ScopePickerConsole } from "./scope-picker-console";
 import s from "./records.module.css";
 
 const ALL_KEY = "__all__";
+const ENTITY_PREFIX = "entity:";
 
-/** The workplace a records view shows (labelled "unit", never a second "scope" beside the topbar's): every workplace in reach. */
-export function ScopePicker({ value, onChange, compact }: { value?: string; onChange: (id: string | undefined) => void; compact?: boolean }) {
+export type ScopeSelection =
+  | { kind: "ALL" }
+  | { kind: "LEGAL_ENTITY"; id: string }
+  | { kind: "WORKPLACE"; id: string };
+
+/** The legal entity or workplace a records view shows (labelled "unit", never a second "scope" beside the topbar's): every unit in reach. */
+export function ScopePicker({
+  value,
+  entityId,
+  onChange,
+  onSelectScope,
+  compact,
+  includeEntities = false,
+}: {
+  value?: string;
+  entityId?: string;
+  onChange: (id: string | undefined) => void;
+  onSelectScope?: (scope: ScopeSelection) => void;
+  compact?: boolean;
+  includeEntities?: boolean;
+}) {
   const tree = useQuery(treeQuery());
-  const treePlaces = (tree.data?.nodes ?? []).filter((n) => n.kind === "WORKPLACE");
+  const nodes = Array.isArray(tree.data?.nodes) ? tree.data.nodes : [];
+  const treeEntities = includeEntities ? nodes.filter((n) => n.kind === "LEGAL_ENTITY") : [];
+  const treePlaces = nodes.filter((n) => n.kind === "WORKPLACE");
   const branches = useQuery({
     ...branchesQuery,
     enabled: Boolean(tree.data && !tree.error && treePlaces.length === 0),
@@ -23,51 +42,57 @@ export function ScopePicker({ value, onChange, compact }: { value?: string; onCh
     treePlaces.length > 0
       ? treePlaces.map((n) => ({ id: n.id, label: t("attendanceRecords.scope.place", { name: n.name, count: n.people }) }))
       : activeBranches.map((b) => ({ id: b.id, label: b.name }));
+  const scopedOptions: { id: string; label: string }[] =
+    treeEntities.length > 0
+      ? [
+          ...treeEntities.flatMap((entity) => [
+            { id: `${ENTITY_PREFIX}${entity.id}`, label: t("attendance.scope.entityOption", { name: entity.name, count: entity.people }) },
+            ...treePlaces
+              .filter((place) => place.parent_id === entity.id)
+              .map((place) => ({ id: place.id, label: t("attendanceRecords.scope.place", { name: place.name, count: place.people }) })),
+          ]),
+          ...treePlaces
+            .filter((place) => !treeEntities.some((entity) => entity.id === place.parent_id))
+            .map((place) => ({ id: place.id, label: t("attendanceRecords.scope.place", { name: place.name, count: place.people }) })),
+        ]
+      : places;
   const allLabel =
     tree.data && !tree.error && places.length > 0
       ? t("attendanceRecords.scope.all", { count: places.length })
       : t("attendanceRecords.scope.allUnknown");
+  const selectedKey = includeEntities && entityId ? `${ENTITY_PREFIX}${entityId}` : value;
   const consoleOptions = [
-    ...(value && !places.some((n) => n.id === value)
-      ? [{ id: value, label: t(tree.isPending ? "common.loading" : "attendanceRecords.scope.unavailable") }]
+    ...(selectedKey && !scopedOptions.some((n) => n.id === selectedKey)
+      ? [{ id: selectedKey, label: t(tree.isPending ? "common.loading" : "attendanceRecords.scope.unavailable") }]
       : []),
     { id: ALL_KEY, label: allLabel },
-    ...places,
+    ...scopedOptions,
   ];
-  const select = (props: Record<string, unknown>) => (
-    <SelectInput {...props} value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)}>
-      {value && !places.some(n => n.id === value) && <option value={value} disabled>{t(tree.isPending ? "common.loading" : "attendanceRecords.scope.unavailable")}</option>}
-      <option value="">{allLabel}</option>
-      {places.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
-    </SelectInput>
-  );
-  const consoleSelect = (
-    <ScopePickerConsole
-      compact={compact}
-      value={value}
-      allKey={ALL_KEY}
-      allLabel={allLabel}
-      options={consoleOptions}
-      onChange={onChange}
-    />
-  );
+  const handleSelect = (next: string | undefined) => {
+    if (!next) {
+      if (onSelectScope) onSelectScope({ kind: "ALL" });
+      else onChange(undefined);
+      return;
+    }
+    if (next.startsWith(ENTITY_PREFIX)) {
+      const id = next.slice(ENTITY_PREFIX.length);
+      if (onSelectScope) onSelectScope({ kind: "LEGAL_ENTITY", id });
+      else onChange(undefined);
+      return;
+    }
+    if (onSelectScope) onSelectScope({ kind: "WORKPLACE", id: next });
+    else onChange(next);
+  };
   return (
-    <ExperienceSwitch
-      baseline={() =>
-        compact ? (
-          <div className={s.scopeCompact}>
-            {select({ "aria-label": t("attendanceRecords.scope.label") })}
-          </div>
-        ) : (
-          <div className={s.scopeSelect}>
-            <Field label={t("attendanceRecords.scope.label")} required={null}>
-              {(p) => select(p)}
-            </Field>
-          </div>
-        )
-      }
-    >
-      {() => <div className={compact ? s.scopeCompact : s.scopeSelect}>{consoleSelect}</div>}
-    </ExperienceSwitch>
+    <div className={compact ? s.scopeCompact : s.scopeSelect}>
+      <ScopePickerConsole
+        compact={compact}
+        value={selectedKey}
+        allKey={ALL_KEY}
+        allLabel={allLabel}
+        options={consoleOptions}
+        onChange={handleSelect}
+      />
+    </div>
   );
 }

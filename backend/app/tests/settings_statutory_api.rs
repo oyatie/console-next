@@ -167,6 +167,29 @@ async fn tenant_ops_without_grants_can_write_settings_and_reason_codes(pool: PgP
         let (status, body) = send(&service, "POST", uri, Some(&token), Some(body)).await;
         assert_eq!(status, StatusCode::CREATED, "{uri}: {body}");
     }
+    let (status, body) = send(
+        &service,
+        "GET",
+        "/api/v1/settings/approval.policy.org_structure/history",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "history stays closed: {body}"
+    );
+    let (status, body) = send(
+        &service,
+        "GET",
+        "/api/v1/reason-codes/stats",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "stats: {body}");
+    assert!(body["items"].is_array(), "stats: {body}");
     for sql in [
         "SELECT count(*) FROM tenant_setting_overrides WHERE org_id = $1",
         "SELECT count(*) FROM reason_codes WHERE org_id = $1",
@@ -178,4 +201,82 @@ async fn tenant_ops_without_grants_can_write_settings_and_reason_codes(pool: PgP
             .unwrap();
         assert_eq!(count, 1, "{sql}");
     }
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn tenant_wide_settings_viewer_can_read_reason_code_stats_but_not_history(pool: PgPool) {
+    let org = Uuid::new_v4();
+    let granter = console_platform_test_support::seed_org_and_super_admin(&pool, org, "setv").await;
+    let entity = seed_legal_entity(&pool, org, granter).await;
+    let tenant_viewer = seed_user(&pool, org, "MEMBER").await;
+    let entity_viewer = seed_user(&pool, org, "MEMBER").await;
+    seed_grant_with_line(
+        &pool,
+        org,
+        granter,
+        tenant_viewer,
+        ("TENANT", None),
+        ("settings", &["view"]),
+    )
+    .await;
+    seed_grant_with_line(
+        &pool,
+        org,
+        granter,
+        entity_viewer,
+        ("LEGAL_ENTITY", Some(entity)),
+        ("settings", &["view"]),
+    )
+    .await;
+
+    let keys = keys();
+    let tenant_token = token(&pool, &keys, org, tenant_viewer, "MEMBER").await;
+    let entity_token = token(&pool, &keys, org, entity_viewer, "MEMBER").await;
+    let service = build_router(app_state(runtime_pool(&pool).await, keys.1).unwrap());
+
+    let (status, body) = send(
+        &service,
+        "GET",
+        "/api/v1/reason-codes/stats",
+        Some(&tenant_token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "tenant settings::view stats: {body}"
+    );
+    assert!(
+        body["items"].is_array(),
+        "tenant settings::view stats: {body}"
+    );
+
+    let (status, body) = send(
+        &service,
+        "GET",
+        "/api/v1/settings/auth.idle_timeout_minutes/history",
+        Some(&tenant_token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "history stays closed for settings::view: {body}"
+    );
+
+    let (status, body) = send(
+        &service,
+        "GET",
+        "/api/v1/reason-codes/stats",
+        Some(&entity_token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "entity-scoped settings::view cannot read tenant-wide stats: {body}"
+    );
 }

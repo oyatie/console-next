@@ -170,7 +170,7 @@ function RecordsImportWizard() {
               <Field label={t("empRec.import.purposeLabel")} required={true}>
                 {(p) => (
                   <SelectInput {...p} value={purpose} onChange={(e) => setPurpose(e.target.value as ExportPurpose)}>
-                    {EXPORT_PURPOSES.map((code) => <option key={code} value={code}>{code}</option>)}
+                    {EXPORT_PURPOSES.map((code) => <option key={code} value={code}>{t(`roster.export.purpose.${code}`)}</option>)}
                   </SelectInput>
                 )}
               </Field>

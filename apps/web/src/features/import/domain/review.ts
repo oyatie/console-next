@@ -37,6 +37,7 @@ const isRestrictedRepairField = (field?: string | null): boolean =>
 
 const REPAIRABLE_EXCLUSION_REASONS = new Set([
   "invalid_date",
+  "hire_date_required",
   "not_issued_secondary_key_required",
   "not_issued_with_rrn",
   "id_type_invalid",

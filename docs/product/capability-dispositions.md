@@ -49,8 +49,8 @@ Partially exposed operations keep their current route and component; their refus
 | `GET /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Only legacy region and branch closures remain supported. These pre-workplace cleanup commands stay outside the primary organization editor until place-model compatibility retirement. Release gate: place-model compatibility retirement. |
 | `PATCH /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Separate branch and region drafting is retired under the workplace model. Workplace changes own placement; retain these protocol URLs until compatibility retirement. Release gate: place-model compatibility retirement. |
 | `DELETE /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Separate branch and region drafting is retired under the workplace model. Workplace changes own placement; retain these protocol URLs until compatibility retirement. Release gate: place-model compatibility retirement. |
-| `POST /api/v1/console/kill-switch` | hidden | internal | Deprecated; refuses every tenant principal. The Classic kill switch is the operator's emergency lever, set directly outside the product (deploy runbook); `RolloutPanel` only reports it. |
-| `GET /api/v1/console/rollout` | exposed | expose | `/settings?section=rollout` · `RolloutPanel` reports the emergency fallback state. |
+| `POST /api/v1/console/kill-switch` | hidden | internal | Deprecated; refuses every tenant principal. Classic is retired, so the switch changes no screen and no screen reports it. |
+| `GET /api/v1/console/rollout` | hidden | internal | Deprecated; no screen reads it since Classic was retired and the settings rollout section with it. |
 | `PUT /api/v1/console/rollout/opt-in` | hidden | internal | Deprecated; no screen offers the personal Console opt-in since the screen style choice was retired, and it changes no screen. |
 | `PUT /api/v1/console/rollout/org-flag` | hidden | internal | Deprecated; no screen offers the tenant Console rollout flag since the screen style choice was retired, and it changes no screen. |
 | `POST /api/v1/console/telemetry/route` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
@@ -58,7 +58,7 @@ Partially exposed operations keep their current route and component; their refus
 | `POST /api/v1/group-admin/tenant-context` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `POST /api/v1/group-admin/tenant-context/exit` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `GET /api/v1/me/workbench` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
-| `GET /api/v1/me/workspace` | exposed | expose | `/*` (every signed-in screen) · `ShellFrame` reads the emergency kill switch through `useExperienceSync`; a stored screen style other than Classic still loads. |
+| `GET /api/v1/me/workspace` | exposed | expose | `/*` (every signed-in screen) · `ShellFrame` reads the stored screen style through `useExperienceSync`; a stored style other than Classic still loads. |
 | `PUT /api/v1/me/workspace` | hidden | internal | Deprecated; no screen writes the layout since the screen style choice was retired. Stored layouts are kept and still read. |
 | `GET /api/v1/policy/assignments` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `GET /api/v1/policy/audit-events` | exposed | expose | `/access/policies` · `PoliciesPage` displays policy governance audit events. |

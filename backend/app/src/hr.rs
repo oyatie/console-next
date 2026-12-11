@@ -192,9 +192,7 @@ use attendance_rules::{
 /// value is checked while the file streams.
 fn max_import_body() -> usize {
     console_hr_adapter_postgres::import::caps::default_caps()
-        .map_or(0, |caps| {
-            usize::try_from(caps.max_upload_bytes).unwrap_or(usize::MAX)
-        })
+        .map_or(0, |caps| caps.max_upload_bytes)
         .saturating_add(1 << 20)
 }
 #[derive(Clone)]
@@ -1754,11 +1752,12 @@ async fn read_xlsx_upload(multipart: Multipart, max_bytes: u64) -> Result<XlsxUp
 
 async fn read_attendance_upload(
     multipart: Multipart,
-    max_bytes: u64,
+    max_bytes: usize,
 ) -> Result<XlsxUpload, HrError> {
+    let limit = u64::try_from(max_bytes).unwrap_or(u64::MAX);
     read_periodised_upload(
         multipart,
-        max_bytes,
+        limit,
         "attendance.csv",
         |lower| lower.ends_with(".xlsx") || lower.ends_with(".csv"),
         "attendance import accepts .xlsx workbooks or .csv files only",

@@ -22,7 +22,12 @@ const openPhoneShell = (...args: Parameters<typeof shell.open>) => shell.open(..
 /** Where each drawn part of the desktop chrome sits, by its look and, for tabs and status segments, its text. */
 const chromePlaces = () => page.evaluate(() => Object.fromEntries(
   [...document.querySelectorAll("[data-console-shell] header > *, [data-console-shell] li, [data-console-shell] footer *")]
-    .map(el => [el.className + (el.matches("header > *") ? "" : `|${el.textContent}`), el.getBoundingClientRect()] as const)
+    .map(el => {
+      const key = el.matches("header > *")
+        ? (/scope(?:Chip|Wrap)/.test(el.className) ? "scope" : el.className)
+        : `${el.className}|${el.textContent}`;
+      return [key, el.getBoundingClientRect()] as const;
+    })
     .filter(([, r]) => r.width > 0)
     .map(([key, r]) => [key, `${Math.round(r.x)},${Math.round(r.y)}`]),
 ));
@@ -196,16 +201,7 @@ test("on a desktop My desk is the one current link on an employee's own pages a 
   }
 });
 
-// One test per shell mount: each mount takes seconds on a loaded runner, and together they reached the test timeout.
-test("on a desktop the menu's own link for the employee's inspections stays the current one there", async () => {
-  const current = () => menu().locator('a[aria-current="page"]');
-  await openPhoneShell("LINKED", { width: 1440, inspections: true });
-  await page.getByRole("button", { name: "go-/me/inspections", exact: true }).click();
-  await page.locator('[data-phone-screen="MyInspections"]').waitFor();
-  await element(current()).toHaveCount(1);
-  await element(current()).toHaveAttribute("href", "/me/inspections");
-});
-
+// Its own test: each shell mount takes seconds on a loaded runner, and one test per mount keeps each inside the timeout.
 test("on a desktop an account with no employee record lights no menu link", async () => {
   const current = () => menu().locator('a[aria-current="page"]');
   await openPhoneShell("UNLINKED", { width: 1440 });

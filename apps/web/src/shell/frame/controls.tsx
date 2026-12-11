@@ -1,19 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut, Moon, Search, Sun, UserRound } from "lucide-react";
 import { logout, session } from "@console/api";
 import { t } from "@console/i18n";
 import { personName } from "../../reference/person/present";
-import { chunk } from "../../lib/chunk-guard";
 import { modHint } from "../../lib/mod-hint";
 import { useTheme } from "../theme";
-
-const NeedsMeMenu = lazy(() => chunk(import("../top-bar/needs-me")).then(m => ({ default: m.NeedsMeMenu })));
-
-export function NeedsMeSlot({ id }: { id: string }) {
-  return <Suspense fallback={null}><NeedsMeMenu id={id} /></Suspense>;
-}
 
 export function SearchTrigger({ onSearch }: { onSearch: () => void }) {
   return <button type="button" className="btn top__jump" onClick={onSearch} aria-keyshortcuts="Meta+K Control+K">

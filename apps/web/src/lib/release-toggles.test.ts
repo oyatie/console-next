@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 
 /** A fresh module (it reads the list once, on import) over a stubbed fetch. */
@@ -28,4 +31,31 @@ test("every failure leaves every toggle off: a 404 (an older server), garbage, a
     async () => Promise.reject(new TypeError("Failed to fetch")),
   ])
     expect((await load(fetch)).released("x")).toBe(false);
+});
+
+test("releaseTogglesReady stays false while the fetch is in flight and turns true once settled", async () => {
+  vi.resetModules();
+  let resolveFetch!: (res: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve; })));
+  const m = await import("./release-toggles");
+  expect(m.releaseTogglesReady()).toBe(false);
+  expect(m.released("integrity-findings")).toBe(false);
+  resolveFetch(Response.json({ enabled: ["integrity-findings"] }));
+  await m.releaseTogglesRead;
+  expect(m.releaseTogglesReady()).toBe(true);
+  expect(m.released("integrity-findings")).toBe(true);
+});
+
+test.each(["entity-scope-switcher", "integrity-findings", "access-analyzer"])("%s defaults to off and turns on when listed in /api/v1/release-toggles", async name => {
+  const off = await load(async () => Response.json({ enabled: [] }));
+  expect(off.released(name)).toBe(false);
+  function Probe({ useToggle }: { useToggle: (toggle: string) => boolean }) {
+    return createElement("span", null, useToggle(name) ? "on" : "off");
+  }
+  expect(renderToStaticMarkup(createElement(Probe, { useToggle: off.useReleaseToggle }))).toContain("off");
+
+  const on = await load(async () => Response.json({ enabled: [name] }));
+  expect(on.released(name)).toBe(true);
+  // Server snapshots always stay off; the client snapshot turns on once the list resolves.
+  expect(renderToStaticMarkup(createElement(Probe, { useToggle: on.useReleaseToggle }))).toContain("off");
 });

@@ -17,6 +17,7 @@ import {
   saeonApprovalsPage,
   saeonAttendanceSummary,
   saeonEmployeeFacets,
+  saeonFilterEmployees,
   saeonHeroPayslipDetail,
   saeonHeroPayslipDocs,
   saeonHeroScheduleMonth,
@@ -363,4 +364,21 @@ test("worklist, approval OC-2026-0418, attendance month, and Console payroll tot
     leave_used: 0,
   });
   expect(saeonHeroPayslipDetail("00000000-0000-4000-8950-999999999999")).toBeNull();
+});
+
+test("filtered facets count the rows the list returns, each group without its own filter", () => {
+  const entity = saeonUniverse.entities[0]!.id;
+  const query = (q: string) => new URLSearchParams(q);
+  // The roster's default reads keep the board's counts: the list read, and the review read's flags (they ignore the contract window).
+  expect(saeonEmployeeFacets(query("status=ACTIVE&status=ON_LEAVE"))).toEqual(saeonEmployeeFacets());
+  expect(saeonEmployeeFacets(query("status=ACTIVE&status=ON_LEAVE&contract_ending_before=2027-01-10")).review).toEqual(saeonEmployeeFacets().review);
+  for (const q of ["employment_type=CONTRACT", `legal_entity_id=${entity}`, "chosung=ㄱ&status=ACTIVE", "status=ON_LEAVE&employment_type=REGULAR"]) {
+    expect(saeonEmployeeFacets(query(q)).total, q).toBe(saeonFilterEmployees(query(q)).total);
+  }
+  const contract = saeonEmployeeFacets(query("employment_type=CONTRACT"));
+  expect(contract.status.map(s => s.value)).toEqual(["ACTIVE", "ON_LEAVE", "PRE_HIRE", "EXITED"]);
+  expect(contract.status.find(s => s.value === "ACTIVE")?.count).toBe(contract.total);
+  expect(contract.employment_type).toEqual([{ value: "CONTRACT", count: contract.total }]);
+  // The entity switcher ignores its own pick, so it keeps every entity's count.
+  expect(saeonEmployeeFacets(query(`legal_entity_id=${entity}`)).legal_entity).toEqual(saeonEmployeeFacets().legal_entity);
 });

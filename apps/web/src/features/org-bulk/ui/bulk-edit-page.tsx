@@ -3,15 +3,11 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { QueryState } from "../../../lib/react/query-state";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Card } from "../../../ui/card/card";
-import { ActionBar } from "../../../ui/action-bar/action-bar";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { EmptyState } from "../../../ui/empty-state";
-import { ExperienceSwitch } from "../../../ui/patterns/pattern-shell";
 import { Table } from "../../../ui/table";
 import { entitiesRef as entitiesQuery, kindsRef } from "../../../reference/entity/api";
 import { InsuranceSummary } from "../../../reference/entity/ui/insurance-summary";
@@ -19,7 +15,6 @@ import { kindName } from "../../../reference/entity/present";
 import type { EditRow } from "../domain/bulk-edit";
 import { BulkEditConsole } from "./bulk-edit-console";
 import { BulkEditSheet } from "./bulk-edit-sheet";
-import { BulkHead } from "./bulk-head";
 import s from "./bulk.module.css";
 import { entityName } from "../../../reference/entity/domain/names";
 
@@ -76,39 +71,14 @@ function BulkEditWorkspace() {
   const sheetOverlay = open ? <BulkEditSheet rows={rows} entities={new Set(rows.map((r) => r.entityId)).size} onClose={() => setOpen(false)} /> : null;
 
   return (
-    <ExperienceSwitch
-      baseline={() => (
-        <div className={s.frame}>
-          <BulkHead title={t("orgBulk.edit.pageTitle")} />
-          <QueryState q={q} layout="list" empty={() => all.length ? null : <div className={s.body}>{emptyView}</div>}>
-            {() => (
-              <>
-                <div className={s.body}>
-                  <div className={s.workplaces}>
-                    <Card title={t("orgBulk.edit.count", { count: all.length })} flush>
-                      {renderTable(false)}
-                    </Card>
-                  </div>
-                </div>
-                <ActionBar sticky actions={actionButtons} />
-                {sheetOverlay}
-              </>
-            )}
-          </QueryState>
-        </div>
-      )}
-    >
-      {() => (
-        <BulkEditConsole
-          q={q}
-          hasWorkplaces={all.length > 0}
-          countTitle={all.length ? t("orgBulk.edit.count", { count: all.length }) : undefined}
-          content={all.length > 0 ? <div className={s.workplaces}>{renderTable(false)}</div> : emptyView}
-          actions={actionButtons}
-          onSubmit={() => { if (rows.length) setOpen(true); }}
-          overlays={sheetOverlay}
-        />
-      )}
-    </ExperienceSwitch>
+    <BulkEditConsole
+      q={q}
+      hasWorkplaces={all.length > 0}
+      countTitle={all.length ? t("orgBulk.edit.count", { count: all.length }) : undefined}
+      content={all.length > 0 ? <div className={s.workplaces}>{renderTable(false)}</div> : emptyView}
+      actions={actionButtons}
+      onSubmit={() => { if (rows.length) setOpen(true); }}
+      overlays={sheetOverlay}
+    />
   );
 }

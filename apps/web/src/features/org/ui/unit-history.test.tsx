@@ -17,3 +17,31 @@ test("unit history puts scheduled actions above revisions in effective date orde
   expect(html).toContain("김인사");
   expect(html).toContain("예정");
 });
+
+test("unit history displays reactivated line after dissolved to active transition", () => {
+  type Rev = components["schemas"]["OrgUnitRevision"];
+  const rev = (version: number, effectiveFrom: string, status: Rev["status"]): Rev => ({
+    version,
+    effectiveFrom,
+    status,
+    name: "Quality Team",
+    parentId: "hq",
+    code: "QT-1",
+    headEmployeeId: null,
+    headName: null,
+    mergedInto: null,
+    actorId: "00000000-0000-0000-0000-000000000099",
+    actorName: "HR Admin",
+    createdAt: `2026-12-0${version}T09:00:00Z`,
+  });
+  const html = renderToStaticMarkup(
+    <UnitHistory
+      open
+      revisions={[rev(3, "2026-12-03", "ACTIVE"), rev(2, "2026-12-02", "DISSOLVED"), rev(1, "2026-12-01", "ACTIVE")]}
+      units={[]}
+    />,
+  );
+  expect(html).toContain("2026. 12. 03.");
+  expect(html).toContain("2026. 12. 02.");
+  expect(html.indexOf("2026. 12. 03.")).toBeLessThan(html.indexOf("2026. 12. 02."));
+});

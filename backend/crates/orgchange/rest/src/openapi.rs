@@ -20,6 +20,7 @@ const EXTERNAL_SCHEMAS: &[&str] = &[
     "ActorKind",
     "AddressSource",
     "AuditLastChange",
+    "BulkLifecycleBatchPage",
     "Date",
     "EndOffer",
     "ErrorBody",
@@ -430,12 +431,20 @@ const PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/v1/employees/lifecycle-events/bulk",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../openapi/paths/api__v1__employees__lifecycle-events__bulk.post.yaml"
-            ),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__lifecycle-events__bulk.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__employees__lifecycle-events__bulk.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/employees/lifecycle-events/bulk/jobs/{job_id}",

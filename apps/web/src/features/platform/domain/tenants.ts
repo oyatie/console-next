@@ -6,7 +6,6 @@ type OrgStatus = Org["status"];
 type GroupRole = components["schemas"]["PlatformGroupRole"];
 
 export type View = "active" | "suspended" | "archived" | "all";
-export const VIEWS: readonly View[] = ["active", "suspended", "archived", "all"];
 const STATUS_OF: Record<Exclude<View, "all">, OrgStatus> = { active: "ACTIVE", suspended: "SUSPENDED", archived: "ARCHIVED" };
 
 export const inView = (o: Pick<Org, "status">, v: View) => v === "all" || o.status === STATUS_OF[v];

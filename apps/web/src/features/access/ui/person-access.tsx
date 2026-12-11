@@ -1,26 +1,27 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
+import { readGroup } from "../../../lib/react/query-view";
+import { orgStructureRef } from "../../../reference/entity/api";
 import { personLabel, personName } from "../../../reference/person/present";
 import { PersonRef } from "../../../reference/person/ui/person-label";
-import { QueryState } from "../../../lib/react/query-state";
-import { readGroup } from "../../../lib/react/query-view";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
-import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
 import { Chip } from "../../../ui/chip";
 import { EmptyState } from "../../../ui/empty-state";
-import { orgStructureRef } from "../../../reference/entity/api";
+import { Crumbs } from "../../../ui/page-head/crumbs";
+import { RecordPattern } from "../../../ui/patterns/record";
+import { effectiveQuery, grantsQuery, type AccessEffectiveEntry, type AccessGrant } from "../api";
 import { LEVELS } from "../domain/grid";
 import type { OrgNode } from "../domain/scope";
-import { effectiveQuery, grantsQuery, type AccessEffectiveEntry, type AccessGrant } from "../api";
 import { domainText, levelText, periodText, scopeText, untilText } from "../present";
-import { AccessHead } from "./access-head";
+import { AccessNavTabs } from "./access-head";
 import { GrantChange, type ChangeMode } from "./grant-change";
 import { GrantSheet } from "./grant-sheet";
 import { EnforcementChip, PersonHead } from "./holder";
@@ -30,9 +31,8 @@ import { useReasons } from "./use-reasons";
 import s from "./access.module.css";
 
 /**
- * "what this person can do" (mockup M6, design §8.1): every domain the account reaches, at which levels, over what, and the
- * grant behind it (role, who granted it and when, until when, why); then the domains it does not reach. One state shared by
- * every row is said once in the head.
+ * Effective capabilities for one account: every domain reached, at which levels, over what scope,
+ * and the grant behind it, followed by domains not reached.
  */
 function CanDo({ entries, order, grants, roots }: { entries: AccessEffectiveEntry[]; order: string[]; grants: readonly AccessGrant[]; roots: readonly OrgNode[] }) {
   const ctx = useAccessContext();
@@ -67,8 +67,7 @@ function CanDo({ entries, order, grants, roots }: { entries: AccessEffectiveEntr
                       <span>{scopeText(roots, r.scope)}</span>
                       {states.size > 1 && <EnforcementChip e={r.enforcement} />}
                     </div>
-                    <span className={s.src}>{source(r)}</span>
-                    {/* AX-5: what this line does not reach over a scope narrower than the tenant, as the server says. */}
+                    <div className={s.src}>{source(r)}</div>
                     {r.caveats.length > 0 && <span className={s.src}>{r.caveats.map((c) => codeText(`accessCodes.caveat.${c}`, c)).join(" · ")}</span>}
                   </div>
                 );
@@ -82,7 +81,7 @@ function CanDo({ entries, order, grants, roots }: { entries: AccessEffectiveEntr
   );
 }
 
-/** effective access by person (mockup M6): what one account may do and the grants behind it, with grant, end change and revoke in place. */
+/** Effective access by person: what one account may do and the grants behind it, with grant, period change, and revoke in place. */
 export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
   accountId: string;
   /** The grant sheet is open exactly while the link says so, so back, forward and a shared link agree with the screen. */
@@ -101,23 +100,42 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
   const order = ctx.cat.data?.domains.map((d) => d.domain) ?? [];
   const roots = (tree.data?.entities ?? []) as OrgNode[];
   const held = grants.data?.items ?? [];
-  const one = eff.data && new Set(eff.data.entries.map((e) => e.enforcement)).size === 1 ? eff.data.entries[0]?.enforcement : undefined;
+  const e = eff.data;
+  const one = e && new Set(e.entries.map((entry) => entry.enforcement)).size === 1 ? e.entries[0]?.enforcement : undefined;
   const pageRead = readGroup([eff, grants]);
+
   return (
-    <div className="page" data-access-page="">
-      <AccessHead failed={Boolean(pageRead.error)} />
-<QueryState q={pageRead} back={{ to: "/access/grants", label: t("access.nav.grants") }} layout="record">{() => {
-      const e = eff.data!;
-      return <>      <>
-      <div className={s.titleRow} data-access-subhead="">
-        <Link to="/access/grants" className={buttonClass("ghost")}><ChevronLeft size={16} aria-hidden />{t("access.nav.grants")}</Link>
-        {account ? <PersonHead a={account} ops={Boolean(account.is_tenant_ops) || Boolean(ctx.opsIds?.has(account.id))} details={!account.employee_id} title={<h2 className={s.personTitle}>{name}</h2>} /> : <h2 className="page__title">{t("access.person.title")}</h2>}
-        {account && <PersonRef account={account} wrap />}
-        <div className="grow" />
-        {account && !e.is_ops && <Button variant="primary" onClick={() => onGrant(true)}><Plus size={16} aria-hidden />{t("access.grant.title")}</Button>}
-      </div>
-      {done && <Banner live="polite">{done}{operationId && <p><Link to="/requests/$id" params={{ id: operationId }}>{t("requestOutcome.open")}</Link></p>}</Banner>}
-        <div className={s.editor} data-access-split="">
+    <RecordPattern
+      q={pageRead}
+      tabs={<AccessNavTabs failed={Boolean(pageRead.error)} />}
+      back={{ to: "/access/grants", label: t("access.nav.grants") }}
+      head={{
+        title: t("access.person.title"),
+        recordTitle: name ?? t("access.person.title"),
+        crumbs: <Crumbs items={[<Link key="grants" to="/access/grants">{t("access.nav.grants")}</Link>]} current={name ?? t("access.person.title")} />,
+        primary: account && e && !e.is_ops ? {
+          id: "grant-person",
+          label: t("access.grant.title"),
+          icon: <Plus size={16} aria-hidden />,
+          onAction: () => onGrant(true),
+        } : undefined,
+      }}
+      strip={
+        account ? (
+          <div className={s.titleRow}>
+            <PersonHead
+              a={account}
+              ops={Boolean(account.is_tenant_ops) || Boolean(ctx.opsIds?.has(account.id))}
+              details={!account.employee_id}
+              title={<strong className={s.personTitle}>{name}</strong>}
+            />
+            <PersonRef account={account} wrap />
+          </div>
+        ) : undefined
+      }
+      notes={done && <Banner live="polite">{done}{operationId && <p><Link to="/requests/$id" params={{ id: operationId }}>{t("requestOutcome.open")}</Link></p>}</Banner>}
+      sections={
+        e ? (
           <Card
             title={name ? t("access.person.can", { name }) : t("access.person.title")}
             meta={one === "PREPARED" ? <Chip tone="info">{t("access.person.fromGoLive")}</Chip> : one && one !== "ENFORCED" && <EnforcementChip e={one} />}
@@ -127,35 +145,44 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
               : e.entries.length ? <CanDo entries={e.entries} order={order} grants={held} roots={roots} />
               : <EmptyState title={t("access.person.none", { name: name ?? t("people.label.unnamed") })} reason={t(e.phase === "SETUP" ? "access.person.none.setup" : "access.person.none.reason")} />}
           </Card>
-          {e.is_ops ? <OpsUsageCard /> : (
-          <Card title={t("access.grants.count", { count: held.length })} flush>
-            {held.length ? (
-              <ul className={s.held}>
-                {held.map((g) => (
-                  <li key={g.id}>
-                    <div className={s.stack}>
-                      <strong>{g.role_name_ko}</strong>
-                      <div className={s.src}>{scopeText(roots, g.scope)} · {periodText(g)}</div>
-                    </div>
-                    <div className={s.actions}>
-                      <Button variant="ghost" aria-label={t("access.change.end.label", { name: personName(g.account_display_name), role: g.role_name_ko })} onClick={() => setChanging({ g, mode: "end" })}>{t("access.change.mode.end")}</Button>
-                      <Button variant="ghost-danger" aria-label={t("access.change.revoke.label", { name: personName(g.account_display_name), role: g.role_name_ko })} onClick={() => setChanging({ g, mode: "revoke" })}>{t("access.change.mode.revoke")}</Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState title={t("access.grants.none")} reason={t("access.person.grants.none")} />
-            )}
-          </Card>
+        ) : null
+      }
+      spine={
+        e ? (
+          e.is_ops ? (
+            <OpsUsageCard />
+          ) : (
+            <Card title={t("access.grants.count", { count: held.length })} flush>
+              {held.length ? (
+                <ul className={s.held}>
+                  {held.map((g) => (
+                    <li key={g.id}>
+                      <div className={s.stack}>
+                        <strong>{g.role_name_ko}</strong>
+                        <div className={s.src}>{scopeText(roots, g.scope)} · {periodText(g)}</div>
+                      </div>
+                      <div className={s.actions}>
+                        <Button variant="ghost" aria-label={t("access.change.end.label", { name: personName(g.account_display_name), role: g.role_name_ko })} onClick={() => setChanging({ g, mode: "end" })}>{t("access.change.mode.end")}</Button>
+                        <Button variant="ghost-danger" aria-label={t("access.change.revoke.label", { name: personName(g.account_display_name), role: g.role_name_ko })} onClick={() => setChanging({ g, mode: "revoke" })}>{t("access.change.mode.revoke")}</Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState title={t("access.grants.none")} reason={t("access.person.grants.none")} />
+              )}
+            </Card>
+          )
+        ) : undefined
+      }
+      overlays={
+        <>
+          {granting && account && e && !e.is_ops && ctx.cat.data && ctx.rolesLoaded && (
+            <GrantSheet account={account} me={ctx.me} ops={ctx.ops} opsIds={ctx.opsIds} cat={ctx.cat.data} roles={ctx.roles} setup={ctx.setup} onClose={() => onGrant(false)} onGranted={(m, _made, id) => (onGrant(false), setDone(m), setOperationId(id))} />
           )}
-        </div>
-      {granting && account && !eff.data!.is_ops && ctx.cat.data && ctx.rolesLoaded && (
-        <GrantSheet account={account} me={ctx.me} ops={ctx.ops} opsIds={ctx.opsIds} cat={ctx.cat.data} roles={ctx.roles} setup={ctx.setup} onClose={() => onGrant(false)} onGranted={(m, _made, id) => (onGrant(false), setDone(m), setOperationId(id))} />
-      )}
-      <GrantChange key={changing ? `${changing.g.id}:${changing.mode}` : "none"} grant={changing?.g ?? null} mode={changing?.mode} onClose={() => setChanging(null)} onDone={(m) => (setChanging(null), setDone(m), setOperationId(undefined))} />
-      </>
-    </>; }}</QueryState>
-    </div>
+          <GrantChange key={changing ? `${changing.g.id}:${changing.mode}` : "none"} grant={changing?.g ?? null} mode={changing?.mode} onClose={() => setChanging(null)} onDone={(m) => (setChanging(null), setDone(m), setOperationId(undefined))} />
+        </>
+      }
+    />
   );
 }

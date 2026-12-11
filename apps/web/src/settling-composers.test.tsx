@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { LegalEntity } from "@console/api/pending";
@@ -16,15 +16,15 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
   if (!(at in state.slots)) state.slots[at] = typeof initial === "function" ? initial() : initial;
   return [state.slots[at], (next: unknown) => { state.slots[at] = typeof next === "function" ? next(state.slots[at]) : next; }];
 } }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { delete: { allowed: state.erase } } }) }));
-vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useSearch: () => ({ ids: "dept" }) }), useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { delete: { allowed: state.erase } }, isFetchedAfterMount: true, isError: false, isFetching: false }) }));
+vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useSearch: () => ({ ids: "dept" }) }), useNavigate: () => vi.fn(), Link: () => null }));
 vi.mock("./lib/react/command", () => ({ useCommand: () => ({ isPending: state.pending, mutate: () => { state.pending = true; } }) }));
 vi.mock("./reference/org/ui/use-structure", () => ({ useStructure: () => ({ setup: true, tenant: "Company", places: state.places, units: { data: { draftableIds: [...state.places.keys()] } }, q: { status: "success", fetchStatus: "idle", data: {} } }) }));
 vi.mock("./reference/entity/ui/use-ei-unit", () => ({ useEiUnit: () => ({}) }));
 vi.mock("./features/org/ui/use-govern", () => ({ useGovern: () => ({ g: { date: "2026-11-04" }, missing: [] }), useGovernSubmit: () => ({ isPending: false }) }));
 vi.mock("./features/org/domain/bulk-move", () => ({ bulkPlan: () => ({ totals: { units: 1, members: 0, siteChanged: 0 }, items: { moves: 1, renames: 0 }, setupOps: () => [], unresolved: 0 }) }));
 vi.mock("./ui/composer/composer", () => ({ Composer: ({ children, onSubmit }: { children: ReactNode; onSubmit?: () => void }) => { state.submit = onSubmit; return <div>{children}</div>; } }));
-vi.mock("./ui/button/button", () => ({ Button: () => null }));
+vi.mock("./ui/button/button", () => ({ Button: ({ variant, onClick }: { variant?: string; onClick?: () => void }) => { if (variant === "primary" && onClick) state.submit = onClick; return null; } }));
 vi.mock("./lib/react/query-state", () => ({ QueryState: ({ children }: { children: () => ReactNode }) => children() }));
 vi.mock("./features/org/ui/target-tree", () => ({ TargetTree: ({ onChange }: { onChange: (id: string) => void }) => { state.pick = onChange; return <output data-state="target" />; } }));
 vi.mock("./features/org/ui/mini-tree", () => ({ MiniTree: () => null, TreeLegend: () => null }));
@@ -38,7 +38,11 @@ vi.mock("./ui/address-field/address-field", () => ({ AddressField: () => null })
 vi.mock("./features/entity/ui/workplace-registration-choice", () => ({ RegistrationChoice: () => null }));
 vi.mock("./features/entity/ui/workplace-statutory-choices", () => ({ StatutoryChoices: () => null }));
 vi.mock("./features/entity/ui/use-workplace-create", () => ({ useWorkplaceCreate: () => ({ w: { name: "New", isAbstract: true }, mode: "NOT_REQUIRED", save: { isPending: state.pending }, missing: {}, problems: {} }) }));
-beforeAll(() => loadCatalog("ko"));
+beforeAll(async () => {
+  await loadCatalog("ko");
+  const stream = await renderToReadableStream(<BulkMovePage />);
+  await stream.allReady;
+});
 beforeEach(() => { state.slots = []; state.cursor = 0; state.pending = false; state.erase = true; });
 const render = (element: ReactNode) => { state.cursor = 0; return renderToStaticMarkup(element); };
 

@@ -90,7 +90,7 @@ impl RestError {
         }
         let message = e.message();
         let code = match &e {
-            PgOrgChangeError::Domain(k) => k.code,
+            PgOrgChangeError::Domain(k) | PgOrgChangeError::Frozen(k) => k.code,
             _ => None,
         };
         if let PgOrgChangeError::PreflightBlocked(codes) = e {
@@ -152,5 +152,23 @@ mod tests {
         ));
         assert_eq!(invalid.status, StatusCode::UNAUTHORIZED);
         assert_eq!(invalid.code, "step_up_failed");
+    }
+
+    #[test]
+    fn freeze_window_refusal_emits_structured_code() {
+        let frozen = RestError::store(PgOrgChangeError::Frozen(
+            KernelError::conflict("period closed")
+                .with_code(console_orgchange_domain::EFFECTIVE_DATE_FROZEN),
+        ));
+        assert_eq!(frozen.status, StatusCode::CONFLICT);
+        assert_eq!(frozen.code, "effective_date_frozen");
+    }
+
+    #[test]
+    fn stale_draft_version_returns_conflict_with_current_version() {
+        let stale = RestError::store(PgOrgChangeError::StaleVersion("v2".into()));
+        assert_eq!(stale.status, StatusCode::CONFLICT);
+        assert_eq!(stale.code, "lifecycle.refuse.stale_version");
+        assert_eq!(stale.current_version.as_deref(), Some("v2"));
     }
 }

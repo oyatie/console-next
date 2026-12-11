@@ -6,7 +6,7 @@ description: >-
   Requires `employee_directory_manage` in the target `branch_id`. Delivers
   a receipt-gated refusal-to-accept-work notice into the target's personal inbox and records
   the push. Same engine-binding semantics as promotions. Idempotent per
-  target.
+  (target, track, leave_period_end).
 security:
 - bearerAuth: []
 requestBody:
@@ -26,3 +26,9 @@ responses:
     $ref: '#/components/responses/Unauthorized'
   '403':
     $ref: '#/components/responses/Forbidden'
+  '409':
+    description: Conflict (`leave.promotion.period_slot_occupied`) when the refusal or prerequisite promotion slot is already recorded for a different leave period.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

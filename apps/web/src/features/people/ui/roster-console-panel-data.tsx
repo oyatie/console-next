@@ -13,7 +13,7 @@ import type { Card } from "./use-card";
 import s from "./roster.module.css";
 
 type Detail = components["schemas"]["EmployeeDetail"];
-type CardData = Pick<Card, "readable" | "register" | "personal">;
+type CardData = Pick<Card, "readable" | "register" | "personal"> & Partial<Pick<Card, "rosterFields">>;
 type AttMonth = paths["/api/v1/attendance/people/{employee_id}/month"]["get"]["responses"]["200"]["content"]["application/json"];
 type PayDraft = paths["/api/v1/payroll/employees/{employeeId}/payslip-draft"]["get"]["responses"]["200"]["content"]["application/json"];
 type PanelItem = { key: string; label: string; value: ReactNode };
@@ -36,6 +36,17 @@ export function buildPanelBasicItems(opts: {
   const span = e.hire_date ? serviceSpan(e.hire_date, today) : null;
   const r = c.register.data;
   const p = c.personal.data;
+  const customItems = c.rosterFields?.data?.items ?? [];
+  const customFor = (section: "PERSONAL" | "JOB"): PanelItem[] =>
+    customItems
+      .filter((item) => item.section === section)
+      .flatMap((item) => {
+        const text =
+          item.value_type === "CHOICE"
+            ? (item.value_choice_label ?? item.choices.find((ch) => ch.id === item.value_choice_id)?.label)
+            : item.value_text;
+        return text ? [{ key: `rf:${item.field_id}`, label: item.label, value: <bdi>{text}</bdi> }] : [];
+      });
 
   const employmentItems: PanelItem[] = [
     {
@@ -52,6 +63,7 @@ export function buildPanelBasicItems(opts: {
     },
     ...(gradeRole ? [{ key: "gradeRole", label: t("people.field.jobPosition"), value: gradeRole }] : []),
     ...(e.worksite_name ? [{ key: "workPattern", label: t("people.panel.workPattern"), value: e.worksite_name }] : []),
+    ...customFor("JOB"),
   ];
 
   const personalItems: PanelItem[] = [
@@ -77,6 +89,7 @@ export function buildPanelBasicItems(opts: {
         ]
       : []),
     ...(p?.nationality || r?.sex ? [{ key: "natSex", label: t("empCard.f.nationality"), value: [p?.nationality, r?.sex ? t(SEX_LABEL[r.sex]) : null].filter(Boolean).join(MID_DOT) }] : []),
+    ...customFor("PERSONAL"),
   ];
 
   return { employmentItems, personalItems };

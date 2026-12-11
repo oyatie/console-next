@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useContext, useState, type ReactNode } from "react";
-import { useActiveExperienceId } from "../../experience/dom";
 import type { ReadBack } from "../../lib/react/denied";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView, type ReadState } from "../../lib/react/query-view";
@@ -55,13 +54,11 @@ export type PatternBaseProps = {
   own?: (code: string) => string | undefined;
   /** Optional explanation rendered when the record has been deleted (`404`). */
   removed?: string;
-  /** Temporary Classic (`baseline`) fallback renderer kept until Phase 7. */
-  baseline?: () => ReactNode;
 };
 
 /**
  * Shared frame orchestrating `PageScope`, `PageHeadingLevel`, `PagePhoneHeader`, `PageReadGate`, `QueryState`,
- * `data-detail` gating via `queryView(q)`, `useScreenStatusBar`, and `baseline` fallback across `P3`–`P7`, `P12`–`P13`.
+ * `data-detail` gating via `queryView(q)`, and `useScreenStatusBar` across `P3`–`P7`, `P12`–`P13`.
  */
 export function PatternShell({
   pattern,
@@ -81,7 +78,6 @@ export function PatternShell({
   back,
   own,
   removed,
-  baseline,
   children,
 }: {
   pattern: PatternId;
@@ -105,11 +101,8 @@ export function PatternShell({
   back?: ReadBack;
   own?: (code: string) => string | undefined;
   removed?: string;
-  baseline?: () => ReactNode;
   children: () => ReactNode;
 }) {
-  const experience = useActiveExperienceId();
-  const useBaselineFallback = Boolean(baseline && experience === "baseline");
   const scope = useContext(PageScope);
   const level = useContext(PageHeadingLevel);
   const { shellOwnsH1 } = useContext(PagePhoneHeader);
@@ -120,12 +113,10 @@ export function PatternShell({
   if (view === "ready" && !q.isPlaceholderData && latchedRefusal) setLatchedRefusal(null);
   const verified = view === "ready" && !q.isPlaceholderData;
   const withheld = refused || Boolean(latchedRefusal && !verified);
-  useScreenStatusBar(useBaselineFallback || withheld || q.isPlaceholderData ? null : statusSegments);
+  useScreenStatusBar(withheld || q.isPlaceholderData ? null : statusSegments);
   // A read started after a failure is "loading" again; the toolbar that started it (and its focus) stays.
   const [answered, setAnswered] = useState(false);
   if (view !== "loading" && !answered) setAnswered(true);
-
-  if (useBaselineFallback && baseline) return <>{baseline()}</>;
 
   const secondary = scope.embedded || level === 2;
   const Root = scope.landmark || secondary ? "div" : "main";
@@ -210,10 +201,4 @@ export function PatternShell({
       </Root>
     </PageScope>
   );
-}
-
-/** Branches a route or feature screen on the active experience without letting feature modules import `experience/dom`. */
-export function ExperienceSwitch({ baseline, children }: { baseline: () => ReactNode; children: () => ReactNode }) {
-  const experience = useActiveExperienceId();
-  return <>{experience === "baseline" ? baseline() : children()}</>;
 }

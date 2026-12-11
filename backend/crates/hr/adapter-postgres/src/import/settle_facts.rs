@@ -211,7 +211,10 @@ pub async fn record_import_facts(
             if first_sex(tx, (org, actor, run, *employee), person).await? {
                 recorded.ledgered += 1;
             }
-            if person["workplace_id"].is_string() && person["status"] != "EXITED" {
+            if person["workplace_id"].is_string()
+                && person["status"] != "EXITED"
+                && person["hire_date"].is_string()
+            {
                 placing.push((*employee, person));
             }
             continue;

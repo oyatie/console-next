@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - me
+operationId: createActionInboxItemComment
+summary: Append a comment to an action inbox item
+description: Records an append-only comment on an item resolved through the caller's own action inbox access scope.
+security:
+- bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  description: The item id as served by GET /api/v1/me/action-inbox (kind:uuid).
+  schema:
+    type: string
+- name: Idempotency-Key
+  in: header
+  required: false
+  description: Optional idempotency key deduplicating comment submission retries.
+  schema:
+    type: string
+    minLength: 1
+    maxLength: 128
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/CreateActionInboxCommentRequest'
+responses:
+  '200':
+    description: Existing comment returned on idempotent replay.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ActionInboxComment'
+  '201':
+    description: Comment recorded.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ActionInboxComment'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/Conflict'
+  '422':
+    $ref: '#/components/responses/ValidationError'
+  '503':
+    $ref: '#/components/responses/ServiceUnavailable'

@@ -182,27 +182,44 @@ fn a_row_without_a_number_waits_for_the_operator_when_a_namesake_exists() {
 }
 
 #[test]
-fn a_new_person_needs_a_date_and_one_unit() {
+fn a_new_person_without_hire_date_is_admitted_with_data_health_flag() {
     let world = World::new(vec![]);
     let mut undated = row("a", Some("E-1"), "김일");
     undated.hire_date = None;
+    let mut undated_pre_hire = row("p", Some("E-9"), "PreHire");
+    undated_pre_hire.hire_date = None;
+    let pre_hire_label: String = [0xC785u32, 0xC0AC, 0xC608, 0xC815]
+        .into_iter()
+        .filter_map(char::from_u32)
+        .collect();
+    undated_pre_hire.status = Some(pre_hire_label);
+    undated_pre_hire.rrn_hmac = Some("rrn-prehire".into());
     let mut garbled = row("b", Some("E-2"), "김이");
     garbled.hire_date = Some("내년 봄".into());
     let mut elsewhere = row("c", Some("E-3"), "김삼");
     elsewhere.org_unit = Some("없는팀".into());
     let plan = world.plan(
-        &[undated, garbled, elsewhere.clone()],
+        &[undated, undated_pre_hire, garbled, elsewhere.clone()],
         &Decisions::default(),
     );
-    assert_eq!(plan[0].refusal_code, Some("hire_date_required"));
+    assert_eq!(plan[0].outcome, "insert");
+    let admitted = plan[0].new_person.as_ref().unwrap();
+    assert_eq!(admitted.hire_date, None);
+    assert_eq!(admitted.status, "ACTIVE");
+    assert_eq!(admitted.data_health_flags, vec!["missing_hire_date"]);
+    assert_eq!(plan[1].outcome, "insert");
+    let pre_hire = plan[1].new_person.as_ref().unwrap();
+    assert_eq!(pre_hire.hire_date, None);
+    assert_eq!(pre_hire.status, "PRE_HIRE");
+    assert_eq!(pre_hire.data_health_flags, vec!["missing_hire_date"]);
     assert_eq!(
-        (plan[1].refusal_code, plan[1].refusal_field),
+        (plan[2].refusal_code, plan[2].refusal_field),
         (Some("invalid_date"), Some("hire_date"))
     );
     // An unknown unit is no question that blocks apply: unplaced, name kept.
-    let unplaced = plan[2].new_person.as_ref().unwrap();
+    let unplaced = plan[3].new_person.as_ref().unwrap();
     assert_eq!(
-        (plan[2].outcome, plan[2].unit_name.as_deref()),
+        (plan[3].outcome, plan[3].unit_name.as_deref()),
         ("insert", Some("없는팀"))
     );
     assert_eq!(
@@ -233,6 +250,24 @@ fn future_and_former_people_get_their_status() {
     world.former_load_open = false;
     let plan = world.plan(&[former], &Decisions::default());
     assert_eq!(plan[0].refusal_code, Some("former_load_closed"));
+}
+
+#[test]
+fn a_former_employee_without_a_hire_date_is_refused_at_the_dry_run() {
+    let world = World::new(vec![]);
+    let mut undated_former = row("f", Some("E-8"), "Kim Jeon");
+    undated_former.hire_date = None;
+    undated_former.exit_date = Some("2025-12-31".into());
+    let mut stated_former = undated_former.clone();
+    stated_former.source_key = "g".into();
+    stated_former.employee_number = Some("E-7".into());
+    stated_former.status = Some("EXITED".into());
+    for former in world.plan(&[undated_former, stated_former], &Decisions::default()) {
+        assert_eq!(
+            (former.refusal_code, former.refusal_field),
+            (Some("hire_date_required"), Some("hire_date"))
+        );
+    }
 }
 
 #[test]

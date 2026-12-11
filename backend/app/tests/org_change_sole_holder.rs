@@ -29,6 +29,7 @@ use support::*;
 async fn each_step_persists_its_bound_exception_notices_and_configured_review(pool: PgPool) {
     for phase in ["SETUP", "OPERATING"] {
         let mut w = world(&pool).await;
+        enroll_integrity(&pool, w.org).await;
         sqlx::query("INSERT INTO tenant_phase(org_id,phase) VALUES($1,$2) ON CONFLICT(org_id) DO UPDATE SET phase=$2")
         .bind(w.org.as_uuid()).bind(phase).execute(&pool).await.unwrap();
         let recipient = seed_active_user(&pool, *w.org.as_uuid(), "EXECUTIVE", "reviewer").await;
@@ -74,8 +75,8 @@ async fn each_step_persists_its_bound_exception_notices_and_configured_review(po
             assert_eq!(notice.1["type"], "object");
             assert_eq!(notice.1["kind"], "org_change");
         }
-        let counts:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM governed_exceptions WHERE org_id=$1),(SELECT count(*) FROM notifications WHERE org_id=$1),(SELECT count(*) FROM step_up_assertions WHERE org_id=$1)").bind(w.org.as_uuid()).fetch_one(&pool).await.unwrap();
-        assert_eq!(counts, (4, 4, 4));
+        let counts:(i64,i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM governed_exceptions WHERE org_id=$1),(SELECT count(*) FROM notifications WHERE org_id=$1),(SELECT count(*) FROM step_up_assertions WHERE org_id=$1),(SELECT count(*) FROM governance_findings WHERE org_id=$1 AND detector_id='anomaly.self_approval' AND entity_type='org_change_approval_step' AND subject_user_id=$2 AND status='OPEN')").bind(w.org.as_uuid()).bind(w.actor.as_uuid()).fetch_one(&pool).await.unwrap();
+        assert_eq!(counts, (4, 4, 4, 4));
     }
 }
 

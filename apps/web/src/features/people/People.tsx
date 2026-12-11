@@ -5,9 +5,9 @@ import { t } from "@console/i18n";
 import { QueryState } from "../../lib/react/query-state";
 import { queryView } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
-import { ExperienceSwitch } from "../../ui/patterns/pattern-shell";
 import { ApiError, authzQuery, granted, myAccessQuery } from "../../reference/authz/api";
-import { PeopleHead, type PeopleView } from "./ui/people-head";
+import { useReleaseToggle } from "../../lib/release-toggles";
+import { PeopleHead } from "./ui/people-head";
 import { RosterPage } from "./ui/roster-page";
 import s from "./ui/roster.module.css";
 import { PEOPLE_TABS, type PeopleTab } from "./domain/people-tabs";
@@ -15,13 +15,17 @@ import type { ExitFilter } from "./api";
 import { useTabSearch } from "../../lib/react/use-tab-search";
 import { Page } from "../../ui/page/page";
 import { PageTabs } from "../../ui/tabs/page-tabs";
+import { PeoplePageTabs } from "./ui/people-page-tabs";
 import { ReadSkeleton } from "../../ui/skeleton/skeleton";
 import { AccessGate } from "../../reference/authz/ui/access-gate";
 import { accessRefusal, type AccessRequirement } from "../../reference/authz/domain/access";
 
+type PeopleView = "employees" | "accounts";
+
 const AppointmentsContent = lazy(() => import("./ui/appointments-content").then(module => ({ default: module.AppointmentsContent })));
 const ExitCaseListContent = lazy(() => import("./ui/exit-list").then(module => ({ default: module.ExitCaseListContent })));
 const Accounts = lazy(() => import("./Accounts").then(module => ({ default: module.Accounts })));
+const AccountsConsole = lazy(() => import("./ui/accounts-console").then(module => ({ default: module.AccountsConsole })));
 const UnplacedRoster = lazy(() => import("./ui/unplaced-roster").then(module => ({ default: module.UnplacedRoster })));
 
 /**
@@ -29,7 +33,23 @@ const UnplacedRoster = lazy(() => import("./ui/unplaced-roster").then(module => 
  * nothing = current staff; `review`: comma-joined attention chips, see domain/roster.ts). The search term (a
  * person's name or number) stays out of the URL and so out of history. `bulk=paste` opens the bulk sheet from a paste.
  */
-export type PeopleSearch = { tab?: PeopleTab; exitStatus?: ExitFilter; placement?: "unplaced"; sel?: string; sel2?: string; view?: PeopleView; unit?: string; ids?: string; status?: string; sort?: string; review?: string; bulk?: "paste"; export?: "register" };
+export type PeopleSearch = {
+  tab?: PeopleTab;
+  exitStatus?: ExitFilter;
+  placement?: "unplaced";
+  sel?: string;
+  sel2?: string;
+  view?: PeopleView;
+  unit?: string;
+  ids?: string;
+  status?: string;
+  sort?: string;
+  review?: string;
+  inProbation?: boolean;
+  addressMissing?: boolean;
+  bulk?: "paste";
+  export?: "register";
+};
 
 const route = getRouteApi("/app/people");
 
@@ -38,7 +58,8 @@ export function People() {
   const { exitStatus, view } = route.useSearch();
   const { peopleAccess } = route.useRouteContext();
   const navigate = route.useNavigate();
-  const baselinePage = (
+  const accountsD = useReleaseToggle("people-accounts-d");
+  const accountsPage = (
     <Page floorplan="P-01" head={{ title: t("roster.head.title"), titleId: "people-title" }}>
       <PageTabs {...tabs} label={t("roster.head.title")} items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}>
         {selected => (
@@ -52,42 +73,30 @@ export function People() {
     </Page>
   );
   const currentTab: PeopleTab = tabs.selected === "appointments" || tabs.selected === "exits" ? tabs.selected : "roster";
-  const pageTabs = (
-    <PageTabs
-      {...tabs}
-      label={t("roster.head.title")}
-      items={PEOPLE_TABS.map(({ id }) => ({ id, label: t(`roster.page.${id}`) }))}
-    />
-  );
+  const pageTabs = <PeoplePageTabs current={currentTab} onRoute="/people" />;
 
-  return (
-    <ExperienceSwitch baseline={() => baselinePage}>
-      {() =>
-        currentTab === "roster" && view === "accounts" ? (
-          baselinePage
-        ) : (
-          <div className={s.tabHost} data-page-view={currentTab}>
-            <Suspense fallback={<ReadSkeleton layout="list" />}>
-              {currentTab === "roster" && (
-                <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
-                  <PeopleDirectory tabs={pageTabs} />
-                </ConsoleTabGate>
-              )}
-              {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} />}
-              {currentTab === "exits" && (
-                <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
-                  <ExitCaseListContent
-                    tabs={pageTabs}
-                    status={exitStatus}
-                    onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
-                  />
-                </ConsoleTabGate>
-              )}
-            </Suspense>
-          </div>
-        )
-      }
-    </ExperienceSwitch>
+  return currentTab === "roster" && view === "accounts" && !accountsD ? (
+    accountsPage
+  ) : (
+    <div className={s.tabHost} data-page-view={currentTab}>
+      <Suspense fallback={<ReadSkeleton layout="list" />}>
+        {currentTab === "roster" && (
+          <ConsoleTabGate tabs={pageTabs} need={peopleAccess.roster}>
+            <PeopleDirectory tabs={pageTabs} />
+          </ConsoleTabGate>
+        )}
+        {currentTab === "appointments" && <AppointmentsContent tabs={pageTabs} routePath="/people" />}
+        {currentTab === "exits" && (
+          <ConsoleTabGate tabs={pageTabs} need={peopleAccess.exits}>
+            <ExitCaseListContent
+              tabs={pageTabs}
+              status={exitStatus}
+              onStatus={status => void navigate({ search: previous => ({ ...previous, exitStatus: status }), replace: true })}
+            />
+          </ConsoleTabGate>
+        )}
+      </Suspense>
+    </div>
   );
 }
 
@@ -112,6 +121,7 @@ function ConsoleTabGate({ tabs, need, children }: { tabs: ReactNode; need: Acces
 export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
   const { view: asked, sel } = route.useSearch();
   const navigate = route.useNavigate();
+  const accountsD = useReleaseToggle("people-accounts-d");
   const authz = useQuery(authzQuery);
   const can = granted(authz.data?.capabilities);
   // BW-22: a full directory read on any branches lists that reader's branches; a user manager without one has the
@@ -123,7 +133,8 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
   const head = (actions?: ReactNode, available = true) => <PeopleHead view={view} directory={directory && available} onView={onView}>{actions}</PeopleHead>;
   // Not before the permissions land (a fresh load): the roster's select column and its commands would appear
   // after its rows and push every column aside.
-  const denied = authz.isSuccess && !directory && !can("user_manage");
+  const canManageUsers = can("user_manage");
+  const denied = authz.isSuccess && !directory && !canManageUsers;
   const state = denied ? { ...authz, error: new ApiError(403, "access_denied", "", [], undefined, false) } : authz;
   return (
     <>
@@ -137,6 +148,7 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
         </div>
       );
       if (view === "employees") return <Directory manage={can("employee_directory_manage", "all")} scoped={scoped} switcher={switcher} tabs={tabs} />;
+      if (accountsD) return <AccountsConsole tabs={tabs} switcher={switcher} sel={sel} admin={canManageUsers} />;
       return <div className="page"><Accounts head={(available, search) => head(search, available)} sel={sel} /></div>;
       }}</QueryState>
     </>

@@ -1,102 +1,68 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Building, Building2, ClipboardCheck, Clock, FileText, Home, KeyRound, ListChecks, ScrollText, Settings, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { Bell, Building, Building2, ClipboardCheck, Clock, Home, KeyRound, ScrollText, Settings, ShieldCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { StaticDataRouteOption } from "@tanstack/react-router";
 import type { MessageId } from "@console/i18n";
 import type { AllPaths } from "@console/api/pending";
 import type { AccessEffective } from "../reference/authz/api";
 import { accessRefusal, type ServedCapability } from "../reference/authz/domain/access";
-import { SETTINGS_VIEWS } from "./settings-views";
+import { released } from "../lib/release-toggles";
+import { SETTINGS_NAV_VIEWS } from "./settings-views";
 import { APPROVALS_MODULE, moduleReady, PAYROLL_MODULE } from "../reference/onboarding/domain/modules";
 
 type Modules = AllPaths["/api/v1/onboarding/modules"]["get"]["responses"][200]["content"]["application/json"];
 type NavCountKey = "inbox" | "approvals";
-export type NavLink = { to: string; label: MessageId; icon: LucideIcon; countKey?: NavCountKey; module?: Modules[number]["key"]; requireReadiness?: boolean; supportApproval?: boolean; views?: readonly { to: string }[] };
+export type NavLink = { to: string; label: MessageId; icon: LucideIcon; countKey?: NavCountKey; module?: Modules[number]["key"]; requireReadiness?: boolean; supportApproval?: boolean; setupOnly?: boolean; release?: string; views?: readonly { to: string }[] };
 export type NavHub = { hub: MessageId; links: readonly NavLink[] };
 type Routes = Readonly<Record<string, { options: { staticData?: StaticDataRouteOption } }>>;
 // null preserves an unanswered modules read across reloads without treating it as ready.
-type NavContext = { served?: readonly ServedCapability[]; evidenceVault?: boolean; findings?: boolean; payrollOutlook?: boolean; consents?: boolean; pathname: string; phase?: string; setupTargets?: readonly string[]; modules?: Modules | null };
+type NavContext = { served?: readonly ServedCapability[]; releases?: ReadonlySet<string>; evidenceVault?: boolean; findings?: boolean; consents?: boolean; pathname: string; phase?: string; setupTargets?: readonly string[]; modules?: Modules | null };
 
-const REQUESTS: NavLink = { to: "/people/requests", label: "shell.link.requests", icon: ListChecks };
 // One entry table; future destinations appear only when their route is served.
 export const TENANT_NAV: readonly NavHub[] = [
   { hub: "shell.hub.work", links: [
-    { to: "/", label: "shell.link.todo", icon: Home, countKey: "inbox" },
-    // Keep own requests reachable until the inbox page includes the requester's tab.
-    REQUESTS,
-    { to: "/reports/kpi", label: "reports.kpi", icon: ClipboardCheck },
-    { to: "/reports/work-diary", label: "reports.diary", icon: FileText },
-    { to: "/notices", label: "bulletin.title", icon: ClipboardCheck },
-    { to: "/notifications", label: "notificationCenter.title", icon: ClipboardCheck },
-    { to: "/polls", label: "polls.title", icon: ClipboardCheck },
-    { to: "/support", label: "desk.title", icon: ClipboardCheck },
-    { to: "/support/request", label: "desk.intake", icon: ClipboardCheck },
-    { to: "/work-orders", label: "workOps.orders", icon: ClipboardCheck },
-    { to: "/work-plans", label: "workOps.plans", icon: FileText },
-    { to: "/equipment", label: "equipment.register", icon: ClipboardCheck },
-    { to: "/equipment/import", label: "equipment.import", icon: FileText },
-    { to: "/equipment-3r/units", label: "equipment.units", icon: Building },
-    { to: "/equipment-3r/rental-cases", label: "equipment.cases", icon: FileText },
-    { to: "/inspections", label: "inspection.title", icon: ClipboardCheck },
-    { to: "/me/inspections", label: "inspection.mine", icon: ClipboardCheck },
-    { to: "/sales/listings", label: "sales.listings", icon: Building },
-    { to: "/sales/inquiries", label: "sales.inquiries", icon: ClipboardCheck },
-  ] },
-  { hub: "shell.hub.approvals", links: [
-    { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },
-  ] },
-  { hub: "shell.hub.people", links: [
+    { to: "/", label: "shell.link.todo", icon: Home, countKey: "inbox", views: [{ to: "/inbox" }, { to: "/people/requests" }] },
+    { to: "/people", label: "shell.link.people", icon: Users, module: "people", views: [{ to: "/team" }, { to: "/people/appointments" }] },
     { to: "/org", label: "shell.link.org", icon: Building2, module: "org" },
-    { to: "/team", label: "shell.link.team", icon: UsersRound, module: "people" },
-    { to: "/people", label: "shell.link.people", icon: Users, module: "people" },
-    { to: "/consulting", label: "consulting.title", icon: ClipboardCheck },
-    { to: "/evaluation", label: "evaluation.title", icon: ClipboardCheck },
     { to: "/attendance", label: "shell.link.attendance", icon: Clock, module: "attendance" },
-    { to: "/payroll", label: "shell.link.payroll", icon: FileText, module: PAYROLL_MODULE, requireReadiness: true },
+    { to: "/payroll", label: "shell.link.payroll", icon: Wallet, module: PAYROLL_MODULE, requireReadiness: true },
+    { to: "/approvals", label: "shell.link.approvals", icon: ClipboardCheck, countKey: "approvals", module: APPROVALS_MODULE, requireReadiness: true },
     { to: "/statutory", label: "shell.link.statutory", icon: ScrollText, module: "statutory" },
-  ] },
-  { hub: "shell.hub.admin", links: [
-    { to: "/compliance/evidence", label: "compliance.evidence", icon: ClipboardCheck },
-    { to: "/compliance", label: "compliance.title", icon: ClipboardCheck },
-    { to: "/access", label: "shell.link.access", icon: KeyRound, module: "access" },
-    { to: "/audit", label: "shell.link.audit", icon: FileText, supportApproval: true },
-    { to: "/settings/mail", label: "mailSettings.title", icon: Settings },
-    { to: "/settings", label: "shell.link.settings", icon: Settings, views: SETTINGS_VIEWS },
+    { to: "/notifications", label: "notificationCenter.title", icon: Bell, release: "notification-center" },
+    { to: "/access", label: "shell.link.access", icon: KeyRound, module: "access", setupOnly: true },
+    { to: "/settings", label: "shell.link.settings", icon: Settings, supportApproval: true, views: SETTINGS_NAV_VIEWS },
   ] },
 ];
 export const PLATFORM_NAV: readonly NavHub[] = [{ hub: "shell.hub.platform", links: [{ to: "/platform", label: "shell.link.tenants", icon: Building }] }];
 
 /** Served destinations use their own requirement; readiness remains a server fact. */
 export function tenantNav(access: AccessEffective | undefined, routes: Routes, supportApproval = false,
-  { phase, setupTargets, modules, evidenceVault, findings, payrollOutlook, consents, served }: NavContext = { pathname: "/" }) {
+  { phase, setupTargets, modules, evidenceVault, findings, consents, served, releases }: NavContext = { pathname: "/" }) {
   const expand = (link: NavLink): readonly NavLink[] => {
+    if (link.setupOnly && phase !== "SETUP") return [];
+    if (link.release && !releases?.has(link.release)) return [];
     const hasPrimary = !!routes[link.to];
-    const auditFallback = link.to === "/audit" && link.supportApproval && supportApproval && routes["/audit/support-access"];
-    const vaultFallback = link.to === "/audit" && evidenceVault && routes["/audit/evidence"];
-    const outlookFallback = link.to === "/payroll" && payrollOutlook && routes["/payroll/outlook"];
-    const findingsFallback = link.to === "/audit" && findings && routes["/audit/findings"];
-    const consentsFallback = link.to === "/audit" && consents && routes["/audit/location-consents"];
-    if (!hasPrimary && !auditFallback && !vaultFallback && !findingsFallback && !consentsFallback && !outlookFallback) return [];
+    const isSettings = link.to === "/settings";
+    const auditFallback = isSettings && link.supportApproval && supportApproval && routes["/audit/support-access"];
+    const vaultFallback = isSettings && evidenceVault && routes["/audit/evidence"];
+    const findingsFallback = isSettings && findings && released("integrity-findings") && routes["/audit/findings"];
+    const consentsFallback = isSettings && consents && routes["/audit/location-consents"];
+    if (!hasPrimary && !auditFallback && !vaultFallback && !findingsFallback && !consentsFallback) return [];
     if (link.to === "/") return [link];
     if (!access) return [];
     if (link.requireReadiness && !modules) return [];
     if (modules !== undefined && link.module && !moduleReady(modules, link.module)) return [];
     if (phase === "SETUP") {
-      // Keep S1's safe destinations if the checklist is unavailable; readiness can narrow them further.
+      // Keep setup's safe destinations if the checklist is unavailable; readiness can narrow them further.
       const targets = setupTargets ?? ["/org", "/people", "/access"];
       if (!targets.some(to => to === link.to || to.startsWith(link.to + "/"))) return [];
     }
     const need = routes[link.to]?.options.staticData?.access;
     const allowedPrimary = hasPrimary && (need === "signed-in" || !!need && accessRefusal(access, need, served) === null);
     if (allowedPrimary) return [link];
-    const creation = link.to === "/evaluation" ? { to: "/evaluation/new", label: "evaluation.create" as const }
-      : link.to === "/compliance" ? { to: "/compliance/new", label: "compliance.create" as const } : undefined;
-    const create = creation && routes[creation.to]?.options.staticData?.access;
-    if (creation && create && create !== "signed-in" && accessRefusal(access, create, served) === null) return [{ ...link, ...creation }];
-    if (auditFallback) return [{ ...link, to: "/audit/support-access" }];
-    if (vaultFallback) return [{ ...link, to: "/audit/evidence" }];
-    if (outlookFallback) return [{ ...link, to: "/payroll/outlook" }];
-    if (findingsFallback) return [{ ...link, to: "/audit/findings" }];
-    if (consentsFallback) return [{ ...link, to: "/audit/location-consents" }];
+    if (auditFallback) return [{ ...link, to: "/audit/support-access", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
+    if (vaultFallback) return [{ ...link, to: "/audit/evidence", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
+    if (findingsFallback) return [{ ...link, to: "/audit/findings", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
+    if (consentsFallback) return [{ ...link, to: "/audit/location-consents", label: "shell.link.audit", icon: ShieldCheck, views: undefined }];
     return [];
   };
   return TENANT_NAV.map(g => ({ ...g, links: g.links.flatMap(expand) })).filter(g => g.links.length);
@@ -123,11 +89,12 @@ export function rememberedRail(key: string | null): RailAnswer | undefined {
 
 /**
  * The one link to light up for `pathname`: the deepest link the path sits under.
- * Views use their entry's destination even while their URLs remain under another module.
+ * Views use their entry's destination even while their URLs remain under another module,
+ * unless the bar has an entry of its own as deep (setup's Access entry over Settings' view of it).
  */
 export function activeLink(pathname: string, links: readonly Pick<NavLink, "to" | "views">[]): string | undefined {
-  const owner = links.find(link => link.views?.some(view => pathname === view.to || pathname.startsWith(view.to + "/")));
-  if (owner) return owner.to;
-  const under = links.filter((l) => l.to !== "/" && (pathname === l.to || pathname.startsWith(l.to + "/")));
-  return under.sort((a, b) => b.to.length - a.to.length)[0]?.to;
+  const sits = (to: string) => pathname === to || pathname.startsWith(to + "/");
+  const own = links.filter(l => l.to !== "/" && sits(l.to)).sort((a, b) => b.to.length - a.to.length)[0];
+  const owner = links.find(link => link.views?.some(view => sits(view.to) && view.to.length > (own?.to.length ?? 0)));
+  return owner?.to ?? own?.to;
 }

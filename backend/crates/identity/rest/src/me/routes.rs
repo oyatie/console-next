@@ -1,15 +1,16 @@
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::me::authz::served_authz_projection;
 use crate::me::served_modules::ServedModules;
 use crate::state::IdentityRestState;
 use crate::users::dto::UpdateSelfRequest;
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use console_identity_application::{CurrentUser, UpdateSelfProfileCommand};
 use console_kernel_core::TraceContext;
+use console_platform_authz::Principal;
 use time::OffsetDateTime;
 
 // ---------------------------------------------------------------------------
@@ -18,9 +19,10 @@ use time::OffsetDateTime;
 
 pub(crate) async fn get_me(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     // A user can always read their own record regardless of branch scope.
     let summary = state
         .store
@@ -40,10 +42,11 @@ pub(crate) async fn get_me(
 
 pub(crate) async fn update_me(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Json(body): Json<UpdateSelfRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let summary = state
         .store
         .update_self_profile(UpdateSelfProfileCommand {
@@ -60,15 +63,17 @@ pub(crate) async fn update_me(
 
 pub(crate) async fn get_me_authz(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     use console_platform_request_context::tenant_module::TenantModule;
     let tasks = (state.evaluation_tasks)(&principal);
     let (read_cycles, create_cycles) = (state.evaluation_cycles)(&principal);
     let (read_benefits, manage_benefits) = (state.benefit_access)(&principal);
     let (read_compliance, manage_compliance) = (state.compliance_access)(&principal);
     let (read_consulting, manage_consulting) = (state.consulting_access)(&principal);
+    let (read_integrity, triage_integrity) = (state.integrity_access)(&principal);
     use console_platform_authz::Feature;
     let may = |feature| console_platform_authz::permit_capability(&principal, feature).is_ok();
     let (registry, rentals) = state.equipment_served;
@@ -103,6 +108,11 @@ pub(crate) async fn get_me_authz(
         ),
         (TenantModule::Benefits, read_benefits || manage_benefits),
         (TenantModule::Calendar, (state.calendar_access)(&principal)),
+        (TenantModule::Integrity, read_integrity || triage_integrity),
+        (
+            TenantModule::Notifications,
+            state.notification_center_served,
+        ),
     ]
     .into_iter()
     .filter_map(|(module, allowed)| allowed.then_some(module))
@@ -120,6 +130,7 @@ pub(crate) async fn get_me_authz(
     let compliance = enabled.contains(&TenantModule::Compliance);
     let consulting = enabled.contains(&TenantModule::Consulting);
     let calendar = enabled.contains(&TenantModule::Calendar);
+    let integrity = enabled.contains(&TenantModule::Integrity);
     // The review list is open to every caller its door admits; the entry waits for an enrollment.
     let tasks = evaluation
         && tasks
@@ -135,11 +146,11 @@ pub(crate) async fn get_me_authz(
                 enabled.contains(&TenantModule::Equipment) && rentals,
             ),
             mail: state.mail_served,
-            notification_center: state.notification_center_served,
+            notification_center: enabled.contains(&TenantModule::Notifications),
             documents: state.documents_served,
             sales: enabled.contains(&TenantModule::Sales),
             analytics_projection: (state.projection_available)(&principal),
-            integrity: (state.integrity_access)(&principal),
+            integrity: (integrity && read_integrity, integrity && triage_integrity),
             ledger: (state.ledger_access)(&principal),
             evidence: if compliance {
                 (state.evidence_access)(&principal)

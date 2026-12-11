@@ -84,46 +84,46 @@
   z-index: 5;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .body {
+.body {
   max-width: none;
   margin-inline: 0;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .body :is(select, input, textarea) {
+.body :is(select, input, textarea) {
   min-width: 0;
   max-width: 100%;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .body > section,
-:where([data-experience]:not([data-experience="baseline"])) .body > * > section,
-:where([data-experience]:not([data-experience="baseline"])) .asideCol > section {
+.body > section,
+.body > * > section,
+.asideCol > section {
   border: 0;
   border-radius: 0;
   box-shadow: none;
   border-block-end: 1px solid var(--border);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .asideCol > section:last-child {
+.asideCol > section:last-child {
   border-block-end: 0;
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .body > section > * {
+.body > section > * {
   max-width: min(100%, calc(var(--card-w) * 1.25));
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .actionWrap [data-sticky] {
+.actionWrap [data-sticky] {
   padding: 0;
   gap: 0;
   border-top: 1px solid var(--border-strong);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .actionWrap [data-sticky] > :first-child:not(:last-child) {
+.actionWrap [data-sticky] > :first-child:not(:last-child) {
   flex-basis: 100%;
   padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border);
 }
 
-:where([data-experience]:not([data-experience="baseline"])) .actionWrap [data-sticky] > :last-child {
+.actionWrap [data-sticky] > :last-child {
   flex-basis: 100%;
   padding: var(--space-3) var(--space-4);
 }
@@ -147,8 +147,8 @@
     padding: var(--space-2) var(--space-3);
   }
 
-  :where([data-experience]:not([data-experience="baseline"])) .actionWrap [data-sticky],
-  :where([data-experience]:not([data-experience="baseline"])) .actionWrap:has(> [data-sticky]) {
+  .actionWrap [data-sticky],
+  .actionWrap:has(> [data-sticky]) {
     position: static;
   }
 

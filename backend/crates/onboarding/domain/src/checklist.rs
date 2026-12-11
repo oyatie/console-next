@@ -21,6 +21,30 @@ pub enum StepState {
     Blocked,
 }
 
+pub const SETUP_STEP_KEYS: &[&str] = &[
+    "entity",
+    "workplace",
+    "org",
+    "approval",
+    "people",
+    "passkey",
+    "employees",
+    "roles",
+    "overtime",
+    "golive",
+];
+
+#[must_use]
+pub fn is_valid_step_key(key: &str) -> bool {
+    SETUP_STEP_KEYS.contains(&key)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StepOwner {
+    pub user_id: String,
+    pub display_name: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Step {
     pub key: &'static str,
@@ -37,6 +61,8 @@ pub struct Step {
     pub paths: Vec<&'static str>,
     pub can_act: bool,
     pub needs: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<StepOwner>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -93,6 +119,7 @@ fn step(key: &'static str, group: &'static str, state: StepState, action: &'stat
             "passkey" => "own_account",
             _ => "tenant_ops",
         },
+        owner: None,
     }
 }
 

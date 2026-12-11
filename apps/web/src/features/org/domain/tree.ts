@@ -108,7 +108,8 @@ export type HistoryLine = (
   | { kind: "code"; date: string; from: string | null; to: string | null; actor: string | null; at: string }
   | { kind: "head"; date: string; from: string | null; to: string | null; actor: string | null; at: string }
   | { kind: "merged"; date: string; into: string; actor: string | null; at: string }
-  | { kind: "dissolved"; date: string; actor: string | null; at: string }) & { actorKind?: string | null; commandId?: string | null };
+  | { kind: "dissolved"; date: string; actor: string | null; at: string }
+  | { kind: "reactivated"; date: string; actor: string | null; at: string }) & { actorKind?: string | null; commandId?: string | null };
 
 /** A unit's history as what changed, revision to revision (revisions arrive newest first); newest first. */
 export function historyLines(revisions: Revision[]): HistoryLine[] {
@@ -125,6 +126,8 @@ export function historyLines(revisions: Revision[]): HistoryLine[] {
     if ((r.headEmployeeId ?? null) !== (prev.headEmployeeId ?? null)) out.push({ kind: "head", from: prev.headName ?? null, to: r.headName ?? null, ...at });
     if (r.status === "DISSOLVED" && prev.status !== "DISSOLVED")
       out.push(r.mergedInto ? { kind: "merged", into: r.mergedInto, ...at } : { kind: "dissolved", ...at });
+    if (r.status === "ACTIVE" && prev.status === "DISSOLVED")
+      out.push({ kind: "reactivated", ...at });
   });
   return out.reverse();
 }

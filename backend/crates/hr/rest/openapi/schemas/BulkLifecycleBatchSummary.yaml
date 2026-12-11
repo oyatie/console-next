@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required:
+- batch_id
+- event_type
+- effective_date
+- status
+- total_count
+- applied_count
+- scheduled_count
+- voided_count
+- failed_count
+- created_at
+- voidable
+properties:
+  batch_id:
+    $ref: '#/components/schemas/Uuid'
+  event_type:
+    type: string
+  effective_date:
+    type: string
+    format: date
+  status:
+    type: string
+    enum:
+    - APPLIED
+    - SCHEDULED
+    - VOIDED
+    - PARTIAL
+    - FAILED
+  total_count:
+    type: integer
+    format: int64
+  applied_count:
+    type: integer
+    format: int64
+  scheduled_count:
+    type: integer
+    format: int64
+  voided_count:
+    type: integer
+    format: int64
+  failed_count:
+    type: integer
+    format: int64
+  created_by:
+    $ref: '#/components/schemas/Uuid'
+  created_by_name:
+    type: string
+  created_at:
+    type: string
+    format: date-time
+  comment:
+    type: string
+  voidable:
+    type: boolean
+  void_blocked_reason:
+    type: string

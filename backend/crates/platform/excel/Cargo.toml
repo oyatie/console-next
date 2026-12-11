@@ -7,8 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["writer"]
+writer = ["dep:umya-spreadsheet"]
+
 [dependencies]
-umya-spreadsheet = "3.0.0"
+calamine = { workspace = true }
+umya-spreadsheet = { version = "3.0.0", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

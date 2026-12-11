@@ -21,11 +21,6 @@ vi.mock("@tanstack/react-router", () => ({
     <span data-href={`${to}${search ? `?${new URLSearchParams(search)}` : ""}`}>{children}</span>
   ),
 }));
-vi.mock("../../../ui/patterns/pattern-shell", async original => ({
-  ...await original<typeof import("../../../ui/patterns/pattern-shell")>(),
-  ExperienceSwitch: ({ children }: { children: () => ReactNode }) => <>{children()}</>,
-}));
-vi.mock("../../../experience/dom", () => ({ useActiveExperienceId: () => "console" }));
 vi.mock("@tanstack/react-query", async original => ({
   ...await original<typeof import("@tanstack/react-query")>(),
   useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q).includes("payslip-draft")
@@ -37,7 +32,7 @@ vi.mock("@tanstack/react-query", async original => ({
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => { state.refused = false; });
-const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><EmployeePayConsole baseline={() => null} /></QueryClientProvider>);
+const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><EmployeePayConsole /></QueryClientProvider>);
 
 test("the draft's net pay says why it is blank, as Classic does, while the blockers carry the draft's state", () => {
   const html = render();

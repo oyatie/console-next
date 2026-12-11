@@ -1,6 +1,6 @@
 use crate::authz::authorize_org_manage;
 use crate::cedar_shadow::authorize_org_manage_observed;
-use crate::context::principal_from_headers;
+use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::metrics::policy_branch_scope_label;
 use crate::metrics::record_policy_studio_operation;
@@ -23,16 +23,17 @@ use crate::users::authz::elevated_role_membership_changes;
 use crate::users::authz::parse_roles;
 use crate::users::authz::role_db_strings;
 use axum::Json;
+use axum::extract::Extension;
 use axum::extract::Path;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use console_identity_application::CreatePolicyAssignmentPreviewReceiptCommand;
 use console_kernel_core::UserId;
-use console_platform_authz::Feature;
 use console_platform_authz::PermissionLevel;
 use console_platform_authz::Role;
 use console_platform_authz::permission_for;
+use console_platform_authz::{Feature, Principal};
 use std::collections::BTreeSet;
 use std::str::FromStr;
 use time::Duration;
@@ -42,11 +43,12 @@ use uuid::Uuid;
 pub(crate) const POLICY_ASSIGNMENT_PREVIEW_RECEIPT_TTL: Duration = Duration::minutes(10);
 pub(crate) async fn preview_policy_assignments(
     State(state): State<IdentityRestState>,
+    principal: Option<Extension<Principal>>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(body): Json<ReplacePolicyRoleAssignmentsRequest>,
 ) -> Result<impl IntoResponse, RestError> {
-    let principal = principal_from_headers(&state, &headers).await?;
+    let principal = resolve_request_principal(&state, principal, &headers).await?;
     let user_id = UserId::from_uuid(id);
     // Fine-grained, deny-by-omission authorization: an account-scope change
     // (system roles / branch memberships) is the UserManage tier (ADMIN), while

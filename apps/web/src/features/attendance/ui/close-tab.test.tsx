@@ -1,23 +1,37 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import type { components } from "@console/api/schema";
+import { queryPath } from "../../../lib/query";
 import { branchesQuery } from "../../../reference/org/api";
 import { CloseTab } from "./close-tab";
 
 type Row = components["schemas"]["AttendanceMonthCloseItem"];
 const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[] }));
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", wp: state.wp }) }),
-  Link: ({ children, to, search }: { children: ReactNode; to: string; search: Record<string, string> }) => <span data-href={`${to}?${new URLSearchParams(search)}`}>{children}</span>,
+  getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", wp: state.wp }), useNavigate: () => vi.fn() }),
+  Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> }) => (
+    <span data-href={search ? `${to}?${new URLSearchParams(search)}` : to}>{children}</span>
+  ),
 }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: (q: unknown) => ({
-  data: q === branchesQuery ? [{ id: "branch", name: "부산사업장" }] : { month: "2026-10", items: state.items },
-}) }));
-vi.mock("./read-period", () => ({ ReadPeriod: () => null }));
+vi.mock("@tanstack/react-query", async original => ({
+  ...await original<typeof import("@tanstack/react-query")>(),
+  useQuery: (q: Parameters<typeof queryPath>[0]) => ({
+    isPending: false,
+    error: null,
+    refetch: () => {},
+    data: q === branchesQuery
+      ? [{ id: "branch", name: "부산사업장" }]
+      : queryPath(q)?.includes("closes")
+        ? { month: "2026-10", items: state.items }
+        : undefined,
+  }),
+}));
+vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("../../../lib/react/query-state", () => ({ QueryState: ({ children }: { children: () => ReactNode }) => children() }));
 vi.mock("../../../ui/long-table/long-table", () => ({ LongTable: ({ rows, columns }: { rows: Row[]; columns: { id: string; header: ReactNode; cell: (r: Row) => ReactNode }[] }) => <>{columns.map(c => <div key={c.id}>{c.header}{rows.map(r => <span key={r.branch_scope}>{c.cell(r)}</span>)}</div>)}</> }));
 
@@ -26,7 +40,7 @@ beforeEach(() => {
   state.wp = undefined;
   state.items = [{ branch_scope: "branch", closed: false, open_exceptions: 7, pending_leave: 2 }];
 });
-const render = () => renderToStaticMarkup(<CloseTab />);
+const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><CloseTab /></QueryClientProvider>);
 
 test("workplace labels follow each served row even without a workplace filter", () => {
   expect(render()).toContain("부산사업장");

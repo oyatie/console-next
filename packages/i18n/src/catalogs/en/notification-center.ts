@@ -27,5 +27,9 @@ export const enNotificationCenter = {
   "notificationCenter.muteCategory": "Mute category {category}",
   "notificationCenter.muteSource": "Mute this source",
   "notificationCenter.everything": "All notifications",
-  "notificationCenter.object": "{kind} · {id}"
+  "notificationCenter.object": "{kind} · {id}",
+  "notificationCenter.bellLabel": "Notifications",
+  "notificationCenter.bellUnread": "Notifications, {count, number} unread",
+  "notificationCenter.drawerTitle": "Notifications",
+  "notificationCenter.openCenter": "Open notification center"
 } as const;

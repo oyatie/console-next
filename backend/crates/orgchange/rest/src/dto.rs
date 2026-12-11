@@ -75,6 +75,8 @@ pub(crate) struct UpdateOrgChangeDraftRequest {
     pub(crate) reason: Option<String>,
     #[serde(default)]
     pub(crate) proposal: Option<Vec<OrgProposalOp>>,
+    #[serde(default, rename = "expected_version")]
+    pub(crate) expected_version: Option<String>,
 }
 
 #[derive(Deserialize)]

@@ -106,7 +106,6 @@ export const enHome = {
 
   "home.part.insurance": "Insurance filings",
   "home.title": "To-dos",
-  "home.greeting": "Hello, {name}",
   "home.review.identity": "Identity check needed",
   "home.review.unplaced": "Unplaced",
   "home.failed.review": "Check the reason",
@@ -216,4 +215,12 @@ export const enHome = {
   "home.worklist.strip.binding": "Acct",
   "home.worklist.strip.failed": "Fail",
   "home.worklist.strip.default": "Work",
+  "home.inbox.comments.title": "Comments",
+  "home.inbox.comments.empty": "No comments yet",
+  "home.inbox.comments.inputLabel": "Write a comment",
+  "home.inbox.comments.placeholder": "Add a note for reviewers and teammates…",
+  "home.inbox.comments.submit": "Post comment",
+  "home.inbox.comments.posted": "Comment posted",
+  "home.inbox.comments.redact": "Redact",
+  "home.inbox.comments.redacted": "Comment redacted",
 } as const;
