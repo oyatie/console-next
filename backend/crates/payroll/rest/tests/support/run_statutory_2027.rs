@@ -249,7 +249,8 @@ async fn a_run_whose_period_ends_in_another_year_than_its_attribution_month_is_r
 
     // Employee premiums are assessed on the period end, employer premiums on the attribution
     // month; across the year boundary they would read two years' rates for one run. Both
-    // directions: a December run that ends in January, and a January run that covers December.
+    // directions: a December run that ends in January, and a January run that covers December,
+    // whether the previous month starts on FIRST or on a numbered day 1.
     let cases = [
         (
             (
@@ -261,6 +262,14 @@ async fn a_run_whose_period_ends_in_another_year_than_its_attribution_month_is_r
         ),
         (
             (first_of_month(-1), date!(2027 - 01 - 01)),
+            (date!(2026 - 12 - 01), date!(2026 - 12 - 31)),
+            ("2026-12-31", "2027-01"),
+        ),
+        (
+            (
+                json!({"start_day": 1, "month_offset": -1}),
+                date!(2027 - 01 - 01),
+            ),
             (date!(2026 - 12 - 01), date!(2026 - 12 - 31)),
             ("2026-12-31", "2027-01"),
         ),
@@ -295,7 +304,7 @@ async fn a_run_whose_period_ends_in_another_year_than_its_attribution_month_is_r
                  month is {month}. Employee premiums are assessed on the period \
                  end and employer premiums on the attribution month, so this run would mix two \
                  years' rates. Set the pay group's base_period to end in the attribution month: \
-                 start_day FIRST with month_offset 0, or a numbered start_day with month_offset -1. \
+                 start_day FIRST with month_offset 0, or a start_day from 2 to 28 with month_offset -1. \
                  The setting applies to runs created after the change; this run keeps its period."
             )
         );
