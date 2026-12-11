@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useId, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "@console/api";
+import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
-import { invalidatePaths } from "../../../lib/query";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -16,72 +14,19 @@ import { SelectField, type SelectOption } from "../../../ui/select/select-field"
 import {
   APPROVAL_DOC_CLASSES,
   APPROVAL_POLICIES_PATH,
+  ApiError,
   approvalPoliciesQuery,
   saveApprovalPolicy,
   type ApprovalDocClass,
   type ApprovalDueMode,
   type ApprovalPolicy,
-  type SaveApprovalPolicyRequest,
 } from "../api";
 import { MAX_POLICY_STEPS } from "../domain/approval-rules";
+import { policyDraft, policySaveBody, reindexSteps, type PolicyDraft } from "./approval-policy-draft";
 import { ApprovalPolicyStepsTable, type DraftStep } from "./approval-policy-steps-table";
 import s from "./settings-hub.module.css";
 
 const DUE_MODES: readonly ApprovalDueMode[] = ["BUSINESS_DAYS", "LEGAL_DEADLINE"];
-
-type PolicyDraft = {
-  due_mode: string;
-  default_step_business_days: number;
-  allow_return: boolean;
-  allow_delegation: boolean;
-  steps: DraftStep[];
-  /** The version the draft was opened from (0: none saved); a save over a later one is refused. */
-  base: number;
-};
-
-/** A policy as its editor opens it, or the built-in starting point when none is saved. */
-export function policyDraft(policy: ApprovalPolicy | undefined): PolicyDraft {
-  if (!policy) {
-    return { due_mode: "BUSINESS_DAYS", default_step_business_days: 3, allow_return: true, allow_delegation: true, steps: [], base: 0 };
-  }
-  return {
-    base: policy.version,
-    due_mode: policy.due_mode,
-    default_step_business_days: policy.default_step_business_days,
-    allow_return: policy.allow_return,
-    allow_delegation: policy.allow_delegation,
-    steps: policy.steps.map((step) => ({
-      localId: step.id,
-      step_order: step.step_order,
-      step_kind: step.step_kind,
-      resolver_kind: step.resolver_kind,
-      role_key: step.role_key,
-      user_id: step.user_id,
-      business_days_override: step.business_days_override,
-      allow_acting_head: step.allow_acting_head,
-      co_head_rule: step.co_head_rule,
-    })),
-  };
-}
-
-function reindexSteps(steps: DraftStep[]): DraftStep[] {
-  return steps.map((step, idx) => ({ ...step, step_order: idx + 1 }));
-}
-
-export function policySaveBody(draft: PolicyDraft): SaveApprovalPolicyRequest {
-  return {
-    due_mode: draft.due_mode,
-    default_step_business_days: draft.default_step_business_days,
-    allow_return: draft.allow_return,
-    allow_delegation: draft.allow_delegation,
-    steps: reindexSteps(draft.steps).map(({ localId: _id, ...step }) => ({
-      ...step,
-      role_key: step.resolver_kind === "GRANT_HOLDER" ? (step.role_key?.trim() || null) : null,
-      user_id: step.resolver_kind === "NAMED_USER" ? (step.user_id?.trim() || null) : null,
-    })),
-    expected_version: draft.base,
-  };
-}
 
 const ownError = (code: string) => {
   const id = `settingsHub.error.${code}`;
@@ -99,7 +44,7 @@ export function ApprovalPoliciesPanel() {
   if (!enabled) return null;
   return (
     <QueryState q={q} inline own={ownError}>
-      {(data) => <ApprovalPoliciesEditor items={data.items} canManage={data.can_manage} />}
+      {(data) => <ApprovalPoliciesEditor items={data.items} canManage={data.can_manage} onReload={() => void q.refetch()} />}
     </QueryState>
   );
 }
@@ -107,9 +52,12 @@ export function ApprovalPoliciesPanel() {
 export function ApprovalPoliciesEditor({
   items,
   canManage,
+  onReload,
 }: {
   items: readonly ApprovalPolicy[];
   canManage: boolean;
+  /** Reads the policies again, after a save refused because another editor saved first. */
+  onReload?: () => void;
 }) {
   const daysFieldId = useId();
   const [selectedClass, setSelectedClass] = useState<ApprovalDocClass>("org_structure");
@@ -120,7 +68,6 @@ export function ApprovalPoliciesEditor({
   const activePolicy = items.find((item) => item.doc_class === selectedClass) ?? items[0];
   const currentClass = activePolicy?.doc_class ?? selectedClass;
   const draft = drafts[currentClass] ?? policyDraft(activePolicy);
-  const qc = useQueryClient();
 
   const updateDraft = (updater: (prev: PolicyDraft) => PolicyDraft) => {
     setSavedNotice(null);
@@ -290,7 +237,7 @@ export function ApprovalPoliciesEditor({
                 // Drop this draft and read the policy another editor saved.
                 setDrafts((prev) => ({ ...prev, [currentClass]: undefined }));
                 saveCmd.reset();
-                void Promise.all(invalidatePaths(qc, [APPROVAL_POLICIES_PATH]));
+                onReload?.();
               }}
             >
               {t("settingsHub.approvalPolicy.reload")}

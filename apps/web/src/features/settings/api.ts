@@ -30,6 +30,7 @@ type Schemas = components["schemas"];
 // Responses may carry a class, kind, mode or rule added after this client was built: they are plain strings.
 export type ApprovalPolicy = Schemas["ApprovalPolicy"];
 export type ApprovalDelegation = Schemas["ApprovalDelegation"];
+export { ApiError } from "@console/api";
 
 /** A step as edited: the server's values, kept as given even where this client does not know them. */
 export type ApprovalPolicyStepInput = Omit<Schemas["ApprovalPolicyStep"], "id">;

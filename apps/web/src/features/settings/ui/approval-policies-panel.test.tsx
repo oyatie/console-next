@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import {
+  ApiError,
   buildDelegationRequest,
   type ApprovalDelegation,
   type ApprovalPolicy,
@@ -17,18 +18,31 @@ import {
 import {
   ApprovalPoliciesEditor,
   ApprovalPoliciesPanel,
-  policyDraft,
-  policySaveBody,
 } from "./approval-policies-panel";
+import { policyDraft, policySaveBody } from "./approval-policy-draft";
 
 const toggleState = vi.hoisted(() => ({ enabled: false }));
 vi.mock("../../../lib/release-toggles", () => ({
   useReleaseToggle: (name: string) => name === "approval-policies-ui" && toggleState.enabled,
 }));
 
+// A save's refusal, set by a test; the command is otherwise the real one.
+const saveRefusal = vi.hoisted(() => ({ error: null as unknown }));
+vi.mock("../../../lib/react/command", async (original) => {
+  const actual = await original<typeof import("../../../lib/react/command")>();
+  return {
+    ...actual,
+    useCommand: ((opts: Parameters<typeof actual.useCommand>[0]) => {
+      const real = actual.useCommand(opts);
+      return saveRefusal.error ? { ...real, error: saveRefusal.error } : real;
+    }) as typeof actual.useCommand,
+  };
+});
+
 beforeAll(() => loadCatalog("en"));
 beforeEach(() => {
   toggleState.enabled = false;
+  saveRefusal.error = null;
 });
 
 const SAMPLE_POLICIES: ApprovalPolicy[] = [
@@ -213,4 +227,10 @@ test("a save names the policy version its draft was opened from", () => {
   const opened = policyDraft(SAMPLE_POLICIES[0]!);
   expect(policySaveBody(opened).expected_version).toBe(2);
   expect(policySaveBody(policyDraft(undefined)).expected_version).toBe(0);
+});
+
+test("a save refused because another editor saved first offers to load the latest policy", () => {
+  expect(renderWithQuery(<ApprovalPoliciesEditor items={SAMPLE_POLICIES} canManage />)).not.toContain(t("settingsHub.approvalPolicy.reload"));
+  saveRefusal.error = new ApiError(409, "stale_revision", "the approval policy changed after it was opened");
+  expect(renderWithQuery(<ApprovalPoliciesEditor items={SAMPLE_POLICIES} canManage />)).toContain(t("settingsHub.approvalPolicy.reload"));
 });
