@@ -40,8 +40,8 @@ test('native builds cannot publish or sign a PR; only dev pushes publish', () =>
   assert.ok(wf.jobs.publish.steps.some(s => s.uses?.startsWith('actions/attest-build-provenance@') && s.with['push-to-registry'] === true));
   assert.ok(wf.jobs.publish.steps.some(s => s.uses?.startsWith('actions/attest-sbom@') && s.with['push-to-registry'] === true));
   assert.match(JSON.stringify(wf.jobs.publish), /flux push artifact/);
-  assert.match(wf.jobs.publish.steps.find(s => s.id === 'image').run, /cosign sign --yes "\$\{IMAGE\}@\$\{digest\}"/);
-  assert.match(wf.jobs.publish.steps.find(s => s.id === 'artifact').run, /cosign sign --yes "\$\{DEPLOY\}@\$\{digest\}"/);
+  assert.match(wf.jobs.publish.steps.find(s => s.id === 'image').run, /node deploy\/ci\/cosign-retry\.mjs cosign sign --yes "\$\{IMAGE\}@\$\{digest\}"/);
+  assert.match(wf.jobs.publish.steps.find(s => s.id === 'artifact').run, /node deploy\/ci\/cosign-retry\.mjs cosign sign --yes "\$\{DEPLOY\}@\$\{digest\}"/);
   assert.deepEqual(wf.jobs['exit-test'].strategy.matrix.runner, ['ubuntu-24.04', 'ubuntu-24.04-arm']);
   assert.match(wf.jobs['exit-test'].if, /schedule/);
   assert.match(wf.jobs['exit-test'].if, /workflow_dispatch/);

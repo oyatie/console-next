@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
+import { retryOutages, signatureRefusal } from './cosign-retry.mjs';
 import { readEnvironment } from './environment.mjs';
 import { attemptJobs, calledSuite, candidateRuns, collectSuiteRuns, devNightly, jobNames, missingRun, rerunGate } from './gates.mjs';
 import gatesPolicy from '../gates.json' with {type:'json'};
@@ -240,31 +241,9 @@ const executeTool = (bin, args, options = {}) => execFileSync(bin, args, {
   encoding:'utf8', maxBuffer:64 * 1024 * 1024, ...options,
 });
 
-const signatureRefusal = /no (matching )?signatures?|none of the expected identities matched|certificate.*(identity|subject)/i;
-// cosign's own retries of a Sigstore or registry request are brief (two tries for the transparency log), and a production
-// promotion attempt is never re-run, so an outage that outlasts them (a server error, throttling, a refused or reset
-// connection, a timeout) is tried again for about two minutes. A refusal, or any other client error, is the answer and
-// fails at once.
-const outage = /\b(status( code)?|returned) (5\d\d|429)\b|connection (refused|reset)|timeout|timed out|deadline exceeded/i;
-const answer = /\b(status( code)?|returned) 4(?!29)\d\d\b/i;
-const backoff = [5, 15, 30, 60];
-const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const retryOutages = (execute, sleep) => (bin, args, options) => {
-  for (let attempt = 1; ; attempt++) {
-    try { return execute(bin, args, options); } catch (error) {
-      // cosign ends with its whole error, which may span lines; the command line and progress notes before it are not read.
-      const reason = String(error.message).split('error during command execution: ').at(-1).trim();
-      if (bin !== 'cosign' || attempt > backoff.length || !outage.test(reason) || answer.test(reason) ||
-        signatureRefusal.test(reason)) throw error;
-      console.log(`cosign ${args[0]} attempt ${attempt} of ${backoff.length + 1} failed, trying again in ${backoff[attempt - 1]}s: ${reason}`);
-      sleep(backoff[attempt - 1] * 1000);
-    }
-  }
-};
-
 // Resolve mutable tags once, then verify and pull only that digest.
 export async function publishEnvironment({github, proof, environment, predicate, runUrl, directory,
-  root = '.', candidateRoot = root, now = Date.now(), sleep = pause}, tool = executeTool) {
+  root = '.', candidateRoot = root, now = Date.now(), sleep}, tool = executeTool) {
   // A cosign sign or attest tried again adds a signature or attestation the checks below accept beside any earlier one.
   const execute = retryOutages(tool, sleep);
   validatePredicate(predicate, proof.sha, runUrl);
