@@ -32,6 +32,7 @@ import {
 import type { SummaryCopy } from "../domain/summaries";
 import { ApprovalSettingsCard, ModuleOperationsCard, SettingsCard } from "./settings-cards";
 import s from "./settings-hub.module.css";
+import { joinLate } from "../../../lib/query";
 
 const settingsCopy: SummaryCopy = (id, values) => (isMessageId(id) ? t(id, values) : t("settingsHub.unknown"));
 
@@ -91,7 +92,7 @@ export function SettingsHubView({
 }) {
   const isDesktop = useIsDesktop();
   const approvalPoliciesUi = useReleaseToggle("approval-policies-ui");
-  const settings = useQuery({ ...settingsQuery, enabled: interactive && section !== "overview" });
+  const settings = useQuery({ ...settingsQuery, enabled: joinLate(interactive && section !== "overview") });
   const [inspecting, setInspecting] = useState<InspectState | null>(null);
   const [dismissedSection, setDismissedSection] = useState<SettingSectionId | null>(null);
   const [editing, setEditing] = useState<EditState | null>(null);

@@ -9,6 +9,7 @@ const draft = vi.hoisted(() => ({
   value: { date: "", note: "", reason: null as string | null }, restored: false, problem: null as string | null,
   set: vi.fn(), discard: vi.fn(),
 }));
+const keepPrevious = vi.hoisted(() => (previous: unknown) => previous);
 const scenario = vi.hoisted(() => ({ fields: false, error: null as Error | null, submit: vi.fn(), queries: [] as { fixture?: string; input?: unknown[]; enabled?: boolean }[] }));
 vi.mock("../../../lib/react/use-draft", () => ({ useDraft: () => draft }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: (q: { fixture?: string; input?: unknown[]; enabled?: boolean }) => {
@@ -22,7 +23,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: (q: { fixture?: string; inpu
     { code: "DISCIPLINARY_DISMISSAL", system: true, active: true, requires_note: false, involuntary: true, notice_required: true },
   ] } : { items: [] };
   return { isPending: false, isError: path === "guards" && Boolean(scenario.error), error: path === "guards" ? scenario.error : null, data: path === "guards" && scenario.error ? undefined : data, refetch: vi.fn() };
-}, useQueries: () => [{ isPending: false, data: [{ item_key: "X12", label: "이직확인서 발급", kind: "DOC", due_rule_kind: "UNKNOWN", legal_review_required: true }] }] }));
+}, keepPreviousData: keepPrevious, useQueries: () => [{ isPending: false, data: [{ item_key: "X12", label: "이직확인서 발급", kind: "DOC", due_rule_kind: "UNKNOWN", legal_review_required: true }] }] }));
 vi.mock("../api", async (original) => ({
   ...await original<typeof import("../api")>(),
   eventsQuery: () => ({ fixture: "events" }),
@@ -97,6 +98,8 @@ test("dismissal preflight shows its protected period and article before submit, 
   expect(scenario.queries.find((q) => q.fixture === "guards")).toMatchObject({
     enabled: true,
     input: ["person", "2026-11-06", "DISCIPLINARY_DISMISSAL"],
+    // A changed reason or date re-reads the guards; the earlier answer stays drawn so the preflight never collapses.
+    placeholderData: keepPrevious,
   });
 });
 

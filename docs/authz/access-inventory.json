@@ -1425,12 +1425,6 @@
     },
     {
       "model": "web-grants",
-      "file": "apps/web/src/features/people/People.tsx",
-      "kind": "control-guard",
-      "count": 5
-    },
-    {
-      "model": "web-grants",
       "file": "apps/web/src/features/people/ui/account-panel.tsx",
       "kind": "control-guard",
       "count": 2

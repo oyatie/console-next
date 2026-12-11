@@ -27,7 +27,7 @@ describe("directory retry in a browser", () => {
     server = await createServer({
       configFile: false,
       cacheDir: ".cache/vite-members-test",
-      optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/reference/org/ui/structure-members.browser-fixture.tsx"] },
+      optimizeDeps: browserTestOptimizeDeps,
       server: { host: "127.0.0.1", port: 0, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
     });
     await server.listen();

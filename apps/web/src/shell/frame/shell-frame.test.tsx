@@ -67,6 +67,8 @@ test("ShellFrame sets self-service phoneNav only for linked non-admin employees 
     await client.fetchQuery({ ...modulesQuery, queryFn: async () => modules.ready });
     await client.fetchQuery({ ...activeSupportQuery, queryFn: async () => ({ can_approve: false }) });
     await client.fetchQuery({ ...checklistQuery, queryFn: async () => ({ steps: [] }) });
+    // The bar is decided only once the menu settles, which waits for the served destinations.
+    await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [] }) });
 
     await client.fetchQuery({ ...myAccessQuery, staleTime: 0, queryFn: async () => ({ is_ops: false, entries: [] }) });
     await client.fetchQuery({

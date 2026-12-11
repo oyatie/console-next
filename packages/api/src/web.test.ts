@@ -42,3 +42,12 @@ test("Signal updates the current verified labels and degrades on unavailable or 
   signal.mockRejectedValueOnce(new DOMException("manager rejected", "NotAllowedError"));
   expect(await webPlatform.passkeys.signalCurrentUserDetails!(profile)).toBe(false);
 });
+
+test("a refused tenant request goes to the page's error beacon under one name; without the beacon it is dropped", () => {
+  const refused = vi.fn();
+  vi.stubGlobal("consoleErrorBeacon", { refused });
+  webPlatform.refused!("/api/v1/access/granters");
+  expect(refused).toHaveBeenCalledWith("PlatformTenantRequest", "/api/v1/access/granters");
+  vi.stubGlobal("consoleErrorBeacon", undefined);
+  expect(() => webPlatform.refused!("/api/v1/access/granters")).not.toThrow();
+});

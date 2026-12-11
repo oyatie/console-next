@@ -9,6 +9,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
+import { browserTestOptimizeDeps } from "../../../lib/browser-test";
 import { PasskeysCard } from "./passkeys-card";
 import { STALE_TIME_MS } from "../../../lib/freshness";
 
@@ -30,7 +31,7 @@ beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
     configFile: false, cacheDir: ".cache/passkeys-card-test", logLevel: "error",
-    optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "@tanstack/react-query", "@tanstack/react-router", "intl-messageformat", "lucide-react", "react-aria-components", "openapi-fetch"] },
+    optimizeDeps: browserTestOptimizeDeps,
     resolve: { dedupe: ["react", "react-dom"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [{

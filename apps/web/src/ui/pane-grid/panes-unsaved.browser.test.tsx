@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { realpathSync } from "node:fs";
-import { dirname } from "node:path";
 import { afterAll, beforeAll, describe, test } from "vitest";
 import { expect as element } from "@playwright/test";
-import { createServer, type ViteDevServer } from "vite";
+import type { ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
-import { browserTestOptimizeDeps, chromium, openBrowserTestPage, type Browser, type Page } from "../../lib/browser-test";
+import { openBrowserTestPage, type Browser, type Page } from "../../lib/browser-test";
+import { serveFixturePage } from "../../lib/gallery-browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./panes-unsaved.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let server: ViteDevServer;
@@ -13,14 +12,7 @@ let browser: Browser;
 let page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
-  server = await createServer({ configFile: false, cacheDir: ".cache/panes-unsaved-test", logLevel: "error",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/ui/pane-grid/panes-unsaved.browser-fixture.tsx"] },
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
-  });
-  await server.listen();
-  browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await page.route(url => url.pathname.endsWith("/panes-unsaved-test"), route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Panes</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
+  ({ server, browser, page } = await serveFixturePage("panes-unsaved", fixture!, "Panes"));
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 

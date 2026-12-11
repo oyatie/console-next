@@ -6,7 +6,7 @@ import { RosterExport } from "./roster-export";
 import { useRosterScreen } from "./use-roster-screen";
 import { consoleRosterLayout, useRosterLayout } from "./use-roster-layout";
 
-type RosterPageProps = { manage: boolean; scoped?: boolean; switcher?: ReactNode; notice?: ReactNode; tabs?: ReactNode };
+type RosterPageProps = { manage: boolean; switcher?: ReactNode; notice?: ReactNode; tabs?: ReactNode };
 
 export function RosterPage({ switcher: _switcher, ...props }: RosterPageProps) {
   const screen = useRosterScreen();

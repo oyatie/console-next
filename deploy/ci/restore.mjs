@@ -96,7 +96,7 @@ export async function putProbeObject(endpoint, bucket, probe, credentials, fetch
     'content-type': 'application/json',
     ...signS3Request({method:'PUT', url, body:probe.body, ...credentials}),
   };
-  const response = await fetchImpl(url, {method:'PUT', headers, body:probe.body});
+  const response = await fetchImpl(url, {method:'PUT', headers, body:probe.body, redirect:'manual'});
   assert.ok(response.ok, `object-storage PutObject failed with HTTP ${response.status}`);
   return {bucket, key:probe.key, sha256:probe.sha256, bytes:probe.body.length};
 }
@@ -104,7 +104,7 @@ export async function putProbeObject(endpoint, bucket, probe, credentials, fetch
 export async function getProbeObject(endpoint, bucket, key, credentials, fetchImpl = fetch) {
   const url = `${endpoint.replace(/\/$/, '')}/${bucket}/${key}`;
   const headers = signS3Request({method:'GET', url, ...credentials});
-  const response = await fetchImpl(url, {method:'GET', headers});
+  const response = await fetchImpl(url, {method:'GET', headers, redirect:'manual'});
   assert.equal(response.status, 200, `object-storage GetObject failed with HTTP ${response.status}`);
   return Buffer.from(await response.arrayBuffer());
 }
@@ -155,7 +155,7 @@ export async function verifyIndependentObjectRecovery({source, target, probe, fe
   // broken forward or a wrong endpoint in front of a source that still serves the data.
   let sourceResponse;
   try {
-    sourceResponse = await fetchImpl(sourceUrl, {method:'GET', headers:sourceHeaders});
+    sourceResponse = await fetchImpl(sourceUrl, {method:'GET', headers:sourceHeaders, redirect:'manual'});
   } catch (error) {
     assert.fail(`withhold recovery: source object store could not be reached to confirm it no longer holds the probe object (${error.message})`);
   }
@@ -164,9 +164,13 @@ export async function verifyIndependentObjectRecovery({source, target, probe, fe
       `withhold recovery: source object store still serves probe object (HTTP ${sourceResponse.status}); independent object recovery cannot be claimed while source remains readable`,
     );
   }
+  // A proxy, a wrong route or a followed redirect can answer 404 too; only the store's own S3 code says the object is gone.
+  const sourceCode = sourceResponse.status === 404
+    ? (await sourceResponse.text()).match(/<Code>([^<]*)<\/Code>/)?.[1]
+    : undefined;
   assert.ok(
-    sourceResponse.status === 404 || sourceResponse.status === 410,
-    `withhold recovery: source object store returned HTTP ${sourceResponse.status} instead of confirming unavailability`,
+    sourceCode === 'NoSuchKey' || sourceCode === 'NoSuchBucket',
+    `withhold recovery: source object store returned HTTP ${sourceResponse.status}${sourceCode ? ` (${sourceCode})` : ''} instead of confirming unavailability`,
   );
   const sourceUnavailableCheck = `http-${sourceResponse.status}`;
 

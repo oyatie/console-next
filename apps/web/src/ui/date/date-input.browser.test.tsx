@@ -6,7 +6,7 @@ import { fmtDateInput, fmtDateShortWeekday } from "@console/i18n/format";
 import { chromium, expect as expectElement, type Browser, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { settleFonts } from "../../lib/browser-test";
+import { browserTestOptimizeDeps, settleFonts } from "../../lib/browser-test";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -16,7 +16,7 @@ beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
     configFile: false, cacheDir: ".cache/date-test", logLevel: "error",
-    optimizeDeps: { include: ["react", "react/jsx-dev-runtime", "react-dom/client", "react-aria-components", "intl-messageformat", "lucide-react", "@internationalized/date"] },
+    optimizeDeps: browserTestOptimizeDeps,
     resolve: { dedupe: ["react", "react-dom"] },
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
     plugins: [{

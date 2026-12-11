@@ -70,4 +70,6 @@ export const webPlatform: Platform = {
       throw e;
     }
   },
+  // The page's error beacon (public/error-beacon.js) sends its /api/v1/<resource> to our own origin, once per resource per page load.
+  refused: (path) => (globalThis as { consoleErrorBeacon?: { refused?(name: string, path: string): void } }).consoleErrorBeacon?.refused?.("PlatformTenantRequest", path),
 };

@@ -11,7 +11,7 @@ let browser: Browser;
 let page: Page;
 beforeAll(async () => {
   server = await createServer({ configFile: false, cacheDir: ".cache/action-grid-test", logLevel: "error",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/ui/action-grid/action-grid.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd()] } },
   });
   await server.listen();

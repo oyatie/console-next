@@ -13,18 +13,20 @@ let server: ViteDevServer;
 let browser: Browser;
 let screenPage: Page;
 let faultPage: Page;
+let shellPage: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({
     configFile: false, cacheDir: ".cache/vite-late-reader-test",
-    optimizeDeps: { ...browserTestOptimizeDeps, entries: ["apps/web/src/lib/react/late-reader.browser-fixture.tsx"] },
+    optimizeDeps: browserTestOptimizeDeps,
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [process.cwd(), dirname(realpathSync("node_modules/pretendard"))] } },
   });
   await server.listen();
   browser = await chromium.launch();
   screenPage = await browser.newPage();
   faultPage = await browser.newPage();
-  for (const page of [screenPage, faultPage]) {
+  shellPage = await browser.newPage();
+  for (const page of [screenPage, faultPage, shellPage]) {
     await page.route("**/late-reader-test*", route => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
   }
 }, 60_000);
@@ -93,6 +95,38 @@ test("a person's Retry on a failed access read still shows loading, then the ans
     await browserExpect(retry).toHaveCount(0);
     releaseAnswer();
     await browserExpect(page.getByText("0 grants")).toBeVisible();
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
+test("when the shell's route load ends, a refused settings read stays refused for the drawn screen and a failed workspace read is asked again", async () => {
+  const page = shellPage;
+  let settingsReads = 0;
+  let workspaceReads = 0;
+  await page.route("**/api/v1/settings", route => { settingsReads++; return route.fulfill(refused); });
+  await page.route("**/api/v1/me/workspace", route => { workspaceReads++; return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "down" } } }); });
+  try {
+    const workspaceFailed = page.waitForResponse("**/api/v1/me/workspace");
+    await page.goto(url("?navigate"));
+    const policy = page.getByRole("region", { name: "policy" });
+    await browserExpect.poll(() => settingsReads).toBe(1);
+    // The first workspace read must have failed before the route load, or turning the shell on again would join it.
+    await workspaceFailed;
+    expect(workspaceReads).toBe(1);
+    await browserExpect(policy.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
+    const answer = await policy.innerHTML();
+    await watchLoading(page);
+    // Every route load turns the shell's reads off and on again.
+    await page.getByRole("button", { name: "start route load" }).click();
+    await page.getByRole("button", { name: "end route load" }).click();
+    await browserExpect(page.getByRole("button", { name: "start route load" })).toBeVisible();
+    await browserExpect.poll(() => workspaceReads).toBe(2);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await page.evaluate(() => (window as unknown as { seen: { loading: boolean } }).seen.loading)).toBe(false);
+    expect(settingsReads).toBe(1);
+    expect(workspaceReads).toBe(2);
+    expect(await policy.innerHTML()).toBe(answer);
   } finally {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }

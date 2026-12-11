@@ -36,7 +36,9 @@ retry policy, selector, seed, auth path or product access decision changes in th
 
 ## Honest results
 
-CI already sets one retry, `failOnFlakyTests` and first-retry traces in `playwright.config.ts`; keep them.
+CI already sets one retry, `failOnFlakyTests` and a trace of each test's first attempt, kept when that attempt fails
+(`retain-on-first-failure`, without screenshots), in `playwright.config.ts`; keep them. The timed specs in
+`e2e/performance` turn tracing off: its snapshots run on the page's main thread and would count against their budgets.
 For now the live browser suite (`e2e-live.yml`) sets `E2E_FLAKY_NAMED=1` instead: a test that passes only on its retry
 is named as flaky in a warning and the job summary but does not fail the run. That goes once the flaky list is empty.
 Report retry-green as flaky separately from stable passes, unexpected failures and deliberate skips.

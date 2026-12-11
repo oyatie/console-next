@@ -132,6 +132,7 @@ export const koEntity: Record<keyof typeof enEntity, string> = {
   "entity.docs.kind.INSURANCE_NOTICE": "보험관계 통지",
   "entity.docs.kind.OTHER": "기타",
   "entity.history.title": "이력",
+  "entity.history.empty": "아직 기록된 변경이 없습니다",
   "entity.history.line": "{actor}님이 {subject}의 {from}자 내용을 기록했습니다",
   "entity.history.lineNoActor": "{subject}의 {from}자 내용이 기록되었습니다",
   "entity.history.change": "{field}: {before} → {after}",
