@@ -16,6 +16,9 @@ use ::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
+/// Bulk decisions ship with the returns release.
+const BULK: &str = "approvals,approvals-return-bulk-print";
+
 fn decide_body(doc: &Value, decision: &str) -> Value {
     json!({
         "decision": decision,
@@ -127,7 +130,7 @@ async fn multi_round_steps_preserve_history_and_support_more_than_8_steps(pool: 
 async fn bulk_decision_honors_single_bulk_setting_switch(pool: PgPool) {
     let (org, maker, checker) = fixtures::setup(&pool).await;
     let id = fixtures::document(&pool, org, maker, "OC-2026-0003").await;
-    let ctx = fixtures::ctx(&pool, org, checker, &["EXECUTIVE"], None).await;
+    let ctx = fixtures::released(&pool, org, checker, &["EXECUTIVE"], None, BULK).await;
     let uri = format!("/api/v1/approvals/org_change:{id}");
     let (status, doc) = ctx.call("GET", &uri, None).await;
     assert_eq!(status, StatusCode::OK, "{doc}");

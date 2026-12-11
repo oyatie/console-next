@@ -23,6 +23,8 @@ const WRITTEN: &[&str] = &[
     "roster_field_values",
     "tenant_setup_step_owners",
     "access_role_lines",
+    "org_unit_head_appointments",
+    "org_change_approval_steps",
 ];
 
 /// A tenant's SUPER_ADMIN calling the real router released with `toggles`.
