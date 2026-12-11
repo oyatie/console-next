@@ -52,7 +52,7 @@ test('every GitHub attestation retries through a transparency-log outage and its
   // `conclusion` reads success under continue-on-error, so only `outcome` can guard a retry.
   const failed = id => `steps.${id}.outcome == 'failure'`;
   const sameTry = (a, b) => a?.uses === b.uses && isDeepStrictEqual(a.with, b.with);
-  const gated = new Set(Object.values(JSON.parse(read('deploy/gates.json')).checks).flat().map(gate => gate.step));
+  const gated = new Set(Object.values(JSON.parse(read('deploy/gates.json')).checks).flat().map(gate => gate.step).filter(Boolean));
   let tries = 0;
   for (const file of readdirSync(join(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))) {
     for (const [name, job] of Object.entries(yaml.load(read(`.github/workflows/${file}`)).jobs)) {
